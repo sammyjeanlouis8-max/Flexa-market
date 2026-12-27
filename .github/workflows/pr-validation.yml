@@ -74,7 +74,8 @@ jobs:
           node --test \
             artifacts/api-server/src/lib/digitalChatRefundRetry.test.cjs \
             artifacts/api-server/src/lib/expoPushDeliverySafety.test.cjs \
-            artifacts/api-server/src/lib/wholesaleRefundRetry.test.cjs
+            artifacts/api-server/src/lib/wholesaleRefundRetry.test.cjs \
+            artifacts/api-server/src/lib/restaurantReservationRefund.test.cjs
       - name: API vitest regressions + smokes
         working-directory: artifacts/api-server
         run: |
@@ -91,7 +92,13 @@ jobs:
             src/tests/autoparts.smoke.test.ts \
             src/tests/adminSecurityP0.test.ts \
             src/tests/androidDigitalPurchaseGuard.test.ts \
-            src/tests/digitalChatPayment.test.ts
+            src/tests/digitalChatPayment.test.ts \
+            src/tests/digitalOrderSettlement.test.ts \
+            src/tests/digitalCategoryMatch.test.ts \
+            src/tests/restaurantReservationFlow.test.ts \
+            src/tests/restaurantReservationPayment.test.ts \
+            src/tests/adminUsersCountryReadOnly.test.ts \
+            src/tests/digitalServicesChatUi.smoke.test.ts
           do
             [ -f "$f" ] && files+=("$f")
           done
@@ -218,3 +225,54 @@ jobs:
               sys.exit(0)
           print("adminNav keys OK", len(keys))
           PY
+
+  api-disposable-postgres:
+    name: API money and reservation integration (disposable PostgreSQL)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: flexa_qa
+          POSTGRES_PASSWORD: local-ci-only
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres -d flexa_qa"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      DATABASE_URL: postgresql://postgres:local-ci-only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/flexa_qa
+      SESSION_SECRET: qa-only-not-a-production-secret
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run typecheck:libs
+      - name: Prepare isolated schema
+        run: pnpm --filter @workspace/db exec drizzle-kit push
+      - name: Run startup migrations without starting workers
+        working-directory: artifacts/api-server
+        run: node --import tsx --input-type=module -e 'import { runStartupMigrations } from "./src/lib/migrations.ts"; import { pool } from "@workspace/db"; await runStartupMigrations(); await pool.end();'
+      - name: API database integration and quote money tests
+        working-directory: artifacts/api-server
+        env:
+          RESTAURANT_DB_TEST: "1"
+        run: |
+          pnpm exec vitest run --no-file-parallelism --hookTimeout 90000 --testTimeout 30000 \
+            src/tests/restaurantReservationFlow.test.ts \
+            src/tests/quoteMoneyBugs.integration.test.ts \
+            src/tests/sellerSalesReport.test.ts \
+            src/tests/sellerSettlementDb.test.ts \
+            src/tests/controlPayouts.test.ts \
+            src/tests/wholesaleSellerSettingsEdit.test.ts \
+            src/tests/wholesaleShowStockRedaction.test.ts \
+            src/tests/wholesaleSearchIntegrityGroupsCD.test.ts

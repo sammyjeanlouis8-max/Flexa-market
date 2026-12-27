@@ -146,6 +146,7 @@ import { isOfficialRestaurantMenuCategory } from "../lib/restaurantMenuCategorie
 import {
   createRestaurantPaymentIntent,
   createRestaurantReservationPaymentIntent,
+  refundCancelledRestaurantReservation,
   refundRestaurantOrder,
 } from "../lib/restaurantStripe";
 import {
@@ -1492,20 +1493,45 @@ router.patch("/restaurants/me/reservations/:reservationId", requireAuth, async (
     res.status(409).json({ error: "Reservation payment is not complete", code: "RESERVATION_UNPAID" });
     return;
   }
-  if (!canMoveReservation(row.status, status, isOwner || isStaff(req.user))) {
+  const cancellation = status === "cancelled" || status === "rejected";
+  const replay = cancellation && row.status === status && ["paid", "partially_refunded", "refund_pending", "processing"].includes(row.paymentStatus) && (status !== "rejected" || isOwner || isStaff(req.user));
+  if (!replay && !canMoveReservation(row.status, status, isOwner || isStaff(req.user))) {
     res.status(409).json({ error: "Invalid reservation transition", code: "RESERVATION_STATE_CONFLICT" });
     return;
   }
-  const [updated] = await db.update(restaurantReservationsTable).set({ status, updatedAt: new Date() })
-    .where(and(eq(restaurantReservationsTable.id, reservationId), eq(restaurantReservationsTable.status, row.status))).returning();
+  // Claim the cancellation and persist the refund obligation in the same write.
+  // Compare payment status too, so a simultaneous Stripe webhook cannot be lost.
+  const [updated] = replay ? [row] : await db.update(restaurantReservationsTable).set({
+    status,
+    ...(cancellation && !["not_required", "refunded", "canceled"].includes(row.paymentStatus)
+      ? { paymentStatus: row.stripePaymentIntentId || ["paid", "partially_refunded", "refund_pending", "processing"].includes(row.paymentStatus) ? "refund_pending" : "canceled" } : {}),
+    updatedAt: new Date(),
+  }).where(and(
+    eq(restaurantReservationsTable.id, reservationId),
+    eq(restaurantReservationsTable.status, row.status),
+    eq(restaurantReservationsTable.paymentStatus, row.paymentStatus),
+  )).returning();
   if (!updated) { res.status(409).json({ error: "Reservation already updated" }); return; }
-  const notifyUser = isOwner || isStaff(req.user) ? row.customerId : restaurant!.ownerId;
-  await notify(notifyUser, {
-    restaurantId: row.restaurantId,
-    type: "reservation_status",
-    title: `Reservation #${reservationId} → ${status}`,
-    body: `${row.dishName} on ${row.reservationDate}`,
-  });
+  if (!replay) {
+    const notifyUser = isOwner || isStaff(req.user) ? row.customerId : restaurant?.ownerId;
+    if (notifyUser) await notify(notifyUser, {
+      restaurantId: row.restaurantId,
+      type: "reservation_status",
+      title: `Reservation #${reservationId} → ${status}`,
+      body: `${row.dishName} on ${row.reservationDate}`,
+    });
+  }
+  if (cancellation) {
+    try {
+      await refundCancelledRestaurantReservation(reservationId);
+    } catch (err) {
+      req.log?.error?.({ err, reservationId }, "Reservation refund will be retried");
+    }
+    const [fresh] = await db.select().from(restaurantReservationsTable)
+      .where(eq(restaurantReservationsTable.id, reservationId)).limit(1);
+    res.json({ reservation: fresh ?? updated });
+    return;
+  }
   res.json({ reservation: updated });
 });
 

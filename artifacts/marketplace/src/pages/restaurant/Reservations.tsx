@@ -52,6 +52,12 @@ export default function RestaurantReservations() {
                 <p className="font-semibold">{r.dishName} × {r.quantity}</p>
                 <p className="text-xs text-muted-foreground">{r.reservationDate} {r.reservationTime}</p>
                 <p className="text-xs font-bold uppercase">{t(`restaurant.${statusLabelKey("reservation", r.status)}`)}</p>
+                {r.paymentStatus && ["refund_pending", "refunded", "canceled"].includes(r.paymentStatus) && (
+                  <p className="text-xs text-muted-foreground">
+                    {t(r.paymentStatus === "refund_pending" ? "restaurant.reservationPaymentPending" :
+                      r.paymentStatus === "refunded" ? "restaurant.reservationPaymentRefunded" : "restaurant.reservationPaymentCanceled")}
+                  </p>
+                )}
                 <div className="mt-2 flex flex-wrap gap-2">
                   {(reservationActions[r.status] ?? []).map(next => (
                     <button key={next} type="button" disabled={busy} onClick={() => void setStatus(r.id, next)}

@@ -367,6 +367,7 @@ async function resolvePricedService(input: {
     if (Number(order.amount_cents) !== input.amountCents || String(order.currency).toUpperCase() !== input.currency) {
       return { error: "Amount or currency does not match the order", status: 400 };
     }
+    if (String(order.status) === "cancelled") return { error: "Order is cancelled", status: 409 };
     if (String(order.payment_status || "unpaid") === "paid" || String(order.status) === "paid") {
       return { error: "Order is already paid", status: 409 };
     }
@@ -681,7 +682,17 @@ export async function createDigitalChatPaymentRequest(input: {
 
   let requestId: number;
   try {
-    const inserted = rowOne<{ id: number }>(await db.execute(sql`
+    const inserted = await db.transaction(async tx => {
+      const current = rowOne<{status: string; payment_status: string}>(await tx.execute(sql`
+        SELECT status, payment_status FROM digital_service_orders WHERE id = ${resolved.orderId} FOR UPDATE
+      `));
+      if (!current || current.status === "cancelled" || current.payment_status === "paid") return null;
+      const prior = rowOne(await tx.execute(sql`
+        SELECT id FROM digital_chat_payment_requests WHERE order_id = ${resolved.orderId}
+          AND status NOT IN ('draft', 'sent') LIMIT 1
+      `));
+      if (prior) return null; // retry or finish the existing request rather than charge the order twice
+      return rowOne<{ id: number }>(await tx.execute(sql`
       INSERT INTO digital_chat_payment_requests
         (conversation_id, order_id, service_id, provider_id, client_id, amount_cents, currency,
          description, title, deliverables, delivery_days, revisions, send_checkout_link, status, idempotency_key)
@@ -691,8 +702,13 @@ export async function createDigitalChatPaymentRequest(input: {
          ${parsed.value.title}, ${parsed.value.deliverables}, ${parsed.value.deliveryDays}, ${parsed.value.revisions},
          ${parsed.value.sendCheckoutLink}, 'pending', ${parsed.value.idempotencyKey})
       RETURNING id
-    `));
-    if (!inserted) return { status: 500, body: { error: "Could not save payment request" } };
+      `));
+    });
+    if (!inserted) {
+      const again = await loadRequestByIdempotency(input.providerId, parsed.value.idempotencyKey);
+      if (again) return { status: 200, body: { paymentRequestId: again.id, orderId: again.order_id, checkoutUrl: again.checkout_url, stripeSessionId: again.stripe_session_id, status: again.status, replay: true } };
+      return { status: 409, body: { error: "Order unavailable or an existing payment request must be used" } };
+    }
     requestId = inserted.id;
   } catch (err) {
     const again = await loadRequestByIdempotency(input.providerId, parsed.value.idempotencyKey);

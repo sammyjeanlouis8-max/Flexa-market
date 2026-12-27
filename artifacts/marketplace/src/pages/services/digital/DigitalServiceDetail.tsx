@@ -471,7 +471,7 @@ export default function DigitalServiceDetail() {
             <div className="mt-3 flex flex-wrap gap-2">
               {deliveryDays > 0 ? (
                 <span className="rounded-full border border-slate-200 px-3 py-1 text-xs font-bold text-slate-600">
-                  {deliveryDays} {t("services.days", { defaultValue: "jours" })}
+                  {deliveryDays} {deliveryDays === 1 ? t("services.day", { defaultValue: "day" }) : t("services.days", { defaultValue: "days" })}
                 </span>
               ) : null}
               {revisions > 0 ? (

@@ -9,7 +9,7 @@ const ts = require("typescript");
 function harness({ paymentStatus = "paid", intentStatus = "succeeded" } = {}) {
   const row = {
     id: 41, amount_cents: 10000, amount_paid_cents: 10000,
-    status: paymentStatus, client_id: 7, open_payment_intent_id: "pi_second", currency: "USD", receipt_url: "https://example.invalid/receipt",
+    status: paymentStatus, client_id: 7, provider_id: 9, open_payment_intent_id: "pi_second", currency: "USD", receipt_url: "https://example.invalid/receipt",
   };
   const session = { amount_cents: 5000, status: "pending" };
   const refunds = [];
@@ -19,6 +19,7 @@ function harness({ paymentStatus = "paid", intentStatus = "succeeded" } = {}) {
     async execute({text}) {
       if (text.includes("FROM digital_chat_payment_requests WHERE stripe_session_id") || text.includes("FROM digital_chat_payment_requests WHERE id")) return { rows: [row] };
       if (text.includes("FROM digital_chat_checkout_sessions")) return { rows: [session] };
+      if (text.includes("FROM users WHERE id IN")) return { rows: [{ id: 7, country: "Haiti" }, { id: 9, country: "United States" }] };
       throw new Error("Unexpected DB read: " + text);
     },
     async transaction(work) {
@@ -48,6 +49,13 @@ function harness({ paymentStatus = "paid", intentStatus = "succeeded" } = {}) {
   const logger = { info() {}, warn() {}, error() {} };
   const modules = {
     "stripe": {},
+    "node:crypto": require("node:crypto"),
+    "./digitalChatPaymentMethods": {
+      digitalChatPaymentMethods: ({ clientCountry, providerCountry, currency }) => {
+        assert.deepEqual({ clientCountry, providerCountry, currency }, { clientCountry: "Haiti", providerCountry: "United States", currency: "USD" });
+        return ["stripe"];
+      },
+    },
     "drizzle-orm": { sql },
     "@workspace/db": { db },
     "./digitalBilling": {},
@@ -111,13 +119,17 @@ test("processing or succeeded payment does not expose a payable client secret", 
     const result = await h.exports.getDigitalChatPaymentStatus({ paymentRequestId: 41, clientId: 7 });
     assert.equal(result.body.paymentIntentStatus, intentStatus);
     assert.equal(result.body.clientSecret, null);
+    assert.equal(result.body.paymentPendingConfirmation, intentStatus !== "canceled");
   }
 });
 
 test("web devis return does not trust redirect_status or render another intent", () => {
   const src = fs.readFileSync(path.join(__dirname, "../../../marketplace/src/pages/services/digital/DigitalDevisPay.tsx"), "utf8");
   assert.doesNotMatch(src, /params\.get\("redirect_status"\)/);
-  assert.match(src, /status\.paymentIntentId === returnedIntent/);
-  assert.match(src, /verifiedIntent && status\.paymentIntentStatus === "succeeded"/);
-  assert.match(src, /setAmountCents\(status\.paymentIntentAmountCents\)/);
+  assert.match(src, /data\.paymentIntentId === returnedIntent && data\.status === "partial" && data\.paymentIntentStatus === "succeeded" && !data\.paymentPendingConfirmation/);
+  assert.match(src, /data\.paymentIntentId === returnedIntent && data\.clientSecret && data\.paymentIntentAmountCents != null/);
+  assert.match(src, /setClientSecret\(data\.clientSecret\); setChargeAmount\(data\.paymentIntentAmountCents\)/);
+  assert.match(src, /const data = await getStatus\(\)/);
+  assert.match(src, /!quote\.paymentPendingConfirmation/);
+  assert.doesNotMatch(src.slice(src.indexOf("if (returnedIntent)"), src.indexOf("} catch (err)", src.indexOf("if (returnedIntent)"))), /checkout|chooseStripe\(/);
 });

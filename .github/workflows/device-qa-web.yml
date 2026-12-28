@@ -17,15 +17,15 @@ jobs:
       postgres:
         image: postgres:17
         env:
-          POSTGRES_DB: flexa_qa_device
+          POSTGRES_DB: flexa-qa-device
           POSTGRES_PASSWORD: local-ci-only
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U postgres -d flexa_qa_device"
+          --health-cmd "pg_isready -U postgres -d flexa-qa-device"
           --health-interval 5s --health-timeout 5s --health-retries 12
     env:
-      DATABASE_URL: postgresql://postgres:local-ci-only@127.0.0.1:5432/flexa_qa_device
+      DATABASE_URL: postgresql://postgres:local-ci-only@127.0.0.1:5432/flexa-qa-device
       SESSION_SECRET: ci-temporary-qa-only-not-production-20261228
       QA_PASSWORD: ci-temporary-fixtures-only-20261228
       FLEXA_DEVICE_QA: "1"

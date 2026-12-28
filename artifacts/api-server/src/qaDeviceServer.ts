@@ -5,7 +5,9 @@ import { spawnSync } from "node:child_process";
 
 const deadline = Date.parse(process.env.QA_EXPIRES_AT ?? "");
 const database = new URL(process.env.DATABASE_URL ?? "postgresql://invalid/invalid");
-if (process.env.FLEXA_DEVICE_QA !== "1" || database.pathname !== "/flexa_qa_device" ||
+// DigitalOcean dev databases require a hyphenated component-name match; CI uses underscores.
+const qaDatabaseName = database.pathname.slice(1);
+if (process.env.FLEXA_DEVICE_QA !== "1" || !["flexa_qa_device", "flexa-qa-device"].includes(qaDatabaseName) ||
     !Number.isFinite(deadline) || deadline <= Date.now() || deadline > Date.now() + 48 * 3600_000 ||
     !process.env.SESSION_SECRET || process.env.SESSION_SECRET.length < 32 ||
     !process.env.QA_PASSWORD || process.env.QA_PASSWORD.length < 16) {
@@ -24,7 +26,7 @@ const { runStartupMigrations } = await import("./lib/migrations");
 const { flushForceReviewEvents } = await import("./lib/deliveryForceReview");
 
 const result = await pool.query("SELECT current_database() AS name, to_regclass('public.users') IS NOT NULL AS has_users");
-if (result.rows[0].name !== "flexa_qa_device") throw new Error("QA database name mismatch");
+if (result.rows[0].name !== qaDatabaseName) throw new Error("QA database name mismatch");
 if (!result.rows[0].has_users) {
   // Only on the dedicated, empty DB. Never re-run Drizzle push after migrations.
   const pushed = spawnSync("pnpm", ["--filter", "@workspace/db", "exec", "drizzle-kit", "push", "--force"], { stdio: "inherit", cwd: "/app" });

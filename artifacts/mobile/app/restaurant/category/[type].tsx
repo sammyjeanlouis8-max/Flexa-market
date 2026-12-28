@@ -17,6 +17,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { fetchRestaurants, type Restaurant } from "@/lib/restaurantApi";
+import { isHomeKitchenAvailable } from "@/lib/restaurantCountryPolicy";
 import { resolveStaffBrowseCountry } from "@/lib/staffBrowseCountry";
 import { restaurantTheme as T } from "@/lib/restaurantTheme";
 
@@ -39,6 +40,8 @@ export default function RestaurantCategoryScreen() {
   const { type } = useLocalSearchParams<{ type?: string }>();
   const businessType = String(type || "traditional");
   const meta = TYPE_META[businessType] || TYPE_META.traditional;
+  const categoryBlocked = businessType === "home_kitchen" &&
+    !isHomeKitchenAvailable(user?.country || browse.country);
 
   const goAdd = () => {
     if (!token) {
@@ -57,6 +60,7 @@ export default function RestaurantCategoryScreen() {
 
   const load = useCallback(async () => {
     setError(null);
+    if (categoryBlocked) { setRows([]); return; }
     try {
       setRows(
         await fetchRestaurants(
@@ -74,12 +78,18 @@ export default function RestaurantCategoryScreen() {
       setError(e?.message || t("restaurant_loadError"));
       setRows([]);
     }
-  }, [token, browse.country, browse.allCountries, businessType, t]);
+  }, [token, browse.country, browse.allCountries, businessType, categoryBlocked, t]);
 
   useEffect(() => {
     setLoading(true);
     void load().finally(() => setLoading(false));
   }, [load]);
+
+  if (categoryBlocked) {
+    return <RestaurantShell title={t("restaurant_catRestaurants")}>
+      <Text style={styles.muted}>{tx("restaurant_categoryUnavailable", "This category is unavailable in your marketplace.")}</Text>
+    </RestaurantShell>;
+  }
 
   return (
     <RestaurantShell title={t(meta.labelKey)} subtitle={title} scroll={false}>

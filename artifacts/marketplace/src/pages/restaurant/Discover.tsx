@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "wouter";
 import { useTranslation } from "react-i18next";
 import { Filter, MapPin, Search } from "lucide-react";
+import { isHomeKitchenAvailable } from "@/lib/restaurantCountryPolicy";
 import { useAuth } from "@/contexts/auth";
 import { RestaurantEmpty, RestaurantShell } from "@/components/restaurant/RestaurantShell";
 import { RestaurantPageGate } from "@/components/restaurant/RestaurantPageGate";
@@ -135,9 +136,17 @@ function DiscoverBody({
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, []);
 
+  const homeKitchenAvailable = isHomeKitchenAvailable(user?.country || country) && isHomeKitchenAvailable(country);
+  useEffect(() => {
+    if (!homeKitchenAvailable && businessType === "home_kitchen") setBusinessType("all");
+  }, [homeKitchenAvailable, businessType]);
+
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
+    if (businessType === "home_kitchen" && !homeKitchenAvailable) {
+      setRows([]); setLoading(false); return;
+    }
     const fulfillment = pickup && !delivery ? "pickup" : delivery && !pickup ? "delivery" : undefined;
     const effectiveSort =
       lat != null && lng != null && sortBy === "distance"
@@ -194,7 +203,7 @@ function DiscoverBody({
     return () => {
       cancelled = true;
     };
-  }, [debouncedQ, country, cuisine, businessType, openNow, pickup, delivery, topRated, sortBy, lat, lng, radiusKm, reloadToken, sortHint]);
+  }, [debouncedQ, country, cuisine, businessType, homeKitchenAvailable, openNow, pickup, delivery, topRated, sortBy, lat, lng, radiusKm, reloadToken, sortHint]);
 
   const bannerCopy = useMemo(() => {
     if (businessType === "home_kitchen") {
@@ -314,7 +323,7 @@ function DiscoverBody({
 
       {/* Photographic categories */}
       <div className="-mx-1 flex gap-2.5 overflow-x-auto px-1 pb-1 scrollbar-thin" data-testid="restaurant-categories">
-        {BUSINESS_TYPES.map((cat) => {
+        {BUSINESS_TYPES.filter((cat) => cat.id !== "home_kitchen" || homeKitchenAvailable).map((cat) => {
           const active = businessType === cat.id;
           const dedicatedHref =
             cat.id === "traditional" ? "/restaurant/restaurants"

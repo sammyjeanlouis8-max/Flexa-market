@@ -45,11 +45,19 @@ export function normalizeRestaurantCountryCode(raw: string | null | undefined): 
     "united states": "US",
     "united states of america": "US",
     america: "US",
+    "u.s.": "US",
+    "u.s.a.": "US",
+    "états-unis": "US",
+    "peyi azini": "US",
+    peyi_azini: "US",
     ca: "CA",
     canada: "CA",
+    can: "CA",
     ht: "HT",
     haiti: "HT",
     haïti: "HT",
+    ayiti: "HT",
+    hti: "HT",
     do: "DO",
     "dominican republic": "DO",
     mx: "MX",
@@ -159,10 +167,29 @@ export function defaultCountryRow(countryCodeOrName: string): RestaurantCountryA
   };
 }
 
+/**
+ * Issue #908: only the existing Haiti rollout is eligible for public operation.
+ * This is platform policy, NOT a finding that home food is illegal elsewhere.
+ * New markets require a separately reviewed compliance release (including
+ * state/province, permits and merchant consent); DB flags alone cannot activate.
+ */
+export function isRestaurantMarketCleared(country: string | null | undefined): boolean {
+  return normalizeRestaurantCountryCode(country) === "HT";
+}
+
+export function isHomeKitchenBusinessType(type: string | null | undefined): boolean {
+  const value = String(type || "").trim().toLowerCase().replace(/[\s-]+/g, "_");
+  return ["home", "home_kitchen", "homekitchen", "kitchen_house", "kitchenhouse", "home_kitchens"].includes(value);
+}
+
+export function isHomeKitchenMarketAllowed(country: string | null | undefined): boolean {
+  return isRestaurantMarketCleared(country);
+}
+
 /** Public marketplace activation — requires explicit approved + enabled. */
 export function isCountryPubliclyActive(row: RestaurantCountryAvailabilityRow | null | undefined): boolean {
   if (!row) return false;
-  return row.enabled === true && row.status === "approved";
+  return isRestaurantMarketCleared(row.countryCode) && row.enabled === true && row.status === "approved";
 }
 
 export function isBusinessCategoryEnabled(
@@ -171,8 +198,8 @@ export function isBusinessCategoryEnabled(
 ): boolean {
   if (!row || !isCountryPubliclyActive(row)) return false;
   const t = String(businessType || "").toLowerCase().replace(/[\s-]+/g, "_");
-  if (t === "food_truck" || t === "foodtruck") return row.foodTrucksEnabled;
-  if (t === "home_kitchen" || t === "homekitchen") return row.homeKitchensEnabled;
+  if (t === "food_truck" || t === "foodtruck" || t === "truck") return row.foodTrucksEnabled;
+  if (isHomeKitchenBusinessType(t)) return isHomeKitchenMarketAllowed(row.countryCode) && row.homeKitchensEnabled;
   if (t === "catering") return row.cateringEnabled;
   return row.restaurantsEnabled;
 }
@@ -186,6 +213,9 @@ export function assertCountryAllowsPublicOps(
   opts?: { businessType?: string },
 ): { ok: true } | { ok: false; error: string; code: string } {
   const effective = row || defaultCountryRow("");
+  if (!isRestaurantMarketCleared(effective.countryCode)) {
+    return { ok: false, code: effective.status === "suspended" ? "COUNTRY_DISABLED" : "COUNTRY_NOT_REVIEWED", error: `Flexa Restaurant is not cleared for public operations in ${effective.countryName}.` };
+  }
   if (effective.status === "suspended" || (!effective.enabled && effective.status !== "approved")) {
     return {
       ok: false,
@@ -224,7 +254,19 @@ export function mergeCountryRow(
     enabled: dbRow.enabled ?? base.enabled,
     restaurantsEnabled: dbRow.restaurantsEnabled ?? base.restaurantsEnabled,
     foodTrucksEnabled: dbRow.foodTrucksEnabled ?? base.foodTrucksEnabled,
-    homeKitchensEnabled: dbRow.homeKitchensEnabled ?? base.homeKitchensEnabled,
+    homeKitchensEnabled: isHomeKitchenMarketAllowed(base.countryCode) && (dbRow.homeKitchensEnabled ?? base.homeKitchensEnabled),
     cateringEnabled: dbRow.cateringEnabled ?? base.cateringEnabled,
   };
+}
+
+/** A status string alone is not evidence of a reviewed mandatory document. */
+export function isVerifiedComplianceDocument(
+  doc: { status: string; storageKey: string; verifiedAt: Date | null; verifiedBy: number | null; expiresAt: Date | null },
+  now = Date.now(),
+): boolean {
+  return doc.status === "verified" && !!doc.storageKey.trim()
+    && Number.isInteger(doc.verifiedBy) && Number(doc.verifiedBy) > 0
+    && !!doc.verifiedAt && Number.isFinite(doc.verifiedAt.getTime())
+    && doc.verifiedAt.getTime() <= now
+    && (!doc.expiresAt || doc.expiresAt.getTime() > now);
 }

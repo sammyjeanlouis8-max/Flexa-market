@@ -48,6 +48,7 @@ import {
 import {
   fetchConversations,
   fetchMessages,
+  markVoiceListened,
   sendMessage,
   translateMessage,
   uploadChatAudio,
@@ -75,6 +76,7 @@ import {
   resumeAfterInterruption as resumeMusicAfterFocus,
   applyMusicAudioSession,
 } from "@/lib/musicPlayer";
+import { musicEnabled } from "@/lib/musicFeature";
 import {
   enqueueVoiceRecording,
   removeVoiceOutbox,
@@ -82,25 +84,34 @@ import {
 } from "@/lib/voiceOutbox";
 import {
   cancelVoiceRecording,
+  checkMicPermissionForHold,
+  micPermissionMessage,
+  pauseVoiceRecording,
   probeVoiceDurationMs,
+  restorePlaybackSession,
+  resumeVoiceRecording,
   setVoiceMeterListener,
   startVoiceRecording,
   stopVoiceRecording,
+  type VoiceRecordingResult,
 } from "@/lib/voiceRecorder";
 import {
   hydrateVoiceDurations,
   loadVoiceDurationCache,
   rememberVoiceDuration,
 } from "@/lib/voiceDurationCache";
+import {
+  createVoiceSession,
+  nextVoiceNote,
+  VOICE_MAX_MS,
+  type VoiceSessionState,
+} from "@/lib/voiceGesture";
 
 /** Static markers for permissionsNative / phase3cChatNotifications audits. */
 const CHAT_VOICE_MARKERS = "chat-voice-record startVoiceRecording uploadChatAudio";
 void CHAT_VOICE_MARKERS;
 
 const PLAYBACK_RATES = [1, 1.5, 2] as const;
-const VOICE_MIN_MS = 1000;
-const VOICE_TAP_LOCK_MS = 240;
-
 function resolveVoiceUri(uri: string) {
   return uri.startsWith("/") ? `https://flexamarket.com${uri}` : uri;
 }
@@ -155,23 +166,17 @@ export default function ChatThreadScreen() {
   const [sending, setSending] = useState(false);
   const [peerTyping, setPeerTyping] = useState(false);
   const [translations, setTranslations] = useState<Record<number, string>>({});
-  const [recording, setRecording] = useState(false);
-  const [recordLocked, setRecordLocked] = useState(false);
+  const [voiceState, setVoiceState] = useState<VoiceSessionState>("idle");
+  const recording = voiceState === "starting" || voiceState === "holding" || voiceState === "locked" || voiceState === "paused";
+  const recordLocked = voiceState === "locked" || voiceState === "paused";
   const [recordMs, setRecordMs] = useState(0);
   const [meterLevels, setMeterLevels] = useState<number[]>([]);
-  const [voicePreview, setVoicePreview] = useState<{
-    uri: string;
-    durationMs: number;
-    contentType: string;
-    fileName: string;
-    waveform: number[];
-  } | null>(null);
-  const [voiceSending, setVoiceSending] = useState(false);
+  const [voiceHint, setVoiceHint] = useState<string | null>(null);
+  const [voicePreview, setVoicePreview] = useState<VoiceRecordingResult | null>(null);
   const [playingId, setPlayingId] = useState<number | null>(null);
   /** Keeps progress/seek target when paused or finished (bar stays at 100%). */
   const [activeAudioId, setActiveAudioId] = useState<number | null>(null);
   const [playbackProgress, setPlaybackProgress] = useState(0);
-  const [playbackFinished, setPlaybackFinished] = useState(false);
   const [playbackRate, setPlaybackRate] = useState<number>(1);
   const [metaReady, setMetaReady] = useState(false);
   const [viewerUri, setViewerUri] = useState<string | null>(null);
@@ -181,17 +186,19 @@ export default function ChatThreadScreen() {
   const listRef = useRef<FlatList<ChatMessage>>(null);
   const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const soundRef = useRef<Audio.Sound | null>(null);
-  const recordTimer = useRef<ReturnType<typeof setInterval> | null>(null);
-  const recordStartedAt = useRef(0);
-  const holdActiveRef = useRef(false);
-  const recordLockedRef = useRef(false);
-  const recordingActiveRef = useRef(false);
-  const pendingHoldReleaseRef = useRef(false);
-  const finishingVoiceRef = useRef(false);
-  const slideCancelRef = useRef(0);
   const userScrolledUp = useRef(false);
-  const uploadAbortRef = useRef<AbortController | null>(null);
+  const uploadsRef = useRef(new Map<string, AbortController>());
+  const outboxIdsRef = useRef(new Map<string, string>());
+  const uploadQueueRef = useRef<Promise<void>>(Promise.resolve());
   const probedVoiceIds = useRef(new Set<string>());
+  const probeQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const mountedRef = useRef(true);
+  const hintTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const messagesRef = useRef<ChatMessage[]>([]);
+  const playbackRef = useRef({ id: null as number | null, playing: false, finished: false, rate: 1, loading: false });
+  const pendingSeekRef = useRef(new Map<number, number>());
+  const listenedRef = useRef(new Set<number>());
+  messagesRef.current = messages ?? [];
 
   const isSupportChat = useMemo(() => {
     const t = String(meta?.conversationType || "").toLowerCase();
@@ -328,61 +335,50 @@ export default function ChatThreadScreen() {
 
   useEffect(() => {
     void loadVoiceDurationCache().then(() => {
-      setMessages((prev) => (prev ? hydrateVoiceDurations(prev, prev) : prev));
+      if (mountedRef.current) setMessages((prev) => (prev ? hydrateVoiceDurations(prev, prev) : prev));
     });
   }, [convId]);
 
   useEffect(() => {
-    const missing = (messages ?? []).filter((m) => {
-      const key = String(m.clientMessageId || m.id);
-      return (
-        m.messageType === "audio" &&
-        !(m.durationMs && m.durationMs > 0) &&
-        (m.mediaUrl || m.imageUrl || m.localUri) &&
-        m.uploadStatus !== "uploading" &&
-        !probedVoiceIds.current.has(key)
-      );
-    });
-    if (!missing.length) return;
-    let cancelled = false;
-    void (async () => {
-      for (const msg of missing.slice(0, 12)) {
-        if (cancelled) return;
-        const raw = msg.mediaUrl || msg.imageUrl || msg.localUri;
-        if (!raw) continue;
-        probedVoiceIds.current.add(String(msg.clientMessageId || msg.id));
+    const missing = (messages ?? [])
+      .filter((m) => {
+        const raw = m.mediaUrl || m.imageUrl;
+        return m.messageType === "audio" && !m.isDeleted && !m.durationMs && raw && !m.uploadStatus && !probedVoiceIds.current.has(raw);
+      })
+      .slice(-20)
+      .reverse();
+    for (const msg of missing) {
+      const raw = (msg.mediaUrl || msg.imageUrl) as string;
+      probedVoiceIds.current.add(raw);
+      probeQueueRef.current = probeQueueRef.current.then(async () => {
+        if (!mountedRef.current) return;
         const ms = await probeVoiceDurationMs(resolveVoiceUri(raw));
-        if (cancelled || !(ms > 0)) continue;
+        if (!(ms > 0)) return;
         rememberVoiceDuration(msg, ms);
-        setMessages((prev) =>
-          (prev ?? []).map((row) =>
-            row.id === msg.id || (msg.clientMessageId && row.clientMessageId === msg.clientMessageId)
-              ? { ...row, durationMs: ms }
-              : row,
-          ),
-        );
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
+        if (!mountedRef.current) return;
+        setMessages((prev) => (prev ?? []).map((row) => (row.id === msg.id ? { ...row, durationMs: ms } : row)));
+      });
+    }
   }, [messages]);
 
   const releaseChatVoiceFocus = async (reason: string) => {
-    try {
-      await applyMusicAudioSession();
-      await resumeMusicAfterFocus(reason);
-    } catch {
-      /* music optional */
+    if (musicEnabled()) {
+      await applyMusicAudioSession().catch(() => {});
+      await resumeMusicAfterFocus(reason).catch(() => {});
+      return;
     }
+    await restorePlaybackSession(reason);
   };
 
   useEffect(() => {
+    mountedRef.current = true;
+    const uploads = uploadsRef.current;
     return () => {
+      mountedRef.current = false;
       void cancelVoiceRecording();
       setVoiceMeterListener(null);
-      if (recordTimer.current) clearInterval(recordTimer.current);
-      uploadAbortRef.current?.abort();
+      if (hintTimer.current) clearTimeout(hintTimer.current);
+      uploads.forEach((abort) => abort.abort());
       if (soundRef.current) {
         soundRef.current.unloadAsync().catch(() => {});
         soundRef.current = null;
@@ -497,163 +493,27 @@ export default function ChatThreadScreen() {
     }
   };
 
-  const clearRecordingUi = () => {
-    recordingActiveRef.current = false;
-    recordLockedRef.current = false;
-    holdActiveRef.current = false;
-    pendingHoldReleaseRef.current = false;
-    slideCancelRef.current = 0;
-    setRecording(false);
-    setRecordLocked(false);
-    setRecordMs(0);
-    setMeterLevels([]);
-    setVoiceMeterListener(null);
-    if (recordTimer.current) {
-      clearInterval(recordTimer.current);
-      recordTimer.current = null;
-    }
-  };
-
-  useEffect(() => {
-    const sub = AppState.addEventListener("change", (state) => {
-      if (state === "active") return;
-      if (!recording) return;
-      // Always release the mic when backgrounding — locked or not — to avoid
-      // long-lived recording sessions that inflate Anonymous RSS on Android.
-      void (async () => {
-        try {
-          if (recordLocked) {
-            clearRecordingUi();
-            await cancelVoiceRecording();
-            return;
-          }
-          const result = await stopVoiceRecording();
-          clearRecordingUi();
-          if (result && result.durationMs >= VOICE_MIN_MS) {
-            setVoicePreview({
-              uri: result.uri,
-              durationMs: result.durationMs,
-              contentType: result.contentType,
-              fileName: result.fileName,
-              waveform: result.waveform,
-            });
-          }
-        } catch {
-          clearRecordingUi();
-          await cancelVoiceRecording();
-        }
-      })();
-    });
-    return () => sub.remove();
-  }, [recording, recordLocked]);
-
-  const beginRecording = async () => {
-    if (!token || !user || !Number.isFinite(convId) || sending || voiceSending || !voiceAllowed) {
-      return;
-    }
-    if (recording || voicePreview) return;
-    try {
-      // Soft-pause is handled inside startVoiceRecording (keeps resume latch).
-      setVoiceMeterListener((sample) => {
-        setRecordMs(sample.durationMs || Date.now() - recordStartedAt.current);
-        setMeterLevels((prev) => {
-          const next = [...prev, sample.metering];
-          return next.length > 48 ? next.slice(-48) : next;
-        });
-      });
-      await startVoiceRecording();
-      recordingActiveRef.current = true;
-      setRecording(true);
-      setRecordLocked(false);
-      recordLockedRef.current = false;
-      setVoicePreview(null);
-      recordStartedAt.current = Date.now();
-      setRecordMs(0);
-      setMeterLevels([]);
-      recordTimer.current = setInterval(() => {
-        setRecordMs(Date.now() - recordStartedAt.current);
-      }, 250);
-      if (pendingHoldReleaseRef.current) {
-        pendingHoldReleaseRef.current = false;
-        // Finger already lifted (permission sheet / tap) — lock so the take is not lost.
-        recordLockedRef.current = true;
-        setRecordLocked(true);
-      }
-    } catch (e) {
-      clearRecordingUi();
-      Alert.alert(
-        "Microphone",
-        e instanceof Error ? e.message : "Microphone permission is required",
-      );
-    }
-  };
-
-  const cancelRecording = async () => {
-    if (!recording && !recordingActiveRef.current) return;
-    clearRecordingUi();
-    await cancelVoiceRecording();
-  };
-
-  const stopToPreview = async () => {
-    if (!recording) return;
-    clearRecordingUi();
-    try {
-      const result = await stopVoiceRecording();
-      if (!result || result.durationMs < VOICE_MIN_MS) {
-        Alert.alert("Voice message", "Hold a bit longer to record.");
-        return;
-      }
-      setVoicePreview({
-        uri: result.uri,
-        durationMs: result.durationMs,
-        contentType: result.contentType,
-        fileName: result.fileName,
-        waveform: result.waveform,
-      });
-    } catch (e) {
-      Alert.alert(
-        "Recording failed",
-        e instanceof Error ? e.message : "Could not finalize recording",
-      );
-    }
-  };
-
-  useEffect(() => {
-    if (restricted && recording) void stopToPreview();
-  }, [restricted, recording]);
-
-  const discardPreview = () => {
-    setVoicePreview(null);
-  };
-
-  const deliverVoiceMessage = async (input: {
+  type VoiceDelivery = {
     localUri: string;
     contentType: string;
     fileName: string;
     durationMs: number;
     waveform: number[];
     clientMessageId?: string;
-    outboxId?: string;
     optimisticId?: number;
-  }) => {
+    replyToMessageId?: number;
+  };
+
+  const deliverVoiceMessage = (input: VoiceDelivery) => {
     if (!token || !user || !Number.isFinite(convId) || restricted) return;
     const clientMessageId =
       input.clientMessageId || `a-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    if (uploadsRef.current.has(clientMessageId)) return;
     const optimisticId = input.optimisticId ?? -Date.now();
-
-    let outboxId = input.outboxId;
-    if (!outboxId) {
-      try {
-        const item = await enqueueVoiceRecording({
-          conversationId: convId,
-          sourceUri: input.localUri,
-          mimeType: input.contentType,
-        });
-        outboxId = item.id;
-      } catch {
-        /* outbox is best-effort; upload can still proceed from source uri */
-      }
-    }
+    const abort = new AbortController();
+    uploadsRef.current.set(clientMessageId, abort);
+    const patch = (next: Partial<ChatMessage>) =>
+      setMessages((prev) => (prev ?? []).map((m) => (m.clientMessageId === clientMessageId ? { ...m, ...next } : m)));
 
     const optimistic: ChatMessage = {
       id: optimisticId,
@@ -668,6 +528,7 @@ export default function ChatThreadScreen() {
       localUri: input.localUri,
       isRead: false,
       clientMessageId,
+      replyToMessageId: input.replyToMessageId ?? null,
       createdAt: new Date().toISOString(),
       uploadStatus: "uploading",
       uploadProgress: 0,
@@ -675,133 +536,179 @@ export default function ChatThreadScreen() {
       waveform: input.waveform,
     };
     rememberVoiceDuration(optimistic, input.durationMs);
-
     setMessages((prev) => {
       const list = prev ?? [];
-      if (list.some((m) => m.clientMessageId === clientMessageId || m.id === optimisticId)) {
-        return list.map((m) =>
-          m.clientMessageId === clientMessageId || m.id === optimisticId
-            ? { ...m, ...optimistic, uploadStatus: "uploading", uploadProgress: 0 }
-            : m,
-        );
-      }
-      return [...list, optimistic];
+      return list.some((m) => m.clientMessageId === clientMessageId)
+        ? list.map((m) => (m.clientMessageId === clientMessageId ? { ...m, uploadStatus: "uploading", uploadProgress: 0 } : m))
+        : [...list, optimistic];
     });
     setStickToBottom(true);
     userScrolledUp.current = false;
-    setVoiceSending(true);
 
-    const abort = new AbortController();
-    uploadAbortRef.current?.abort();
-    uploadAbortRef.current = abort;
-
-    try {
-      if (outboxId) {
-        await updateVoiceOutbox(outboxId, { status: "uploading", attempts: 1 });
+    const outboxReady = (async () => {
+      const known = outboxIdsRef.current.get(clientMessageId);
+      if (known) return known;
+      try {
+        const item = await enqueueVoiceRecording({
+          conversationId: convId,
+          sourceUri: input.localUri,
+          mimeType: input.contentType,
+        });
+        outboxIdsRef.current.set(clientMessageId, item.id);
+        return item.id;
+      } catch {
+        return undefined;
       }
-      const url = await uploadChatAudio(input.localUri, {
-        token,
-        contentType: input.contentType,
-        fileName: input.fileName,
-        signal: abort.signal,
-        timeoutMs: 60_000,
-        onProgress: (p) => {
-          setMessages((prev) =>
-            (prev ?? []).map((m) =>
-              m.clientMessageId === clientMessageId
-                ? { ...m, uploadProgress: p.percent, uploadStatus: "uploading" }
-                : m,
-            ),
-          );
-        },
-      });
+    })();
 
-      setMessages((prev) =>
-        (prev ?? []).map((m) =>
-          m.clientMessageId === clientMessageId
-            ? { ...m, mediaUrl: url, uploadProgress: 100 }
-            : m,
-        ),
-      );
-
-      if (outboxId) {
-        await updateVoiceOutbox(outboxId, { status: "sending", mediaUrl: url });
-      }
-
-      const saved = await sendMessage(
-        convId,
-        { content: "", messageType: "audio", mediaUrl: url, clientMessageId },
-        { token, signal: abort.signal },
-      );
-      rememberVoiceDuration(
-        { ...saved, clientMessageId, mediaUrl: url, localUri: input.localUri },
-        input.durationMs,
-      );
-      setMessages((prev) =>
-        (prev ?? []).map((m) =>
-          m.clientMessageId === clientMessageId
-            ? {
-                ...saved,
-                durationMs: input.durationMs,
-                waveform: input.waveform,
-                uploadStatus: null,
-                uploadProgress: undefined,
-                localUri: undefined,
-              }
-            : m,
-        ),
-      );
-      if (outboxId) await removeVoiceOutbox(outboxId);
-      setVoicePreview(null);
-    } catch (e) {
-      const cancelled =
-        abort.signal.aborted ||
-        (e instanceof Error && /cancel|abort|timed out/i.test(e.message));
-      setMessages((prev) =>
-        (prev ?? []).map((m) =>
-          m.clientMessageId === clientMessageId
-            ? {
-                ...m,
-                uploadStatus: "failed",
-                localUri: input.localUri,
-              }
-            : m,
-        ),
-      );
-      if (outboxId) {
-        await updateVoiceOutbox(outboxId, {
-          status: "failed",
-          lastError: e instanceof Error ? e.message : "Upload failed",
-        }).catch(() => {});
-      }
-      if (!applyRestrictionError(e) && !cancelled) {
-        Alert.alert(
-          "Voice message failed",
-          e instanceof Error ? e.message : "Could not send voice message. Tap Retry on the bubble.",
+    // Send voice notes one after another so a second note never cancels the first.
+    uploadQueueRef.current = uploadQueueRef.current.then(async () => {
+      const outboxId = await outboxReady;
+      try {
+        if (abort.signal.aborted) throw new Error("Upload cancelled");
+        if (outboxId) await updateVoiceOutbox(outboxId, { status: "uploading", attempts: 1 }).catch(() => {});
+        const url = await uploadChatAudio(input.localUri, {
+          token,
+          contentType: input.contentType,
+          fileName: input.fileName,
+          signal: abort.signal,
+          timeoutMs: 60_000,
+          onProgress: (p) => patch({ uploadProgress: p.percent }),
+        });
+        if (abort.signal.aborted) throw new Error("Upload cancelled");
+        if (outboxId) await updateVoiceOutbox(outboxId, { status: "sending", mediaUrl: url }).catch(() => {});
+        rememberVoiceDuration({ clientMessageId, mediaUrl: url }, input.durationMs);
+        const saved = await sendMessage(
+          convId,
+          { content: "", messageType: "audio", mediaUrl: url, clientMessageId, replyToMessageId: input.replyToMessageId },
+          { token, signal: abort.signal },
         );
+        rememberVoiceDuration({ ...saved, clientMessageId }, input.durationMs);
+        patch({
+          ...saved,
+          durationMs: input.durationMs,
+          waveform: input.waveform,
+          uploadStatus: null,
+          uploadProgress: undefined,
+          localUri: undefined,
+        });
+        if (outboxId) await removeVoiceOutbox(outboxId).catch(() => {});
+        outboxIdsRef.current.delete(clientMessageId);
+      } catch (e) {
+        if (abort.signal.aborted && mountedRef.current) {
+          if (outboxId) await removeVoiceOutbox(outboxId).catch(() => {});
+          outboxIdsRef.current.delete(clientMessageId);
+          return;
+        }
+        patch({ uploadStatus: "failed", localUri: input.localUri });
+        if (outboxId) {
+          await updateVoiceOutbox(outboxId, {
+            status: "failed",
+            lastError: e instanceof Error ? e.message : "Upload failed",
+          }).catch(() => {});
+        }
+        if (mountedRef.current) applyRestrictionError(e);
+      } finally {
+        uploadsRef.current.delete(clientMessageId);
       }
-    } finally {
-      setVoiceSending(false);
-      if (uploadAbortRef.current === abort) uploadAbortRef.current = null;
-    }
-  };
-
-  const sendPreview = async () => {
-    if (!voicePreview || voiceSending || restricted) return;
-    const preview = voicePreview;
-    setVoicePreview(null);
-    await deliverVoiceMessage({
-      localUri: preview.uri,
-      contentType: preview.contentType,
-      fileName: preview.fileName,
-      durationMs: preview.durationMs,
-      waveform: preview.waveform,
     });
   };
 
-  const retryVoiceMessage = async (msg: ChatMessage) => {
-    if (!msg.localUri || voiceSending || restricted) return;
-    await deliverVoiceMessage({
+  const sendTake = (take: VoiceRecordingResult) => {
+    const replyToMessageId = replyTo?.id && replyTo.id > 0 ? replyTo.id : undefined;
+    setReplyTo(null);
+    deliverVoiceMessage({
+      localUri: take.uri,
+      contentType: take.contentType,
+      fileName: take.fileName,
+      durationMs: take.durationMs,
+      waveform: take.waveform,
+      replyToMessageId,
+    });
+  };
+
+  const showVoiceHint = () => {
+    setVoiceHint(t("chat_holdToRecord"));
+    if (hintTimer.current) clearTimeout(hintTimer.current);
+    hintTimer.current = setTimeout(() => setVoiceHint(null), 2200);
+  };
+
+  const pausePlayback = async (reason: string) => {
+    const sound = soundRef.current;
+    if (!sound || !playbackRef.current.playing) return;
+    playbackRef.current.playing = false;
+    setPlayingId(null);
+    await sound.pauseAsync().catch(() => {});
+    await releaseChatVoiceFocus(reason);
+  };
+
+  const voiceDeps = useRef({ sendTake, showVoiceHint, pausePlayback });
+  voiceDeps.current = { sendTake, showVoiceHint, pausePlayback };
+  const voiceSessionRef = useRef<ReturnType<typeof createVoiceSession<VoiceRecordingResult>> | null>(null);
+  voiceSessionRef.current ??= createVoiceSession<VoiceRecordingResult>({
+    prepare: async () => {
+      const permission = await checkMicPermissionForHold();
+      if (permission === "denied") Alert.alert("Microphone", micPermissionMessage());
+      if (permission !== "granted") return false;
+      await voiceDeps.current.pausePlayback("chat-voice-playback-pause");
+      return true;
+    },
+    start: async () => {
+      setVoiceMeterListener((sample) => {
+        setRecordMs(sample.durationMs);
+        setMeterLevels((prev) => [...prev.slice(-23), sample.metering]);
+        if (sample.durationMs >= VOICE_MAX_MS) void voiceSessionRef.current?.interrupt();
+      });
+      await startVoiceRecording();
+    },
+    stop: () => stopVoiceRecording(),
+    cancel: () => cancelVoiceRecording(),
+    pause: () => pauseVoiceRecording(),
+    resume: () => resumeVoiceRecording(),
+    onState: (state) => {
+      setVoiceState(state);
+      if (state === "starting" || state === "idle") {
+        setRecordMs(0);
+        setMeterLevels([]);
+      }
+      if (state === "starting") setVoiceHint(null);
+    },
+    onSend: (take) => voiceDeps.current.sendTake(take),
+    onPreview: (take) => setVoicePreview(take),
+    onTooShort: () => voiceDeps.current.showVoiceHint(),
+    onError: (e) => Alert.alert("Microphone", e instanceof Error ? e.message : "Could not record voice message"),
+  });
+  const voiceSession = voiceSessionRef.current;
+
+  useEffect(() => {
+    voiceSession.attach();
+    return () => voiceSession.dispose();
+  }, [voiceSession]);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") return;
+      // Always release the mic when backgrounding; keep the take for review.
+      void voiceSession.interrupt();
+      void voiceDeps.current.pausePlayback("chat-voice-playback-pause");
+    });
+    return () => sub.remove();
+  }, [voiceSession]);
+
+  useEffect(() => {
+    if (restricted && recording) void voiceSession.cancel();
+  }, [restricted, recording, voiceSession]);
+
+  const discardPreview = () => setVoicePreview(null);
+  const sendPreview = () => {
+    if (!voicePreview || restricted) return;
+    setVoicePreview(null);
+    sendTake(voicePreview);
+  };
+
+  const retryVoiceMessage = (msg: ChatMessage) => {
+    if (!msg.localUri || restricted) return;
+    deliverVoiceMessage({
       localUri: msg.localUri,
       contentType: "audio/mp4",
       fileName: `voice-retry-${Date.now()}.m4a`,
@@ -809,192 +716,168 @@ export default function ChatThreadScreen() {
       waveform: msg.waveform || [],
       clientMessageId: msg.clientMessageId || undefined,
       optimisticId: msg.id,
+      replyToMessageId: msg.replyToMessageId ?? undefined,
     });
   };
 
-  const lockRecording = () => {
-    if (!recordingActiveRef.current && !recording) return;
-    recordLockedRef.current = true;
-    setRecordLocked(true);
+  const cancelVoiceUpload = (msg: ChatMessage) => {
+    if (!msg.clientMessageId) return;
+    uploadsRef.current.get(msg.clientMessageId)?.abort();
+    setMessages((prev) => (prev ?? []).filter((m) => m.clientMessageId !== msg.clientMessageId));
   };
 
-  const finishAndSendVoice = async () => {
-    if (finishingVoiceRef.current) return;
-    if (!recordingActiveRef.current && !recording) return;
-    finishingVoiceRef.current = true;
-    clearRecordingUi();
-    try {
-      const result = await stopVoiceRecording();
-      if (!result || result.durationMs < VOICE_MIN_MS) {
-        Alert.alert("Voice message", "Hold a bit longer to record.");
-        return;
-      }
-      await deliverVoiceMessage({
-        localUri: result.uri,
-        contentType: result.contentType,
-        fileName: result.fileName,
-        durationMs: result.durationMs,
-        waveform: result.waveform,
-      });
-    } catch (e) {
-      Alert.alert(
-        "Recording failed",
-        e instanceof Error ? e.message : "Could not finalize recording",
-      );
-    } finally {
-      finishingVoiceRef.current = false;
-    }
+  const beginRecording = (locked = false) => {
+    if (!token || !user || !Number.isFinite(convId) || sending || !voiceAllowed || voicePreview) return;
+    void voiceSession.press({ locked });
   };
+  const onMicPressIn = () => beginRecording();
+  const onMicPressOut = () => void voiceSession.release();
 
-  const onMicPressIn = () => {
-    holdActiveRef.current = true;
-    pendingHoldReleaseRef.current = false;
-    slideCancelRef.current = 0;
-    void beginRecording();
-  };
-
-  const onMicPressOut = () => {
-    if (!holdActiveRef.current) return;
-    holdActiveRef.current = false;
-    // Let slide-lock / slide-cancel settle before treating release as send.
-    setTimeout(() => {
-      if (recordLockedRef.current) return;
-      if (slideCancelRef.current >= 0.85) return;
-      if (!recordingActiveRef.current) {
-        pendingHoldReleaseRef.current = true;
-        return;
-      }
-      const heldMs = Date.now() - recordStartedAt.current;
-      if (heldMs < VOICE_TAP_LOCK_MS) {
-        lockRecording();
-        return;
-      }
-      void finishAndSendVoice();
-    }, 60);
-  };
-
-  const onMicPress = () => {
-    lockRecording();
-    void beginRecording();
+  const markListened = (msg: ChatMessage) => {
+    if (!token || msg.id <= 0 || msg.senderId === user?.id || msg.isListened || listenedRef.current.has(msg.id)) return;
+    listenedRef.current.add(msg.id);
+    setMessages((prev) => (prev ?? []).map((m) => (m.id === msg.id ? { ...m, isListened: true } : m)));
+    void markVoiceListened(convId, msg.id, { token }).catch(() => listenedRef.current.delete(msg.id));
   };
 
   const playAudio = async (msg: ChatMessage) => {
     const uri = msg.mediaUrl || msg.imageUrl || msg.localUri;
-    if (!uri || msg.uploadStatus === "uploading") return;
+    const pb = playbackRef.current;
+    if (!uri || msg.uploadStatus === "uploading" || pb.loading || voiceSession.state !== "idle") return;
     const absolute = resolveVoiceUri(uri);
     try {
-      // Pause current playing bubble — keep position; release music soft-hold.
-      if (playingId === msg.id && soundRef.current) {
-        const st = await soundRef.current.getStatusAsync();
-        if (st.isLoaded && st.isPlaying) {
-          await soundRef.current.pauseAsync();
-          setPlayingId(null);
-          await releaseChatVoiceFocus("chat-voice-playback-pause");
+      if (pb.id === msg.id && soundRef.current) {
+        if (pb.playing) {
+          await pausePlayback("chat-voice-playback-pause");
           return;
         }
-      }
-
-      // Resume same bubble from paused position (not finished).
-      if (
-        activeAudioId === msg.id &&
-        soundRef.current &&
-        !playbackFinished &&
-        playingId !== msg.id
-      ) {
         const st = await soundRef.current.getStatusAsync();
         if (st.isLoaded) {
           await pauseMusicForFocus("chat-voice-playback").catch(() => {});
-          await soundRef.current.playAsync();
+          if (pb.finished) {
+            await soundRef.current.setPositionAsync(0);
+            setPlaybackProgress(0);
+            pb.finished = false;
+          }
+          pb.playing = true;
           setPlayingId(msg.id);
+          await soundRef.current.playAsync();
+          markListened(msg);
           return;
         }
       }
 
-      // Finished → restart from beginning on next Play.
-      if (activeAudioId === msg.id && soundRef.current && playbackFinished) {
-        const st = await soundRef.current.getStatusAsync();
-        if (st.isLoaded) {
-          await pauseMusicForFocus("chat-voice-playback").catch(() => {});
-          await soundRef.current.setPositionAsync(0);
-          setPlaybackProgress(0);
-          setPlaybackFinished(false);
-          await soundRef.current.playAsync();
-          setPlayingId(msg.id);
-          return;
-        }
-      }
-
-      // Switch to a different message — unload previous (music stays soft-held
-      // until the next voice starts, or we release if start fails below).
+      pb.loading = true;
       if (soundRef.current) {
-        await soundRef.current.stopAsync().catch(() => {});
-        await soundRef.current.unloadAsync().catch(() => {});
+        const previous = soundRef.current;
         soundRef.current = null;
+        previous.setOnPlaybackStatusUpdate(null);
+        await previous.unloadAsync().catch(() => {});
       }
-
+      const startAt = pendingSeekRef.current.get(msg.id) ?? 0;
+      pendingSeekRef.current.clear();
+      pb.id = msg.id;
+      pb.finished = false;
+      pb.playing = true;
+      setActiveAudioId(msg.id);
+      setPlaybackProgress(startAt);
+      setPlayingId(msg.id);
       await pauseMusicForFocus("chat-voice-playback").catch(() => {});
       await Audio.setAudioModeAsync({
         allowsRecordingIOS: false,
         playsInSilentModeIOS: true,
         staysActiveInBackground: false,
       });
-      setActiveAudioId(msg.id);
-      setPlaybackProgress(0);
-      setPlaybackFinished(false);
-      const { sound } = await Audio.Sound.createAsync(
+      let known = msg.durationMs || 0;
+      const { sound, status } = await Audio.Sound.createAsync(
         { uri: absolute },
-        { shouldPlay: true, rate: playbackRate, shouldCorrectPitch: true },
-        (status) => {
-          if (!status.isLoaded) return;
-          const dur = status.durationMillis || msg.durationMs || 1;
-          if (status.durationMillis && status.durationMillis > 0 && !(msg.durationMs && msg.durationMs > 0)) {
-            rememberVoiceDuration(msg, status.durationMillis);
-            setMessages((prev) =>
-              (prev ?? []).map((row) =>
-                row.id === msg.id ? { ...row, durationMs: status.durationMillis } : row,
-              ),
-            );
+        { shouldPlay: false, rate: pb.rate, shouldCorrectPitch: true, progressUpdateIntervalMillis: 80 },
+        (s) => {
+          if (!s.isLoaded || pb.id !== msg.id) return;
+          if (s.durationMillis && s.durationMillis > 0 && !known) {
+            known = s.durationMillis;
+            rememberVoiceDuration(msg, known);
+            setMessages((prev) => (prev ?? []).map((row) => (row.id === msg.id ? { ...row, durationMs: known } : row)));
           }
-          const next = Math.min(1, (status.positionMillis || 0) / dur);
-          setPlaybackProgress(next);
-          if (status.didJustFinish) {
+          const dur = s.durationMillis || known || 1;
+          if (s.didJustFinish) {
+            pb.playing = false;
+            pb.finished = true;
             setPlayingId(null);
-            setPlaybackProgress(1);
-            setPlaybackFinished(true);
-            void releaseChatVoiceFocus("chat-voice-playback-end");
+            setPlaybackProgress(0);
+            const next = nextVoiceNote(messagesRef.current, msg.id);
+            if (next) void playAudioRef.current(next);
+            else void releaseChatVoiceFocus("chat-voice-playback-end");
+            return;
           }
+          if (pb.finished) return;
+          setPlaybackProgress(Math.min(1, (s.positionMillis || 0) / dur));
         },
       );
+      if (!mountedRef.current || voiceSession.state !== "idle") {
+        await sound.unloadAsync().catch(() => {});
+        pb.id = null;
+        pb.playing = false;
+        setPlayingId(null);
+        setActiveAudioId(null);
+        return;
+      }
       soundRef.current = sound;
-      setPlayingId(msg.id);
+      if (startAt > 0 && status.isLoaded && status.durationMillis) {
+        await sound.setPositionAsync(Math.floor(status.durationMillis * startAt));
+      }
+      await sound.playAsync();
+      markListened(msg);
     } catch (e) {
+      pb.playing = false;
       setPlayingId(null);
       await releaseChatVoiceFocus("chat-voice-playback-error");
-      Alert.alert(
-        "Playback failed",
-        e instanceof Error ? e.message : "Could not play voice message",
-      );
+      Alert.alert("Playback failed", e instanceof Error ? e.message : "Could not play voice message");
+    } finally {
+      pb.loading = false;
     }
   };
+  const playAudioRef = useRef(playAudio);
+  playAudioRef.current = playAudio;
 
-  const seekAudio = async (fraction: number) => {
-    const clamped = Math.max(0, Math.min(1, fraction));
+  const seekAudio = async (msg: ChatMessage, fraction: number) => {
+    const clamped = Math.max(0, Math.min(0.98, fraction));
+    const pb = playbackRef.current;
+    if (pb.id !== msg.id || !soundRef.current) {
+      if (pb.loading) return;
+      if (soundRef.current) {
+        const previous = soundRef.current;
+        soundRef.current = null;
+        previous.setOnPlaybackStatusUpdate(null);
+        void previous.unloadAsync().catch(() => {});
+        if (pb.playing) void releaseChatVoiceFocus("chat-voice-playback-pause");
+      }
+      pendingSeekRef.current.clear();
+      pendingSeekRef.current.set(msg.id, clamped);
+      pb.id = msg.id;
+      pb.playing = false;
+      pb.finished = false;
+      setPlayingId(null);
+      setActiveAudioId(msg.id);
+      setPlaybackProgress(clamped);
+      return;
+    }
+    pb.finished = false;
     setPlaybackProgress(clamped);
-    setPlaybackFinished(clamped >= 0.999);
-    if (!soundRef.current) return;
     try {
       const st = await soundRef.current.getStatusAsync();
       if (!st.isLoaded || !st.durationMillis) return;
       await soundRef.current.setPositionAsync(Math.floor(st.durationMillis * clamped));
-      if (clamped < 0.999) setPlaybackFinished(false);
     } catch {
       /* ignore */
     }
   };
 
   const cycleSpeed = async () => {
-    const idx = PLAYBACK_RATES.indexOf(playbackRate as (typeof PLAYBACK_RATES)[number]);
+    const pb = playbackRef.current;
+    const idx = PLAYBACK_RATES.indexOf(pb.rate as (typeof PLAYBACK_RATES)[number]);
     const next = PLAYBACK_RATES[(idx + 1) % PLAYBACK_RATES.length];
+    pb.rate = next;
     setPlaybackRate(next);
     if (soundRef.current) {
       try {
@@ -1295,10 +1178,11 @@ export default function ChatThreadScreen() {
                 onCycleSpeed={() => void cycleSpeed()}
                 onRetryUpload={
                   item.uploadStatus === "failed" && !restricted
-                    ? () => void retryVoiceMessage(item)
+                    ? () => retryVoiceMessage(item)
                     : undefined
                 }
-                onSeekAudio={(fraction) => void seekAudio(fraction)}
+                onCancelUpload={item.uploadStatus === "uploading" ? () => cancelVoiceUpload(item) : undefined}
+                onSeekAudio={(fraction) => void seekAudio(item, fraction)}
                 onPressProduct={openProductCard}
               />
             )}
@@ -1326,17 +1210,16 @@ export default function ChatThreadScreen() {
       <View style={styles.composerWrap}>
         {restricted && !recording ? (
           <AccountRestrictionNotice state={restrictionState} language={lang} onSupport={() => router.push("/support")} bottomInset={composerBottomInset} />
-        ) : recording && recordLocked ? (
+        ) : recordLocked ? (
           <VoiceRecordingOverlay
             visible
             durationMs={recordMs}
             locked
+            paused={voiceState === "paused"}
             levels={meterLevels}
-            onCancel={() => void cancelRecording()}
-            onStop={() => void stopToPreview()}
-            onSend={() => void finishAndSendVoice()}
-            onLock={lockRecording}
-            lockedLabel={t("chat_recordingLocked") || "Recording locked"}
+            onCancel={() => void voiceSession.cancel()}
+            onStop={() => void voiceSession.togglePause()}
+            onSend={() => void voiceSession.send()}
             bottomInset={composerBottomInset}
           />
         ) : voicePreview ? (
@@ -1344,9 +1227,8 @@ export default function ChatThreadScreen() {
             uri={voicePreview.uri}
             durationMs={voicePreview.durationMs}
             levels={voicePreview.waveform}
-            sending={voiceSending}
             onDelete={discardPreview}
-            onSend={() => void sendPreview()}
+            onSend={sendPreview}
             bottomInset={composerBottomInset}
           />
         ) : (
@@ -1358,17 +1240,13 @@ export default function ChatThreadScreen() {
             onOpenCamera={() => void onOpenCamera()}
             onMicPressIn={voiceAllowed ? onMicPressIn : undefined}
             onMicPressOut={voiceAllowed ? onMicPressOut : undefined}
-            onMicPress={voiceAllowed ? onMicPress : undefined}
-            onLockRecording={lockRecording}
-            onCancelRecording={() => void cancelRecording()}
-            onSlideCancelProgress={(p) => {
-              slideCancelRef.current = p;
-              if (p >= 1) void cancelRecording();
-            }}
-            sending={sending || voiceSending}
+            onMicAccessibleStart={voiceAllowed ? () => beginRecording(true) : undefined}
+            onLockRecording={() => voiceSession.lock()}
+            onCancelRecording={() => void voiceSession.cancel()}
+            sending={sending}
             recording={recording}
-            recordLocked={recordLocked}
             recordMs={recordMs}
+            voiceHint={voiceHint}
             voiceAllowed={voiceAllowed}
             galleryTestID="auto-id-a275fa8f"
             sendTestID="auto-id-c2381167"
@@ -1428,6 +1306,8 @@ const styles = StyleSheet.create({
   },
   composerWrap: {
     backgroundColor: T.composerBg,
+    zIndex: 5,
+    overflow: "visible",
   },
   viewer: {
     flex: 1,

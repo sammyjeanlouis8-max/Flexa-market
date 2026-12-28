@@ -73,7 +73,7 @@ test("Android IME padding handles overlay, partial and full resize, closing, and
 
 test("audio bubbles shrink on narrow screens and keep the seek control usable", () => {
   const bubble = read("components/chat/MessageBubble.tsx");
-  assert.match(bubble, /wrapAudio: \{ width: 200, maxWidth: "85%"/);
+  assert.match(bubble, /wrapAudio: \{ width: 236, maxWidth: "82%"/);
   assert.doesNotMatch(bubble, /bubbleAudio: \{ minWidth/);
   assert.match(bubble, /audioMeta: \{\s*flexDirection: "row"/);
   assert.match(bubble, /progressHit: \{\s*flex: 1/);

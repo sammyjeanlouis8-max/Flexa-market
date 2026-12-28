@@ -1,7 +1,8 @@
 import { Audio } from "expo-av";
-import { Feather } from "@expo/vector-icons";
+import { Feather, Ionicons } from "@expo/vector-icons";
 import React, { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { formatVoiceDuration as formatDuration } from "@/lib/voiceGesture";
 import { chatTheme as T } from "./chatTheme";
 import {
   applyMusicAudioSession,
@@ -19,13 +20,6 @@ type Props = {
   onSend: () => void;
   bottomInset?: number;
 };
-
-function formatDuration(ms: number) {
-  const s = Math.max(0, Math.floor(ms / 1000));
-  const m = Math.floor(s / 60);
-  const r = s % 60;
-  return `${m}:${String(r).padStart(2, "0")}`;
-}
 
 /** Preview recorded audio before upload — linear progress, no waveform. */
 export function VoicePreviewBar({
@@ -88,7 +82,7 @@ export function VoicePreviewBar({
       });
       const { sound } = await Audio.Sound.createAsync(
         { uri },
-        { shouldPlay: true },
+        { shouldPlay: true, progressUpdateIntervalMillis: 100 },
         (status) => {
           if (!status.isLoaded) return;
           const dur = status.durationMillis || durationMs || 1;
@@ -111,74 +105,65 @@ export function VoicePreviewBar({
   };
 
   const elapsedMs = Math.round(progress * (durationMs || 0));
-  const timeLabel =
-    playing || progress > 0.001
-      ? `${formatDuration(elapsedMs)} / ${formatDuration(durationMs)}`
-      : formatDuration(durationMs);
+  const timeLabel = formatDuration(playing || progress > 0.001 ? elapsedMs : durationMs);
 
   return (
-    <View
-      style={[styles.wrap, { paddingBottom: Math.max(bottomInset, 8) }]}
-      testID="chat-voice-preview"
-    >
-      <Pressable
-        testID="chat-voice-preview-delete"
-        accessibilityRole="button"
-        accessibilityLabel="Delete recording"
-        style={styles.trashBtn}
-        onPress={() => {
-          void (async () => {
-            try {
-              await soundRef.current?.stopAsync();
-              await soundRef.current?.unloadAsync();
-            } catch { /* */ }
-            soundRef.current = null;
-            setPlaying(false);
-            await releaseMusic("voice-preview-delete");
-            onDelete();
-          })();
-        }}
-        disabled={sending}
-      >
-        <Feather name="trash-2" size={18} color={T.danger} />
-      </Pressable>
-
-      <Pressable
-        hitSlop={6}
-        testID="chat-voice-preview-play"
-        accessibilityRole="button"
-        accessibilityLabel={playing ? "Pause preview" : "Play preview"}
-        style={styles.playBtn}
-        onPress={() => void togglePreview()}
-        disabled={sending}
-      >
-        <Feather name={playing ? "pause" : "play"} size={16} color={T.white} />
-      </Pressable>
-
-      <View style={styles.progressBlock}>
+    <View style={[styles.wrap, { paddingBottom: Math.max(bottomInset, 8) }]} testID="chat-voice-preview">
+      <View style={styles.player}>
+        <Pressable
+          hitSlop={8}
+          testID="chat-voice-preview-play"
+          accessibilityRole="button"
+          accessibilityLabel={playing ? "Pause preview" : "Play preview"}
+          style={styles.playBtn}
+          onPress={() => void togglePreview()}
+          disabled={sending}
+        >
+          <Ionicons name={playing ? "pause" : "play"} size={16} color={T.emerald} />
+        </Pressable>
         <View style={styles.progressTrack} testID="chat-voice-preview-progress">
           <View style={[styles.progressFill, { width: `${progress * 100}%` }]} />
-          {progress > 0 ? (
-            <View style={[styles.progressThumb, { left: `${Math.min(100, progress * 100)}%` }]} />
-          ) : null}
+          <View style={[styles.progressThumb, { left: `${Math.min(100, progress * 100)}%` }]} />
         </View>
         <Text style={styles.time}>{timeLabel}</Text>
       </View>
-
-      <Pressable
-        testID="chat-voice-preview-send"
-        accessibilityRole="button"
-        accessibilityLabel="Send voice message"
-        style={[styles.sendBtn, sending && styles.sendDisabled]}
-        onPress={onSend}
-        disabled={sending}
-      >
-        {sending ? (
-          <ActivityIndicator color="#fff" size="small" />
-        ) : (
-          <Feather name="send" size={17} color="#fff" />
-        )}
-      </Pressable>
+      <View style={styles.bar}>
+        <Pressable
+          testID="chat-voice-preview-delete"
+          accessibilityRole="button"
+          accessibilityLabel="Delete recording"
+          style={styles.trashBtn}
+          onPress={() => {
+            void (async () => {
+              try {
+                await soundRef.current?.stopAsync();
+                await soundRef.current?.unloadAsync();
+              } catch { /* */ }
+              soundRef.current = null;
+              setPlaying(false);
+              await releaseMusic("voice-preview-delete");
+              onDelete();
+            })();
+          }}
+  disabled={sending}
+        >
+          <Feather name="trash-2" size={22} color={T.muted} />
+        </Pressable>
+        <Pressable
+          testID="chat-voice-preview-send"
+          accessibilityRole="button"
+          accessibilityLabel="Send voice message"
+          style={[styles.sendBtn, sending && styles.sendDisabled]}
+          onPress={onSend}
+          disabled={sending}
+        >
+          {sending ? (
+            <ActivityIndicator color="#fff" size="small" />
+          ) : (
+            <Ionicons name="send" size={19} color="#fff" style={styles.sendIcon} />
+          )}
+        </Pressable>
+      </View>
     </View>
   );
 }
@@ -188,44 +173,24 @@ const styles = StyleSheet.create({
     backgroundColor: T.composerBg,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: T.line,
-    paddingHorizontal: 10,
-    paddingTop: 8,
+    paddingHorizontal: 12,
+    paddingTop: 10,
+    gap: 10,
+  },
+  player: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    gap: 10,
+    height: 40,
+    paddingHorizontal: 12,
+    borderRadius: 20,
+    backgroundColor: T.emeraldSoft,
   },
-  trashBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#FEF2F2",
-  },
-  playBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: T.emerald,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  progressBlock: { flex: 1, gap: 2, minWidth: 0 },
-  progressTrack: {
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: T.emeraldTrack,
-    position: "relative",
-    overflow: "visible",
-  },
-  progressFill: {
-    position: "absolute",
-    left: 0,
-    top: 0,
-    bottom: 0,
-    borderRadius: 2,
-    backgroundColor: T.emerald,
-  },
+  bar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  trashBtn: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center" },
+  playBtn: { width: 28, height: 28, alignItems: "center", justifyContent: "center" },
+  progressTrack: { flex: 1, height: 4, borderRadius: 2, backgroundColor: T.emeraldTrack, position: "relative", overflow: "visible" },
+  progressFill: { position: "absolute", left: 0, top: 0, bottom: 0, borderRadius: 2, backgroundColor: T.emerald },
   progressThumb: {
     position: "absolute",
     top: -4,
@@ -237,19 +202,8 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: T.emerald,
   },
-  time: {
-    fontVariant: ["tabular-nums"],
-    fontWeight: "700",
-    color: T.emeraldDark,
-    fontSize: 12,
-  },
-  sendBtn: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: T.emerald,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  sendDisabled: { backgroundColor: "#6EE7B7" },
+  time: { fontVariant: ["tabular-nums"], fontWeight: "600", color: T.emeraldDark, fontSize: 13, minWidth: 34, textAlign: "right" },
+  sendBtn: { width: 48, height: 48, borderRadius: 24, backgroundColor: T.orange, alignItems: "center", justifyContent: "center" },
+  sendIcon: { marginLeft: 2 },
+  sendDisabled: { backgroundColor: "#FDBA74" },
 });

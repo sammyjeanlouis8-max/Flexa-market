@@ -2,8 +2,9 @@
  * Chat voice notes — expo-av recording + live metering (iOS + Android).
  * Uses HIGH_QUALITY (AAC/M4A) which Wasabi + put-proxy already accept as audio/mp4.
  */
-import { Audio, InterruptionModeAndroid, InterruptionModeIOS } from "expo-av";
+import { Audio, InterruptionModeAndroid, InterruptionModeIOS, type AVPlaybackStatus } from "expo-av";
 import { Platform } from "react-native";
+import { musicEnabled } from "./musicFeature";
 import { beginOtaBusy, endOtaBusy } from "./otaBusyGate";
 
 export type VoiceRecordingResult = {
@@ -40,6 +41,44 @@ export async function ensureMicPermission(): Promise<boolean> {
   if (current.granted) return true;
   const next = await Audio.requestPermissionsAsync();
   return next.granted;
+}
+
+/** True only when the mic is already allowed; otherwise asks once and returns false. */
+export async function checkMicPermissionForHold(): Promise<"granted" | "asked" | "denied"> {
+  const current = await Audio.getPermissionsAsync();
+  if (current.granted) return "granted";
+  if (!current.canAskAgain) return "denied";
+  const next = await Audio.requestPermissionsAsync();
+  return next.granted ? "asked" : "denied";
+}
+
+export function micPermissionMessage(): string {
+  return Platform.OS === "ios"
+    ? "Microphone permission is required for voice messages. Enable it in Settings → Flexa Market."
+    : "Microphone permission is required for voice messages.";
+}
+
+/** Leave the iOS record session so playback uses the loudspeaker. */
+export async function restorePlaybackSession(reason: string): Promise<void> {
+  if (musicEnabled()) {
+    try {
+      const { applyMusicAudioSession, resumeAfterInterruption } = await import("@/lib/musicPlayer");
+      await applyMusicAudioSession();
+      await resumeAfterInterruption(reason);
+      return;
+    } catch {
+      /* fall through to the plain playback session */
+    }
+  }
+  await Audio.setAudioModeAsync({
+    allowsRecordingIOS: false,
+    playsInSilentModeIOS: true,
+    staysActiveInBackground: false,
+    interruptionModeIOS: InterruptionModeIOS.DuckOthers,
+    interruptionModeAndroid: InterruptionModeAndroid.DuckOthers,
+    shouldDuckAndroid: true,
+    playThroughEarpieceAndroid: false,
+  }).catch(() => {});
 }
 
 export async function startVoiceRecording(): Promise<void> {
@@ -81,10 +120,15 @@ export async function startVoiceRecording(): Promise<void> {
   });
 
   const recording = new Audio.Recording();
-  await recording.prepareToRecordAsync({
-    ...Audio.RecordingOptionsPresets.HIGH_QUALITY,
-    isMeteringEnabled: true,
-  });
+  try {
+    await recording.prepareToRecordAsync({
+      ...Audio.RecordingOptionsPresets.HIGH_QUALITY,
+      isMeteringEnabled: true,
+    });
+  } catch (e) {
+    await restorePlaybackSession("voice-recording-error");
+    throw e;
+  }
   recording.setProgressUpdateInterval(80);
   recording.setOnRecordingStatusUpdate((status) => {
     if (!status.isRecording) return;
@@ -97,7 +141,13 @@ export async function startVoiceRecording(): Promise<void> {
       durationMs: Number(status.durationMillis || 0),
     });
   });
-  await recording.startAsync();
+  try {
+    await recording.startAsync();
+  } catch (e) {
+    await recording.stopAndUnloadAsync().catch(() => {});
+    await restorePlaybackSession("voice-recording-error");
+    throw e;
+  }
   activeRecording = recording;
   beginOtaBusy("voice_recording");
 }
@@ -136,21 +186,7 @@ export async function stopVoiceRecording(): Promise<VoiceRecordingResult | null>
   }
 
   // Restore music-compatible background session and auto-resume if eligible.
-  try {
-    const { applyMusicAudioSession, resumeAfterInterruption } = await import("@/lib/musicPlayer");
-    await applyMusicAudioSession();
-    await resumeAfterInterruption("voice-recording-end");
-  } catch {
-    await Audio.setAudioModeAsync({
-      allowsRecordingIOS: false,
-      playsInSilentModeIOS: true,
-      staysActiveInBackground: true,
-      interruptionModeIOS: InterruptionModeIOS.DuckOthers,
-      interruptionModeAndroid: InterruptionModeAndroid.DuckOthers,
-      shouldDuckAndroid: true,
-      playThroughEarpieceAndroid: false,
-    });
-  }
+  await restorePlaybackSession("voice-recording-end");
 
   const uri = recording.getURI();
   if (!uri) return null;
@@ -172,43 +208,65 @@ export async function stopVoiceRecording(): Promise<VoiceRecordingResult | null>
   };
 }
 
-export async function pauseVoiceRecording(): Promise<void> {
+export async function pauseVoiceRecording(): Promise<boolean> {
   const recording = activeRecording;
-  if (!recording) return;
+  if (!recording) return false;
   try {
     await recording.pauseAsync();
+    return true;
   } catch {
-    /* some platforms finalize more reliably via stop */
+    return false;
   }
 }
 
-export async function resumeVoiceRecording(): Promise<void> {
+export async function resumeVoiceRecording(): Promise<boolean> {
   const recording = activeRecording;
-  if (!recording) return;
+  if (!recording) return false;
   try {
     await recording.startAsync();
+    return true;
   } catch {
-    /* ignore */
+    return false;
   }
 }
 
 export async function probeVoiceDurationMs(uri: string): Promise<number> {
   if (!uri) return 0;
-  let sound: Audio.Sound | null = null;
+  const sound = new Audio.Sound();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let poll: ReturnType<typeof setInterval> | undefined;
+  let done = false;
   try {
-    const created = await Audio.Sound.createAsync({ uri }, { shouldPlay: false });
-    sound = created.sound;
-    const status = created.status;
-    const ms = status.isLoaded ? Number(status.durationMillis || 0) : 0;
-    return Number.isFinite(ms) && ms > 0 ? ms : 0;
-  } catch {
-    return 0;
+    const probe = new Promise<number>((resolve) => {
+      timer = setTimeout(() => resolve(0), 8000);
+      const read = (status: AVPlaybackStatus) => {
+        if (!status.isLoaded) {
+          if ("error" in status && status.error) resolve(0);
+          return;
+        }
+        const ms = Number(status.durationMillis || 0);
+        if (Number.isFinite(ms) && ms > 0) resolve(ms);
+      };
+      sound.setOnPlaybackStatusUpdate(read);
+      sound
+        .loadAsync({ uri }, { shouldPlay: false, progressUpdateIntervalMillis: 250 }, false)
+        .then((status) => {
+          if (done) {
+            void sound.unloadAsync().catch(() => {});
+            return;
+          }
+          read(status);
+          poll = setInterval(() => void sound.getStatusAsync().then(read).catch(() => {}), 150);
+        })
+        .catch(() => resolve(0));
+    });
+    return await probe;
   } finally {
-    try {
-      await sound?.unloadAsync();
-    } catch {
-      /* ignore */
-    }
+    done = true;
+    if (timer) clearTimeout(timer);
+    if (poll) clearInterval(poll);
+    sound.setOnPlaybackStatusUpdate(null);
+    void sound.unloadAsync().catch(() => {});
   }
 }
 
@@ -224,21 +282,7 @@ export async function cancelVoiceRecording(): Promise<void> {
   } catch {
     /* ignore */
   }
-  try {
-    const { applyMusicAudioSession, resumeAfterInterruption } = await import("@/lib/musicPlayer");
-    await applyMusicAudioSession();
-    await resumeAfterInterruption("voice-recording-cancel");
-  } catch {
-    await Audio.setAudioModeAsync({
-      allowsRecordingIOS: false,
-      playsInSilentModeIOS: true,
-      staysActiveInBackground: true,
-      interruptionModeIOS: InterruptionModeIOS.DuckOthers,
-      interruptionModeAndroid: InterruptionModeAndroid.DuckOthers,
-      shouldDuckAndroid: true,
-      playThroughEarpieceAndroid: false,
-    }).catch(() => {});
-  }
+  await restorePlaybackSession("voice-recording-cancel");
 }
 
 export function isVoiceRecordingActive(): boolean {

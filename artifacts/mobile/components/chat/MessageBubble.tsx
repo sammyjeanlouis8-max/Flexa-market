@@ -1,4 +1,4 @@
-import { Feather } from "@expo/vector-icons";
+import { Feather, Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import React, { useMemo, useRef } from "react";
@@ -6,6 +6,8 @@ import {
   ActivityIndicator,
   LayoutChangeEvent,
   Linking,
+  PanResponder,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -19,20 +21,13 @@ import {
 } from "@/lib/chatProductCard";
 import { digitalPaymentCanPay, parseDigitalPaymentMessage } from "@/lib/digitalPaymentMessage";
 import { resolveMediaUrl } from "@/lib/mediaUrl";
+import { formatVoiceDuration as formatDuration } from "@/lib/voiceGesture";
 import { chatTheme as T } from "./chatTheme";
 
 function mediaUri(msg: ChatMessage): string | null {
   const raw = msg.imageUrl || msg.mediaUrl || msg.localUri;
   if (!raw) return null;
   return resolveMediaUrl(raw) || raw;
-}
-
-function formatDuration(ms?: number) {
-  if (!ms || ms < 0) return "0:00";
-  const s = Math.max(0, Math.floor(ms / 1000));
-  const m = Math.floor(s / 60);
-  const r = s % 60;
-  return `${m}:${String(r).padStart(2, "0")}`;
 }
 
 type Props = {
@@ -47,6 +42,7 @@ type Props = {
   onPressAudio?: () => void;
   onCycleSpeed?: () => void;
   onRetryUpload?: () => void;
+  onCancelUpload?: () => void;
   onSeekAudio?: (fraction: number) => void;
   onPressProduct?: (card: ChatProductPreview) => void;
 };
@@ -160,6 +156,7 @@ export function MessageBubble({
   onPressAudio,
   onCycleSpeed,
   onRetryUpload,
+  onCancelUpload,
   onSeekAudio,
   onPressProduct,
 }: Props) {
@@ -178,22 +175,37 @@ export function MessageBubble({
   const router = useRouter();
   const time = useMemo(() => formatMessageTime(message.createdAt), [message.createdAt]);
   const progressTrackWidth = useRef(160);
+  const seekRef = useRef(onSeekAudio);
+  seekRef.current = onSeekAudio;
   const frac = Math.max(0, Math.min(1, playbackProgress || 0));
   const totalMs = Math.max(0, Number(message.durationMs) || 0);
   const elapsedMs = Math.round(frac * (totalMs || 0));
   const showElapsed = Boolean(playing || frac > 0.001);
-  const durationLabel = showElapsed
-    ? `${formatDuration(elapsedMs)} / ${formatDuration(totalMs)}`
-    : formatDuration(totalMs);
+  const durationLabel = formatDuration(showElapsed ? elapsedMs : totalMs);
+  const uploading = message.uploadStatus === "uploading";
+  const failed = message.uploadStatus === "failed" && Boolean(onRetryUpload);
 
   const isAudio = Boolean(audio || message.messageType === "audio");
   const isMediaOnly = Boolean(!deleted && (img || video) && !translation);
 
-  const seekFromEvent = (locationX: number) => {
-    if (!onSeekAudio) return;
-    const w = Math.max(1, progressTrackWidth.current);
-    onSeekAudio(Math.max(0, Math.min(1, locationX / w)));
+  const seekTrack = useRef<View>(null);
+  const seekToPageX = (pageX: number) => {
+    seekTrack.current?.measureInWindow((left, _top, width) => {
+      const w = Math.max(1, width || progressTrackWidth.current);
+      seekRef.current?.(Math.max(0, Math.min(1, (pageX - left) / w)));
+    });
   };
+  const seekPan = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponderCapture: (_, g) =>
+          Boolean(seekRef.current) && Math.abs(g.dx) > 6 && Math.abs(g.dx) > Math.abs(g.dy),
+        onPanResponderTerminationRequest: () => false,
+        onPanResponderGrant: (_, g) => seekToPageX(g.moveX),
+        onPanResponderMove: (_, g) => seekToPageX(g.moveX),
+      }),
+    [],
+  );
 
   if (!deleted && payment) {
     const canPay = payment.kind === "request" && digitalPaymentCanPay(payment.status) && !mine && !!payment.paymentRequestId;
@@ -296,68 +308,102 @@ export function MessageBubble({
           </Pressable>
         ) : isAudio ? (
           <View style={styles.audioBlock} testID={`chat-audio-linear-${message.id}`}>
-            <Pressable
-              hitSlop={7}
-              testID={`chat-audio-${message.id}`}
-              style={styles.playBtnEmerald}
-              onPress={onPressAudio}
-              accessibilityRole="button"
-              accessibilityLabel={playing ? "Pause voice message" : "Play voice message"}
-              disabled={message.uploadStatus === "uploading"}
-            >
-              {message.uploadStatus === "uploading" ? (
-                <ActivityIndicator size="small" color={T.white} />
-              ) : (
-                <Feather name={playing ? "pause" : "play"} size={14} color={T.white} />
-              )}
-            </Pressable>
+            {uploading ? (
+              <Pressable
+                hitSlop={7}
+                testID={`chat-audio-cancel-${message.id}`}
+                style={styles.uploadBtn}
+                onPress={onCancelUpload}
+                disabled={!onCancelUpload}
+                accessibilityRole="button"
+                accessibilityLabel="Cancel sending voice message"
+              >
+                <ActivityIndicator size="large" color={T.emerald} style={styles.uploadRing} />
+                <View style={styles.uploadCore}>
+                  <Feather name="x" size={10} color={T.white} />
+                </View>
+              </Pressable>
+            ) : (
+              <Pressable
+                hitSlop={7}
+                testID={`chat-audio-${message.id}`}
+                style={styles.playBtnEmerald}
+                onPress={onPressAudio}
+                onLongPress={onLongPress}
+                delayLongPress={280}
+                accessibilityRole="button"
+                accessibilityLabel={playing ? "Pause voice message" : "Play voice message"}
+              >
+                <Ionicons name={playing ? "pause" : "play"} size={15} color={T.white} style={playing ? undefined : styles.playIcon} />
+              </Pressable>
+            )}
 
-            <Pressable
-              testID={`chat-audio-seek-${message.id}`}
-              style={styles.progressHit}
-              onLayout={(e: LayoutChangeEvent) => {
-                progressTrackWidth.current = e.nativeEvent.layout.width;
-              }}
-              onPress={(e) => seekFromEvent(e.nativeEvent.locationX)}
-              accessibilityRole="adjustable"
-              accessibilityLabel="Seek voice message"
-            >
-              <View style={styles.progressTrack}>
-                <View style={[styles.progressFill, { width: `${frac * 100}%` }]} />
-                {frac > 0 ? (
-                  <View style={[styles.progressThumb, { left: `${Math.min(100, frac * 100)}%` }]} />
+            <View style={styles.audioBody}>
+              <View style={styles.audioTop} {...(uploading ? {} : seekPan.panHandlers)}>
+                <Pressable
+                  ref={seekTrack}
+                  testID={`chat-audio-seek-${message.id}`}
+                  onPress={(e) => seekToPageX(e.nativeEvent.pageX)}
+                  onLongPress={onLongPress}
+                  delayLongPress={280}
+                  disabled={uploading}
+                  style={[styles.progressHit, Platform.OS === "web" && ({ touchAction: "pan-y" } as object)]}
+                  onLayout={(e: LayoutChangeEvent) => {
+                    progressTrackWidth.current = e.nativeEvent.layout.width;
+                  }}
+                  accessibilityRole="adjustable"
+                  accessibilityLabel="Seek voice message"
+                  accessibilityValue={{ min: 0, max: 100, now: Math.round(frac * 100) }}
+                >
+                  <View style={styles.progressTrack} pointerEvents="none">
+                    <View style={[styles.progressFill, { width: `${frac * 100}%` }]} />
+                    <View
+                      style={[
+                        styles.progressThumb,
+                        { left: `${frac * 100}%` },
+                        !mine && !message.isListened && !showElapsed && styles.progressThumbNew,
+                      ]}
+                    />
+                  </View>
+                </Pressable>
+                {failed ? (
+                  <Pressable
+                    testID={`chat-audio-retry-${message.id}`}
+                    onPress={onRetryUpload}
+                    style={styles.retryChip}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel="Retry sending voice message"
+                  >
+                    <Feather name="refresh-cw" size={11} color={T.danger} />
+                    <Text style={styles.retryTextEmerald}>Retry</Text>
+                  </Pressable>
+                ) : showElapsed ? (
+                  <Pressable
+                    testID={`chat-audio-speed-${message.id}`}
+                    onPress={onCycleSpeed}
+                    hitSlop={8}
+                    style={styles.speedChipEmerald}
+                    accessibilityRole="button"
+                    accessibilityLabel="Playback speed"
+                  >
+                    <Text style={styles.speedTextEmerald}>{playbackRate}x</Text>
+                  </Pressable>
                 ) : null}
               </View>
-            </Pressable>
-
-            <View style={styles.audioMeta}>
-              {message.uploadStatus === "failed" && onRetryUpload ? (
-                <Pressable
-                  testID={`chat-audio-retry-${message.id}`}
-                  onPress={onRetryUpload}
-                  style={styles.retryChip}
-                  hitSlop={6}
-                >
-                  <Feather name="refresh-cw" size={10} color={T.emerald} />
-                  <Text style={styles.retryTextEmerald}>Retry</Text>
-                </Pressable>
-              ) : playing || frac > 0.001 ? (
-                <Pressable
-                  testID={`chat-audio-speed-${message.id}`}
-                  onPress={onCycleSpeed}
-                  hitSlop={8}
-                  style={styles.speedChipEmerald}
-                >
-                  <Text style={styles.speedTextEmerald}>{playbackRate}x</Text>
-                </Pressable>
-              ) : null}
-              <Text style={styles.durationEmerald}>
-                {message.uploadStatus === "uploading"
-                  ? `${Math.round(message.uploadProgress || 0)}%`
-                  : durationLabel}
-              </Text>
-              <Text style={[styles.msgTime, styles.msgTimeVoice]}>{time}</Text>
-              <DeliveryTicks mine={mine} message={message} voice />
+              <View style={styles.audioMeta}>
+                <Text style={styles.durationEmerald} testID={`chat-audio-duration-${message.id}`}>
+                  {durationLabel}
+                </Text>
+                <View style={styles.audioStamp}>
+                  <Text style={[styles.msgTime, styles.msgTimeVoice]} numberOfLines={1}>{time}</Text>
+                  {mine && message.isListened && !message.uploadStatus ? (
+                    <Ionicons name="mic" size={11} color="#0EA5E9" style={styles.tick} />
+                  ) : (
+                    <DeliveryTicks mine={mine} message={message} voice />
+                  )}
+                </View>
+              </View>
             </View>
           </View>
         ) : (
@@ -368,17 +414,18 @@ export function MessageBubble({
 
         {translation ? <Text style={styles.translated}>{translation}</Text> : null}
 
-        {!isMediaOnly && !isAudio ? (
+        {!isMediaOnly && !(isAudio && !deleted) ? (
           <View style={styles.metaRow}>
             <Text
               style={[
                 styles.msgTime,
-                mine && styles.msgTimeMine,
+                mine && !isAudio && styles.msgTimeMine,
+                isAudio && styles.msgTimeVoice,
               ]}
             >
               {time}
             </Text>
-            <DeliveryTicks mine={mine} message={message} />
+            <DeliveryTicks mine={mine} message={message} voice={isAudio} />
           </View>
         ) : null}
       </Pressable>
@@ -573,8 +620,8 @@ const styles = StyleSheet.create({
   tickRow: { flexDirection: "row", width: 16 },
   tickOverlap: { marginRight: -6 },
   tickSecond: {},
-  wrapAudio: { width: 200, maxWidth: "85%" },
-  bubbleAudio: { width: "100%", paddingHorizontal: 8, paddingTop: 7, paddingBottom: 7 },
+  wrapAudio: { width: 236, maxWidth: "82%" },
+  bubbleAudio: { width: "100%", paddingLeft: 8, paddingRight: 10, paddingTop: 6, paddingBottom: 5 },
   bubbleVoiceMine: {
     backgroundColor: T.voiceBubbleMine,
     borderWidth: StyleSheet.hairlineWidth,
@@ -583,7 +630,7 @@ const styles = StyleSheet.create({
   bubbleVoiceTheirs: {
     backgroundColor: T.white,
   },
-  audioBlock: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 34 },
+  audioBlock: { flexDirection: "row", alignItems: "center", gap: 9 },
   playBtnEmerald: {
     width: 34,
     height: 34,
@@ -592,11 +639,23 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  audioBody: { flex: 1, minWidth: 0, gap: 0 },
+  playIcon: { marginLeft: 2 },
+  uploadBtn: { width: 34, height: 34, alignItems: "center", justifyContent: "center" },
+  uploadRing: { position: "absolute", transform: [{ scale: 0.95 }] },
+  uploadCore: {
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: T.emerald,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  audioBody: { flex: 1, minWidth: 0 },
+  audioTop: { flexDirection: "row", alignItems: "center", gap: 8, height: 24 },
   progressHit: {
     flex: 1,
-    minWidth: 36,
-    height: 22,
+    minWidth: 48,
+    height: 24,
     justifyContent: "center",
   },
   progressTrack: {
@@ -625,27 +684,30 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: T.emerald,
   },
+  progressThumbNew: { backgroundColor: "#10B981", borderColor: "#10B981" },
   audioMeta: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "flex-end",
-    gap: 4,
-    flexShrink: 0,
+    justifyContent: "space-between",
+    gap: 6,
   },
+  audioStamp: { flexDirection: "row", alignItems: "center", gap: 3, flexShrink: 1 },
   durationEmerald: {
-    fontSize: 10,
+    fontSize: 10.5,
     color: T.emeraldDark,
-    fontWeight: "700",
+    fontWeight: "600",
     fontVariant: ["tabular-nums"],
-    minWidth: 28,
   },
   speedChipEmerald: {
+    minWidth: 32,
+    height: 20,
     paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 8,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
     backgroundColor: T.emeraldTrack,
   },
   speedTextEmerald: { fontSize: 10, fontWeight: "800", color: T.emeraldDark },
-  retryChip: { flexDirection: "row", alignItems: "center", gap: 4 },
-  retryTextEmerald: { fontSize: 11, fontWeight: "700", color: T.emerald },
+  retryChip: { flexDirection: "row", alignItems: "center", gap: 3 },
+  retryTextEmerald: { fontSize: 11, fontWeight: "700", color: T.danger },
 });

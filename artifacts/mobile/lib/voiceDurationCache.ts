@@ -6,17 +6,20 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { ChatMessage } from "./chatApi";
 
 const INDEX_KEY = "flexa.chat.voiceDurations.v1";
+const MAX_ENTRIES = 600;
 const memory = new Map<string, number>();
-let loaded = false;
+let loading: Promise<void> | null = null;
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
 
-function keysFor(msg: {
+type VoiceKey = {
   id?: number;
   clientMessageId?: string | null;
   mediaUrl?: string | null;
   imageUrl?: string | null;
   localUri?: string | null;
-}): string[] {
+};
+
+function keysFor(msg: VoiceKey): string[] {
   const keys: string[] = [];
   if (msg.id && msg.id > 0) keys.push(`id:${msg.id}`);
   if (msg.clientMessageId) keys.push(`cid:${msg.clientMessageId}`);
@@ -29,52 +32,42 @@ function schedulePersist() {
   if (persistTimer) return;
   persistTimer = setTimeout(() => {
     persistTimer = null;
-    const obj: Record<string, number> = {};
-    for (const [k, v] of memory) obj[k] = v;
-    void AsyncStorage.setItem(INDEX_KEY, JSON.stringify(obj)).catch(() => {});
-  }, 250);
+    const entries = [...memory.entries()].slice(-MAX_ENTRIES);
+    void AsyncStorage.setItem(INDEX_KEY, JSON.stringify(Object.fromEntries(entries))).catch(() => {});
+  }, 400);
 }
 
-export async function loadVoiceDurationCache(): Promise<void> {
-  if (loaded) return;
-  loaded = true;
-  try {
-    const raw = await AsyncStorage.getItem(INDEX_KEY);
-    if (!raw) return;
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== "object") return;
-    for (const [k, v] of Object.entries(parsed)) {
-      const n = Number(v);
-      if (k && Number.isFinite(n) && n > 0) memory.set(k, n);
+export function loadVoiceDurationCache(): Promise<void> {
+  loading ??= (async () => {
+    try {
+      const raw = await AsyncStorage.getItem(INDEX_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== "object") return;
+      for (const [k, v] of Object.entries(parsed)) {
+        const n = Number(v);
+        if (k && Number.isFinite(n) && n > 0 && !memory.has(k)) memory.set(k, n);
+      }
+    } catch {
+      /* cache is best-effort */
     }
-  } catch {
-    /* cache is best-effort */
-  }
+  })();
+  return loading;
 }
 
-export function rememberVoiceDuration(
-  msg: {
-    id?: number;
-    clientMessageId?: string | null;
-    mediaUrl?: string | null;
-    imageUrl?: string | null;
-    localUri?: string | null;
-  },
-  durationMs: number,
-): void {
-  const ms = Math.max(0, Math.round(Number(durationMs) || 0));
+export function rememberVoiceDuration(msg: VoiceKey, durationMs: number): void {
+  const ms = Math.round(Number(durationMs) || 0);
   if (ms < 200) return;
-  for (const key of keysFor(msg)) memory.set(key, ms);
-  schedulePersist();
+  let changed = false;
+  for (const key of keysFor(msg)) {
+    if (memory.get(key) === ms) continue;
+    memory.set(key, ms);
+    changed = true;
+  }
+  if (changed) schedulePersist();
 }
 
-export function lookupVoiceDuration(msg: {
-  id?: number;
-  clientMessageId?: string | null;
-  mediaUrl?: string | null;
-  imageUrl?: string | null;
-  localUri?: string | null;
-}): number | undefined {
+export function lookupVoiceDuration(msg: VoiceKey): number | undefined {
   for (const key of keysFor(msg)) {
     const n = memory.get(key);
     if (n && n > 0) return n;
@@ -82,33 +75,21 @@ export function lookupVoiceDuration(msg: {
   return undefined;
 }
 
-export function hydrateVoiceDurations(
-  rows: ChatMessage[],
-  previous?: ChatMessage[] | null,
-): ChatMessage[] {
+export function hydrateVoiceDurations(rows: ChatMessage[], previous?: ChatMessage[] | null): ChatMessage[] {
+  if (!rows.some((r) => r.messageType === "audio")) return rows;
   const prevById = new Map<number, ChatMessage>();
   const prevByCid = new Map<string, ChatMessage>();
   for (const m of previous ?? []) {
-    if (m.id) prevById.set(m.id, m);
+    if (m.messageType !== "audio") continue;
+    prevById.set(m.id, m);
     if (m.clientMessageId) prevByCid.set(m.clientMessageId, m);
   }
   return rows.map((row) => {
-    if (row.messageType !== "audio" && !row.durationMs) return row;
-    const prev =
-      (row.clientMessageId && prevByCid.get(row.clientMessageId)) ||
-      prevById.get(row.id);
-    const durationMs =
-      (row.durationMs && row.durationMs > 0 ? row.durationMs : 0) ||
-      (prev?.durationMs && prev.durationMs > 0 ? prev.durationMs : 0) ||
-      lookupVoiceDuration(row) ||
-      lookupVoiceDuration(prev ?? {}) ||
-      0;
+    if (row.messageType !== "audio") return row;
+    const prev = prevById.get(row.id) || (row.clientMessageId ? prevByCid.get(row.clientMessageId) : undefined);
+    const durationMs = row.durationMs || prev?.durationMs || lookupVoiceDuration(row) || 0;
     if (!durationMs) return row;
     rememberVoiceDuration(row, durationMs);
-    return {
-      ...row,
-      durationMs,
-      waveform: row.waveform || prev?.waveform,
-    };
+    return row.durationMs === durationMs ? row : { ...row, durationMs };
   });
 }

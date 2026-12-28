@@ -1,9 +1,11 @@
 import { Feather } from "@expo/vector-icons";
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Animated,
   Modal,
   PanResponder,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -11,7 +13,8 @@ import {
   View,
 } from "react-native";
 import { useLanguage } from "@/context/LanguageContext";
-import { VoiceRecordingOverlay, VOICE_SLIDE_CANCEL_PX, VOICE_SLIDE_LOCK_PX } from "./VoiceRecordingOverlay";
+import { resolveVoiceDrag, VOICE_SLIDE_LOCK_PX } from "@/lib/voiceGesture";
+import { VoiceRecordingOverlay } from "./VoiceRecordingOverlay";
 import { chatTheme as T } from "./chatTheme";
 
 type Props = {
@@ -20,17 +23,17 @@ type Props = {
   onSend: () => void;
   onOpenGallery: () => void;
   onOpenCamera: () => void;
-  /** Hold mic to record (WhatsApp). Release sends unless locked. */
+  /** Hold mic to record; release sends. */
   onMicPressIn?: () => void;
   onMicPressOut?: () => void;
-  onMicPress?: () => void;
+  /** Screen-reader activation starts a locked recording. */
+  onMicAccessibleStart?: () => void;
+  onCancelRecording?: () => void;
+  onLockRecording?: () => void;
+  recordMs?: number;
+  voiceHint?: string | null;
   sending?: boolean;
   recording?: boolean;
-  recordLocked?: boolean;
-  recordMs?: number;
-  onLockRecording?: () => void;
-  onCancelRecording?: () => void;
-  onSlideCancelProgress?: (p: number) => void;
   voiceAllowed?: boolean;
   bottomInset?: number;
   placeholder?: string;
@@ -53,14 +56,13 @@ export function ChatComposer({
   onOpenCamera,
   onMicPressIn,
   onMicPressOut,
-  onMicPress,
+  onMicAccessibleStart,
+  onCancelRecording,
+  onLockRecording,
+  recordMs = 0,
+  voiceHint,
   sending,
   recording,
-  recordLocked,
-  recordMs = 0,
-  onLockRecording,
-  onCancelRecording,
-  onSlideCancelProgress,
   voiceAllowed = true,
   bottomInset = 0,
   placeholder,
@@ -74,34 +76,62 @@ export function ChatComposer({
   const [attachOpen, setAttachOpen] = useState(false);
   const hasText = draft.trim().length > 0;
   const showSend = hasText || !voiceAllowed;
-  const holdRecording = Boolean(recording && !recordLocked);
-  const holdPan = useMemo(
-    () =>
-      PanResponder.create({
-        onMoveShouldSetPanResponder: (_, g) =>
-          holdRecording && (Math.abs(g.dx) > 8 || Math.abs(g.dy) > 8),
-        onPanResponderMove: (_, g) => {
-          if (!holdRecording) return;
-          onSlideCancelProgress?.(Math.min(1, Math.max(0, -g.dx) / VOICE_SLIDE_CANCEL_PX));
-        },
-        onPanResponderRelease: (_, g) => {
-          if (!holdRecording) return;
-          if (g.dx < -VOICE_SLIDE_CANCEL_PX) {
-            onCancelRecording?.();
-          } else if (g.dy < -VOICE_SLIDE_LOCK_PX) {
-            onLockRecording?.();
-          }
-          onSlideCancelProgress?.(0);
-        },
-      }),
-    [holdRecording, onCancelRecording, onLockRecording, onSlideCancelProgress],
-  );
+  const holdRecording = Boolean(recording);
+  const dragX = useRef(new Animated.Value(0)).current;
+  const dragY = useRef(new Animated.Value(0)).current;
+  const handlers = useRef({ onMicPressIn, onMicPressOut, onCancelRecording, onLockRecording, sending });
+  handlers.current = { onMicPressIn, onMicPressOut, onCancelRecording, onLockRecording, sending };
+  const gesture = useRef({ active: false, settled: false });
+
+  // One responder owns the whole press so sliding off the mic never releases it.
+  const micPan = useMemo(() => {
+    const reset = () => {
+      gesture.current = { active: false, settled: false };
+      dragX.setValue(0);
+      dragY.setValue(0);
+    };
+    return PanResponder.create({
+      onStartShouldSetPanResponder: () => !handlers.current.sending,
+      onMoveShouldSetPanResponder: () => gesture.current.active,
+      onPanResponderTerminationRequest: () => false,
+      onShouldBlockNativeResponder: () => true,
+      onPanResponderGrant: () => {
+        reset();
+        gesture.current.active = true;
+        handlers.current.onMicPressIn?.();
+      },
+      onPanResponderMove: (_, g) => {
+        if (!gesture.current.active || gesture.current.settled) return;
+        const drag = resolveVoiceDrag(g.dx, g.dy);
+        dragX.setValue(drag.dx);
+        dragY.setValue(drag.dy);
+        if (drag.action === "none") return;
+        gesture.current.settled = true;
+        if (drag.action === "cancel") handlers.current.onCancelRecording?.();
+        else handlers.current.onLockRecording?.();
+      },
+      onPanResponderRelease: () => {
+        const { active, settled } = gesture.current;
+        reset();
+        if (active && !settled) handlers.current.onMicPressOut?.();
+      },
+      onPanResponderTerminate: () => {
+        const { active, settled } = gesture.current;
+        reset();
+        if (active && !settled) handlers.current.onCancelRecording?.();
+      },
+    });
+  }, [dragX, dragY]);
+
+  useEffect(() => {
+    if (!holdRecording) {
+      dragX.setValue(0);
+      dragY.setValue(0);
+    }
+  }, [holdRecording, dragX, dragY]);
 
   return (
-    <View
-      style={[styles.wrap, { paddingBottom: Math.max(bottomInset, 8) }]}
-      {...(holdRecording ? holdPan.panHandlers : {})}
-    >
+    <View style={[styles.wrap, { paddingBottom: Math.max(bottomInset, 8) }]}>
       {replyPreview ? (
         <View style={styles.replyBar}>
           <View style={styles.replyAccent} />
@@ -114,6 +144,29 @@ export function ChatComposer({
         </View>
       ) : null}
 
+      {voiceHint && !holdRecording ? (
+        <View style={styles.hint} pointerEvents="none" testID="chat-voice-hint">
+          <Text style={styles.hintText}>{voiceHint}</Text>
+        </View>
+      ) : null}
+
+      {holdRecording ? (
+        <Animated.View
+          testID="chat-voice-lock"
+          pointerEvents="none"
+          style={[
+            styles.lockRail,
+            {
+              transform: [{ translateY: dragY.interpolate({ inputRange: [-VOICE_SLIDE_LOCK_PX, 0], outputRange: [-24, 0], extrapolate: "clamp" }) }],
+              opacity: dragX.interpolate({ inputRange: [-40, 0], outputRange: [0, 1], extrapolate: "clamp" }),
+            },
+          ]}
+        >
+          <Feather name="lock" size={17} color={T.muted} />
+          <Feather name="chevron-up" size={18} color={T.muted} />
+        </Animated.View>
+      ) : null}
+
       <View style={styles.row}>
         {holdRecording ? (
           <VoiceRecordingOverlay
@@ -121,11 +174,10 @@ export function ChatComposer({
             durationMs={recordMs}
             locked={false}
             levels={[]}
+            dragX={dragX}
             onCancel={() => onCancelRecording?.()}
             onStop={() => onMicPressOut?.()}
-            onLock={() => onLockRecording?.()}
-            onSlideCancelProgress={onSlideCancelProgress}
-            slideLabel={t("chat_slideToCancel") || "Slide to cancel"}
+            slideLabel={t("chat_slideToCancel")}
           />
         ) : (
           <>
@@ -183,20 +235,29 @@ export function ChatComposer({
             )}
           </Pressable>
         ) : (
-          <Pressable
+          <View
             testID="chat-voice-record"
+            accessible
             accessibilityRole="button"
-            accessibilityLabel={t("chat_holdToRecord") || "Hold to record voice message"}
-            style={[styles.sendBtn, holdRecording && styles.micHeld]}
-            onPressIn={() => {
-              onMicPressIn?.();
-              if (!onMicPressIn) onMicPress?.();
-            }}
-            onPressOut={() => onMicPressOut?.()}
-            disabled={sending}
+            accessibilityLabel={t("chat_holdToRecord")}
+            accessibilityState={{ disabled: Boolean(sending) }}
+            accessibilityActions={[{ name: "activate" }]}
+            onAccessibilityAction={() => onMicAccessibleStart?.()}
+            style={[styles.micTarget, Platform.OS === "web" && ({ touchAction: "none", userSelect: "none" } as object)]}
+            {...micPan.panHandlers}
           >
-            <Feather name="mic" size={holdRecording ? 22 : 18} color="#fff" />
-          </Pressable>
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                styles.sendBtn,
+                styles.micFace,
+                holdRecording && styles.micHeld,
+                { transform: [{ translateX: dragX }, { translateY: dragY }, { translateX: holdRecording ? -6 : 0 }, { translateY: holdRecording ? -4 : 0 }, { scale: holdRecording ? 1.35 : 1 }] },
+              ]}
+            >
+              <Feather name="mic" size={18} color="#fff" />
+            </Animated.View>
+          </View>
         )}
       </View>
 
@@ -314,12 +375,43 @@ const styles = StyleSheet.create({
     marginBottom: 1,
   },
   sendDisabled: { backgroundColor: "#FDBA74" },
-  micHeld: {
-    width: 58,
-    height: 58,
-    borderRadius: 29,
-    transform: [{ scale: 1.04 }],
+  micTarget: { width: 48, height: 49, zIndex: 3 },
+  micFace: { marginBottom: 0 },
+  micHeld: { borderRadius: 24 },
+  lockRail: {
+    position: "absolute",
+    right: 10,
+    bottom: "100%",
+    marginBottom: 28,
+    width: 44,
+    height: 104,
+    borderRadius: 22,
+    backgroundColor: T.white,
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingVertical: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: T.line,
+    shadowColor: "#0F172A",
+    shadowOpacity: 0.12,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 4,
+    zIndex: 2,
   },
+  hint: {
+    position: "absolute",
+    right: 8,
+    bottom: "100%",
+    marginBottom: 8,
+    maxWidth: 260,
+    backgroundColor: "#1E293B",
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    zIndex: 4,
+  },
+  hintText: { color: T.white, fontSize: 13, fontWeight: "500" },
   sheetBackdrop: {
     flex: 1,
     backgroundColor: "rgba(15,23,42,0.35)",

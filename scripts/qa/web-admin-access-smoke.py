@@ -86,6 +86,28 @@ with sync_playwright() as p:
         expect(center.get_by_text("Effective permissions", exact=True)).to_be_visible()
         assert calls.count("/api/admin/me") > count
         page.screenshot(path=str(output / f"admin-access-{role}-{width}.png"), full_page=True)
+        # Playwright visibility alone does not detect white text on a transparent background.
+        if superadmin:
+            team = center.get_by_role("link", name="Manage admin team")
+            expect(team).to_have_attribute("href", "/admin/team")
+            team.scroll_into_view_if_needed()
+            contrast = team.evaluate(r"""el => {
+              const style = getComputedStyle(el);
+              const luminance = color => {
+                const rgb = color.match(/\d+(?:\.\d+)?/g).slice(0, 3).map(v => Number(v)/255);
+                return rgb.map(v => v <= .04045 ? v/12.92 : ((v+.055)/1.055)**2.4)
+                  .reduce((sum, v, i) => sum+v*[.2126,.7152,.0722][i],0);
+              };
+              if (style.backgroundColor === 'rgba(0, 0, 0, 0)') return 0;
+              const l = [luminance(style.color), luminance(style.backgroundColor)].sort((a,b)=>b-a);
+              return (l[0]+.05)/(l[1]+.05);
+            }""")
+            assert contrast >= 4.5, f"Manage team button contrast {contrast}"
+            page.screenshot(path=str(output / f"admin-access-team-{width}.png"))
+        # The mobile console uses a scroll container, so also capture the last row.
+        center.get_by_text("Password recovery", exact=True).scroll_into_view_if_needed()
+        expect(center.get_by_text("Password recovery", exact=True)).to_be_in_viewport()
+        page.screenshot(path=str(output / f"admin-access-bottom-{role}-{width}.png"))
         print("PASS", role, width, "role, scope, support vs moderation, finance, MFA, refresh, responsive layout", flush=True)
         context.close()
     browser.close()

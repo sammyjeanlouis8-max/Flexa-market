@@ -386,7 +386,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
       <Sidebar collapsible="icon" variant="sidebar" className="border-r border-sidebar-border">
         <SidebarHeader className="border-b border-sidebar-border px-3 py-3">
           <Link href="/admin" className="flex items-center gap-2.5 rounded-md px-1 py-1 hover:bg-sidebar-accent">
-            <div className="flex h-8 w-8 items-center justify-center rounded-md bg-[var(--flexa-green)] text-white shadow-sm">
+            <div className="flex h-8 w-8 items-center justify-center rounded-md text-white shadow-sm" style={{ backgroundColor: "hsl(152, 65%, 18%)" }}>
               <ShieldMark />
             </div>
             <div className="min-w-0 group-data-[collapsible=icon]:hidden">

@@ -15,6 +15,7 @@ import { accountRestrictedEmail, broadcastEmail } from "../lib/emailTemplates";
 import { verifyAndCanonicalizeBoostVideoUrl } from "../lib/boostVideoAsset";
 import { listingAudienceFieldsForActivation } from "../lib/boostDelivery";
 import { SCOPE_OPTIONS, userInAdminScope, getAdminScopeCities } from "../lib/adminScope";
+import { operationalScopeWhere } from "../lib/adminOperationalScope";
 import { cleanListingImages, hasUsableListingImage } from "../lib/listingMedia";
 import { parseAdminUserSearchQuery } from "../lib/adminUserSearch";
 import {
@@ -4261,16 +4262,9 @@ router.get("/admin/orders-overview", requireAdmin, async (req, res): Promise<voi
 
   const selectedCountry = typeof req.query.country === "string" ? req.query.country.trim() : "";
   if (selectedCountry) whereClause = sql`${whereClause} AND t.listing_country = ${selectedCountry}`;
-  // Enforce country scope for non-super-admins
-  const adminOrderCountries = getAdminCountryList(admin);
-  if (!admin.isSuperAdmin && adminOrderCountries.length > 0) {
-    if (adminOrderCountries.length === 1) {
-      whereClause = sql`${whereClause} AND t.listing_country = ${adminOrderCountries[0]}`;
-    } else {
-      const countryList = sql.join(adminOrderCountries.map(c => sql`${c}`), sql`, `);
-      whereClause = sql`${whereClause} AND t.listing_country IN (${countryList})`;
-    }
-  }
+  // Scope orders to the persisted listing's market location; do not infer
+  // authorization from the staff member's personal profile or shipping address.
+  whereClause = sql`${whereClause} AND ${operationalScopeWhere(admin, sql`t.listing_country`, sql`l.city`)}`;
 
   if (status && status !== "all") {
     whereClause = sql`${whereClause} AND t.order_status = ${status}`;
@@ -4336,7 +4330,7 @@ router.get("/admin/orders-overview", requireAdmin, async (req, res): Promise<voi
     delivery: r.delivery_id ? {
       id:               r.delivery_id,
       status:           r.delivery_status,
-      verificationCode: admin.isSuperAdmin ? r.verification_code : undefined,
+      verificationCode: getRole(admin) === "superadmin" ? r.verification_code : undefined,
       driverUserName:   r.driver_user_name,
       driverUserPhone:  r.driver_user_phone,
     } : null,

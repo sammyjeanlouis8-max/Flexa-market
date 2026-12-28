@@ -10,6 +10,7 @@ import { emitDriverLocation, emitAdminDriverUpdate, emitDeliveryStatus } from ".
 import { safeNotify } from "../lib/safeNotify";
 
 import { requireAuth, requireAdmin } from "../middlewares/auth";
+import { operationalScopeWhere, operationalTargetAllowed } from "../lib/adminOperationalScope";
 import { logAdminAction } from "../lib/auditLogger";
 import { sendSms } from "../lib/twilio";
 import { sendPushToUser } from "../lib/push";
@@ -3593,14 +3594,13 @@ router.get("/delivery/tracking/:id", requireAuth, async (req, res): Promise<void
     .limit(1);
 
   if (!delivery) { res.status(404).json({ error: "Not found" }); return; }
+  const canView = [delivery.sellerId, delivery.buyerId, delivery.driverUserId].includes(userId)
+    || operationalTargetAllowed(req.user, delivery.country, delivery.deliveryCity);
+  if (!canView) { res.status(403).json({ error: "Forbidden" }); return; }
   if (delivery.status === "cancelled") {
     res.status(410).json({ error: "This delivery was cancelled and is no longer available" });
     return;
   }
-
-  const canView = [delivery.sellerId, delivery.buyerId, delivery.driverUserId].includes(userId)
-    || !!(req.user?.isAdmin || req.user?.isSuperAdmin);
-  if (!canView) { res.status(403).json({ error: "Forbidden" }); return; }
 
   // Fetch driver info if assigned (including vehicle fields)
   let driverInfo = null;
@@ -3654,9 +3654,7 @@ router.get("/admin/deliveries", requireAdmin, async (req, res): Promise<void> =>
   if (status && status !== "all") conditions.push(eq(deliveriesTable.status, String(status)));
   if (country && country !== "all") conditions.push(eq(deliveriesTable.country, String(country)));
 
-  const adminCountry = req.user?.country;
-  const isSuperAdmin = (req.user as any)?.isSuperAdmin ?? false;
-  if (!isSuperAdmin && adminCountry) conditions.push(eq(deliveriesTable.country, adminCountry));
+  conditions.push(operationalScopeWhere(req.user, deliveriesTable.country, deliveriesTable.deliveryCity));
 
   const deliveries = await db
     .select({
@@ -3695,6 +3693,9 @@ router.post("/admin/deliveries/:id/cancel", requireAdmin, async (req, res): Prom
 
   const [delivery] = await db.select().from(deliveriesTable).where(eq(deliveriesTable.id, deliveryId)).limit(1);
   if (!delivery) { res.status(404).json({ error: "Delivery not found" }); return; }
+  if (!operationalTargetAllowed(req.user, delivery.country, delivery.deliveryCity)) {
+    res.status(403).json({ error: "Delivery is outside your assigned scope" }); return;
+  }
   const now = new Date();
   const cancellation = await db.transaction(async (dbtx) => {
     // Lock the parent order before the delivery so cancel and code verification
@@ -3714,6 +3715,9 @@ router.post("/admin/deliveries/:id/cancel", requireAdmin, async (req, res): Prom
       .where(eq(deliveriesTable.id, deliveryId))
       .for("update");
     if (!lockedDelivery) return { kind: "missing" as const };
+    if (!operationalTargetAllowed(req.user, lockedDelivery.country, lockedDelivery.deliveryCity)) {
+      return { kind: "outside_scope" as const };
+    }
     if (
       lockedDelivery.status === "delivered" ||
       lockedDelivery.status === "cancelled" ||
@@ -3774,6 +3778,10 @@ router.post("/admin/deliveries/:id/cancel", requireAdmin, async (req, res): Prom
     res.status(404).json({ error: "Delivery not found" });
     return;
   }
+  if (cancellation.kind === "outside_scope") {
+    res.status(403).json({ error: "Delivery is outside your assigned scope" });
+    return;
+  }
   if (cancellation.kind === "terminal") {
     res.status(409).json({
       error: "Delivery can no longer be cancelled because confirmation or payment already started",
@@ -3814,6 +3822,9 @@ router.post("/admin/deliveries/:id/force-complete", requireAdmin, async (req, re
 
   const [delivery] = await db.select().from(deliveriesTable).where(eq(deliveriesTable.id, deliveryId)).limit(1);
   if (!delivery) { res.status(404).json({ error: "Delivery not found" }); return; }
+  if (!operationalTargetAllowed(req.user, delivery.country, delivery.deliveryCity)) {
+    res.status(403).json({ error: "Delivery is outside your assigned scope" }); return;
+  }
   if (delivery.status === "delivered") {
     res.status(409).json({ error: "Already delivered" }); return;
   }
@@ -3824,7 +3835,7 @@ router.post("/admin/deliveries/:id/force-complete", requireAdmin, async (req, re
   const now = new Date();
 
   // 1. Mark delivery complete
-  await db.transaction(async (tx) => {
+  const completed = await db.transaction(async (tx) => {
     const rows = await tx.update(deliveriesTable).set({
       status: "delivered",
       deliveredAt: now,
@@ -3833,10 +3844,21 @@ router.post("/admin/deliveries/:id/force-complete", requireAdmin, async (req, re
       sellerPaymentReleased: true,
       sellerPaymentReleasedAt: now,
       updatedAt: now,
-    }).where(eq(deliveriesTable.id, deliveryId)).returning({ id: deliveriesTable.id });
+    }).where(and(
+      eq(deliveriesTable.id, deliveryId),
+      operationalScopeWhere(req.user, deliveriesTable.country, deliveriesTable.deliveryCity),
+      notInArray(deliveriesTable.status, ["delivered", "cancelled"]),
+      isNull(deliveriesTable.codeVerifiedAt),
+      eq(deliveriesTable.sellerPaymentReleased, false),
+    )).returning({ id: deliveriesTable.id });
     if (rows.length) await syncAutoPartsDelivery(tx, delivery, "delivered");
     return rows;
   });
+
+  if (completed.length === 0) {
+    res.status(409).json({ error: "Delivery status or assigned scope changed" });
+    return;
+  }
 
   // 2. Release product escrow to seller
   if (delivery.transactionId) {
@@ -4759,6 +4781,7 @@ router.get("/admin/delivery/list", requireAdmin, async (req, res): Promise<void>
     })
     .from(deliveriesTable)
     .leftJoin(usersTable, eq(deliveriesTable.sellerId, usersTable.id))
+    .where(operationalScopeWhere(req.user, deliveriesTable.country, deliveriesTable.deliveryCity))
     .orderBy(desc(deliveriesTable.createdAt))
     .limit(100);
 

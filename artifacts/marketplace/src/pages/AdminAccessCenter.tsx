@@ -53,7 +53,7 @@ export default function AdminAccessCenter() {
         <div className="sm:col-span-2 border-t pt-3">
           <p className="text-xs text-muted-foreground">MFA</p>
           <p className="font-semibold">{!profile.permissions.mfa ? label("unavailable", "Not available for this role") : state?.mfa === true ? label("enabled", "Enabled") : state?.mfa === false ? label("unenrolled", "Not enrolled") : label("unknown", "Status unavailable")}</p>
-          {profile.permissions.mfa && <Link href="/admin/mfa" className="mt-1 inline-block text-sm font-semibold text-[var(--flexa-green)]">{label("manageMfa", "Manage MFA")}</Link>}
+          {profile.permissions.mfa && <Link href="/admin/mfa" className="mt-1 inline-block text-sm font-semibold text-emerald-800 dark:text-emerald-300">{label("manageMfa", "Manage MFA")}</Link>}
         </div>
       </section>
       <section className="rounded-xl border bg-card p-4">
@@ -67,7 +67,7 @@ export default function AdminAccessCenter() {
         </li>; })}</ul>
         <p className="mt-3 text-xs text-muted-foreground">{label("auditNote", "Only Super Admin can view all staff activity and use cross-module search for orders, deliveries and reports. Other roles retain their permitted module pages.")}</p>
       </section>
-      {profile.permissions.adminTeam && <Link href="/admin/team" className="inline-block rounded-lg bg-[var(--flexa-green)] px-4 py-2 text-sm font-semibold text-white">{label("manageTeam", "Manage admin team")}</Link>}
+      {profile.permissions.adminTeam && <Link href="/admin/team" className="inline-flex min-h-10 items-center rounded-lg px-4 py-2 text-sm font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2" style={{ backgroundColor: "hsl(152, 65%, 18%)" }}>{label("manageTeam", "Manage admin team")}</Link>}
     </>}
   </main>;
 }

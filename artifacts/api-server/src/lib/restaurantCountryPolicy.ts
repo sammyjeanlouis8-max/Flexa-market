@@ -224,7 +224,9 @@ export function mergeCountryRow(
     enabled: dbRow.enabled ?? base.enabled,
     restaurantsEnabled: dbRow.restaurantsEnabled ?? base.restaurantsEnabled,
     foodTrucksEnabled: dbRow.foodTrucksEnabled ?? base.foodTrucksEnabled,
-    // Temporary launch restriction: home kitchens are available only in Haiti.\n    homeKitchensEnabled: normalizeRestaurantCountryCode(dbRow.countryCode || base.countryCode) === "HT"\n      && (dbRow.homeKitchensEnabled ?? base.homeKitchensEnabled),
+    // Temporary launch restriction: home kitchens are available only in Haiti.
+    homeKitchensEnabled: normalizeRestaurantCountryCode(dbRow.countryCode || base.countryCode) === "HT"
+      && (dbRow.homeKitchensEnabled ?? base.homeKitchensEnabled),
     cateringEnabled: dbRow.cateringEnabled ?? base.cateringEnabled,
   };
 }

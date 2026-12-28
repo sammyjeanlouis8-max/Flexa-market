@@ -49,6 +49,7 @@ export type ChatMessage = {
   duplicate?: boolean;
   /** Client-only pending voice upload fields (never persisted by API). */
   localUri?: string | null;
+  voiceOutboxId?: string;
   uploadStatus?: "uploading" | "failed" | null;
   uploadProgress?: number;
   durationMs?: number;

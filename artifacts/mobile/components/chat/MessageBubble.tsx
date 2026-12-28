@@ -1,7 +1,8 @@
+import { getVoiceDuration } from "@/lib/voiceDuration";
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
-import React, { useMemo, useRef } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   LayoutChangeEvent,
@@ -42,6 +43,7 @@ type Props = {
   playing?: boolean;
   playbackProgress?: number;
   playbackRate?: number;
+  playbackDurationMs?: number;
   onLongPress?: () => void;
   onPressImage?: (uri: string) => void;
   onPressAudio?: () => void;
@@ -155,6 +157,7 @@ export function MessageBubble({
   playing,
   playbackProgress = 0,
   playbackRate = 1,
+  playbackDurationMs,
   onLongPress,
   onPressImage,
   onPressAudio,
@@ -179,14 +182,21 @@ export function MessageBubble({
   const time = useMemo(() => formatMessageTime(message.createdAt), [message.createdAt]);
   const progressTrackWidth = useRef(160);
   const frac = Math.max(0, Math.min(1, playbackProgress || 0));
-  const totalMs = Math.max(0, Number(message.durationMs) || 0);
+  const [measured, setMeasured] = useState<{ uri: string; ms: number } | null>(null);
+  useEffect(() => {
+    if (!audio || message.durationMs || message.uploadStatus || deleted) return;
+    let live = true;
+    void getVoiceDuration(audio).then(ms => {
+      if (live && ms > 0) setMeasured({ uri: audio, ms });
+    });
+    return () => { live = false; };
+  }, [audio, message.durationMs, message.uploadStatus, deleted]);
+  const totalMs = Math.max(0, Number(playbackDurationMs || message.durationMs || (measured?.uri === audio ? measured?.ms : 0)) || 0);
   const elapsedMs = Math.round(frac * (totalMs || 0));
   const showElapsed = Boolean(playing || frac > 0.001);
-  const durationLabel = showElapsed
-    ? `${formatDuration(elapsedMs)} / ${formatDuration(totalMs)}`
-    : formatDuration(totalMs);
+  const durationLabel = totalMs ? formatDuration(showElapsed ? elapsedMs : totalMs) : "–:–";
 
-  const isAudio = Boolean(audio || message.messageType === "audio");
+  const isAudio = Boolean(!deleted && (audio || message.messageType === "audio"));
   const isMediaOnly = Boolean(!deleted && (img || video) && !translation);
 
   const seekFromEvent = (locationX: number) => {
@@ -323,7 +333,7 @@ export function MessageBubble({
                 accessibilityRole="adjustable"
                 accessibilityLabel="Seek voice message"
               >
-                <View style={styles.progressTrack}>
+                <View pointerEvents="none" style={styles.progressTrack}>
                   <View style={[styles.progressFill, { width: `${frac * 100}%` }]} />
                   {frac > 0 ? (
                     <View style={[styles.progressThumb, { left: `${Math.min(100, frac * 100)}%` }]} />
@@ -357,6 +367,8 @@ export function MessageBubble({
                     <Text style={styles.speedTextEmerald}>{playbackRate}x</Text>
                   </Pressable>
                 )}
+                <Text style={styles.msgTimeVoiceCompact}>{time}</Text>
+                <DeliveryTicks mine={mine} message={message} voice />
               </View>
             </View>
           </View>
@@ -368,7 +380,7 @@ export function MessageBubble({
 
         {translation ? <Text style={styles.translated}>{translation}</Text> : null}
 
-        {!isMediaOnly ? (
+        {!isMediaOnly && !isAudio ? (
           <View style={styles.metaRow}>
             <Text
               style={[
@@ -574,8 +586,8 @@ const styles = StyleSheet.create({
   tickRow: { flexDirection: "row", width: 16 },
   tickOverlap: { marginRight: -6 },
   tickSecond: {},
-  wrapAudio: { width: 204, maxWidth: "74%" },
-  bubbleAudio: { width: "100%", paddingHorizontal: 9, paddingTop: 2, paddingBottom: 4 },
+  wrapAudio: { width: 204, maxWidth: "72%" },
+  bubbleAudio: { width: "100%", paddingHorizontal: 8, paddingTop: 4, paddingBottom: 4 },
   bubbleVoiceMine: {
     backgroundColor: T.voiceBubbleMine,
     borderWidth: StyleSheet.hairlineWidth,
@@ -595,7 +607,7 @@ const styles = StyleSheet.create({
   },
   audioBody: { flex: 1, minWidth: 0, gap: 0 },
   progressHit: {
-    height: 48,
+    height: 30,
     justifyContent: "center",
     width: "100%",
   },
@@ -627,12 +639,12 @@ const styles = StyleSheet.create({
   },
   audioMeta: {
     flexWrap: "wrap",
-    rowGap: 4,
+    rowGap: 2,
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
+    gap: 4,
   },
+  msgTimeVoiceCompact: { fontSize: 10, color: T.emeraldDark, marginLeft: "auto" },
   durationEmerald: {
     fontSize: 11,
     color: T.emeraldDark,

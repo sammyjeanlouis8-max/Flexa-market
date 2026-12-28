@@ -22,6 +22,8 @@ const PREFLIGHT_TESTS = [
   "coreNativeFlowI18n.test.js",
   "supportChatNoVoice.test.js",
   "voiceMessagingNative.test.js",
+  "voiceDuration.test.js",
+  "voiceGesture.test.js",
   "nativePolicy.test.js",
   "criticalNativeDeepLinks.test.js",
   "nativeCartCheckout.test.js",

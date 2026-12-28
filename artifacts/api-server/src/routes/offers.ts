@@ -1,11 +1,12 @@
 import { Router, Request, Response } from "express";
 import { db, offersTable, listingsTable, usersTable, notificationsTable } from "@workspace/db";
 import { eq, desc } from "drizzle-orm";
-import { requireAuth } from "../middlewares/auth";
+import { loadAuthUser, requireAuth } from "../middlewares/auth";
 import { CreateOfferBody } from "@workspace/api-zod";
 import { sendPushToUser } from "../lib/push";
 import { sendExpoPushToUser } from "../lib/expo-push";
 import { z } from "zod";
+import { routeParam } from "../lib/routeParams";
 
 const router = Router();
 
@@ -39,6 +40,7 @@ async function formatOffer(offer: typeof offersTable.$inferSelect) {
     listingTitle: listing?.title ?? "",
     listingImage: listing?.images?.[0] ?? null,
     listingPrice: listing?.price ?? null,
+    listingCurrency: listing?.currency ?? "USD",
     buyerId: offer.buyerId,
     buyerName: buyer?.name ?? "",
     buyerAvatar: buyer?.avatar ?? null,
@@ -68,7 +70,16 @@ router.get("/offers/stream", async (req: Request, res: Response): Promise<void> 
   const { verifyToken } = await import("../lib/auth");
   const payload = verifyToken(rawToken);
   if (!payload) { res.status(401).json({ error: "Invalid token" }); return; }
-  const userId = payload.userId;
+  const user = await loadAuthUser(payload.userId);
+  if (!user || user.isBanned) {
+    res.status(user?.isBanned ? 403 : 401).json({ error: user?.isBanned ? "Account suspended" : "Unauthorized" });
+    return;
+  }
+  if (user.tokenInvalidatedAt && payload.iat * 1000 < new Date(user.tokenInvalidatedAt).getTime()) {
+    res.status(401).json({ error: "Token has been invalidated" });
+    return;
+  }
+  const userId = user.id;
 
   res.setHeader("Content-Type", "text/event-stream");
   res.setHeader("Cache-Control", "no-cache");
@@ -159,7 +170,7 @@ router.post("/offers", requireAuth, async (req, res): Promise<void> => {
 
 // ── POST /offers/:id/accept ────────────────────────────────────────────────
 router.post("/offers/:id/accept", requireAuth, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const [offer] = await db.select().from(offersTable).where(eq(offersTable.id, id));
   if (!offer) { res.status(404).json({ error: "Not found" }); return; }
   if (offer.sellerId !== req.userId) { res.status(403).json({ error: "Only the seller can accept an offer" }); return; }
@@ -191,7 +202,7 @@ router.post("/offers/:id/accept", requireAuth, async (req, res): Promise<void> =
 
 // ── POST /offers/:id/reject ────────────────────────────────────────────────
 router.post("/offers/:id/reject", requireAuth, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const [offer] = await db.select().from(offersTable).where(eq(offersTable.id, id));
   if (!offer) { res.status(404).json({ error: "Not found" }); return; }
   if (offer.sellerId !== req.userId) { res.status(403).json({ error: "Only the seller can reject an offer" }); return; }
@@ -230,7 +241,7 @@ const CounterBody = z.object({
 });
 
 router.post("/offers/:id/counter", requireAuth, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const parsed = CounterBody.safeParse(req.body);
   if (!parsed.success) { res.status(400).json({ error: parsed.error.issues[0]?.message ?? "Invalid request" }); return; }
 
@@ -264,7 +275,7 @@ router.post("/offers/:id/counter", requireAuth, async (req, res): Promise<void> 
 
 // ── POST /offers/:id/accept-counter ───────────────────────────────────────
 router.post("/offers/:id/accept-counter", requireAuth, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const [offer] = await db.select().from(offersTable).where(eq(offersTable.id, id));
   if (!offer) { res.status(404).json({ error: "Not found" }); return; }
   if (offer.buyerId !== req.userId) { res.status(403).json({ error: "Only the buyer can accept a counter offer" }); return; }

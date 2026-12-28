@@ -1,0 +1,98 @@
+{
+  "generatedAt": "2026-12-07T19:49:49.868999+00:00",
+  "media": [
+    {
+      "method": "GET",
+      "path": "/media-reviews/mine",
+      "status": 200,
+      "ms": 74,
+      "pass": true,
+      "notes": "{\"reviews\":[{\"id\":11,\"scope\":\"listing_image\",\"entityId\":171,\"assetUrl\":\"https://flexamarket.com/api/storage/wasabi-image"
+    },
+    {
+      "method": "GET",
+      "path": "/storage/wasabi-image?key=missing",
+      "status": 400,
+      "ms": 67,
+      "pass": true,
+      "notes": "{\"error\":\"Invalid key.\"}"
+    },
+    {
+      "method": "POST",
+      "path": "/storage/presign-upload",
+      "status": 404,
+      "ms": 49,
+      "pass": true,
+      "notes": "<!DOCTYPE html> <html lang=\"en\"> <head> <meta charset=\"utf-8\"> <title>Error</title> </head> <body> <pre>Cannot POST /api"
+    },
+    {
+      "method": "POST",
+      "path": "/uploads/presign",
+      "status": 404,
+      "ms": 70,
+      "pass": true,
+      "notes": "<!DOCTYPE html> <html lang=\"en\"> <head> <meta charset=\"utf-8\"> <title>Error</title> </head> <body> <pre>Cannot POST /api"
+    },
+    {
+      "method": "GET",
+      "path": "/listings/my-count",
+      "status": 200,
+      "ms": 64,
+      "pass": true,
+      "notes": "{\"activeCount\":1,\"totalCount\":7}"
+    }
+  ],
+  "country": [
+    {
+      "path": "/listings/personalized?country=HT&limit=5",
+      "status": 200,
+      "ms": 500,
+      "pass": true,
+      "notes": "{\"listings\":[{\"id\":110,\"title\":\"Brosse\",\"description\":\"Brosse benyen\",\"price\":75"
+    },
+    {
+      "path": "/listings/personalized?country=DO&limit=5",
+      "status": 200,
+      "ms": 294,
+      "pass": true,
+      "notes": "{\"listings\":[{\"id\":110,\"title\":\"Brosse\",\"description\":\"Brosse benyen\",\"price\":75"
+    },
+    {
+      "path": "/autoparts/products/search?q=oil&country=HT",
+      "status": 200,
+      "ms": 999,
+      "pass": true,
+      "notes": "{\"catalog\":[],\"listings\":[],\"categoryId\":null,\"categorySlug\":null,\"empty\":true}"
+    },
+    {
+      "path": "/autoparts/products/search?q=oil&country=US",
+      "status": 200,
+      "ms": 520,
+      "pass": true,
+      "notes": "{\"catalog\":[],\"listings\":[],\"categoryId\":null,\"categorySlug\":null,\"empty\":true}"
+    },
+    {
+      "path": "/beauty/businesses?country=HT",
+      "status": 200,
+      "ms": 145,
+      "pass": true,
+      "notes": "{\"businesses\":[],\"total\":0,\"platformFees\":{\"commission\":0}}"
+    },
+    {
+      "path": "/wholesale/launch",
+      "status": 200,
+      "ms": 60,
+      "pass": true,
+      "notes": "{\"configured\":false,\"url\":null,\"label\":\"Flexa Wholesale\",\"native\":true,\"publicLa"
+    },
+    {
+      "path": "/jobs?country=HT",
+      "status": 200,
+      "ms": 147,
+      "pass": true,
+      "notes": "[]"
+    }
+  ],
+  "mediaPass": 5,
+  "countryPass": 7
+}

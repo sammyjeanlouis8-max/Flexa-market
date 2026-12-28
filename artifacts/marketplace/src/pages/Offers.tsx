@@ -35,8 +35,12 @@ function StatusBadge({ status }: { status: string }) {
     rejected: { label: t("offers.statusRejected"), cls: "bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200" },
     counter: { label: t("offers.statusCounter"), cls: "bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200" },
   };
-  const s = map[status] ?? { label: status, cls: "bg-muted text-muted-foreground" };
-  return <span className={`text-xs font-semibold px-2 py-1 rounded-full capitalize ${s.cls}`}>{s.label}</span>;
+  const s = map[status] ?? { label: status, cls: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200" };
+  return (
+    <span className={`text-[11px] font-extrabold px-2.5 py-1 rounded-full capitalize shrink-0 ${s.cls}`}>
+      {s.label}
+    </span>
+  );
 }
 
 // ── Counter dialog (seller sends counter) ────────────────────────────────────
@@ -144,7 +148,7 @@ function OfferCard({ offer, isSent, userId }: { offer: Offer; isSent: boolean; u
 
   return (
     <>
-      <div className="bg-card border border-border rounded-xl p-3.5 space-y-2.5 shadow-sm" data-testid={`offer-card-${offer.id}`}>
+      <div className="bg-card border border-border rounded-2xl p-4 space-y-3 shadow-sm border-l-4 border-l-[#146C43]" data-testid={`offer-card-${offer.id}`}>
         {/* Header: image + title + status */}
         <div className="flex items-start gap-3">
           {offer.listingImage && (
@@ -306,29 +310,64 @@ export default function Offers() {
   const pendingReceived = received.filter(o => o.status === "pending").length;
   const pendingSent = sent.filter(o => o.status === "counter").length; // counter offers waiting for buyer
 
+  const actionNeeded = pendingReceived + pendingSent;
+
   return (
-    <div className="max-w-2xl mx-auto px-3 sm:px-4 py-4 sm:py-5">
-      <div className="flex items-center justify-between mb-4">
-        <h1 className="text-xl sm:text-2xl font-extrabold text-foreground">{t("offers.title")}</h1>
-        <div className="flex items-center gap-2">
-          {liveActive && (
-            <div className="flex items-center gap-1.5 text-xs text-green-600 dark:text-green-400 bg-green-50 dark:bg-green-950/30 px-2 py-1 rounded-full">
-              <Wifi className="h-3 w-3 animate-pulse" />
-              {t("offers.liveUpdates")}
+    <div className="max-w-2xl mx-auto px-3 sm:px-4 py-4 sm:py-5 pb-24">
+      <div
+        className="rounded-2xl p-5 mb-5 text-white shadow-sm"
+        style={{ background: "linear-gradient(135deg, #146C43 0%, #105D33 100%)" }}
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <p className="text-[11px] font-extrabold uppercase tracking-wider text-white/75">
+              {t("offers.negotiations", { defaultValue: "Negotiations" })}
+            </p>
+            <h1 className="text-2xl sm:text-3xl font-black tracking-tight mt-1">
+              {t("offers.title")}
+            </h1>
+            <p className="text-sm text-white/85 mt-2 max-w-md leading-relaxed">
+              {t("offers.heroHint", {
+                defaultValue: "Review incoming bids on your listings and track offers you sent.",
+              })}
+            </p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            {liveActive && (
+              <div className="flex items-center gap-1.5 text-xs text-[#ECFDF5] bg-white/15 px-2.5 py-1 rounded-full border border-white/20">
+                <Wifi className="h-3 w-3 animate-pulse" />
+                {t("offers.liveUpdates")}
+              </div>
+            )}
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-white hover:bg-white/15 hover:text-white"
+              onClick={() => queryClient.invalidateQueries({ queryKey: getGetMyOffersQueryKey() })}
+            >
+              <RefreshCw className="h-4 w-4" />
+            </Button>
+          </div>
+        </div>
+        <div className="grid grid-cols-3 gap-2 mt-4">
+          {[
+            [received.length, t("offers.received")],
+            [sent.length, t("offers.sent")],
+            [actionNeeded, t("offers.actionNeeded", { defaultValue: "Action needed" })],
+          ].map(([count, label]) => (
+            <div
+              key={String(label)}
+              className="rounded-xl bg-white/14 border border-white/20 px-2 py-2.5 text-center"
+            >
+              <p className="text-lg font-black">{count as number}</p>
+              <p className="text-[10px] font-bold text-white/85 mt-0.5">{label as string}</p>
             </div>
-          )}
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => queryClient.invalidateQueries({ queryKey: getGetMyOffersQueryKey() })}
-          >
-            <RefreshCw className="h-4 w-4" />
-          </Button>
+          ))}
         </div>
       </div>
 
       <Tabs defaultValue="received">
-        <TabsList className="w-full mb-4">
+        <TabsList className="w-full mb-4 rounded-2xl p-1 h-auto">
           <TabsTrigger value="received" className="flex-1 gap-1.5" data-testid="tab-received">
             {t("offers.received")}
             {pendingReceived > 0 && (
@@ -345,11 +384,21 @@ export default function Offers() {
 
         <TabsContent value="received">
           {isLoading ? (
-            <p className="text-center text-muted-foreground py-8">{t("offers.loading")}</p>
+            <div className="flex flex-col items-center py-12 gap-3 rounded-2xl bg-[#ECFDF5] border border-[#A7F3D0]">
+              <Clock className="h-8 w-8 text-[#146C43] animate-pulse" />
+              <p className="text-sm font-semibold text-[#105D33]">{t("offers.loading")}</p>
+            </div>
           ) : received.length === 0 ? (
-            <div className="text-center py-12 bg-card border border-border rounded-xl">
-              <Tag className="h-9 w-9 text-muted-foreground mx-auto mb-2" />
-              <p className="font-semibold text-foreground">{t("offers.noReceived")}</p>
+            <div className="text-center py-12 rounded-2xl bg-[#ECFDF5] border border-[#A7F3D0] px-6">
+              <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-white border border-[#BBF7D0]">
+                <Tag className="h-7 w-7 text-[#146C43]" />
+              </div>
+              <p className="font-extrabold text-foreground">{t("offers.noReceived")}</p>
+              <p className="text-sm text-muted-foreground mt-2 max-w-sm mx-auto">
+                {t("offers.noReceivedHint", {
+                  defaultValue: "When buyers send offers on your listings, they appear here in real time.",
+                })}
+              </p>
             </div>
           ) : (
             <div className="space-y-2.5">
@@ -362,11 +411,21 @@ export default function Offers() {
 
         <TabsContent value="sent">
           {isLoading ? (
-            <p className="text-center text-muted-foreground py-8">{t("offers.loading")}</p>
+            <div className="flex flex-col items-center py-12 gap-3 rounded-2xl bg-[#ECFDF5] border border-[#A7F3D0]">
+              <Clock className="h-8 w-8 text-[#146C43] animate-pulse" />
+              <p className="text-sm font-semibold text-[#105D33]">{t("offers.loading")}</p>
+            </div>
           ) : sent.length === 0 ? (
-            <div className="text-center py-12 bg-card border border-border rounded-xl">
-              <Tag className="h-9 w-9 text-muted-foreground mx-auto mb-2" />
-              <p className="font-semibold text-foreground">{t("offers.noSent")}</p>
+            <div className="text-center py-12 rounded-2xl bg-[#ECFDF5] border border-[#A7F3D0] px-6">
+              <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-white border border-[#BBF7D0]">
+                <Tag className="h-7 w-7 text-[#146C43]" />
+              </div>
+              <p className="font-extrabold text-foreground">{t("offers.noSent")}</p>
+              <p className="text-sm text-muted-foreground mt-2 max-w-sm mx-auto">
+                {t("offers.noSentHint", {
+                  defaultValue: "Make an offer from a listing page to start negotiating with a seller.",
+                })}
+              </p>
             </div>
           ) : (
             <div className="space-y-2.5">

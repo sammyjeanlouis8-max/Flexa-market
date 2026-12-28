@@ -12,7 +12,6 @@ import { MAX_BOOST_VIDEO_BYTES } from "@/lib/boostVideoUpload";
 import { startVideoUpload } from "@/lib/videoUploadQueue";
 import BoostWizard from "@/components/BoostWizard";
 import { VideoUploadChooser } from "@/components/VideoUploadCenter";
-import { isAndroidApp } from "@/lib/androidPurchasePolicy";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -90,11 +89,25 @@ function StatChip({
 }
 
 export default function MyBoosts() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const labels = {
+    ht: ["Renouvle videyo a", "jou", "Konfime peman Wallet", "Anile", "Pa ka chaje done yo. Eseye ankò.", "Balans Wallet ou pa ase.", "Kanpay la aktif", "Verifye estati kanpay la anvan ou eseye ankò."],
+    fr: ["Renouveler la vidéo", "jours", "Confirmer le paiement Wallet", "Annuler", "Chargement impossible. Réessayer.", "Solde Wallet insuffisant.", "Campagne active", "Vérifiez la campagne avant de réessayer."],
+    es: ["Renovar el video", "días", "Confirmar pago con Wallet", "Cancelar", "Error al cargar. Reintentar.", "Saldo insuficiente.", "Campaña activa", "Comprueba la campaña antes de reintentar."],
+    en: ["Renew video", "days", "Confirm Wallet payment", "Cancel", "Could not load. Try again.", "Insufficient Wallet balance.", "Campaign active", "Check the campaign status before retrying."],
+  };
+  const language = i18n.language.split("-")[0];
+  const copy = labels[language as keyof typeof labels] ?? labels.en;
+  const [renewal, setRenewal] = useState<ActiveBoost | null>(null);
+  const [plans, setPlans] = useState<{ days: number; basePrice: number }[]>([]);
+  const [selectedDays, setSelectedDays] = useState(0);
+  const [renewBusy, setRenewBusy] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const pending = useRef(false);
+  const selected = plans.find(p => p.days === selectedDays);
   const { token, user } = useAuth();
   const { toast } = useToast();
   const [, navigate] = useLocation();
-  const purchasesDisabled = isAndroidApp();
   const [boosts, setBoosts] = useState<ActiveBoost[]>([]);
   const [loading, setLoading] = useState(true);
   const [wizardOpen, setWizardOpen] = useState(() => {
@@ -125,6 +138,7 @@ export default function MyBoosts() {
       const videoUrl = await startVideoUpload(file, token, {
         ownerId: user.id,
         purpose: "boost",
+        returnPath: typeof window !== "undefined" ? `${window.location.pathname}${window.location.search}` : undefined,
       });
       const res = await fetch(`/api/boost/${boost.boostId}/video`, {
         method: "PATCH",
@@ -161,15 +175,62 @@ export default function MyBoosts() {
       const res = await fetch("/api/boost/my-active", {
         headers: { Authorization: `Bearer ${token}` },
       });
-      if (!res.ok) return;
+      if (!res.ok) throw new Error();
       const data = await res.json();
+      setLoadFailed(false);
       setBoosts(Array.isArray(data.boosts) ? data.boosts : []);
-    } catch { /* non-critical */ } finally {
+    } catch { setLoadFailed(true); } finally {
       setLoading(false);
     }
   }, [token]);
 
   useEffect(() => { fetchBoosts(); }, [fetchBoosts]);
+
+  async function openRenewal(boost: ActiveBoost) {
+    if (!token || pending.current) return;
+    pending.current = true;
+    setRenewBusy(true);
+    try {
+      const response = await fetch("/api/boost/methods", { headers: { Authorization: `Bearer ${token}` } });
+      if (!response.ok) throw new Error();
+      const data = await response.json();
+      if (!data.plans?.length) throw new Error();
+      setPlans(data.plans);
+      setSelectedDays(0);
+      setRenewal(boost);
+    } catch {
+      toast({ title: copy[4], variant: "destructive" });
+    } finally {
+      pending.current = false;
+      setRenewBusy(false);
+    }
+  }
+
+  async function confirmRenewal() {
+    if (!renewal || !selected || !token || pending.current) return;
+    pending.current = true;
+    setRenewBusy(true);
+    try {
+      const response = await fetch(`/api/booster/campaigns/${renewal.boostId}/renew`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ durationDays: selected.days, confirmedUsd: selected.basePrice, audienceMode: "keep" }),
+      });
+      if (response.status === 402) {
+        toast({ title: copy[5], variant: "destructive" });
+        return;
+      }
+      if (!response.ok || (await response.json()).status !== "active") throw new Error();
+      toast({ title: copy[6] });
+    } catch {
+      toast({ title: copy[7], variant: "destructive" });
+    } finally {
+      setRenewal(null);
+      await fetchBoosts();
+      pending.current = false;
+      setRenewBusy(false);
+    }
+  }
 
   const handleUseCompletedVideo = async (boost: ActiveBoost, videoUrl: string) => {
     if (!token) return;
@@ -291,6 +352,8 @@ export default function MyBoosts() {
             <Loader2 className="h-7 w-7 animate-spin text-primary" />
           </div>
 
+        ) : loadFailed ? (
+          <button className="rounded-xl border p-4" onClick={() => void fetchBoosts()}>{copy[4]}</button>
         ) : boosts.length === 0 ? (
           <div className="bg-card rounded-2xl shadow-sm border border-border/60 p-8 text-center space-y-4">
             <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center mx-auto">
@@ -300,14 +363,14 @@ export default function MyBoosts() {
               <h3 className="font-bold text-foreground text-base">{t("myBoosts.empty")}</h3>
               <p className="text-sm text-muted-foreground mt-1 max-w-xs mx-auto">{t("myBoosts.emptyDesc")}</p>
             </div>
-            {!purchasesDisabled && <button
+            <button
               type="button"
               onClick={openWizard}
               className="inline-flex items-center gap-2 bg-primary text-primary-foreground font-bold px-6 py-2.5 rounded-full shadow-md hover:opacity-90 transition-opacity text-sm"
             >
               <Zap className="h-4 w-4" />
               {t("myBoosts.boostCta")}
-            </button>}
+            </button>
           </div>
 
         ) : (
@@ -449,10 +512,13 @@ export default function MyBoosts() {
                           }
                         </button>
                       )}
-                      {(boost.isExpired || expiringSoon) && !isAndroidApp() && (
+                      {(boost.isExpired || expiringSoon) && (
                         <button
                           type="button"
-                          onClick={() => navigate(`/boost/${boost.listingId}`)}
+                          disabled={renewBusy}
+                          onClick={() => boost.isExpired && boost.boostVideoUrl
+                            ? void openRenewal(boost)
+                            : navigate(`/boost/${boost.listingId}`)}
                           className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl bg-orange-50 dark:bg-orange-950/20 text-orange-500 hover:bg-orange-100 dark:hover:bg-orange-900/30 text-xs font-semibold transition-colors border border-orange-200 dark:border-orange-800/40"
                         >
                           <RefreshCw className="h-3.5 w-3.5" />
@@ -498,14 +564,14 @@ export default function MyBoosts() {
             </div>
 
             {/* Launch new boost CTA */}
-            {!purchasesDisabled && <button
+            <button
               type="button"
               onClick={openWizard}
               className="mt-4 w-full flex items-center justify-center gap-2 py-3 rounded-2xl border-2 border-dashed border-primary/30 text-primary text-sm font-bold hover:bg-primary/5 transition-colors"
             >
               <Zap className="h-4 w-4" />
               {t("myBoosts.boostAgain")}
-            </button>}
+            </button>
           </>
         )}
       </div>
@@ -522,6 +588,32 @@ export default function MyBoosts() {
       <BoostWizard open={wizardOpen} onClose={handleWizardClose} />
 
       {/* ── Cancel confirmation dialog ───────────────────────────────────── */}
+      <AlertDialog open={!!renewal} onOpenChange={open => { if (!open && !renewBusy) setRenewal(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{copy[0]}</AlertDialogTitle>
+            <AlertDialogDescription>{renewal?.title}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <div className="grid gap-2">
+            {plans.map(plan => (
+              <button key={plan.days} type="button" aria-pressed={selectedDays === plan.days}
+                disabled={renewBusy} onClick={() => setSelectedDays(plan.days)}
+                className="flex min-h-12 justify-between rounded-xl border p-3 aria-pressed:border-emerald-700 aria-pressed:bg-emerald-50 aria-pressed:text-emerald-900">
+                <span>{plan.days} {plan.days === 1 ? ({ fr: "jour", ht: "jou", es: "día" }[language] ?? "day") : copy[1]}</span>
+                <b>US${plan.basePrice.toFixed(2)}</b>
+              </button>
+            ))}
+          </div>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={renewBusy}>{copy[3]}</AlertDialogCancel>
+            <button type="button" className="rounded-xl bg-emerald-800 px-4 py-3 text-white disabled:opacity-50"
+              disabled={!selected || renewBusy} onClick={() => void confirmRenewal()}>
+              {renewBusy ? "…" : copy[2]} {selected && ` · US$${selected.basePrice.toFixed(2)}`}
+            </button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       <AlertDialog open={!!cancelTarget} onOpenChange={open => { if (!open) setCancelTarget(null); }}>
         <AlertDialogContent>
           <AlertDialogHeader>

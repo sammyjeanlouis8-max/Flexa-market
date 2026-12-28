@@ -1,0 +1,41 @@
+{
+  "generatedAt": "2026-12-07T20:31:28.371006+00:00",
+  "timer": "await-545-546-deploy-retest",
+  "gemini": {
+    "Thank you\u2192M\u00e8si": true,
+    "model": "gemini-3.5-flash-lite"
+  },
+  "upload": {
+    "requestUrl": 200,
+    "put": 200,
+    "objectPath": "/objects/uploads/eyJjb250ZW50VHlwZSI6ImltYWdlL2pwZWciLCJleHBlY3RlZEJ5dGVzIjoyMzksIm1heEJ5dGVzIjozMTQ1NzI4MDAsInB1cnBvc2UiOiJnZW5lcmljIiwib3duZXJJZCI6MSwianRpIjoiZTczMDJlNDAtYTEwYS00NWQwLWI1ZTEtYWRhMjk2ZDU4MDFkIiwiZXhwaXJlc0F0IjoxNzk2Njc2Mzg3ODc0fQ.4yOUGQ19eZAWaohjeFFacs9UCWvRzoteGxOjmVwdoYE"
+  },
+  "createAttempts": [
+    {
+      "path": "/listings",
+      "status": 400,
+      "body": {
+        "error": "location: Required"
+      }
+    },
+    {
+      "path": "/listings/create",
+      "status": 404,
+      "body": {
+        "_raw": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>Cannot POST /api/listings/create</pre>\n</body>\n</html>\n"
+      }
+    },
+    {
+      "path": "/seller/listings",
+      "status": 404,
+      "body": {
+        "_raw": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>Cannot POST /api/seller/listings</pre>\n</body>\n</html>\n"
+      }
+    }
+  ],
+  "deploy": {
+    "#546": "success",
+    "#547": "success",
+    "#545": "cancelled_superseded"
+  }
+}

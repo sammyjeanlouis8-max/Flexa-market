@@ -1,5 +1,32 @@
+import { GUEST } from "@/locales/guest";
+import { CATALOG_FR, CATALOG_HT, CATALOG_EN, CATALOG_ES } from "@/locales/catalog";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { EXTRA_EN } from "@/locales/extraEn";
+import { EXTRA_ES } from "@/locales/extraEs";
+import { EXTRA_FR } from "@/locales/extraFr";
+import { EXTRA_HT } from "@/locales/extraHt";
+import { MUSIC_EN } from "@/locales/musicEn";
+import { MUSIC_ES } from "@/locales/musicEs";
+import { MUSIC_FR } from "@/locales/musicFr";
+import { MUSIC_HT } from "@/locales/musicHt";
+import { RESTAURANT_EN } from "@/locales/restaurantEn";
+import { RESTAURANT_ES } from "@/locales/restaurantEs";
+import { RESTAURANT_FR } from "@/locales/restaurantFr";
+import { RESTAURANT_HT } from "@/locales/restaurantHt";
+import { BEAUTY_BARBERSHOP_EN } from "@/locales/beautyBarbershopEn";
+import { BEAUTY_BARBERSHOP_ES } from "@/locales/beautyBarbershopEs";
+import { BEAUTY_BARBERSHOP_FR } from "@/locales/beautyBarbershopFr";
+import { BEAUTY_BARBERSHOP_HT } from "@/locales/beautyBarbershopHt";
+import { WHOLESALE_EN } from "@/locales/wholesaleEn";
+import { WHOLESALE_ES } from "@/locales/wholesaleEs";
+import { WHOLESALE_FR } from "@/locales/wholesaleFr";
+import { WHOLESALE_HT } from "@/locales/wholesaleHt";
+import { BOOST_EN } from "@/locales/boostEn";
+import { BOOST_ES } from "@/locales/boostEs";
+import { BOOST_FR } from "@/locales/boostFr";
+import { BOOST_HT } from "@/locales/boostHt";
+import { NATIVE_SCREEN_I18N } from "@/i18n/nativeScreens";
 
 export type Lang = "en" | "ht" | "fr" | "es" | "pt" | "de" | "hi" | "fil" | "ha" | "zu" | "af";
 
@@ -21,10 +48,21 @@ export const LANGUAGES: { code: Lang; label: string; native: string; flag: strin
 
 const T: Record<Lang, Record<string, string>> = {
   en: {
-    tabHome: "Home", tabSearch: "Search", tabSell: "Sell", tabMessages: "Messages", tabProfile: "Profile",
+    push_openAndroid: "Enable message alerts in Android settings",
+    push_retry: "Push registration failed. Tap to retry.",
+    "sell_selfDelivery": "I’ll deliver it myself",
+    "sell_selfDeliveryHint": "You’re responsible for handing over the package.",
+    "sell_flexaDelivery": "Flexa delivery",
+    "sell_shippingCarrier": "Shipping carrier",
+    "market.real-estate": "Real estate",
+    "market.houses-for-rent": "Houses for rent",
+    "market.houses-for-sale": "Houses for sale",
+    tabHome: "Home", tabSearch: "Search", tabCategories: "Categories", tabSell: "Sell",
+    tabMessages: "Messages", tabMusic: "Music", tabCart: "Cart", tabProfile: "Profile",
+    tabAccount: "My Account",
     back: "Back", loading: "Loading...", cancel: "Cancel", save: "Save", ok: "OK", greeting: "Hello",
     allCategories: "All", noListings: "No listings",
-    sponsored: "Sponsored", description: "Description", seller: "Seller", profile: "Profile",
+    sponsored: "Sponsored", videoPromo: "Video Promo", shopNow: "Shop Now", description: "Description", seller: "Seller", profile: "Profile",
     listingContact: "Contact Seller", listingOffer: "Make an Offer", listingOfferSent: "Offer sent!",
     listingChatErr: "Chat error", listingNotFound: "Listing not found", listingLoadErr: "Load error",
     listingCondition: "Condition",
@@ -90,19 +128,55 @@ const T: Record<Lang, Record<string, string>> = {
     loginBtn: "Sign In", loginOr: "or", loginCreateBtn: "Create an account",
     registerTitle: "Create Account", registerSubtitle: "Join the FlexaMarket community.",
     registerFullName: "Full Name", registerFullNamePlaceholder: "John Smith",
-    registerPasswordPlaceholder: "At least 6 characters",
+    registerPasswordPlaceholder: "At least 8 characters",
     registerCountry: "Country", registerBtn: "Create Account",
     errFillAll: "Please fill in all required fields.",
-    errPassword6: "Password must be at least 6 characters.",
+    errPassword6: "Password must be at least 8 characters.",
     errLoginFailed: "Login failed", errRegisterFailed: "Registration failed",
     errConnection: "Connection error", alreadyAccount: "Already have an account?",
+    pvProducts: "Products", pvAddVideo: "Add Video", pvTitle: "Promotional Videos",
+    pvFollowing: "Following", pvForYou: "For You", pvTrending: "Trending",
+    pvSearch: "Search", pvFollow: "Follow", pvFollowingBtn: "Following", pvUnfollow: "Unfollow",
+    pvMessage: "Message", pvViewProduct: "View Product", pvLike: "Like", pvSave: "Save", pvShop: "Shop",
+    pvComment: "Comment", pvShare: "Share", pvMore: "More",
+    pvEmptyTitle: "No promotional videos yet",
+    pvEmptyHint: "Create a promotional video or explore products on Flexa Market.",
+    pvCreateVideo: "Create Promotional Video", pvMyVideos: "My Videos",
+    pvExploreProducts: "Explore Products", pvComments: "Comments",
+    pvWriteComment: "Add a comment…", pvSend: "Send", pvReply: "Reply",
+    pvCopyLink: "Copy Link", pvReport: "Report Video", pvNotInterested: "Not Interested",
+    pvHide: "Hide Video", pvViewSeller: "View Seller Profile",
+    pvEditVideo: "Edit Video", pvStats: "View Statistics",
+    pvPauseCampaign: "Pause Campaign", pvResumeCampaign: "Resume Campaign",
+    pvRenewBoost: "Renew Boost", pvDeleteVideo: "Delete Video",
+    pvManageCampaign: "Manage Campaign",
+    pvSignInRequired: "Sign in to continue", pvNoFollowing: "Follow sellers to see their videos here.",
+    pvMuted: "Sound off", pvUnmuted: "Sound on", pvFullscreen: "Fullscreen",
+    pvMoreDesc: "…more", pvLessDesc: " less", pvSponsored: "Sponsored",
+    pvUnavailable: "This video is unavailable", pvRetry: "Retry",
+    pvSearchPlaceholder: "Search products, sellers, videos…",
+    pvSearchResults: "Search results", pvShareVia: "Share",
+    pvLinkCopied: "Link copied", pvReportSent: "Report submitted",
+    pvSelfFollow: "You cannot follow yourself",
+    pvOwnerManage: "Manage", pvLoadError: "Could not load videos",
+    pvCommentsEmpty: "No comments yet. Be the first!",
+    pvDeleteComment: "Delete", pvCancel: "Cancel",
   },
 
   ht: {
-    tabHome: "Akèy", tabSearch: "Chèche", tabSell: "Vann", tabMessages: "Mesaj", tabProfile: "Pwofil",
+    push_openAndroid: "Aktive alèt mesaj nan paramèt Android",
+    push_retry: "Enskripsyon pou notifikasyon an echwe. Peze pou eseye ankò.",
+    "sell_selfDelivery": "M ap fè livrezon an mwen menm",
+    "sell_selfDeliveryHint": "Ou responsab pou remèt pakè a.",
+    "sell_flexaDelivery": "Livrezon Flexa",
+    "sell_shippingCarrier": "Konpayi transpò",
+    "market.real-estate": "Imobilye",
+    "market.houses-for-rent": "Kay pou lwe",
+    "market.houses-for-sale": "Kay pou vann",
+    tabHome: "Akèy", tabSearch: "Chèche", tabCategories: "Kategori", tabSell: "Vann", tabMessages: "Mesaj", tabMusic: "Mizik", tabCart: "Panye", tabProfile: "Pwofil", tabAccount: "Kont mwen",
     back: "Retounen", loading: "Ap chaje...", cancel: "Anile", save: "Sove", ok: "OK", greeting: "Bonjou",
     allCategories: "Tout", noListings: "Pa gen annons",
-    sponsored: "Sponsorisé", description: "Deskripsyon", seller: "Vandè", profile: "Pwofil",
+    sponsored: "Patwone", videoPromo: "Videyo Promo", shopNow: "Achte kounye a", description: "Deskripsyon", seller: "Vandè", profile: "Pwofil",
     listingContact: "Kontakte Vandè", listingOffer: "Fè yon Òf", listingOfferSent: "Òf voye!",
     listingChatErr: "Erè chat", listingNotFound: "Annons pa jwenn", listingLoadErr: "Erè chajman",
     listingCondition: "Kondisyon",
@@ -168,19 +242,55 @@ const T: Record<Lang, Record<string, string>> = {
     loginBtn: "Konekte", loginOr: "oswa", loginCreateBtn: "Kreye yon kont",
     registerTitle: "Kreye Kont", registerSubtitle: "Rejwenn kominote FlexaMarket la.",
     registerFullName: "Non Konplè", registerFullNamePlaceholder: "Jan Pyè",
-    registerPasswordPlaceholder: "Omwen 6 karaktè",
+    registerPasswordPlaceholder: "Omwen 8 karaktè",
     registerCountry: "Peyi", registerBtn: "Kreye Kont",
     errFillAll: "Tanpri ranpli tout chan obligatwa yo.",
     errPassword6: "Modepas dwe gen omwen 6 karaktè.",
     errLoginFailed: "Koneksyon echwe", errRegisterFailed: "Enskripsyon echwe",
     errConnection: "Erè koneksyon", alreadyAccount: "Ou gen yon kont deja?",
+    pvProducts: "Pwodwi", pvAddVideo: "Ajoute Videyo", pvTitle: "Videyo Pwomosyonèl",
+    pvFollowing: "Swivi", pvForYou: "Pou Ou", pvTrending: "Tandans",
+    pvSearch: "Chèche", pvFollow: "Swiv", pvFollowingBtn: "Ap swiv", pvUnfollow: "Sispann swiv",
+    pvMessage: "Mesaj", pvViewProduct: "Wè Pwodwi", pvLike: "Renmen", pvSave: "Anrejistre", pvShop: "Boutik",
+    pvComment: "Kòmantè", pvShare: "Pataje", pvMore: "Plis",
+    pvEmptyTitle: "Pa gen videyo pwomosyonèl ankò",
+    pvEmptyHint: "Kreye yon videyo pwomosyonèl oswa eksplore pwodwi sou Flexa Market.",
+    pvCreateVideo: "Kreye Videyo Pwomosyonèl", pvMyVideos: "Videyo Mwen",
+    pvExploreProducts: "Eksplore Pwodwi", pvComments: "Kòmantè",
+    pvWriteComment: "Ajoute yon kòmantè…", pvSend: "Voye", pvReply: "Reponn",
+    pvCopyLink: "Kopye lyen", pvReport: "Rapòte Videyo", pvNotInterested: "Pa enterese",
+    pvHide: "Kache Videyo", pvViewSeller: "Wè pwofil vandè",
+    pvEditVideo: "Modifye Videyo", pvStats: "Wè statistik",
+    pvPauseCampaign: "Sispann kanpay", pvResumeCampaign: "Rekòmanse kanpay",
+    pvRenewBoost: "Renouvle Boost", pvDeleteVideo: "Efase Videyo",
+    pvManageCampaign: "Jere kanpay",
+    pvSignInRequired: "Konekte pou kontinye", pvNoFollowing: "Swiv vandè pou wè videyo yo isit la.",
+    pvMuted: "Son fèmen", pvUnmuted: "Son limen", pvFullscreen: "Plen ekran",
+    pvMoreDesc: "…plis", pvLessDesc: " mwens", pvSponsored: "Peye",
+    pvUnavailable: "Videyo sa a pa disponib", pvRetry: "Eseye ankò",
+    pvSearchPlaceholder: "Chèche pwodwi, vandè, videyo…",
+    pvSearchResults: "Rezilta rechèch", pvShareVia: "Pataje",
+    pvLinkCopied: "Lyen kopye", pvReportSent: "Rapò voye",
+    pvSelfFollow: "Ou pa ka swiv tèt ou",
+    pvOwnerManage: "Jere", pvLoadError: "Pa t kapab chaje videyo",
+    pvCommentsEmpty: "Pa gen kòmantè ankò. Vin premye a!",
+    pvDeleteComment: "Efase", pvCancel: "Anile",
   },
 
   fr: {
-    tabHome: "Accueil", tabSearch: "Rechercher", tabSell: "Vendre", tabMessages: "Messages", tabProfile: "Profil",
+    push_openAndroid: "Activer les alertes de messages dans les paramètres Android",
+    push_retry: "Échec de l’inscription aux notifications. Appuyez pour réessayer.",
+    "sell_selfDelivery": "Je fais la livraison moi-même",
+    "sell_selfDeliveryHint": "Vous devez remettre le colis en personne.",
+    "sell_flexaDelivery": "Livraison Flexa",
+    "sell_shippingCarrier": "Transporteur",
+    "market.real-estate": "Immobilier",
+    "market.houses-for-rent": "Maisons à louer",
+    "market.houses-for-sale": "Maisons à vendre",
+    tabHome: "Accueil", tabSearch: "Rechercher", tabCategories: "Catégories", tabSell: "Vendre", tabMessages: "Messages", tabMusic: "Musique", tabCart: "Panier", tabProfile: "Profil", tabAccount: "Mon compte",
     back: "Retour", loading: "Chargement...", cancel: "Annuler", save: "Enregistrer", ok: "OK", greeting: "Bonjour",
     allCategories: "Tout", noListings: "Aucune annonce",
-    sponsored: "Sponsorisé", description: "Description", seller: "Vendeur", profile: "Profil",
+    sponsored: "Sponsorisé", videoPromo: "Vidéo Promo", shopNow: "Acheter", description: "Description", seller: "Vendeur", profile: "Profil",
     listingContact: "Contacter le vendeur", listingOffer: "Faire une offre", listingOfferSent: "Offre envoyée !",
     listingChatErr: "Erreur de chat", listingNotFound: "Annonce introuvable", listingLoadErr: "Erreur de chargement",
     listingCondition: "État",
@@ -246,19 +356,55 @@ const T: Record<Lang, Record<string, string>> = {
     loginBtn: "Se connecter", loginOr: "ou", loginCreateBtn: "Créer un compte",
     registerTitle: "Créer un compte", registerSubtitle: "Rejoignez la communauté FlexaMarket.",
     registerFullName: "Nom complet", registerFullNamePlaceholder: "Jean Dupont",
-    registerPasswordPlaceholder: "Au moins 6 caractères",
+    registerPasswordPlaceholder: "Au moins 8 caractères",
     registerCountry: "Pays", registerBtn: "Créer un compte",
     errFillAll: "Veuillez remplir tous les champs obligatoires.",
     errPassword6: "Le mot de passe doit comporter au moins 6 caractères.",
     errLoginFailed: "Connexion échouée", errRegisterFailed: "Inscription échouée",
     errConnection: "Erreur de connexion", alreadyAccount: "Vous avez déjà un compte ?",
+    pvProducts: "Produits", pvAddVideo: "Ajouter une vidéo", pvTitle: "Vidéos promotionnelles",
+    pvFollowing: "Abonnements", pvForYou: "Pour toi", pvTrending: "Tendances",
+    pvSearch: "Rechercher", pvFollow: "Suivre", pvFollowingBtn: "Abonné", pvUnfollow: "Ne plus suivre",
+    pvMessage: "Message", pvViewProduct: "Voir le produit", pvLike: "J’aime", pvSave: "Enregistrer", pvShop: "Boutique",
+    pvComment: "Commentaire", pvShare: "Partager", pvMore: "Plus",
+    pvEmptyTitle: "Aucune vidéo promotionnelle",
+    pvEmptyHint: "Créez une vidéo promotionnelle ou explorez les produits sur Flexa Market.",
+    pvCreateVideo: "Créer une vidéo promotionnelle", pvMyVideos: "Mes vidéos",
+    pvExploreProducts: "Explorer les produits", pvComments: "Commentaires",
+    pvWriteComment: "Ajouter un commentaire…", pvSend: "Envoyer", pvReply: "Répondre",
+    pvCopyLink: "Copier le lien", pvReport: "Signaler la vidéo", pvNotInterested: "Pas intéressé",
+    pvHide: "Masquer la vidéo", pvViewSeller: "Voir le profil du vendeur",
+    pvEditVideo: "Modifier la vidéo", pvStats: "Voir les statistiques",
+    pvPauseCampaign: "Mettre la campagne en pause", pvResumeCampaign: "Reprendre la campagne",
+    pvRenewBoost: "Renouveler le Boost", pvDeleteVideo: "Supprimer la vidéo",
+    pvManageCampaign: "Gérer la campagne",
+    pvSignInRequired: "Connectez-vous pour continuer", pvNoFollowing: "Suivez des vendeurs pour voir leurs vidéos ici.",
+    pvMuted: "Son désactivé", pvUnmuted: "Son activé", pvFullscreen: "Plein écran",
+    pvMoreDesc: "…plus", pvLessDesc: " moins", pvSponsored: "Sponsorisé",
+    pvUnavailable: "Cette vidéo est indisponible", pvRetry: "Réessayer",
+    pvSearchPlaceholder: "Rechercher produits, vendeurs, vidéos…",
+    pvSearchResults: "Résultats de recherche", pvShareVia: "Partager",
+    pvLinkCopied: "Lien copié", pvReportSent: "Signalement envoyé",
+    pvSelfFollow: "Vous ne pouvez pas vous suivre",
+    pvOwnerManage: "Gérer", pvLoadError: "Impossible de charger les vidéos",
+    pvCommentsEmpty: "Aucun commentaire. Soyez le premier !",
+    pvDeleteComment: "Supprimer", pvCancel: "Annuler",
   },
 
   es: {
-    tabHome: "Inicio", tabSearch: "Buscar", tabSell: "Vender", tabMessages: "Mensajes", tabProfile: "Perfil",
+    push_openAndroid: "Activa las alertas de mensajes en los ajustes de Android",
+    push_retry: "No se pudieron activar las notificaciones. Toca para reintentar.",
+    "sell_selfDelivery": "Haré la entrega personalmente",
+    "sell_selfDeliveryHint": "Te encargas de entregar el paquete.",
+    "sell_flexaDelivery": "Entrega de Flexa",
+    "sell_shippingCarrier": "Empresa de transporte",
+    "market.real-estate": "Bienes raíces",
+    "market.houses-for-rent": "Casas en alquiler",
+    "market.houses-for-sale": "Casas en venta",
+    tabHome: "Inicio", tabSearch: "Buscar", tabCategories: "Categorías", tabSell: "Vender", tabMessages: "Mensajes", tabMusic: "Música", tabCart: "Carrito", tabProfile: "Perfil", tabAccount: "Mi cuenta",
     back: "Atrás", loading: "Cargando...", cancel: "Cancelar", save: "Guardar", ok: "OK", greeting: "Hola",
     allCategories: "Todo", noListings: "Sin anuncios",
-    sponsored: "Patrocinado", description: "Descripción", seller: "Vendedor", profile: "Perfil",
+    sponsored: "Patrocinado", videoPromo: "Video Promocional", shopNow: "Comprar ahora", description: "Descripción", seller: "Vendedor", profile: "Perfil",
     listingContact: "Contactar al vendedor", listingOffer: "Hacer una oferta", listingOfferSent: "¡Oferta enviada!",
     listingChatErr: "Error de chat", listingNotFound: "Anuncio no encontrado", listingLoadErr: "Error al cargar",
     listingCondition: "Condición",
@@ -324,16 +470,53 @@ const T: Record<Lang, Record<string, string>> = {
     loginBtn: "Iniciar sesión", loginOr: "o", loginCreateBtn: "Crear una cuenta",
     registerTitle: "Crear cuenta", registerSubtitle: "Únete a la comunidad FlexaMarket.",
     registerFullName: "Nombre completo", registerFullNamePlaceholder: "Juan García",
-    registerPasswordPlaceholder: "Al menos 6 caracteres",
+    registerPasswordPlaceholder: "Al menos 8 caracteres",
     registerCountry: "País", registerBtn: "Crear cuenta",
     errFillAll: "Por favor completa todos los campos obligatorios.",
     errPassword6: "La contraseña debe tener al menos 6 caracteres.",
     errLoginFailed: "Error al iniciar sesión", errRegisterFailed: "Error al registrarse",
     errConnection: "Error de conexión", alreadyAccount: "¿Ya tienes una cuenta?",
+    pvProducts: "Productos", pvAddVideo: "Añadir video", pvTitle: "Videos promocionales",
+    pvFollowing: "Siguiendo", pvForYou: "Para ti", pvTrending: "Tendencias",
+    pvSearch: "Buscar", pvFollow: "Seguir", pvFollowingBtn: "Siguiendo", pvUnfollow: "Dejar de seguir",
+    pvMessage: "Mensaje", pvViewProduct: "Ver producto", pvLike: "Me gusta", pvSave: "Guardar", pvShop: "Tienda",
+    pvComment: "Comentario", pvShare: "Compartir", pvMore: "Más",
+    pvEmptyTitle: "Aún no hay videos promocionales",
+    pvEmptyHint: "Crea un video promocional o explora productos en Flexa Market.",
+    pvCreateVideo: "Crear video promocional", pvMyVideos: "Mis videos",
+    pvExploreProducts: "Explorar productos", pvComments: "Comentarios",
+    pvWriteComment: "Añadir un comentario…", pvSend: "Enviar", pvReply: "Responder",
+    pvCopyLink: "Copiar enlace", pvReport: "Reportar video", pvNotInterested: "No me interesa",
+    pvHide: "Ocultar video", pvViewSeller: "Ver perfil del vendedor",
+    pvEditVideo: "Editar video", pvStats: "Ver estadísticas",
+    pvPauseCampaign: "Pausar campaña", pvResumeCampaign: "Reanudar campaña",
+    pvRenewBoost: "Renovar Boost", pvDeleteVideo: "Eliminar video",
+    pvManageCampaign: "Gestionar campaña",
+    pvSignInRequired: "Inicia sesión para continuar", pvNoFollowing: "Sigue vendedores para ver sus videos aquí.",
+    pvMuted: "Sonido apagado", pvUnmuted: "Sonido activado", pvFullscreen: "Pantalla completa",
+    pvMoreDesc: "…más", pvLessDesc: " menos", pvSponsored: "Patrocinado",
+    pvUnavailable: "Este video no está disponible", pvRetry: "Reintentar",
+    pvSearchPlaceholder: "Buscar productos, vendedores, videos…",
+    pvSearchResults: "Resultados de búsqueda", pvShareVia: "Compartir",
+    pvLinkCopied: "Enlace copiado", pvReportSent: "Reporte enviado",
+    pvSelfFollow: "No puedes seguirte a ti mismo",
+    pvOwnerManage: "Gestionar", pvLoadError: "No se pudieron cargar los videos",
+    pvCommentsEmpty: "Aún no hay comentarios. ¡Sé el primero!",
+    pvDeleteComment: "Eliminar", pvCancel: "Cancelar",
   },
 
   pt: {
-    tabHome: "Início", tabSearch: "Pesquisar", tabSell: "Vender", tabMessages: "Mensagens", tabProfile: "Perfil",
+    push_openAndroid: "Ative os alertas de mensagens nas configurações do Android",
+    push_retry: "Falha ao ativar notificações. Toque para tentar novamente.",
+    "sell_selfDelivery": "Vou fazer a entrega pessoalmente",
+    "sell_selfDeliveryHint": "Você é responsável por entregar o pacote.",
+    "sell_flexaDelivery": "Entrega Flexa",
+    "sell_shippingCarrier": "Transportadora",
+    "market.real-estate": "Imóveis",
+    "market.houses-for-rent": "Casas para alugar",
+    "market.houses-for-sale": "Casas à venda",
+    "market.subcategory": "Subcategoria",
+    tabHome: "Início", tabSearch: "Pesquisar", tabCategories: "Categorias", tabSell: "Vender", tabMessages: "Mensagens", tabMusic: "Música", tabCart: "Carrinho", tabProfile: "Perfil", tabAccount: "Minha conta",
     back: "Voltar", loading: "Carregando...", cancel: "Cancelar", save: "Salvar", ok: "OK", greeting: "Olá",
     allCategories: "Tudo", noListings: "Sem anúncios",
     sponsored: "Patrocinado", description: "Descrição", seller: "Vendedor", profile: "Perfil",
@@ -411,7 +594,17 @@ const T: Record<Lang, Record<string, string>> = {
   },
 
   de: {
-    tabHome: "Startseite", tabSearch: "Suchen", tabSell: "Verkaufen", tabMessages: "Nachrichten", tabProfile: "Profil",
+    push_openAndroid: "Nachrichten in den Android-Einstellungen aktivieren",
+    push_retry: "Push-Anmeldung fehlgeschlagen. Zum Wiederholen tippen.",
+    "sell_selfDelivery": "Ich liefere selbst",
+    "sell_selfDeliveryHint": "Du bist für die Übergabe des Pakets verantwortlich.",
+    "sell_flexaDelivery": "Lieferung durch Flexa",
+    "sell_shippingCarrier": "Versanddienstleister",
+    "market.real-estate": "Immobilien",
+    "market.houses-for-rent": "Häuser zur Miete",
+    "market.houses-for-sale": "Häuser zum Kauf",
+    "market.subcategory": "Unterkategorie",
+    tabHome: "Startseite", tabSearch: "Suchen", tabCategories: "Kategorien", tabSell: "Verkaufen", tabMessages: "Nachrichten", tabMusic: "Musik", tabCart: "Warenkorb", tabProfile: "Profil", tabAccount: "Mein Konto",
     back: "Zurück", loading: "Laden...", cancel: "Abbrechen", save: "Speichern", ok: "OK", greeting: "Hallo",
     allCategories: "Alle", noListings: "Keine Anzeigen",
     sponsored: "Gesponsert", description: "Beschreibung", seller: "Verkäufer", profile: "Profil",
@@ -489,7 +682,17 @@ const T: Record<Lang, Record<string, string>> = {
   },
 
   hi: {
-    tabHome: "होम", tabSearch: "खोजें", tabSell: "बेचें", tabMessages: "संदेश", tabProfile: "प्रोफाइल",
+    push_openAndroid: "Android सेटिंग में मैसेज की सूचनाएँ चालू करें",
+    push_retry: "सूचनाएँ चालू नहीं हुईं। फिर से कोशिश करने के लिए टैप करें।",
+    "sell_selfDelivery": "मैं खुद डिलीवरी करूँगा/करूँगी",
+    "sell_selfDeliveryHint": "पैकेज सौंपना आपकी ज़िम्मेदारी है।",
+    "sell_flexaDelivery": "Flexa डिलीवरी",
+    "sell_shippingCarrier": "कूरियर कंपनी",
+    "market.real-estate": "अचल संपत्ति",
+    "market.houses-for-rent": "किराए के लिए मकान",
+    "market.houses-for-sale": "बिक्री के लिए मकान",
+    "market.subcategory": "उपश्रेणी",
+    tabHome: "होम", tabSearch: "खोजें", tabCategories: "श्रेणियाँ", tabSell: "बेचें", tabMessages: "संदेश", tabMusic: "संगीत", tabCart: "कार्ट", tabProfile: "प्रोफाइल", tabAccount: "मेरा खाता",
     back: "वापस", loading: "लोड हो रहा है...", cancel: "रद्द करें", save: "सहेजें", ok: "ठीक है", greeting: "नमस्ते",
     allCategories: "सभी", noListings: "कोई लिस्टिंग नहीं",
     sponsored: "प्रायोजित", description: "विवरण", seller: "विक्रेता", profile: "प्रोफाइल",
@@ -567,7 +770,17 @@ const T: Record<Lang, Record<string, string>> = {
   },
 
   fil: {
-    tabHome: "Tahanan", tabSearch: "Maghanap", tabSell: "Ibenta", tabMessages: "Mga Mensahe", tabProfile: "Profile",
+    push_openAndroid: "I-on ang mga alerto sa mensahe sa mga setting ng Android",
+    push_retry: "Hindi na-activate ang mga abiso. I-tap para subukang muli.",
+    "sell_selfDelivery": "Ako mismo ang maghahatid",
+    "sell_selfDeliveryHint": "Ikaw ang responsable sa pag-abot ng pakete.",
+    "sell_flexaDelivery": "Paghahatid ng Flexa",
+    "sell_shippingCarrier": "Kumpanya ng paghahatid",
+    "market.real-estate": "Lupa at bahay",
+    "market.houses-for-rent": "Mga bahay na pinapaupahan",
+    "market.houses-for-sale": "Mga bahay na ibinebenta",
+    "market.subcategory": "Subkategorya",
+    tabHome: "Tahanan", tabSearch: "Maghanap", tabCategories: "Mga Kategorya", tabSell: "Ibenta", tabMessages: "Mga Mensahe", tabMusic: "Musika", tabCart: "Cart", tabProfile: "Profile", tabAccount: "Aking Account",
     back: "Bumalik", loading: "Naglo-load...", cancel: "Kanselahin", save: "I-save", ok: "OK", greeting: "Kumusta",
     allCategories: "Lahat", noListings: "Walang listahan",
     sponsored: "Sponsor", description: "Paglalarawan", seller: "Nagbebenta", profile: "Profile",
@@ -645,7 +858,17 @@ const T: Record<Lang, Record<string, string>> = {
   },
 
   ha: {
-    tabHome: "Gida", tabSearch: "Bincika", tabSell: "Siyar", tabMessages: "Saƙonni", tabProfile: "Bayani",
+    push_openAndroid: "Kunna sanarwar saƙonni a saitunan Android",
+    push_retry: "An kasa kunna sanarwa. Taɓa don sake gwadawa.",
+    "sell_selfDelivery": "Zan kai kayan da kaina",
+    "sell_selfDeliveryHint": "Miƙa kunshin alhakinka ne.",
+    "sell_flexaDelivery": "Isar da kaya ta Flexa",
+    "sell_shippingCarrier": "Kamfanin sufuri",
+    "market.real-estate": "Gidaje da filaye",
+    "market.houses-for-rent": "Gidajen haya",
+    "market.houses-for-sale": "Gidajen sayarwa",
+    "market.subcategory": "Ƙaramin rukuni",
+    tabHome: "Gida", tabSearch: "Bincika", tabCategories: "Rukuni", tabSell: "Siyar", tabMessages: "Saƙonni", tabMusic: "Waƙa", tabCart: "Kaya", tabProfile: "Bayani", tabAccount: "Asusuna",
     back: "Komawa", loading: "Ana lodawa...", cancel: "Soke", save: "Ajiye", ok: "Yawwa", greeting: "Sannu",
     allCategories: "Duka", noListings: "Babu tallace-tallace",
     sponsored: "Mai tallafi", description: "Bayanai", seller: "Mai siyarwa", profile: "Bayani",
@@ -723,7 +946,17 @@ const T: Record<Lang, Record<string, string>> = {
   },
 
   zu: {
-    tabHome: "Ikhaya", tabSearch: "Sesha", tabSell: "Thengisa", tabMessages: "Imiyalezo", tabProfile: "Iphrofayili",
+    push_openAndroid: "Vula izaziso zemiyalezo kuzilungiselelo ze-Android",
+    push_retry: "Izaziso azivulekanga. Thepha ukuze uzame futhi.",
+    "sell_selfDelivery": "Ngizoletha mina mathupha",
+    "sell_selfDeliveryHint": "Kuwumthwalo wakho ukunikeza umamukeli iphasela.",
+    "sell_flexaDelivery": "Ukulethwa nge-Flexa",
+    "sell_shippingCarrier": "Inkampani yokuthutha",
+    "market.real-estate": "Izindlu nomhlaba",
+    "market.houses-for-rent": "Izindlu eziqashisayo",
+    "market.houses-for-sale": "Izindlu ezidayiswayo",
+    "market.subcategory": "Isigatshana",
+    tabHome: "Ikhaya", tabSearch: "Sesha", tabCategories: "Izigaba", tabSell: "Thengisa", tabMessages: "Imiyalezo", tabMusic: "Umculo", tabCart: "Inqola", tabProfile: "Iphrofayili", tabAccount: "I-akhawunti yami",
     back: "Emuva", loading: "Iyalayisha...", cancel: "Khansela", save: "Londoloza", ok: "KULUNGILE", greeting: "Sawubona",
     allCategories: "Konke", noListings: "Ayikho imikhangiso",
     sponsored: "Ukukhuthazwa", description: "Incazelo", seller: "Umthengisi", profile: "Iphrofayili",
@@ -801,7 +1034,17 @@ const T: Record<Lang, Record<string, string>> = {
   },
 
   af: {
-    tabHome: "Tuis", tabSearch: "Soek", tabSell: "Verkoop", tabMessages: "Boodskappe", tabProfile: "Profiel",
+    push_openAndroid: "Skakel boodskapkennisgewings in Android-instellings aan",
+    push_retry: "Registrasie het misluk. Tik om weer te probeer.",
+    "sell_selfDelivery": "Ek lewer self af",
+    "sell_selfDeliveryHint": "Jy is verantwoordelik vir die oorhandiging van die pakkie.",
+    "sell_flexaDelivery": "Flexa-aflewering",
+    "sell_shippingCarrier": "Koerierdiens",
+    "market.real-estate": "Eiendom",
+    "market.houses-for-rent": "Huise te huur",
+    "market.houses-for-sale": "Huise te koop",
+    "market.subcategory": "Subkategorie",
+    tabHome: "Tuis", tabSearch: "Soek", tabCategories: "Kategorieë", tabSell: "Verkoop", tabMessages: "Boodskappe", tabMusic: "Musiek", tabCart: "Mandjie", tabProfile: "Profiel", tabAccount: "My rekening",
     back: "Terug", loading: "Laai...", cancel: "Kanselleer", save: "Stoor", ok: "OK", greeting: "Hallo",
     allCategories: "Almal", noListings: "Geen lyste",
     sponsored: "Geborg", description: "Beskrywing", seller: "Verkoper", profile: "Profiel",
@@ -879,18 +1122,100 @@ const T: Record<Lang, Record<string, string>> = {
   },
 };
 
+// Hub / media keys used across Services, Beauty, Restaurant, Autoparts, chat media.
+Object.assign(T.en, EXTRA_EN);
+Object.assign(T.en, GUEST.en);
+Object.assign(T.ht, EXTRA_HT);
+Object.assign(T.ht, GUEST.ht);
+Object.assign(T.fr, EXTRA_FR);
+Object.assign(T.fr, GUEST.fr);
+Object.assign(T.es, EXTRA_ES);
+Object.assign(T.es, GUEST.es);
+Object.assign(T.en, MUSIC_EN);
+Object.assign(T.ht, MUSIC_HT);
+Object.assign(T.fr, MUSIC_FR);
+Object.assign(T.es, MUSIC_ES);
+Object.assign(T.en, WHOLESALE_EN);
+Object.assign(T.ht, WHOLESALE_HT);
+Object.assign(T.fr, WHOLESALE_FR);
+Object.assign(T.es, WHOLESALE_ES);
+Object.assign(T.en, RESTAURANT_EN);
+Object.assign(T.ht, RESTAURANT_HT);
+Object.assign(T.fr, RESTAURANT_FR);
+Object.assign(T.es, RESTAURANT_ES);
+Object.assign(T.en, BEAUTY_BARBERSHOP_EN);
+Object.assign(T.ht, BEAUTY_BARBERSHOP_HT);
+Object.assign(T.fr, BEAUTY_BARBERSHOP_FR);
+Object.assign(T.es, BEAUTY_BARBERSHOP_ES);
+Object.assign(T.en, NATIVE_SCREEN_I18N.en);
+Object.assign(T.ht, NATIVE_SCREEN_I18N.ht);
+Object.assign(T.fr, NATIVE_SCREEN_I18N.fr);
+Object.assign(T.es, NATIVE_SCREEN_I18N.es);
+Object.assign(T.en, BOOST_EN);
+Object.assign(T.ht, BOOST_HT);
+Object.assign(T.fr, BOOST_FR);
+Object.assign(T.es, BOOST_ES);
+
+Object.assign(T.en, {
+  "errorTitle": "Could not load products",
+  "market.subcategory": "Subcategory",
+  "referral.loadError": "Could not load referrals",
+  "referral.copied": "Code copied",
+  "referral.payoutOnWeb": "Payout unavailable in this app",
+  "referral.payoutWebHint": "You can invite friends and track earnings here. Request payouts on the website when available.",
+  "referral.retry": "Try again"
+});
+Object.assign(T.ht, {
+  "errorTitle": "Nou pa ka chaje pwodwi yo",
+  "market.subcategory": "Soukategori",
+  "referral.loadError": "Nou pa ka chaje enfòmasyon sou referans yo",
+  "referral.copied": "Kòd la kopye",
+  "referral.payoutOnWeb": "Ou pa ka retire lajan nan aplikasyon an",
+  "referral.payoutWebHint": "Ou ka envite zanmi epi swiv sa w touche isit la. Lè retrè disponib, mande l sou sit la.",
+  "referral.retry": "Eseye ankò"
+});
+Object.assign(T.fr, {
+  "errorTitle": "Impossible de charger les produits",
+  "market.subcategory": "Sous-catégorie",
+  "referral.loadError": "Impossible de charger les parrainages",
+  "referral.copied": "Code copié",
+  "referral.payoutOnWeb": "Retrait indisponible dans l’application",
+  "referral.payoutWebHint": "Invitez vos amis et suivez vos gains ici. Demandez un retrait sur le site lorsque cette option est disponible.",
+  "referral.retry": "Réessayer"
+});
+Object.assign(T.es, {
+  "errorTitle": "No se pudieron cargar los productos",
+  "market.subcategory": "Subcategoría",
+  "referral.loadError": "No se pudieron cargar las recomendaciones",
+  "referral.copied": "Código copiado",
+  "referral.payoutOnWeb": "Los retiros no están disponibles en la aplicación",
+  "referral.payoutWebHint": "Invita a tus amigos y consulta tus ganancias aquí. Solicita el retiro en el sitio web cuando esté disponible.",
+  "referral.retry": "Reintentar"
+});
+
+// Catalog copy only fills gaps. Feature dictionaries own their existing text.
+for (const [lang, catalog] of Object.entries({fr: CATALOG_FR, en: CATALOG_EN, ht: CATALOG_HT, es: CATALOG_ES})) {
+  const dictionary = T[lang as Lang];
+  for (const [key, value] of Object.entries(catalog)) {
+    dictionary[key] ??= value;
+  }
+}
+
 const ALL_LANGS = new Set<string>(["en","ht","fr","es","pt","de","hi","fil","ha","zu","af"]);
 
 interface LanguageContextType {
   lang: Lang;
   setLang: (l: Lang) => Promise<void>;
   t: (key: string) => string;
+  /** Like t(), but when the key is missing returns fallback instead of the key. */
+  tx: (key: string, fallback: string) => string;
 }
 
 const LanguageContext = createContext<LanguageContextType>({
   lang: "en",
   setLang: async () => {},
   t: (key) => key,
+  tx: (_key, fallback) => fallback,
 });
 
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
@@ -910,14 +1235,21 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
   const t = useCallback(
     (key: string): string => {
       const english = T.en[key];
-      if (english && (/retry|tryAgain/i.test(key) || /\btry\b[^.!?\n]*\bagain\b|\bretry\b/i.test(english))) return english;
       return T[lang]?.[key] ?? english ?? T.ht[key] ?? key;
     },
     [lang]
   );
 
+  const tx = useCallback(
+    (key: string, fallback: string): string => {
+      const value = t(key);
+      return !value || value === key ? fallback : value;
+    },
+    [t],
+  );
+
   return (
-    <LanguageContext.Provider value={{ lang, setLang, t }}>
+    <LanguageContext.Provider value={{ lang, setLang, t, tx }}>
       {children}
     </LanguageContext.Provider>
   );

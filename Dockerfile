@@ -16,6 +16,7 @@ COPY artifacts/api-server/ ./artifacts/api-server/
 RUN pnpm install --filter "@workspace/api-server..." --frozen-lockfile
 
 # Build via esbuild (bundles most code; externalises @aws-sdk/* & friends)
+ARG SOURCE_COMMIT_HASH
 RUN pnpm --filter @workspace/api-server run build
 
 # Create a standalone production deploy tree with correct node_modules

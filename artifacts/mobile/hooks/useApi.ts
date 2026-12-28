@@ -1,8 +1,6 @@
-export function getBaseUrl() {
-  const domain = process.env.EXPO_PUBLIC_DOMAIN;
-  if (domain) return `https://${domain}/api`;
-  return "https://lionfish-app-feohg.ondigitalocean.app/api";
-}
+import { getBaseUrl } from "@/lib/apiBase";
+
+export { getBaseUrl } from "@/lib/apiBase";
 
 export function useApi() {
   return {

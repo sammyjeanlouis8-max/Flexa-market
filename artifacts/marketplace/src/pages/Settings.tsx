@@ -19,7 +19,11 @@ import {
   Film,
   Lock,
   Pencil,
-  Info,
+  Layers,
+  MapPin,
+  Globe,
+  ShoppingBag,
+  Heart,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -78,6 +82,46 @@ export default function Settings() {
       to: "/settings/security",
       testid: "row-security",
       tone: "violet",
+    },
+    {
+      icon: Globe,
+      label: t("settings.countryRegion", { defaultValue: "Country & Region" }),
+      sub: t("settings.countryRegionSub", {
+        defaultValue: "Marketplace country for product filtering",
+      }),
+      to: "/settings/country-region",
+      testid: "row-country-region",
+      tone: "emerald",
+    },
+    {
+      icon: MapPin,
+      label: t("checkout.savedAddresses", { defaultValue: "Delivery addresses" }),
+      sub: t("checkout.savedAddressesHint", {
+        defaultValue: "Saved addresses reused automatically at checkout",
+      }),
+      to: "/settings/addresses",
+      testid: "row-addresses",
+      tone: "blue",
+    },
+    {
+      icon: ShoppingBag,
+      label: t("nav.myOrders", { defaultValue: t("nav.orders", { defaultValue: "My Orders" }) }),
+      sub: t("accountCenter.ordersSub", {
+        defaultValue: "Track purchases and deliveries",
+      }),
+      to: "/orders",
+      testid: "row-my-orders",
+      tone: "emerald",
+    },
+    {
+      icon: Heart,
+      label: t("nav.saved", { defaultValue: "My Favorites" }),
+      sub: t("accountCenter.favoritesSub", {
+        defaultValue: "Saved products and sellers",
+      }),
+      to: "/saved",
+      testid: "row-my-favorites",
+      tone: "rose",
     },
     {
       icon: CreditCard,
@@ -155,7 +199,7 @@ export default function Settings() {
   ];
 
   return (
-    <div className="max-w-2xl mx-auto p-3 sm:p-4 md:p-5 space-y-4 pb-24">
+    <div className="mx-auto max-w-2xl space-y-4 p-3 pb-24 sm:p-4 md:max-w-[880px] md:p-5">
       {/* Profile card */}
       <Card className="overflow-hidden rounded-2xl border-border">
         <div className="p-4 flex items-center gap-3">
@@ -183,19 +227,22 @@ export default function Settings() {
             <Pencil className="h-4 w-4" />
           </Link>
         </div>
-        {user.country && (
-          <div className="mx-4 mb-4 rounded-xl bg-muted/70 px-3 py-2.5 flex items-center gap-2 text-sm">
-            <span aria-hidden>{countryFlag}</span>
-            <span className="flex-1 text-muted-foreground">
-              {t("accountCenter.accountCountry")}: <span className="font-medium text-foreground">{user.country}</span>
-            </span>
-            <Info className="h-4 w-4 text-muted-foreground" aria-hidden />
-          </div>
-        )}
+        <Link
+          href="/settings/country-region"
+          className="mx-4 mb-4 rounded-xl bg-muted/70 px-3 py-2.5 flex items-center gap-2 text-sm hover:bg-muted"
+          data-testid="settings-country-region-chip"
+        >
+          <span aria-hidden>{countryFlag}</span>
+          <span className="flex-1 text-muted-foreground">
+            {t("settings.countryRegion", { defaultValue: "Country & Region" })}:{" "}
+            <span className="font-medium text-foreground">{user.country || t("settings.noCountryYet", { defaultValue: "Not set" })}</span>
+          </span>
+          <ChevronRight className="h-4 w-4 text-muted-foreground" aria-hidden />
+        </Link>
       </Card>
 
-      {/* Quick actions */}
-      <div className="grid grid-cols-3 gap-2.5">
+      {/* Quick actions — 2×2 on narrow screens, 4-col from sm up */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
         <Link
           href="/sell"
           className="min-h-[76px] rounded-2xl bg-[hsl(152,65%,18%)] text-white flex flex-col items-center justify-center gap-1.5 px-2 py-3 text-center shadow-sm"
@@ -219,6 +266,17 @@ export default function Settings() {
         >
           <Megaphone className="h-5 w-5 text-orange-500" aria-hidden />
           <span className="text-[11px] font-semibold leading-tight">{t("accountCenter.quickBoosts")}</span>
+        </Link>
+        <Link
+          href="/my-drafts"
+          className="relative min-h-[76px] rounded-2xl bg-violet-50 dark:bg-violet-950/30 text-violet-950 dark:text-violet-100 border border-violet-100 dark:border-violet-900 flex flex-col items-center justify-center gap-1.5 px-2 py-3 text-center"
+          data-testid="button-settings-my-drafts"
+        >
+          <span className="absolute top-1.5 right-1.5 text-[9px] font-black uppercase tracking-wide bg-red-500 text-white px-1.5 py-0.5 rounded-full leading-none">
+            {t("myDrafts.newBadge", { defaultValue: "New" })}
+          </span>
+          <Layers className="h-5 w-5 text-violet-600" aria-hidden />
+          <span className="text-[11px] font-semibold leading-tight">{t("accountCenter.quickDrafts", { defaultValue: "My Drafts" })}</span>
         </Link>
       </div>
 

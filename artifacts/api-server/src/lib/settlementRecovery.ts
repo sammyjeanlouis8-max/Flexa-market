@@ -1,16 +1,17 @@
 import { and, asc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import {
   db,
-  promoWalletTable,
   settlementRecoveryReservationsTable,
   stripeRefundLedgerTable,
   transactionsTable,
   usersTable,
-  walletTransactionsTable,
 } from "@workspace/db";
 import { getStripeClient } from "./stripeClient";
 import { requireActiveStripeDestination } from "./usSellerPayoutPolicy";
-import { escrowTransferGroup, escrowTransferIdempotencyKey } from "./escrowSettlement";
+import { sellerSettlementUsd, sellerTransferParams, matchingSellerTransfer, escrowTransferIdempotencyKey } from "./escrowSettlement";
+import { hasSettlementHold } from "./settlementHold";
+import { recordSellerSettlement } from "./sellerSettlementLedger";
+import { getEmergencyBlock } from "./emergencyControls";
 import { isPayoutBlocked } from "./settlementEligibility";
 import { logger } from "./logger";
 
@@ -191,29 +192,31 @@ async function reconcileOne(transactionId: number, staleBefore: Date): Promise<v
     ));
   if (!candidate) return;
 
-  let existingTransferId = candidate.stripeTransferId;
-  // A mandatory Stripe order must never be recovered as a wallet credit.
-  if (candidate.requiresStripePayout && candidate.settlementMethod !== "stripe_connect") {
-    logger.error({ transactionId }, "Required Stripe settlement has inconsistent recovery method; held for review");
+  if (!candidate.sellerUserId ||
+      !["stripe_connect", "fm_wallet", "legacy_checkout"].includes(candidate.settlementMethod ?? "") ||
+      (candidate.settlementMethod === "fm_wallet" && ["moncash","natcash"].includes(candidate.paymentMethod)) ||
+      (candidate.requiresStripePayout && candidate.settlementMethod !== "stripe_connect")) {
+    logger.error({ transactionId }, "Inconsistent settlement destination; held for review");
     return;
   }
-  if (candidate.settlementMethod === "stripe_connect" && !existingTransferId) {
-    const [seller] = candidate.sellerUserId
-      ? await db.select({ stripeAccountId: usersTable.stripeAccountId })
-        .from(usersTable).where(eq(usersTable.id, candidate.sellerUserId))
-      : [];
-    if (!seller?.stripeAccountId) {
-      logger.error({ transactionId }, "Stale settlement has no Stripe destination");
+  const sellerEarnings = sellerSettlementUsd(candidate);
+  let existingTransferId: string | null = null;
+  let destination: string | null = null;
+  if (candidate.settlementMethod === "stripe_connect") {
+    const [seller] = await db.select({ stripeAccountId: usersTable.stripeAccountId })
+      .from(usersTable).where(eq(usersTable.id, candidate.sellerUserId));
+    if (!seller?.stripeAccountId) return;
+    destination = seller.stripeAccountId;
+    const params = sellerTransferParams(transactionId, destination, sellerEarnings);
+    const stripe = await getStripeClient();
+    const transfers = await stripe.transfers.list({ transfer_group: params.transfer_group, limit: 2 });
+    existingTransferId = matchingSellerTransfer(transfers.data, params);
+    if (candidate.stripeTransferId && existingTransferId !== candidate.stripeTransferId) {
+      logger.error({ transactionId }, "Stripe transfer reference mismatch; held for review");
       return;
     }
-    try {
-      const stripe = await getStripeClient();
-      const transfers = await stripe.transfers.list({ transfer_group: escrowTransferGroup(transactionId), limit: 1 });
-      existingTransferId = transfers.data[0]?.id ?? null;
-    } catch (error) {
-      logger.warn({ error, transactionId }, "Stale settlement Stripe lookup failed");
-      return;
-    }
+  } else if (candidate.stripeTransferId) {
+    return;
   }
 
   // Re-lock immediately before any new provider side effect. A refund,
@@ -221,6 +224,7 @@ async function reconcileOne(transactionId: number, staleBefore: Date): Promise<v
   // lookup. A committed processing claim remains held for recovery when no
   // provider transfer exists; it must never be reset/retried blindly.
   if (!existingTransferId) {
+    if (await getEmergencyBlock("payouts")) return;
     const providerCallAllowed = await db.transaction(async tx => {
       const [locked] = await tx.select().from(transactionsTable)
         .where(eq(transactionsTable.id, transactionId))
@@ -230,7 +234,9 @@ async function reconcileOne(transactionId: number, staleBefore: Date): Promise<v
         return false;
       }
       const payoutEligibilityBlocked = locked.paymentStatus !== "completed" ||
-        isPayoutBlocked(locked.orderStatus, locked.paymentStatus);
+        isPayoutBlocked(locked.orderStatus, locked.paymentStatus) ||
+        candidate.sellerUserId !== locked.sellerUserId || locked.settlementMethod !== candidate.settlementMethod ||
+        sellerEarnings !== sellerSettlementUsd(locked) || await hasSettlementHold(tx, locked);
       const action = staleSettlementRecoveryAction({
         providerTransferFound: false,
         payoutEligibilityBlocked,
@@ -251,35 +257,15 @@ async function reconcileOne(transactionId: number, staleBefore: Date): Promise<v
   }
 
   if (!existingTransferId && candidate.settlementMethod === "stripe_connect") {
-    const [seller] = candidate.sellerUserId
-      ? await db.select({ stripeAccountId: usersTable.stripeAccountId })
-        .from(usersTable).where(eq(usersTable.id, candidate.sellerUserId))
-      : [];
-    if (!seller?.stripeAccountId) {
-      logger.error({ transactionId }, "Stale settlement has no Stripe destination");
-      return;
-    }
+    if (!destination) return;
     try {
-      if (candidate.requiresStripePayout) {
-        await requireActiveStripeDestination(seller.stripeAccountId);
-      }
+      await requireActiveStripeDestination(destination);
       const stripe = await getStripeClient();
-      const resolution = await resolveRecoveryProviderTransfer({
-        providerTransferId: existingTransferId,
-        payoutEligibilityBlocked: false,
-        createTransfer: async () => {
-          const transfer = await stripe.transfers.create({
-            amount: Math.round((candidate.sellerEarnings ?? candidate.amount) * 100),
-            currency: "usd",
-            destination: seller.stripeAccountId!,
-            description: `FlexaMarket escrow recovery — order #${transactionId}`,
-            transfer_group: escrowTransferGroup(transactionId),
-            metadata: { transactionId: String(transactionId), triggeredBy: "settlement_recovery" },
-          }, { idempotencyKey: escrowTransferIdempotencyKey(transactionId) });
-          return transfer.id;
-        },
-      });
-      existingTransferId = resolution.transferId;
+      const transfer = await stripe.transfers.create(
+        sellerTransferParams(transactionId, destination, sellerEarnings),
+        { idempotencyKey: escrowTransferIdempotencyKey(transactionId) },
+      );
+      existingTransferId = transfer.id;
     } catch (error) {
       logger.warn({ error, transactionId }, "Stale settlement idempotent Stripe payout failed");
       return;
@@ -292,11 +278,13 @@ async function reconcileOne(transactionId: number, staleBefore: Date): Promise<v
         .where(eq(transactionsTable.id, transactionId))
         .for("update");
       if (!locked || locked.settlementStatus !== "processing" || locked.escrowReleased ||
-          locked.paymentStatus !== "completed" && !existingTransferId) return false;
+          (locked.settlementAttemptedAt && locked.settlementAttemptedAt >= staleBefore) ||
+          locked.sellerUserId !== candidate.sellerUserId || locked.settlementMethod !== candidate.settlementMethod ||
+          sellerSettlementUsd(locked) !== sellerEarnings) return false;
       const blocked = locked.paymentStatus !== "completed" ||
-        isPayoutBlocked(locked.orderStatus, locked.paymentStatus);
+        isPayoutBlocked(locked.orderStatus, locked.paymentStatus) || await hasSettlementHold(tx, locked);
       if (blocked && !existingTransferId) return false;
-      await tx.update(transactionsTable).set({
+      const updated = await tx.update(transactionsTable).set({
         stripeTransferId: existingTransferId,
         escrowReleased: true,
         escrowReleasedAt: new Date(),
@@ -309,36 +297,9 @@ async function reconcileOne(transactionId: number, staleBefore: Date): Promise<v
         eq(transactionsTable.settlementStatus, "processing"),
         eq(transactionsTable.escrowReleased, false),
         or(isNull(transactionsTable.settlementAttemptedAt), lt(transactionsTable.settlementAttemptedAt, staleBefore)),
-      ));
-      if (locked.settlementMethod === "fm_wallet") {
-        const [existingWallet] = await tx.select({ id: promoWalletTable.id })
-          .from(promoWalletTable).where(eq(promoWalletTable.userId, locked.sellerUserId!));
-        if (existingWallet) {
-          await tx.update(promoWalletTable).set({
-            balanceUsd: sql`${promoWalletTable.balanceUsd} + ${locked.sellerEarnings ?? locked.amount}`,
-            updatedAt: new Date(),
-        }).where(eq(promoWalletTable.userId, locked.sellerUserId!));
-        } else {
-          await tx.insert(promoWalletTable).values({
-            userId: locked.sellerUserId!,
-            balanceUsd: locked.sellerEarnings ?? locked.amount,
-          });
-        }
-      }
-      await tx.insert(walletTransactionsTable).values({
-        userId: locked.sellerUserId!,
-        type: "sale_earnings",
-        amountUsd: locked.sellerEarnings ?? locked.amount,
-        paymentRef: locked.settlementMethod === "fm_wallet"
-          ? `order-${transactionId}`
-          : `order-${transactionId}-${locked.settlementMethod === "legacy_checkout" ? "legacy" : "stripe"}-release`,
-        status: "completed",
-        note: locked.settlementMethod === "legacy_checkout"
-          ? `Recovered legacy checkout settlement — order #${transactionId}`
-          : existingTransferId
-          ? `Recovered Stripe Connect escrow transfer ${existingTransferId} — order #${transactionId}`
-          : `Recovered wallet escrow release — order #${transactionId}`,
-      }).onConflictDoNothing();
+      )).returning({ id: transactionsTable.id });
+      if (!updated.length) return false;
+      await recordSellerSettlement(tx, locked, locked.settlementMethod!, existingTransferId, blocked);
       return true;
     });
     if (finalized) await applyDeferredRecoveryForSettlement(transactionId);

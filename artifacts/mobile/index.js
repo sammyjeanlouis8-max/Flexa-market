@@ -1,6 +1,10 @@
-import { registerRootComponent } from "expo";
-import App from "./App";
+/**
+ * Flexa Market native entry — Expo Router with project-local route context.
+ * See AppEntry.tsx + shims/expo-router-ctx.js (pnpm monorepo route-key fix).
+ */
+import "react-native-gesture-handler";
+import "@expo/metro-runtime";
+import { App } from "./AppEntry";
+import { renderRootComponent } from "expo-router/build/renderRootComponent";
 
-// Plain React Native entry — no expo-router, no file-based routing.
-// This is intentional: the app is a single-screen WebView shell.
-registerRootComponent(App);
+renderRootComponent(App);

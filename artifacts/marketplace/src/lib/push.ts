@@ -212,7 +212,7 @@ export function initNotificationSound(): void {
   });
 }
 
-export async function disablePush(): Promise<void> {
+export async function disablePush(explicitToken?: string | null): Promise<void> {
   if (!isPushSupported()) return;
   try {
     const reg = await getServiceWorkerRegistration();
@@ -220,10 +220,14 @@ export async function disablePush(): Promise<void> {
     if (!sub) return;
     const endpoint = sub.endpoint;
     try { await sub.unsubscribe(); } catch { /* ignore */ }
-    if (getToken()) {
+    const token = explicitToken ?? getToken();
+    if (token) {
       await fetch("/api/push/unsubscribe", {
         method: "POST",
-        headers: { "Content-Type": "application/json", ...authHeader() },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
         body: JSON.stringify({ endpoint }),
       }).catch(() => {});
     }

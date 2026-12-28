@@ -24,7 +24,7 @@ import bcrypt from "bcryptjs";
 import { db, usersTable, loginLogsTable, securityQuestionsTable, accountRecoverySessionsTable } from "@workspace/db";
 import { eq, and, sql, desc } from "drizzle-orm";
 import { requireAuth } from "../middlewares/auth";
-import { hashPassword } from "../lib/auth";
+import { hashPassword, MIN_PASSWORD_LENGTH } from "../lib/auth";
 import { sendEmail } from "../lib/email";
 import { logger } from "../lib/logger";
 
@@ -57,9 +57,7 @@ export const SECURITY_QUESTIONS: Record<string, string> = {
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 function getClientIp(req: Request): string {
-  const fwd = req.headers["x-forwarded-for"];
-  if (fwd) return (Array.isArray(fwd) ? fwd[0] : fwd).split(",")[0].trim();
-  return req.socket?.remoteAddress ?? "unknown";
+  return req.ip || req.socket?.remoteAddress || "unknown";
 }
 
 function generateOtp(): string {
@@ -497,14 +495,15 @@ router.post("/recovery/verify-security", async (req, res): Promise<void> => {
 // ── POST /api/recovery/reset-password ────────────────────────────────────────
 router.post("/recovery/reset-password", async (req, res): Promise<void> => {
   const sessionToken = typeof req.body?.sessionToken === "string" ? req.body.sessionToken.trim() : null;
+  const adminResetToken = typeof req.body?.adminResetToken === "string" ? req.body.adminResetToken.trim() : null;
   const password = typeof req.body?.password === "string" ? req.body.password.trim() : null;
 
-  if (!sessionToken || !password) {
-    res.status(400).json({ error: "sessionToken ak nouvo modpas obligatwa" });
+  if ((!sessionToken && !adminResetToken) || !password) {
+    res.status(400).json({ error: "sessionToken (or adminResetToken) ak nouvo modpas obligatwa" });
     return;
   }
-  if (password.length < 6) {
-    res.status(400).json({ error: "Modpas dwe gen omwen 6 karaktè" });
+  if (password.length < MIN_PASSWORD_LENGTH) {
+    res.status(400).json({ error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters` });
     return;
   }
 
@@ -512,8 +511,26 @@ router.post("/recovery/reset-password", async (req, res): Promise<void> => {
   const ua = req.headers["user-agent"];
   const now = new Date();
 
+  // Admin-initiated single-use reset token path (user-controlled password creation).
+  if (adminResetToken) {
+    const { consumeAdminResetToken } = await import("../lib/adminPasswordReset");
+    const consumed = await consumeAdminResetToken(adminResetToken);
+    if (!consumed.ok) {
+      res.status(400).json({ error: consumed.error });
+      return;
+    }
+    const passwordHash = hashPassword(password);
+    await db.update(usersTable)
+      .set({ passwordHash, tokenInvalidatedAt: new Date() })
+      .where(eq(usersTable.id, consumed.userId));
+    await logAction(consumed.userId, ip, ua, "admin-recovery-password-reset");
+    logger.info({ userId: consumed.userId }, "Password reset via admin-issued token");
+    res.json({ success: true, message: "Modpas chanje avèk siksè. Ou ka konekte kounye a." });
+    return;
+  }
+
   const [session] = await db.select().from(accountRecoverySessionsTable)
-    .where(eq(accountRecoverySessionsTable.sessionToken, sessionToken));
+    .where(eq(accountRecoverySessionsTable.sessionToken, sessionToken!));
 
   if (!session) {
     res.status(404).json({ error: "Sesyon pa valid. Kòmanse ankò." });

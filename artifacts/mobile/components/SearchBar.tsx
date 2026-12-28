@@ -8,9 +8,18 @@ interface SearchBarProps {
   onSubmit?: () => void;
   placeholder?: string;
   autoFocus?: boolean;
+  /** Opens Smart Scan / camera entry when provided. */
+  onCameraPress?: () => void;
 }
 
-export function SearchBar({ value, onChangeText, onSubmit, placeholder = "Chèche nan FlexaMarket…", autoFocus }: SearchBarProps) {
+export function SearchBar({
+  value,
+  onChangeText,
+  onSubmit,
+  placeholder = "Search Flexa Market…",
+  autoFocus,
+  onCameraPress,
+}: SearchBarProps) {
   return (
     <View style={styles.container}>
       <Feather name="search" size={18} color="#94a3b8" style={styles.icon} />
@@ -27,16 +36,35 @@ export function SearchBar({ value, onChangeText, onSubmit, placeholder = "Chèch
         autoCapitalize="none"
       />
       {value.length > 0 && (
-        <TouchableOpacity onPress={() => onChangeText("")}>
+        <TouchableOpacity onPress={() => onChangeText("")} accessibilityLabel="Clear search">
           <Feather name="x" size={16} color="#94a3b8" />
         </TouchableOpacity>
       )}
+      {onCameraPress ? (
+        <TouchableOpacity
+          onPress={onCameraPress}
+          accessibilityLabel="Open Smart Scan camera"
+          testID="search-smart-scan-camera"
+        >
+          <Feather name="camera" size={18} color="#64748B" />
+        </TouchableOpacity>
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flexDirection: "row", alignItems: "center", borderRadius: 12, borderWidth: 1, borderColor: "#1e293b", backgroundColor: "#1e293b", paddingHorizontal: 12, height: 44, gap: 8 },
+  container: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    backgroundColor: "#FFFFFF",
+    paddingHorizontal: 10,
+    height: 36,
+    gap: 6,
+  },
   icon: {},
-  input: { flex: 1, fontSize: 14, height: "100%", color: "#F8FAFC" },
+  input: { flex: 1, fontSize: 14, height: "100%", color: "#0F172A" },
 });

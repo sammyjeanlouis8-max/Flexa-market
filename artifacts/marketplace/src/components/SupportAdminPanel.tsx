@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Link } from "wouter";
 import {
   Shield, Send, Lock, Unlock, Search, Download, RefreshCw, Check, MessageSquare, Bot,
@@ -103,6 +104,7 @@ function authFetch(path: string, method = "GET", body?: object) {
 // ── Component ──────────────────────────────────────────────────────────────────
 
 export default function SupportAdminPanel({ initialThreadId, onUnreadChange }: SupportAdminPanelProps) {
+  const { t } = useTranslation();
   const { user } = useAuth();
   const { toast } = useToast();
   const socket = useSocket();
@@ -186,15 +188,7 @@ export default function SupportAdminPanel({ initialThreadId, onUnreadChange }: S
   useEffect(() => {
     socket.joinSupportAdmin();
 
-    const unsubNew = socket.onNewSupportThread((data) => {
-      loadThreads();
-      if (statusFilter === "open" || statusFilter === "all") {
-        toast({
-          title: "Nouvo demand sipò",
-          description: `${data?.userName ?? "Itilizatè"}: ${data?.subject ?? ""}`,
-        });
-      }
-    });
+    const unsubNew = socket.onNewSupportThread(() => { loadThreads(); });
 
     const unsubInboxMsg = socket.onSupportMessage((msg: SupportMessage) => {
       if (msg.threadId === activeId) return;
@@ -457,10 +451,10 @@ export default function SupportAdminPanel({ initialThreadId, onUnreadChange }: S
         {isSuperAdmin && (
           <Select value={countryFilter} onValueChange={setCountryFilter}>
             <SelectTrigger className="h-7 text-xs w-36">
-              <SelectValue placeholder="Peyi" />
+              <SelectValue placeholder={t("common.country", { defaultValue: "Country" })} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">Tout peyi</SelectItem>
+              <SelectItem value="all">{t("common.allCountries", { defaultValue: "All countries" })}</SelectItem>
               {SUPPORTED_COUNTRIES.map((c) => (
                 <SelectItem key={c} value={c}>
                   {COUNTRY_FLAGS[c]} {c}

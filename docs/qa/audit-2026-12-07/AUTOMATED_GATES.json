@@ -1,0 +1,72 @@
+{
+  "mobile_storeComplianceGaps": {
+    "name": "mobile_storeComplianceGaps",
+    "command": "node --test artifacts/mobile/tests/storeComplianceGaps.test.js",
+    "exitCode": 0,
+    "passed": 53,
+    "failed": 0,
+    "skipped": 0,
+    "durationSec": 0.23,
+    "notes": "stdout: /opt/cursor/artifacts/prod-audit-2026-12-07/logs/mobile-storeComplianceGaps.log; stderr: /opt/cursor/artifacts/prod-audit-2026-12-07/logs/mobile-storeComplianceGaps.err"
+  },
+  "mobile_androidHomeSafeArea": {
+    "name": "mobile_androidHomeSafeArea",
+    "command": "node --test artifacts/mobile/tests/androidHomeSafeArea.test.js",
+    "exitCode": 0,
+    "passed": 8,
+    "failed": 0,
+    "skipped": 0,
+    "durationSec": 0.31,
+    "notes": "stdout: /opt/cursor/artifacts/prod-audit-2026-12-07/logs/mobile-androidHomeSafeArea.log; stderr: /opt/cursor/artifacts/prod-audit-2026-12-07/logs/mobile-androidHomeSafeArea.err"
+  },
+  "mobile_walletRemovalNative": {
+    "name": "mobile_walletRemovalNative",
+    "command": "node --test artifacts/mobile/tests/walletRemovalNative.test.js",
+    "exitCode": 0,
+    "passed": 1,
+    "failed": 0,
+    "skipped": 0,
+    "durationSec": 0.4,
+    "notes": "stdout: /opt/cursor/artifacts/prod-audit-2026-12-07/logs/mobile-walletRemovalNative.log; stderr: /opt/cursor/artifacts/prod-audit-2026-12-07/logs/mobile-walletRemovalNative.err"
+  },
+  "mobile_walletApiQuarantine": {
+    "name": "mobile_walletApiQuarantine",
+    "command": "node --test artifacts/mobile/tests/walletApiQuarantine.test.js",
+    "exitCode": 0,
+    "passed": 1,
+    "failed": 0,
+    "skipped": 0,
+    "durationSec": 1.34,
+    "notes": "stdout: /opt/cursor/artifacts/prod-audit-2026-12-07/logs/mobile-walletApiQuarantine.log; stderr: /opt/cursor/artifacts/prod-audit-2026-12-07/logs/mobile-walletApiQuarantine.err"
+  },
+  "api_vitest_personalized_auth_focus": {
+    "name": "api_vitest_personalized_auth_focus",
+    "command": "cd artifacts/api-server && npx vitest run --reporter=json src/tests/storeReadyPersonalized.test.ts src/tests/homeMix.test.ts src/tests/personalizedRouteOrder.test.ts src/tests/musicPersonalizedRouteOrder.test.ts src/tests/emergencyControls.test.ts src/tests/rbacGuards.test.ts",
+    "exitCode": 0,
+    "passed": 32,
+    "failed": 0,
+    "skipped": 0,
+    "durationSec": 3.36,
+    "notes": "stdout: /opt/cursor/artifacts/prod-audit-2026-12-07/logs/api-vitest-focused.json; stderr: /opt/cursor/artifacts/prod-audit-2026-12-07/logs/api-vitest-focused.err; full vitest JSON reporter output"
+  },
+  "marketplace_lib_node_test": {
+    "name": "marketplace_lib_node_test",
+    "command": "node --experimental-strip-types --test artifacts/marketplace/src/lib/webAliasRedirects.test.ts artifacts/marketplace/src/lib/authIntent.test.ts artifacts/marketplace/src/lib/persistLanguage.test.ts artifacts/marketplace/src/lib/openNativeApp.test.ts",
+    "exitCode": 1,
+    "passed": 11,
+    "failed": 3,
+    "skipped": 0,
+    "durationSec": 0.4,
+    "notes": "stdout: /opt/cursor/artifacts/prod-audit-2026-12-07/logs/marketplace-node-tests.log; stderr: /opt/cursor/artifacts/prod-audit-2026-12-07/logs/marketplace-node-tests.err; 3 files failed load (vitest/missing module); webAliasRedirects assertions passed"
+  },
+  "mobile_typecheck": {
+    "name": "mobile_typecheck",
+    "command": "pnpm --filter @workspace/mobile run typecheck",
+    "exitCode": 0,
+    "passed": 1,
+    "failed": 0,
+    "skipped": 0,
+    "durationSec": 11.61,
+    "notes": "stdout: /opt/cursor/artifacts/prod-audit-2026-12-07/logs/mobile-typecheck.log; stderr: /opt/cursor/artifacts/prod-audit-2026-12-07/logs/mobile-typecheck.err"
+  }
+}

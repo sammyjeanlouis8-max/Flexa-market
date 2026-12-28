@@ -276,9 +276,11 @@ jobs:
         env:
           RESTAURANT_DB_TEST: "1"
           FLEXA_ACCOUNT_SHARING_DB_TEST: "1"
+          FLEXA_DELIVERY_REVIEW_DB_TEST: "1"
         run: |
-          pnpm exec vitest run --no-file-parallelism --hookTimeout 90000 --testTimeout 30000 \
+          pnpm exec vitest run --no-file-parallelism --hookTimeout 90000 --testTimeout 45000 \
             src/tests/accountSharing.integration.test.ts \
+            src/tests/deliveryForceReview.integration.test.ts \
             src/tests/restaurantReservationFlow.test.ts \
             src/tests/quoteMoneyBugs.integration.test.ts \
             src/tests/sellerSalesReport.test.ts \

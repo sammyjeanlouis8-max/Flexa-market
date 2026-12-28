@@ -1,0 +1,16 @@
+# Disposable, isolated device QA only. Never use this image in production.
+FROM node:22-alpine
+RUN apk add --no-cache ffmpeg && npm install -g pnpm@10.26.1
+WORKDIR /app
+COPY package.json pnpm-workspace.yaml pnpm-lock.yaml tsconfig.base.json tsconfig.json ./
+COPY lib/ ./lib/
+COPY artifacts/api-server/ ./artifacts/api-server/
+COPY artifacts/marketplace/ ./artifacts/marketplace/
+RUN pnpm install --filter "@workspace/api-server..." --filter "@workspace/marketplace..." --frozen-lockfile
+RUN BASE_PATH=/ pnpm --filter @workspace/marketplace run build
+ARG SOURCE_COMMIT_HASH
+RUN FLEXA_QA_BUILD=1 pnpm --filter @workspace/api-server run build
+ENV NODE_ENV=production
+EXPOSE 8080
+WORKDIR /app/artifacts/api-server
+CMD ["node", "--enable-source-maps", "./dist/qaDeviceServer.mjs"]

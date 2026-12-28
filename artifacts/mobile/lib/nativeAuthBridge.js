@@ -59,7 +59,7 @@ const NATIVE_AUTH_WATCH_SCRIPT = `
 
 function makeAuthTokenInjection(token) {
   const encoded = JSON.stringify(token);
-  return `(function(){try{if(location.protocol!=="https:"||!(location.hostname==="flexamarket.com"||location.hostname.endsWith(".flexamarket.com")||location.hostname.endsWith(".ondigitalocean.app")))return;localStorage.setItem("flexamarket_token",${encoded});document.cookie="fm_token="+encodeURIComponent(${encoded})+"; path=/; SameSite=Lax";try{sessionStorage.setItem("flexamarket_token",${encoded});}catch(e){}if(typeof window.__onNativeAuth==="function")window.__onNativeAuth(${encoded});}catch(e){}})();true;`;
+  return `(function(){try{if(location.protocol!=="https:"||!(${process.env.EXPO_PUBLIC_DEVICE_QA === "1" ? `location.hostname===${JSON.stringify(process.env.EXPO_PUBLIC_DOMAIN)}` : 'location.hostname==="flexamarket.com"||location.hostname.endsWith(".flexamarket.com")||location.hostname.endsWith(".ondigitalocean.app")'}))return;localStorage.setItem("flexamarket_token",${encoded});document.cookie="fm_token="+encodeURIComponent(${encoded})+"; path=/; SameSite=Lax";try{sessionStorage.setItem("flexamarket_token",${encoded});}catch(e){}if(typeof window.__onNativeAuth==="function")window.__onNativeAuth(${encoded});}catch(e){}})();true;`;
 }
 
 module.exports = {

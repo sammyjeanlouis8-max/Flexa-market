@@ -11,8 +11,8 @@ import {
 
 import { getBaseUrl as resolveApiBaseUrl } from "@/lib/apiBase";
 
-const TOKEN_KEY = "flexamarket_token";
-const USER_CACHE_KEY = "flexamarket_user_cache";
+const TOKEN_KEY = process.env.EXPO_PUBLIC_DEVICE_QA === "1" ? "flexamarket_device_qa_token" : "flexamarket_token";
+const USER_CACHE_KEY = process.env.EXPO_PUBLIC_DEVICE_QA === "1" ? "flexamarket_device_qa_user_cache" : "flexamarket_user_cache";
 
 export function getBaseUrl() {
   return resolveApiBaseUrl();

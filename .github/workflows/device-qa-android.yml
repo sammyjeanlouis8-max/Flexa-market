@@ -1,0 +1,50 @@
+name: Device QA Android (isolated, arm64)
+on:
+  push:
+    branches: [qa/device-review-907-20261228]
+    paths: [artifacts/mobile/qa-device-domain.json]
+permissions:
+  contents: read
+concurrency:
+  group: flexa-device-qa-android
+  cancel-in-progress: true
+jobs:
+  qa-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Install locked packages
+        run: pnpm install --frozen-lockfile
+      - name: Build isolated APK (non-store, no EAS charge)
+        working-directory: artifacts/mobile
+        run: |
+          set -euo pipefail
+          export EXPO_PUBLIC_DEVICE_QA=1
+          export EXPO_PUBLIC_OTA_CHANNEL=qa-device-907
+          export EXPO_PUBLIC_DOMAIN="$(node -p 'require("./qa-device-domain.json").domain')"
+          [[ "$EXPO_PUBLIC_DOMAIN" =~ ^flexa-device-qa-[a-z0-9-]+\.ondigitalocean\.app$ ]]
+          export EXPO_PUBLIC_WEB_ORIGIN="https://$EXPO_PUBLIC_DOMAIN"
+          pnpm exec expo prebuild --platform android --clean --no-install
+          cd android
+          ./gradlew assembleRelease --no-daemon --max-workers=2 \
+            -PreactNativeArchitectures=arm64-v8a \
+            -Pkotlin.compiler.execution.strategy=in-process \
+            '-Dorg.gradle.jvmargs=-Xmx3072m -XX:MaxMetaspaceSize=1536m -Dfile.encoding=UTF-8'
+          cp app/build/outputs/apk/release/app-release.apk "${RUNNER_TEMP}/Flexa-Market-QA-907-arm64.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Flexa-Market-QA-907-arm64
+          path: ${{ runner.temp }}/Flexa-Market-QA-907-arm64.apk
+          retention-days: 3

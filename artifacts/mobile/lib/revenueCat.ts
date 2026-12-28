@@ -68,6 +68,7 @@ const IOS_PUBLIC_SDK_KEY = "appl_uwCdAGjnZnpJgnwhOKCFHRYMewP";
 const ANDROID_PUBLIC_SDK_KEY = "goog_LDBmezxnxQTEhrlQOCYknGfJNoR";
 
 function apiKey(): string | null {
+  if (process.env.EXPO_PUBLIC_DEVICE_QA === "1") return null;
   if (Platform.OS === "ios") {
     const configuredKey = process.env.EXPO_PUBLIC_REVENUECAT_IOS_API_KEY?.trim();
     return configuredKey && /^appl_[A-Za-z0-9]+$/.test(configuredKey) ? configuredKey : IOS_PUBLIC_SDK_KEY;

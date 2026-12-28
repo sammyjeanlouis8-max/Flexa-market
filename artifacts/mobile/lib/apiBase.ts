@@ -20,13 +20,16 @@ function normalizeDomain(raw: string | undefined | null): string {
 /** Synchronous API base used by the rest of the app. */
 export function getBaseUrl(): string {
   const domain = normalizeDomain(process.env.EXPO_PUBLIC_DOMAIN);
+  if (process.env.EXPO_PUBLIC_DEVICE_QA === "1" && !/^flexa-device-qa-[a-z0-9-]+\.ondigitalocean\.app$/.test(domain)) {
+    throw new Error("Device QA requires its isolated DigitalOcean hostname");
+  }
   return `https://${domain}/api`;
 }
 
 /** Ordered bases to try when the primary host is unreachable. */
 export function getApiBaseCandidates(): string[] {
   const primary = getBaseUrl();
-  const ordered = [primary, APEX_API, DO_APP_API];
+  const ordered = process.env.EXPO_PUBLIC_DEVICE_QA === "1" ? [primary] : [primary, APEX_API, DO_APP_API];
   const seen = new Set<string>();
   const out: string[] = [];
   for (const b of ordered) {

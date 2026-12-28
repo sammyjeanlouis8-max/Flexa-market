@@ -97,7 +97,7 @@ export function mapWebPathToNative(raw: string | null | undefined): string | nul
     try {
       const u = new URL(input);
       const host = u.hostname.replace(/^www\./, "");
-      if (host !== "flexamarket.com" && host !== "www.flexamarket.com") {
+      if (process.env.EXPO_PUBLIC_DEVICE_QA === "1" ? host !== process.env.EXPO_PUBLIC_DOMAIN : host !== "flexamarket.com" && host !== "www.flexamarket.com") {
         return null; // external — caller should Linking.openURL
       }
       input = `${u.pathname}${u.search}`;

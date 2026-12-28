@@ -16,7 +16,7 @@ let sentry: SentryLike | null = null;
 let started = false;
 
 export function initCrashReporting(): void {
-  if (started) return;
+  if (started || process.env.EXPO_PUBLIC_DEVICE_QA === "1") return;
   started = true;
   const dsn = process.env.EXPO_PUBLIC_SENTRY_DSN;
   if (!dsn || typeof __DEV__ !== "undefined" && __DEV__) return;

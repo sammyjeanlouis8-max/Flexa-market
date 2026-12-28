@@ -3,7 +3,8 @@ export const IOS_UA_SUFFIX = "FlexaMarketiOS/1.0";
 
 export type WebRoute = "flexa" | "stripe" | "external" | "blocked";
 
-const FLEXA_HOST = "flexamarket.com";
+const QA_HOST = process.env.EXPO_PUBLIC_DEVICE_QA === "1" ? process.env.EXPO_PUBLIC_DOMAIN : undefined;
+const FLEXA_HOST = QA_HOST || "flexamarket.com";
 /** Digicel MonCash hosts — never load in store binaries (Apple 3.1.1 / Play Payments). */
 const MONCASH_HOSTS = new Set([
   "button.digicelgroup.com",
@@ -15,7 +16,7 @@ export function isTrustedFlexaUrl(url: string): boolean {
     const parsed = new URL(url);
     return (
       parsed.protocol === "https:" &&
-      (parsed.hostname === FLEXA_HOST || parsed.hostname.endsWith(`.${FLEXA_HOST}`))
+      (parsed.hostname === FLEXA_HOST || (!QA_HOST && parsed.hostname.endsWith(`.${FLEXA_HOST}`)))
     );
   } catch {
     return false;
@@ -54,6 +55,7 @@ export function isTrustedMonCashUrl(url: string): boolean {
 
 export function classifyWebUrl(url: string): WebRoute {
   if (isTrustedFlexaUrl(url)) return "flexa";
+  if (QA_HOST) return "blocked";
   if (isTrustedStripeUrl(url)) return "stripe";
   // MonCash / Digicel wallet checkout is blocked in native store WebViews.
   if (isMonCashHostUrl(url)) return "blocked";
@@ -71,7 +73,7 @@ export function platformBridgeScript(platform: string, backgroundUploadsSupporte
   const uploadCapability = backgroundUploadsSupported
     ? "window.__flexaBackgroundUploadsV1=true;"
     : "";
-  return `(function(){try{if(location.protocol==="https:"&&(location.hostname==="flexamarket.com"||location.hostname.endsWith(".flexamarket.com"))){window.__flexaPlatform=${JSON.stringify(value)};${uploadCapability}}}catch(e){}})();true;`;
+  return `(function(){try{if(location.protocol==="https:"&&(location.hostname===${JSON.stringify(FLEXA_HOST)}||(!${JSON.stringify(!!QA_HOST)}&&location.hostname.endsWith(${JSON.stringify("." + FLEXA_HOST)})))){window.__flexaPlatform=${JSON.stringify(value)};${uploadCapability}}}catch(e){}})();true;`;
 }
 /** Only the authenticated Flexa quote path may become a native payment route. */
 export function nativeDigitalDevisPath(url: string): string | null {

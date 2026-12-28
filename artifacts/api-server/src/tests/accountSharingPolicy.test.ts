@@ -39,6 +39,13 @@ describe("shared device / network policy", () => {
     expect(isLegacySharingOnlyFlag(legacyReason)).toBe(true);
     expect(summarizeAccountSharing({ ...ordinary, isFlagged: true, flagReason: legacyReason })).toMatchObject({ score: 0, level: "low" });
   });
+  it("recognizes old AI Guardian sharing-only flags, without ignoring independent evidence", () => {
+    const reason = "Risk leve (skor 70/100) — 3 lòt kont pataje menm IP; yon lòt kont pataje menm aparèy";
+    expect(isLegacySharingOnlyFlag(reason)).toBe(true);
+    expect(summarizeAccountSharing({ ...ordinary, isFlagged: true, flagReason: reason })).toMatchObject({ score: 0, level: "low" });
+    expect(isLegacySharingOnlyFlag(reason + "; kont deja siyal pou revizyon")).toBe(false);
+    expect(isLegacySharingOnlyFlag(reason + "; suspected payment fraud")).toBe(false);
+  });
   it("preserves independent flags and does not hide an actual ban", () => {
     expect(isLegacySharingOnlyFlag(legacyReason + "; confirmed scam")).toBe(false);
     expect(summarizeAccountSharing({ ...ordinary, isFlagged: true, flagReason: "confirmed scam" })).toMatchObject({ score: 25, level: "medium" });

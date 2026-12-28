@@ -36,6 +36,14 @@ export function registrationSharingReview(input: {
 /** Recognize old registration-only flags without clearing any stored flag. */
 export function isLegacySharingOnlyFlag(reason: string | null | undefined): boolean {
   if (!reason?.trim()) return false;
+  const legacyGuardian = reason.match(/^Risk leve \(skor \d{1,3}\/100\) — (.+)$/);
+  if (legacyGuardian) {
+    // Do not discount a Guardian flag that mentions another prior flag or
+    // independent evidence: only exact device/IP-only legacy reasons qualify.
+    return legacyGuardian[1].split(";").every(part =>
+      /^(?:\d+ lòt kont pataje menm IP|\d+ kont lòt pataje menm IP|\d+ lòt kont pataje menm aparèy|yon lòt kont pataje menm aparèy)$/.test(part.trim()),
+    );
+  }
   return reason.split(";").every(part =>
     /^(?:Device reused from account #\d+ \(.+\)|IP \S+ shares \d+ existing account\(s\): #\d+(?:, #\d+)*)$/.test(part.trim()),
   );

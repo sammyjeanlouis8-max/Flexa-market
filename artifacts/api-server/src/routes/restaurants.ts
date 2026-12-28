@@ -57,6 +57,10 @@ import { isValidBusinessPhone, normalizeDialablePhone } from "../lib/restaurantP
 import {
   assertCountryAllowsPublicOps,
   isCountryPubliclyActive,
+  isBusinessCategoryEnabled,
+  isHomeKitchenBusinessType,
+  isHomeKitchenMarketAllowed,
+  isRestaurantMarketCleared,
   normalizeRestaurantCountryCode,
 } from "../lib/restaurantCountryPolicy";
 import {
@@ -334,14 +338,11 @@ async function notify(userId: number, input: {
   });
 }
 
-const HOME_KITCHEN_TYPES = new Set(["home_kitchen", "home-kitchen", "homekitchen"]);
-
-function isHomeKitchenType(businessType: string | null | undefined) {
-  return HOME_KITCHEN_TYPES.has(String(businessType || "").toLowerCase());
-}
+const isHomeKitchenType = isHomeKitchenBusinessType;
 
 function normalizeBusinessType(raw: string | null | undefined) {
-  const v = String(raw || "traditional").toLowerCase().replace(/[\s-]+/g, "_");
+  if (isHomeKitchenType(raw)) return "home_kitchen";
+  const v = String(raw || "traditional").trim().toLowerCase().replace(/[\s-]+/g, "_");
   const aliases: Record<string, string> = {
     restaurant: "traditional",
     restaurants: "traditional",
@@ -642,8 +643,8 @@ async function loadVisibleMenuItem(
       res.status(404).json({ error: "Restaurant not found" });
       return null;
     }
-    const countryRow = await getRestaurantCountry(effective);
-    const gate = assertCountryAllowsPublicOps(countryRow);
+    const countryRow = await getRestaurantCountry(restaurant.country);
+    const gate = assertCountryAllowsPublicOps(countryRow, { businessType: restaurant.businessType });
     if (!gate.ok) {
       res.status(403).json({ error: gate.error, code: gate.code });
       return null;
@@ -760,7 +761,16 @@ router.get("/restaurants/browse-categories", optionalAuth, requireRestaurantAcce
       sql`trim(${restaurantsTable.name}) !~* '^QA-ISO-[0-9]+([[:space:]]|$)'`,
     ];
     if (country) conds.push(restaurantCountryEqualsSql(restaurantsTable.country, country));
-    const restaurants = await db.select().from(restaurantsTable).where(and(...conds)).limit(80);
+    if (queryCountry && profileCountry && !staffBrowse && !sameRestaurantCountryValue(queryCountry, profileCountry)) {
+      res.status(403).json({ error: "Cannot browse restaurants outside your selected country" }); return;
+    }
+    const countryPolicy = country ? await getRestaurantCountry(country) : null;
+    if (!staffBrowse && !isCountryPubliclyActive(countryPolicy)) {
+      res.status(403).json({ code: "COUNTRY_DISABLED", categories: [] }); return;
+    }
+    const candidateRestaurants = await db.select().from(restaurantsTable).where(and(...conds)).limit(80);
+    const restaurants = staffBrowse ? candidateRestaurants : candidateRestaurants.filter((r) =>
+      isBusinessCategoryEnabled(countryPolicy, r.businessType));
     const restaurantIds = restaurants.map((row) => row.id);
     const dishes = restaurantIds.length
       ? await db.select().from(restaurantDailyMenuItemsTable)
@@ -940,7 +950,9 @@ router.get("/restaurants/home-feed", optionalAuth, requireRestaurantAccess, asyn
     const seenRestaurants = new Set<string>();
     const seenDishes = new Map<string, number>();
 
+    const categoryPolicy = country && !staffBrowse ? await getRestaurantCountry(country) : null;
     for (const row of rows) {
+      if (!staffBrowse && !isBusinessCategoryEnabled(categoryPolicy, row.businessType)) continue;
       if (isQaIsoRestaurantName(row.name)) continue;
       const ridKey = restaurantCanonicalId(row);
       if (seenRestaurants.has(ridKey)) continue;
@@ -1219,8 +1231,10 @@ router.get("/restaurants", optionalAuth, requireRestaurantAccess, async (req, re
       .offset(0);
 
     const out = [];
+    const categoryPolicy = country && !staffOps ? await getRestaurantCountry(country) : null;
     for (const row of rows) {
       try {
+        if (!staffOps && !isBusinessCategoryEnabled(categoryPolicy, row.businessType)) continue;
         if (!allowQaIso && isQaIsoRestaurantName(row.name)) continue;
         const hours = await db.select().from(restaurantOpeningHoursTable).where(eq(restaurantOpeningHoursTable.restaurantId, row.id));
         const [delivery] = await db.select().from(restaurantDeliverySettingsTable).where(eq(restaurantDeliverySettingsTable.restaurantId, row.id)).limit(1);
@@ -1582,8 +1596,8 @@ router.get("/restaurants/:id", optionalAuth, requireRestaurantAccess, async (req
       res.status(404).json({ error: "Restaurant not found" });
       return;
     }
-    const countryRow = await getRestaurantCountry(effective);
-    const gate = assertCountryAllowsPublicOps(countryRow);
+    const countryRow = await getRestaurantCountry(row.country);
+    const gate = assertCountryAllowsPublicOps(countryRow, { businessType: row.businessType });
     if (!gate.ok) {
       res.status(403).json({ error: gate.error, code: gate.code });
       return;
@@ -1679,6 +1693,9 @@ router.post("/restaurants/:id/conversations", requireAuth, requireNotRestricted,
   if (!RESTAURANT_PUBLIC_LISTING_STATUSES.has(restaurant.status) && !isOwner && !isStaff(req.user)) {
     res.status(404).json({ error: "Restaurant not found" }); return;
   }
+  if (!isBusinessCategoryEnabled(await getRestaurantCountry(restaurant.country), restaurant.businessType)) {
+    res.status(403).json({ code: "CATEGORY_DISABLED", error: "Restaurant unavailable in this marketplace." }); return;
+  }
   const sellerId = restaurant.ownerId;
   if (Number(req.userId) === Number(sellerId)) {
     res.status(400).json({ error: "Cannot message your own business", code: "SELF_INTERACTION_NOT_ALLOWED" }); return;
@@ -1769,8 +1786,8 @@ router.get("/restaurants/:id/daily-menu", optionalAuth, requireRestaurantAccess,
       res.status(404).json({ error: "Restaurant not found" });
       return;
     }
-    const countryRow = await getRestaurantCountry(effective);
-    const gate = assertCountryAllowsPublicOps(countryRow);
+    const countryRow = await getRestaurantCountry(restaurant.country);
+    const gate = assertCountryAllowsPublicOps(countryRow, { businessType: restaurant.businessType });
     if (!gate.ok) {
       res.status(403).json({ error: gate.error, code: gate.code });
       return;
@@ -1919,7 +1936,12 @@ router.post("/restaurants", requireRestaurantAuthAccess, requireSellerModule, as
   }
   const countryRow = await getRestaurantCountry(country);
   const code = normalizeRestaurantCountryCode(country);
-  // United States and Canada: permanently blocked until Super Admin flips status away from suspended AND enables.
+  if (isHomeKitchenType(businessType) && (!isHomeKitchenMarketAllowed(country)
+      || !isHomeKitchenMarketAllowed(req.user?.country)
+      || !isBusinessCategoryEnabled(countryRow, businessType))) {
+    res.status(403).json({ code: "CATEGORY_DISABLED", error: "Home Kitchen is unavailable in this marketplace." }); return;
+  }
+  // United States and Canada remain blocked until a separately reviewed compliance release.
   if (code === "US" || code === "CA") {
     if (!isCountryPubliclyActive(countryRow)) {
       res.status(403).json({
@@ -2085,7 +2107,19 @@ router.patch("/restaurants/:id", requireRestaurantAuthAccess, async (req, res): 
   if (body.latitude != null) patch.latitude = Number(body.latitude);
   if (body.longitude != null) patch.longitude = Number(body.longitude);
   if (body.businessType != null) {
-    patch.businessType = normalizeBusinessType(String(body.businessType));
+    const nextType = normalizeBusinessType(String(body.businessType));
+    if (!ALLOWED_BUSINESS_TYPES.has(nextType)) {
+      res.status(400).json({ code: "INVALID_BUSINESS_TYPE", error: "Invalid business category" }); return;
+    }
+    const policy = await getRestaurantCountry(row.country);
+    if ((isHomeKitchenType(nextType) || isHomeKitchenType(row.businessType))
+        && (!isHomeKitchenMarketAllowed(row.country) || !isHomeKitchenMarketAllowed(req.user?.country))) {
+      res.status(403).json({ code: "CATEGORY_DISABLED", error: "Home Kitchen is unavailable in this marketplace." }); return;
+    }
+    if (!isBusinessCategoryEnabled(policy, nextType)) {
+      res.status(403).json({ code: "CATEGORY_DISABLED", error: "Business category is unavailable in this marketplace." }); return;
+    }
+    patch.businessType = nextType;
     if (isHomeKitchenType(patch.businessType)) patch.showPublicAddress = false;
   }
 
@@ -2142,14 +2176,21 @@ router.patch("/restaurants/:id", requireRestaurantAuthAccess, async (req, res): 
       }
     }
     const publishCountry = await getRestaurantCountry(row.country);
+    const effectiveType = patch.businessType ?? row.businessType;
+    if (isHomeKitchenType(effectiveType) && !isBusinessCategoryEnabled(publishCountry, effectiveType)) {
+      res.status(403).json({ code: "CATEGORY_DISABLED", error: "Home Kitchen is unavailable in this marketplace." }); return;
+    }
     if (isStaff(req.user) && body.publish === true && body.forcePublish === true) {
-      if (!isCountryPubliclyActive(publishCountry)) {
+      if (!isBusinessCategoryEnabled(publishCountry, effectiveType)) {
         res.status(403).json({
           error: "Cannot publish publicly until the country is Approved and enabled in Country Availability.",
           code: "COUNTRY_NOT_APPROVED",
           countryPolicy: publishCountry,
         });
         return;
+      }
+      if (await hasBlockingExpiredOrMissingPermits(id, row.country, effectiveType)) {
+        res.status(403).json({ code: "PERMIT_EXPIRED", error: "Mandatory verified permit missing or expired." }); return;
       }
       patch.status = "published";
       patch.publishedAt = new Date();
@@ -2179,8 +2220,8 @@ router.patch("/restaurants/:id", requireRestaurantAuthAccess, async (req, res): 
       }
       applyRestaurantSubmitReviewClock(patch);
     } else {
-      const gate = assertCountryAllowsPublicOps(publishCountry, { businessType: row.businessType });
-      if (!gate.ok && !isStaff(req.user)) {
+      const gate = assertCountryAllowsPublicOps(publishCountry, { businessType: effectiveType });
+      if (!gate.ok) {
         res.status(403).json({ error: gate.error, code: gate.code, countryPolicy: publishCountry });
         return;
       }
@@ -2394,6 +2435,9 @@ router.post("/restaurants/:id/delivery-quote", requireRestaurantAccess, async (r
   const id = Number(req.params.id);
   const [restaurant] = await db.select().from(restaurantsTable).where(eq(restaurantsTable.id, id)).limit(1);
   if (!restaurant) { res.status(404).json({ error: "Not found" }); return; }
+  if (!isBusinessCategoryEnabled(await getRestaurantCountry(restaurant.country), restaurant.businessType)) {
+    res.status(403).json({ code: "CATEGORY_DISABLED", error: "Restaurant unavailable in this marketplace." }); return;
+  }
   const [delivery] = await db.select().from(restaurantDeliverySettingsTable)
     .where(eq(restaurantDeliverySettingsTable.restaurantId, id)).limit(1);
   const methods = resolveEnabledMethods(delivery);
@@ -3380,22 +3424,9 @@ router.post("/restaurants/:id/orders", requireRestaurantAuthAccess, async (req, 
     res.status(400).json({ error: "Owners cannot order from their own restaurant" }); return;
   }
   const orderCountry = await getRestaurantCountry(restaurant.country);
-  if (!isStaff(req.user)) {
-    const gate = assertCountryAllowsPublicOps(orderCountry, { businessType: restaurant.businessType });
-    if (!gate.ok) {
-      res.status(403).json({ error: gate.error, code: gate.code, countryPolicy: orderCountry });
-      return;
-    }
-  } else if (!isCountryPubliclyActive(orderCountry) && normalizeRestaurantCountryCode(restaurant.country) !== "HT") {
-    // Super Admin isolated testing allowed for Haiti pending; other non-approved markets blocked for new orders.
-    if (orderCountry.status === "suspended" || normalizeRestaurantCountryCode(restaurant.country) === "US" || normalizeRestaurantCountryCode(restaurant.country) === "CA") {
-      res.status(403).json({
-        error: `New orders are blocked in ${orderCountry.countryName}.`,
-        code: "COUNTRY_DISABLED",
-        countryPolicy: orderCountry,
-      });
-      return;
-    }
+  const gate = assertCountryAllowsPublicOps(orderCountry, { businessType: restaurant.businessType });
+  if (!gate.ok) {
+    res.status(403).json({ error: gate.error, code: gate.code, countryPolicy: orderCountry }); return;
   }
   if (await hasBlockingExpiredOrMissingPermits(restaurant.id, restaurant.country, restaurant.businessType)) {
     res.status(403).json({
@@ -3868,6 +3899,13 @@ router.post("/restaurants/me/orders/:orderId/refund", requireRestaurantAuthAcces
 router.get("/restaurants/:id/dish-models/:dishId/options", requireRestaurantAccess, async (req, res): Promise<void> => {
   const restaurantId = Number(req.params.id);
   const dishId = Number(req.params.dishId);
+  const [restaurant] = await db.select().from(restaurantsTable).where(eq(restaurantsTable.id, restaurantId)).limit(1);
+  if (!restaurant) { res.status(404).json({ error: "Restaurant not found" }); return; }
+  if (Number(req.userId) !== Number(restaurant.ownerId) && !isStaff(req.user)
+      && (!RESTAURANT_PUBLIC_LISTING_STATUSES.has(restaurant.status)
+        || !isBusinessCategoryEnabled(await getRestaurantCountry(restaurant.country), restaurant.businessType))) {
+    res.status(403).json({ code: "CATEGORY_DISABLED", error: "Restaurant unavailable." }); return;
+  }
   const { rows: groups } = await db.execute(sql`
     SELECT id, name, kind, required, min_select, max_select, sort_order
     FROM restaurant_dish_option_groups
@@ -4025,6 +4063,9 @@ router.post("/restaurants/:id/reservations", requireRestaurantAuthAccess, async 
   const reservationGate = assertCountryAllowsPublicOps(reservationCountry, { businessType: restaurant.businessType });
   if (!reservationGate.ok) {
     res.status(403).json({ error: reservationGate.error, code: reservationGate.code }); return;
+  }
+  if (await hasBlockingExpiredOrMissingPermits(restaurant.id, restaurant.country, restaurant.businessType)) {
+    res.status(403).json({ code: "PERMIT_EXPIRED", error: "Mandatory verified permit missing or expired." }); return;
   }
   if (!restaurant.acceptsReservations || !restaurant.acceptsNextDayReservations) {
     res.status(400).json({ error: "This restaurant does not accept advance reservations" }); return;
@@ -4247,6 +4288,13 @@ router.post("/restaurants/:id/dish-comments", requireAuth, requireRestaurantAuth
 
 router.get("/restaurants/:id/dish-comments", optionalAuth, requireRestaurantAccess, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
+  const [restaurant] = await db.select().from(restaurantsTable).where(eq(restaurantsTable.id, id)).limit(1);
+  if (!restaurant) { res.status(404).json({ error: "Restaurant not found" }); return; }
+  if (Number(req.userId) !== Number(restaurant.ownerId) && !isStaff(req.user)
+      && (!RESTAURANT_PUBLIC_LISTING_STATUSES.has(restaurant.status)
+        || !isBusinessCategoryEnabled(await getRestaurantCountry(restaurant.country), restaurant.businessType))) {
+    res.status(403).json({ code: "CATEGORY_DISABLED", error: "Restaurant unavailable." }); return;
+  }
   const dailyMenuItemId = req.query.dailyMenuItemId != null ? Number(req.query.dailyMenuItemId) : null;
   const dishModelId = req.query.dishModelId != null ? Number(req.query.dishModelId) : null;
   const rows = await db.select({
@@ -4340,6 +4388,10 @@ router.put("/admin/restaurants/countries/:countryCode", requireAuth, requireSupe
   if (!countryCode.trim()) {
     res.status(400).json({ error: "countryCode is required" });
     return;
+  }
+  if ((!isRestaurantMarketCleared(countryCode) && body.enabled === true)
+      || (!isHomeKitchenMarketAllowed(countryCode) && body.homeKitchensEnabled === true)) {
+    res.status(403).json({ code: "REGULATORY_REVIEW_REQUIRED", error: "Market/category is not cleared for this release." }); return;
   }
   // Never auto-approve: explicit status + enabled required from Super Admin.
   if (body.status === "approved" && body.enabled === true && !String(body.regulatoryReviewNotes || "").trim() && !body.approvalDocumentUrl) {
@@ -4806,6 +4858,10 @@ router.patch("/admin/restaurants/:id/visibility", requireAuth, requireSuperAdmin
   if (action === "hide") {
     patch.temporarilyClosed = true;
   } else if (action === "restore" || action === "reactivate") {
+    if (!isBusinessCategoryEnabled(await getRestaurantCountry(row.country), row.businessType)
+        || await hasBlockingExpiredOrMissingPermits(id, row.country, row.businessType)) {
+      res.status(403).json({ code: "COMPLIANCE_REQUIRED", error: "Country, category or mandatory permit is not cleared." }); return;
+    }
     patch.temporarilyClosed = false;
     patch.status = prev === "suspended" || prev === "closed" ? "pending_verification" : prev;
     if (action === "reactivate" && prev === "suspended") {
@@ -4944,8 +5000,11 @@ router.patch("/admin/restaurants/:id/application", requireAuth, requireSuperAdmi
     if (!row.foodSafetyCompleted) {
       res.status(400).json({ error: "Food safety onboarding required before approval" }); return;
     }
+    if (!row.foodResponsibilityAcceptedAt) {
+      res.status(400).json({ code: "MERCHANT_ACK_REQUIRED", error: "Food business responsibility acknowledgment is required." }); return;
+    }
     const countryRow = await getRestaurantCountry(row.country);
-    if (!isCountryPubliclyActive(countryRow)) {
+    if (!isBusinessCategoryEnabled(countryRow, row.businessType)) {
       res.status(403).json({
         error: "Business country must be Approved and enabled before public activation.",
         code: "COUNTRY_NOT_APPROVED",
@@ -4953,6 +5012,10 @@ router.patch("/admin/restaurants/:id/application", requireAuth, requireSuperAdmi
       });
       return;
     }
+  }
+  if ((decision === "published" || decision === "approved") &&
+      await hasBlockingExpiredOrMissingPermits(id, row.country, row.businessType)) {
+    res.status(403).json({ code: "PERMIT_EXPIRED", error: "Mandatory verified permit missing or expired." }); return;
   }
   const note = String(req.body?.note || req.body?.reason || "").slice(0, 1000);
   const patch: Partial<typeof restaurantsTable.$inferInsert> = {

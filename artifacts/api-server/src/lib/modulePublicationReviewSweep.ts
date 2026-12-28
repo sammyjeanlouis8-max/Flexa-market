@@ -27,7 +27,7 @@ import {
 } from "./modulePublicationReview";
 import { notifyRestaurantReview } from "./restaurantReviewNotify";
 import { assertCountryAllowsPublicOps } from "./restaurantCountryPolicy";
-import { getRestaurantCountry } from "./restaurantCountryStore";
+import { getRestaurantCountry, hasBlockingExpiredOrMissingPermits } from "./restaurantCountryStore";
 
 export type ModuleReviewQueueItem = {
   module: ModulePublicationKey;
@@ -148,6 +148,7 @@ async function autoApproveRestaurants(now: Date): Promise<number> {
       name: restaurantsTable.name,
       ownerId: restaurantsTable.ownerId,
       country: restaurantsTable.country,
+      businessType: restaurantsTable.businessType,
     })
     .from(restaurantsTable)
     .where(and(
@@ -156,12 +157,14 @@ async function autoApproveRestaurants(now: Date): Promise<number> {
       lte(restaurantsTable.autoApproveAt, now),
       eq(restaurantsTable.identityStatus, "verified"),
       eq(restaurantsTable.foodSafetyCompleted, true),
+      isNotNull(restaurantsTable.foodResponsibilityAcceptedAt),
     ));
 
   const rows: Array<{ id: number; name: string; ownerId: number }> = [];
   for (const candidate of due) {
     const countryRow = await getRestaurantCountry(candidate.country);
-    if (!assertCountryAllowsPublicOps(countryRow).ok) continue;
+    if (!assertCountryAllowsPublicOps(countryRow, { businessType: candidate.businessType }).ok) continue;
+    if (await hasBlockingExpiredOrMissingPermits(candidate.id, candidate.country, candidate.businessType)) continue;
     const [updated] = await db
       .update(restaurantsTable)
       .set({
@@ -175,6 +178,7 @@ async function autoApproveRestaurants(now: Date): Promise<number> {
       } as any)
       .where(and(
         eq(restaurantsTable.id, candidate.id),
+        eq(restaurantsTable.businessType, candidate.businessType),
         inArray(restaurantsTable.status, ["under_review", "submitted"]),
       ))
       .returning({

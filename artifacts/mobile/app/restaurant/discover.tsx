@@ -28,6 +28,8 @@ const FOREST_DARK = "#0F5434";
 const MINT = "#ECFDF5";
 const ORANGE = "#F97316";
 
+import { isHomeKitchenAvailable } from "@/lib/restaurantCountryPolicy";
+
 const CATEGORIES = [
   { id: "all", labelKey: "restaurant_catAll", photo: require("../../assets/restaurant/categories/all.webp") },
   { id: "traditional", labelKey: "restaurant_catRestaurants", photo: require("../../assets/restaurant/categories/restaurants.webp") },
@@ -70,6 +72,11 @@ export default function RestaurantDiscoverScreen() {
   const [previewAsCustomer, setPreviewAsCustomer] = useState(false);
   const [adminStatus, setAdminStatus] = useState<string>("all");
 
+  const homeKitchenAvailable = isHomeKitchenAvailable(user?.country || country) && isHomeKitchenAvailable(country);
+  useEffect(() => {
+    if (!homeKitchenAvailable && businessType === "home_kitchen") setBusinessType("all");
+  }, [homeKitchenAvailable, businessType]);
+
   useEffect(() => {
     if (initialQ) setQ(initialQ);
     if (initialCuisine) setCuisine(initialCuisine);
@@ -99,6 +106,7 @@ export default function RestaurantDiscoverScreen() {
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
+    if (businessType === "home_kitchen" && !homeKitchenAvailable) { setRows([]); setLoading(false); return; }
     try {
       const staffOps = staffBrowse.staffBrowse && !previewAsCustomer;
       const list = await fetchRestaurants(
@@ -147,6 +155,7 @@ export default function RestaurantDiscoverScreen() {
     q,
     cuisine,
     businessType,
+    homeKitchenAvailable,
     openNow,
     lat,
     lng,
@@ -257,7 +266,7 @@ export default function RestaurantDiscoverScreen() {
         </View>
 
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.cats}>
-          {CATEGORIES.map((cat) => {
+          {CATEGORIES.filter((cat) => cat.id !== "home_kitchen" || homeKitchenAvailable).map((cat) => {
             const active = businessType === cat.id;
             return (
               <Pressable testID="auto-discover-cedf5978"

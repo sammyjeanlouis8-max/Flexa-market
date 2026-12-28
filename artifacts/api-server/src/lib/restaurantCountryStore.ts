@@ -11,6 +11,9 @@ import {
   RESTAURANT_COUNTRY_DEFAULTS,
   defaultCountryRow,
   mergeCountryRow,
+  isHomeKitchenMarketAllowed,
+  isRestaurantMarketCleared,
+  isVerifiedComplianceDocument,
   normalizeRestaurantCountryCode,
   type RestaurantCountryAvailabilityRow,
 } from "./restaurantCountryPolicy";
@@ -152,6 +155,10 @@ export async function upsertRestaurantCountry(
   const code = normalizeRestaurantCountryCode(input.countryCode);
   const current = await getRestaurantCountry(code);
   const next = mergeCountryRow({ ...current, ...input, countryCode: code });
+  // Never enable an unreviewed market through a database flag.
+  if (!isRestaurantMarketCleared(code) && next.enabled) {
+    throw new Error("Country is not cleared for public restaurant operation");
+  }
   const approvedAt =
     next.status === "approved" && next.enabled
       ? (current.approvedAt ? new Date(current.approvedAt) : new Date())
@@ -250,7 +257,7 @@ export async function upsertJurisdiction(
       approved_at, suspended_at
     ) VALUES (
       ${code}, ${input.level}, ${input.name}, ${status}, ${enabled},
-      ${!!input.restaurantsEnabled}, ${!!input.foodTrucksEnabled}, ${!!input.homeKitchensEnabled},
+      ${!!input.restaurantsEnabled}, ${!!input.foodTrucksEnabled}, ${isHomeKitchenMarketAllowed(code) && !!input.homeKitchensEnabled},
       ${input.requiredLicensesNote || ""}, ${input.regulatoryReviewNotes || ""},
       ${input.suspensionReason || null}, ${actorId}, NOW(),
       ${status === "approved" && enabled ? sql`NOW()` : sql`NULL`},
@@ -329,14 +336,13 @@ export async function hasBlockingExpiredOrMissingPermits(restaurantId: number, c
     const required = reqs.filter((r) =>
       r.required && (r.businessType === "*" || r.businessType === businessType),
     );
-    if (!required.length) return false;
+    if (!required.length) return !isRestaurantMarketCleared(code);
     const docs = await db.select().from(restaurantComplianceDocumentsTable)
       .where(eq(restaurantComplianceDocumentsTable.restaurantId, restaurantId));
     const now = Date.now();
     for (const req of required) {
-      const doc = docs.find((d) => d.requirementKey === req.requirementKey && d.status === "verified");
+      const doc = docs.find((d) => d.requirementKey === req.requirementKey && isVerifiedComplianceDocument(d, now));
       if (!doc) return true;
-      if (doc.expiresAt && doc.expiresAt.getTime() < now) return true;
     }
     return false;
   } catch {

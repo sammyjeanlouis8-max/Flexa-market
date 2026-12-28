@@ -11,7 +11,7 @@ import {
 } from "@/lib/restaurantApi";
 import { useAuth } from "@/contexts/auth";
 import { SUPPORTED_COUNTRIES } from "@/lib/countries";
-import { isRestaurantCountryHardDisabled, restaurantRegistrationCountries } from "@/lib/restaurantCountryPolicy";
+import { canRegisterHomeKitchen, isRestaurantCountryHardDisabled, restaurantRegistrationCountries } from "@/lib/restaurantCountryPolicy";
 import { isValidBusinessPhone } from "@/lib/restaurantContact";
 import { prefersDesktopFilePicker } from "@/lib/desktopMedia";
 
@@ -254,9 +254,12 @@ export default function AddRestaurant() {
     setTouched((prev) => ({ ...prev, [key]: true }));
   }
 
+  const homeKitchenAllowed = canRegisterHomeKitchen(form.country, user?.country);
+
   function infoErrors(): Record<string, string> {
     const e: Record<string, string> = {};
     if (form.name.trim().length < 2) e.name = t("restaurant.fieldRequired", { defaultValue: "Required" });
+    if (form.businessType === "home_kitchen" && !homeKitchenAllowed) e.businessType = t("restaurant.categoryUnavailable", { defaultValue: "Home Kitchen is unavailable in this marketplace." });
     if (!form.businessType) e.businessType = t("restaurant.fieldRequired", { defaultValue: "Required" });
     if (!form.cuisineTags.trim()) e.cuisineTags = t("restaurant.fieldRequired", { defaultValue: "Required" });
     if (!form.description.trim()) e.description = t("restaurant.fieldRequired", { defaultValue: "Required" });
@@ -279,6 +282,7 @@ export default function AddRestaurant() {
 
   function locationErrors(): Record<string, string> {
     const e: Record<string, string> = {};
+    if (form.businessType === "home_kitchen" && !homeKitchenAllowed) e.country = t("restaurant.categoryUnavailable", { defaultValue: "Home Kitchen is unavailable in this marketplace." });
     if (!form.country.trim()) e.country = t("restaurant.fieldRequired", { defaultValue: "Required" });
     if (!form.region.trim()) e.region = t("restaurant.fieldRequired", { defaultValue: "Required" });
     if (!form.city.trim()) e.city = t("restaurant.fieldRequired", { defaultValue: "Required" });
@@ -346,6 +350,7 @@ export default function AddRestaurant() {
   }
 
   async function ensureDraftRestaurant(): Promise<number> {
+    if (form.businessType === "home_kitchen" && !homeKitchenAllowed) throw new Error("Home Kitchen is unavailable in this marketplace.");
     if (form.restaurantId) return form.restaurantId;
     let logoUrl = form.logoUrl;
     if (!logoUrl && form.name.trim()) {
@@ -674,6 +679,7 @@ export default function AddRestaurant() {
 
         {step === 0 && (
           <BusinessInfoStep
+            homeKitchenAllowed={homeKitchenAllowed}
             form={form}
             setForm={setForm}
             t={t}
@@ -889,6 +895,7 @@ export default function AddRestaurant() {
 }
 
 function BusinessInfoStep({
+  homeKitchenAllowed,
   form,
   setForm,
   t,
@@ -899,6 +906,7 @@ function BusinessInfoStep({
   onGenerateInitialsLogo,
   imagesError,
 }: {
+  homeKitchenAllowed: boolean;
   form: FormState;
   setForm: Dispatch<SetStateAction<FormState>>;
   t: (k: string, o?: Record<string, unknown>) => string;
@@ -917,7 +925,7 @@ function BusinessInfoStep({
           <span className="text-destructive"> *</span>
         </p>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {PRIMARY_TYPES.map((ty) => {
+          {PRIMARY_TYPES.filter((ty) => ty.id !== "home_kitchen" || homeKitchenAllowed).map((ty) => {
             const selected = form.businessType === ty.id;
             return (
               <button

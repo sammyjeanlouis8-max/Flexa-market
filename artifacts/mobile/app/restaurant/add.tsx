@@ -24,7 +24,7 @@ import {
   saveRestaurantHours,
   updateRestaurant,
 } from "@/lib/restaurantApi";
-import { isRestaurantCountryHardDisabled, restaurantRegistrationCountries } from "@/lib/restaurantCountryPolicy";
+import { canRegisterHomeKitchen, isRestaurantCountryHardDisabled, restaurantRegistrationCountries } from "@/lib/restaurantCountryPolicy";
 import { restaurantTheme as T } from "@/lib/restaurantTheme";
 import { browseCategoryLabel, fallbackBrowseCategories } from "@/lib/restaurantCountryCuisines";
 
@@ -109,7 +109,7 @@ export default function RestaurantAddScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const defaultCountry =
-    user?.country && !isRestaurantCountryHardDisabled(user.country) ? user.country : "Haiti";
+    user?.country && !isRestaurantCountryHardDisabled(user.country) ? user.country : "";
 
   const [step, setStep] = useState(0);
   const [attempted, setAttempted] = useState(false);
@@ -171,10 +171,13 @@ export default function RestaurantAddScreen() {
     return () => clearTimeout(id);
   }, [form, step]);
 
+  const homeKitchenAllowed = canRegisterHomeKitchen(form.country, user?.country);
+
   function infoOk() {
     return (
       form.name.trim().length >= 2
       && !!form.businessType
+      && (form.businessType !== "home_kitchen" || homeKitchenAllowed)
       && !!form.cuisineTags.trim()
       && !!form.description.trim()
       && !!form.phone.trim()
@@ -185,6 +188,7 @@ export default function RestaurantAddScreen() {
   function locationOk() {
     return (
       !!form.country.trim()
+      && (form.businessType !== "home_kitchen" || homeKitchenAllowed)
       && !!form.region.trim()
       && !!form.city.trim()
       && !!form.streetAddress.trim()
@@ -225,6 +229,7 @@ export default function RestaurantAddScreen() {
   }
 
   async function ensureDraft(tok: string): Promise<number> {
+    if (form.businessType === "home_kitchen" && !homeKitchenAllowed) throw new Error("Home Kitchen is unavailable in this marketplace.");
     if (form.restaurantId) return form.restaurantId;
     const homeKitchen = form.businessType === "home_kitchen";
     const r = await createRestaurant(
@@ -391,7 +396,7 @@ export default function RestaurantAddScreen() {
         <View style={styles.block} testID="restaurant-basics-form">
           <Text style={styles.label}>Business category *</Text>
           <View style={styles.row}>
-            {TYPES.map((ty) => (
+            {TYPES.filter((ty) => ty.id !== "home_kitchen" || homeKitchenAllowed).map((ty) => (
               <Pressable testID="auto-add-87c87b1d"
                 key={ty.id}
                 style={[styles.chip, form.businessType === ty.id && styles.chipOn]}

@@ -49,7 +49,7 @@ export function FavoriteButton({
   const Icon = compact ? Heart : Bookmark;
   const label = t("wholesale.favoritesTitle");
   const style =
-    "inline-flex h-10 min-w-10 items-center justify-center gap-1 rounded-full bg-white text-emerald-800 shadow-sm disabled:opacity-60";
+    "inline-flex h-11 min-w-11 items-center justify-center gap-1 rounded-full bg-white text-emerald-800 shadow-sm disabled:opacity-60";
   if (!user)
     return (
       <Link className={style} aria-label={label} href="/auth/login">
@@ -128,7 +128,7 @@ export function WholesaleProductActions({
   async function share() {
     setNotice("");
     try {
-      const url = window.location.href;
+      const url = `${window.location.origin}/api/og/wholesale/${product.id}`;
       if (navigator.share) await navigator.share({ title: product.title, url });
       else {
         await navigator.clipboard.writeText(url);

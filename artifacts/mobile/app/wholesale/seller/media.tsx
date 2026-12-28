@@ -4,12 +4,14 @@ import React, { useCallback, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
+import { useLanguage } from "@/context/LanguageContext";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { fetchSellerMedia } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 export default function MediaLibraryScreen() {
+  const { t } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
   const [photos, setPhotos] = useState<Awaited<ReturnType<typeof fetchSellerMedia>>["photos"]>([]);
@@ -36,7 +38,7 @@ export default function MediaLibraryScreen() {
 
   return (
     <WholesaleGate>
-      <WholesaleShell title="Media library" subtitle="Photos and videos stored separately per product">
+      <WholesaleShell title={t("wholesale_titleMediaLibrary") || "Media library"} subtitle={t("wholesale_subtitleMediaLibrary") || "Photos and videos stored separately per product"}>
         {loading ? (
           <ActivityIndicator color={T.accent} />
         ) : error ? (

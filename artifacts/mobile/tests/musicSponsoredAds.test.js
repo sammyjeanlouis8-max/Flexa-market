@@ -72,7 +72,7 @@ test("Watch replay pauses music and does not touch ad counter", () => {
   assert.match(src, /resumeRef/);
   assert.match(src, /pause\(\)/);
   assert.match(src, /seek\(resume\.ms\)/);
-  assert.match(src, /Manual replays do not affect/);
+  assert.match(src, /music_sponsoredReplayNote/);
   assert.doesNotMatch(src, /recordNaturalSongCompletion/);
   assert.doesNotMatch(src, /appendSponsoredAdHistory/);
 });

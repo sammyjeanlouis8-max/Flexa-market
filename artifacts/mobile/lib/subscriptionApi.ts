@@ -31,6 +31,7 @@ export type MySubscription = {
 };
 
 export type NativeEntitlement = {
+  sellerSubscriptionsEnabled: boolean;
   entitlement: {
     planId: string;
     rawPlan: string;

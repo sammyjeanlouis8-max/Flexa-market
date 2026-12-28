@@ -1,5 +1,5 @@
-import { usePathname, useRouter } from "expo-router";
-import React, { useEffect, type ReactNode } from "react";
+import { useFocusEffect, usePathname, useRouter } from "expo-router";
+import React, { useCallback, type ReactNode } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
@@ -28,16 +28,21 @@ export function BeautyGate({
     pathname.includes("/my-");
   const needsAuth = requireAuth || pathNeedsAuth || !BEAUTY_PUBLIC_LAUNCH;
 
-  useEffect(() => {
-    if (isLoading) return;
-    if (needsAuth && !user) {
-      router.replace("/auth/login" as any);
-      return;
-    }
-    if (user && !allowed) {
-      router.replace("/" as any);
-    }
-  }, [isLoading, needsAuth, user, allowed, router]);
+  // usePathname is global. A retained layout must not redirect a different
+  // screen, or act on the previous path while this layout is mounting.
+  const inModule = pathname === "/beauty" || pathname.startsWith("/beauty/");
+  useFocusEffect(
+    useCallback(() => {
+      if (isLoading || !inModule) return;
+      if (needsAuth && !user) {
+        router.replace("/auth/login");
+        return;
+      }
+      if (user && !allowed) {
+        router.replace("/");
+      }
+    }, [inModule, isLoading, needsAuth, user, allowed, router]),
+  );
 
   if (isLoading || (needsAuth && !user)) {
     return (

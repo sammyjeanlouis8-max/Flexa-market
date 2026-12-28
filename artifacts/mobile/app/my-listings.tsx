@@ -285,7 +285,7 @@ export default function MyListingsScreen() {
         showBack
         showCart={false}
         rightExtra={
-          <Pressable testID="auto-my-listings-017befd1" onPress={() => router.push("/sell")} style={styles.headerAdd}>
+          <Pressable hitSlop={4} testID="auto-my-listings-017befd1" onPress={() => router.push("/sell")} style={styles.headerAdd}>
             <Feather name="plus" size={20} color="#fff" />
           </Pressable>
         }

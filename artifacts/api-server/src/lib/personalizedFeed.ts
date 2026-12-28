@@ -12,15 +12,11 @@ export type WeightedSearchTerm = {
   weight: number;
 };
 
-/**
- * Organic mix targets — less strict than 70/20/10 so brand-new listings
- * surface for other accounts (not only interest matches).
- * ~50% personalized / 20% popular / 30% recent.
- */
+/** Home organic slots when all three sources have distinct candidates. */
 export const ORGANIC_FEED_MIX = {
-  personalized: 0.5,
+  personalized: 0.7,
   popular: 0.2,
-  recent: 0.3,
+  recent: 0.1,
 } as const;
 
 /** Initial configurable interaction weights (not validated production metrics). */
@@ -232,7 +228,7 @@ export function diversifyProducts<T extends DiverseListing>(
 
 /**
  * Mix personalized / popular / recent with configurable page size.
- * Pattern (~50/20/30): [P,P,R,P,Pop,P,R,P,Pop,R] repeating.
+ * With enough distinct items, each ten have seven matches, two popular and one recent.
  * Music and home both depend on default limit=20.
  */
 export function mixHomePicks<T extends { id: number }>(
@@ -258,10 +254,10 @@ export function mixHomePicks<T extends { id: number }>(
     return false;
   }
 
+  const slots = [0, 0, 2, 0, 1, 0, 0, 0, 1, 0];
   for (let n = 0; n < max; n++) {
-    // 5 personalized / 2 popular / 3 recent per 10 when match pool is warm.
-    const slot = matched.length ? [0, 0, 2, 0, 1, 0, 2, 0, 1, 2][n % 10] : (n % 2) + 1;
-    if (!(take(slot) || take(2) || take((n % 2) + 1) || take(0))) break;
+    const slot = matched.length ? slots[n % slots.length] : (n % 2) + 1;
+    if (!(take(slot) || take(2) || take(1) || take(0))) break;
   }
   return result;
 }

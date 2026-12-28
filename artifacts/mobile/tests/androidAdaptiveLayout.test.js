@@ -28,7 +28,7 @@ function fixture() {
   };
 }
 
-test("Android launcher rotates and resizes without changing keyboard, lifecycle, other activities or permissions", () => {
+test("Android launcher rotates and resizes without changing keyboard, other activities or permissions", () => {
   const manifest = fixture();
   const result = applyAdaptiveLayout(manifest);
   const activity = result.application[0].activity[0].$;
@@ -37,19 +37,45 @@ test("Android launcher rotates and resizes without changing keyboard, lifecycle,
   assert.equal(activity["android:maxAspectRatio"], undefined);
   assert.equal(activity["android:minAspectRatio"], undefined);
   assert.equal(activity["android:windowSoftInputMode"], "adjustResize");
-  assert.equal(activity["android:configChanges"], "keyboard|keyboardHidden|orientation|screenSize");
+  assert.equal(activity["android:configChanges"], "keyboard|keyboardHidden|orientation|screenSize|density");
   assert.equal(result.application[0].activity[1].$["android:screenOrientation"], "portrait");
   assert.deepEqual(result["uses-permission"], fixture()["uses-permission"]);
   assert.deepEqual(applyAdaptiveLayout(result), result);
+});
+
+test("density joins the size-aware React launcher once without replacing other config flags", () => {
+  const m = fixture();
+  const [launcher, other] = m.application[0].activity;
+  const flags = "keyboard|keyboardHidden|orientation|screenSize|screenLayout|uiMode";
+  launcher.$["android:configChanges"] = flags;
+  other.$["android:configChanges"] = "screenSize|orientation";
+  applyAdaptiveLayout(m);
+  applyAdaptiveLayout(m);
+  assert.equal(launcher.$["android:configChanges"], flags + "|density");
+  assert.equal(other.$["android:configChanges"], "screenSize|orientation");
+});
+
+test("a launcher without React size handling retains its original lifecycle", () => {
+  const m = fixture();
+  const launcher = m.application[0].activity[0].$;
+  delete launcher["android:configChanges"];
+  applyAdaptiveLayout(m);
+  assert.equal(launcher["android:configChanges"], undefined);
+  launcher["android:configChanges"] = "keyboardHidden|orientation";
+  applyAdaptiveLayout(m);
+  assert.equal(launcher["android:configChanges"], "keyboardHidden|orientation");
 });
 
 test("missing launcher is an explicit build error, not a silent ineffective patch", () => {
   assert.throws(() => applyAdaptiveLayout({ application: [{ activity: [] }] }), /launcher activity is missing/);
 });
 
-test("plugin is registered last and iOS orientation is unchanged", () => {
+test("adaptive layout and iOS Wholesale rotation preserve portrait elsewhere", () => {
   assert.equal(app.plugins.at(-1), "./plugins/withAndroidAdaptiveLayout.js");
-  assert.equal(app.orientation, "portrait");
+  assert.equal(app.orientation, "default");
+  const layout = require("node:fs").readFileSync(require.resolve("../app/_layout.tsx"), "utf8");
+  assert.match(layout, /Platform.OS === "ios" \? "portrait"/);
+  assert.match(layout, /name="wholesale" options=\{\{ orientation: "default"/);
   assert.equal(app.ios.supportsTablet, false);
 });
 

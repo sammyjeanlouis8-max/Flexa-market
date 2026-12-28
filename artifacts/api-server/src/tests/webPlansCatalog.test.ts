@@ -1,5 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { access, paid, catalog, validPrice, marketLimitPayload } from "../lib/webPlans";
+
+beforeEach(() => { vi.stubEnv("FLEXA_SELLER_SUBSCRIPTIONS", "1"); });
+afterEach(() => { vi.unstubAllEnvs(); });
 
 describe("webPlans catalog (aligned with sellerPlans)", () => {
   for (const [id, cents, limit, modules] of [

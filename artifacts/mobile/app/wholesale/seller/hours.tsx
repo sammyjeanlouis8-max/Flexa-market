@@ -2,6 +2,7 @@ import { useFocusEffect } from "expo-router";
 import React, { useCallback, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
+import { useLanguage } from "@/context/LanguageContext";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { fetchSellerProfile, patchSellerProfile } from "@/lib/wholesaleApi";
@@ -10,6 +11,7 @@ import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
 
 export default function WarehouseHoursScreen() {
+  const { t } = useLanguage();
   const { token } = useAuth();
   const [hours, setHours] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
@@ -52,7 +54,7 @@ export default function WarehouseHoursScreen() {
 
   return (
     <WholesaleGate>
-      <WholesaleShell title="Warehouse hours" subtitle="Pickup window shown to buyers in your country">
+      <WholesaleShell title={t("wholesale_titleWarehouseHours") || "Warehouse hours"} subtitle={t("wholesale_subtitleWarehouseHours") || "Pickup window shown to buyers in your country"}>
         {loading ? (
           <ActivityIndicator color={T.accent} />
         ) : (

@@ -63,6 +63,9 @@ export const restaurantsTable = pgTable("restaurants", {
   acceptsReservations: boolean("accepts_reservations").notNull().default(true),
   acceptsNextDayReservations: boolean("accepts_next_day_reservations").notNull().default(true),
   reservationDeadlineHours: integer("reservation_deadline_hours").notNull().default(12),
+  /** Merchant-set reservation deposit, in the restaurant currency. */
+  reservationFee: real("reservation_fee").notNull().default(0),
+  reservationFeeMinor: integer("reservation_fee_minor").notNull().default(0),
   vacationMode: boolean("vacation_mode").notNull().default(false),
   temporarilyClosed: boolean("temporarily_closed").notNull().default(false),
   avgRating: real("avg_rating").notNull().default(0),
@@ -340,6 +343,12 @@ export const restaurantOrdersTable = pgTable("restaurant_orders", {
   idempotencyKey: text("idempotency_key"),
   /** Stripe PaymentIntent id when checkout is used. */
   stripePaymentIntentId: text("stripe_payment_intent_id"),
+  /** Currency actually sent to Stripe. HTG orders are charged in USD. */
+  stripeChargeCurrency: text("stripe_charge_currency"),
+  stripeChargeMinor: integer("stripe_charge_minor"),
+  stripeFxRate: real("stripe_fx_rate"),
+  /** Portions reserved at checkout are returned once on cancel / failed payment. */
+  stockReleased: boolean("stock_released").notNull().default(false),
   /**
    * pending | requires_payment | processing | paid | failed | canceled |
    * expired | refunded | partially_refunded
@@ -396,6 +405,17 @@ export const restaurantReservationsTable = pgTable("restaurant_reservations", {
   reservationTime: text("reservation_time").notNull(),
   fulfillment: text("fulfillment").notNull().default("pickup"),
   specialInstructions: text("special_instructions").notNull().default(""),
+  deliveryAddress: text("delivery_address").notNull().default(""),
+  /** deposit | full */
+  paymentMode: text("payment_mode").notNull().default("deposit"),
+  amountDue: real("amount_due").notNull().default(0),
+  amountDueMinor: integer("amount_due_minor").notNull().default(0),
+  currency: text("currency").notNull().default("USD"),
+  paymentStatus: text("payment_status").notNull().default("not_required"),
+  stripePaymentIntentId: text("stripe_payment_intent_id"),
+  stripeChargeCurrency: text("stripe_charge_currency"),
+  stripeChargeMinor: integer("stripe_charge_minor"),
+  stripeFxRate: real("stripe_fx_rate"),
   /** pending | confirmed | rejected | preparing | ready | completed | cancelled */
   status: text("status").notNull().default("pending"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -416,6 +436,20 @@ export const restaurantRatingsTable = pgTable("restaurant_ratings", {
 }, (t) => ({
   orderUnique: uniqueIndex("restaurant_ratings_order_unique").on(t.orderId),
   restaurantIdx: index("restaurant_ratings_restaurant_idx").on(t.restaurantId),
+}));
+
+export const restaurantDishLikesTable = pgTable("restaurant_dish_likes", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").notNull().references(() => usersTable.id, { onDelete: "cascade" }),
+  restaurantId: integer("restaurant_id").notNull().references(() => restaurantsTable.id, { onDelete: "cascade" }),
+  dishKey: text("dish_key").notNull(),
+  dishModelId: integer("dish_model_id").references(() => restaurantDishModelsTable.id, { onDelete: "set null" }),
+  dailyMenuItemId: integer("daily_menu_item_id").references(() => restaurantDailyMenuItemsTable.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  userDishUnique: uniqueIndex("restaurant_dish_likes_user_dish_unique").on(t.userId, t.dishKey),
+  dishIdx: index("restaurant_dish_likes_dish_idx").on(t.dishKey),
+  restaurantIdx: index("restaurant_dish_likes_restaurant_idx").on(t.restaurantId),
 }));
 
 export const restaurantDishCommentsTable = pgTable("restaurant_dish_comments", {

@@ -98,6 +98,7 @@ export default function BoostRenewScreen() {
     <View style={[styles.root, { paddingTop: insets.top }]} testID="boost-renew-screen">
       <View style={styles.header}>
         <Pressable
+          hitSlop={4}
           onPress={() => (router.canGoBack() ? router.back() : router.replace("/my-videos" as any))}
           style={styles.back}
           testID="boost-renew-back"

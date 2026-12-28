@@ -88,6 +88,17 @@ export function clearWholesaleChatReturn(): void {
   }
 }
 
+/** On small screens the footer occupies its own row outside the scroll area. */
+function scrollContainer() {
+  const panel = document.querySelector<HTMLElement>("[data-wholesale-scroll]");
+  return panel?.clientHeight ? panel : null;
+}
+
+export function wholesaleScrollOffset() {
+  if (typeof window === "undefined") return 0;
+  return scrollContainer()?.scrollTop ?? window.scrollY;
+}
+
 /** Capture current wholesale page before opening Market chat. */
 export function captureWholesalePageForChat(extra?: Partial<WholesaleNavContext>): WholesaleNavContext | null {
   if (typeof window === "undefined") return null;
@@ -95,7 +106,7 @@ export function captureWholesalePageForChat(extra?: Partial<WholesaleNavContext>
   if (!isWholesalePath(window.location.pathname)) return null;
   const ctx = {
     path,
-    scrollY: window.scrollY || window.pageYOffset || 0,
+    scrollY: wholesaleScrollOffset(),
     ...extra,
   };
   saveWholesaleNavContext(ctx, { markChatReturn: true });
@@ -106,7 +117,8 @@ export function restoreWholesaleScroll(ctx: WholesaleNavContext | null | undefin
   if (typeof window === "undefined" || ctx?.scrollY == null) return;
   const y = ctx.scrollY;
   requestAnimationFrame(() => {
-    window.scrollTo(0, y);
-    setTimeout(() => window.scrollTo(0, y), 50);
+    const container = scrollContainer() ?? window;
+    container.scrollTo(0, y);
+    setTimeout(() => container.scrollTo(0, y), 50);
   });
 }

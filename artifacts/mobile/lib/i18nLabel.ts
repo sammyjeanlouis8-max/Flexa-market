@@ -13,6 +13,17 @@ export function translateOr(
   return value;
 }
 
+/** Replace `{{name}}` placeholders in a translated string. */
+export function fillI18n(
+  template: string,
+  vars: Record<string, string | number>,
+): string {
+  return Object.entries(vars).reduce(
+    (text, [name, value]) => text.replaceAll(`{{${name}}}`, String(value)),
+    template,
+  );
+}
+
 /** Turn serviceTypes / brake_pads / form.opt.fixed into readable English. */
 export function humanizeKey(raw: string): string {
   const base = String(raw || "")
@@ -50,4 +61,16 @@ export function formOptionLabel(
 ): string {
   const key = labelKey.replace(/\./g, "_");
   return translateOr(t, key, humanizeKey(value || key));
+}
+
+/** Translate transport failures only. Preserve specific server and validation messages. */
+export function networkErrorLabel(
+  message: string | null,
+  t: (key: string) => string,
+): string | null {
+  if (typeof message !== "string") return message;
+  if (!/^(?:Network request failed|Failed to fetch|NetworkError when attempting to fetch resource\.?)$/i.test(message.trim())) {
+    return message;
+  }
+  return translateOr(t, "errConnection", "Connection error");
 }

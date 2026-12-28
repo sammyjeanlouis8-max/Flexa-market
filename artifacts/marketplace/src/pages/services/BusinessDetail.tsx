@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type MutableRefObject, type RefObject } from "react";
 import { Link, useParams } from "wouter";
 import { useTranslation } from "react-i18next";
 import {
@@ -64,6 +64,9 @@ function BusinessDetailBody({ id }: { id: number }) {
   const [error, setError] = useState(false);
   const [favorited, setFavorited] = useState(false);
   const [tab, setTab] = useState<"services" | "pros" | "portfolio" | "reviews" | "hours">("services");
+  const [galleryIndex, setGalleryIndex] = useState(0);
+  const galleryRef = useRef<HTMLDivElement>(null);
+  const galleryDragRef = useRef<{ x: number; left: number } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [showIdvGate, setShowIdvGate] = useState(false);
 
@@ -96,6 +99,24 @@ function BusinessDetailBody({ id }: { id: number }) {
     return () => {
       cancelled = true;
     };
+  }, [id]);
+
+  const galleryPhotos = useMemo(() => {
+    if (!biz) return [] as string[];
+    const urls = [
+      biz.coverUrl,
+      biz.logoUrl,
+      ...(biz.services || []).map((svc) => svc.imageUrl),
+      ...portfolio.flatMap((item) => [item.mediaUrl, item.imageUrl, item.thumbnailUrl]),
+    ]
+      .map((uri) => String(uri || "").trim())
+      .filter(Boolean);
+    return [...new Set(urls)];
+  }, [biz, portfolio]);
+
+  useEffect(() => {
+    setGalleryIndex(0);
+    galleryRef.current?.scrollTo({ left: 0 });
   }, [id]);
 
   if (loading) {
@@ -168,7 +189,7 @@ function BusinessDetailBody({ id }: { id: number }) {
   }
 
   async function onShare() {
-    const url = window.location.href;
+    const url = `${window.location.origin}/api/og/services/${biz!.id}`;
     try {
       if (navigator.share) await navigator.share({ title: biz!.name, url });
       else {
@@ -208,17 +229,15 @@ function BusinessDetailBody({ id }: { id: number }) {
         }}
       />
       <div className="overflow-hidden rounded-2xl border border-[hsl(152,20%,88%)] bg-white shadow-sm">
-        <div className="relative h-40 bg-[hsl(152,25%,92%)] sm:h-52">
-          {biz.coverUrl ? (
-            <img src={biz.coverUrl} alt="" className="h-full w-full object-cover" />
-          ) : (
-            <div className="flex h-full items-center justify-center text-[hsl(152,35%,50%)]">
-              <Wrench className="h-10 w-10 opacity-40" />
-            </div>
-          )}
-        </div>
-        <div className="relative px-4 pb-4 pt-0">
-          <div className="-mt-8 flex items-end gap-3">
+        <LocalServiceGallery
+          photos={galleryPhotos}
+          galleryIndex={galleryIndex}
+          setGalleryIndex={setGalleryIndex}
+          galleryRef={galleryRef}
+          galleryDragRef={galleryDragRef}
+        />
+        <div className="relative px-4 pb-4 pt-4">
+          <div className="flex items-end gap-3">
             <div className="h-16 w-16 overflow-hidden rounded-2xl border-2 border-white bg-[hsl(152,30%,94%)] shadow">
               {biz.logoUrl ? (
                 <img src={biz.logoUrl} alt="" className="h-full w-full object-cover" />
@@ -496,6 +515,111 @@ function BusinessDetailBody({ id }: { id: number }) {
           );
         })()}
       </div>
+    </div>
+  );
+}
+
+function LocalServiceGallery({
+  photos,
+  galleryIndex,
+  setGalleryIndex,
+  galleryRef,
+  galleryDragRef,
+}: {
+  photos: string[];
+  galleryIndex: number;
+  setGalleryIndex: (index: number) => void;
+  galleryRef: RefObject<HTMLDivElement | null>;
+  galleryDragRef: MutableRefObject<{ x: number; left: number } | null>;
+}) {
+  const showPhoto = (index: number) => {
+    const next = Math.max(0, Math.min(Math.max(photos.length - 1, 0), index));
+    setGalleryIndex(next);
+    const node = galleryRef.current;
+    if (!node) return;
+    node.scrollTo({ left: next * node.clientWidth, behavior: "smooth" });
+  };
+
+  return (
+    <div className="relative aspect-[16/10] overflow-hidden bg-[hsl(152,25%,92%)]" data-testid="local-service-gallery">
+      {photos.length ? (
+        <div
+          ref={galleryRef}
+          className="flex h-full w-full cursor-grab snap-x snap-mandatory overflow-x-auto active:cursor-grabbing [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          onScroll={(event) => {
+            const node = event.currentTarget;
+            if (!node.clientWidth) return;
+            const next = Math.round(node.scrollLeft / node.clientWidth);
+            if (next !== galleryIndex && next >= 0 && next < photos.length) setGalleryIndex(next);
+          }}
+          onPointerDown={(event) => {
+            if (event.pointerType !== "mouse" || event.button !== 0) return;
+            galleryDragRef.current = { x: event.clientX, left: event.currentTarget.scrollLeft };
+            event.currentTarget.classList.add("snap-none");
+            event.currentTarget.classList.remove("snap-x", "snap-mandatory");
+            event.currentTarget.setPointerCapture(event.pointerId);
+          }}
+          onPointerMove={(event) => {
+            const drag = galleryDragRef.current;
+            if (!drag) return;
+            event.preventDefault();
+            event.currentTarget.scrollLeft = drag.left - (event.clientX - drag.x);
+          }}
+          onPointerUp={(event) => {
+            if (!galleryDragRef.current) return;
+            galleryDragRef.current = null;
+            const node = event.currentTarget;
+            node.classList.remove("snap-none");
+            node.classList.add("snap-x", "snap-mandatory");
+            if (!node.clientWidth) return;
+            showPhoto(Math.round(node.scrollLeft / node.clientWidth));
+          }}
+          onPointerCancel={(event) => {
+            galleryDragRef.current = null;
+            event.currentTarget.classList.remove("snap-none");
+            event.currentTarget.classList.add("snap-x", "snap-mandatory");
+          }}
+        >
+          {photos.map((photo, index) => (
+            <img
+              key={`${photo}-${index}`}
+              src={photo}
+              alt=""
+              draggable={false}
+              className="h-full w-full min-w-full shrink-0 snap-center object-cover"
+            />
+          ))}
+        </div>
+      ) : (
+        <div className="flex h-full items-center justify-center text-[hsl(152,35%,50%)]">
+          <Wrench className="h-10 w-10 opacity-40" />
+        </div>
+      )}
+      {photos.length > 1 ? (
+        <>
+          <button
+            type="button"
+            aria-label="Previous"
+            disabled={galleryIndex <= 0}
+            onClick={() => showPhoto(galleryIndex - 1)}
+            className="absolute left-2 top-1/2 z-10 -translate-y-1/2 rounded-full bg-white/95 px-2 py-1 text-sm font-bold shadow disabled:opacity-40"
+          >
+            ‹
+          </button>
+          <button
+            type="button"
+            aria-label="Next"
+            disabled={galleryIndex >= photos.length - 1}
+            onClick={() => showPhoto(galleryIndex + 1)}
+            className="absolute right-2 top-1/2 z-10 -translate-y-1/2 rounded-full bg-white/95 px-2 py-1 text-sm font-bold shadow disabled:opacity-40"
+          >
+            ›
+          </button>
+          <span className="absolute bottom-3 right-3 rounded-full bg-black/55 px-2 py-0.5 text-[11px] font-bold text-white">
+            {galleryIndex + 1} / {photos.length}
+          </span>
+        </>
+      ) : null}
     </div>
   );
 }

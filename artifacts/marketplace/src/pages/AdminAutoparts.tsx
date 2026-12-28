@@ -34,6 +34,7 @@ export default function AdminAutoparts() {
   const [busy, setBusy] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState("submitted");
 
+  const [unavailable, setUnavailable] = useState<string[]>([]);
   const load = useCallback(async () => {
     if (!isSa) {
       setLoading(false);
@@ -41,18 +42,25 @@ export default function AdminAutoparts() {
     }
     setLoading(true);
     setError(null);
+    const failed = new Set<string>();
+    const unavailableList = (section: string) => {
+      failed.add(section);
+      return [];
+    };
     try {
       const [ov, rows, reps, logs] = await Promise.all([
         fetchAutopartsAdminOverview(),
         fetchAutopartsAdminStores(statusFilter || undefined),
-        fetchAutopartsAdminReports().catch(() => []),
-        fetchAutopartsAdminAudit().catch(() => []),
+        fetchAutopartsAdminReports().catch(() => unavailableList("reports")),
+        fetchAutopartsAdminAudit().catch(() => unavailableList("audit")),
       ]);
       setOverview(ov);
       setStores(rows);
       setReports(reps);
       setAudit(logs);
+      setUnavailable([...failed]);
     } catch (e) {
+      setUnavailable(["overview"]);
       setError(e instanceof Error ? e.message : "Error");
     } finally {
       setLoading(false);
@@ -149,13 +157,19 @@ export default function AdminAutoparts() {
         ))}
       </div>
 
+      {!loading && unavailable.length > 0 && (
+        <div role="alert" className="my-3 rounded-xl border border-amber-400 bg-amber-50 p-3 text-sm text-amber-950">
+          Could not refresh {unavailable.join(", ")}. Data may be incomplete.
+          <button type="button" className="ml-3 font-semibold underline" onClick={() => void load()}>Retry</button>
+        </div>
+      )}
       {error && <p className="mt-3 text-sm font-semibold text-[hsl(0,55%,40%)]">{error}</p>}
 
       {tab === "models" ? (
         <div className="mt-4">
           <AdminModuleModelsPanel module="autoparts" itemLabel="listings" />
         </div>
-      ) : loading ? (
+      ) : unavailable.includes(tab) || unavailable.includes("overview") ? null : loading ? (
         <p className="mt-6 text-sm text-muted-foreground">{t("common.loading", { defaultValue: "Loading…" })}</p>
       ) : (
         <div className="mt-4 space-y-3">

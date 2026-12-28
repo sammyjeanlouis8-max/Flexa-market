@@ -1,10 +1,10 @@
 /**
- * Market listing AI rapid review clock (5–10 minutes).
+ * Market listing AI rapid review clock (16 minutes).
  * Pending listings get an `auto_approve_at`; the sweep re-runs AI then
  * auto-approves safe listings (or rejects clear high-risk violations).
  */
-export const LISTING_AI_REVIEW_MIN_MS = 5 * 60 * 1000;
-export const LISTING_AI_REVIEW_MAX_MS = 10 * 60 * 1000;
+export const LISTING_AI_REVIEW_MIN_MS = 16 * 60 * 1000;
+export const LISTING_AI_REVIEW_MAX_MS = LISTING_AI_REVIEW_MIN_MS;
 
 let clockNow: () => Date = () => new Date();
 
@@ -21,17 +21,12 @@ export function listingAiReviewNow(): Date {
   return clockNow();
 }
 
-/** Random delay in [5, 10] minutes so reviews don't all fire together. */
+/** Newly submitted pending listings become eligible for review at 16 minutes. */
 export function computeListingAiAutoApproveAt(
   submittedAt: Date = listingAiReviewNow(),
-  jitterMs?: number,
+  _legacyJitterMs?: number,
 ): Date {
-  const span = LISTING_AI_REVIEW_MAX_MS - LISTING_AI_REVIEW_MIN_MS;
-  const jitter =
-    typeof jitterMs === "number" && Number.isFinite(jitterMs)
-      ? Math.max(0, Math.min(span, Math.floor(jitterMs)))
-      : Math.floor(Math.random() * (span + 1));
-  return new Date(submittedAt.getTime() + LISTING_AI_REVIEW_MIN_MS + jitter);
+  return new Date(submittedAt.getTime() + LISTING_AI_REVIEW_MIN_MS);
 }
 
 export function isListingAiReviewDue(

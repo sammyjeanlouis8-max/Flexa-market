@@ -1,7 +1,8 @@
+import { catalogText } from "../../../../lib/wholesale/catalog";
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
-import React, { memo, useEffect, useMemo, useState } from "react";
+import React, { memo, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
@@ -17,6 +18,7 @@ import {
   formatWholesaleMoney,
   WHOLESALE_UI,
   wholesaleUnitLabel,
+  wholesaleStockState,
 } from "@/lib/wholesaleHomeLayout";
 import { WHOLESALE_COLORS, wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
@@ -54,24 +56,29 @@ export function WholesaleProductCard({
   isStoreOwner?: boolean;
 }) {
   const { t, lang } = useLanguage();
+  const copy = catalogText(lang);
   const { token, user } = useAuth();
   const router = useRouter();
   const [favorited, setFavorited] = useState(favoritedInitially);
   const [busy, setBusy] = useState(false);
+  const favoritePending = useRef(false);
   const [imageFailed, setImageFailed] = useState(false);
   const home = layout === "home";
   const store = layout === "store";
   useEffect(() => {
     setFavorited(favoritedInitially);
   }, [favoritedInitially, product.id]);
+  useEffect(() => {
+    setImageFailed(false);
+  }, [product.id, product.images?.[0]]);
   const img = imageFailed ? undefined : product.images?.[0];
   const place = [product.warehouseCity || product.city, product.country].filter(Boolean).join(", ");
   const location = product.country || product.warehouseCity || product.city || "";
-  const supplier = product.sellerName || "Supplier";
+  const supplier = product.sellerName || t("wholesale_supplier");
   const verified =
     product.warehouse?.verificationStatus === "verified"
     || Boolean((product as { sellerVerified?: boolean }).sellerVerified);
-  const isOwn =
+  const isOwn = product.viewerIsOwner === true ||
     (user?.id != null && Number(user.id) === Number(product.sellerId)) || !!isStoreOwner;
 
   const moq = Number(product.minOrderQty);
@@ -85,16 +92,12 @@ export function WholesaleProductCard({
     product,
     Number.isFinite(moq) && moq > 0 ? moq : 1,
   );
-  const priceLabel =
+  const priceLabel = home ? money(effectiveUnitPrice, product.currency) :
     minTier !== maxTier
       ? `${money(minTier, product.currency)} – ${money(maxTier, product.currency)}`
       : money(effectiveUnitPrice, product.currency);
   const hasMoq = Number.isFinite(product.minOrderQty) && product.minOrderQty > 0;
-  const showStock =
-    product.stockVisible !== false
-    && product.stockQuantity != null
-    && Number.isFinite(product.stockQuantity);
-
+  const stockState = wholesaleStockState(product.stockQuantity, product.minOrderQty, product.stockVisible);
   const titleSize = store
     ? width >= 280
       ? 17
@@ -115,6 +118,8 @@ export function WholesaleProductCard({
       router.push("/login" as any);
       return;
     }
+    if (favoritePending.current) return;
+    favoritePending.current = true;
     try {
       if (favorited) {
         await removeFavorite(product.id, { token });
@@ -124,7 +129,9 @@ export function WholesaleProductCard({
         setFavorited(true);
       }
     } catch (e: any) {
-      Alert.alert("Error", e?.message || "Could not update favorite");
+      Alert.alert(t("wholesale_titleFavorites"), t("wholesale_saveFailed"));
+    } finally {
+      favoritePending.current = false;
     }
   };
 
@@ -207,13 +214,15 @@ export function WholesaleProductCard({
           </Pressable>
         ) : null}
         <Pressable
-          style={styles.favoriteButton}
+          style={[styles.favoriteButton, store && styles.storeTouch]}
           onPress={(e) => {
             e?.stopPropagation?.();
             void onFavorite();
           }}
           hitSlop={10}
-          accessibilityLabel="Favorite"
+          accessibilityRole="button"
+          accessibilityState={{ selected: favorited }}
+          accessibilityLabel={copy("favorite")}
           testID={`wholesale-fav-${product.id}`}
         >
           <Feather name="heart" size={14} color={favorited ? T.danger : T.muted} />
@@ -236,13 +245,13 @@ export function WholesaleProductCard({
         </Text>
         {hasMoq ? (
           <Text style={styles.minimumOrder} numberOfLines={2}>
-            {store ? "Min." : lang === "fr" ? "Minimum de commande :" : t("wholesale_socialMinOrder") || t("wholesale_minOrder") || "Min."}{" "}
+            {(store || home) ? copy("minimum") : t("wholesale_socialMinOrder") || t("wholesale_minOrder") || copy("minimum")}{" "}
             {product.minOrderQty} {moqUnit}
           </Text>
         ) : null}
-        {store && showStock ? (
-          <Text style={styles.stockLine} numberOfLines={1}>
-            {product.stockQuantity} {lang === "fr" ? "en stock" : t("wholesale_socialInStock") || t("wholesale_inStock") || "In stock"}
+        {(home || store) && stockState ? (
+          <Text style={[styles.stockLine, { color: stockState.color }]}>
+            {stockState.key === "wholesale_inStock" ? `${product.stockQuantity} ` : ""}{t(stockState.key)}
           </Text>
         ) : null}
 
@@ -255,15 +264,14 @@ export function WholesaleProductCard({
                   router.push(`/wholesale/stores/${product.sellerId}` as any);
                 }}
                 accessibilityRole="link"
-                style={{ minHeight: 44, justifyContent: "center" }}
+                accessibilityLabel={copy("store") + ": " + supplier}
+                style={styles.homeSupplier}
               >
-                <Text style={styles.supplierName} numberOfLines={1}>
-                  {supplier}
-                  {verified ? " ✓" : ""}
+                <Feather name="shopping-bag" size={15} color={WHOLESALE_COLORS.primary} />
+                <Text style={[styles.supplierName, { flex: 1 }]} numberOfLines={1}>
+                  {supplier}{verified ? " ✓" : ""}
                 </Text>
-                <Text style={styles.storeLink}>
-                  {lang === "fr" ? "Voir la boutique" : t("wholesale_store") || "Wholesale store"} →
-                </Text>
+                <Feather name="chevron-right" size={14} color={WHOLESALE_COLORS.primary} />
               </Pressable>
             ) : null}
             {location ? (
@@ -360,9 +368,9 @@ const styles = StyleSheet.create({
     position: "absolute",
     top: 8,
     right: 8,
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     backgroundColor: WHOLESALE_COLORS.white,
     justifyContent: "center",
     alignItems: "center",
@@ -403,20 +411,21 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     color: WHOLESALE_COLORS.primary,
   },
+  storeTouch: { width: 44, height: 44, borderRadius: 22 },
   storeEdit: {
     position: "absolute",
     top: 8,
     left: 8,
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     borderWidth: 1,
     borderColor: WHOLESALE_COLORS.border,
     backgroundColor: WHOLESALE_COLORS.white,
     alignItems: "center",
     justifyContent: "center",
   },
-  storeLink: { fontSize: 12, fontWeight: "700", color: WHOLESALE_COLORS.primary },
+  homeSupplier: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44, borderTopWidth: 1, borderColor: WHOLESALE_COLORS.border, marginTop: 3 },
   supplierName: {
     fontSize: 12,
     fontWeight: "600",

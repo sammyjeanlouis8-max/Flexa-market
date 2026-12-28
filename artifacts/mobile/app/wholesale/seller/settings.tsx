@@ -85,8 +85,8 @@ export default function SellerSettingsScreen() {
   return (
     <WholesaleGate>
       <WholesaleShell
-        title="Seller settings"
-        subtitle="Company profile · stock visibility · Stripe Connect payouts"
+        title={t("wholesale_titleSellerSettings") || "Seller settings"}
+        subtitle={t("wholesale_subtitleSellerSettings") || "Company profile · stock visibility · Stripe Connect payouts"}
         showHeaderSell={false}
         backHref="/wholesale/seller"
       >

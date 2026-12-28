@@ -1,3 +1,4 @@
+import { wholesaleFormLabel } from "../../../../lib/wholesale/formLabels";
 import { useMemo } from "react";
 import { Pressable, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { useLanguage } from "@/context/LanguageContext";
@@ -35,7 +36,20 @@ export function MarketplaceDynamicForm({
   onChange,
   hideCommonFields = true,
 }: Props) {
-  const { t } = useLanguage();
+  const { t: lookup, lang } = useLanguage();
+  const t = (key: string) => {
+    if (module === "wholesale") {
+      const label = wholesaleFormLabel(lang, key);
+      if (label) return label;
+    }
+    if (module === "restaurant") {
+      const scoped = "restaurant_" + key;
+      const label = lookup(scoped);
+      if (label && label !== scoped) return label;
+    }
+    const text = lookup(key);
+    return text === key ? "" : text;
+  };
   const schema = useMemo(
     () => (categorySlug ? getMarketplaceFormSchema({ module, categorySlug, purpose }) : null),
     [module, categorySlug, purpose],
@@ -78,6 +92,7 @@ export function MarketplaceDynamicForm({
       {fields.map((field) => (
         <FieldControl
           key={field.key}
+          t={t}
           field={field}
           value={values[field.key]}
           onChange={(v) => setField(field.key, v)}
@@ -88,15 +103,16 @@ export function MarketplaceDynamicForm({
 }
 
 function FieldControl({
+  t,
   field,
   value,
   onChange,
 }: {
+  t: (key: string) => string;
   field: MarketplaceFormField;
   value: unknown;
   onChange: (v: unknown) => void;
 }) {
-  const { t } = useLanguage();
   const label = formLabel(t, field.labelKey, field.key);
   const required = !!field.required;
 

@@ -2,7 +2,11 @@
  * Flexa Services API — professional services marketplace (plumbing, electrical, etc.).
  * Prices are always recomputed from DB. Private residential addresses never go public.
  */
+import { freeSellerLaunch, sellerSubscriptionsEnabled } from "../lib/sellerPlans";
 import { Router } from "express";
+import { limitModuleWrites } from "../lib/moduleWriteRateLimit";
+import { catalogFilter, selectedCatalogCountries, serviceBookingFilter, serviceReportFilter } from "../lib/catalogScope";
+import { listingCountryMatchesViewer } from "../lib/marketplaceCountryEligibility";
 import { logAdminAction } from "../lib/auditLogger";
 import { and, asc, desc, eq, gte, ilike, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import {
@@ -36,6 +40,10 @@ import {
 import { hasRole, optionalAuth, requireAuth, requireNotRestricted, requireSuperAdmin } from "../middlewares/auth";
 import { requireSellerModule } from "../middlewares/sellerModules";
 import { publicDisplayName } from "../lib/publicDisplayName";
+import {
+  canonicalizeMarketplaceCountry,
+  marketplaceCountrySqlCondition,
+} from "../lib/marketplaceCountryEligibility";
 import { userHasVerifiedIdentity } from "../lib/userIdentityEligibility";
 import { normalizeServicesDomain, servicesRequiresCity } from "../lib/servicesDomain";
 import { isValidBusinessPhone, normalizeDialablePhone } from "../lib/restaurantPhone";
@@ -87,7 +95,11 @@ import {
   primaryCtaForPriceType,
   mapFormPricingModelToPriceType,
 } from "../lib/servicesOfferingCta";
-import { createServicesPaymentIntent } from "../lib/servicesStripe";
+import {
+  createServicesPaymentIntent,
+  refundServicesBooking,
+  servicesBusinessCancelRequiresRefund,
+} from "../lib/servicesStripe";
 import {
   assertOwnedServicesIdvKey,
   servicesDocUpload,
@@ -128,6 +140,7 @@ import {
 } from "../lib/modulePublicationReview";
 
 const router = Router();
+router.use(limitModuleWrites);
 
 /* ─── Access middleware ──────────────────────────────────────────────────── */
 
@@ -780,29 +793,13 @@ async function purgeServicesDemoSamplesOnce(): Promise<void> {
 /* ─── Category seed ──────────────────────────────────────────────────────── */
 
 async function ensureDefaultCategories() {
-  // Upsert the 20 primary marketplace categories (safe on existing installs).
+  // Only seed missing entries. Preserve administrator edits and inactive categories.
   for (const cat of SERVICES_PRIMARY_CATEGORIES) {
     const [row] = await db.select({ id: servicesCategoriesTable.id })
       .from(servicesCategoriesTable)
       .where(eq(servicesCategoriesTable.slug, cat.slug))
       .limit(1);
-    if (row) {
-      await db.update(servicesCategoriesTable).set({
-        kind: cat.kind,
-        nameEn: cat.nameEn,
-        nameFr: cat.nameFr,
-        nameHt: cat.nameHt,
-        nameEs: cat.nameEs,
-        descriptionEn: cat.descriptionEn,
-        imageUrl: cat.imageUrl,
-        glyph: cat.glyph,
-        color: cat.color,
-        requiresLicense: cat.requiresLicense,
-        sortOrder: cat.sortOrder,
-        isActive: true,
-        updatedAt: new Date(),
-      }).where(eq(servicesCategoriesTable.id, row.id));
-    } else {
+    if (!row) {
       await db.insert(servicesCategoriesTable).values({
         kind: cat.kind,
         slug: cat.slug,
@@ -817,7 +814,7 @@ async function ensureDefaultCategories() {
         requiresLicense: cat.requiresLicense,
         sortOrder: cat.sortOrder,
         isActive: true,
-      });
+      }).onConflictDoNothing();
     }
   }
 }
@@ -841,7 +838,7 @@ router.get("/services/launch", async (_req, res) => {
       "Digital freelance transactions on iOS/Android require per-type store policy review before native checkout.",
     platformFees: { commission: 0, registrationFee: 0, monthlySubscription: 0 },
     /** Subscription policy for provider onboarding banners (not hardcoded in clients). */
-    subscription: {
+    subscription: sellerSubscriptionsEnabled() ? {
       freeTrialDays: 30,
       freeTrialStartsOn: "first_eligible_listing_publish",
       paymentGraceDays: 7,
@@ -851,7 +848,7 @@ router.get("/services/launch", async (_req, res) => {
       authorizedLaunchPromotionNote:
         "Authorized launch promotion: eligible providers may publish during the free trial without subscription fees.",
       storeBillingRequiredForDigitalIap: true,
-    },
+    } : { ...freeSellerLaunch, storeBillingRequiredForDigitalIap: true },
   });
 });
 
@@ -1008,7 +1005,8 @@ router.get("/services/businesses", optionalAuth, requireServicesAccess, async (r
     ];
     // matchesServiceGeography: digital skips country/area; local requires match.
     if (!isDigitalDomain && country) {
-      conds.push(sql`lower(${servicesBusinessesTable.country}) = lower(${country})`);
+      const canonical = canonicalizeMarketplaceCountry(country) || country;
+      conds.push(marketplaceCountrySqlCondition(servicesBusinessesTable.country, canonical));
     }
     if (!isDigitalDomain && city) conds.push(ilike(servicesBusinessesTable.city, city));
     if (!isDigitalDomain && region) conds.push(ilike(servicesBusinessesTable.region, region));
@@ -1180,11 +1178,11 @@ router.get("/services/businesses/:id", requireServicesAccess, async (req, res): 
       });
       return;
     }
-    if (profileCountry && queryCountry && profileCountry.toLowerCase() !== queryCountry.toLowerCase()) {
+    if (profileCountry && queryCountry && !listingCountryMatchesViewer(profileCountry, queryCountry)) {
       res.status(403).json({ error: "Cannot browse services outside your selected country" });
       return;
     }
-    if (row.country && String(row.country).toLowerCase() !== effective.toLowerCase()) {
+    if (row.country && !listingCountryMatchesViewer(row.country, effective)) {
       res.status(404).json({ error: "Business not found" });
       return;
     }
@@ -1727,7 +1725,7 @@ router.post("/services/businesses", requireServicesAuthAccess, requireNotRestric
   }
   const body = req.body ?? {};
   const name = String(body.name || "").trim().slice(0, 120);
-  const country = String(body.country || "").trim();
+  const country = canonicalizeMarketplaceCountry(body.country) || "";
   const serviceDomain = normalizeServicesDomain(body.serviceDomain || body.domain || "local");
   const city = String(body.city || "").trim();
   const businessType = normalizeBusinessType(String(body.businessType || "independent_professional"));
@@ -1984,7 +1982,13 @@ router.get("/services/my-businesses/:id", requireServicesAuthAccess, async (req,
   const access = await canAccessServicesCenter(req.userId!, id, req.user);
   if (!access.ok || !access.business) { res.status(404).json({ error: "Not found" }); return; }
   const biz = access.business;
-  const [hours, offerings, staffMembers, portfolio] = await Promise.all([
+  const [categories, hours, offerings, staffMembers, portfolio] = await Promise.all([
+    db.select({ id: servicesCategoriesTable.id, slug: servicesCategoriesTable.slug,
+      nameEn: servicesCategoriesTable.nameEn, kind: servicesCategoriesTable.kind })
+      .from(servicesBusinessCategoriesTable)
+      .innerJoin(servicesCategoriesTable, eq(servicesCategoriesTable.id, servicesBusinessCategoriesTable.categoryId))
+      .where(and(eq(servicesBusinessCategoriesTable.businessId, id), eq(servicesCategoriesTable.isActive, true)))
+      .orderBy(asc(servicesCategoriesTable.nameEn)),
     db.select().from(servicesWorkingHoursTable).where(eq(servicesWorkingHoursTable.businessId, id)),
     db.select().from(servicesOfferingsTable).where(eq(servicesOfferingsTable.businessId, id))
       .orderBy(asc(servicesOfferingsTable.sortOrder)),
@@ -1995,7 +1999,7 @@ router.get("/services/my-businesses/:id", requireServicesAuthAccess, async (req,
   const shapedOfferings = offerings.map(shapePublicOffering);
   const shapedStaff = staffMembers.map(shapePublicStaff);
   res.json({
-    business: shapeOwnerBusiness(biz),
+    business: { ...shapeOwnerBusiness(biz), categories },
     hours,
     offerings: shapedOfferings,
     services: shapedOfferings,
@@ -2258,13 +2262,16 @@ router.post("/services/my-businesses/:id/offerings", requireServicesAuthAccess, 
     return;
   }
   let resolvedCategoryId = body.categoryId != null ? Number(body.categoryId) : null;
-  if ((!resolvedCategoryId || !Number.isFinite(resolvedCategoryId)) && offeringCategorySlug) {
+  if (offeringCategorySlug) {
     await ensureDefaultCategories();
     const [catRow] = await db.select({ id: servicesCategoriesTable.id })
       .from(servicesCategoriesTable)
-      .where(eq(servicesCategoriesTable.slug, offeringCategorySlug))
+      .where(and(eq(servicesCategoriesTable.slug, offeringCategorySlug), eq(servicesCategoriesTable.isActive, true)))
       .limit(1);
-    resolvedCategoryId = catRow?.id ?? null;
+    if (!catRow || (resolvedCategoryId != null && resolvedCategoryId !== catRow.id)) {
+      res.status(400).json({ error: "Invalid or inactive category", code: "UNKNOWN_CATEGORY" }); return;
+    }
+    resolvedCategoryId = catRow.id;
   }
   const [created] = await db.insert(servicesOfferingsTable).values({
     businessId: id,
@@ -3520,6 +3527,17 @@ router.post("/services/bookings/:id/cancel", requireServicesAuthAccess, async (r
     res.status(400).json({ error: `Cannot cancel from status ${appt.status}` }); return;
   }
 
+  const businessCancel = access.ok && !isCustomer;
+  let refundStatus: string | null = null;
+  if (businessCancel && servicesBusinessCancelRequiresRefund(appt.paymentStatus)) {
+    const refund = await refundServicesBooking(id, req.userId!, String(req.body?.reason || "Professional cancelled"));
+    if (!refund.ok) {
+      res.status(502).json({ error: refund.error || "Refund failed", code: "REFUND_FAILED" });
+      return;
+    }
+    refundStatus = refund.refundStatus ?? "pending";
+  }
+
   const cancelNote = isCustomer && !access.ok
     ? "cancelled_by_customer"
     : (access.ok && !isCustomer ? "cancelled_by_business" : String(req.body?.by || "customer"));
@@ -3548,7 +3566,7 @@ router.post("/services/bookings/:id/cancel", requireServicesAuthAccess, async (r
     href: "/services/my-bookings",
   });
 
-  res.json({ booking: shapeBooking(updated, { includePrivateAddress: true }) });
+  res.json({ booking: shapeBooking(updated, { includePrivateAddress: true }), refundStatus });
 });
 
 router.post("/services/bookings/:id/pay", requireServicesAuthAccess, async (req, res): Promise<void> => {
@@ -4296,23 +4314,24 @@ router.post("/services/reports", requireServicesAuthAccess, requireNotRestricted
 
 /* ─── ADMIN ──────────────────────────────────────────────────────────────── */
 
-router.get("/services/admin/overview", requireAuth, requireSuperAdmin, async (_req, res) => {
+router.get("/services/admin/overview", requireAuth, requireSuperAdmin, async (req, res) => {
+  const countries = selectedCatalogCountries(req.user!, req.query.country);
   const [bizCounts] = await db.select({
     total: sql<number>`count(*)::int`,
     approved: sql<number>`count(*) FILTER (WHERE status = 'approved')::int`,
     submitted: sql<number>`count(*) FILTER (WHERE status IN ('submitted', 'under_review'))::int`,
     suspended: sql<number>`count(*) FILTER (WHERE status = 'suspended')::int`,
-  }).from(servicesBusinessesTable);
+  }).from(servicesBusinessesTable).where(catalogFilter("services_businesses", countries));
 
   const [apptCounts] = await db.select({
     total: sql<number>`count(*)::int`,
     completed: sql<number>`count(*) FILTER (WHERE status = 'completed')::int`,
     pending: sql<number>`count(*) FILTER (WHERE status IN ('requested','pending_confirmation'))::int`,
-  }).from(servicesBookingsTable);
+  }).from(servicesBookingsTable).where(serviceBookingFilter(countries));
 
   const [reportCounts] = await db.select({
     open: sql<number>`count(*) FILTER (WHERE status = 'open')::int`,
-  }).from(servicesReportsTable);
+  }).from(servicesReportsTable).where(serviceReportFilter(countries));
 
   res.json({
     businesses: bizCounts,
@@ -4322,13 +4341,32 @@ router.get("/services/admin/overview", requireAuth, requireSuperAdmin, async (_r
   });
 });
 
+// Read-only summaries using the same Super Admin authorization as the module overview.
+router.get("/services/admin/offerings", requireAuth, requireSuperAdmin, async (req, res) => {
+  const countries = selectedCatalogCountries(req.user!, req.query.country);
+  const offerings = await db.select({ id: servicesOfferingsTable.id, name: servicesOfferingsTable.name,
+    status: servicesOfferingsTable.status, serviceLocation: servicesOfferingsTable.serviceLocation,
+    businessId: servicesOfferingsTable.businessId })
+    .from(servicesOfferingsTable).where(catalogFilter("services_offerings", countries))
+    .orderBy(desc(servicesOfferingsTable.id)).limit(200);
+  res.json({ offerings });
+});
+
+router.get("/services/admin/bookings", requireAuth, requireSuperAdmin, async (req, res) => {
+  const bookings = await db.select({ id: servicesBookingsTable.id, name: servicesBookingsTable.serviceNameSnapshot,
+    status: servicesBookingsTable.status, createdAt: servicesBookingsTable.startsAt, businessId: servicesBookingsTable.businessId })
+    .from(servicesBookingsTable).where(serviceBookingFilter(selectedCatalogCountries(req.user!, req.query.country)))
+    .orderBy(desc(servicesBookingsTable.startsAt)).limit(200);
+  res.json({ bookings });
+});
+
 router.get("/services/admin/businesses", requireAuth, requireSuperAdmin, async (req, res): Promise<void> => {
   const status = String(req.query.status || "").trim();
   const conds = status
     ? [eq(servicesBusinessesTable.status, status)]
     : [];
   const rows = await db.select().from(servicesBusinessesTable)
-    .where(conds.length ? and(...conds) : sql`true`)
+    .where(and(catalogFilter("services_businesses", selectedCatalogCountries(req.user!, req.query.country)), ...conds))
     .orderBy(desc(servicesBusinessesTable.updatedAt))
     .limit(200);
   res.json({ businesses: rows.map(shapeOwnerBusiness) });
@@ -4526,7 +4564,7 @@ router.get("/services/admin/reports", requireAuth, requireSuperAdmin, async (req
   const status = String(req.query.status || "").trim();
   const conds = status ? [eq(servicesReportsTable.status, status)] : [];
   const rows = await db.select().from(servicesReportsTable)
-    .where(conds.length ? and(...conds) : sql`true`)
+    .where(and(serviceReportFilter(selectedCatalogCountries(req.user!, req.query.country)), ...conds))
     .orderBy(desc(servicesReportsTable.createdAt))
     .limit(200);
   res.json({ reports: rows });

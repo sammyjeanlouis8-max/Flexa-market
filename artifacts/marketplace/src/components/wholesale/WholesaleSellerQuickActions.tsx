@@ -58,9 +58,11 @@ const SECONDARY: Array<{
 /** Compact seller toolbar — CTAs are fit-content (never full-bleed). */
 export function WholesaleSellerQuickActions({
   warehouseCount = 0,
+  onProductsPage = false,
   className,
 }: {
   warehouseCount?: number;
+  onProductsPage?: boolean;
   className?: string;
 }) {
   const { t } = useTranslation();
@@ -90,20 +92,23 @@ export function WholesaleSellerQuickActions({
             ? t("wholesale.addFirstWarehouseShort", { defaultValue: "Add Your First Warehouse" })
             : t("wholesale.addWarehouseShort", { defaultValue: "Add Warehouse" })}
         </Link>
-        <Link
-          href="/wholesale/seller?new=1"
-          className={wholesaleBtnAccent}
-          data-testid="wholesale-quick-add-product"
-        >
-          <PackagePlus className="h-4 w-4" />
-          {t("wholesale.addProduct", { defaultValue: "Add Product" })}
-        </Link>
+        {!onProductsPage && (
+          <Link
+            href="/wholesale/seller?new=1"
+            className={wholesaleBtnAccent}
+            data-testid="wholesale-quick-add-product"
+          >
+            <PackagePlus className="h-4 w-4" />
+            {t("wholesale.addProduct", { defaultValue: "Add Product" })}
+          </Link>
+        )}
         {/* Legacy test id used by seller QA matrices */}
         <span className="hidden" data-testid="wholesale-quick-add-warehouse" aria-hidden />
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
         {SECONDARY.map((a) => {
+          if (onProductsPage && a.href === "/wholesale/seller") return null;
           const Icon = a.icon;
           const href = a.storeHref ? storeHref : a.href;
           return (

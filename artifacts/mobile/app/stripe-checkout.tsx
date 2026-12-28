@@ -28,6 +28,7 @@ import { isDominicanListingCountry } from "@/lib/checkoutApi";
 import { formatCompactAmount } from "@/lib/flexaCurrency";
 import { beginOtaBusy, endOtaBusy } from "@/lib/otaBusyGate";
 import { fetchListing, type Listing } from "@/lib/api";
+import { listingDetailCountryParam } from "@/lib/listingDetailCountry";
 import { presentMarketPayment } from "@/lib/marketStripePay";
 import {
   createMarketPaymentIntent,
@@ -44,13 +45,16 @@ export default function StripeCheckoutScreen() {
   const {
     listingId: listingIdParam,
     quantity: quantityParam,
+    offerId: offerParam,
     canceled,
   } = useLocalSearchParams<{
     listingId?: string;
     quantity?: string;
+    offerId?: string;
     canceled?: string;
   }>();
   const listingId = Number(listingIdParam);
+  const offerId = offerParam === undefined ? undefined : Number(offerParam);
   const quantityRaw = quantityParam === undefined ? 1 : Number(quantityParam);
   const validQuantity =
     Number.isSafeInteger(quantityRaw) && quantityRaw >= 1 && quantityRaw <= 30;
@@ -58,8 +62,8 @@ export default function StripeCheckoutScreen() {
 
   const { token, user, isLoading: authLoading } = useAuth();
   const { country: marketplaceCountry } = useMarketplace();
-  const { removeItem } = useCart();
-  const { t } = useLanguage();
+  const { trackCheckout, forgetCheckout, ready: cartReady } = useCart();
+  const { t, tx } = useLanguage();
 
   const [listing, setListing] = useState<Listing | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -70,9 +74,15 @@ export default function StripeCheckoutScreen() {
   const [city, setCity] = useState(user?.city ?? user?.location ?? "");
   const [region, setRegion] = useState("");
   const [zip, setZip] = useState("");
-  const [deliveryMethod, setDeliveryMethod] = useState<"motorcycle" | "car" | "pickup">(
-    "motorcycle",
-  );
+  const [deliveryMethod,setDeliveryMethod]=useState<string>("");
+  const [doorstep,setDoorstep]=useState(false);
+  const [unit,setUnit]=useState("");
+  const [instructions,setInstructions]=useState("");
+  const optionsFor=(item:{country?:string|null,deliveryMethod?:string|null,shippingCarriers?:string[]|null}):[string,string][]=>{
+    if(item.deliveryMethod==="self_delivery")return [["self_delivery","Livrezon machann nan"]];
+    if(item.country==="Haiti")return [["motorcycle",tx("market_motorcycle","Motorcycle")],["car",tx("market_car","Car")]];
+    return (item.shippingCarriers?.length?item.shippingCarriers:item.country==="Dominican Republic"?[]:["Other"]).filter(c=>!["motorcycle","car","bus","self_delivery"].includes(c)).map(c=>[c,c] as [string,string]);
+  };
   const [deliveryStatus, setDeliveryStatus] = useState<DeliveryStatus>("idle");
   const [deliveryFee, setDeliveryFee] = useState<number | null>(null);
   const [deliveryError, setDeliveryError] = useState<string | null>(null);
@@ -81,6 +91,9 @@ export default function StripeCheckoutScreen() {
   const [addresses, setAddresses] = useState<UserAddress[]>([]);
   const deliveryRequestId = useRef(0);
   const paymentInProgress = useRef(false);
+  const editedAddress = useRef(false);
+  // A correlation ID for this screen, independent of customer or address data.
+  const [checkoutAttemptId] = useState(() => `${Date.now()}-${Math.random().toString(36).slice(2)}`);
   const cityDebounce = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [debouncedCity, setDebouncedCity] = useState(city);
 
@@ -111,6 +124,12 @@ export default function StripeCheckoutScreen() {
   }, [canceled, t]);
 
   useEffect(() => {
+    setListing(null);
+    setConfirmedQuote(null);
+    if (offerId !== undefined && (!Number.isSafeInteger(offerId) || offerId <= 0 || quantity !== 1)) {
+      setLoadError("Invalid offer");
+      return;
+    }
     if (!listingId || !Number.isFinite(listingId)) {
       setLoadError("Missing listing");
       return;
@@ -123,7 +142,7 @@ export default function StripeCheckoutScreen() {
     (async () => {
       try {
         const row = await fetchListing(listingId, {
-          country: marketplaceCountry || user?.country || "Haiti",
+          country: listingDetailCountryParam(marketplaceCountry, user?.country),
         });
         if (cancelled) return;
         if (row.stockQuantity == null && quantity !== 1) {
@@ -137,6 +156,8 @@ export default function StripeCheckoutScreen() {
           return;
         }
         setListing(row);
+        setDeliveryMethod(optionsFor(row)[0]?.[0] ?? "pickup");
+        setDoorstep(false);setUnit("");setInstructions("");
         setLoadError(null);
       } catch (e) {
         if (!cancelled) {
@@ -147,13 +168,16 @@ export default function StripeCheckoutScreen() {
     return () => {
       cancelled = true;
     };
-  }, [listingId, marketplaceCountry, user?.country, quantity, validQuantity, t]);
+  }, [listingId, offerId, marketplaceCountry, user?.country, quantity, validQuantity, t]);
 
   useEffect(() => {
     if (!token) return;
+    let active = true;
     listAddresses({ token }, "delivery")
       .then((data) => {
+        if (!active) return;
         setAddresses(data.addresses);
+        if (editedAddress.current) return;
         const d = data.defaultAddress ?? data.addresses[0];
         if (d) {
           setName(d.fullName);
@@ -166,6 +190,7 @@ export default function StripeCheckoutScreen() {
         }
       })
       .catch(() => {});
+    return () => { active = false; };
   }, [token]);
 
   const refreshDelivery = useCallback(async () => {
@@ -194,6 +219,7 @@ export default function StripeCheckoutScreen() {
       const quote = await fetchMarketCheckoutQuote(
         {
           listingId: listing.id,
+          offerId,
           quantity,
           deliveryMethod,
           shippingCity: debouncedCity.trim() || undefined,
@@ -230,6 +256,7 @@ export default function StripeCheckoutScreen() {
   }, [
     token,
     listing,
+    offerId,
     quantity,
     validQuantity,
     debouncedCity,
@@ -252,12 +279,13 @@ export default function StripeCheckoutScreen() {
   );
 
   const canPay = Boolean(
-    token
+    cartReady && token
     && listing
     && validQuantity
     && !submitting
     && deliveryStatus === "ready"
     && deliveryFee !== null
+    && (deliveryMethod === "pickup" || debouncedCity.trim() === city.trim())
     && quoteMatchesSelection
     && name.trim()
     && phone.trim()
@@ -265,7 +293,9 @@ export default function StripeCheckoutScreen() {
   );
 
   const shippingBody = () => ({
+    checkoutAttemptId,
     listingId: listing!.id,
+    offerId,
     quantity,
     shippingName: name.trim(),
     shippingPhone: phone.trim(),
@@ -275,6 +305,7 @@ export default function StripeCheckoutScreen() {
     shippingRegion: region.trim() || undefined,
     shippingZip: zip.trim() || undefined,
     shippingCountry: listing!.country || user?.country || undefined,
+    ...(deliveryMethod==="self_delivery"?{doorstep,unit,instructions}:{}),
     deliveryFeeUsd: deliveryFee != null && deliveryFee > 0 ? deliveryFee : undefined,
     deliveryMethod,
     deliveryPickupCity: listing!.city || listing!.location || undefined,
@@ -302,6 +333,7 @@ export default function StripeCheckoutScreen() {
       const latest = await fetchMarketCheckoutQuote(
         {
           listingId: listing.id,
+          offerId,
           quantity,
           deliveryMethod,
           shippingCity: city.trim() || undefined,
@@ -312,7 +344,10 @@ export default function StripeCheckoutScreen() {
       );
       if (
         confirmedQuote
-        && Math.abs(Number(latest.total) - Number(confirmedQuote.total)) > 0.009
+        && (Math.abs(Number(latest.total) - Number(confirmedQuote.total)) > 0.009
+          || latest.paymentCurrency !== confirmedQuote.paymentCurrency
+          || latest.originalUnitPrice !== confirmedQuote.originalUnitPrice
+          || latest.deliveryFee !== confirmedQuote.deliveryFee)
       ) {
         setConfirmedQuote(latest);
         setDeliveryFee(Number(latest.deliveryFee));
@@ -326,16 +361,31 @@ export default function StripeCheckoutScreen() {
       setConfirmedQuote(latest);
       setDeliveryFee(Number(latest.deliveryFee));
 
+      const verifyOrder = (id?: number) => {
+        if (!id) {
+          Alert.alert(t("market_paymentPending"), t("market_paymentPendingBody"), [
+            { text: t("market_viewOrders"), onPress: () => router.replace("/orders") },
+          ]);
+          return;
+        }
+        router.replace({
+          pathname: "/checkout-success",
+          params: { orderId: String(id), listingId: String(listing.id), quantity: String(quantity), stripe: "1" },
+        } as any);
+      };
       const body = shippingBody();
+      let orderId: number | undefined;
       let clientSecret: string | null = null;
       try {
         const pi = await createMarketPaymentIntent(body, { token });
         clientSecret = pi.clientSecret;
+        orderId = pi.orderId;
       } catch {
         clientSecret = null;
       }
 
       if (clientSecret) {
+        if (orderId) await trackCheckout(orderId, listing.id, quantity);
         const result = await presentMarketPayment({
           clientSecret,
           token,
@@ -343,27 +393,13 @@ export default function StripeCheckoutScreen() {
           merchantDisplayName: "Flexa Market",
           listingId: listing.id,
         });
-        if (result.status === "completed") {
-          // Remove purchased qty only after confirmed payment.
-          removeItem(listing.id);
-          router.replace({
-            pathname: "/checkout-success",
-            params: {
-              listingId: String(listing.id),
-              quantity: String(quantity),
-            },
-          } as any);
+        if (result.status === "completed" || result.status === "pending_verification") {
+          verifyOrder(orderId);
           return;
         }
+        if (orderId) forgetCheckout(orderId, listing.id);
         if (result.status === "canceled") {
           Alert.alert(t("market_paymentCanceled"), t("market_paymentCanceledBody"));
-          return;
-        }
-        if (result.status === "pending_verification") {
-          Alert.alert(t("market_paymentPending"), result.message, [
-            { text: t("market_viewOrders"), onPress: () => router.replace("/orders") },
-            { text: "OK" },
-          ]);
           return;
         }
         if (result.status === "failed") {
@@ -374,17 +410,13 @@ export default function StripeCheckoutScreen() {
 
       const session = await createStripeCheckoutSession(body, { token });
       if (!session.url) throw new Error(t("market_checkoutNoUrl"));
-      const { default: WebBrowser } = await import("expo-web-browser");
-      const browser = await WebBrowser.openBrowserAsync(session.url, {
+      const WebBrowser = await import("expo-web-browser");
+      if (session.orderId) await trackCheckout(session.orderId, listing.id, quantity);
+      await WebBrowser.openBrowserAsync(session.url, {
         enableBarCollapsing: true,
         showInRecents: true,
       });
-      if (browser.type === "cancel" || browser.type === "dismiss") {
-        Alert.alert(t("market_paymentPending"), t("market_paymentPendingBody"), [
-          { text: t("market_viewOrders"), onPress: () => router.replace("/orders") },
-          { text: "OK" },
-        ]);
-      }
+      verifyOrder(session.orderId);
     } catch (e) {
       const err = e as Error & { code?: string };
       if (err.code === "PAYMENT_METHOD_UNAVAILABLE") {
@@ -403,7 +435,7 @@ export default function StripeCheckoutScreen() {
   };
 
   const dominican = isDominicanListingCountry(listing?.country);
-  const unitPrice = Number(listing?.price ?? 0) || 0;
+  const unitPrice = Number(confirmedQuote?.originalUnitPrice ?? listing?.price ?? 0) || 0;
   const listingCurrency = listing?.currency || "USD";
   const displayTotal = confirmedQuote
     ? formatCompactAmount(confirmedQuote.total, confirmedQuote.paymentCurrency)
@@ -435,7 +467,7 @@ export default function StripeCheckoutScreen() {
           <View style={styles.heroSummary} testID="stripe-checkout-summary">
             <View style={styles.heroDecorA} />
             <View style={styles.heroDecorB} />
-            <Text style={styles.heroEyebrow}>{t("market_orderTotal") || "ORDER TOTAL"}</Text>
+            <Text style={styles.heroEyebrow}>{tx("market_orderTotal", "ORDER TOTAL")}</Text>
             <Text style={styles.heroPrice} testID="stripe-checkout-total">
               {displayTotal
                 || (deliveryStatus === "loading" ? "…" : "—")}
@@ -444,22 +476,22 @@ export default function StripeCheckoutScreen() {
               {listing.title}
             </Text>
             <Text style={styles.summaryBreakdown} testID="stripe-checkout-qty">
-              {t("market_unitPrice") || "Unit"}: {formatCompactAmount(unitPrice, listingCurrency)}
+              {tx("market_unitPrice", "Unit price")}: {formatCompactAmount(unitPrice, listingCurrency)}
               {"\n"}
-              {t("market_qty") || "Qty"}: {quantity}
+              {tx("market_qty", "Qty")}: {quantity}
               {"\n"}
-              {t("market_subtotal") || "Subtotal"}:{" "}
+              {tx("market_subtotal", "Subtotal")}:{" "}
               {formatCompactAmount(unitPrice * quantity, listingCurrency)}
               {confirmedQuote
-                ? `\n${t("market_delivery") || "Delivery"}: ${formatCompactAmount(confirmedQuote.deliveryFee, confirmedQuote.paymentCurrency)}`
+                ? `\n${tx("market_delivery", "Delivery")}: ${formatCompactAmount(confirmedQuote.deliveryFee, confirmedQuote.paymentCurrency)}`
                 : deliveryStatus === "loading"
-                  ? `\n${t("market_delivery") || "Delivery"}…`
+                  ? `\n${tx("market_delivery", "Delivery")}…`
                   : ""}
               {confirmedQuote && confirmedQuote.buyerFees > 0
-                ? `\n${t("market_buyerFees") || "Buyer fees"}: ${formatCompactAmount(confirmedQuote.buyerFees, confirmedQuote.paymentCurrency)}`
+                ? `\n${tx("market_buyerFees", "Buyer fees")}: ${formatCompactAmount(confirmedQuote.buyerFees, confirmedQuote.paymentCurrency)}`
                 : ""}
               {confirmedQuote && confirmedQuote.originalCurrency !== confirmedQuote.paymentCurrency
-                ? `\n${t("market_paymentCurrency") || "Pay in"} ${confirmedQuote.paymentCurrency}`
+                ? `\n${tx("market_paymentCurrency", "Pay in")} ${confirmedQuote.paymentCurrency}`
                 : ""}
             </Text>
           </View>
@@ -482,13 +514,14 @@ export default function StripeCheckoutScreen() {
 
           {addresses.length > 0 ? (
             <View style={styles.sectionCard}>
-              <SectionHeader icon="map-pin" title={t("market_savedAddresses") || "Saved addresses"} />
+              <SectionHeader icon="map-pin" title={tx("market_savedAddresses", "Saved addresses")} />
               {addresses.slice(0, 3).map((a) => (
                 <Pressable
                   testID="auto-stripe-checkout-873cd45a"
                   key={a.id}
                   style={styles.savedRow}
                   onPress={() => {
+                    editedAddress.current = true;
                     setName(a.fullName);
                     setPhone(a.phone);
                     setStreet(a.street);
@@ -507,45 +540,45 @@ export default function StripeCheckoutScreen() {
           ) : null}
 
           <View style={styles.sectionCard}>
-            <SectionHeader icon="truck" title={t("market_shipping") || "Shipping"} />
-            <Field label={t("market_fullName") || "Full name"} value={name} onChangeText={setName} />
+            <SectionHeader icon="truck" title={tx("market_shipping", "Shipping")} />
+            <Field label={tx("market_fullName", "Full name")} value={name} onChangeText={(value) => { editedAddress.current = true; setName(value); }} />
             <Field
-              label={t("market_phone") || "Phone"}
+              label={tx("market_phone", "Phone")}
               value={phone}
-              onChangeText={setPhone}
+              onChangeText={(value) => { editedAddress.current = true; setPhone(value); }}
               keyboardType="phone-pad"
             />
             <Field
-              label={t("market_email") || "Email"}
+              label={tx("market_email", "Email")}
               value={email}
-              onChangeText={setEmail}
+              onChangeText={(value) => { editedAddress.current = true; setEmail(value); }}
               autoCapitalize="none"
               keyboardType="email-address"
             />
             {deliveryMethod !== "pickup" ? (
               <>
-                <Field label={t("market_street") || "Street"} value={street} onChangeText={setStreet} />
-                <Field label={t("market_city") || "City"} value={city} onChangeText={setCity} />
+                <Field label={tx("market_street", "Street")} value={street} onChangeText={(value) => { editedAddress.current = true; setStreet(value); }} />
+                <Field label={tx("market_city", "City")} value={city} onChangeText={(value) => { editedAddress.current = true; setCity(value); }} />
                 <Field
-                  label={t("market_region") || "Region / state"}
+                  label={tx("market_region", "Region / state")}
                   value={region}
-                  onChangeText={setRegion}
+                  onChangeText={(value) => { editedAddress.current = true; setRegion(value); }}
                 />
-                <Field label={t("market_postal") || "Postal code"} value={zip} onChangeText={setZip} />
+                <Field label={tx("market_postal", "Postal code")} value={zip} onChangeText={(value) => { editedAddress.current = true; setZip(value); }} />
               </>
             ) : null}
           </View>
 
           <View style={styles.sectionCard}>
-            <SectionHeader icon="navigation" title={t("market_deliveryMethod") || "Delivery method"} />
+            <SectionHeader icon="navigation" title={tx("market_deliveryMethod", "Delivery method")} />
+            {deliveryMethod==="self_delivery" && <>
+              <Field label="Nimewo pòt oswa apatman" value={unit} onChangeText={v=>setUnit(v.slice(0,40))}/>
+              <Field label="Etaj, aksè oswa enstriksyon" value={instructions} onChangeText={v=>setInstructions(v.slice(0,320))}/>
+              <Pressable accessibilityRole="checkbox" accessibilityState={{checked:doorstep}} onPress={()=>setDoorstep(v=>!v)} style={{paddingVertical:14}}><Text style={{color:"#126848",fontWeight:"700"}}>{doorstep?"✓ ":"○ "}Mwen otorize depo devan pòt mwen.</Text></Pressable>
+              {!doorstep&&<Text>Resevwa pakè a an men avèk kòd ou.</Text>}
+            </>}
             <View style={styles.methods}>
-              {(
-                [
-                  ["motorcycle", t("market_motorcycle") || "Motorcycle"],
-                  ["car", t("market_car") || "Car"],
-                  ["pickup", t("market_pickup") || "Pickup"],
-                ] as const
-              ).map(([key, label]) => (
+              {([...optionsFor(listing),["pickup",tx("market_pickup","Pickup")]] as [string,string][]).map(([key, label]) => (
                 <Pressable
                   testID="auto-stripe-checkout-aca13a53"
                   key={key}
@@ -573,7 +606,7 @@ export default function StripeCheckoutScreen() {
               <>
                 <Feather name="credit-card" size={18} color="#fff" />
                 <Text style={styles.payBtnText}>
-                  {t("market_confirmPayment") || t("market_payWithCard") || "Confirmer le paiement"}
+                  {tx("market_confirmPayment", tx("market_payWithCard", "Confirm payment"))}
                   {displayTotal ? ` · ${displayTotal}` : ""}
                 </Text>
               </>
@@ -743,7 +776,7 @@ const styles = StyleSheet.create({
   methods: { flexDirection: "row", gap: 8 },
   method: {
     flex: 1,
-    height: 44,
+    minHeight: 48,
     borderRadius: 12,
     borderWidth: 1,
     borderColor: colors.light.border,

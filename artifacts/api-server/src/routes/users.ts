@@ -1,12 +1,17 @@
 import { Router } from "express";
 import crypto from "node:crypto";
 import { db, usersTable, followsTable, listingsTable, categoriesTable, reviewsTable, transactionsTable, notificationsTable } from "@workspace/db";
-import { eq, and, desc, sql } from "drizzle-orm";
+import { eq, and, desc, sql, or, isNull, gt } from "drizzle-orm";
 import { requireAuth, optionalAuth } from "../middlewares/auth";
 import { UpdateUserBody } from "@workspace/api-zod";
 import { verifyPassword } from "../lib/auth";
 import { sendEmail } from "../lib/email";
 import { cleanListingImages, listingHasUsableImageSql } from "../lib/listingMedia";
+import { publicListingNotQaSql, trimListingText } from "../lib/publicListingHygiene";
+import {
+  canonicalizeMarketplaceCountry,
+  marketplaceCountrySqlCondition,
+} from "../lib/marketplaceCountryEligibility";
 
 // ── In-memory phone-change OTP store ─────────────────────────────────────────
 // { userId → { code, phone, expiresAt } }
@@ -62,7 +67,7 @@ function formatPublicUser(user: typeof usersTable.$inferSelect) {
 function formatListing(listing: typeof listingsTable.$inferSelect, seller: typeof usersTable.$inferSelect, catName: string, catSlug: string) {
   return {
     id: listing.id,
-    title: listing.title,
+    title: trimListingText(listing.title),
     description: listing.description,
     price: listing.price,
     category: catName,
@@ -186,39 +191,76 @@ router.delete("/users/me", requireAuth, async (req, res): Promise<void> => {
 
   const placeholderEmail = `deleted_${user.id}_${Date.now()}@deleted.local`;
   const randomHash = `!deleted!${crypto.randomBytes(16).toString("hex")}`;
-  // Hard-anonymize: scrub every column that could re-identify the user.
-  // Listings/messages/etc. retain a foreign-key to the row but show
-  // "[Deleted Account]" everywhere via the user join.
-  await db.update(usersTable).set({
-    name: "[Deleted Account]",
-    email: placeholderEmail,
-    phone: null,
-    isPhoneVerified: false,
-    avatar: null,
-    bio: null,
-    country: null,
-    location: null,
-    state: null,
-    neighborhood: null,
-    latitude: null,
-    longitude: null,
-    isBanned: true,
-    isAdmin: false,
-    isSuperAdmin: false,
-    role: "user",
-    isFlagged: false,
-    flagReason: null,
-    deviceId: null,
-    registrationIp: null,
-    isTrusted: false,
-    countryChangedAt: null,
-    countryLockedBy: null,
-    notifyPush: false,
-    notifyEmail: false,
-    notifySms: false,
-    passwordHash: randomHash,
-    tokenInvalidatedAt: new Date(),
-  }).where(eq(usersTable.id, user.id));
+  // Preserve order/payment references, but remove personal content atomically.
+  await db.transaction(async tx => {
+    await tx.update(usersTable).set({
+      name: "[Deleted Account]",
+      username: null,
+      videoBio: null,
+      dateOfBirth: null,
+      gender: null,
+      pickupSchedule: null,
+      isVerified: false,
+      isVerifiedEmployer: false,
+      email: placeholderEmail,
+      phone: null,
+      isPhoneVerified: false,
+      avatar: null,
+      bio: null,
+      country: null,
+      location: null,
+      state: null,
+      neighborhood: null,
+      latitude: null,
+      longitude: null,
+      isBanned: true,
+      isAdmin: false,
+      isSuperAdmin: false,
+      role: "user",
+      isFlagged: false,
+      flagReason: null,
+      deviceId: null,
+      registrationIp: null,
+      isTrusted: false,
+      countryChangedAt: null,
+      countryLockedBy: null,
+      notifyPush: false,
+      notifyEmail: false,
+      notifySms: false,
+      passwordHash: randomHash,
+      tokenInvalidatedAt: new Date(),
+    }).where(eq(usersTable.id, user.id));
+    await tx.update(listingsTable).set({
+      status: "deleted", lifecycleStatus: "archived", autoApproveAt: null,
+      title: "[Deleted]", description: "", location: "", city: null, state: null,
+      country: null, neighborhood: null, latitude: null, longitude: null,
+      images: [], listingVideoUrl: null, boostVideoUrl: null, boostImageUrl: null,
+      isFeatured: false, isBoosted: false, boostWhatsappNumber: null,
+      boostExternalLink: null, boostCtaText: null, appealNote: null,
+    }).where(eq(listingsTable.sellerId, user.id));
+    await tx.execute(sql`UPDATE boosts SET video_url = NULL, ad_title = NULL, ad_description = NULL,
+      campaign_status = CASE WHEN campaign_status IN ('draft','pending','active') THEN 'cancelled' ELSE campaign_status END
+      WHERE user_id = ${user.id}`);
+    await tx.execute(sql`UPDATE messages SET is_deleted = true, deleted_at = now(), content = '',
+      image_url = NULL, media_url = NULL, media_duration = NULL, client_message_id = NULL
+      WHERE sender_id = ${user.id}`);
+    await tx.execute(sql`DELETE FROM message_translations t USING messages m
+      WHERE t.message_id = m.id AND m.sender_id = ${user.id}`);
+    await tx.execute(sql`UPDATE conversations SET last_message = NULL
+      WHERE (buyer_id = ${user.id} OR seller_id = ${user.id}) AND
+        (SELECT sender_id FROM messages WHERE conversation_id = conversations.id
+         ORDER BY created_at DESC, id DESC LIMIT 1) = ${user.id}`);
+    await tx.delete(notificationsTable).where(eq(notificationsTable.userId, user.id));
+    await tx.update(notificationsTable).set({ message: null }).where(eq(notificationsTable.actorId, user.id));
+    await tx.execute(sql`UPDATE comments SET content = '', is_deleted = true WHERE user_id = ${user.id}`);
+    await tx.update(reviewsTable).set({ comment: "" }).where(eq(reviewsTable.reviewerId, user.id));
+    await tx.execute(sql`DELETE FROM expo_push_tokens WHERE user_id = ${user.id}`);
+    await tx.execute(sql`DELETE FROM push_subscriptions WHERE user_id = ${user.id}`);
+    await tx.execute(sql`DELETE FROM user_addresses WHERE user_id = ${user.id}`);
+    await tx.execute(sql`DELETE FROM smart_scan_events WHERE user_id = ${user.id}`);
+    await tx.execute(sql`DELETE FROM favorites WHERE user_id = ${user.id}`);
+  });
+  phoneOtpStore.delete(user.id);
   res.json({ message: "Account deleted" });
 });
 
@@ -498,12 +540,30 @@ async function respondWithUserListings(req: any, res: any, id: number): Promise<
     )` as any);
   }
   if (!isOwner && !isAdmin) {
+    // Public shop cards must open. Sold, removed, unapproved, and out-of-stock
+    // rows currently 404 on GET /listings/:id and render as "unavailable".
+    conditions.push(eq(listingsTable.status, "available"));
     conditions.push(eq(listingsTable.moderationStatus, "approved"));
-    // Mirror the detail-endpoint's country isolation: a logged-in user with a
-    // known country must only see listings whose country matches their own,
-    // so clicking a listing card never produces a "Listing not found" 404.
-    if (req.userId && req.user?.country) {
-      conditions.push(eq(listingsTable.country!, req.user.country));
+    conditions.push(
+      sql`coalesce(${listingsTable.lifecycleStatus}, 'published') NOT IN ('suspended', 'archived')`,
+    );
+    conditions.push(
+      or(isNull(listingsTable.stockQuantity), gt(listingsTable.stockQuantity, 0)) as any,
+    );
+    conditions.push(publicListingNotQaSql() as any);
+    // Prefer the shopper's selected storefront country (?country=), then profile.
+    // Exact profile equality used to miss aliases (HT vs Haiti) and guests saw
+    // every country, so tapping a card produced 403/404 on the product page.
+    const requestedCountry = canonicalizeMarketplaceCountry(
+      typeof req.query?.country === "string" ? req.query.country : "",
+    );
+    const profileCountry = canonicalizeMarketplaceCountry(req.user?.country);
+    const shopCountry =
+      requestedCountry && requestedCountry !== "__ALL__" && requestedCountry.toLowerCase() !== "all"
+        ? requestedCountry
+        : profileCountry;
+    if (shopCountry && shopCountry !== "__ALL__" && shopCountry.toLowerCase() !== "all") {
+      conditions.push(marketplaceCountrySqlCondition(listingsTable.country, shopCountry) as any);
     }
   }
   const rows = await db.select().from(listingsTable)

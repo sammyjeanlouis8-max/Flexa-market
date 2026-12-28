@@ -54,7 +54,11 @@ test("NativeTimeField uses modal hour/minute lists without datetimepicker module
 test("customer menu hides add for unavailable dishes", () => {
   const page = read("app/restaurant/[id].tsx");
   assert.match(page, /restaurant-menu-unavailable-/);
-  assert.match(page, /if \(available\) void openCustomize\(item\)/);
+  assert.match(page, /: available \? \(\s*<IconButton/);
+  assert.match(page, /if \(!item\.orderableNow \|\| item\.soldOut \|\| !isOpen \|\| !published\)/);
+  assert.match(page, /restaurant\/dish\/\$\{item\.id\}\?restaurantId=\$\{restaurantId\}/);
+  const detail = read("app/restaurant/dish/[id].tsx");
+  assert.match(detail, /disabled=\{!available \|\| pending\}/);
 });
 
 test("restaurant page owner empty state links to add menu", () => {

@@ -2,6 +2,7 @@ import { useFocusEffect } from "expo-router";
 import React, { useCallback, useState } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
+import { useLanguage } from "@/context/LanguageContext";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { fetchSellerCustomers } from "@/lib/wholesaleApi";
@@ -10,6 +11,7 @@ import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 type Row = Awaited<ReturnType<typeof fetchSellerCustomers>>[number];
 
 export default function SellerCustomersScreen() {
+  const { t } = useLanguage();
   const { token } = useAuth();
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
@@ -32,7 +34,7 @@ export default function SellerCustomersScreen() {
 
   return (
     <WholesaleGate>
-      <WholesaleShell title="Customers" subtitle="Buyers who inquired about your depot stock">
+      <WholesaleShell title={t("wholesale_titleCustomers") || "Customers"} subtitle={t("wholesale_subtitleCustomers") || "Buyers who inquired about your depot stock"}>
         {loading ? (
           <ActivityIndicator color={T.accent} />
         ) : error ? (

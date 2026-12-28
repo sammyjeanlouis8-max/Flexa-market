@@ -96,8 +96,9 @@ export async function countPendingSupportTickets(): Promise<number> {
   return Number(fallback?.count ?? 0);
 }
 
-export async function pickAgentForRouting(category: string): Promise<number | null> {
-  const agents = await listAvailableSupportAgents();
+export async function pickAgentForRouting(category: string, eligibleIds?: number[]): Promise<number | null> {
+  const available = await listAvailableSupportAgents();
+  const agents = eligibleIds === undefined ? available : available.filter(a => eligibleIds.includes(a.id));
   if (agents.length === 0) return null;
   const { supportThreadsTable } = await import("@workspace/db");
 

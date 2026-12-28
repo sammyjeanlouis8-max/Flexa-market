@@ -2,6 +2,7 @@ import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
+import { useLanguage } from "@/context/LanguageContext";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { fetchWholesaleOrders, formatMoney } from "@/lib/wholesaleApi";
@@ -14,23 +15,40 @@ function OrderList({ role }: { role: "buyer" | "seller" }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
+  const { t } = useLanguage();
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(false);
+  const [attempt, retry] = React.useReducer(n => n + 1, 0);
+
+  useFocusEffect(useCallback(() => {
     if (!token) return;
+    const controller = new AbortController();
+    const { signal } = controller;
     setLoading(true);
-    try {
-      setOrders(await fetchWholesaleOrders(role, { token }));
-      setError(null);
-    } catch (e: any) {
-      setError(e?.message || "Failed");
-    } finally {
+    setError(null);
+    void fetchWholesaleOrders(role, { token, signal }, page).then(data => {
+      if (signal.aborted) return;
+      if (!data.orders.length && page > 1) {
+        setPage(page - 1);
+        return;
+      }
+      setOrders(data.orders);
+      setHasMore(data.hasMore);
       setLoading(false);
-    }
-  }, [token, role]);
+    }).catch(e => {
+      if (signal.aborted) return;
+      setError(e?.message || "Failed");
+      setLoading(false);
+    });
+    return () => controller.abort();
+  }, [token, role, page, attempt]));
 
-  useFocusEffect(useCallback(() => { void load(); }, [load]));
-
-  if (loading) return <ActivityIndicator color={T.accent} />;
-  if (error) return <Text style={styles.error}>{error}</Text>;
+  if (!token || loading) return <ActivityIndicator color={T.accent} />;
+  if (error) return (
+    <Pressable style={styles.row} onPress={() => retry()}>
+      <Text style={styles.error}>{error} · {t("wholesale_retry")}</Text>
+    </Pressable>
+  );
   if (!orders.length) return <Text style={styles.meta}>No orders yet.</Text>;
 
   return (
@@ -49,14 +67,26 @@ function OrderList({ role }: { role: "buyer" | "seller" }) {
           <Text style={styles.price}>{formatMoney(o.total, o.currency)}</Text>
         </Pressable>
       ))}
+      {(page > 1 || hasMore) && (
+        <View style={styles.row}>
+          <Pressable disabled={page === 1} onPress={() => setPage(page - 1)} hitSlop={10}>
+            <Text style={[styles.title, page === 1 && { opacity: 0.4 }]}>{t("wholesale_prevPage")}</Text>
+          </Pressable>
+          <Text style={[styles.meta, { flex: 1, textAlign: "center" }]}>{page}</Text>
+          <Pressable disabled={!hasMore} onPress={() => setPage(page + 1)} hitSlop={10}>
+            <Text style={[styles.title, !hasMore && { opacity: 0.4 }]}>{t("wholesale_nextPage")}</Text>
+          </Pressable>
+        </View>
+      )}
     </View>
   );
 }
 
 export default function WholesaleOrdersScreen() {
+  const { t } = useLanguage();
   return (
     <WholesaleGate>
-      <WholesaleShell title="Wholesale orders" subtitle="Buyer and seller dashboards">
+      <WholesaleShell title={t("wholesale_titleOrders") || "Wholesale orders"} subtitle={t("wholesale_subtitleOrders") || "Buyer and seller dashboards"}>
         <Text style={styles.section}>Buyer</Text>
         <OrderList role="buyer" />
         <Text style={[styles.section, { marginTop: 18 }]}>Seller</Text>

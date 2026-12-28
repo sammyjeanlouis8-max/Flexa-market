@@ -524,6 +524,7 @@ function PhotoCard({
             <Feather name="check" size={15} color={C.white} />
           </View>
           <Pressable
+            hitSlop={2}
             disabled={disabled}
             onPress={onRemove}
             accessibilityLabel="Remove photo"

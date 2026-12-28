@@ -12,6 +12,7 @@ import {
 import { AutopartsShell } from "@/components/autoparts/AutopartsShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { networkErrorLabel } from "@/lib/i18nLabel";
 import {
   confirmAutopartsOrderDelivered,
   fetchAutopartsOrder,
@@ -33,7 +34,8 @@ export default function AutopartsOrderDetailScreen() {
   const [order, setOrder] = useState<AutopartsOrder | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [rawError, setError] = useState<string | null>(null);
+  const error = networkErrorLabel(rawError, t);
   const [rating, setRating] = useState("5");
   const [comment, setComment] = useState("");
   const [carrier, setCarrier] = useState("");
@@ -54,7 +56,7 @@ export default function AutopartsOrderDetailScreen() {
       .then(async (o) => {
         if (cancelled || !o) return;
         setError(null);
-        if ((pay === "1" || String(pay) === "1") && o.paymentStatus !== "paid" && token) {
+        if ((pay === "1" || String(pay) === "1") && o.status === "awaiting_payment" && !["paid", "refunded"].includes(o.paymentStatus) && token) {
           try {
             const paid = await payAutopartsOrder(o.id, {}, { token });
             const secret = paid.payment?.clientSecret as string | null;
@@ -219,13 +221,13 @@ export default function AutopartsOrderDetailScreen() {
       </View>
       {error ? <Text style={styles.err}>{error}</Text> : null}
 
-      {isBuyer && order.paymentStatus !== "paid" ? (
+      {isBuyer && order.status === "awaiting_payment" && !["paid", "refunded"].includes(order.paymentStatus) ? (
         <Pressable style={styles.primary} disabled={busy} onPress={() => void onPay()}>
           <Text style={styles.primaryText}>{t("autoparts_payNow") || "Pay now"}</Text>
         </Pressable>
       ) : null}
 
-      {isSeller && order.paymentStatus === "paid" && order.status !== "delivered" && order.fulfillmentMode === "carrier" ? (
+      {isSeller && order.paymentStatus === "paid" && ["paid", "preparing"].includes(order.status) && order.fulfillmentMode === "carrier" ? (
         <View style={styles.card}>
           <Text style={styles.meta}>
             {t("autoparts_carrierShipHint") ||
@@ -251,7 +253,7 @@ export default function AutopartsOrderDetailScreen() {
         </View>
       ) : null}
 
-      {isSeller && order.paymentStatus === "paid" && order.status !== "delivered" ? (
+      {isSeller && order.paymentStatus === "paid" && ["paid", "preparing"].includes(order.status) ? (
         <Pressable style={styles.secondary} disabled={busy} onPress={() => void onShip()}>
           <Text style={styles.secondaryText}>
             {order.fulfillmentMode === "livrezon"
@@ -263,13 +265,16 @@ export default function AutopartsOrderDetailScreen() {
         </Pressable>
       ) : null}
 
-      {(isBuyer || isSeller) && order.paymentStatus === "paid" && order.status !== "delivered" ? (
+      {isBuyer && order.paymentStatus === "paid" && (
+          (order.fulfillmentMode === "pickup" && order.status === "ready_for_fulfillment") ||
+          (order.fulfillmentMode === "carrier" && order.status === "shipped" && !!order.trackingNumber)
+        ) ? (
         <Pressable style={styles.secondary} disabled={busy} onPress={() => void onConfirm()}>
           <Text style={styles.secondaryText}>{t("autoparts_confirmDelivered") || "Confirm delivered"}</Text>
         </Pressable>
       ) : null}
 
-      {isBuyer && order.paymentStatus === "paid" ? (
+      {isBuyer && order.paymentStatus === "paid" && order.status === "delivered" ? (
         <View style={styles.card}>
           <Text style={styles.title}>{t("autoparts_leaveReview") || "Leave a review"}</Text>
           <TextInput

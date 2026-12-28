@@ -1,22 +1,26 @@
-import { Feather } from "@expo/vector-icons";
+import { categoryName } from "@/lib/autopartsCategoryNames";
 import { Image } from "expo-image";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { Feather } from "@expo/vector-icons";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
+  Modal,
+  ScrollView,
+  TextInput,
   Pressable,
   StyleSheet,
   Text,
   View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AutopartsShell } from "@/components/autoparts/AutopartsShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import {
   fetchAutopartsCategories,
+  fetchAutopartsFitmentVehicles,
   fetchAutopartsSearch,
   formatAutopartsMoney,
   type AutopartsCategory,
@@ -26,44 +30,39 @@ import {
   AUTOPARTS_CATEGORY_VISUALS,
   labelForAutopartsCategory,
   photoForAutopartsCategory,
+  localAutopartsCategoryImage,
 } from "@/lib/autopartsCategoriesCatalog";
+import { resolveStaffBrowseCountry } from "@/lib/staffBrowseCountry";
 import { autopartsTheme as T } from "@/lib/autopartsTheme";
 
 const PAGE_SIZE = 20;
+type PickerKind = "make" | "model" | "year" | null;
 
 function localizedName(cat: AutopartsCategory | undefined, slug: string, lang: string): string {
-  if (lang === "en" || !lang) return labelForAutopartsCategory(slug);
-  if (lang === "fr" && cat?.nameFr) return cat.nameFr;
-  if (lang === "ht" && cat?.nameHt) return cat.nameHt;
-  if (lang === "es" && cat?.nameEs) return cat.nameEs;
-  return cat?.nameEn || labelForAutopartsCategory(slug);
+  return categoryName(cat, slug, lang, labelForAutopartsCategory(slug));
 }
 
 export default function AutopartsCategoriesScreen() {
-  const { t, tx, lang } = useLanguage();
+  const { t, lang } = useLanguage();
   const { token, user } = useAuth();
-  const { country: marketCountry } = useMarketplace();
-  const browseCountry = String(user?.country || marketCountry || "").trim();
+  const { country: marketCountry, isReady } = useMarketplace();
+  const browse = resolveStaffBrowseCountry({user, marketCountry});
+  const browseCountry = browse.country;
   const router = useRouter();
-  const insets = useSafeAreaInsets();
-
-  const goAdd = () => {
-    if (!token) {
-      router.push("/auth/login" as any);
-      return;
-    }
-    router.push("/autoparts/status" as any);
-  };
   const params = useLocalSearchParams<{
     q?: string;
     c?: string;
     all?: string;
+    search?: string;
     vehicleMake?: string;
     vehicleModel?: string;
     vehicleYear?: string;
+    vehicleEngine?: string;
+    vehicleTrim?: string;
   }>();
 
-  const [categories, setCategories] = useState<AutopartsCategory[]>([]);
+  const [categories, setCategories] = useState<AutopartsCategory[] | null>(null);
+  const [categoryError, setCategoryError] = useState<string | null>(null);
   const [products, setProducts] = useState<AutopartsListing[]>([]);
   const [offset, setOffset] = useState(0);
   const [hasMore, setHasMore] = useState(true);
@@ -75,13 +74,64 @@ export default function AutopartsCategoriesScreen() {
   const requestVersion = useRef(0);
 
   const hasQuery = Boolean(
-    params.q ||
+    params.search === "1" || params.q ||
       params.c ||
       params.vehicleMake ||
       params.vehicleModel ||
-      params.vehicleYear,
+      params.vehicleYear || params.vehicleEngine || params.vehicleTrim,
   );
   const showAllGrid = params.all === "1" || !hasQuery;
+
+  // Vehicle compatibility is an optional search filter, never a prerequisite to browse.
+  const [make, setMake] = useState(params.vehicleMake || "");
+  const [model, setModel] = useState(params.vehicleModel || "");
+  const [year, setYear] = useState(params.vehicleYear || "");
+  const [engine, setEngine] = useState(params.vehicleEngine || "");
+  const [picker, setPicker] = useState<PickerKind>(null);
+  const [facets, setFacets] = useState<Awaited<ReturnType<typeof fetchAutopartsFitmentVehicles>> | null>(null);
+  const [fitmentEmpty, setFitmentEmpty] = useState(false);
+
+  useEffect(() => {
+    setMake(params.vehicleMake || "");
+    setModel(params.vehicleModel || "");
+    setYear(params.vehicleYear || "");
+    setEngine(params.vehicleEngine || "");
+    setPicker(null);
+  }, [params.q, params.c, params.vehicleMake, params.vehicleModel, params.vehicleYear, params.vehicleEngine]);
+
+  useEffect(() => {
+    if (!hasQuery || !isReady) return;
+    let active = true;
+    fetchAutopartsFitmentVehicles({ token }).then((data) => {
+      if (active) { setFacets(data); setFitmentEmpty(data.makes.length === 0); }
+    }).catch(() => {
+      if (active) { setFacets(null); setFitmentEmpty(false); }
+    });
+    return () => { active = false; };
+  }, [hasQuery, isReady, token]);
+
+  const makes = facets?.makes || [];
+  const models = facets?.modelsByMake[make] || [];
+  const years = facets?.yearsByMakeModel[`${make}||${model}`] || [];
+  const pickerOptions = picker === "make" ? makes : picker === "model" ? models : picker === "year" ? years.map(String) : [];
+  const validYear = !year.trim() || (/^\d{4}$/.test(year.trim()) && Number(year) >= 1886 && Number(year) <= new Date().getFullYear() + 1);
+
+  function applyVehicle(clear = false) {
+    if (!clear && (!make.trim() || !model.trim() || !validYear)) return;
+    const next = new URLSearchParams({ search: "1" });
+    if (params.q) next.set("q", params.q);
+    if (params.c) next.set("c", params.c);
+    if (!clear) {
+      next.set("vehicleMake", make.trim());
+      next.set("vehicleModel", model.trim());
+      if (year.trim()) next.set("vehicleYear", year.trim());
+      if (engine.trim()) next.set("vehicleEngine", engine.trim());
+      if (params.vehicleTrim && make === params.vehicleMake && model === params.vehicleModel && year === (params.vehicleYear || "") && engine === (params.vehicleEngine || "")) next.set("vehicleTrim", params.vehicleTrim);
+    } else {
+      setMake(""); setModel(""); setYear(""); setEngine("");
+    }
+    router.replace(`/autoparts/categories?${next.toString()}` as any);
+  }
 
   const searchParams = useCallback(
     (nextOffset: number) => ({
@@ -90,7 +140,10 @@ export default function AutopartsCategoriesScreen() {
       vehicleMake: params.vehicleMake,
       vehicleModel: params.vehicleModel,
       vehicleYear: params.vehicleYear,
+      vehicleEngine: params.vehicleEngine,
+      vehicleTrim: params.vehicleTrim,
       country: browseCountry || undefined,
+      allCountries: browse.allCountries ? "1" : undefined,
       limit: PAGE_SIZE,
       offset: nextOffset,
     }),
@@ -100,23 +153,35 @@ export default function AutopartsCategoriesScreen() {
       params.vehicleMake,
       params.vehicleModel,
       params.vehicleYear,
-      browseCountry,
+      params.vehicleEngine,
+      params.vehicleTrim,
+      browseCountry, browse.allCountries,
     ],
   );
 
   const loadFirstPage = useCallback(async () => {
+    if (!isReady) return;
     const version = ++requestVersion.current;
     setLoading(true);
+    setProducts([]);
+    setLoadingMore(false);
+    loadingMoreRef.current = false;
     setError(null);
+    setCategoryError(null);
     setPaginationError(null);
     setOffset(0);
     setHasMore(true);
     try {
-      const cats = await fetchAutopartsCategories({ token }).catch(
-        () => [] as AutopartsCategory[],
-      );
-      if (version !== requestVersion.current) return;
-      setCategories(cats);
+      // Metadata failure must not hide bundled navigation or prevent an
+      // independent country-scoped product search.
+      try {
+        const cats = await fetchAutopartsCategories({ token });
+        if (version !== requestVersion.current) return;
+        setCategories(cats);
+      } catch (cause: any) {
+        if (version !== requestVersion.current) return;
+        setCategoryError(cause?.message || "Categories unavailable");
+      }
       if (!hasQuery) {
         setProducts([]);
         return;
@@ -133,11 +198,11 @@ export default function AutopartsCategoriesScreen() {
     } finally {
       if (version === requestVersion.current) setLoading(false);
     }
-  }, [hasQuery, searchParams, token]);
-
-  useEffect(() => {
+  }, [hasQuery, searchParams, token, isReady]);
+  useFocusEffect(useCallback(() => {
     void loadFirstPage();
-  }, [loadFirstPage]);
+    return () => { requestVersion.current++; };
+  }, [loadFirstPage]));
 
   const loadMore = useCallback(async () => {
     if (!hasQuery || loading || loadingMore || loadingMoreRef.current || !hasMore) return;
@@ -158,26 +223,24 @@ export default function AutopartsCategoriesScreen() {
     } catch {
       if (version === requestVersion.current) {
         setPaginationError(
-          t("autoparts_loadMoreFailed") || "Impossible de charger les autres produits.",
+          t("autoparts_loadError"),
         );
       }
     } finally {
-      loadingMoreRef.current = false;
-      if (version === requestVersion.current) setLoadingMore(false);
+      if (version === requestVersion.current) { loadingMoreRef.current = false; setLoadingMore(false); }
     }
   }, [hasQuery, loading, loadingMore, hasMore, offset, searchParams, token, t]);
 
   const tiles = useMemo(() => {
-    const bySlug = new Map(categories.map((c) => [c.slug, c]));
+    const bySlug = new Map((categories || []).map((c) => [c.slug, c]));
     const order = AUTOPARTS_CATEGORY_VISUALS.map((v) => v.slug);
     const slugs =
-      categories.length > 0
+      categories !== null
         ? [...categories]
             .sort((a, b) => (a.sortOrder ?? 999) - (b.sortOrder ?? 999) || a.id - b.id)
             .map((c) => c.slug)
         : order;
-    const seen = new Set(slugs);
-    for (const s of order) if (!seen.has(s)) slugs.push(s);
+    // Do not append unsupported category slugs to a successful server response.
     return slugs.map((slug) => {
       const cat = bySlug.get(slug);
       return {
@@ -194,9 +257,9 @@ export default function AutopartsCategoriesScreen() {
 
   const subtitle = [
     params.q ? `"${params.q}"` : null,
-    params.c ? localizedName(categories.find((c) => c.slug === params.c), params.c, lang) : null,
+    params.c ? localizedName(categories?.find((c) => c.slug === params.c), params.c, lang) : null,
     params.vehicleMake
-      ? [params.vehicleYear, params.vehicleMake, params.vehicleModel].filter(Boolean).join(" ")
+      ? [params.vehicleYear, params.vehicleMake, params.vehicleModel, params.vehicleEngine, params.vehicleTrim].filter(Boolean).join(" ")
       : null,
   ]
     .filter(Boolean)
@@ -204,6 +267,58 @@ export default function AutopartsCategoriesScreen() {
 
   const header = (
     <View>
+      {hasQuery ? (
+        <View style={styles.vehicleCard} testID="autoparts-search-vehicle-filter">
+          <Text style={styles.vehicleTitle}>{t("autoparts_shopByVehicle") || "Shop by Vehicle"}</Text>
+          <Text style={styles.vehicleSub}>{t("autoparts_shopByVehicleSub") || "Find compatible parts for your car"}</Text>
+          {([
+            { kind: "make" as const, label: t("autoparts_make"), value: make, choices: makes, change: (value: string) => { setMake(value); setModel(""); setYear(""); setEngine(""); } },
+            { kind: "model" as const, label: t("autoparts_model"), value: model, choices: models, change: (value: string) => { setModel(value); setYear(""); setEngine(""); } },
+            { kind: "year" as const, label: t("autoparts_year"), value: year, choices: years.map(String), change: setYear },
+          ]).map((field) => (
+            <View key={field.kind} style={styles.vehicleField}>
+              <TextInput
+                accessibilityLabel={field.label}
+                style={styles.vehicleInput}
+                value={field.value}
+                onChangeText={field.change}
+                placeholder={field.label}
+                placeholderTextColor={T.muted}
+                keyboardType={field.kind === "year" ? "number-pad" : "default"}
+                maxLength={field.kind === "year" ? 4 : 80}
+                testID={`autoparts-vehicle-${field.kind}`}
+              />
+              {field.choices.length > 0 ? (
+                <Pressable accessibilityRole="button" accessibilityLabel={field.label} style={styles.choiceBtn} onPress={() => setPicker(field.kind)}>
+                  <Feather name="chevron-down" size={18} color={T.green} />
+                </Pressable>
+              ) : null}
+            </View>
+          ))}
+          <View style={styles.vehicleField}>
+            <TextInput accessibilityLabel={t("autoparts_engineOptional")} style={styles.vehicleInput} value={engine} onChangeText={setEngine} placeholder={t("autoparts_engineOptional")} placeholderTextColor={T.muted} maxLength={80} testID="autoparts-vehicle-engine" />
+          </View>
+          {fitmentEmpty ? <Text style={styles.fitmentNote}>{t("autoparts_fitmentEmpty")}</Text> : null}
+          <Pressable accessibilityRole="button" style={styles.garageLink} onPress={() => router.push(token ? "/autoparts/garage" : "/auth/login" as any)}>
+            <Feather name="plus-circle" size={18} color={T.green}/><Text style={styles.linkText}>{t("autoparts_myGarage")}</Text><Feather name="chevron-right" size={16} color={T.green}/>
+          </Pressable>
+          <View style={styles.vehicleActions}>
+            <Pressable testID="auto-index-73eac5ef" accessibilityRole="button" disabled={!make.trim() || !model.trim() || !validYear} onPress={() => applyVehicle()} style={[styles.findPartsBtn, (!make.trim() || !model.trim() || !validYear) && styles.findPartsDisabled]}>
+              <Text style={styles.findPartsText}>{t("autoparts_findParts") || "Find Parts"}</Text>
+            </Pressable>
+            {(make || model || year || engine || params.vehicleMake) ? (
+              <Pressable accessibilityRole="button" onPress={() => applyVehicle(true)} style={styles.clearBtn} testID="autoparts-vehicle-clear">
+                <Text style={styles.linkText}>{t("services_clearFilters")}</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        </View>
+      ) : null}
+      {showAllGrid && categoryError ? (
+        <Pressable accessibilityRole="button" testID="autoparts-category-retry" onPress={() => void loadFirstPage()} style={[styles.retry, { marginBottom: 10 }]}>
+          <Text style={styles.retryText}>{t("autoparts_categoryLoadError")} · {t("autoparts_retry") || "Retry"}</Text>
+        </Pressable>
+      ) : null}
       {showAllGrid ? (
         <View style={styles.grid}>
           {tiles.map((tile) => (
@@ -215,7 +330,7 @@ export default function AutopartsCategoriesScreen() {
                 router.push(`/autoparts/categories?c=${encodeURIComponent(tile.slug)}` as any)
               }
             >
-              <Image source={{ uri: tile.photo }} style={styles.tileImg} contentFit="cover" />
+              <Image source={localAutopartsCategoryImage(tile.slug)} style={styles.tileImg} contentFit="cover" />
               <Text style={styles.tileLabel} numberOfLines={2}>
                 {tile.label}
               </Text>
@@ -226,25 +341,11 @@ export default function AutopartsCategoriesScreen() {
     </View>
   );
 
-  const addFab = (
-    <Pressable
-      testID="autoparts-categories-add"
-      style={[styles.fab, { bottom: Math.max(insets.bottom, 12) + 8 }]}
-      onPress={goAdd}
-      accessibilityRole="button"
-      accessibilityLabel={tx("autoparts_addProductCta", "Add product")}
-    >
-      <Feather name="plus" size={22} color="#fff" />
-      <Text style={styles.fabText}>{tx("autoparts_addProductCta", "Add")}</Text>
-    </Pressable>
-  );
-
   if (!hasQuery) {
     return (
       <AutopartsShell title={title} subtitle={subtitle || undefined}>
         <View style={{ flex: 1, minHeight: 280 }}>
-          {loading ? <ActivityIndicator color={T.accent} style={{ marginTop: 12 }} /> : header}
-          {addFab}
+          {loading && categories === null && !categoryError ? <ActivityIndicator color={T.accent} style={{ marginTop: 12 }} /> : header}
         </View>
       </AutopartsShell>
     );
@@ -257,14 +358,15 @@ export default function AutopartsCategoriesScreen() {
           data={products}
           keyExtractor={(item) => String(item.id)}
           ListHeaderComponent={header}
-          contentContainerStyle={{ paddingBottom: 88 }}
+          contentContainerStyle={{ paddingBottom: 24 }}
           onEndReached={() => void loadMore()}
           onEndReachedThreshold={0.4}
+          keyboardShouldPersistTaps="handled"
           renderItem={({ item }) => (
             <Pressable
               testID="auto-categories-70d26886"
               style={styles.row}
-              onPress={() => router.push(`/autoparts/product/${item.id}` as any)}
+              onPress={() => router.push({ pathname: "/autoparts/product/[id]", params: { id: String(item.id), vehicleMake: params.vehicleMake, vehicleModel: params.vehicleModel, vehicleYear: params.vehicleYear, vehicleEngine: params.vehicleEngine, vehicleTrim: params.vehicleTrim } } as any)}
             >
               {item.imageUrl ? (
                 <Image source={{ uri: item.imageUrl }} style={styles.thumb} contentFit="cover" />
@@ -280,6 +382,10 @@ export default function AutopartsCategoriesScreen() {
                     {[item.brand, item.oemNumber].filter(Boolean).join(" · ")}
                   </Text>
                 ) : null}
+                {item.store?.name ? <Text style={styles.meta} numberOfLines={1}>{item.store.name}</Text> : null}
+                {item.stockQuantity != null ? <Text style={styles.meta}>{t("autoparts_stock")}: {item.stockQuantity}</Text> : null}
+                {item.condition ? <Text style={styles.meta}>{t("autoparts_condition")}: {item.condition}</Text> : null}
+                {params.vehicleMake && params.vehicleModel ? <Text style={[styles.meta,{color:T.greenSoft}]}>{t("autoparts_vehicleFilterMatch")}</Text> : null}
                 <Text style={styles.price}>
                   {formatAutopartsMoney(item.price, item.currency)}
                 </Text>
@@ -291,7 +397,7 @@ export default function AutopartsCategoriesScreen() {
               <ActivityIndicator color={T.accent} style={{ marginTop: 16 }} />
             ) : error ? (
               <View style={styles.empty}>
-                <Text style={styles.err}>{error}</Text>
+                <Text style={styles.err}>{t("autoparts_loadError")}</Text>
                 <Pressable
                   testID="auto-categories-ce3b21dd"
                   style={styles.retry}
@@ -321,13 +427,89 @@ export default function AutopartsCategoriesScreen() {
             )
           }
         />
-        {addFab}
       </View>
+      <Modal visible={picker != null} transparent animationType="fade" onRequestClose={() => setPicker(null)}>
+        <Pressable testID="autoparts-vehicle-picker-backdrop" style={styles.modalBackdrop} onPress={() => setPicker(null)}>
+          <View style={styles.modalSheet}>
+            <Text style={styles.modalTitle}>
+              {picker === "make"
+                ? t("autoparts_make") || "Make"
+                : picker === "model"
+                  ? t("autoparts_model") || "Model"
+                  : t("autoparts_year") || "Year"}
+            </Text>
+            <ScrollView style={{ maxHeight: 320 }}>
+              {pickerOptions.length === 0 ? (
+                <Text style={styles.fitmentNote}>
+                  {t("autoparts_noOptions") || "No verified options"}
+                </Text>
+              ) : (
+                pickerOptions.map((opt) => (
+                  <Pressable testID="autoparts-vehicle-picker-option"
+                    key={opt}
+                    style={styles.modalOption}
+                    onPress={() => {
+                      if (picker === "make") {
+                        setMake(opt);
+                        setModel("");
+                        setYear("");
+                              setEngine("");
+                      } else if (picker === "model") {
+                        setModel(opt);
+                        setYear("");
+                  setEngine("");
+                      } else if (picker === "year") {
+                        setYear(opt);
+                      }
+                      setPicker(null);
+                    }}
+                  >
+                    <Text style={styles.modalOptionText}>{opt}</Text>
+                  </Pressable>
+                ))
+              )}
+            </ScrollView>
+          </View>
+        </Pressable>
+      </Modal>
     </AutopartsShell>
   );
 }
 
 const styles = StyleSheet.create({
+  vehicleCard: { backgroundColor: T.vehicleCard, borderRadius: 14, padding: 12, marginBottom: 12 },
+  vehicleTitle: { fontSize: 15, fontWeight: "800", color: T.ink },
+  vehicleSub: { fontSize: 12, color: T.muted, marginTop: 3, marginBottom: 10 },
+  fitmentNote: { fontSize: 11, color: T.muted, marginBottom: 8 },
+  vehicleField: { flexDirection: "row", alignItems: "center", borderRadius: 10, borderWidth: 1, borderColor: T.border, backgroundColor: T.white, marginBottom: 8 },
+  vehicleInput: { flex: 1, paddingHorizontal: 12, paddingVertical: 10, color: T.ink },
+  choiceBtn: { padding: 12 },
+  garageLink: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 8 },
+  linkText: { color: T.greenSoft, fontWeight: "700", fontSize: 12 },
+  vehicleActions: { flexDirection: "row", gap: 8, alignItems: "center" },
+  findPartsBtn: { flex: 1, backgroundColor: T.green, borderRadius: 10, paddingVertical: 11, alignItems: "center" },
+  findPartsDisabled: { opacity: 0.45 },
+  findPartsText: { color: T.white, fontWeight: "800", fontSize: 13 },
+  clearBtn: { paddingVertical: 10, paddingHorizontal: 8 },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(15,23,42,0.45)",
+    justifyContent: "flex-end",
+  },
+  modalSheet: {
+    backgroundColor: T.white,
+    borderTopLeftRadius: 18,
+    borderTopRightRadius: 18,
+    padding: 16,
+    paddingBottom: 28,
+  },
+  modalTitle: { fontSize: 16, fontWeight: "800", color: T.ink, marginBottom: 10 },
+  modalOption: {
+    paddingVertical: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: T.border,
+  },
+  modalOptionText: { fontSize: 14, color: T.ink, fontWeight: "600" },
   grid: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -336,7 +518,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   tile: {
-    width: "18.5%",
+    width: "31.5%",
     backgroundColor: T.white,
     borderRadius: 12,
     borderWidth: 1,
@@ -346,7 +528,7 @@ const styles = StyleSheet.create({
   },
   tileImg: { width: "100%", aspectRatio: 1, backgroundColor: T.blushSoft },
   tileLabel: {
-    fontSize: 9,
+    fontSize: 12,
     fontWeight: "700",
     color: T.ink,
     textAlign: "center",
@@ -364,7 +546,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
     alignItems: "center",
   },
-  thumb: { width: 64, height: 64, borderRadius: 10, overflow: "hidden" },
+  thumb: { width: 86, height: 86, borderRadius: 10, overflow: "hidden" },
   thumbEmpty: { backgroundColor: T.blushSoft },
   title: { fontSize: 14, fontWeight: "800", color: T.ink },
   meta: { marginTop: 2, fontSize: 11, color: T.muted },
@@ -380,17 +562,5 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   retryText: { color: T.white, fontWeight: "800", fontSize: 12 },
-  fab: {
-    position: "absolute",
-    right: 12,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    backgroundColor: T.green,
-    borderRadius: 999,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    zIndex: 2,
-  },
-  fabText: { color: "#fff", fontWeight: "900", fontSize: 15 },
+
 });

@@ -33,7 +33,8 @@ export default function SettingsPaymentsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { t } = useLanguage();
-  const { token, isLoading: authLoading } = useAuth();
+  const { token, user, isLoading: authLoading } = useAuth();
+  const haiti = /^(ht|ha[iï]ti|ayiti)$/i.test(user?.country?.trim() ?? "");
   const [status, setStatus] = useState<StripeConnectStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -56,8 +57,8 @@ export default function SettingsPaymentsScreen() {
         router.replace("/auth/login");
         return;
       }
-      if (token) void load();
-    }, [authLoading, token, router, load]),
+      if (token && !haiti) void load();
+    }, [authLoading, token, router, load, haiti]),
   );
 
   const openUrl = async (url: string) => {
@@ -146,10 +147,11 @@ export default function SettingsPaymentsScreen() {
           end={{ x: 1, y: 1 }}
           style={[styles.hero, { paddingTop: insets.top + 10 }]}
         >
-          <Pressable style={styles.heroBack} onPress={goBack}>
+          <Pressable hitSlop={4} style={styles.heroBack} onPress={goBack}>
             <Feather name="arrow-left" size={22} color="#FFFFFF" />
           </Pressable>
           <Text style={styles.heroEyebrow}>{t("market_paymentsTitle")}</Text>
+          {haiti ? <Pressable style={styles.statusPill} onPress={() => router.push("/sales")}><Text style={styles.statusText}>{t("product_salesTab")} →</Text></Pressable> : <>
           <Text style={styles.heroTitle}>{t("market_stripeConnect")}</Text>
           {loading ? (
             <ActivityIndicator color="#FFFFFF" style={{ marginTop: 12, alignSelf: "flex-start" }} />
@@ -167,6 +169,7 @@ export default function SettingsPaymentsScreen() {
             </Text>
           ) : null}
           {status?.error ? <Text style={styles.heroError}>{status.error}</Text> : null}
+          </>}
         </LinearGradient>
 
         <View style={styles.body}>
@@ -180,9 +183,9 @@ export default function SettingsPaymentsScreen() {
             </View>
           </View>
 
-          <Text style={styles.sectionLabel}>Quick actions</Text>
+          <Text style={styles.sectionLabel}>{t("uiQuick")}</Text>
           <View style={styles.quickGrid} testID="payments-stripe-connect">
-            {quickActions.map((qa) => {
+            {quickActions.filter(item => !haiti || !["onboard","dashboard"].includes(item.key)).map((qa) => {
               const disabled = Boolean(qa.disabled);
               return (
                 <Pressable
@@ -211,7 +214,6 @@ export default function SettingsPaymentsScreen() {
                       qa.filled && styles.quickLabelFilled,
                       disabled && styles.quickLabelDisabled,
                     ]}
-                    numberOfLines={2}
                   >
                     {qa.label}
                   </Text>
@@ -227,7 +229,7 @@ export default function SettingsPaymentsScreen() {
             </View>
             <View style={styles.trustBadge}>
               <Feather name="lock" size={14} color={FOREST} />
-              <Text style={styles.trustText}>Stripe Connect</Text>
+              <Text style={styles.trustText}>{haiti ? "Flexa Market" : "Stripe Connect"}</Text>
             </View>
           </View>
         </View>
@@ -312,10 +314,11 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   quickTile: {
+    flexDirection: "row",
     width: "47%",
     flexGrow: 1,
-    minHeight: 84,
-    borderRadius: 16,
+    minHeight: 60,
+    borderRadius: 12,
     backgroundColor: MINT,
     borderWidth: 1,
     borderColor: "#A7F3D0",
@@ -323,7 +326,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 6,
     paddingHorizontal: 8,
-    paddingVertical: 12,
+    paddingVertical: 8,
   },
   quickTileFilled: {
     backgroundColor: FOREST_DARK,
@@ -335,8 +338,9 @@ const styles = StyleSheet.create({
     opacity: 0.85,
   },
   quickLabel: {
-    fontSize: 11,
-    fontWeight: "800",
+    flexShrink: 1,
+    fontSize: 13,
+    fontWeight: "700",
     color: FOREST_DARK,
     textAlign: "center",
   },

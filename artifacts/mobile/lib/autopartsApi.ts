@@ -218,13 +218,14 @@ export async function fetchAutopartsStores(
   return Array.isArray(data) ? data : data.stores ?? [];
 }
 
-export async function fetchAutopartsStore(id: number | string, opts: AuthOpts = {}) {
+export async function fetchAutopartsStore(id: number | string, opts: AuthOpts & { country?: string | null } = {}) {
   const detail = await fetchAutopartsStoreDetail(id, opts);
   return detail.store;
 }
 
-export async function fetchAutopartsStoreDetail(id: number | string, opts: AuthOpts = {}) {
-  const res = await fetch(`${getApiBase()}/autoparts/stores/${id}`, {
+export async function fetchAutopartsStoreDetail(id: number | string, opts: AuthOpts & { country?: string | null } = {}) {
+  const query = opts.country ? `?country=${encodeURIComponent(opts.country)}` : "";
+  const res = await fetch(`${getApiBase()}/autoparts/stores/${encodeURIComponent(String(id))}${query}`, {
     headers: headers(opts.token),
     signal: opts.signal,
   });
@@ -309,6 +310,7 @@ export async function fetchAutopartsLaunch(opts: AuthOpts = {}) {
     publicLaunch?: boolean;
     module?: string;
     subscription?: {
+      sellerSubscriptionsEnabled?: boolean;
       freeTrialDays?: number;
       paymentGraceDays?: number;
       freeTrialStartsOn?: string;
@@ -640,9 +642,9 @@ export async function deleteAutopartsFitment(fitmentId: number | string, opts: A
 /** Public seller-declared fitment for a listing — never AI-invented. */
 export async function fetchAutopartsListingFitment(
   listingId: number | string,
-  opts: AuthOpts = {},
+  opts: AuthOpts & { country?: string } = {},
 ) {
-  const res = await fetch(`${getApiBase()}/autoparts/listings/${listingId}/fitment`, {
+  const res = await fetch(`${getApiBase()}/autoparts/listings/${listingId}/fitment${opts.country ? "?country="+encodeURIComponent(opts.country) : ""}`, {
     headers: headers(opts.token),
     signal: opts.signal,
   });
@@ -1091,12 +1093,20 @@ export async function replyToAutopartsReview(id: number, reply: string, opts: Au
   return data.review;
 }
 
+export type AutopartsCurrencyRevenue = {
+  currency: string;
+  total: number;
+  breakdown?: { collected?: number; outstanding?: number; refunded?: number };
+  series: Array<{ day: string; total: number; count: number }>;
+};
+
 export async function fetchAutopartsCenterRevenue(storeId: number, opts: AuthOpts = {}) {
   const res = await fetch(`${getApiBase()}/autoparts/center/${storeId}/revenue`, {
     headers: headers(opts.token),
     signal: opts.signal,
   });
   return parseJson<{
+    byCurrency?: AutopartsCurrencyRevenue[];
     currency: string;
     total: number;
     breakdown?: { collected?: number; outstanding?: number; refunded?: number };

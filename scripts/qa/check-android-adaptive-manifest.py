@@ -10,7 +10,8 @@ activities = {a.get(ANDROID + "name"): a for a in app.findall("activity")}
 launcher = next(a for name, a in activities.items() if name and name.endswith(".MainActivity"))
 scanner = activities["com.google.mlkit.vision.codescanner.internal.GmsBarcodeScanningDelegateActivity"]
 for activity in (launcher, scanner):
-    assert activity.get(ANDROID + "screenOrientation") in (None, "unspecified"), activity.attrib
+    # apkanalyzer can print enum values numerically: unspecified = -1.
+    assert activity.get(ANDROID + "screenOrientation") in (None, "unspecified", "-1", "0xffffffff"), activity.attrib
     assert activity.get(ANDROID + "resizeableActivity") != "false", activity.attrib
 assert launcher.get(ANDROID + "resizeableActivity") == "true", launcher.attrib
 assert app.get(ANDROID + "resizeableActivity") != "false", app.attrib

@@ -21,6 +21,7 @@ import { logger } from "../lib/logger";
 import { sendEmail } from "../lib/email";
 import { welcomeEmail } from "../lib/emailTemplates";
 import { getEmergencyBlock, isStaffLoginExempt } from "../lib/emergencyControls";
+import { normalizeRegistrationDeviceId, registrationSharingReview } from "../lib/accountSharingPolicy";
 
 // ── Referral code generator ───────────────────────────────────────────────────
 // Name-based: "Jean Pierre" → "JEAN" + 3 random digits → e.g. "JEAN247"
@@ -149,7 +150,7 @@ router.post("/auth/register", async (req, res): Promise<void> => {
       })()
     : null;
 
-  const deviceId = (req.body.deviceId as string | undefined) ?? null;
+  const deviceId = normalizeRegistrationDeviceId(req.body.deviceId);
   const rawPromoCode = typeof req.body.promoCode === "string" ? req.body.promoCode.trim() : null;
   const ip = getClientIp(req);
   const ua = req.headers["user-agent"];
@@ -170,54 +171,30 @@ router.post("/auth/register", async (req, res): Promise<void> => {
     if (existingPhone) { res.status(409).json({ error: "An account with this phone number already exists.", field: "phone" }); return; }
   }
 
-  // ── IP security checks ──
+  // ── Shared-device / shared-network signals (review, never blanket bans) ──
+  // A family, shared Wi-Fi or second-hand phone can be linked to many accounts.
+  // The endpoint's registration rate limiter still protects against bursts.
   const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
-  const sameIpAccounts = ip !== "unknown"
-    ? await db.select({ id: usersTable.id, name: usersTable.name, isBanned: usersTable.isBanned, isFlagged: usersTable.isFlagged })
-        .from(usersTable).where(eq(usersTable.registrationIp, ip))
-    : [];
-
-  const bannedFromIp = sameIpAccounts.find(u => u.isBanned);
-  if (bannedFromIp) {
-    res.status(403).json({ error: "Registration is not allowed from this network. Contact support if you believe this is an error." });
-    return;
-  }
-
   const recentIpCount = ip !== "unknown"
     ? await db.select({ count: count() }).from(usersTable)
         .where(and(eq(usersTable.registrationIp, ip), gte(usersTable.createdAt, oneDayAgo)))
         .then(r => Number(r[0]?.count ?? 0))
     : 0;
-
-  if (recentIpCount >= 5) {
-    res.status(429).json({ error: "Too many accounts created from this network recently. Please try again later or contact support." });
-    return;
-  }
-
-  // ── Device fingerprint check ──
-  let isFlagged = false;
-  const flagReasons: string[] = [];
-
-  if (deviceId) {
-    const [existingDevice] = await db
-      .select({ id: usersTable.id, name: usersTable.name, isBanned: usersTable.isBanned })
-      .from(usersTable).where(eq(usersTable.deviceId, deviceId));
-
-    if (existingDevice?.isBanned) {
-      res.status(403).json({ error: "Registration blocked. This device was associated with a banned account. Contact support." });
-      return;
-    }
-    if (existingDevice) {
-      isFlagged = true;
-      flagReasons.push(`Device reused from account #${existingDevice.id} (${existingDevice.name})`);
-    }
-  }
-
-  if (sameIpAccounts.length > 0) {
-    isFlagged = true;
-    const linkedIds = sameIpAccounts.map(u => `#${u.id}`).join(", ");
-    flagReasons.push(`IP ${ip} shares ${sameIpAccounts.length} existing account(s): ${linkedIds}`);
-  }
+  const recentDeviceCount = deviceId
+    ? await db.select({ count: count() }).from(usersTable)
+        .where(and(eq(usersTable.deviceId, deviceId), gte(usersTable.createdAt, oneDayAgo)))
+        .then(r => Number(r[0]?.count ?? 0))
+    : 0;
+  const [linkedBannedDevice] = deviceId
+    ? await db.select({ id: usersTable.id }).from(usersTable)
+        .where(and(eq(usersTable.deviceId, deviceId), eq(usersTable.isBanned, true))).limit(1)
+    : [];
+  const flagReasons = registrationSharingReview({
+    recentDeviceAccounts: recentDeviceCount,
+    recentNetworkAccounts: recentIpCount,
+    linkedBannedDeviceAccountId: linkedBannedDevice?.id,
+  });
+  const isFlagged = flagReasons.length > 0;
 
   const isOwner = isOwnerEmail(email);
   const passwordHash = hashPassword(password);
@@ -277,7 +254,7 @@ router.post("/auth/register", async (req, res): Promise<void> => {
           .from(usersTable)
           .where(eq(usersTable.id, referredByUserId));
 
-        const sameIp = referrer?.registrationIp && referrer.registrationIp === ip;
+        const sameIp = ip !== "unknown" && referrer?.registrationIp && referrer.registrationIp === ip;
         const sameDevice = referrer?.deviceId && deviceId && referrer.deviceId === deviceId;
         const isSuspicious = Boolean(sameIp || sameDevice);
         const suspiciousReason = [
@@ -757,7 +734,7 @@ router.post("/auth/login", async (req, res): Promise<void> => {
     await logAction(user.id, ip, ua, "login");
 
     // Fraud: assess login for ban-bypass attempts (fire-and-forget)
-    const loginDeviceId = (req.body.deviceId as string | undefined) ?? null;
+    const loginDeviceId = normalizeRegistrationDeviceId(req.body.deviceId);
     void import("../lib/fraudEngine").then(({ assessLogin }) => {
       void assessLogin(user.id, ip, loginDeviceId);
     }).catch(() => {});

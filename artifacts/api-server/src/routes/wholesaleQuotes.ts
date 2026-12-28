@@ -29,6 +29,7 @@ import { calculateWholesaleQuoteTotals, makeWholesalePublicRef } from "../lib/wh
 import {
   assertWholesalePaymentMethodAllowed,
   resolveWholesaleAllowedPaymentMethods,
+  wholesaleMethodsForCurrency,
 } from "../lib/wholesalePaymentMethods";
 import {
   WHOLESALE_QUOTE_MESSAGE_TYPE,
@@ -854,7 +855,19 @@ router.patch("/wholesale/quotations/:id", requireAuth, async (req, res): Promise
     taxPercent: req.body?.taxPercent ?? quote.taxPercent,
   });
 
-  const nextVersion = quote.version + (req.body?.items || req.body?.discountType != null || req.body?.discountValue != null || req.body?.shippingCost != null || req.body?.taxPercent != null ? 1 : 0);
+  const commercialChange = Boolean(
+    req.body?.items
+    || req.body?.discountType != null
+    || req.body?.discountValue != null
+    || req.body?.shippingCost != null
+    || req.body?.taxPercent != null
+    || req.body?.currency != null
+    || req.body?.commercialTerms != null
+    || req.body?.expiresAt != null
+    || req.body?.deliveryEstimateDays != null
+    || req.body?.deliveryLocation != null,
+  );
+  const nextVersion = quote.version + (commercialChange ? 1 : 0);
   const sendNow = !!req.body?.send;
   const patch: Record<string, unknown> = {
     updatedAt: new Date(),
@@ -909,7 +922,10 @@ router.patch("/wholesale/quotations/:id", requireAuth, async (req, res): Promise
   }
 
   const updated = await loadQuoteBundle(id);
-  if (sendNow && updated) await postQuoteCardToChat(updated, userId);
+  const alreadySent = quote.status !== "draft" || Boolean(quote.conversationId);
+  if (updated && (sendNow || (commercialChange && alreadySent && quote.status !== "draft"))) {
+    await postQuoteCardToChat(updated, userId);
+  }
   res.json({ quotation: updated ? serializeQuote(updated) : null });
 });
 
@@ -1052,16 +1068,51 @@ router.post("/wholesale/quotations/:id/respond", requireAuth, async (req, res): 
       });
       return;
     }
-    await db
-      .update(wholesaleQuotationsTable)
-      .set({
-        status: "accepted",
-        acceptedAt: new Date(),
-        lockedAt: new Date(),
-        termsAcceptedAt: new Date(),
-        updatedAt: new Date(),
-      })
-      .where(eq(wholesaleQuotationsTable.id, id));
+    const expectedVersion = Number(req.body?.expectedVersion);
+    const accepted = await db.transaction(async (tx) => {
+      const [locked] = await tx
+        .select()
+        .from(wholesaleQuotationsTable)
+        .where(eq(wholesaleQuotationsTable.id, id))
+        .for("update")
+        .limit(1);
+      if (!locked) return { ok: false as const, status: 404, body: { error: "Quotation not found" } };
+      if (!Number.isInteger(expectedVersion) || expectedVersion !== locked.version) {
+        return {
+          ok: false as const,
+          status: 409,
+          body: {
+            error: "Quotation changed. Review the new price before accepting.",
+            code: "QUOTE_CHANGED",
+            version: locked.version,
+            total: locked.total,
+            currency: locked.currency,
+          },
+        };
+      }
+      if (!["pending", "change_requested"].includes(locked.status)) {
+        return {
+          ok: false as const,
+          status: 409,
+          body: { error: `Cannot respond to quotation in status ${locked.status}` },
+        };
+      }
+      await tx
+        .update(wholesaleQuotationsTable)
+        .set({
+          status: "accepted",
+          acceptedAt: new Date(),
+          lockedAt: new Date(),
+          termsAcceptedAt: new Date(),
+          updatedAt: new Date(),
+        })
+        .where(eq(wholesaleQuotationsTable.id, id));
+      return { ok: true as const };
+    });
+    if (!accepted.ok) {
+      res.status(accepted.status).json(accepted.body);
+      return;
+    }
   } else if (action === "decline" || action === "reject") {
     await db
       .update(wholesaleQuotationsTable)
@@ -1182,11 +1233,15 @@ router.post("/wholesale/quotations/:id/payment-request", requireAuth, async (req
     if (p?.country) listingCountry = p.country;
   }
 
-  const allowed = resolveWholesaleAllowedPaymentMethods({
+  const allowedRaw = resolveWholesaleAllowedPaymentMethods({
     userAgent: req.get("user-agent"),
     buyerCountry: buyer?.country,
     listingCountry,
   });
+  const allowed = {
+    ...allowedRaw,
+    methods: wholesaleMethodsForCurrency(allowedRaw.methods, quote.currency),
+  };
 
   // Serialize competing taps from desktop and mobile on the same accepted quotation.
   const created = await db.transaction(async tx => {
@@ -1349,6 +1404,7 @@ router.get("/wholesale/payment-requests/:id", requireAuth, async (req, res): Pro
     buyerCountry: buyer?.country,
     listingCountry: null,
   });
+  const currencyMethods = wholesaleMethodsForCurrency(allowed.methods, pr.currency);
   res.json({
     paymentRequest: {
       id: pr.id,
@@ -1360,8 +1416,11 @@ router.get("/wholesale/payment-requests/:id", requireAuth, async (req, res): Pro
       amountMinor: pr.amountMinor,
       currency: pr.currency,
       status: pr.status,
-      allowedMethods: String(pr.allowedMethods || "stripe").split(","),
-      platformAllowedMethods: allowed.methods,
+      allowedMethods: wholesaleMethodsForCurrency(
+        String(pr.allowedMethods || "stripe").split(",") as Array<"stripe" | "fm_card">,
+        pr.currency,
+      ),
+      platformAllowedMethods: currencyMethods,
       paymentMethodUsed: pr.paymentMethodUsed,
       paidAt: pr.paidAt?.toISOString() ?? null,
       createdAt: pr.createdAt.toISOString(),
@@ -1417,7 +1476,10 @@ router.post("/wholesale/payment-requests/:id/checkout", requireAuth, async (req,
   });
   // Intersect stored + platform rules (server-side)
   const stored = String(pr.allowedMethods || "stripe").split(",") as Array<"stripe" | "fm_card">;
-  const methods = allowed.methods.filter((m) => stored.includes(m));
+  const methods = wholesaleMethodsForCurrency(
+    allowed.methods.filter((m) => stored.includes(m)),
+    pr.currency,
+  );
   const gate = assertWholesalePaymentMethodAllowed(method, methods, req.get("user-agent"));
   if (!gate.ok) {
     res.status(gate.status).json({ error: gate.error, code: gate.code });
@@ -1434,6 +1496,13 @@ router.post("/wholesale/payment-requests/:id/checkout", requireAuth, async (req,
   }
 
   if (method === "fm_card" || method === "wallet" || method === "fm_wallet") {
+    if (String(pr.currency || "").toUpperCase() !== "USD") {
+      res.status(400).json({
+        error: "FM Card can only pay USD quotes",
+        code: "FM_CARD_USD_ONLY",
+      });
+      return;
+    }
     if (isStoreNativeApp(req.get("user-agent"))) {
       res.status(403).json({
         error: "FM Card is unavailable in iOS and Android apps",

@@ -6,7 +6,7 @@ import { useGigFavorites } from "@/components/services/GigFavorites";
 import { useLanguage } from "@/context/LanguageContext";
 
 const C = {
-  green: "#00583B",
+  green: "#00A86B",
   ink: "#101020",
   muted: "#626877",
   border: "#E5E7EB",
@@ -27,6 +27,7 @@ export type DigitalMarketplaceCardProps = {
   fullWidth?: boolean;
   providerName?: string | null;
   providerAvatarUrl?: string | null;
+  verified?: boolean;
   onProvider?: () => void;
   onOpen: () => void;
   testID?: string;
@@ -37,12 +38,12 @@ export function DigitalMarketplaceCard({
   id,
   title,
   imageUrl,
-  formattedPrice,
+  formattedPrice: _formattedPrice,
   rating,
   reviewCount,
   width = 196,
   fullWidth = false,
-  providerName, providerAvatarUrl, onProvider,
+  providerName, providerAvatarUrl, verified, onProvider,
   onOpen,
   testID,
 }: DigitalMarketplaceCardProps) {
@@ -50,9 +51,8 @@ export function DigitalMarketplaceCard({
   const { favorites, toggleFavorite } = useGigFavorites();
   const favorited = !!favorites[id];
   const uri = imageUrl?.trim() || undefined;
-  const showRating = Number(reviewCount) > 0 || (Number(rating) || 0) > 0;
   const ratingLabel = (Number(rating) || 0).toFixed(1);
-  const countLabel = Number(reviewCount) > 0 ? `(${reviewCount})` : "";
+  const countLabel = `(${Number(reviewCount) || 0})`;
 
   return (
     <Pressable
@@ -77,66 +77,49 @@ export function DigitalMarketplaceCard({
             <Feather name="image" size={26} color="#94a3b8" />
           </View>
         )}
+        <Pressable
+          onPress={(e) => {
+            e.stopPropagation?.();
+            toggleFavorite(id);
+          }}
+          hitSlop={8}
+          style={styles.fav}
+          accessibilityRole="button"
+          accessibilityLabel={t("services_tabFavorites") || "Favorite"}
+          testID={`digital-mkt-fav-${id}`}
+        >
+          <Feather name="heart" size={16} color={favorited ? C.green : C.muted} />
+        </Pressable>
       </View>
 
       <View style={styles.body}>
-        <View style={styles.metaRow}>
-          {showRating ? (
-            <View style={styles.ratingRow}>
-              <Feather name="star" size={13} color={C.star} />
-              <Text style={styles.ratingText}>
-                {ratingLabel}
-                {countLabel ? ` ${countLabel}` : ""}
-              </Text>
-            </View>
-          ) : (
-            <Text style={styles.newBadge}>{t("services_newSeller") || "New"}</Text>
-          )}
-          <Pressable
-            onPress={(e) => {
-              e.stopPropagation?.();
-              toggleFavorite(id);
-            }}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel={t("services_tabFavorites") || "Favorite"}
-            testID={`digital-mkt-fav-${id}`}
-          >
-            <Feather name="heart" size={18} color={favorited ? C.green : C.ink} />
-          </Pressable>
-        </View>
-
-        {onProvider && (
-          <Pressable
-            accessibilityRole="button"
-            style={styles.provider}
-            onPress={(event) => { event.stopPropagation(); onProvider(); }}
-          >
-            {providerAvatarUrl ? (
-              <Image source={{ uri: providerAvatarUrl }} style={styles.avatar} contentFit="cover" />
-            ) : <Feather name="user" size={18} color={C.green} />}
-            <Text numberOfLines={1} style={{ flex: 1, color: C.ink }}>{providerName || t("seller")}</Text>
-          </Pressable>
-        )}
-        <Text style={styles.title} numberOfLines={fullWidth ? 4 : 2}>
+        <Pressable
+          accessibilityRole="button"
+          style={styles.provider}
+          onPress={(event) => {
+            event.stopPropagation();
+            onProvider?.();
+          }}
+        >
+          <Text numberOfLines={1} style={styles.providerName}>{providerName || t("seller")}</Text>
+          {verified ? <Feather name="check-circle" size={14} color={C.green} /> : null}
+        </Pressable>
+        <Text style={styles.title} numberOfLines={2}>
           {title}
         </Text>
-
-        {formattedPrice ? (
-          <Text style={styles.price}>
-            <Text style={styles.from}>{t("services_fromPrice") || "À partir de"} </Text>
-            {formattedPrice}
+        <View style={styles.ratingRow}>
+          <Feather name="star" size={13} color={C.star} />
+          <Text style={styles.ratingText}>
+            {ratingLabel} · {countLabel}
           </Text>
-        ) : (
-          <Text style={styles.priceMuted}>{t("services_quoteOnRequest") || "Quote on request"}</Text>
-        )}
+        </View>
       </View>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  provider: { flexDirection: "row", minHeight: 48, alignItems: "center", gap: 6 },
+  provider: { flexDirection: "row", alignItems: "center", gap: 6 },
   avatar: { width: 28, height: 28, borderRadius: 14 },
   card: {
     borderRadius: 14,
@@ -148,9 +131,22 @@ const styles = StyleSheet.create({
   cardStretch: { width: "100%", alignSelf: "stretch" },
   media: {
     width: "100%",
-    aspectRatio: 16 / 9,
+    aspectRatio: 16 / 10,
     backgroundColor: C.soft,
+    position: "relative",
   },
+  fav: {
+    position: "absolute",
+    top: 8,
+    right: 8,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: "rgba(255,255,255,0.94)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  providerName: { flexShrink: 1, color: C.ink, fontSize: 13, fontWeight: "800" },
   image: { width: "100%", height: "100%" },
   fallback: { flex: 1, alignItems: "center", justifyContent: "center" },
   body: { paddingHorizontal: 10, paddingTop: 8, paddingBottom: 12, gap: 6 },

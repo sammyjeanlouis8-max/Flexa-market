@@ -113,7 +113,7 @@ function Ticket(){
     }
   };
 
-  const staffOk = isAdmin || can("reports");
+  const staffOk = isAdmin || can("supportTickets");
 
   return (
       <KeyboardAvoidingView

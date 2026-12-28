@@ -57,7 +57,7 @@ export default function SettingsNotificationsScreen() {
 
   useEffect(() => {
     setIssue(null);
-    if (Platform.OS !== "android" || !enabled || !token || !userId || pushSaving) return;
+    if ((Platform.OS !== "android" && Platform.OS !== "ios") || !enabled || !token || !userId || pushSaving) return;
     let disposed = false;
     let checking = false;
     const check = async () => {
@@ -173,6 +173,7 @@ export default function SettingsNotificationsScreen() {
               style={styles.linkCard}
               onPress={() => {
                 if (issue === "retry") setRetry(n => n + 1);
+                else if (Platform.OS === "ios") void Linking.openSettings().catch(() => setError(t("settings_notifyLoadFailed")));
                 else void Linking.sendIntent("android.settings.APP_NOTIFICATION_SETTINGS", [
                   { key: "android.provider.extra.APP_PACKAGE", value: getPushPrepStatus().androidPackage },
                 ]).catch(() => Linking.openSettings()).catch(() => setError(t("settings_notifyLoadFailed")));

@@ -5,6 +5,7 @@ import { transitionWholesaleOrder } from "../lib/wholesaleOrderState";
 import { catalogCountries, selectedCatalogCountries, catalogFilter, matchesCatalogCountry, mayManageCatalog, wholesaleRecordFilter } from "../lib/catalogScope";
 import { canonicalizeMarketplaceCountry } from "../lib/marketplaceCountryEligibility";
 import { Router } from "express";
+import { limitModuleWrites } from "../lib/moduleWriteRateLimit";
 import { and, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
 import {
   db,
@@ -113,6 +114,7 @@ import {
 import { getWholesaleSellerSettlementStatus } from "../lib/wholesaleStripe";
 
 const router = Router();
+router.use(limitModuleWrites);
 
 /** Keep in sync with marketplace `WHOLESALE_PUBLIC_LAUNCH`. */
 const WHOLESALE_PUBLIC_LAUNCH = true;

@@ -16,6 +16,7 @@ describe("Expo push token ownership + cross-account isolation", () => {
     expect(expoPush).toMatch(/eq\(expoPushTokensTable\.userId,\s*userId\)/);
     expect(expoPush).toMatch(/deleteExpoPushToken\([\s\S]*userId:\s*number/);
     expect(pushRoute).toMatch(/token or deviceId required/);
+    expect(pushRoute).toMatch(/uniqueTokens/);
     expect(pushRoute).toMatch(/deleted/);
   });
 
@@ -45,6 +46,17 @@ describe("Expo push token ownership + cross-account isolation", () => {
     expect(channels).toContain('"admin-broadcast"');
     expect(channels).toContain('"flexa-tv"');
     expect(channels).toContain('"system"');
+  });
+
+  it("pairs Expo receipts with the token that produced each ticket", () => {
+    expect(expoPush).toMatch(/expoReceiptTargets/);
+    expect(expoPush).toMatch(/newestPushRowsPerDevice/);
+    expect(expoPush).not.toMatch(/tokens: validTokens\.map/);
+  });
+
+  it("replaces an older token for the same install after rotation", () => {
+    expect(expoPush).toMatch(/rotated Expo or APNs token must replace/);
+    expect(expoPush).toMatch(/isApnsToken\(sibling\.token\) !== incomingApns/);
   });
 
   it("adds device_id index migration for ownership transfers", () => {

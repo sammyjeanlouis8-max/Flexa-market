@@ -19,6 +19,7 @@ import { db, usersTable, notificationsTable } from "@workspace/db";
 import { eq, sql, and, gte, desc } from "drizzle-orm";
 import { logger } from "./logger";
 import { userInAdminScope } from "./adminScope";
+import { SHARED_NETWORK_REVIEW_AT } from "./accountSharingPolicy";
 import type { Request } from "express";
 
 // ─── Constants ───────────────────────────────────────────────────────────────
@@ -199,7 +200,8 @@ export async function checkAccountVelocity(ip: string): Promise<{ flagged: boole
     `);
     const rows = result.rows as Array<Record<string, unknown>>;
     const cnt = Number(rows[0]?.cnt ?? 0);
-    return { flagged: cnt >= 3, count: cnt };
+    // Count includes the just-created account.
+    return { flagged: cnt > SHARED_NETWORK_REVIEW_AT, count: cnt };
   } catch { return { flagged: false, count: 0 }; }
 }
 
@@ -403,7 +405,8 @@ export async function assessNewAccount(
   // Device reuse signal (already handled in register, but record in fraud system)
   if (deviceId) {
     const reusedResult = await db.execute(sql`
-      SELECT id, is_banned FROM users WHERE device_id = ${deviceId} AND id != ${userId} LIMIT 1
+      SELECT id, is_banned FROM users WHERE device_id = ${deviceId} AND id != ${userId}
+      ORDER BY is_banned DESC, id LIMIT 1
     `);
     const reusedRows = reusedResult.rows as Array<Record<string, unknown>>;
     const reused = reusedRows[0];
@@ -412,15 +415,14 @@ export async function assessNewAccount(
       const wasBanned = Boolean(reused.is_banned);
       if (wasBanned) {
         deviceScore = 20;
-        await logFraudEvent(userId, "banned_device", "critical", 20, { deviceId, linkedUserId }, ip);
-        await createFraudAlert(userId, "banned_device", "critical",
-          "🚨 Banned Device Detected",
-          `New account registered with device previously linked to a banned account (#${linkedUserId}).`,
-          { deviceId, linkedUserId }
+        await logFraudEvent(userId, "banned_device", "high", 20, { deviceId, linkedUserId, reviewOnly: true }, ip);
+        await createFraudAlert(userId, "banned_device", "high",
+          "Possible shared device linked to prior ban — review",
+          `Device associated with banned account #${linkedUserId}; shared or second-hand devices are not proof of identity.`,
+          { deviceId, linkedUserId, reviewOnly: true }
         );
       } else {
-        deviceScore = 10;
-        await logFraudEvent(userId, "device_reuse", "medium", 10, { deviceId, linkedUserId }, ip);
+        await logFraudEvent(userId, "device_reuse", "low", 0, { deviceId, linkedUserId }, ip);
       }
     }
   }
@@ -479,12 +481,12 @@ export async function assessLogin(userId: number, ip: string, deviceId?: string 
       if (bannedDevice) {
         const bannedUserId = Number(bannedDevice.id);
         const deviceScore = 20;
-        await logFraudEvent(userId, "ban_bypass_attempt", "critical", 20,
-          { deviceId, bannedUserId }, ip);
-        await createFraudAlert(userId, "ban_bypass", "critical",
-          "🚨 Ban Bypass Attempt",
-          `User #${userId} logged in with a device linked to banned account #${bannedUserId}.`,
-          { deviceId, bannedUserId }
+        await logFraudEvent(userId, "ban_bypass_attempt", "high", 20,
+          { deviceId, bannedUserId, reviewOnly: true }, ip);
+        await createFraudAlert(userId, "ban_bypass", "high",
+          "Possible shared device linked to prior ban — review",
+          `User #${userId} shares a device with banned account #${bannedUserId}; this alone does not establish ban evasion.`,
+          { deviceId, bannedUserId, reviewOnly: true }
         );
         const existing = await getUserRiskScore(userId);
         const newScore = await upsertRiskScore(userId, { deviceScore: Math.max(deviceScore, existing?.deviceScore ?? 0) });

@@ -122,9 +122,10 @@ test("center-staff edits existing pro via PATCH instead of duplicating, and all 
 test("Beauty browse screens read search params and load owner categories from backend", () => {
   const discover = read("app/beauty/discover.tsx");
   assert.match(discover, /useLocalSearchParams/);
-  assert.match(discover, /resolveStaffBrowseCountry/);
-  assert.match(read("app/beauty/c/[slug].tsx"), /resolveStaffBrowseCountry/);
-  assert.match(read("app/beauty/map.tsx"), /resolveStaffBrowseCountry/);
+  assert.match(discover, /resolveBeautyBrowseCountry/);
+  assert.match(read("app/beauty/c/[slug].tsx"), /resolveBeautyBrowseCountry/);
+  assert.match(read("app/beauty/map.tsx"), /resolveBeautyBrowseCountry/);
+  assert.doesNotMatch(discover, /resolveStaffBrowseCountry/);
   assert.match(read("components/beauty/BeautyCountryPicker.tsx"), /"United States"/);
 
   const apiBeauty = fs.readFileSync(

@@ -24,7 +24,7 @@ import {
   formatBeautyMoney,
   type BeautyBusiness,
 } from "@/lib/beautyApi";
-import { resolveStaffBrowseCountry } from "@/lib/staffBrowseCountry";
+import { resolveBeautyBrowseCountry } from "@/lib/beautyBrowseCountry";
 import { beautyTheme as T } from "@/lib/beautyTheme";
 
 const HOME_CATEGORIES = BEAUTY_PRIMARY_CATEGORIES;
@@ -41,7 +41,7 @@ export default function BeautyHubScreen() {
   const [q, setQ] = useState("");
   const [serviceLocation, setServiceLocation] = useState<"at_business" | "at_customer" | "all">("all");
   const requestVersion = useRef(0);
-  const browse = resolveStaffBrowseCountry({ user, marketCountry });
+  const browse = resolveBeautyBrowseCountry({ user, marketCountry });
   const country = browse.country;
 
   const load = useCallback(async () => {

@@ -185,8 +185,9 @@ export default function BeautyBusinessProfileScreen() {
     [row?.services],
   );
 
-  function selectService(service: BeautyService) {
+  function openService(service: BeautyService) {
     setSelectedServiceId(service.id);
+    router.push(`/beauty/service/${service.id}` as any);
   }
 
   function bookService(service?: BeautyService) {
@@ -618,7 +619,11 @@ export default function BeautyBusinessProfileScreen() {
                           ]}
                           testID={`beauty-service-${svc.id}`}
                         >
-                          <Pressable onPress={() => selectService(svc)}>
+                          <Pressable
+                            onPress={() => openService(svc)}
+                            accessibilityRole="button"
+                            accessibilityLabel={svc.name}
+                          >
                             {svc.imageUrl ? (
                               <Image source={{ uri: svc.imageUrl }} style={styles.svcImg} />
                             ) : (
@@ -627,7 +632,7 @@ export default function BeautyBusinessProfileScreen() {
                               </View>
                             )}
                           </Pressable>
-                          <Pressable style={{ flex: 1, gap: 3 }} onPress={() => selectService(svc)}>
+                          <Pressable style={{ flex: 1, gap: 3 }} onPress={() => openService(svc)}>
                             <Text style={styles.svcName} numberOfLines={2}>{svc.name}</Text>
                             {svc.description ? (
                               <Text style={styles.svcDesc} numberOfLines={2}>{svc.description}</Text>
@@ -677,12 +682,9 @@ export default function BeautyBusinessProfileScreen() {
                           testID={`beauty-model-${svc.id}`}
                         >
                           <Pressable
-                            onPress={() => selectService(svc)}
+                            onPress={() => openService(svc)}
                             accessibilityRole="button"
-                            accessibilityState={{ selected: selectedServiceId === svc.id }}
-                            accessibilityLabel={
-                              t("beauty_selectModel") || `Select ${svc.name}`
-                            }
+                            accessibilityLabel={svc.name}
                           >
                             {svc.imageUrl ? (
                               <Image source={{ uri: svc.imageUrl }} style={styles.modelImg} />

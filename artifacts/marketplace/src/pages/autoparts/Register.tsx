@@ -619,7 +619,12 @@ function ImageUploadCard({
             accept="image/jpeg,image/png,image/webp,image/avif"
             className="hidden"
             disabled={uploading}
-            onChange={(e) => onPick(e.target.files?.[0] ?? null)}
+            onChange={(e) => {
+              const file = e.currentTarget.files?.[0] ?? null;
+              // Reset the input so choosing the same file after removal or a failed upload works.
+              e.currentTarget.value = "";
+              if (file) onPick(file);
+            }}
           />
         </label>
         {url ? (

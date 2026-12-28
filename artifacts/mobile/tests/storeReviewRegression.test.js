@@ -128,6 +128,8 @@ test("support and offer notifications open the correct native screens", () => {
   const push = adapter("lib/notificationDeepLink.ts", { "./nativePath": adapter("lib/nativePath.ts") });
   const route = push.pathFromNotificationData;
   assert.equal(route({ screen: "support", params: { threadId: 27 } }), "/support/27");
+  assert.equal(route({ url: "/admin/deliveries?reviewId=81" }), "/admin/deliveries?reviewId=81");
+  assert.equal(bell.notificationNativeHref({ type: "admin_delivery_force_review", referenceId: 81 }), "/admin/deliveries?reviewId=81");
   assert.equal(route({ screen: "support", url: "/support/29" }), "/support/29");
   assert.equal(route({ screen: "support", threadId: "../orders" }), "/support");
   assert.equal(route({ screen: "offers" }), "/offers");

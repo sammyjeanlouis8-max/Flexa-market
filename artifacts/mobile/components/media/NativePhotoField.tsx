@@ -289,6 +289,7 @@ export function NativePhotoField({
         allowsEditing,
         aspect,
         cameraOnly,
+        galleryOnly: galleryOnly && !cameraOnly,
         copy,
       });
       if (!picked[0]) return;

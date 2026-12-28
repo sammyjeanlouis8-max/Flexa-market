@@ -1,5 +1,7 @@
 import {AdminHandoffs} from "@/components/Handoff";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
+import { useSearch, useLocation } from "wouter";
+import { forceReviewCopy } from "@/lib/forceReviewCopy";
 import { useAuth } from "@/contexts/auth";
 import { useTranslation } from "react-i18next";
 import { useToast } from "@/hooks/use-toast";
@@ -57,6 +59,7 @@ interface DeliveryRow {
   dropoffPhotoUrl?: string | null;
   listingTitle?: string | null;
   listingImage?: string | null;
+  forceReview?: {status: string; reason?: string; requestedBy?: string; requestedAt?: string; claimedBy?: string; claimedAt?: string; completedAt?: string} | null;
 }
 
 function StatCard({ icon: Icon, label, value, sub, color, bg }: {
@@ -90,8 +93,17 @@ interface TipStats {
 }
 
 export default function AdminDeliveryPanel() {
-  const { token } = useAuth();
-  const { t } = useTranslation();
+  const { token, user } = useAuth();
+  const canAdjustDelivery = !!user && !["support", "moderator"].includes(user.role) &&
+    (user.role === "superadmin" || user.isSuperAdmin);
+  const { t, i18n } = useTranslation();
+  const copy = forceReviewCopy(i18n.language);
+  const reviewId = new URLSearchParams(useSearch()).get("reviewId");
+  const [, navigate] = useLocation();
+  const canRequestReview = canAdjustDelivery || user?.role === "admin" || (!!user?.isAdmin && !["support","moderator"].includes(user.role));
+  const [reviewNotes, setReviewNotes] = useState<Record<number,string>>({});
+  const [requestingId, setRequestingId] = useState<number|null>(null);
+  const loadRevision = useRef(0);
   const { toast } = useToast();
   const [deliveries, setDeliveries] = useState<DeliveryRow[]>([]);
   const [loading, setLoading] = useState(false);
@@ -107,6 +119,7 @@ export default function AdminDeliveryPanel() {
 
   /** Admin force-cancel — refunds buyer automatically */
   const handleCancel = async (id: number) => {
+    if (!canAdjustDelivery) return;
     if (!confirm(t("adminDelivery.cancelConfirm"))) return;
     setCancellingId(id);
     try {
@@ -122,7 +135,12 @@ export default function AdminDeliveryPanel() {
         if (data.refundedAmount) {
           alert(t("adminDelivery.cancelRefundSuccess", { amount: Number(data.refundedAmount).toFixed(2) }));
         }
+      } else {
+        const err = await res.json().catch(() => ({}));
+        toast({ title: err.error ?? t("admin.loadError"), variant: "destructive" });
       }
+    } catch {
+      toast({ title: t("admin.loadError"), variant: "destructive" });
     } finally {
       setCancellingId(null);
     }
@@ -130,6 +148,7 @@ export default function AdminDeliveryPanel() {
 
   /** Admin force-complete — finishes delivery driver couldn't complete */
   const handleForceComplete = async (id: number) => {
+    if (!canAdjustDelivery) return;
     if (!confirm(t("adminDelivery.forceCompleteConfirm"))) return;
     setForceCompletingId(id);
     try {
@@ -141,7 +160,8 @@ export default function AdminDeliveryPanel() {
         setDeliveries(prev =>
           prev.map(d => d.id === id ? { ...d, status: "delivered" } : d),
         );
-        alert(t("adminDelivery.forceCompleteSuccess"));
+        await load(true);
+        alert(copy[4]);
       } else {
         const err = await res.json().catch(() => ({}));
         alert(err.error ?? t("adminDelivery.forceCompleteError"));
@@ -151,24 +171,45 @@ export default function AdminDeliveryPanel() {
     }
   };
 
-  const load = async () => {
-    setLoading(true);
+  const requestForceReview = async (id: number) => {
+    const reason = (reviewNotes[id] || "").trim();
+    if (!canRequestReview || reason.length < 5 || reason.length > 600 || requestingId !== null) return;
+    setRequestingId(id);
+    try {
+      const res = await fetch(`/api/admin/deliveries/${id}/force-review`, {
+        method: "POST", headers: {Authorization: `Bearer ${token}`, "Content-Type":"application/json"},
+        body: JSON.stringify({reason}),
+      });
+      if (!res.ok) throw new Error((await res.json().catch(()=>({}))).error || t("admin.loadError"));
+      setReviewNotes(n => ({...n,[id]:""}));
+      await load(true);
+    } catch (err) {
+      toast({ title: err instanceof Error ? err.message : t("admin.loadError"), variant:"destructive"});
+    } finally { setRequestingId(null); }
+  };
+
+  const load = async (silent = false) => {
+    const revision = ++loadRevision.current;
+    if (!silent) setLoading(true);
     try {
       const params = new URLSearchParams();
-      if (statusFilter !== "all") params.set("status", statusFilter);
-      if (countryFilter !== "all") params.set("country", countryFilter);
+      if (reviewId && /^[1-9][0-9]*$/.test(reviewId)) params.set("reviewId", reviewId);
+      else {
+        if (statusFilter !== "all") params.set("status", statusFilter);
+        if (countryFilter !== "all") params.set("country", countryFilter);
+      }
       const res = await fetch(`/api/admin/deliveries?${params}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (res.ok) {
         const data = await res.json();
-        setDeliveries(data.deliveries ?? []);
+        if (revision === loadRevision.current) setDeliveries(data.deliveries ?? []);
       } else {
         toast({ title: t("admin.loadError"), variant: "destructive" });
       }
     } catch {
       toast({ title: t("admin.loadError"), variant: "destructive" });
-    } finally { setLoading(false); }
+    } finally { if (revision === loadRevision.current) setLoading(false); }
   };
 
   const loadTips = async () => {
@@ -197,7 +238,11 @@ export default function AdminDeliveryPanel() {
     } finally { setRatingsLoading(false); }
   };
 
-  useEffect(() => { load(); }, [statusFilter, countryFilter]);
+  useEffect(() => {
+    void load();
+    const timer = setInterval(() => { if (document.visibilityState === "visible") void load(true); }, 15000);
+    return () => { clearInterval(timer); loadRevision.current++; };
+  }, [statusFilter, countryFilter, reviewId, token]);
   useEffect(() => { if (activeTab === "tips") loadTips(); }, [activeTab]);
   useEffect(() => { if (activeTab === "ratings") loadRatings(); }, [activeTab]);
 
@@ -211,6 +256,7 @@ export default function AdminDeliveryPanel() {
   return (
     <div className="space-y-6">
       <AdminHandoffs/>
+      {reviewId && <Button variant="outline" onClick={() => navigate("/admin/deliveries")}>#{reviewId} · {t("adminNav.deliveries")} ×</Button>}
 
       {/* ── Header ─────────────────────────────────────────────────────── */}
       <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -221,7 +267,7 @@ export default function AdminDeliveryPanel() {
           <p className="text-xs text-muted-foreground mt-0.5">Tout livrezon ak analitik</p>
         </div>
         <Button size="sm" variant="outline" className="h-8 rounded-xl text-xs gap-1.5"
-          onClick={activeTab === "tips" ? loadTips : activeTab === "ratings" ? loadRatings : load}
+          onClick={() => void (activeTab === "tips" ? loadTips() : activeTab === "ratings" ? loadRatings() : load())}
           disabled={loading || tipsLoading || ratingsLoading}>
           <RefreshCw className={`h-3.5 w-3.5 ${(loading || tipsLoading || ratingsLoading) ? "animate-spin" : ""}`} />
           Rafraîchi
@@ -707,8 +753,20 @@ export default function AdminDeliveryPanel() {
                         </div>
                       )}
 
+                      {d.forceReview && <div className="rounded-lg border p-3 space-y-1 text-xs">
+                        <p className="font-bold">{d.forceReview.status === "requested" ? copy[2] : d.forceReview.status === "processing" ? copy[3] : d.forceReview.status === "closed" ? copy[8] : copy[4]}</p>
+                        {d.forceReview.requestedBy && <p>{copy[5]}: {d.forceReview.requestedBy}{d.forceReview.requestedAt ? " · " + new Date(d.forceReview.requestedAt).toLocaleString() : ""}</p>}
+                        {d.forceReview.reason && <p className="whitespace-pre-wrap break-words">{d.forceReview.reason}</p>}
+                        {d.forceReview.claimedBy && <p>{copy[6]}: {d.forceReview.claimedBy}{d.forceReview.claimedAt ? " · " + new Date(d.forceReview.claimedAt).toLocaleString() : ""}</p>}
+                      </div>}
+                      {canRequestReview && !d.forceReview && ["picked_up","on_the_way","arrived","buyer_absent"].includes(d.status) && <div className="space-y-2">
+                        <textarea value={reviewNotes[d.id] || ""} onChange={e => setReviewNotes(n => ({...n,[d.id]:e.target.value}))}
+                          placeholder={copy[1]} aria-label={copy[1]} maxLength={600} rows={2} className="w-full rounded-lg border bg-background p-2 text-sm"/>
+                        <Button size="sm" disabled={requestingId !== null || (reviewNotes[d.id] || "").trim().length < 5}
+                          onClick={() => void requestForceReview(d.id)}>{copy[0]}</Button>
+                      </div>}
                       <div className="flex items-center gap-2 flex-wrap pt-0.5">
-                        {(d.status === "waiting" || d.status === "driver_assigned") && (
+                        {canAdjustDelivery && (d.status === "waiting" || d.status === "driver_assigned") && (
                           <button
                             type="button"
                             onClick={() => handleCancel(d.id)}
@@ -720,7 +778,7 @@ export default function AdminDeliveryPanel() {
                               : <><Ban className="h-3.5 w-3.5" /> {t("adminDelivery.cancelBtn")}</>}
                           </button>
                         )}
-                        {(["picked_up", "on_the_way", "arrived", "buyer_absent"].includes(d.status)) && (
+                        {canAdjustDelivery && d.forceReview?.status === "requested" && ["picked_up", "on_the_way", "arrived", "buyer_absent"].includes(d.status) && (
                           <button
                             type="button"
                             onClick={() => handleForceComplete(d.id)}
@@ -729,7 +787,7 @@ export default function AdminDeliveryPanel() {
                           >
                             {forceCompletingId === d.id
                               ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> {t("adminDelivery.forceCompletingLabel")}</>
-                              : <><CheckCheck className="h-3.5 w-3.5" /> {t("adminDelivery.forceCompleteBtn")}</>}
+                              : <><CheckCheck className="h-3.5 w-3.5" /> {copy[7]}</>}
                           </button>
                         )}
                       </div>

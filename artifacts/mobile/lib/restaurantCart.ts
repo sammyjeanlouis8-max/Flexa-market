@@ -100,9 +100,13 @@ export async function cartConflictsWithRestaurant(restaurantId: number): Promise
 export async function upsertCartLine(
   restaurant: { id: number; name: string },
   line: RestaurantCartLine,
+  opts?: { replaceQuantity?: boolean },
 ): Promise<RestaurantCartState> {
   return enqueueWrite(async () => {
     const existing = await getRestaurantCart();
+    if (existing && existing.lines.length > 0 && existing.restaurantId !== restaurant.id) {
+      throw new Error("CART_RESTAURANT_CONFLICT");
+    }
     const clean = sanitizeLine(line);
     if (!clean.dailyMenuItemId) {
       throw new Error("Invalid dish");
@@ -132,9 +136,12 @@ export async function upsertCartLine(
     if (clean.quantity <= 0) {
       if (idx >= 0) lines.splice(idx, 1);
     } else if (idx >= 0) {
-      lines[idx] = { ...lines[idx], ...clean };
+      const nextQty = opts?.replaceQuantity
+        ? clean.quantity
+        : sanitizeQuantity(lines[idx].quantity + clean.quantity);
+      lines[idx] = { ...lines[idx], ...clean, quantity: Math.min(99, nextQty) };
     } else {
-      lines.push(clean);
+      lines.push({ ...clean, quantity: Math.min(99, clean.quantity) });
     }
 
     const next: RestaurantCartState = {

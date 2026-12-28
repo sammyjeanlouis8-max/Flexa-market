@@ -8,8 +8,10 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from "react-native";
+import { ServicesFeedCard } from "@/components/services/ServicesFeedCard";
 import { ServicesShell } from "@/components/services/ServicesShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
@@ -20,6 +22,8 @@ export default function ServicesFavoritesScreen() {
   const { t } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
+  const { width: winW } = useWindowDimensions();
+  const cardWidth = Math.floor((winW - 32 - 12) / 2);
   const [rows, setRows] = useState<ServicesBusiness[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -50,7 +54,7 @@ export default function ServicesFavoritesScreen() {
             tintColor={T.accent}
           />
         }
-        contentContainerStyle={{ paddingBottom: 24 }}
+        contentContainerStyle={{ paddingBottom: 24, paddingHorizontal: 16 }}
       >
         {loading ? (
           <ActivityIndicator color={T.accent} style={{ marginTop: 24 }} />
@@ -66,19 +70,24 @@ export default function ServicesFavoritesScreen() {
             </Pressable>
           </View>
         ) : (
-          rows.map((r) => (
-            <Pressable testID="auto-favorites-2247058b"
-              key={r.id}
-              style={styles.card}
-              onPress={() => router.push(`/services/${r.id}` as any)}
-            >
-              <Text style={styles.title}>{r.name}</Text>
-              <Text style={styles.meta}>
-                {(r.avgRating ?? 0) > 0 ? `★ ${(r.avgRating ?? 0).toFixed(1)} · ` : ""}
-                {r.city}, {r.country}
-              </Text>
-            </Pressable>
-          ))
+          <View style={styles.grid} testID="services-favorites-grid">
+            {rows.map((r) => (
+              <ServicesFeedCard
+                key={r.id}
+                id={r.id}
+                title={r.name}
+                imageUrl={r.coverUrl || r.logoUrl}
+                providerName={r.name}
+                providerAvatarUrl={r.logoUrl}
+                location={[r.city, r.country].filter(Boolean).join(", ")}
+                rating={r.avgRating}
+                reviewCount={r.ratingCount}
+                width={cardWidth}
+                onOpen={() => router.push(`/services/${r.id}` as any)}
+                testID={`services-favorite-${r.id}`}
+              />
+            ))}
+          </View>
         )}
       </ScrollView>
     </ServicesShell>
@@ -86,6 +95,7 @@ export default function ServicesFavoritesScreen() {
 }
 
 const styles = StyleSheet.create({
+  grid: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
   empty: {
     alignItems: "center",
     padding: 28,

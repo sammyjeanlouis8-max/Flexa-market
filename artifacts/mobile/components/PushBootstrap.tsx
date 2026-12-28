@@ -17,7 +17,6 @@ import {
 } from "@/lib/notificationDeepLink";
 import { markNotificationRead } from "@/lib/notificationsApi";
 import {
-  clearLocalPushState,
   getActivePushUserId,
   registerExpoPushToken,
   setActivePushUser,
@@ -88,7 +87,7 @@ export function PushBootstrap() {
         | Record<string, unknown>
         | undefined;
       // Drop already-delivered cross-account leftovers after account switch.
-      if (token && !intendedUserMatches(data)) {
+      if (!intendedUserMatches(data)) {
         void Notifications.dismissNotificationAsync(notification.request.identifier).catch(
           () => {},
         );
@@ -127,11 +126,14 @@ export function PushBootstrap() {
     };
   }, [router, token, user?.id]);
 
-  // On logout, wipe tray + badge even if unregister raced.
+  // On logout, wipe the tray and badge. Keep the stored push token until
+  // unregister finishes; clearing it here raced the server DELETE.
   useEffect(() => {
     if (Platform.OS === "web") return;
     if (token) return;
-    void clearLocalPushState().catch(() => {});
+    setActivePushUser(null);
+    void Notifications.dismissAllNotificationsAsync().catch(() => {});
+    void Notifications.setBadgeCountAsync(0).catch(() => {});
   }, [token]);
 
   return null;

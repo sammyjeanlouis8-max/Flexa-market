@@ -39,7 +39,8 @@ export default function WholesalePaymentCheckout() {
         const pr = await reload();
         const pm = await fetchWholesalePaymentMethods();
         const allowed = (pr.platformAllowedMethods || pr.allowedMethods || pm.methods || ["stripe"]) as string[];
-        setMethods(allowed);
+        const currency = String(pr.currency || "USD").toUpperCase();
+        setMethods(currency === "USD" ? allowed : allowed.filter((method) => method !== "fm_card"));
         setMethod(allowed.includes("stripe") ? "stripe" : (allowed[0] as any));
         setError(null);
       } catch (e: any) {

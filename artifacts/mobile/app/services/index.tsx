@@ -39,7 +39,7 @@ import { CATALOG_LIST_VIRTUALIZATION } from "@/lib/listVirtualization";
 const PAGE_SIZE = 20;
 
 const C = {
-  green: "#00583B",
+  green: "#00A86B",
   ink: "#101020",
   muted: "#626877",
   border: "#DFE4E8",
@@ -59,11 +59,10 @@ export default function ServicesHubScreen() {
   const { country: shoppingCountry } = useMarketplace();
   const router = useRouter();
   const { width: winW } = useWindowDimensions();
-  const columns = winW >= 900 ? 3 : winW >= 640 ? 2 : 1;
+  const columns = winW >= 900 ? 3 : 2;
   const pad = 16;
   const gap = 12;
-  const cardWidth =
-    columns === 1 ? winW - pad * 2 : Math.floor((winW - pad * 2 - gap * (columns - 1)) / columns);
+  const cardWidth = Math.floor((winW - pad * 2 - gap * (columns - 1)) / columns);
 
   const [mode, setMode] = useState<Mode>("digital");
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
@@ -215,6 +214,7 @@ export default function ServicesHubScreen() {
           }}
           testID="services-mode-local"
         >
+          <Feather name="map-pin" size={15} color={mode === "local" ? "#fff" : C.ink} />
           <Text style={[styles.modeTitle, mode === "local" && styles.modeTitleOn]}>
             {t("services_localServices") || "Local"}
           </Text>
@@ -228,6 +228,7 @@ export default function ServicesHubScreen() {
           }}
           testID="services-mode-digital"
         >
+          <Feather name="monitor" size={15} color={mode === "digital" ? "#fff" : C.ink} />
           <Text style={[styles.modeTitle, mode === "digital" && styles.modeTitleOn]}>
             {t("services_digitalServices") || "Numérique"}
           </Text>
@@ -236,7 +237,7 @@ export default function ServicesHubScreen() {
 
       <View style={styles.ctaRow} testID="services-home-ctas">
         <Pressable
-          style={styles.ctaPrimary}
+          style={styles.ctaCreate}
           onPress={() =>
             router.push(
               (mode === "digital" ? "/services/digital/sell" : "/services/onboarding") as any,
@@ -244,40 +245,19 @@ export default function ServicesHubScreen() {
           }
           testID="services-home-create"
         >
-          <Feather name="plus" size={15} color="#fff" />
-          <Text style={styles.ctaPrimaryText}>
-            {mode === "digital"
-              ? t("services_createGig") || "Create gig"
-              : t("services_registerBusiness") || "Register as a pro"}
+          <Feather name="plus" size={16} color={C.green} />
+          <Text style={styles.ctaCreateText}>
+            {t("services_createGig") || "Créer un service"}
           </Text>
         </Pressable>
         <Pressable
-          style={styles.ctaSecondary}
-          onPress={() => router.push("/services/discover" as any)}
+          style={styles.ctaExplore}
+          onPress={() => router.push((mode === "digital" ? "/services/digital" : "/services/discover") as any)}
           testID="services-home-discover"
         >
-          <Text style={styles.ctaSecondaryText}>{t("services_discover") || "Explore"}</Text>
+          <Feather name="search" size={16} color="#fff" />
+          <Text style={styles.ctaExploreText}>{t("services_discover") || "Explorer"}</Text>
         </Pressable>
-        {mode === "digital" ? (
-          <Pressable
-            style={styles.ctaSecondary}
-            onPress={() => router.push("/services/digital/orders" as any)}
-            testID="services-home-orders"
-          >
-            <Feather name="shopping-cart" size={14} color={C.ink} />
-            <Text style={styles.ctaSecondaryText}>
-              {t("services_myDigitalOrders") || "Orders"}
-            </Text>
-          </Pressable>
-        ) : (
-          <Pressable
-            style={styles.ctaSecondary}
-            onPress={() => router.push("/services/center" as any)}
-            testID="services-home-center"
-          >
-            <Text style={styles.ctaSecondaryText}>{t("services_tabCenter") || "Center"}</Text>
-          </Pressable>
-        )}
       </View>
 
       <View style={styles.searchRow}>
@@ -307,7 +287,7 @@ export default function ServicesHubScreen() {
           accessibilityLabel={t("services_clearFilters") || "Clear filters"}
           testID="services-feed-filter"
         >
-          <Feather name="x-circle" size={18} color={C.ink} />
+          <Feather name="sliders" size={18} color={C.ink} />
         </Pressable>
       </View>
 
@@ -435,7 +415,7 @@ export default function ServicesHubScreen() {
               rating={b.avgRating}
               reviewCount={b.ratingCount}
               verified={!!b.identityVerifiedBadge}
-              width={columns > 1 ? cardWidth : undefined}
+              width={cardWidth}
               onOpen={() => router.push(`/services/${b.id}` as any)}
               testID={`services-feed-local-${b.id}`}
             />
@@ -462,8 +442,11 @@ const styles = StyleSheet.create({
   },
   modeChip: {
     flex: 1,
+    flexDirection: "row",
     alignItems: "center",
-    borderRadius: 999,
+    justifyContent: "center",
+    gap: 6,
+    borderRadius: 14,
     paddingVertical: 12,
   },
   modeChipOn: { backgroundColor: C.green },
@@ -475,28 +458,30 @@ const styles = StyleSheet.create({
     gap: 8,
     marginBottom: 12,
   },
-  ctaPrimary: {
+  ctaCreate: {
+    flex: 1,
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: "center",
     gap: 6,
-    backgroundColor: C.green,
-    borderRadius: 999,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-  },
-  ctaPrimaryText: { color: C.white, fontWeight: "800", fontSize: 12 },
-  ctaSecondary: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    borderRadius: 999,
+    borderRadius: 16,
     borderWidth: 1,
     borderColor: C.border,
     backgroundColor: C.white,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+    minHeight: 48,
   },
-  ctaSecondaryText: { color: C.ink, fontWeight: "800", fontSize: 12 },
+  ctaCreateText: { color: C.green, fontWeight: "800", fontSize: 14 },
+  ctaExplore: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    borderRadius: 16,
+    backgroundColor: C.green,
+    minHeight: 48,
+  },
+  ctaExploreText: { color: C.white, fontWeight: "800", fontSize: 14 },
   searchRow: {
     flexDirection: "row",
     alignItems: "center",

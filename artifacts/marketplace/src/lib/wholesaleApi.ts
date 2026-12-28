@@ -696,7 +696,7 @@ export async function duplicateWholesaleQuotation(id: number): Promise<any> {
 
 export async function respondWholesaleQuotation(
   id: number,
-  body: { action: "accept" | "decline" | "request_changes"; note?: string; acceptTerms?: boolean },
+  body: { action: "accept" | "decline" | "request_changes"; note?: string; acceptTerms?: boolean; expectedVersion?: number },
 ): Promise<any> {
   const res = await fetch(`/api/wholesale/quotations/${id}/respond`, {
     method: "POST",
@@ -704,7 +704,18 @@ export async function respondWholesaleQuotation(
     body: JSON.stringify(body),
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || "Could not respond");
+  if (!res.ok) {
+    const err = new Error(
+      data.code === "QUOTE_CHANGED" && data.total != null
+        ? `${data.error || "Quotation changed"} New total: ${data.total} ${data.currency || ""}`.trim()
+        : (data.error || "Could not respond"),
+    ) as Error & { code?: string; total?: number; currency?: string; version?: number };
+    err.code = data.code;
+    err.total = data.total;
+    err.currency = data.currency;
+    err.version = data.version;
+    throw err;
+  }
   return data.quotation;
 }
 

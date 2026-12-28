@@ -58,11 +58,18 @@ jobs:
           sleep 20
           xcrun simctl spawn "$UDID" launchctl list | grep -F 'com.flexamarket.mobile' | grep -E '^[0-9]+[[:space:]]'
           xcrun simctl io "$UDID" screenshot "$RUNNER_TEMP/flexa-ios-launch.png"
+          # Fresh simulator: guest-only routes, no real payments or account mutations.
+          for route in cart checkout delete-account admin-reports music/upload; do
+            xcrun simctl openurl "$UDID" "flexamarket://$route"
+            sleep 12
+            xcrun simctl spawn "$UDID" launchctl list | grep -F 'com.flexamarket.mobile' | grep -E '^[0-9]+[[:space:]]'
+            xcrun simctl io "$UDID" screenshot "$RUNNER_TEMP/flexa-ios-${route//\//-}.png"
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: iphone-guest-launch
-          path: ${{ runner.temp }}/flexa-ios-launch.png
+          path: ${{ runner.temp }}/flexa-ios-*.png
           if-no-files-found: ignore
 
   android-smoke:
@@ -124,6 +131,7 @@ jobs:
             adb shell pidof com.flexamarket.app
             adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | grep -F com.flexamarket.app
             adb exec-out screencap -p > "$RUNNER_TEMP/flexa-android-launch.png"
+            for route in cart checkout delete-account admin-reports music/upload; do adb shell am start -W -a android.intent.action.VIEW -d "flexamarket://$route" com.flexamarket.app && sleep 12 && adb shell pidof com.flexamarket.app && adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | grep -F com.flexamarket.app && adb exec-out screencap -p > "$RUNNER_TEMP/flexa-android-${route//\//-}.png" || exit 1; done
       - name: Verify Android 16 phone and tablet-size landscape launch
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -137,7 +145,128 @@ jobs:
         with:
           name: android-guest-launch
           path: |
-            ${{ runner.temp }}/flexa-android-launch.png
+            ${{ runner.temp }}/flexa-android-*.png
             ${{ runner.temp }}/flexa-android16-*.png
             ${{ runner.temp }}/flexa-manifest.xml
+          if-no-files-found: ignore
+
+  web-smoke:
+    name: Web visual QA (mock API, no real payments)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pnpm install --frozen-lockfile
+      - name: Build marketplace production bundle
+        working-directory: artifacts/marketplace
+        env:
+          NODE_ENV: production
+        run: pnpm exec vite build --config vite.config.ts
+      - name: Install pinned browser test dependencies
+        run: |
+          python -m pip install playwright==1.52.0
+          python -m playwright install --with-deps chromium
+      - name: Verify quote and reservation checkout interactions against isolated fixtures
+        run: |
+          python scripts/qa/web-digital-devis-smoke.py
+          python scripts/qa/web-reservations-categories-smoke.py
+      - name: Capture first-run and account deletion views at three viewport sizes
+        run: |
+          python - <<'PY'
+          import mimetypes, os, re
+          from pathlib import Path
+          from urllib.parse import urlparse
+          from playwright.sync_api import sync_playwright, expect
+
+          root = Path('artifacts/marketplace/dist/public').resolve()
+          output = Path(os.environ['RUNNER_TEMP']) / 'flexa-web-visual'
+          output.mkdir(exist_ok=True)
+          origin = 'https://flexa.qa.test'
+          with sync_playwright() as p:
+              browser = p.chromium.launch(headless=True)
+              for name, width, height in [('phone',390,844),('tablet',768,1024),('desktop',1440,900)]:
+                  context = browser.new_context(viewport={'width':width,'height':height}, locale='en-US', service_workers='block')
+                  deletes = []
+                  def route_handler(route):
+                      req = route.request
+                      url = urlparse(req.url)
+                      if url.scheme != 'https' or url.netloc != 'flexa.qa.test':
+                          return route.abort()
+                      if url.path.startswith('/api/'):
+                          if url.path == '/api/features/music':
+                              return route.fulfill(json={'FLEXA_MUSIC_ENABLED':False})
+                          if url.path == '/api/categories':
+                              return route.fulfill(json=[{'id':1,'slug':'electronics','name':'Electronics','icon':'📱'}])
+                          if url.path == '/api/auth/me':
+                              if req.headers.get('authorization') == 'Bearer qa-only-mock-token':
+                                  return route.fulfill(json={'id':7,'name':'QA Customer','email':'qa@example.invalid','country':'Haiti','role':'user','preferredLanguage':'en'})
+                              return route.fulfill(status=401,json={'error':'Unauthorized'})
+                          if url.path == '/api/users/me' and req.method == 'DELETE':
+                              assert req.headers.get('authorization') == 'Bearer qa-only-mock-token'
+                              assert req.post_data_json == {'password':'qa-only-fake-password'}
+                              deletes.append(True)
+                              return route.fulfill(json={'success':True})
+                          return route.fulfill(json={'items':[],'listings':[],'products':[],'banners':[],'notifications':[],'count':0,'enabled':False})
+                      file = (root / url.path.lstrip('/')).resolve()
+                      if root not in file.parents and file != root:
+                          return route.abort()
+                      if not file.is_file(): file = root / 'index.html'
+                      return route.fulfill(body=file.read_bytes(),content_type=mimetypes.guess_type(file.name)[0] or 'application/octet-stream')
+                  context.route('**/*', route_handler)
+                  context.add_init_script("localStorage.setItem('flexamarket_lang','en'); localStorage.setItem('flexamarket_lang_modal_dismissed','1');")
+                  page = context.new_page()
+                  def capture(label):
+                      page.screenshot(path=str(output / f'{name}-{label}.png'), full_page=True, animations='disabled')
+                  page.goto(origin+'/',wait_until='domcontentloaded')
+                  expect(page.get_by_test_id('shop-by-category')).to_be_visible(timeout=30000)
+                  capture('home')
+                  page.goto(origin+'/cart',wait_until='domcontentloaded')
+                  expect(page.get_by_test_id('button-cart-empty-cta')).to_be_visible(timeout=30000)
+                  capture('empty-cart')
+                  page.get_by_test_id('button-cart-empty-cta').click()
+                  expect(page.get_by_test_id('shop-by-category')).to_be_visible(timeout=30000)
+                  page.goto(origin+'/delete-account',wait_until='domcontentloaded')
+                  expect(page.get_by_test_id('delete-account-signin-prompt')).to_be_visible(timeout=30000)
+                  capture('delete-guest')
+                  page.get_by_test_id('button-delete-page-login').click()
+                  expect(page.get_by_test_id('input-email')).to_be_visible(timeout=30000)
+                  capture('login')
+                  # The mock route intercepts all requests, so no production account exists or is deleted.
+                  page.evaluate("localStorage.setItem('flexamarket_token','qa-only-mock-token')")
+                  page.goto(origin+'/delete-account',wait_until='domcontentloaded')
+                  expect(page.get_by_test_id('delete-account-web-form')).to_be_visible(timeout=30000)
+                  button = page.get_by_test_id('button-web-delete-submit')
+                  expect(button).to_be_disabled()
+                  page.get_by_test_id('input-web-delete-confirm').fill('DELETE')
+                  page.get_by_test_id('input-web-delete-password').fill('qa-only-fake-password')
+                  expect(button).to_be_enabled()
+                  capture('delete-confirmation')
+                  button.click()
+                  expect(page).to_have_url(origin+'/',timeout=30000)
+                  assert len(deletes) == 1, deletes
+                  page.goto(origin+'/admin/reports',wait_until='domcontentloaded')
+                  expect(page.get_by_test_id('input-email')).to_be_visible(timeout=30000)
+                  capture('admin-guest-guard')
+                  page.goto(origin+'/music/upload',wait_until='domcontentloaded')
+                  expect(page).to_have_url(origin+'/',timeout=30000)
+                  capture('music-disabled')
+                  print(f'PASS first-run, checkout entry, delete fixture, admin guard, disabled Music: {name} {width}x{height}')
+                  context.close()
+              browser.close()
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: web-visual-screenshots
+          path: ${{ runner.temp }}/flexa-web-visual/
           if-no-files-found: ignore

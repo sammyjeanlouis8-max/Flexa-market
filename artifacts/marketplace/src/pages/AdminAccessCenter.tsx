@@ -11,7 +11,7 @@ type AccessProfile = {
   scopeCountries?: string[] | null; scopeDepartment?: string | null; scopeCity?: string | null;
   permissions: Record<string, boolean>;
 };
-const capabilities = ["users", "bans", "restrictions", "listings", "reports", "orders", "deliveries", "payments", "finance", "refunds", "boosts", "globalSearch", "activityLogs", "globalAudit", "adminTeam", "resetPasswords"] as const;
+const capabilities = ["users", "bans", "restrictions", "listings", "reports", "support", "orders", "deliveries", "payments", "finance", "refunds", "boosts", "globalSearch", "activityLogs", "globalAudit", "adminTeam", "resetPasswords"] as const;
 
 export default function AdminAccessCenter() {
   const { t } = useTranslation();
@@ -59,12 +59,12 @@ export default function AdminAccessCenter() {
       <section className="rounded-xl border bg-card p-4">
         <h2 className="font-semibold">{label("permissions", "Effective permissions")}</h2>
         <p className="mt-1 text-sm text-muted-foreground">{label("scopeNote", "Actions remain subject to geographic scope and server checks.")}</p>
-        <ul className="mt-3 grid gap-2 sm:grid-cols-2">{capabilities.map(key => <li key={key} className="flex items-center justify-between gap-3 rounded-lg border p-3 text-sm">
-          <span>{label(key, key)}</span>
-          <span className={profile.permissions[key] ? "flex items-center gap-1 text-emerald-700 dark:text-emerald-300" : "flex items-center gap-1 text-muted-foreground"}>
-            {profile.permissions[key] ? <CheckCircle2 className="h-4 w-4" /> : <Lock className="h-4 w-4" />}{profile.permissions[key] ? label("allowed", "Allowed") : label("restricted", "Restricted")}
+        <ul className="mt-3 grid gap-2 sm:grid-cols-2">{capabilities.map(key => { const permission = key === "reports" ? "moderationReports" : key === "support" ? "supportTickets" : key; return <li key={key} className="flex items-center justify-between gap-3 rounded-lg border p-3 text-sm">
+          <span>{key === "support" ? t("adminNav.support", { defaultValue: "Support" }) : label(key, key)}</span>
+          <span className={profile.permissions[permission] ? "flex items-center gap-1 text-emerald-700 dark:text-emerald-300" : "flex items-center gap-1 text-muted-foreground"}>
+            {profile.permissions[permission] ? <CheckCircle2 className="h-4 w-4" /> : <Lock className="h-4 w-4" />}{profile.permissions[permission] ? label("allowed", "Allowed") : label("restricted", "Restricted")}
           </span>
-        </li>)}</ul>
+        </li>; })}</ul>
         <p className="mt-3 text-xs text-muted-foreground">{label("auditNote", "Only Super Admin can view all staff activity and use cross-module search for orders, deliveries and reports. Other roles retain their permitted module pages.")}</p>
       </section>
       {profile.permissions.adminTeam && <Link href="/admin/team" className="inline-block rounded-lg bg-[var(--flexa-green)] px-4 py-2 text-sm font-semibold text-white">{label("manageTeam", "Manage admin team")}</Link>}

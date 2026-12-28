@@ -214,10 +214,10 @@ function AdminTopBar() {
           variant="ghost"
           size="icon"
           className={cn(iconBtn, "text-[var(--flexa-orange)] hover:text-[var(--flexa-orange)]")}
-          aria-label={t("adminNav.dashboard", { defaultValue: "Dashboard" })}
+          aria-label={isSupport ? t("adminNav.support") : t("adminNav.dashboard", { defaultValue: "Dashboard" })}
           data-testid="admin-button-home"
         >
-          <Link href="/admin">
+          <Link href={isSupport ? "/admin/live-support" : "/admin"}>
             <LayoutDashboard className="h-5 w-5" />
           </Link>
         </Button>
@@ -479,8 +479,9 @@ function AdminMobileBottomNav() {
     ] : []),
     ...(!isSuperAdmin && !isAdmin ? [
       { id: "reports", href: "/admin/reports", label: t("adminNav.reports", {defaultValue:"Reports"}), icon: Shield, active: path === "/admin/reports" },
-      { id: "support", href: isSupport ? "/admin/live-support" : "/admin/support", label: t("adminNav.support", {defaultValue:"Support"}), icon: MessageSquare, active: path === "/admin/support" },
+      { id: "support", href: isSupport ? "/admin/live-support" : "/admin/support", label: t("adminNav.support", {defaultValue:"Support"}), icon: MessageSquare, active: path === "/admin/support" || path === "/admin/live-support" },
     ] : []),
+    ...(isSupport ? [{ id: "access", href: "/admin/access", label: t("adminAccess.title"), icon: Shield, active: path === "/admin/access" }] : []),
     {
       id: "more",
       href: "/admin/more",
@@ -505,7 +506,7 @@ function AdminMobileBottomNav() {
       aria-label="Admin primary"
     >
       <div className="mx-auto flex h-[3.75rem] max-w-lg items-stretch justify-between px-1">
-        {items.filter(item => isSupport ? item.id === "support" : isSuperAdmin || (isAdmin && item.id === "orders") || item.href === "/admin?tab=payments" || ["dashboard", "more", "reports", "support"].includes(item.id)).map((item) => {
+        {items.filter(item => isSupport ? ["support", "access"].includes(item.id) : isSuperAdmin || (isAdmin && item.id === "orders") || item.href === "/admin?tab=payments" || ["dashboard", "more", "reports", "support"].includes(item.id)).map((item) => {
           const Icon = item.icon;
           return (
             <Link

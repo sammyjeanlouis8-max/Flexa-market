@@ -66,6 +66,7 @@ export default function AdminMore() {
       title: t("adminNav.flagged", { defaultValue: "Flagged" }),
       desc: t("adminUsers.flaggedDesc", { defaultValue: "Registration risk signals" }),
       icon: AlertTriangle,
+      adminOnly: true,
     },
     {
       href: "/admin/team",

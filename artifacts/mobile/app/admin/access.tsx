@@ -8,7 +8,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useAdminControl } from "@/context/AdminControlContext";
 import { apiRequest } from "@/lib/request";
 
-const capabilities = ["users", "bans", "restrictions", "listings", "reports", "orders", "deliveries", "payments", "finance", "refunds", "boosts", "globalSearch", "activityLogs", "globalAudit", "adminTeam", "resetPasswords"] as const;
+const capabilities = ["users", "bans", "restrictions", "listings", "reports", "support", "orders", "deliveries", "payments", "finance", "refunds", "boosts", "globalSearch", "activityLogs", "globalAudit", "adminTeam", "resetPasswords"] as const;
 export default function AdminAccessCenter() {
   return <FlexaControlShell activeTab="more"><AccessCenter /></FlexaControlShell>;
 }
@@ -43,11 +43,11 @@ function AccessCenter() {
     <View style={card}>
       <Heading section title={c.tr("accessPermissions")} />
       <Text style={{ color: c.muted }}>{c.tr("accessScopeNote")}</Text>
-      {capabilities.map(key => <View key={key} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: c.border }}>
-        <Text style={{ color: c.text, flex: 1 }}>{c.tr("access_" + key)}</Text>
-        <Feather name={p[key] ? "check-circle" : "lock"} size={16} color={p[key] ? c.green : c.muted} />
-        <Text style={{ color: p[key] ? c.green : c.muted, fontWeight: "600" }}>{c.tr(p[key] ? "accessAllowed" : "accessRestricted")}</Text>
-      </View>)}
+      {capabilities.map(key => { const permission = key === "reports" ? "moderationReports" : key === "support" ? "supportTickets" : key; return <View key={key} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: c.border }}>
+        <Text style={{ color: c.text, flex: 1 }}>{key === "support" ? c.tr("support") : c.tr("access_" + key)}</Text>
+        <Feather name={p[permission] ? "check-circle" : "lock"} size={16} color={p[permission] ? c.green : c.muted} />
+        <Text style={{ color: p[permission] ? c.green : c.muted, fontWeight: "600" }}>{c.tr(p[permission] ? "accessAllowed" : "accessRestricted")}</Text>
+      </View>; })}
       <Text style={{ color: c.muted, fontSize: 12 }}>{c.tr("accessAuditNote")}</Text>
     </View>
     {p.adminTeam && <Pressable accessibilityRole="button" onPress={() => router.push("/admin/team" as any)} style={{ ...card, backgroundColor: c.mint }}><Text style={{ color: c.green, fontWeight: "700" }}>{c.tr("accessManageTeam")}</Text></Pressable>}

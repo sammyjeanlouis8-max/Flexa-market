@@ -9,8 +9,8 @@ import { resolve } from "node:path";
 describe("Control access center and scoped search", () => {
   it("matches guards for each staff role, including finance flag", () => {
     expect(adminPermissions("user", false).staffAccess).toBe(false);
-    expect(adminPermissions("support", false)).toMatchObject({ staffAccess: true, users: false, bans: false, listings: false, reports: false, mfa: false, payments: false });
-    expect(adminPermissions("moderator", false)).toMatchObject({ users: false, bans: false, restrictions: true, listings: true, reports: true, payments: false, globalAudit: false });
+    expect(adminPermissions("support", false)).toMatchObject({ staffAccess: true, users: false, bans: false, listings: false, moderationReports: false, reports: true, supportTickets: true, mfa: false, payments: false });
+    expect(adminPermissions("moderator", false)).toMatchObject({ users: false, bans: false, restrictions: true, listings: true, moderationReports: true, supportTickets: true, payments: false, globalAudit: false });
     expect(adminPermissions("admin", false)).toMatchObject({ users: true, bans: true, payments: true, finance: false, refunds: false, globalAudit: false });
     expect(adminPermissions("admin", true).finance).toBe(true);
     expect(adminPermissions("superadmin", true)).toMatchObject({ users: true, finance: true, refunds: true, globalAudit: true, adminTeam: true });

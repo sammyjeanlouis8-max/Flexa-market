@@ -10,7 +10,10 @@ export function adminPermissions(role: Role, financeAccess: boolean) {
     listings: moderator, payments: admin, finance: financeAccess, refunds: superadmin,
     boosts: admin, adminTeam: superadmin, resetPasswords: superadmin,
     logs: admin, activityLogs: moderator, globalAudit: superadmin,
-    reports: moderator, setScope: superadmin, globalSearch: moderator,
+    // Legacy "reports" also gates support tickets in already-installed native builds.
+    // Keep it compatible; new clients use explicit permissions for moderation/support.
+    reports: role !== "user", moderationReports: moderator, supportTickets: role !== "user",
+    setScope: superadmin, globalSearch: moderator,
     mfa: moderator, staffAccess: role !== "user", deliveries: admin, orders: admin,
   };
 }

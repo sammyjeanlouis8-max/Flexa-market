@@ -73,7 +73,7 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
       { titleKey: "adminNav.users", href: "/admin/users", icon: Users, hideFromModerator: true },
       { titleKey: "adminAccess.title", href: "/admin/access", icon: ShieldCheck },
       { titleKey: "adminNav.admins", href: "/admin/team", icon: Crown, superAdminOnly: true },
-      { titleKey: "adminNav.flagged", href: "/admin/flagged", icon: AlertTriangle },
+      { titleKey: "adminNav.flagged", href: "/admin/flagged", icon: AlertTriangle, hideFromModerator: true },
       { titleKey: "adminNav.support", href: "/admin/support", icon: MessageSquare },
       { titleKey: "adminNav.liveSupport", href: "/admin/live-support", icon: Headphones },
       { titleKey: "adminNav.security", href: "/admin/security", icon: KeyRound, hideFromModerator: true },

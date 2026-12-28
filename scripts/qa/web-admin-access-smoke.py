@@ -1,0 +1,91 @@
+"""Responsive admin access UI with isolated synthetic staff sessions (no production traffic)."""
+import mimetypes, os
+from pathlib import Path
+from urllib.parse import urlparse
+from playwright.sync_api import sync_playwright, expect
+
+root = Path(os.environ.get("QA_WEB_ROOT", str(Path(__file__).resolve().parents[2] / "artifacts/marketplace/dist/public"))).resolve()
+output = Path(os.environ.get("QA_SCREENSHOTS", "/tmp/flexa-sharing-screenshots"))
+output.mkdir(parents=True, exist_ok=True)
+origin = "https://flexa.qa.test"
+
+with sync_playwright() as p:
+    browser = p.chromium.launch(executable_path=os.environ.get("QA_CHROMIUM_PATH"), headless=True, args=["--no-sandbox", "--disable-dev-shm-usage"])
+    for role, width, height, finance, enrolled in [
+        ("support", 360, 800, False, False),
+        ("moderator", 390, 844, False, False),
+        ("admin", 412, 915, False, True),
+        ("superadmin", 1440, 900, True, True),
+    ]:
+        context = browser.new_context(viewport={"width": width, "height": height}, locale="en-US", service_workers="block")
+        superadmin = role == "superadmin"
+        admin = superadmin or role == "admin"
+        moderator = admin or role == "moderator"
+        user = {"id": 123, "name": "QA Staff", "email": "qa@example.invalid", "role": role,
+                "isAdmin": admin, "isSuperAdmin": superadmin, "country": "Haiti", "preferredLanguage": "en",
+                "isVerified": True, "isBanned": False, "isRestricted": False, "profileCompleted": True}
+        permissions = {k: admin for k in ("users", "bans", "orders", "deliveries", "payments", "boosts")}
+        permissions.update({k: moderator for k in ("restrictions", "listings", "moderationReports", "globalSearch", "activityLogs", "mfa")})
+        permissions.update({k: superadmin for k in ("globalAudit", "adminTeam", "resetPasswords", "refunds")})
+        permissions.update({"staffAccess": True, "reports": True, "supportTickets": True, "finance": finance})
+        profile = {"id": 123, "role": role, "scopeLevel": "Super Admin" if superadmin else "Country Admin",
+                   "scopeCountry": None if superadmin else "Haiti", "scopeCountries": [] if superadmin else ["Haiti"],
+                   "permissions": permissions}
+        calls = []
+
+        def handler(route):
+            req = route.request
+            u = urlparse(req.url)
+            if u.netloc != "flexa.qa.test":
+                return route.abort()
+            if u.path.startswith("/api/"):
+                calls.append(u.path)
+                if u.path in ("/api/auth/me", "/api/admin/me", "/api/admin/mfa/status"):
+                    if req.headers.get("authorization") != "Bearer qa-staff-only":
+                        return route.fulfill(status=401, json={"error": "Unauthorized"})
+                    return route.fulfill(json={
+                        "/api/auth/me": user, "/api/admin/me": profile,
+                        "/api/admin/mfa/status": {"enabled": enrolled},
+                    }[u.path])
+                return route.fulfill(json={"items": [], "products": [], "listings": [], "notifications": [], "count": 0, "enabled": True})
+            file = (root / u.path.lstrip("/")).resolve()
+            if file != root and root not in file.parents:
+                return route.abort()
+            if not file.is_file():
+                file = root / "index.html"
+            return route.fulfill(body=file.read_bytes(), content_type=mimetypes.guess_type(file.name)[0] or "application/octet-stream")
+
+        context.route("**/*", handler)
+        context.add_init_script("""localStorage.setItem('flexamarket_token','qa-staff-only'); localStorage.setItem('flexamarket_lang','en'); localStorage.setItem('flexamarket_lang_modal_dismissed','1');""")
+        page = context.new_page()
+        page.goto(origin + "/admin/access", wait_until="domcontentloaded")
+        center = page.get_by_test_id("admin-access-center")
+        expect(center.get_by_text("Effective permissions", exact=True)).to_be_visible(timeout=25000)
+
+        def permission(label, allowed):
+            row = center.locator("li").filter(has=page.get_by_text(label, exact=True))
+            expect(row.get_by_text("Allowed" if allowed else "Restricted", exact=True)).to_be_visible()
+
+        permission("Support", True)
+        permission("Reports", moderator)
+        permission("Finance reconciliation", finance)
+        permission("All staff audit logs", superadmin)
+        permission("Ban accounts", admin)
+        expect(center.get_by_text("Super Admin" if superadmin else "Country Admin", exact=True).first).to_be_visible()
+        expect(center.get_by_text("Manage admin team", exact=True)).to_have_count(1 if superadmin else 0)
+        expect(center.get_by_text("Manage MFA", exact=True)).to_have_count(1 if moderator else 0)
+        expect(center.get_by_text(("Enabled" if enrolled else "Not enrolled") if moderator else "Not available for this role", exact=True)).to_be_visible()
+        assert ("/api/admin/mfa/status" in calls) == moderator
+        if role == "support":
+            expect(page.get_by_test_id("admin-bottom-nav-access")).to_be_visible()
+            expect(page.get_by_test_id("admin-button-search")).to_have_count(0)
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 2")
+        count = calls.count("/api/admin/me")
+        with page.expect_response(lambda response: urlparse(response.url).path == "/api/admin/me"):
+            center.get_by_role("button", name="Refresh").click()
+        expect(center.get_by_text("Effective permissions", exact=True)).to_be_visible()
+        assert calls.count("/api/admin/me") > count
+        page.screenshot(path=str(output / f"admin-access-{role}-{width}.png"), full_page=True)
+        print("PASS", role, width, "role, scope, support vs moderation, finance, MFA, refresh, responsive layout", flush=True)
+        context.close()
+    browser.close()

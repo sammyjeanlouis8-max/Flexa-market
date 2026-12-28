@@ -1,5 +1,6 @@
 import { readControlPayouts } from "../lib/controlPayouts";
 import { Router } from "express";
+import { summarizeAccountSharing } from "../lib/accountSharingPolicy";
 import crypto from "node:crypto";
 import { db, usersTable, listingsTable, boostsTable, reportsTable, adminLogsTable, adminAuditLogsTable, categoriesTable, loginLogsTable, notificationsTable, transactionsTable, jobsTable, platformSettingsTable, messagesTable, conversationsTable, listingViewsTable, userRestrictionsTable, deliveriesTable, vendorSubscriptionsTable, promoWalletTable, flexCardDebtsTable, siteDailyVisitsTable, adminAppealsTable, walletTransactionsTable } from "@workspace/db";
 import { eq, count, sql, desc, asc, and, ilike, or, ne, inArray, gte, lte, like, isNotNull, isNull } from "drizzle-orm";
@@ -144,33 +145,7 @@ function computeRisk(
   linkedByIpCount = 0,
   linkedByDeviceCount = 0,
 ): RiskResult {
-  if (user.isTrusted) return { score: 0, level: "low", factors: ["Marked as trusted by admin"] };
-  if (user.isBanned) return { score: 100, level: "high", factors: ["Account is banned"] };
-
-  let score = 0;
-  const factors: string[] = [];
-
-  if (user.isFlagged) {
-    score += 25;
-    factors.push("Account was auto-flagged during registration");
-  }
-  if (linkedByIpCount >= 3) {
-    score += 45;
-    factors.push(`${linkedByIpCount} other accounts share the same registration IP`);
-  } else if (linkedByIpCount >= 1) {
-    score += 20;
-    factors.push(`${linkedByIpCount} other account(s) share the same registration IP`);
-  }
-  if (linkedByDeviceCount >= 2) {
-    score += 40;
-    factors.push(`${linkedByDeviceCount} other accounts share the same device`);
-  } else if (linkedByDeviceCount === 1) {
-    score += 25;
-    factors.push("Another account shares the same device fingerprint");
-  }
-
-  const level: RiskLevel = score >= 60 ? "high" : score >= 25 ? "medium" : "low";
-  return { score: Math.min(score, 99), level, factors };
+  return summarizeAccountSharing({ ...user, linkedByIpCount, linkedByDeviceCount });
 }
 
 async function log(adminId: number, action: string, targetType?: string, targetId?: number, details?: string) {

@@ -82,6 +82,10 @@ jobs:
           files=()
           for f in \
             src/tests/usersMeRoute.test.ts \
+            src/tests/accountSharingPolicy.test.ts \
+            src/tests/accountModerationReviewOnly.test.ts \
+            src/tests/authRegisterValidation.test.ts \
+            src/tests/restrictionSupportAccess.test.ts \
             src/tests/walletMonitorSchema.test.ts \
             src/tests/walletMonitorAdminOnly.test.ts \
             src/tests/translationTimeout.test.ts \
@@ -269,8 +273,10 @@ jobs:
         working-directory: artifacts/api-server
         env:
           RESTAURANT_DB_TEST: "1"
+          FLEXA_ACCOUNT_SHARING_DB_TEST: "1"
         run: |
           pnpm exec vitest run --no-file-parallelism --hookTimeout 90000 --testTimeout 30000 \
+            src/tests/accountSharing.integration.test.ts \
             src/tests/restaurantReservationFlow.test.ts \
             src/tests/quoteMoneyBugs.integration.test.ts \
             src/tests/sellerSalesReport.test.ts \

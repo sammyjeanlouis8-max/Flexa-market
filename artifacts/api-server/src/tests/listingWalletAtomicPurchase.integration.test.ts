@@ -52,7 +52,7 @@ it.runIf(enabled)("failed listing purchase rolls back stock, locked promo, real 
     const [listing] = await db.insert(listingsTable).values({
       title: "QA item", description: "synthetic fixture", price: 20, currency: "USD", country: "Haiti",
       location: "Delmas", city: "Delmas", categoryId, sellerId: seller, stockQuantity: 2,
-      status: "available", moderationStatus: "approved",
+      status: "available", moderationStatus: "approved", images: ["https://example.invalid/qa-listing.jpg"],
     }).returning();
     listingId = listing.id;
     await db.insert(promoWalletTable).values({ userId: buyer, balanceUsd: 100, promoBalance: 3 });

@@ -73,6 +73,7 @@ const PREFLIGHT_TESTS = [
   "crashReporting.test.js",
   "chunkSource.test.js",
   "iosReviewReadiness.test.js",
+  "digitalDevisNative.test.js",
 ];
 
 const available = new Set(readdirSync(testsDir));

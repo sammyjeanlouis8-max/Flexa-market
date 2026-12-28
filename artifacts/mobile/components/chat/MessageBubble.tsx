@@ -312,52 +312,52 @@ export function MessageBubble({
               )}
             </Pressable>
 
-            <View style={styles.audioBody}>
-              <Pressable
-                testID={`chat-audio-seek-${message.id}`}
-                style={styles.progressHit}
-                onLayout={(e: LayoutChangeEvent) => {
-                  progressTrackWidth.current = e.nativeEvent.layout.width;
-                }}
-                onPress={(e) => seekFromEvent(e.nativeEvent.locationX)}
-                accessibilityRole="adjustable"
-                accessibilityLabel="Seek voice message"
-              >
-                <View style={styles.progressTrack}>
-                  <View style={[styles.progressFill, { width: `${frac * 100}%` }]} />
-                  {frac > 0 ? (
-                    <View style={[styles.progressThumb, { left: `${Math.min(100, frac * 100)}%` }]} />
-                  ) : null}
-                </View>
-              </Pressable>
-              <View style={styles.audioMeta}>
-                <Text style={styles.durationEmerald}>{durationLabel}</Text>
-                {message.uploadStatus === "uploading" ? (
-                  <Text style={styles.durationEmerald}>
-                    {Math.round(message.uploadProgress || 0)}%
-                  </Text>
+            <Pressable
+              testID={`chat-audio-seek-${message.id}`}
+              style={styles.progressHit}
+              onLayout={(e: LayoutChangeEvent) => {
+                progressTrackWidth.current = e.nativeEvent.layout.width;
+              }}
+              onPress={(e) => seekFromEvent(e.nativeEvent.locationX)}
+              accessibilityRole="adjustable"
+              accessibilityLabel="Seek voice message"
+            >
+              <View style={styles.progressTrack}>
+                <View style={[styles.progressFill, { width: `${frac * 100}%` }]} />
+                {frac > 0 ? (
+                  <View style={[styles.progressThumb, { left: `${Math.min(100, frac * 100)}%` }]} />
                 ) : null}
-                {message.uploadStatus === "failed" && onRetryUpload ? (
-                  <Pressable
-                    testID={`chat-audio-retry-${message.id}`}
-                    onPress={onRetryUpload}
-                    style={styles.retryChip}
-                    hitSlop={6}
-                  >
-                    <Feather name="refresh-cw" size={10} color={T.emerald} />
-                    <Text style={styles.retryTextEmerald}>Retry</Text>
-                  </Pressable>
-                ) : (
-                  <Pressable
-                    testID={`chat-audio-speed-${message.id}`}
-                    onPress={onCycleSpeed}
-                    hitSlop={8}
-                    style={styles.speedChipEmerald}
-                  >
-                    <Text style={styles.speedTextEmerald}>{playbackRate}x</Text>
-                  </Pressable>
-                )}
               </View>
+            </Pressable>
+
+            <View style={styles.audioMeta}>
+              {message.uploadStatus === "failed" && onRetryUpload ? (
+                <Pressable
+                  testID={`chat-audio-retry-${message.id}`}
+                  onPress={onRetryUpload}
+                  style={styles.retryChip}
+                  hitSlop={6}
+                >
+                  <Feather name="refresh-cw" size={10} color={T.emerald} />
+                  <Text style={styles.retryTextEmerald}>Retry</Text>
+                </Pressable>
+              ) : playing || frac > 0.001 ? (
+                <Pressable
+                  testID={`chat-audio-speed-${message.id}`}
+                  onPress={onCycleSpeed}
+                  hitSlop={8}
+                  style={styles.speedChipEmerald}
+                >
+                  <Text style={styles.speedTextEmerald}>{playbackRate}x</Text>
+                </Pressable>
+              ) : null}
+              <Text style={styles.durationEmerald}>
+                {message.uploadStatus === "uploading"
+                  ? `${Math.round(message.uploadProgress || 0)}%`
+                  : durationLabel}
+              </Text>
+              <Text style={[styles.msgTime, styles.msgTimeVoice]}>{time}</Text>
+              <DeliveryTicks mine={mine} message={message} voice />
             </View>
           </View>
         ) : (
@@ -368,18 +368,17 @@ export function MessageBubble({
 
         {translation ? <Text style={styles.translated}>{translation}</Text> : null}
 
-        {!isMediaOnly ? (
+        {!isMediaOnly && !isAudio ? (
           <View style={styles.metaRow}>
             <Text
               style={[
                 styles.msgTime,
-                mine && !isAudio && styles.msgTimeMine,
-                isAudio && styles.msgTimeVoice,
+                mine && styles.msgTimeMine,
               ]}
             >
               {time}
             </Text>
-            <DeliveryTicks mine={mine} message={message} voice={isAudio} />
+            <DeliveryTicks mine={mine} message={message} />
           </View>
         ) : null}
       </Pressable>
@@ -574,8 +573,8 @@ const styles = StyleSheet.create({
   tickRow: { flexDirection: "row", width: 16 },
   tickOverlap: { marginRight: -6 },
   tickSecond: {},
-  wrapAudio: { width: 204, maxWidth: "74%" },
-  bubbleAudio: { width: "100%", paddingHorizontal: 9, paddingTop: 2, paddingBottom: 4 },
+  wrapAudio: { width: 200, maxWidth: "85%" },
+  bubbleAudio: { width: "100%", paddingHorizontal: 8, paddingTop: 7, paddingBottom: 7 },
   bubbleVoiceMine: {
     backgroundColor: T.voiceBubbleMine,
     borderWidth: StyleSheet.hairlineWidth,
@@ -584,7 +583,7 @@ const styles = StyleSheet.create({
   bubbleVoiceTheirs: {
     backgroundColor: T.white,
   },
-  audioBlock: { flexDirection: "row", alignItems: "center", gap: 8 },
+  audioBlock: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 34 },
   playBtnEmerald: {
     width: 34,
     height: 34,
@@ -595,9 +594,10 @@ const styles = StyleSheet.create({
   },
   audioBody: { flex: 1, minWidth: 0, gap: 0 },
   progressHit: {
-    height: 48,
+    flex: 1,
+    minWidth: 36,
+    height: 22,
     justifyContent: "center",
-    width: "100%",
   },
   progressTrack: {
     height: 4,
@@ -626,18 +626,18 @@ const styles = StyleSheet.create({
     borderColor: T.emerald,
   },
   audioMeta: {
-    flexWrap: "wrap",
-    rowGap: 4,
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
+    justifyContent: "flex-end",
+    gap: 4,
+    flexShrink: 0,
   },
   durationEmerald: {
-    fontSize: 11,
+    fontSize: 10,
     color: T.emeraldDark,
     fontWeight: "700",
     fontVariant: ["tabular-nums"],
+    minWidth: 28,
   },
   speedChipEmerald: {
     paddingHorizontal: 6,

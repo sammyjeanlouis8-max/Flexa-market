@@ -5,18 +5,24 @@ import { chatTheme as T } from "./chatTheme";
 
 /** Soft ceiling for recording progress UI when no hard max is enforced. */
 export const VOICE_RECORD_SOFT_MAX_MS = 120_000;
+export const VOICE_SLIDE_CANCEL_PX = 88;
+export const VOICE_SLIDE_LOCK_PX = 64;
 
 type Props = {
   visible: boolean;
   durationMs: number;
   locked: boolean;
+  paused?: boolean;
   /** Live 0..1 levels from microphone metering (unused visually — kept for API compat). */
   levels: number[];
   onCancel: () => void;
   onStop: () => void;
+  onSend?: () => void;
   onLock: () => void;
   onSlideCancelProgress?: (p: number) => void;
   bottomInset?: number;
+  slideLabel?: string;
+  lockedLabel?: string;
 };
 
 function formatDuration(ms: number) {
@@ -27,19 +33,24 @@ function formatDuration(ms: number) {
 }
 
 /**
- * Recording chrome: trash | linear progress + timer | emerald stop
- * (no waveform bars).
+ * WhatsApp-style recording chrome.
+ * Hold (unlocked): timer + slide-to-cancel. Composer keeps the mic.
+ * Locked: trash | timer + progress | pause | send.
  */
 export function VoiceRecordingOverlay({
   visible,
   durationMs,
   locked,
+  paused = false,
   levels: _levels,
   onCancel,
   onStop,
+  onSend,
   onLock,
   onSlideCancelProgress,
   bottomInset = 0,
+  slideLabel = "Slide to cancel",
+  lockedLabel = "Recording locked",
 }: Props) {
   const slideX = useRef(new Animated.Value(0)).current;
   const frac = Math.max(0, Math.min(1, durationMs / VOICE_RECORD_SOFT_MAX_MS));
@@ -53,12 +64,12 @@ export function VoiceRecordingOverlay({
         onPanResponderMove: (_, g) => {
           const dx = Math.min(0, g.dx);
           slideX.setValue(dx);
-          onSlideCancelProgress?.(Math.min(1, Math.abs(dx) / 96));
+          onSlideCancelProgress?.(Math.min(1, Math.abs(dx) / VOICE_SLIDE_CANCEL_PX));
         },
         onPanResponderRelease: (_, g) => {
-          if (g.dx < -90) {
+          if (g.dx < -VOICE_SLIDE_CANCEL_PX) {
             onCancel();
-          } else if (g.dy < -70) {
+          } else if (g.dy < -VOICE_SLIDE_LOCK_PX) {
             onLock();
           }
           Animated.spring(slideX, { toValue: 0, useNativeDriver: true }).start();
@@ -74,33 +85,47 @@ export function VoiceRecordingOverlay({
 
   if (!visible) return null;
 
+  if (!locked) {
+    return (
+      <Animated.View
+        style={[styles.holdWrap, { paddingBottom: bottomInset, transform: [{ translateX: slideX }] }]}
+        testID="chat-voice-recording"
+        {...pan.panHandlers}
+      >
+        <View style={styles.holdDot} />
+        <Text style={styles.holdTime} testID="chat-voice-duration">
+          {formatDuration(durationMs)}
+        </Text>
+        <View style={styles.holdSlide} testID="chat-voice-record-progress">
+          <Feather name="chevron-left" size={16} color={T.muted} />
+          <Text style={styles.holdSlideText} numberOfLines={1}>
+            {slideLabel}
+          </Text>
+        </View>
+        <Pressable
+          testID="chat-voice-lock"
+          accessibilityRole="button"
+          accessibilityLabel="Lock recording for hands-free"
+          hitSlop={8}
+          onPress={onLock}
+          style={styles.lockChip}
+        >
+          <Feather name="lock" size={14} color={T.emerald} />
+        </Pressable>
+      </Animated.View>
+    );
+  }
+
   return (
     <View
       style={[styles.wrap, { paddingBottom: Math.max(bottomInset, 8) }]}
       testID="chat-voice-recording"
     >
-      <Animated.View style={[styles.pill, { transform: [{ translateX: slideX }] }]}>
-        <View style={styles.pillDot} />
-        <Text style={styles.pillText} numberOfLines={1}>
-          {locked ? "Recording… Locked" : "Recording… Slide to cancel ‹"}
-        </Text>
-        {!locked ? (
-          <Pressable
-            testID="chat-voice-lock"
-            accessibilityRole="button"
-            accessibilityLabel="Lock recording for hands-free"
-            hitSlop={8}
-            onPress={onLock}
-            style={styles.lockBtn}
-          >
-            <Feather name="lock" size={14} color={T.emerald} />
-          </Pressable>
-        ) : (
-          <Feather name="lock" size={14} color={T.emerald} style={{ marginLeft: 4 }} />
-        )}
-      </Animated.View>
-
-      <View style={styles.bar} {...pan.panHandlers}>
+      <View style={styles.lockedHint}>
+        <Feather name="lock" size={13} color={T.emerald} />
+        <Text style={styles.lockedHintText}>{lockedLabel}</Text>
+      </View>
+      <View style={styles.bar}>
         <Pressable
           hitSlop={3}
           testID="chat-voice-delete"
@@ -124,11 +149,21 @@ export function VoiceRecordingOverlay({
         <Pressable
           testID="chat-voice-stop"
           accessibilityRole="button"
-          accessibilityLabel="Stop recording"
-          style={styles.stopBtn}
+          accessibilityLabel={paused ? "Resume recording" : "Pause recording"}
+          style={styles.pauseBtn}
           onPress={onStop}
         >
-          <View style={styles.stopSquare} />
+          <Feather name={paused ? "play" : "pause"} size={16} color={T.emerald} />
+        </Pressable>
+
+        <Pressable
+          testID="chat-voice-send"
+          accessibilityRole="button"
+          accessibilityLabel="Send voice message"
+          style={styles.sendBtn}
+          onPress={onSend ?? onStop}
+        >
+          <Feather name="send" size={17} color={T.white} />
         </Pressable>
       </View>
     </View>
@@ -144,44 +179,76 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     gap: 8,
   },
-  pill: {
+  holdWrap: {
+    flex: 1,
+    minHeight: 48,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 4,
+  },
+  holdDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: T.danger,
+  },
+  holdTime: {
+    minWidth: 40,
+    fontVariant: ["tabular-nums"],
+    fontWeight: "700",
+    color: T.ink,
+    fontSize: 16,
+  },
+  holdSlide: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 2,
+    minWidth: 0,
+  },
+  holdSlideText: {
+    flexShrink: 1,
+    fontSize: 14,
+    fontWeight: "600",
+    color: T.muted,
+  },
+  lockChip: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: T.emeraldSoft,
+  },
+  lockedHint: {
     alignSelf: "center",
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 18,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
     backgroundColor: T.emeraldSoft,
-    maxWidth: "92%",
   },
-  pillDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: T.danger,
+  lockedHintText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: T.emeraldDark,
   },
-  pillText: {
-    flexShrink: 1,
-    fontSize: 13,
-    fontWeight: "600",
-    color: T.ink,
-  },
-  lockBtn: { padding: 2 },
   bar: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
+    gap: 8,
     paddingBottom: 4,
   },
   trashBtn: {
     width: 42,
     height: 42,
-    borderRadius: 12,
+    borderRadius: 21,
     alignItems: "center",
     justifyContent: "center",
-    borderWidth: 1.5,
-    borderColor: "#FECACA",
     backgroundColor: "#FEF2F2",
   },
   progressBlock: {
@@ -211,18 +278,22 @@ const styles = StyleSheet.create({
     minWidth: 36,
     fontSize: 14,
   },
-  stopBtn: {
+  pauseBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1.5,
+    borderColor: T.emeraldTrack,
+    backgroundColor: T.emeraldSoft,
+  },
+  sendBtn: {
     width: 48,
     height: 48,
     borderRadius: 24,
     backgroundColor: T.emerald,
     alignItems: "center",
     justifyContent: "center",
-  },
-  stopSquare: {
-    width: 14,
-    height: 14,
-    borderRadius: 2,
-    backgroundColor: T.white,
   },
 });

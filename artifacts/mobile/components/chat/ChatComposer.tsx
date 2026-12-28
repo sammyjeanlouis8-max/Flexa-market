@@ -1,8 +1,9 @@
 import { Feather } from "@expo/vector-icons";
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Modal,
+  PanResponder,
   Pressable,
   StyleSheet,
   Text,
@@ -10,6 +11,7 @@ import {
   View,
 } from "react-native";
 import { useLanguage } from "@/context/LanguageContext";
+import { VoiceRecordingOverlay, VOICE_SLIDE_CANCEL_PX, VOICE_SLIDE_LOCK_PX } from "./VoiceRecordingOverlay";
 import { chatTheme as T } from "./chatTheme";
 
 type Props = {
@@ -18,10 +20,17 @@ type Props = {
   onSend: () => void;
   onOpenGallery: () => void;
   onOpenCamera: () => void;
-  /** Tap mic to start recording (dedicated recording UI replaces composer). */
+  /** Hold mic to record (WhatsApp). Release sends unless locked. */
+  onMicPressIn?: () => void;
+  onMicPressOut?: () => void;
   onMicPress?: () => void;
   sending?: boolean;
   recording?: boolean;
+  recordLocked?: boolean;
+  recordMs?: number;
+  onLockRecording?: () => void;
+  onCancelRecording?: () => void;
+  onSlideCancelProgress?: (p: number) => void;
   voiceAllowed?: boolean;
   bottomInset?: number;
   placeholder?: string;
@@ -42,9 +51,16 @@ export function ChatComposer({
   onSend,
   onOpenGallery,
   onOpenCamera,
+  onMicPressIn,
+  onMicPressOut,
   onMicPress,
   sending,
   recording,
+  recordLocked,
+  recordMs = 0,
+  onLockRecording,
+  onCancelRecording,
+  onSlideCancelProgress,
   voiceAllowed = true,
   bottomInset = 0,
   placeholder,
@@ -58,9 +74,34 @@ export function ChatComposer({
   const [attachOpen, setAttachOpen] = useState(false);
   const hasText = draft.trim().length > 0;
   const showSend = hasText || !voiceAllowed;
+  const holdRecording = Boolean(recording && !recordLocked);
+  const holdPan = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_, g) =>
+          holdRecording && (Math.abs(g.dx) > 8 || Math.abs(g.dy) > 8),
+        onPanResponderMove: (_, g) => {
+          if (!holdRecording) return;
+          onSlideCancelProgress?.(Math.min(1, Math.max(0, -g.dx) / VOICE_SLIDE_CANCEL_PX));
+        },
+        onPanResponderRelease: (_, g) => {
+          if (!holdRecording) return;
+          if (g.dx < -VOICE_SLIDE_CANCEL_PX) {
+            onCancelRecording?.();
+          } else if (g.dy < -VOICE_SLIDE_LOCK_PX) {
+            onLockRecording?.();
+          }
+          onSlideCancelProgress?.(0);
+        },
+      }),
+    [holdRecording, onCancelRecording, onLockRecording, onSlideCancelProgress],
+  );
 
   return (
-    <View style={[styles.wrap, { paddingBottom: Math.max(bottomInset, 8) }]}>
+    <View
+      style={[styles.wrap, { paddingBottom: Math.max(bottomInset, 8) }]}
+      {...(holdRecording ? holdPan.panHandlers : {})}
+    >
       {replyPreview ? (
         <View style={styles.replyBar}>
           <View style={styles.replyAccent} />
@@ -74,43 +115,59 @@ export function ChatComposer({
       ) : null}
 
       <View style={styles.row}>
-        <Pressable
-          testID="chat-attach-plus"
-          accessibilityRole="button"
-          accessibilityLabel="Attachments"
-          style={styles.plusBtn}
-          onPress={() => setAttachOpen(true)}
-          disabled={sending || recording}
-        >
-          <Feather name="plus" size={22} color={T.orange} />
-        </Pressable>
-
-        <View style={styles.inputShell}>
-          <TextInput
-            testID="chat-input"
-            style={styles.input}
-            value={draft}
-            onChangeText={onChangeDraft}
-            placeholder={effectivePlaceholder}
-            placeholderTextColor="#94A3B8"
-            multiline
-            maxLength={4000}
-            editable={!recording}
-            textAlignVertical="center"
+        {holdRecording ? (
+          <VoiceRecordingOverlay
+            visible
+            durationMs={recordMs}
+            locked={false}
+            levels={[]}
+            onCancel={() => onCancelRecording?.()}
+            onStop={() => onMicPressOut?.()}
+            onLock={() => onLockRecording?.()}
+            onSlideCancelProgress={onSlideCancelProgress}
+            slideLabel={t("chat_slideToCancel") || "Slide to cancel"}
           />
-          <Pressable
-            testID={galleryTestID}
-            accessibilityRole="button"
-            accessibilityLabel="Photo library"
-            style={styles.galleryInInput}
-            onPress={onOpenGallery}
-            disabled={sending || recording}
-          >
-            <Feather name="image" size={20} color={T.orange} />
-          </Pressable>
-        </View>
+        ) : (
+          <>
+            <Pressable
+              testID="chat-attach-plus"
+              accessibilityRole="button"
+              accessibilityLabel="Attachments"
+              style={styles.plusBtn}
+              onPress={() => setAttachOpen(true)}
+              disabled={sending || recording}
+            >
+              <Feather name="plus" size={22} color={T.orange} />
+            </Pressable>
 
-        {showSend ? (
+            <View style={styles.inputShell}>
+              <TextInput
+                testID="chat-input"
+                style={styles.input}
+                value={draft}
+                onChangeText={onChangeDraft}
+                placeholder={effectivePlaceholder}
+                placeholderTextColor="#94A3B8"
+                multiline
+                maxLength={4000}
+                editable={!recording}
+                textAlignVertical="center"
+              />
+              <Pressable
+                testID={galleryTestID}
+                accessibilityRole="button"
+                accessibilityLabel="Photo library"
+                style={styles.galleryInInput}
+                onPress={onOpenGallery}
+                disabled={sending || recording}
+              >
+                <Feather name="image" size={20} color={T.orange} />
+              </Pressable>
+            </View>
+          </>
+        )}
+
+        {showSend && !holdRecording ? (
           <Pressable
             testID={sendTestID}
             accessibilityRole="button"
@@ -129,12 +186,16 @@ export function ChatComposer({
           <Pressable
             testID="chat-voice-record"
             accessibilityRole="button"
-            accessibilityLabel="Record voice message"
-            style={styles.sendBtn}
-            onPress={onMicPress}
+            accessibilityLabel={t("chat_holdToRecord") || "Hold to record voice message"}
+            style={[styles.sendBtn, holdRecording && styles.micHeld]}
+            onPressIn={() => {
+              onMicPressIn?.();
+              if (!onMicPressIn) onMicPress?.();
+            }}
+            onPressOut={() => onMicPressOut?.()}
             disabled={sending}
           >
-            <Feather name="mic" size={18} color="#fff" />
+            <Feather name="mic" size={holdRecording ? 22 : 18} color="#fff" />
           </Pressable>
         )}
       </View>
@@ -253,6 +314,12 @@ const styles = StyleSheet.create({
     marginBottom: 1,
   },
   sendDisabled: { backgroundColor: "#FDBA74" },
+  micHeld: {
+    width: 58,
+    height: 58,
+    borderRadius: 29,
+    transform: [{ scale: 1.04 }],
+  },
   sheetBackdrop: {
     flex: 1,
     backgroundColor: "rgba(15,23,42,0.35)",

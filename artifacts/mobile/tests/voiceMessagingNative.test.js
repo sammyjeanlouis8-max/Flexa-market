@@ -25,6 +25,11 @@ test("chat thread wires preview, stop, timeout upload, and retry", () => {
   assert.match(chat, /enqueueVoiceRecording/);
   assert.match(chat, /isSupportChat/);
   assert.match(chat, /pauseMusic|pause as pauseMusic/);
+  assert.match(chat, /onMicPressIn/);
+  assert.match(chat, /onMicPressOut/);
+  assert.match(chat, /finishAndSendVoice/);
+  assert.match(chat, /hydrateVoiceDurations/);
+  assert.match(chat, /probeVoiceDurationMs/);
 });
 
 test("uploadChatAudio normalizes m4a to audio/mp4 and uses timed mediaUpload", () => {
@@ -51,6 +56,9 @@ test("composer has single gallery shortcut and mic/send swap", () => {
   assert.match(composer, /chat-gallery/);
   assert.match(composer, /chat-attach-plus/);
   assert.match(composer, /chat-attach-camera/);
+  assert.match(composer, /onPressIn/);
+  assert.match(composer, /onPressOut/);
+  assert.match(composer, /onMicPressIn/);
   assert.equal((composer.match(/chat-gallery/g) || []).length, 1);
   assert.doesNotMatch(composer, /chat-attach-gallery|Photo library[\s\S]*sheetRow[\s\S]*image/);
 });
@@ -59,8 +67,19 @@ test("recording overlay exposes stop, delete, live levels", () => {
   const overlay = read("components/chat/VoiceRecordingOverlay.tsx");
   assert.match(overlay, /chat-voice-stop/);
   assert.match(overlay, /chat-voice-delete/);
+  assert.match(overlay, /chat-voice-send/);
   assert.match(overlay, /levels/);
   assert.match(overlay, /Slide to cancel/);
+});
+
+test("native voice bubbles match compact web width and persist duration", () => {
+  const bubble = read("components/chat/MessageBubble.tsx");
+  const cache = read("lib/voiceDurationCache.ts");
+  assert.match(bubble, /wrapAudio: \{ width: 200, maxWidth: "85%"/);
+  assert.match(bubble, /progressHit: \{\s*flex: 1/);
+  assert.doesNotMatch(bubble, /progressHit: \{\s*height: 48/);
+  assert.match(cache, /hydrateVoiceDurations/);
+  assert.match(cache, /rememberVoiceDuration/);
 });
 
 test("voice preview bar exposes play and send", () => {

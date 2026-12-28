@@ -172,6 +172,46 @@ export async function stopVoiceRecording(): Promise<VoiceRecordingResult | null>
   };
 }
 
+export async function pauseVoiceRecording(): Promise<void> {
+  const recording = activeRecording;
+  if (!recording) return;
+  try {
+    await recording.pauseAsync();
+  } catch {
+    /* some platforms finalize more reliably via stop */
+  }
+}
+
+export async function resumeVoiceRecording(): Promise<void> {
+  const recording = activeRecording;
+  if (!recording) return;
+  try {
+    await recording.startAsync();
+  } catch {
+    /* ignore */
+  }
+}
+
+export async function probeVoiceDurationMs(uri: string): Promise<number> {
+  if (!uri) return 0;
+  let sound: Audio.Sound | null = null;
+  try {
+    const created = await Audio.Sound.createAsync({ uri }, { shouldPlay: false });
+    sound = created.sound;
+    const status = created.status;
+    const ms = status.isLoaded ? Number(status.durationMillis || 0) : 0;
+    return Number.isFinite(ms) && ms > 0 ? ms : 0;
+  } catch {
+    return 0;
+  } finally {
+    try {
+      await sound?.unloadAsync();
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
 export async function cancelVoiceRecording(): Promise<void> {
   const recording = activeRecording;
   activeRecording = null;

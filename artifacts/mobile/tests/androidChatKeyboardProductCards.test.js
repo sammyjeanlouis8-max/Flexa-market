@@ -73,10 +73,10 @@ test("Android IME padding handles overlay, partial and full resize, closing, and
 
 test("audio bubbles shrink on narrow screens and keep the seek control usable", () => {
   const bubble = read("components/chat/MessageBubble.tsx");
-  assert.match(bubble, /wrapAudio: \{ width: 204, maxWidth: "74%"/);
+  assert.match(bubble, /wrapAudio: \{ width: 200, maxWidth: "85%"/);
   assert.doesNotMatch(bubble, /bubbleAudio: \{ minWidth/);
-  assert.match(bubble, /audioMeta: \{\s*flexWrap: "wrap"/);
-  assert.match(bubble, /progressHit: \{\s*height: 48/);
+  assert.match(bubble, /audioMeta: \{\s*flexDirection: "row"/);
+  assert.match(bubble, /progressHit: \{\s*flex: 1/);
 });
 
 test("FlexaBot keeps its multiline draft and send control inside the measured keyboard frame", () => {

@@ -82,16 +82,28 @@ import {
 } from "@/lib/voiceOutbox";
 import {
   cancelVoiceRecording,
+  probeVoiceDurationMs,
   setVoiceMeterListener,
   startVoiceRecording,
   stopVoiceRecording,
 } from "@/lib/voiceRecorder";
+import {
+  hydrateVoiceDurations,
+  loadVoiceDurationCache,
+  rememberVoiceDuration,
+} from "@/lib/voiceDurationCache";
 
 /** Static markers for permissionsNative / phase3cChatNotifications audits. */
 const CHAT_VOICE_MARKERS = "chat-voice-record startVoiceRecording uploadChatAudio";
 void CHAT_VOICE_MARKERS;
 
 const PLAYBACK_RATES = [1, 1.5, 2] as const;
+const VOICE_MIN_MS = 1000;
+const VOICE_TAP_LOCK_MS = 240;
+
+function resolveVoiceUri(uri: string) {
+  return uri.startsWith("/") ? `https://flexamarket.com${uri}` : uri;
+}
 
 export default function ChatThreadScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -99,7 +111,7 @@ export default function ChatThreadScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { token, user, isLoading: authLoading, refreshUser } = useAuth();
-  const { lang } = useLanguage();
+  const { lang, t } = useLanguage();
   const [restrictionOverride, setRestrictionOverride] = useState<{ userId: number; state: RestrictionState } | null>(null);
   const [restrictionNow, setRestrictionNow] = useState(Date.now);
   const activeOverride = restrictionOverride?.userId === user?.id ? restrictionOverride?.state : null;
@@ -171,8 +183,15 @@ export default function ChatThreadScreen() {
   const soundRef = useRef<Audio.Sound | null>(null);
   const recordTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const recordStartedAt = useRef(0);
+  const holdActiveRef = useRef(false);
+  const recordLockedRef = useRef(false);
+  const recordingActiveRef = useRef(false);
+  const pendingHoldReleaseRef = useRef(false);
+  const finishingVoiceRef = useRef(false);
+  const slideCancelRef = useRef(0);
   const userScrolledUp = useRef(false);
   const uploadAbortRef = useRef<AbortController | null>(null);
+  const probedVoiceIds = useRef(new Set<string>());
 
   const isSupportChat = useMemo(() => {
     const t = String(meta?.conversationType || "").toLowerCase();
@@ -207,13 +226,14 @@ export default function ChatThreadScreen() {
       try {
         const rows = await fetchMessages(convId, { token });
         setMessages((prev) => {
+          const hydrated = hydrateVoiceDurations(rows, prev);
           const pending = (prev ?? []).filter(
             (m) =>
               m.id < 0 &&
               (m.uploadStatus === "uploading" || m.uploadStatus === "failed" || m.localUri),
           );
-          if (!pending.length) return rows;
-          const merged = [...rows];
+          if (!pending.length) return hydrated;
+          const merged = [...hydrated];
           for (const p of pending) {
             if (
               p.clientMessageId &&
@@ -261,7 +281,14 @@ export default function ChatThreadScreen() {
           list.some((m) => m.clientMessageId === msg.clientMessageId)
         ) {
           return list.map((m) =>
-            m.clientMessageId === msg.clientMessageId ? { ...m, ...msg } : m,
+            m.clientMessageId === msg.clientMessageId
+              ? {
+                  ...m,
+                  ...msg,
+                  durationMs: m.durationMs || msg.durationMs,
+                  waveform: m.waveform || msg.waveform,
+                }
+              : m,
           );
         }
         return [...list, msg as ChatMessage];
@@ -298,6 +325,48 @@ export default function ChatThreadScreen() {
       listRef.current?.scrollToEnd({ animated: true });
     });
   }, [messages?.length, peerTyping, stickToBottom]);
+
+  useEffect(() => {
+    void loadVoiceDurationCache().then(() => {
+      setMessages((prev) => (prev ? hydrateVoiceDurations(prev, prev) : prev));
+    });
+  }, [convId]);
+
+  useEffect(() => {
+    const missing = (messages ?? []).filter((m) => {
+      const key = String(m.clientMessageId || m.id);
+      return (
+        m.messageType === "audio" &&
+        !(m.durationMs && m.durationMs > 0) &&
+        (m.mediaUrl || m.imageUrl || m.localUri) &&
+        m.uploadStatus !== "uploading" &&
+        !probedVoiceIds.current.has(key)
+      );
+    });
+    if (!missing.length) return;
+    let cancelled = false;
+    void (async () => {
+      for (const msg of missing.slice(0, 12)) {
+        if (cancelled) return;
+        const raw = msg.mediaUrl || msg.imageUrl || msg.localUri;
+        if (!raw) continue;
+        probedVoiceIds.current.add(String(msg.clientMessageId || msg.id));
+        const ms = await probeVoiceDurationMs(resolveVoiceUri(raw));
+        if (cancelled || !(ms > 0)) continue;
+        rememberVoiceDuration(msg, ms);
+        setMessages((prev) =>
+          (prev ?? []).map((row) =>
+            row.id === msg.id || (msg.clientMessageId && row.clientMessageId === msg.clientMessageId)
+              ? { ...row, durationMs: ms }
+              : row,
+          ),
+        );
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [messages]);
 
   const releaseChatVoiceFocus = async (reason: string) => {
     try {
@@ -429,6 +498,11 @@ export default function ChatThreadScreen() {
   };
 
   const clearRecordingUi = () => {
+    recordingActiveRef.current = false;
+    recordLockedRef.current = false;
+    holdActiveRef.current = false;
+    pendingHoldReleaseRef.current = false;
+    slideCancelRef.current = 0;
     setRecording(false);
     setRecordLocked(false);
     setRecordMs(0);
@@ -455,7 +529,7 @@ export default function ChatThreadScreen() {
           }
           const result = await stopVoiceRecording();
           clearRecordingUi();
-          if (result && result.durationMs >= 400) {
+          if (result && result.durationMs >= VOICE_MIN_MS) {
             setVoicePreview({
               uri: result.uri,
               durationMs: result.durationMs,
@@ -488,8 +562,10 @@ export default function ChatThreadScreen() {
         });
       });
       await startVoiceRecording();
+      recordingActiveRef.current = true;
       setRecording(true);
       setRecordLocked(false);
+      recordLockedRef.current = false;
       setVoicePreview(null);
       recordStartedAt.current = Date.now();
       setRecordMs(0);
@@ -497,6 +573,12 @@ export default function ChatThreadScreen() {
       recordTimer.current = setInterval(() => {
         setRecordMs(Date.now() - recordStartedAt.current);
       }, 250);
+      if (pendingHoldReleaseRef.current) {
+        pendingHoldReleaseRef.current = false;
+        // Finger already lifted (permission sheet / tap) — lock so the take is not lost.
+        recordLockedRef.current = true;
+        setRecordLocked(true);
+      }
     } catch (e) {
       clearRecordingUi();
       Alert.alert(
@@ -507,7 +589,7 @@ export default function ChatThreadScreen() {
   };
 
   const cancelRecording = async () => {
-    if (!recording) return;
+    if (!recording && !recordingActiveRef.current) return;
     clearRecordingUi();
     await cancelVoiceRecording();
   };
@@ -517,8 +599,8 @@ export default function ChatThreadScreen() {
     clearRecordingUi();
     try {
       const result = await stopVoiceRecording();
-      if (!result || result.durationMs < 400) {
-        Alert.alert("Voice message", "Record a little longer before sending.");
+      if (!result || result.durationMs < VOICE_MIN_MS) {
+        Alert.alert("Voice message", "Hold a bit longer to record.");
         return;
       }
       setVoicePreview({
@@ -592,6 +674,7 @@ export default function ChatThreadScreen() {
       durationMs: input.durationMs,
       waveform: input.waveform,
     };
+    rememberVoiceDuration(optimistic, input.durationMs);
 
     setMessages((prev) => {
       const list = prev ?? [];
@@ -649,6 +732,10 @@ export default function ChatThreadScreen() {
         convId,
         { content: "", messageType: "audio", mediaUrl: url, clientMessageId },
         { token, signal: abort.signal },
+      );
+      rememberVoiceDuration(
+        { ...saved, clientMessageId, mediaUrl: url, localUri: input.localUri },
+        input.durationMs,
       );
       setMessages((prev) =>
         (prev ?? []).map((m) =>
@@ -725,14 +812,76 @@ export default function ChatThreadScreen() {
     });
   };
 
+  const lockRecording = () => {
+    if (!recordingActiveRef.current && !recording) return;
+    recordLockedRef.current = true;
+    setRecordLocked(true);
+  };
+
+  const finishAndSendVoice = async () => {
+    if (finishingVoiceRef.current) return;
+    if (!recordingActiveRef.current && !recording) return;
+    finishingVoiceRef.current = true;
+    clearRecordingUi();
+    try {
+      const result = await stopVoiceRecording();
+      if (!result || result.durationMs < VOICE_MIN_MS) {
+        Alert.alert("Voice message", "Hold a bit longer to record.");
+        return;
+      }
+      await deliverVoiceMessage({
+        localUri: result.uri,
+        contentType: result.contentType,
+        fileName: result.fileName,
+        durationMs: result.durationMs,
+        waveform: result.waveform,
+      });
+    } catch (e) {
+      Alert.alert(
+        "Recording failed",
+        e instanceof Error ? e.message : "Could not finalize recording",
+      );
+    } finally {
+      finishingVoiceRef.current = false;
+    }
+  };
+
+  const onMicPressIn = () => {
+    holdActiveRef.current = true;
+    pendingHoldReleaseRef.current = false;
+    slideCancelRef.current = 0;
+    void beginRecording();
+  };
+
+  const onMicPressOut = () => {
+    if (!holdActiveRef.current) return;
+    holdActiveRef.current = false;
+    // Let slide-lock / slide-cancel settle before treating release as send.
+    setTimeout(() => {
+      if (recordLockedRef.current) return;
+      if (slideCancelRef.current >= 0.85) return;
+      if (!recordingActiveRef.current) {
+        pendingHoldReleaseRef.current = true;
+        return;
+      }
+      const heldMs = Date.now() - recordStartedAt.current;
+      if (heldMs < VOICE_TAP_LOCK_MS) {
+        lockRecording();
+        return;
+      }
+      void finishAndSendVoice();
+    }, 60);
+  };
+
   const onMicPress = () => {
+    lockRecording();
     void beginRecording();
   };
 
   const playAudio = async (msg: ChatMessage) => {
     const uri = msg.mediaUrl || msg.imageUrl || msg.localUri;
     if (!uri || msg.uploadStatus === "uploading") return;
-    const absolute = uri.startsWith("/") ? `https://flexamarket.com${uri}` : uri;
+    const absolute = resolveVoiceUri(uri);
     try {
       // Pause current playing bubble — keep position; release music soft-hold.
       if (playingId === msg.id && soundRef.current) {
@@ -798,6 +947,14 @@ export default function ChatThreadScreen() {
         (status) => {
           if (!status.isLoaded) return;
           const dur = status.durationMillis || msg.durationMs || 1;
+          if (status.durationMillis && status.durationMillis > 0 && !(msg.durationMs && msg.durationMs > 0)) {
+            rememberVoiceDuration(msg, status.durationMillis);
+            setMessages((prev) =>
+              (prev ?? []).map((row) =>
+                row.id === msg.id ? { ...row, durationMs: status.durationMillis } : row,
+              ),
+            );
+          }
           const next = Math.min(1, (status.positionMillis || 0) / dur);
           setPlaybackProgress(next);
           if (status.didJustFinish) {
@@ -1169,15 +1326,17 @@ export default function ChatThreadScreen() {
       <View style={styles.composerWrap}>
         {restricted && !recording ? (
           <AccountRestrictionNotice state={restrictionState} language={lang} onSupport={() => router.push("/support")} bottomInset={composerBottomInset} />
-        ) : recording ? (
+        ) : recording && recordLocked ? (
           <VoiceRecordingOverlay
             visible
             durationMs={recordMs}
-            locked={recordLocked}
+            locked
             levels={meterLevels}
             onCancel={() => void cancelRecording()}
             onStop={() => void stopToPreview()}
-            onLock={() => setRecordLocked(true)}
+            onSend={() => void finishAndSendVoice()}
+            onLock={lockRecording}
+            lockedLabel={t("chat_recordingLocked") || "Recording locked"}
             bottomInset={composerBottomInset}
           />
         ) : voicePreview ? (
@@ -1197,9 +1356,19 @@ export default function ChatThreadScreen() {
             onSend={() => void onSend()}
             onOpenGallery={() => void onOpenGallery()}
             onOpenCamera={() => void onOpenCamera()}
+            onMicPressIn={voiceAllowed ? onMicPressIn : undefined}
+            onMicPressOut={voiceAllowed ? onMicPressOut : undefined}
             onMicPress={voiceAllowed ? onMicPress : undefined}
+            onLockRecording={lockRecording}
+            onCancelRecording={() => void cancelRecording()}
+            onSlideCancelProgress={(p) => {
+              slideCancelRef.current = p;
+              if (p >= 1) void cancelRecording();
+            }}
             sending={sending || voiceSending}
-            recording={false}
+            recording={recording}
+            recordLocked={recordLocked}
+            recordMs={recordMs}
             voiceAllowed={voiceAllowed}
             galleryTestID="auto-id-a275fa8f"
             sendTestID="auto-id-c2381167"

@@ -18,7 +18,7 @@ for (const key of Object.keys(process.env)) {
 }
 
 const { db, pool, usersTable, driversTable, deliveriesTable, promoWalletTable } = await import("@workspace/db");
-const { eq } = await import("drizzle-orm");
+const { eq, inArray } = await import("drizzle-orm");
 const { hashPassword } = await import("./lib/auth");
 const { runStartupMigrations } = await import("./lib/migrations");
 const { flushForceReviewEvents } = await import("./lib/deliveryForceReview");
@@ -30,9 +30,6 @@ if (!result.rows[0].has_users) {
   const pushed = spawnSync("pnpm", ["--filter", "@workspace/db", "exec", "drizzle-kit", "push", "--force"], { stdio: "inherit", cwd: "/app" });
   if (pushed.status !== 0) throw new Error("QA database initialization failed");
 }
-await runStartupMigrations();
-await pool.query("SELECT delivery_id FROM delivery_force_reviews LIMIT 0");
-
 const hash = hashPassword(process.env.QA_PASSWORD);
 const fixtures = [
   { label: "web", name: "QA Admin Web", role: "admin" },
@@ -44,7 +41,22 @@ const fixtures = [
 ] as const;
 const emails = fixtures.map(f => `qa-${f.label}@example.invalid`);
 const existing = await db.select({email: usersTable.email}).from(usersTable);
-if (existing.some(u => !emails.includes(u.email))) throw new Error("Unexpected users in QA database");
+if (existing.some(u => !emails.includes(u.email))) throw new Error("Unexpected users in QA database before migrations");
+// Only the validated isolated DB is reachable. Legacy startup migrations add
+// demo accounts with shared passwords. Remove exactly those newly seeded rows
+// before serving any request; never run this cleanup on a populated database.
+await runStartupMigrations();
+await pool.query("SELECT delivery_id FROM delivery_force_reviews LIMIT 0");
+const legacyDemoEmails = [
+  "marie.jean@test.flexa", "pierre.louis@test.flexa", "roseline.paul@test.flexa",
+  "johny.valcin@test.flexa", "claudette.joseph@test.flexa", "wilner.etienne@test.flexa",
+];
+const postMigration = await db.select({email: usersTable.email}).from(usersTable);
+if (postMigration.some(u => !emails.includes(u.email) && !legacyDemoEmails.includes(u.email))) {
+  throw new Error("Unexpected users after QA migrations");
+}
+await db.delete(usersTable).where(inArray(usersTable.email, legacyDemoEmails));
+
 await db.transaction(async tx => {
   const ids: Record<string, number> = {};
   for (const fixture of fixtures) {

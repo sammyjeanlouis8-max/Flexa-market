@@ -96,6 +96,7 @@ jobs:
             src/tests/autoparts.smoke.test.ts \
             src/tests/adminSecurityP0.test.ts \
             src/tests/adminOperationalScope.test.ts \
+            src/tests/adminLoanScope.test.ts \
             src/tests/adminDeliveryForceReview.test.ts \
             src/tests/androidDigitalPurchaseGuard.test.ts \
             src/tests/digitalChatPayment.test.ts \
@@ -277,10 +278,12 @@ jobs:
           RESTAURANT_DB_TEST: "1"
           FLEXA_ACCOUNT_SHARING_DB_TEST: "1"
           FLEXA_DELIVERY_REVIEW_DB_TEST: "1"
+          FLEXA_LOAN_SCOPE_DB_TEST: "1"
         run: |
           pnpm exec vitest run --no-file-parallelism --hookTimeout 90000 --testTimeout 45000 \
             src/tests/accountSharing.integration.test.ts \
             src/tests/deliveryForceReview.integration.test.ts \
+            src/tests/adminLoanScope.integration.test.ts \
             src/tests/restaurantReservationFlow.test.ts \
             src/tests/quoteMoneyBugs.integration.test.ts \
             src/tests/sellerSalesReport.test.ts \

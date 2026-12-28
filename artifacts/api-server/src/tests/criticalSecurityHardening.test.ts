@@ -36,5 +36,8 @@ describe("critical security hardening", () => {
     expect(src).toContain("Session not found");
     expect(src).toContain("buyerUserId");
     expect(src).toContain("LISTING_NOT_APPROVED");
+    expect(src).toContain("paymentState");
+    expect(src).toContain("OUT_OF_STOCK");
+    expect(src).toContain("INVALID_COUNTRY");
   });
 });

@@ -4,11 +4,12 @@ Recruitment + application flow for new Flexa Market drivers in Haiti. Extends ex
 
 ## Screens
 
-1. Welcome — `/delivery/apply` step 0  
+1. Welcome — `/delivery/apply` (web) / `driver-apply` (native) step 0  
 2. Personal information — department/commune residence  
-3. Transport + delivery work zones (multi-commune)  
-4. Documents + terms (existing `/api/upload`)  
-5. Submit success + status tracking (`/driver/status`)
+3. Vehicle information  
+4. Identity verification (national ID + selfie holding ID + vehicle docs)  
+5. Work zones (multi-commune)  
+6. Review, consent, and submission + status tracking
 
 ## APIs reused / extended
 
@@ -40,7 +41,7 @@ Applicants never receive delivery assignment access until admin approval creates
 
 ## Mobile
 
-`artifacts/mobile/app/driver-apply.tsx` opens the same web wizard (`/delivery/apply`) in a WebView — no parallel native form.
+`artifacts/mobile/app/driver-apply.tsx` is a fully native five-step wizard (camera + photo library). It reuses the same draft/apply/document APIs as the website — no WebView substitute.
 
 ## Branding
 

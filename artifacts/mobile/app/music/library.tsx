@@ -13,7 +13,8 @@ import {
 import { MusicShell } from "@/components/music/MusicShell";
 import { TrackListRow } from "@/components/music/TrackRow";
 import { useAuth } from "@/context/AuthContext";
-import { fetchMusicCatalog, fetchMusicTrack, type MusicTrack } from "@/lib/musicApi";
+import { useLanguage } from "@/context/LanguageContext";
+import { fetchMusicHistory, fetchMusicLibrary, fetchMusicTrack, type MusicTrack } from "@/lib/musicApi";
 import {
   clearUnseenSponsoredAdCount,
   readUnseenSponsoredAdCount,
@@ -27,6 +28,7 @@ const RECENT_KEY = "flexa_music_recent";
 export default function MusicLibraryScreen() {
   const router = useRouter();
   const { token } = useAuth();
+  const { t } = useLanguage();
   const [liked, setLiked] = useState<MusicTrack[]>([]);
   const [recent, setRecent] = useState<MusicTrack[]>([]);
   const [loading, setLoading] = useState(true);
@@ -41,22 +43,32 @@ export default function MusicLibraryScreen() {
         AsyncStorage.getItem(RECENT_KEY),
       ]);
       const likedIds: number[] = likedRaw ? JSON.parse(likedRaw) : [];
-      const recentList: MusicTrack[] = recentRaw ? JSON.parse(recentRaw) : [];
-      setRecent(recentList);
-      const fetched: MusicTrack[] = [];
-      for (const id of likedIds.slice(0, 40)) {
+      const localRecent: MusicTrack[] = recentRaw ? JSON.parse(recentRaw) : [];
+      let fetched: MusicTrack[] = [];
+      let serverHistory: MusicTrack[] = [];
+      if (token) {
         try {
-          fetched.push(await fetchMusicTrack(id, { token }));
+          fetched = await fetchMusicLibrary({ token });
         } catch {
-          /* skip stale */
+          fetched = [];
+        }
+        try {
+          serverHistory = await fetchMusicHistory({ token, limit: 40 });
+        } catch {
+          serverHistory = [];
         }
       }
-      if (!fetched.length && token) {
-        const catalog = await fetchMusicCatalog({ limit: 20 }, { token });
-        setLiked(catalog.slice(0, 8));
-      } else {
-        setLiked(fetched);
+      if (!fetched.length) {
+        for (const id of likedIds.slice(0, 40)) {
+          try {
+            fetched.push(await fetchMusicTrack(id, { token }));
+          } catch {
+            /* skip stale */
+          }
+        }
       }
+      setLiked(fetched);
+      setRecent(serverHistory.length ? serverHistory : localRecent);
     } catch {
       setLiked([]);
     } finally {
@@ -86,62 +98,64 @@ export default function MusicLibraryScreen() {
   };
 
   return (
-    <MusicShell title="Library" showNav={false}>
+    <MusicShell showNav>
       {loading ? (
         <ActivityIndicator color={musicTheme.orange} style={{ marginTop: 32 }} />
       ) : (
         <ScrollView contentContainerStyle={styles.scroll}>
           {unseenAds > 0 && !bannerDismissed ? (
             <View style={styles.banner}>
-              <Pressable
+              <Pressable testID="auto-library-5b75e367"
                 style={styles.bannerBody}
                 onPress={() => router.push("/music/sponsored-ads")}
               >
                 <Text style={styles.bannerText}>
-                  {unseenAds} ad{unseenAds === 1 ? "" : "s"} you heard in the background
+                  {unseenAds === 1
+                    ? t("music_libraryAdsBannerOne")
+                    : t("music_libraryAdsBanner").replace("{count}", String(unseenAds))}
                 </Text>
-                <Text style={styles.bannerLink}>View</Text>
+                <Text style={styles.bannerLink}>{t("music_libraryView")}</Text>
               </Pressable>
-              <Pressable
+              <Pressable testID="auto-library-a8920f84"
                 onPress={() => {
                   setBannerDismissed(true);
                   void clearUnseenSponsoredAdCount();
                   setUnseenAds(0);
                 }}
                 hitSlop={8}
-                accessibilityLabel="Dismiss"
+                accessibilityLabel={t("music_libraryDismiss")}
               >
                 <Text style={styles.bannerDismiss}>×</Text>
               </Pressable>
             </View>
           ) : null}
 
-          <Pressable style={styles.sponsoredRow} onPress={() => router.push("/music/sponsored-ads")}>
-            <Text style={styles.section}>Recent sponsored ads</Text>
-            <Text style={styles.link}>See all</Text>
+          <Pressable testID="auto-library-0e180323" style={styles.sponsoredRow} onPress={() => router.push("/music/sponsored-ads")}>
+            <Text style={styles.section}>{t("music_librarySponsored")}</Text>
+            <Text style={styles.link}>{t("music_seeAll")}</Text>
           </Pressable>
 
           <View style={styles.rowHead}>
-            <Text style={styles.section}>Saved & liked</Text>
-            <Pressable onPress={() => router.push("/music/playlists")}>
-              <Text style={styles.link}>Playlists</Text>
+            <Text style={styles.section}>{t("music_librarySaved")}</Text>
+            <Pressable testID="auto-library-9501b7c4" onPress={() => router.push("/music/playlists")}>
+              <Text style={styles.link}>{t("music_chipPlaylists")}</Text>
             </Pressable>
           </View>
           {liked.length ? (
-            liked.map((t) => (
-              <TrackListRow key={t.id} track={t} onPress={() => void play(t, liked)} />
+            liked.map((track) => (
+              <TrackListRow key={track.id} track={track} onPress={() => void play(track, liked)} />
             ))
           ) : (
-            <Text style={styles.muted}>Tap Favorite on a track while signed in.</Text>
+            <Text style={styles.muted}>{t("music_librarySavedEmpty")}</Text>
           )}
 
-          <Text style={[styles.section, { marginTop: 24 }]}>Recently played</Text>
+          <Text style={[styles.section, { marginTop: 24 }]}>{t("music_libraryRecent")}</Text>
           {recent.length ? (
-            recent.map((t) => (
-              <TrackListRow key={`r-${t.id}`} track={t} onPress={() => void play(t, recent)} />
+            recent.map((track) => (
+              <TrackListRow key={`r-${track.id}`} track={track} onPress={() => void play(track, recent)} />
             ))
           ) : (
-            <Text style={styles.muted}>Nothing played yet.</Text>
+            <Text style={styles.muted}>{t("music_libraryRecentEmpty")}</Text>
           )}
         </ScrollView>
       )}

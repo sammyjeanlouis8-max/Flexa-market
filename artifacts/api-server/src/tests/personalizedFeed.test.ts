@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   comparePersonalizedRank,
+  decodeFeedCursor,
+  encodeFeedCursor,
   escapeIlikePattern,
+  mixHomePicks,
   scoreSearchRelevance,
   sortPersonalizedRank,
 } from "../lib/personalizedFeed";
@@ -60,5 +63,49 @@ describe("sortPersonalizedRank", () => {
         { id: 2, relevance: 10, isBoosted: true, distanceKm: 1, proximity: 1, createdAt: "2026-01-01" },
       ),
     ).toBeGreaterThan(0);
+  });
+});
+
+describe("mixHomePicks & cursor isolation", () => {
+  const makeItems = (prefix: string, start: number, count: number) =>
+    Array.from({ length: count }, (_, idx) => ({ id: start + idx, bucket: prefix }));
+
+  it("maintains 7 personalized, 2 popular, and 1 recent mix per 10 items without duplicates", () => {
+    const matched = makeItems("match", 100, 10);
+    const popular = makeItems("pop", 200, 10);
+    const recent = makeItems("recent", 300, 10);
+    const mixed = mixHomePicks(matched, popular, recent, 10);
+
+    expect(mixed).toHaveLength(10);
+    expect(new Set(mixed.map((x) => x.id)).size).toBe(10);
+    expect(mixed.filter((x) => x.bucket === "match")).toHaveLength(7);
+    expect(mixed.filter((x) => x.bucket === "pop")).toHaveLength(2);
+    expect(mixed.filter((x) => x.bucket === "recent")).toHaveLength(1);
+  });
+
+  it("falls back safely to popular and recent picks for cold-start users", () => {
+    const popular = makeItems("pop", 200, 5);
+    const recent = makeItems("recent", 300, 5);
+    const mixed = mixHomePicks([], popular, recent, 10);
+    expect(mixed).toHaveLength(10);
+    expect(mixed.filter((x) => x.bucket === "pop")).toHaveLength(5);
+    expect(mixed.filter((x) => x.bucket === "recent")).toHaveLength(5);
+  });
+
+  it("rejects feed cursors across mismatched user, mode, or country", () => {
+    const cursor = encodeFeedCursor({
+      userId: 11,
+      mode: "for_you",
+      country: "Haiti",
+      offset: 20,
+      sessionId: "sess-1",
+    });
+    expect(decodeFeedCursor(cursor, { userId: 11, mode: "for_you", country: "Haiti" })).toEqual({
+      offset: 20,
+      sessionId: "sess-1",
+    });
+    expect(decodeFeedCursor(cursor, { userId: 12, mode: "for_you", country: "Haiti" })).toBeNull();
+    expect(decodeFeedCursor(cursor, { userId: 11, mode: "newest", country: "Haiti" })).toBeNull();
+    expect(decodeFeedCursor(cursor, { userId: 11, mode: "for_you", country: "United States" })).toBeNull();
   });
 });

@@ -1,0 +1,14 @@
+{
+  "generatedAt": "2026-12-05T09:11:58.698Z",
+  "scope": "artifacts/mobile/app + components",
+  "interactiveElementsIdentified": 1315,
+  "breakdown": {
+    "onPress": 1071,
+    "href": 33,
+    "switches": 11,
+    "textInputs": 200
+  },
+  "emptyOnPressRemaining": 0,
+  "emptyFiles": [],
+  "note": "Static count of handler bindings. Runtime execution tracked separately in TRACKING.json / FINAL report."
+}

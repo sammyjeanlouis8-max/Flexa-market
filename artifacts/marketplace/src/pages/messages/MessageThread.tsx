@@ -1,5 +1,12 @@
+import { requireTrustedUploadPath } from "@workspace/object-storage-web";
+import { confirmAiSharing } from "@/lib/aiConsent";
+import { DigitalInvoice } from "@/pages/services/digital/DigitalInvoice";
+import { DigitalPaymentRequest } from "@/pages/services/digital/DigitalPaymentRequest";
+import { digitalPaymentCanPay, parseDigitalPaymentMessage } from "@/lib/digitalPaymentMessage";
+import { DigitalDevisChatCard } from "@/pages/messages/DigitalDevisChatCard";
 import React, { useState, useEffect, useRef, useCallback, type ReactNode } from "react";
 import { useRestriction } from "@/hooks/useRestriction";
+import { isRestrictionError } from "@/lib/restrictionNotice";
 import { RestrictionBanner } from "@/components/RestrictionBanner";
 import { AdminBlockButton } from "@/components/AdminBlockModal";
 import { useLocation } from "wouter";
@@ -8,10 +15,11 @@ import { useToast } from "@/hooks/use-toast";
 import {
   Send, MessageCircle, ArrowLeft, Check, CheckCheck,
   Plus, Camera, Image, Smile, X, Play, Mic, Sun, Moon, Copy, Trash2, Globe, Loader2,
-  MoreVertical, UserRound, Flag, Ban, ShoppingBag, ChevronRight, BadgeCheck,
+  MoreVertical, UserRound, Flag, Ban, ShoppingBag, ChevronRight, BadgeCheck, Scissors,
 } from "lucide-react";
 import { insertEmojiAtCursor } from "@/components/EmojiPickerButton";
 import TikTokEmojiPanel from "@/components/TikTokEmojiPanel";
+import { prefersDesktopFilePicker } from "@/lib/desktopMedia";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   useGetConversations, useGetMessages, useSendMessage,
@@ -42,6 +50,10 @@ import {
 } from "@/lib/messageOutbox";
 import { compressChatImage } from "@/lib/compressChatImage";
 import { publicDisplayName } from "@/lib/publicDisplayName";
+import {
+  musicPauseForInterruption,
+  musicResumeAfterInterruption,
+} from "@/lib/musicFocus";
 import { type ChatTheme, type ChatMessage, type Conversation, type MsgType, T, FLEXA } from "./chatTheme";
 import {
   clearPromoChatDraft,
@@ -50,13 +62,59 @@ import {
 } from "@/lib/promoVideoContact";
 import {
   WHOLESALE_CARD_MESSAGE_TYPE,
+  WHOLESALE_QUOTE_MESSAGE_TYPE,
+  WHOLESALE_PAYMENT_MESSAGE_TYPE,
   parseWholesaleCard,
+  parseWholesaleQuoteCard,
+  parseWholesalePaymentCard,
 } from "@/lib/wholesaleChatCard";
 import { formatMoney } from "@/lib/wholesaleApi";
 import {
   consumeWholesaleChatReturn,
   peekWholesaleChatReturn,
 } from "@/lib/wholesaleNavContext";
+import {
+  SERVICES_CARD_MESSAGE_TYPE,
+  SERVICES_INBOX_LABEL,
+  parseServicesCard,
+} from "@/lib/servicesChatCard";
+import {
+  DIGITAL_SERVICES_CARD_MESSAGE_TYPE,
+  DIGITAL_SERVICES_INBOX_LABEL,
+  digitalServicesCardHref,
+  formatDigitalServicesCardPrice,
+  parseDigitalServicesCard,
+} from "@/lib/digitalServicesChatCard";
+import { consumeServicesChatReturn } from "@/lib/servicesNavContext";
+import {
+  AUTOPARTS_CARD_MESSAGE_TYPE,
+  parseAutopartsCard,
+} from "@/lib/autopartsChatCard";
+import { formatAutopartsPrice } from "@/lib/autopartsApi";
+import { consumeAutopartsChatReturn } from "@/lib/autopartsNavContext";
+import {
+  MARKET_CARD_MESSAGE_TYPE,
+  MARKET_SOURCE_LABEL_EN,
+  formatMarketCardPrice,
+  parseMarketCard,
+} from "@/lib/marketChatCard";
+import {
+  BEAUTY_CARD_MESSAGE_TYPE,
+  BEAUTY_SOURCE_LABEL,
+  parseBeautyCard,
+} from "@/lib/beautyChatCard";
+import {
+  RESTAURANT_CARD_MESSAGE_TYPE,
+  RESTAURANT_SOURCE_LABEL,
+  formatRestaurantCardPrice,
+  parseRestaurantCard,
+} from "@/lib/restaurantChatCard";
+import { consumeBeautyChatReturn } from "@/lib/beautyNavContext";
+import { formatBeautyPrice } from "@/lib/beautyApi";
+import {
+  conversationHeaderAvatarUrl,
+  conversationHeaderTitle,
+} from "@/lib/conversationDisplay";
 
 let _animInjected = false;
 function injectChatAnimations() {
@@ -152,7 +210,7 @@ function putViaXhr(
       signal.addEventListener("abort", onAbort, { once: true });
     }
 
-    xhr.open("PUT", uploadURL);
+    xhr.open("PUT", requireTrustedUploadPath(uploadURL));
     xhr.setRequestHeader("Content-Type", mime);
     xhr.setRequestHeader("Authorization", `Bearer ${token}`);
     xhr.responseType = "json";
@@ -363,11 +421,6 @@ const WAVE_BARS = [
 // Shared across voice bubbles so starting one pauses the previous recording.
 let _globalAudioEl: HTMLAudioElement | null = null;
 
-// Sub-sampled for playback compactness
-const VOICE_BARS = [
-  0.30,0.72,0.48,1.00,0.65,0.85,0.38,0.90,0.62,0.45,0.78,0.32,
-];
-
 type VoicePendingPhase = "queued" | "uploading" | "sending" | "waiting" | "failed";
 
 const AudioBubble = React.memo(function AudioBubble({
@@ -388,7 +441,6 @@ const AudioBubble = React.memo(function AudioBubble({
   const audioRef     = useRef<HTMLAudioElement>(null);
   const rafRef       = useRef<number | null>(null);
   const playingRef   = useRef(false);                       // used inside rAF loop
-  const barsRef      = useRef<(HTMLDivElement | null)[]>([]); // direct DOM refs
   const dotRef       = useRef<HTMLDivElement>(null);
   const timeRef      = useRef<HTMLSpanElement>(null);
   const listenedRef  = useRef(false);
@@ -396,11 +448,15 @@ const AudioBubble = React.memo(function AudioBubble({
 
   const [playing,  setPlaying]  = useState(false);
   const [duration, setDuration] = useState(knownDurationSec && knownDurationSec > 0 ? knownDurationSec : 0);
-  const [fracSnap, setFracSnap] = useState(0); // low-freq React state for time display
+  const [fracSnap, setFracSnap] = useState(0);
   const [playbackError, setPlaybackError] = useState(false);
   const [playbackRate, setPlaybackRate] = useState<1 | 1.5 | 2>(1);
+  const fillRef = useRef<HTMLDivElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
   const inFlight = pendingPhase === "uploading" || pendingPhase === "sending";
   const pendingFailed = pendingPhase === "failed";
+  const EMERALD = "#065F46";
+  const EMERALD_TRACK = "#D1FAE5";
 
   useEffect(() => {
     if (knownDurationSec && knownDurationSec > 0 && (!Number.isFinite(duration) || duration <= 0)) {
@@ -408,48 +464,43 @@ const AudioBubble = React.memo(function AudioBubble({
     }
   }, [knownDurationSec, duration]);
 
-  const N = VOICE_BARS.length;
-
   useEffect(() => {
     if (audioRef.current) audioRef.current.playbackRate = playbackRate;
   }, [playbackRate]);
 
   // ── colours ──────────────────────────────────────────────────────────────
-  const PLAYED_COLOR = isMe ? (theme.isDark ? "#86efac" : "#2a76d8") : "#2a76d8";
-  const IDLE_COLOR   = isMe ? (theme.isDark ? "rgba(255,255,255,0.35)" : "#95c389") : (theme.isDark ? "rgba(255,255,255,0.25)" : "rgba(0,0,0,0.18)");
-  const iconColor    = isMe ? (theme.isDark ? "#ffffff" : "#243a31") : theme.textIn;
-  const timeColor    = isMe ? theme.timeOut : theme.timeIn;
-  const micColor     = isMe ? (isListened ? PLAYED_COLOR : (theme.isDark ? "rgba(255,255,255,0.5)" : "rgba(36,58,49,0.5)")) : (theme.isDark ? "rgba(255,255,255,0.4)" : "rgba(0,0,0,0.3)");
+  const PLAYED_COLOR = EMERALD;
+  const IDLE_COLOR   = theme.isDark ? "rgba(255,255,255,0.18)" : EMERALD_TRACK;
+  const iconColor    = "#FFFFFF";
+  const timeColor    = isMe ? (theme.isDark ? "#A7F3D0" : "#064E3B") : theme.timeIn;
 
-  // ── direct-DOM waveform update at 60 fps ─────────────────────────────────
+  // ── direct-DOM linear progress at 60 fps (synced to audio engine) ────────
   const paintFrame = useCallback(() => {
     const el = audioRef.current;
     if (!el) return;
-    const frac = el.duration > 0 ? el.currentTime / el.duration : 0;
+    const frac = el.duration > 0 ? Math.min(1, el.currentTime / el.duration) : 0;
 
-    // Update each bar directly — no React re-render
-    barsRef.current.forEach((bar, i) => {
-      if (!bar) return;
-      // bar i covers the strip [i/N, (i+1)/N)
-      // it becomes fully played once frac > i/N
-      const played = frac > i / N;
-      bar.style.background = played ? PLAYED_COLOR : IDLE_COLOR;
-    });
-
-    // Move the progress dot
+    if (fillRef.current) fillRef.current.style.width = `${frac * 100}%`;
     if (dotRef.current) {
-      dotRef.current.style.left = `calc(${frac * 100}% - 4px)`;
-      dotRef.current.style.opacity = el.duration > 0 ? "1" : "0";
+      dotRef.current.style.left = `calc(${frac * 100}% - 6px)`;
+      dotRef.current.style.opacity = frac > 0 || !el.paused ? "1" : "0";
     }
 
-    // Update time label (cheap string op)
     if (timeRef.current) {
-      const s = el.currentTime;
-      const m2 = Math.floor(s / 60);
-      const s2 = Math.floor(s % 60);
-      timeRef.current.textContent = `${m2}:${s2.toString().padStart(2, "0")}`;
+      const cur = el.currentTime;
+      const tot = el.duration > 0 ? el.duration : duration;
+      const fmt = (s: number) => {
+        if (!isFinite(s) || s < 0) return "0:00";
+        const m2 = Math.floor(s / 60);
+        const s2 = Math.floor(s % 60);
+        return `${m2}:${s2.toString().padStart(2, "0")}`;
+      };
+      timeRef.current.textContent =
+        frac > 0.001 || !el.paused
+          ? `${fmt(cur)} / ${fmt(tot)}`
+          : fmt(tot);
     }
-  }, [N, IDLE_COLOR]);
+  }, [duration]);
 
   const startRaf = useCallback(() => {
     playingRef.current = true;
@@ -467,11 +518,15 @@ const AudioBubble = React.memo(function AudioBubble({
     if (rafRef.current !== null) { cancelAnimationFrame(rafRef.current); rafRef.current = null; }
   }, []);
 
-  // Cleanup on unmount
+  // Cleanup on unmount — release soft music hold if this bubble owned audio focus.
   useEffect(() => {
     return () => {
       stopRaf();
-      if (_globalAudioEl === audioRef.current) _globalAudioEl = null;
+      const owned = _globalAudioEl === audioRef.current;
+      if (owned) {
+        _globalAudioEl = null;
+        musicResumeAfterInterruption("chat-voice-unmount");
+      }
       if (stallRef.current) clearTimeout(stallRef.current);
     };
   }, [stopRaf]);
@@ -490,42 +545,77 @@ const AudioBubble = React.memo(function AudioBubble({
     if (!el) return;
     if (playingRef.current) {
       el.pause();
-    } else {
-      if (_globalAudioEl && _globalAudioEl !== el) _globalAudioEl.pause();
-      _globalAudioEl = el;
-      setPlaybackError(false);
-      if (el.error || el.networkState === HTMLMediaElement.NETWORK_NO_SOURCE) el.load();
-      el.play().catch(() => {
-        setPlaying(false);
-        setPlaybackError(true);
-        if (_globalAudioEl === el) _globalAudioEl = null;
-      });
+      return;
     }
+    if (_globalAudioEl && _globalAudioEl !== el) _globalAudioEl.pause();
+    _globalAudioEl = el;
+    setPlaybackError(false);
+    if (el.error || el.networkState === HTMLMediaElement.NETWORK_NO_SOURCE) el.load();
+    // Finished → restart from beginning on next Play.
+    if (el.ended || (el.duration > 0 && el.currentTime >= el.duration - 0.05)) {
+      el.currentTime = 0;
+      setFracSnap(0);
+      if (fillRef.current) fillRef.current.style.width = "0%";
+    }
+    musicPauseForInterruption("chat-voice-playback");
+    el.play().catch(() => {
+      setPlaying(false);
+      setPlaybackError(true);
+      if (_globalAudioEl === el) _globalAudioEl = null;
+      musicResumeAfterInterruption("chat-voice-playback-error");
+    });
+  };
+
+  const seekFromClientX = (clientX: number) => {
+    const el = audioRef.current;
+    const track = trackRef.current;
+    if (!el || !track || !(el.duration > 0)) return;
+    const rect = track.getBoundingClientRect();
+    const frac = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+    el.currentTime = frac * el.duration;
+    setFracSnap(frac);
+    paintFrame();
   };
 
   const handlePlay = () => {
     setPlaying(true);
     startRaf();
+    // Ensure latch even if play() raced ahead of toggle's soft-pause.
+    musicPauseForInterruption("chat-voice-playback");
     if (!isMe && !isListened && !listenedRef.current) {
       listenedRef.current = true;
       onListened?.();
     }
   };
 
-  const handlePause = () => { setPlaying(false); stopRaf(); paintFrame(); };
+  const handlePause = () => {
+    setPlaying(false);
+    stopRaf();
+    paintFrame();
+    // User paused the voice note (or switched bubbles) — resume music if eligible.
+    musicResumeAfterInterruption("chat-voice-playback-pause");
+  };
 
   const handleEnded = () => {
-    setPlaying(false); stopRaf();
-    setFracSnap(0);
-    // Reset all bars and dot
-    barsRef.current.forEach(b => { if (b) b.style.background = IDLE_COLOR; });
-    if (dotRef.current) dotRef.current.style.left = "calc(0% - 4px)";
+    setPlaying(false);
+    stopRaf();
+    setFracSnap(1);
+    // Keep bar at 100% — do not auto-replay.
+    if (fillRef.current) fillRef.current.style.width = "100%";
+    if (dotRef.current) {
+      dotRef.current.style.left = "calc(100% - 6px)";
+      dotRef.current.style.opacity = "1";
+    }
     if (timeRef.current && audioRef.current) {
       const d = audioRef.current.duration;
-      const m2 = Math.floor(d / 60); const s2 = Math.floor(d % 60);
-      timeRef.current.textContent = `${m2}:${s2.toString().padStart(2, "0")}`;
+      const fmt = (s: number) => {
+        const m2 = Math.floor(s / 60); const s2 = Math.floor(s % 60);
+        return `${m2}:${s2.toString().padStart(2, "0")}`;
+      };
+      timeRef.current.textContent = `${fmt(d)} / ${fmt(d)}`;
     }
     if (_globalAudioEl === audioRef.current) _globalAudioEl = null;
+    musicResumeAfterInterruption("chat-voice-playback-end");
   };
 
   // Stall recovery
@@ -556,7 +646,19 @@ const AudioBubble = React.memo(function AudioBubble({
 
   // ── render ────────────────────────────────────────────────────────────────
   return (
-    <div style={{ padding: "4px 8px 4px 6px", width: "100%", boxSizing: "border-box", display: "flex", flexDirection: "column", justifyContent: "center" }}>
+    <div
+      data-testid="chat-audio-linear"
+      style={{
+        padding: "8px 10px 6px 8px",
+        width: "100%",
+        boxSizing: "border-box",
+        display: "flex",
+        flexDirection: "column",
+        justifyContent: "center",
+        background: isMe ? (theme.isDark ? "rgba(6,95,70,0.25)" : "#ECFDF5") : undefined,
+        borderRadius: 12,
+      }}
+    >
       <audio
         ref={audioRef} src={src} preload="auto"
         onPlaying={handlePlay}
@@ -568,7 +670,7 @@ const AudioBubble = React.memo(function AudioBubble({
         onError={() => { setPlaying(false); setPlaybackError(true); stopRaf(); }}
       />
 
-      <div style={{ display: "flex", alignItems: "center", gap: 6, height: 32 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, minHeight: 34 }}>
 
         {/* ── Play / Pause — or WhatsApp upload cancel (progress ring + X) ── */}
         {inFlight ? (
@@ -581,15 +683,15 @@ const AudioBubble = React.memo(function AudioBubble({
               flexShrink: 0, width: 34, height: 34, borderRadius: "50%",
               background: "transparent", border: "none", cursor: "pointer", padding: 0,
               display: "flex", alignItems: "center", justifyContent: "center",
-              position: "relative", color: iconColor,
+              position: "relative", color: EMERALD,
               WebkitTapHighlightColor: "transparent",
             }}
           >
             <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true" style={{ position: "absolute", inset: 0 }}>
-              <circle cx="17" cy="17" r="14" fill="none" stroke={isMe ? (theme.isDark ? "rgba(255,255,255,0.22)" : "rgba(36,58,49,0.18)") : "rgba(0,0,0,0.12)"} strokeWidth="2.5" />
+              <circle cx="17" cy="17" r="14" fill="none" stroke={IDLE_COLOR} strokeWidth="2.5" />
               <circle
                 cx="17" cy="17" r="14" fill="none"
-                stroke={isMe ? (theme.isDark ? "#86efac" : "#1f6b3a") : "#2a76d8"}
+                stroke={EMERALD}
                 strokeWidth="2.5" strokeLinecap="round"
                 strokeDasharray="66 88" strokeDashoffset="0"
                 style={{ transformOrigin: "17px 17px", animation: "wa-voice-spin 1s linear infinite" }}
@@ -597,8 +699,9 @@ const AudioBubble = React.memo(function AudioBubble({
             </svg>
             <span style={{
               width: 22, height: 22, borderRadius: "50%",
-              background: isMe ? (theme.isDark ? "rgba(255,255,255,0.2)" : "#c8e6bb") : (theme.isDark ? "rgba(255,255,255,0.12)" : "#ecf0e9"),
+              background: EMERALD,
               display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1,
+              color: "#fff",
             }}>
               <X style={{ width: 13, height: 13 }} strokeWidth={2.75} />
             </span>
@@ -606,10 +709,11 @@ const AudioBubble = React.memo(function AudioBubble({
         ) : (
           <button
             type="button" onClick={toggle}
+            data-testid="chat-audio-play"
             aria-label={t(playing ? "messages.voicePause" : "messages.voicePlay")}
             style={{
-              flexShrink: 0, width: 32, height: 32, borderRadius: "50%",
-              background: isMe ? (theme.isDark ? "rgba(255,255,255,0.2)" : "#c8e6bb") : (theme.isDark ? "rgba(255,255,255,0.1)" : "#ecf0e9"),
+              flexShrink: 0, width: 34, height: 34, borderRadius: "50%",
+              background: EMERALD,
               border: "none", cursor: "pointer", padding: 0,
               display: "flex", alignItems: "center", justifyContent: "center",
               color: iconColor, transition: "background 0.15s",
@@ -629,37 +733,53 @@ const AudioBubble = React.memo(function AudioBubble({
           </button>
         )}
 
-        {/* ── Waveform ── */}
-        <div style={{ flex: 1, minWidth: 24, position: "relative", height: 18 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 1.5, height: "100%", overflow: "hidden" }}>
-            {VOICE_BARS.map((h, i) => (
-              <div
-                key={i}
-                ref={el => { barsRef.current[i] = el; }}
-                style={{
-                  flex: "1 1 0", minWidth: 1.5, borderRadius: 99,
-                  height: `${Math.round(h * 100)}%`,
-                  background: IDLE_COLOR,
-                  // No CSS transition — rAF handles color, transition would lag behind
-                }}
-              />
-            ))}
+        {/* ── Linear progress bar (no waveform) ── */}
+        <div
+          ref={trackRef}
+          data-testid="chat-audio-progress"
+          role="slider"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(fracSnap * 100)}
+          onClick={(e) => { e.stopPropagation(); seekFromClientX(e.clientX); }}
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+            seekFromClientX(e.clientX);
+          }}
+          onPointerMove={(e) => {
+            if (e.buttons !== 1) return;
+            seekFromClientX(e.clientX);
+          }}
+          style={{
+            flex: 1, minWidth: 48, position: "relative", height: 22,
+            display: "flex", alignItems: "center", cursor: "pointer",
+          }}
+        >
+          <div style={{
+            width: "100%", height: 4, borderRadius: 2, background: IDLE_COLOR,
+            position: "relative", overflow: "visible",
+          }}>
+            <div
+              ref={fillRef}
+              style={{
+                position: "absolute", left: 0, top: 0, bottom: 0,
+                width: `${fracSnap * 100}%`, borderRadius: 2, background: PLAYED_COLOR,
+              }}
+            />
+            <div
+              ref={dotRef}
+              style={{
+                position: "absolute", top: "50%", transform: "translateY(-50%)",
+                left: "calc(0% - 6px)", opacity: 0,
+                width: 12, height: 12, borderRadius: "50%",
+                background: "#fff", border: `2px solid ${PLAYED_COLOR}`,
+                pointerEvents: "none", boxSizing: "border-box",
+              }}
+            />
           </div>
-          {/* Progress dot */}
-          <div
-            ref={dotRef}
-            style={{
-              position: "absolute", top: "50%", transform: "translateY(-50%)",
-              left: "calc(0% - 4px)", opacity: 0,
-              width: 8, height: 8, borderRadius: "50%",
-              background: PLAYED_COLOR,
-              pointerEvents: "none",
-              boxShadow: `0 1px 3px ${PLAYED_COLOR}80`,
-            }}
-          />
         </div>
 
-        {/* Time + speed + metadata — WhatsApp: duration + clock/ticks, no status prose */}
         <div style={{ display: "flex", alignItems: "center", gap: 4, flexShrink: 0 }}>
           {!inFlight && (
             <button
@@ -672,22 +792,16 @@ const AudioBubble = React.memo(function AudioBubble({
               style={{
                 border: "none", cursor: "pointer", borderRadius: 8,
                 padding: "2px 5px", fontSize: 10, fontWeight: 800,
-                background: isMe ? (theme.isDark ? "rgba(255,255,255,0.15)" : "rgba(0,0,0,0.08)") : (theme.isDark ? "rgba(255,255,255,0.1)" : "rgba(0,0,0,0.06)"),
-                color: timeColor, minWidth: 28, minHeight: 22,
+                background: EMERALD_TRACK,
+                color: "#064E3B", minWidth: 28, minHeight: 22,
               }}
             >
               {playbackRate === 1 ? "1x" : playbackRate === 1.5 ? "1.5x" : "2x"}
             </button>
           )}
-          <Mic style={{
-            width: 11, height: 11, flexShrink: 0,
-            color: micColor,
-            transition: "color 0.3s",
-          }} />
-          {/* rAF writes here directly; React only sets the initial value */}
           <span
             ref={timeRef}
-            style={{ fontSize: 10, color: timeColor, fontVariantNumeric: "tabular-nums", minWidth: 22 }}
+            style={{ fontSize: 10, color: timeColor, fontVariantNumeric: "tabular-nums", minWidth: 44, fontWeight: 700 }}
           >
             {fmtSecs(duration)}
           </span>
@@ -870,6 +984,684 @@ function MsgBubble({
   }
 
   const msgTypeRaw = String(msg.messageType || "");
+  const servicesCard =
+    msgTypeRaw === SERVICES_CARD_MESSAGE_TYPE || msgTypeRaw === "services_card"
+      ? parseServicesCard(msg.content)
+      : null;
+
+  if (servicesCard) {
+    const img = servicesCard.image || msg.imageUrl || msg.mediaUrl || "";
+    const priceLabel =
+      servicesCard.price != null && servicesCard.price > 0 && servicesCard.currency
+        ? `${formatMoney(servicesCard.price, servicesCard.currency)}${
+            servicesCard.priceType === "hourly" ? " / hr" : ""
+          }`
+        : servicesCard.priceType === "quote"
+          ? "Quote"
+          : null;
+    const locationLabel =
+      servicesCard.serviceLocation === "at_customer"
+        ? "At customer"
+        : servicesCard.serviceLocation === "at_business"
+          ? "At business"
+          : servicesCard.serviceLocation === "both"
+            ? "At business or customer"
+            : null;
+    const viewHref = servicesCard.offeringId
+      ? `/services/service/${servicesCard.offeringId}`
+      : `/services/${servicesCard.businessId}`;
+    return (
+      <div
+        className="msg-bubble-anim"
+        style={{ display: "flex", justifyContent: isMe ? "flex-end" : "flex-start", padding: "4px 8px", width: "100%" }}
+        data-testid="services-offering-card"
+      >
+        <div
+          style={{
+            width: "min(280px, 86%)",
+            borderRadius: 14,
+            overflow: "hidden",
+            background: c.isDark ? "#1e293b" : "#fff",
+            border: `1px solid ${c.isDark ? "#334155" : "#E2E8F0"}`,
+            boxShadow: !c.isDark ? "0 4px 14px rgba(15,23,42,0.06)" : undefined,
+          }}
+        >
+          <div style={{ height: 132, background: c.isDark ? "#0f172a" : "#F1F5F4" }}>
+            {img ? (
+              <img src={img} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+            ) : (
+              <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: c.listSub }}>
+                <ShoppingBag style={{ width: 28, height: 28 }} />
+              </div>
+            )}
+          </div>
+          <div style={{ padding: "10px 12px 12px" }}>
+            <p style={{ margin: 0, fontSize: 11, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: FLEXA.greenMid }}>
+              {SERVICES_INBOX_LABEL}
+            </p>
+            <p style={{ margin: "4px 0 0", fontSize: 15, fontWeight: 800, color: c.isDark ? "#F8FAFC" : "#0F172A", lineHeight: 1.25 }}>
+              {servicesCard.title}
+            </p>
+            <p style={{ margin: "4px 0 0", fontSize: 12, color: c.listSub }}>
+              {servicesCard.businessName}
+            </p>
+            {priceLabel && (
+              <p style={{ margin: "6px 0 0", fontSize: 14, fontWeight: 800, color: FLEXA.orange }}>
+                {priceLabel}
+                {servicesCard.priceType && servicesCard.priceType !== "quote" && servicesCard.priceType !== "hourly"
+                  ? ` · ${servicesCard.priceType}`
+                  : ""}
+              </p>
+            )}
+            {locationLabel && (
+              <p style={{ margin: "4px 0 0", fontSize: 12, color: c.listSub }}>{locationLabel}</p>
+            )}
+            <Link href={viewHref} style={{ textDecoration: "none" }}>
+              <span
+                style={{
+                  marginTop: 10,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 2,
+                  minHeight: 36,
+                  padding: "0 12px",
+                  borderRadius: 999,
+                  border: `1.5px solid ${FLEXA.orange}`,
+                  color: FLEXA.orange,
+                  fontSize: 12,
+                  fontWeight: 700,
+                }}
+              >
+                View Service
+                <ChevronRight style={{ width: 14, height: 14 }} />
+              </span>
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const digitalPayment = parseDigitalPaymentMessage(msgTypeRaw, msg.content);
+  if (digitalPayment) {
+    const canPay = digitalPayment.kind === "request" && digitalPaymentCanPay(digitalPayment.status) && !isMe;
+    return (
+      <div
+        className="msg-bubble-anim"
+        style={{ display: "flex", justifyContent: isMe ? "flex-end" : "flex-start", padding: "4px 8px", width: "100%" }}
+      >
+        <DigitalDevisChatCard payment={digitalPayment} canPay={canPay} />
+      </div>
+    );
+  }
+
+  const digitalServicesCard =
+    msgTypeRaw === DIGITAL_SERVICES_CARD_MESSAGE_TYPE ||
+    msgTypeRaw === "digital_services_card" ||
+    msgTypeRaw === "digital_service_card"
+      ? parseDigitalServicesCard(msg.content)
+      : parseDigitalServicesCard(
+          msgTypeRaw === "text" && msg.content?.includes('"digital_service_card"')
+            ? msg.content
+            : null,
+        );
+
+  if (digitalServicesCard) {
+    const img = digitalServicesCard.image || msg.imageUrl || msg.mediaUrl || "";
+    const priceLabel =
+      digitalServicesCard.price != null && digitalServicesCard.price > 0
+        ? formatDigitalServicesCardPrice(
+            digitalServicesCard.price,
+            digitalServicesCard.currency,
+          )
+        : null;
+    const viewHref = digitalServicesCardHref(digitalServicesCard);
+    return (
+      <div
+        className="msg-bubble-anim"
+        style={{ display: "flex", justifyContent: isMe ? "flex-end" : "flex-start", padding: "4px 8px", width: "100%" }}
+        data-testid="digital-service-card"
+      >
+        <div
+          style={{
+            width: "min(280px, 86%)",
+            borderRadius: 14,
+            overflow: "hidden",
+            background: c.isDark ? "#1e293b" : "#fff",
+            border: `1px solid ${c.isDark ? "#334155" : "#E2E8F0"}`,
+            boxShadow: !c.isDark ? "0 4px 14px rgba(15,23,42,0.06)" : undefined,
+          }}
+        >
+          <div style={{ height: 132, background: c.isDark ? "#0f172a" : "#F1F5F4" }}>
+            {img ? (
+              <img src={img} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+            ) : (
+              <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: c.listSub }}>
+                <ShoppingBag style={{ width: 28, height: 28 }} />
+              </div>
+            )}
+          </div>
+          <div style={{ padding: "10px 12px 12px" }}>
+            <p style={{ margin: 0, fontSize: 11, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: FLEXA.greenMid }}>
+              {DIGITAL_SERVICES_INBOX_LABEL}
+            </p>
+            <p style={{ margin: "4px 0 0", fontSize: 15, fontWeight: 800, color: c.isDark ? "#F8FAFC" : "#0F172A", lineHeight: 1.25 }}>
+              {digitalServicesCard.title}
+            </p>
+            {digitalServicesCard.sellerName ? (
+              <p style={{ margin: "4px 0 0", fontSize: 12, color: c.listSub }}>
+                {digitalServicesCard.sellerName}
+              </p>
+            ) : null}
+            {priceLabel ? (
+              <p style={{ margin: "6px 0 0", fontSize: 14, fontWeight: 800, color: FLEXA.orange }}>
+                {priceLabel}
+              </p>
+            ) : null}
+            <Link href={viewHref} style={{ textDecoration: "none" }}>
+              <span
+                style={{
+                  marginTop: 10,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 2,
+                  minHeight: 36,
+                  padding: "0 12px",
+                  borderRadius: 999,
+                  border: `1.5px solid ${FLEXA.orange}`,
+                  color: FLEXA.orange,
+                  fontSize: 12,
+                  fontWeight: 700,
+                }}
+              >
+                {t("services.viewGig", { defaultValue: "View gig" })}
+                <ChevronRight style={{ width: 14, height: 14 }} />
+              </span>
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const restaurantCard =
+    msgTypeRaw === RESTAURANT_CARD_MESSAGE_TYPE || msgTypeRaw === "restaurant_card"
+      ? parseRestaurantCard(msg.content)
+      : parseRestaurantCard(
+          msgTypeRaw === "text" && msg.content?.includes('"restaurant_product_card"')
+            ? msg.content
+            : null,
+        );
+
+  if (restaurantCard) {
+    const img = restaurantCard.image || msg.imageUrl || msg.mediaUrl || "";
+    const priceLabel =
+      restaurantCard.price > 0
+        ? formatRestaurantCardPrice(restaurantCard.price, restaurantCard.currency)
+        : null;
+    const metaBits = [restaurantCard.restaurantName, restaurantCard.city].filter(Boolean);
+    return (
+      <div
+        className="msg-bubble-anim"
+        style={{ display: "flex", justifyContent: isMe ? "flex-end" : "flex-start", padding: "4px 8px", width: "100%" }}
+        data-testid="restaurant-product-card"
+      >
+        <div
+          style={{
+            width: "min(280px, 86%)",
+            borderRadius: 14,
+            overflow: "hidden",
+            background: c.isDark ? "#1e293b" : "#fff",
+            border: `1px solid ${c.isDark ? "#334155" : "#E2E8F0"}`,
+            boxShadow: !c.isDark ? "0 4px 14px rgba(15,23,42,0.06)" : undefined,
+          }}
+        >
+          <div style={{ height: 132, background: c.isDark ? "#0f172a" : "#ECFDF5" }}>
+            {img ? (
+              <img src={img} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+            ) : (
+              <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: "#146C43" }}>
+                <span style={{ fontSize: 28, fontWeight: 800 }}>R</span>
+              </div>
+            )}
+          </div>
+          <div style={{ padding: "10px 12px 12px" }}>
+            <p style={{ margin: 0, fontSize: 11, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: "#146C43" }}>
+              {RESTAURANT_SOURCE_LABEL}
+            </p>
+            <p style={{ margin: "4px 0 0", fontSize: 15, fontWeight: 800, color: c.isDark ? "#F8FAFC" : "#0F172A", lineHeight: 1.25 }}>
+              {restaurantCard.title}
+            </p>
+            {metaBits.length > 0 && (
+              <p style={{ margin: "4px 0 0", fontSize: 12, color: c.listSub }}>
+                {metaBits.join(" · ")}
+              </p>
+            )}
+            {priceLabel && (
+              <p style={{ margin: "6px 0 0", fontSize: 14, fontWeight: 800, color: "#146C43" }}>
+                {priceLabel}
+              </p>
+            )}
+            <Link href={`/restaurant/${restaurantCard.restaurantId}`} style={{ textDecoration: "none" }}>
+              <span
+                style={{
+                  marginTop: 10,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 2,
+                  minHeight: 36,
+                  padding: "0 12px",
+                  borderRadius: 999,
+                  border: "1.5px solid #146C43",
+                  color: "#146C43",
+                  fontSize: 12,
+                  fontWeight: 700,
+                }}
+              >
+                View restaurant
+                <ChevronRight style={{ width: 14, height: 14 }} />
+              </span>
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const beautyCard =
+    msgTypeRaw === BEAUTY_CARD_MESSAGE_TYPE || msgTypeRaw === "beauty_card"
+      ? parseBeautyCard(msg.content)
+      : parseBeautyCard(
+          msgTypeRaw === "text" && msg.content?.includes("[beauty-service:")
+            ? msg.content
+            : null,
+        );
+
+  if (beautyCard) {
+    const img = beautyCard.image || msg.imageUrl || msg.mediaUrl || "";
+    const priceLabel =
+      beautyCard.priceMinor > 0
+        ? formatBeautyPrice(beautyCard.priceMinor / 100, beautyCard.currency)
+        : null;
+    return (
+      <div
+        className="msg-bubble-anim"
+        style={{ display: "flex", justifyContent: isMe ? "flex-end" : "flex-start", padding: "4px 8px", width: "100%" }}
+        data-testid="beauty-service-card"
+      >
+        <div
+          style={{
+            width: "min(280px, 86%)",
+            borderRadius: 14,
+            overflow: "hidden",
+            background: c.isDark ? "#1e293b" : "#fff",
+            border: `1px solid ${c.isDark ? "#334155" : "#E2E8F0"}`,
+            boxShadow: !c.isDark ? "0 4px 14px rgba(15,23,42,0.06)" : undefined,
+          }}
+        >
+          <div style={{ height: 132, background: c.isDark ? "#0f172a" : "#FDF2F8" }}>
+            {img ? (
+              <img src={img} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+            ) : (
+              <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: "#9D174D" }}>
+                <Scissors style={{ width: 28, height: 28 }} />
+              </div>
+            )}
+          </div>
+          <div style={{ padding: "10px 12px 12px" }}>
+            <p style={{ margin: 0, fontSize: 11, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: "#9D174D" }}>
+              {BEAUTY_SOURCE_LABEL}
+            </p>
+            <p style={{ margin: "4px 0 0", fontSize: 15, fontWeight: 800, color: c.isDark ? "#F8FAFC" : "#0F172A", lineHeight: 1.25 }}>
+              {beautyCard.title}
+            </p>
+            <p style={{ margin: "4px 0 0", fontSize: 12, color: c.listSub }}>
+              {beautyCard.businessName}
+              {beautyCard.professionalName ? ` · ${beautyCard.professionalName}` : ""}
+            </p>
+            {priceLabel && (
+              <p style={{ margin: "6px 0 0", fontSize: 14, fontWeight: 800, color: "#9D174D" }}>
+                {priceLabel}
+              </p>
+            )}
+            <p style={{ margin: "4px 0 0", fontSize: 12, color: c.listSub }}>
+              {beautyCard.durationMinutes} min
+            </p>
+            <Link href={`/beauty/service/${beautyCard.serviceId}`} style={{ textDecoration: "none" }}>
+              <span
+                style={{
+                  marginTop: 10,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 2,
+                  minHeight: 36,
+                  padding: "0 12px",
+                  borderRadius: 999,
+                  border: "1.5px solid #9D174D",
+                  color: "#9D174D",
+                  fontSize: 12,
+                  fontWeight: 700,
+                }}
+              >
+                {t("beauty.viewService", { defaultValue: "View Service" })}
+                <ChevronRight style={{ width: 14, height: 14 }} />
+              </span>
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const marketCard =
+    msgTypeRaw === MARKET_CARD_MESSAGE_TYPE || msgTypeRaw === "market_listing_card"
+      ? parseMarketCard(msg.content)
+      : parseMarketCard(msg.content);
+
+  if (marketCard) {
+    const img = marketCard.image || msg.imageUrl || msg.mediaUrl || "";
+    const priceLabel =
+      marketCard.price > 0
+        ? formatMarketCardPrice(marketCard.price, marketCard.currency)
+        : null;
+    const metaBits = [
+      marketCard.condition,
+      marketCard.city,
+      marketCard.sellerName,
+    ].filter(Boolean);
+    return (
+      <div
+        className="msg-bubble-anim"
+        style={{ display: "flex", justifyContent: isMe ? "flex-end" : "flex-start", padding: "4px 8px", width: "100%" }}
+        data-testid="market-product-card"
+      >
+        <div
+          style={{
+            width: "min(280px, 86%)",
+            borderRadius: 14,
+            overflow: "hidden",
+            background: c.isDark ? "#1e293b" : "#fff",
+            border: `1px solid ${c.isDark ? "#334155" : "#E2E8F0"}`,
+            boxShadow: !c.isDark ? "0 4px 14px rgba(15,23,42,0.06)" : undefined,
+          }}
+        >
+          <div style={{ height: 132, background: c.isDark ? "#0f172a" : "#F1F5F4" }}>
+            {img ? (
+              <img src={img} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+            ) : (
+              <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: c.listSub }}>
+                <ShoppingBag style={{ width: 28, height: 28 }} />
+              </div>
+            )}
+          </div>
+          <div style={{ padding: "10px 12px 12px" }}>
+            <p style={{ margin: 0, fontSize: 11, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: FLEXA.orange }}>
+              {t("market.fromFlexaMarket", { defaultValue: MARKET_SOURCE_LABEL_EN })}
+            </p>
+            <p style={{ margin: "4px 0 0", fontSize: 15, fontWeight: 800, color: c.isDark ? "#F8FAFC" : "#0F172A", lineHeight: 1.25 }}>
+              {marketCard.title}
+            </p>
+            {priceLabel && (
+              <p style={{ margin: "6px 0 0", fontSize: 14, fontWeight: 800, color: FLEXA.orange }}>
+                {priceLabel}
+              </p>
+            )}
+            {metaBits.length > 0 && (
+              <p style={{ margin: "4px 0 0", fontSize: 12, color: c.listSub }}>
+                {metaBits.join(" · ")}
+              </p>
+            )}
+            <Link href={`/listings/${marketCard.listingId}`} style={{ textDecoration: "none" }}>
+              <span
+                style={{
+                  marginTop: 10,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 2,
+                  minHeight: 36,
+                  padding: "0 12px",
+                  borderRadius: 999,
+                  border: `1.5px solid ${FLEXA.orange}`,
+                  color: FLEXA.orange,
+                  fontSize: 12,
+                  fontWeight: 700,
+                }}
+              >
+                {t("market.viewListing", { defaultValue: "View listing" })}
+                <ChevronRight style={{ width: 14, height: 14 }} />
+              </span>
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const autopartsCard =
+    msgTypeRaw === AUTOPARTS_CARD_MESSAGE_TYPE || msgTypeRaw === "autoparts_card"
+      ? parseAutopartsCard(msg.content)
+      : null;
+
+  if (autopartsCard) {
+    const img = autopartsCard.image || msg.imageUrl || msg.mediaUrl || "";
+    const priceLabel =
+      autopartsCard.price > 0
+        ? formatAutopartsPrice(autopartsCard.price, autopartsCard.currency)
+        : null;
+    const metaBits = [
+      autopartsCard.brand,
+      autopartsCard.oem ? `OEM ${autopartsCard.oem}` : null,
+      autopartsCard.condition,
+      autopartsCard.storeName,
+    ].filter(Boolean);
+    return (
+      <div
+        className="msg-bubble-anim"
+        style={{ display: "flex", justifyContent: isMe ? "flex-end" : "flex-start", padding: "4px 8px", width: "100%" }}
+        data-testid="autoparts-product-card"
+      >
+        <div
+          style={{
+            width: "min(280px, 86%)",
+            borderRadius: 14,
+            overflow: "hidden",
+            background: c.isDark ? "#1e293b" : "#fff",
+            border: `1px solid ${c.isDark ? "#334155" : "#E2E8F0"}`,
+            boxShadow: !c.isDark ? "0 4px 14px rgba(15,23,42,0.06)" : undefined,
+          }}
+        >
+          <div style={{ height: 132, background: c.isDark ? "#0f172a" : "#F1F5F4" }}>
+            {img ? (
+              <img src={img} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+            ) : (
+              <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: c.listSub }}>
+                <ShoppingBag style={{ width: 28, height: 28 }} />
+              </div>
+            )}
+          </div>
+          <div style={{ padding: "10px 12px 12px" }}>
+            <p style={{ margin: 0, fontSize: 11, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: FLEXA.greenMid }}>
+              {t("autoparts.fromAutoParts", { defaultValue: "From Auto Parts" })}
+            </p>
+            <p style={{ margin: "4px 0 0", fontSize: 15, fontWeight: 800, color: c.isDark ? "#F8FAFC" : "#0F172A", lineHeight: 1.25 }}>
+              {autopartsCard.title}
+            </p>
+            {priceLabel && (
+              <p style={{ margin: "6px 0 0", fontSize: 14, fontWeight: 800, color: FLEXA.orange }}>
+                {priceLabel}
+              </p>
+            )}
+            {metaBits.length > 0 && (
+              <p style={{ margin: "4px 0 0", fontSize: 12, color: c.listSub }}>
+                {metaBits.join(" · ")}
+              </p>
+            )}
+            <Link
+              href={`/autoparts/product/${autopartsCard.listingId}`}
+              style={{ textDecoration: "none" }}
+            >
+              <span
+                style={{
+                  marginTop: 10,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 2,
+                  minHeight: 36,
+                  padding: "0 12px",
+                  borderRadius: 999,
+                  border: `1.5px solid ${FLEXA.orange}`,
+                  color: FLEXA.orange,
+                  fontSize: 12,
+                  fontWeight: 700,
+                }}
+              >
+                {t("autoparts.viewProduct", { defaultValue: "View Product" })}
+                <ChevronRight style={{ width: 14, height: 14 }} />
+              </span>
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const wholesaleQuoteCard =
+    msgTypeRaw === WHOLESALE_QUOTE_MESSAGE_TYPE || msgTypeRaw === "wholesale_quote"
+      ? parseWholesaleQuoteCard(msg.content)
+      : parseWholesaleQuoteCard(msg.content);
+  if (wholesaleQuoteCard && (msgTypeRaw === WHOLESALE_QUOTE_MESSAGE_TYPE || wholesaleQuoteCard.kind === "wholesale_quote_card")) {
+    const firstImg = wholesaleQuoteCard.items[0]?.imageUrl || msg.imageUrl || "";
+    return (
+      <div
+        className="msg-bubble-anim"
+        style={{ display: "flex", justifyContent: isMe ? "flex-end" : "flex-start", padding: "4px 8px", width: "100%" }}
+        data-testid="wholesale-quote-card"
+      >
+        <div
+          style={{
+            width: "min(300px, 90%)",
+            borderRadius: 14,
+            overflow: "hidden",
+            background: c.isDark ? "#1e293b" : "#fff",
+            border: `1px solid ${c.isDark ? "#334155" : "#E2E8F0"}`,
+            padding: 12,
+          }}
+        >
+          <p style={{ margin: 0, fontSize: 11, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: FLEXA.greenMid }}>
+            Wholesale quotation
+          </p>
+          <p style={{ margin: "4px 0 0", fontSize: 14, fontWeight: 800 }}>{wholesaleQuoteCard.publicRef}</p>
+          {wholesaleQuoteCard.supplierName && (
+            <p style={{ margin: "2px 0 0", fontSize: 12, color: c.listSub }}>{wholesaleQuoteCard.supplierName}</p>
+          )}
+          {firstImg ? (
+            <img src={firstImg} alt="" style={{ marginTop: 8, width: "100%", height: 100, objectFit: "cover", borderRadius: 8 }} />
+          ) : null}
+          <ul style={{ margin: "8px 0 0", padding: 0, listStyle: "none" }}>
+            {wholesaleQuoteCard.items.slice(0, 4).map((it, idx) => (
+              <li key={`${it.title}-${idx}`} style={{ fontSize: 12, marginTop: 4, display: "flex", justifyContent: "space-between", gap: 8 }}>
+                <span>{it.quantity}× {it.title}</span>
+                <span style={{ fontWeight: 700 }}>{formatMoney(it.lineSubtotal, wholesaleQuoteCard.currency)}</span>
+              </li>
+            ))}
+          </ul>
+          <div style={{ marginTop: 8, fontSize: 12, color: c.listSub }}>
+            <div>Subtotal {formatMoney(wholesaleQuoteCard.subtotal, wholesaleQuoteCard.currency)}</div>
+            {wholesaleQuoteCard.discountAmount > 0 && <div>Discount −{formatMoney(wholesaleQuoteCard.discountAmount, wholesaleQuoteCard.currency)}</div>}
+            {wholesaleQuoteCard.shippingCost > 0 && <div>Shipping {formatMoney(wholesaleQuoteCard.shippingCost, wholesaleQuoteCard.currency)}</div>}
+            {wholesaleQuoteCard.taxAmount > 0 && <div>Tax {formatMoney(wholesaleQuoteCard.taxAmount, wholesaleQuoteCard.currency)}</div>}
+          </div>
+          <p style={{ margin: "8px 0 0", fontSize: 16, fontWeight: 800, color: FLEXA.orange }}>
+            Total {formatMoney(wholesaleQuoteCard.total, wholesaleQuoteCard.currency)}
+          </p>
+          {wholesaleQuoteCard.expiresAt && (
+            <p style={{ margin: "4px 0 0", fontSize: 11, color: c.listSub }}>
+              Expires {new Date(wholesaleQuoteCard.expiresAt).toLocaleString()}
+            </p>
+          )}
+          <Link href={`/wholesale/quotes/${wholesaleQuoteCard.quotationId}`} style={{ textDecoration: "none" }}>
+            <span
+              style={{
+                marginTop: 10,
+                display: "inline-flex",
+                alignItems: "center",
+                minHeight: 36,
+                padding: "0 12px",
+                borderRadius: 999,
+                border: `1.5px solid ${FLEXA.orange}`,
+                color: FLEXA.orange,
+                fontSize: 12,
+                fontWeight: 700,
+              }}
+            >
+              Open quotation
+            </span>
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  const wholesalePaymentCard =
+    msgTypeRaw === WHOLESALE_PAYMENT_MESSAGE_TYPE || msgTypeRaw === "wholesale_payment_request"
+      ? parseWholesalePaymentCard(msg.content)
+      : parseWholesalePaymentCard(msg.content);
+  if (
+    wholesalePaymentCard &&
+    (msgTypeRaw === WHOLESALE_PAYMENT_MESSAGE_TYPE || wholesalePaymentCard.kind === "wholesale_payment_request_card")
+  ) {
+    return (
+      <div
+        className="msg-bubble-anim"
+        style={{ display: "flex", justifyContent: isMe ? "flex-end" : "flex-start", padding: "4px 8px", width: "100%" }}
+        data-testid="wholesale-payment-card"
+      >
+        <div
+          style={{
+            width: "min(300px, 90%)",
+            borderRadius: 14,
+            background: c.isDark ? "#1e293b" : "#fff",
+            border: `1px solid ${c.isDark ? "#334155" : "#E2E8F0"}`,
+            padding: 12,
+          }}
+        >
+          <p style={{ margin: 0, fontSize: 11, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: FLEXA.greenMid }}>
+            Payment request
+          </p>
+          <p style={{ margin: "4px 0 0", fontSize: 14, fontWeight: 800 }}>{wholesalePaymentCard.publicRef}</p>
+          <p style={{ margin: "2px 0 0", fontSize: 12, color: c.listSub }}>
+            Quote {wholesalePaymentCard.quotationRef}
+            {wholesalePaymentCard.orderRef ? ` · Order ${wholesalePaymentCard.orderRef}` : ""}
+          </p>
+          <p style={{ margin: "10px 0 0", fontSize: 18, fontWeight: 800, color: FLEXA.orange }}>
+            {formatMoney(wholesalePaymentCard.amount, wholesalePaymentCard.currency)}
+          </p>
+          <p style={{ margin: "4px 0 0", fontSize: 12, color: c.listSub }}>
+            Status: {wholesalePaymentCard.status}
+          </p>
+          <Link href={`/wholesale/payments/${wholesalePaymentCard.paymentRequestId}`} style={{ textDecoration: "none" }}>
+            <span
+              style={{
+                marginTop: 10,
+                display: "inline-flex",
+                alignItems: "center",
+                minHeight: 36,
+                padding: "0 12px",
+                borderRadius: 999,
+                background: FLEXA.orange,
+                color: "#fff",
+                fontSize: 12,
+                fontWeight: 700,
+              }}
+            >
+              Pay Now
+            </span>
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
   const wholesaleCard =
     msgTypeRaw === WHOLESALE_CARD_MESSAGE_TYPE || msgTypeRaw === "wholesale_card"
       ? parseWholesaleCard(msg.content)
@@ -935,6 +1727,21 @@ function MsgBubble({
                   })}`
                 : ""}
             </p>
+            {(wholesaleCard.supplierName || wholesaleCard.warehouseCity || wholesaleCard.warehouseCountry) && (
+              <p style={{ margin: "4px 0 0", fontSize: 12, color: c.listSub }}>
+                {[wholesaleCard.supplierName, wholesaleCard.warehouseCity, wholesaleCard.warehouseCountry]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+            )}
+            {wholesaleCard.stockQuantity != null ? (
+              <p style={{ margin: "4px 0 0", fontSize: 12, color: c.listSub }}>
+                {t("wholesale.stockLabel", {
+                  qty: wholesaleCard.stockQuantity,
+                  defaultValue: `Stock ${wholesaleCard.stockQuantity}`,
+                })}
+              </p>
+            ) : null}
             <Link
               href={`/wholesale/products/${wholesaleCard.productId}`}
               style={{ textDecoration: "none" }}
@@ -979,12 +1786,14 @@ function MsgBubble({
     ? `12px 12px ${hasText ? 0 : (isLastInGroup ? TAIL : 12)}px ${hasText ? 0 : 12}px`
     : `12px 12px ${hasText ? 0 : 12}px ${hasText ? 0 : (isLastInGroup ? TAIL : 12)}px`;
 
-  const bubbleBg = isMe ? c.bubbleOut : c.bubbleIn;
-  const bubbleBorder = (c as any)[isMe ? "bubbleOutBorder" : "bubbleInBorder"];
+  const mediaOnly = hasMedia && !hasText;
+  // Image/video-only: no orange/cream frame — media fills the bubble edge-to-edge.
+  const bubbleBg = mediaOnly ? "transparent" : isMe ? c.bubbleOut : c.bubbleIn;
+  const bubbleBorder = mediaOnly ? undefined : (c as any)[isMe ? "bubbleOutBorder" : "bubbleInBorder"];
   const textColor = isMe ? c.textOut : c.textIn;
   const timeColor = isMe ? c.timeOut : c.timeIn;
-  const mediaW = "min(200px, 72vw)";
-  const bubbleMaxW = isAudio ? "min(200px, 85%)" : hasMedia && !hasText ? mediaW : "79%";
+  const mediaW = "min(220px, 72vw)";
+  const bubbleMaxW = isAudio ? "min(200px, 85%)" : mediaOnly ? mediaW : "79%";
 
   const pressStartRef = useRef<{ x: number; y: number } | null>(null);
 
@@ -1041,8 +1850,9 @@ function MsgBubble({
           borderRadius: br,
           background: bubbleBg,
           border: bubbleBorder ? `1px solid ${bubbleBorder}` : undefined,
-          boxShadow: !c.isDark ? "0 3px 10px rgba(34,55,41,0.055)" : undefined,
-          overflow: isAudio ? "hidden" : "visible",
+          boxShadow: mediaOnly || c.isDark ? undefined : "0 3px 10px rgba(34,55,41,0.055)",
+          overflow: isAudio || mediaOnly ? "hidden" : "visible",
+          padding: mediaOnly ? 0 : undefined,
           // Allow native vertical scroll even while long-press timer is running
           touchAction: "pan-y",
           WebkitUserSelect: "none",
@@ -1081,16 +1891,18 @@ function MsgBubble({
         {/* Image */}
         {mtype === "image" && mediaUrl && (
           <button
-            type="button" onClick={() => onMediaTap(mediaUrl, "image")}
+            type="button"
+            onClick={() => onMediaTap(mediaUrl, "image")}
+            data-testid="chat-image-message"
             style={{
-              display: "block", padding: 0, border: "none", cursor: "pointer",
-              background: "none", width: mediaW, borderRadius: mediaBR,
-              overflow: "hidden", flexShrink: 0,
+              display: "block", padding: 0, margin: 0, border: "none", cursor: "pointer",
+              background: "transparent", width: mediaW, borderRadius: mediaOnly ? br : mediaBR,
+              overflow: "hidden", flexShrink: 0, lineHeight: 0,
             } as React.CSSProperties}
           >
             <img
               src={mediaUrl} alt="foto" loading="lazy"
-              style={{ display: "block", width: "100%", height: "auto", maxHeight: 200, objectFit: "cover" }}
+              style={{ display: "block", width: "100%", height: "auto", maxHeight: 260, objectFit: "cover", verticalAlign: "top" }}
             />
           </button>
         )}
@@ -1312,7 +2124,9 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
   onToggleTheme: () => void;
   onBack?: () => void;
 }) {
-  const { user, token, isLoading: authLoading } = useAuth();
+  const { user, token, isLoading: authLoading, refreshUser } = useAuth();
+  const refreshRestrictionRef = useRef(refreshUser);
+  refreshRestrictionRef.current = refreshUser;
   const { isRestricted } = useRestriction();
   const queryClient = useQueryClient();
   const { t } = useTranslation();
@@ -1332,8 +2146,27 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
     const onPop = () => {
       if (handled) return;
       handled = true;
+      const beautyReturn = consumeBeautyChatReturn();
+      if (beautyReturn) {
+        setLocation(beautyReturn);
+        return;
+      }
+      const autopartsReturn = consumeAutopartsChatReturn();
+      if (autopartsReturn) {
+        setLocation(autopartsReturn);
+        return;
+      }
       const wholesaleReturn = consumeWholesaleChatReturn();
-      setLocation(wholesaleReturn || "/messages");
+      if (wholesaleReturn) {
+        setLocation(wholesaleReturn);
+        return;
+      }
+      const servicesReturn = consumeServicesChatReturn();
+      if (servicesReturn?.href) {
+        setLocation(servicesReturn.href);
+        return;
+      }
+      setLocation("/messages");
     };
 
     window.addEventListener("popstate", onPop);
@@ -1625,15 +2458,16 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
   }, [messages]);
 
   // ── Translation helpers ────────────────────────────────────────────────────
-  const translateMessage = useCallback(async (msgId: number) => {
+  const translateMessage = useCallback(async (msgId: number, cachedOnly = false) => {
     if (translatingIds.has(msgId) || translations.has(msgId)) return;
+    if (!cachedOnly && !confirmAiSharing(user?.preferredLanguage || document.documentElement.lang || "en", "translation")) return;
     setTranslatingIds(prev => { const n = new Set(prev); n.add(msgId); return n; });
     try {
       const tk = localStorage.getItem("flexamarket_token") ?? "";
       const res = await fetch(`/api/messages/${msgId}/translate`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${tk}` },
-        body: JSON.stringify({ targetLanguage: user?.preferredLanguage || "en" }),
+        body: JSON.stringify({ targetLanguage: user?.preferredLanguage || "en", aiConsent: cachedOnly ? undefined : "translation-v1" }),
       });
       if (res.ok) {
         const data = await res.json();
@@ -1665,13 +2499,14 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
         setTimeout(() => scrollToBottom(true), 100);
       },
       onError: (err: any) => {
+        if (isRestrictionError(err)) refreshRestrictionRef.current();
         opts?.onFail?.(err?.message ?? "Send failed");
       },
     });
   }, [convId, queryClient, sendChatMutation, socket, user]);
 
   const flushPendingTexts = useCallback(async () => {
-    if (!navigator.onLine) return;
+    if (!navigator.onLine || isRestricted) return;
     if (flushLockRef.current) return;
     flushLockRef.current = true;
     try {
@@ -1722,7 +2557,9 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
           setPendingTexts((cur) => cur.filter((p) => p.id !== item.id));
           queryClient.invalidateQueries({ queryKey: getGetMessagesQueryKey(convId) });
         } catch (e: any) {
-          const errMsg = e?.message ?? "Waiting for connection";
+          const restrictionDenied = isRestrictionError(e);
+          if (restrictionDenied) refreshRestrictionRef.current();
+          const errMsg = restrictionDenied ? "USER_RESTRICTED" : e?.message ?? "Waiting for connection";
           await updatePendingMessage(item.id, {
             status: "failed",
             lastError: errMsg,
@@ -1734,6 +2571,7 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
                 : p,
             ),
           );
+          if (restrictionDenied) break;
         } finally {
           inFlightSendIdsRef.current.delete(item.id);
         }
@@ -1741,7 +2579,7 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
     } finally {
       flushLockRef.current = false;
     }
-  }, [convId, queryClient, sendChatMutation]);
+  }, [convId, queryClient, sendChatMutation, isRestricted]);
 
   useEffect(() => {
     listPendingMessages(convId)
@@ -1890,6 +2728,8 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
           autoGainControl: true,
         },
       });
+      // Soft-hold Flexa Music while the mic owns audio focus.
+      musicPauseForInterruption("chat-voice-recording");
       const isAppleMobile =
         /iPad|iPhone|iPod/.test(navigator.userAgent) ||
         (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -1920,6 +2760,9 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
         session.stream.getTracks().forEach(t => t.stop());
         if (voiceSessionRef.current === session) voiceSessionRef.current = null;
         if (mediaRecorderRef.current === session.recorder) mediaRecorderRef.current = null;
+        musicResumeAfterInterruption(
+          session.cancelled ? "chat-voice-recording-cancel" : "chat-voice-recording-end",
+        );
         try {
           if (session.cancelled || session.failed) return;
           // iOS often emits the last chunk a tick after `stop` — wait briefly.
@@ -1993,6 +2836,7 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
       voiceBusyRef.current = false;
       setVoiceFinalizing(false);
       stopRecordingMeter();
+      musicResumeAfterInterruption("chat-voice-recording-error");
       toast({ title: t("messages.micDenied"), variant: "destructive" });
     }
   };
@@ -2354,7 +3198,7 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
     });
   }, [msgList]);
 
-  // Auto-translate all incoming text messages to match the user's app language
+  // Only read existing translations automatically. New AI requests need explicit consent.
   // eslint-disable-next-line react-hooks/rules-of-hooks
   useEffect(() => {
     if (!user?.preferredLanguage || !msgList.length) return;
@@ -2362,7 +3206,7 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
     for (const m of received) {
       if (!autoTranslatedRef.current.has(m.id) && !translations.has(m.id)) {
         autoTranslatedRef.current.add(m.id);
-        translateMessage(m.id);
+        translateMessage(m.id, true);
       }
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2453,17 +3297,25 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
                 display: "flex", alignItems: "center", justifyContent: "center",
                 border: "2px solid rgba(255,255,255,0.25)",
               }}>
-                {conv.otherUserAvatar ? (
+                {(() => {
+                  const headerAvatar = conversationHeaderAvatarUrl(conv);
+                  const headerTitle = conversationHeaderTitle(
+                    conv,
+                    t("common.user", { defaultValue: "User" }),
+                  );
+                  return headerAvatar ? (
                   <img
-                    src={conv.otherUserAvatar}
-                    alt={publicDisplayName(conv.otherUserName, t("common.user", { defaultValue: "User" }))}
+                    src={headerAvatar}
+                    alt={headerTitle}
+                    data-testid="chat-header-module-avatar"
                     style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
                   />
-                ) : (
+                  ) : (
                   <span style={{ color: "#fff", fontWeight: 700, fontSize: 16 }}>
-                    {publicDisplayName(conv.otherUserName, "?").charAt(0).toUpperCase() || "?"}
+                    {headerTitle.charAt(0).toUpperCase() || "?"}
                   </span>
-                )}
+                  );
+                })()}
               </div>
               {otherOnline && (
                 <span style={{
@@ -2485,7 +3337,10 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
               display: "flex", alignItems: "center", gap: 5,
             }}>
               <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
-                {publicDisplayName(conv.otherUserName, t("common.user", { defaultValue: "User" }))}
+                {conversationHeaderTitle(
+                  conv,
+                  publicDisplayName(conv.otherUserName, t("common.user", { defaultValue: "User" })),
+                )}
               </span>
               {conv.otherUserIsVerified && (
                 <BadgeCheck
@@ -2494,17 +3349,49 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
                 />
               )}
             </p>
-            <p style={{
-              margin: "2px 0 0", fontSize: 11, lineHeight: 1.2,
-              color: otherOnline ? "#86EFAC" : "rgba(255,255,255,0.55)",
-              overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
-            }}>
-              {otherOnline
-                ? t("messages.online")
-                : otherLastSeen
-                  ? formatLastSeen(otherLastSeen, t)
-                  : ""}
-            </p>
+            {(conv.conversationType === "services" || conv.servicesBusinessId) ? (
+              <p
+                data-testid="services-chat-header-label"
+                style={{
+                  margin: "2px 0 0", fontSize: 11, lineHeight: 1.2, fontWeight: 600,
+                  color: "#86EFAC",
+                  overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+                }}
+              >
+                {SERVICES_INBOX_LABEL}
+              </p>
+            ) : (conv.conversationType === "beauty" || conv.beautyBusinessId != null) ? (
+              <p
+                style={{
+                  margin: "2px 0 0", fontSize: 11, lineHeight: 1.2, fontWeight: 600,
+                  color: "#F9A8D4",
+                  overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+                }}
+              >
+                {conv.sourceLabel || conv.listingTitle || BEAUTY_SOURCE_LABEL}
+              </p>
+            ) : (
+              <p style={{
+                margin: "2px 0 0", fontSize: 11, lineHeight: 1.2,
+                color:
+                  conv.conversationType === "autoparts" || conv.conversationType === "wholesale"
+                    ? "#A7F3D0"
+                    : otherOnline
+                      ? "#86EFAC"
+                      : "rgba(255,255,255,0.55)",
+                overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+              }}>
+                {conv.conversationType === "autoparts"
+                  ? t("autoparts.fromAutoParts", { defaultValue: "From Auto Parts" })
+                  : conv.conversationType === "wholesale"
+                    ? (conv.listingTitle || "From Flexa Wholesale")
+                    : otherOnline
+                      ? t("messages.online")
+                      : otherLastSeen
+                        ? formatLastSeen(otherLastSeen, t)
+                        : ""}
+              </p>
+            )}
           </Link>
 
           {/* Actions — theme + overflow menu (no fake call buttons) */}
@@ -2636,8 +3523,32 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
         </div>
       </div>
 
-      {/* Compact product / promo-video context */}
-      {conv?.listingId && (
+      {String(conv?.conversationType) === "wholesale" && conv && "myRole" in conv && conv.myRole === "seller" && !isRestricted && (
+        <div className="shrink-0 px-3 py-2">
+          <button
+            type="button"
+            data-testid="wholesale-send-quote"
+            onClick={() => setLocation(`/wholesale/devis?conversationId=${convId}&buyerId=${conv.otherUserId}&client=${encodeURIComponent(conv.otherUserName || "")}`)}
+            className="rounded-full bg-emerald-800 px-4 py-2 text-sm font-semibold text-white"
+          >
+            Envoyer un devis
+          </button>
+        </div>
+      )}
+      {String(conv?.conversationType) === "services_digital" && conv && "myRole" in conv && conv.myRole === "seller" && !isRestricted && (
+        <>
+          <DigitalPaymentRequest key={`quote-${convId}`} conversationId={convId} onSent={() => {
+            void refetchMessages();
+            void queryClient.invalidateQueries({ queryKey: getGetConversationsQueryKey() });
+          }} />
+          <DigitalInvoice key={convId} conversationId={convId} onSent={() => {
+            void refetchMessages();
+            void queryClient.invalidateQueries({ queryKey: getGetConversationsQueryKey() });
+          }} />
+        </>
+      )}
+      {/* Compact product / promo-video / services context */}
+      {(conv?.listingId || conv?.servicesBusinessId || conv?.conversationType === "services") && (
         <div style={{
           flexShrink: 0,
           padding: "6px 10px",
@@ -2676,9 +3587,17 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
                     margin: 0, fontSize: 14, fontWeight: 700,
                     overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
                   }}>
-                    {promoDraft?.videoTitle || conv.listingTitle}
+                    {promoDraft?.videoTitle
+                      || (conv.conversationType === "services" || conv.servicesBusinessId
+                        ? SERVICES_INBOX_LABEL
+                        : conv.listingTitle)}
                   </p>
-                  {Number(conv.listingPrice) > 0 && (
+                  {(conv.conversationType === "services" || conv.servicesBusinessId) && conv.servicesBusinessName && (
+                    <p style={{ margin: "2px 0 0", fontSize: 12, color: c.listSub }}>
+                      {conv.servicesBusinessName}
+                    </p>
+                  )}
+                  {Number(conv.listingPrice) > 0 && !(conv.conversationType === "services" || conv.servicesBusinessId) && (
                     <p style={{ margin: "2px 0 0", fontSize: 14, fontWeight: 800, color: FLEXA.orange }}>
                       ${Number(conv.listingPrice).toFixed(2)}
                     </p>
@@ -2690,7 +3609,9 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
               href={
                 conv.listingIsVideoOnly || promoDraft
                   ? `/videos/watch?video=${promoDraft?.videoId ?? conv.listingId}`
-                  : `/listings/${conv.listingId}`
+                  : (conv.conversationType === "services" || conv.servicesBusinessId)
+                    ? `/services/${conv.servicesBusinessId}`
+                    : `/listings/${conv.listingId}`
               }
               style={{ textDecoration: "none", flexShrink: 0 }}
             >
@@ -2704,7 +3625,9 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
               }}>
                 {conv.listingIsVideoOnly || promoDraft
                   ? t("messages.viewVideo", { defaultValue: "View video" })
-                  : t("messages.viewProduct", { defaultValue: "View product" })}
+                  : (conv.conversationType === "services" || conv.servicesBusinessId)
+                    ? "View Service"
+                    : t("messages.viewProduct", { defaultValue: "View product" })}
                 <ChevronRight style={{ width: 14, height: 14 }} />
               </span>
             </Link>
@@ -2898,7 +3821,9 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
         maxWidth: "100vw", overflow: "visible",
       }}>
         <input ref={fileInputRef} type="file" accept="image/*,video/*" multiple className="hidden" onChange={handleFileSelect} />
-        <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={handleFileSelect} />
+        {!prefersDesktopFilePicker() && (
+          <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={handleFileSelect} />
+        )}
         <input ref={audioCaptureInputRef} type="file" accept="audio/*" capture className="hidden" onChange={handleAudioCapture} />
 
         {promoDraft && !isSystemNotifications && (
@@ -2970,39 +3895,32 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
             borderRadius: 28, padding: "13px 16px 12px",
             boxShadow: c.isDark ? "none" : "0 2px 10px rgba(15,23,42,0.06)",
           }}>
-            {/* Live recording waveform */}
+            {/* Live recording linear progress (no waveform) */}
             <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
               <span style={{
-                flexShrink: 0, width: 42,
-                color: c.isDark ? "#F8FAFC" : "#111827",
-                fontSize: 19, fontWeight: 500, fontVariantNumeric: "tabular-nums",
+                flexShrink: 0, minWidth: 42,
+                color: c.isDark ? "#A7F3D0" : "#064E3B",
+                fontSize: 16, fontWeight: 700, fontVariantNumeric: "tabular-nums",
               }}>
                 {fmtRecSecs(recordingSecs)}
               </span>
-              <div style={{
-                display: "flex", alignItems: "center", justifyContent: "space-between",
-                gap: 3, height: 46, flex: 1, minWidth: 0, overflow: "hidden",
-              }}>
-                {WAVE_BARS.map((height, i) => (
-                  <span
-                    key={i}
-                    ref={el => { recordingBarRefs.current[i] = el; }}
-                    style={{
-                      width: 3, minWidth: 2, height: "4px",
-                      borderRadius: 99, background: composerActionColor, opacity: recordingPaused ? 0.55 : 0.95,
-                      transformOrigin: "center",
-                      transition: "height 80ms linear, opacity 120ms ease",
-                    }}
-                  />
-                ))}
+              <div
+                data-testid="chat-voice-record-progress"
+                style={{
+                  flex: 1, minWidth: 0, height: 4, borderRadius: 2,
+                  background: c.isDark ? "rgba(255,255,255,0.15)" : "#D1FAE5",
+                  overflow: "hidden",
+                }}
+              >
+                <div style={{
+                  height: "100%",
+                  width: `${Math.min(100, (recordingSecs / 120) * 100)}%`,
+                  borderRadius: 2,
+                  background: "#065F46",
+                  opacity: recordingPaused ? 0.55 : 1,
+                  transition: "width 200ms linear, opacity 120ms ease",
+                }} />
               </div>
-              <span style={{
-                flexShrink: 0, borderRadius: 14, padding: "7px 10px",
-                background: c.isDark ? "rgba(165,180,252,0.14)" : "#EEF3FF",
-                color: composerActionColor, fontSize: 13, fontWeight: 700,
-              }}>
-                1x
-              </span>
             </div>
 
             {/* Recording controls */}
@@ -3128,6 +4046,7 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
                     zIndex: 1200,
                   }}
                 >
+                  {!prefersDesktopFilePicker() && (
                   <button
                     type="button"
                     role="menuitem"
@@ -3148,6 +4067,7 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
                     <Camera style={{ width: 18, height: 18, color: composerActionColor }} />
                     {t("messages.camera")}
                   </button>
+                  )}
                   <button
                     type="button"
                     role="menuitem"

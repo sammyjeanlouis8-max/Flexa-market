@@ -1,18 +1,36 @@
-import { WholesaleSimplePage } from "@/pages/wholesale/WholesaleSimplePage";
+import { useRoute } from "wouter";
+import { useTranslation } from "react-i18next";
+import { WholesaleLiveProductsPage } from "@/pages/wholesale/WholesaleLiveProducts";
+import { guestShoppingCountry } from "@/lib/wholesaleApi";
 
 export default function WholesaleCity() {
-  return (
-    <WholesaleSimplePage
-      titleKey="wholesale.cityTitle"
-      subtitleKey="wholesale.citySubtitle"
-      stats={[
-        { label: "Depots", labelKey: "wholesale.depots", value: "2" },
-      ]}
-      items={[
-        { title: "Flexa Delmas Depot", meta: "12 products", href: "/wholesale/stores/1", badge: "Delmas" },
-        { title: "Industrial Yard 3", meta: "15 products", href: "/wholesale/stores/4", badge: "Carrefour" },
+  const { t } = useTranslation();
+  const [, params] = useRoute("/wholesale/city/:city");
+  const cityName = decodeURIComponent(String(params?.city || "")).trim();
+  const country = guestShoppingCountry();
 
-      ]}
+  return (
+    <WholesaleLiveProductsPage
+      title={cityName || t("wholesale.cityTitle", { defaultValue: "City products" })}
+      subtitle={
+        country
+          ? t("wholesale.citySubtitleLive", {
+              defaultValue: "{{city}} · verified depot stock in {{country}}",
+              city: cityName || "—",
+              country,
+            })
+          : t("wholesale.citySubtitle", {
+              defaultValue: "Verified warehouse stock for this city",
+            })
+      }
+      city={cityName || undefined}
+      country={country || undefined}
+      emptyTitle={t("wholesale.cityEmptyTitle", {
+        defaultValue: "No products in this city yet",
+      })}
+      emptyBody={t("wholesale.cityEmptyBody", {
+        defaultValue: "City pages list live products from verified warehouses only.",
+      })}
     />
   );
 }

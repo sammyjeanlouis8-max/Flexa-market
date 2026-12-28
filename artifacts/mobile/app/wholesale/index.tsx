@@ -1,13 +1,16 @@
+import { catalogText } from "../../../../lib/wholesale/catalog";
+import { CountryPicker } from "@/components/wholesale/CountryPicker";
+import { warehouseCountryCatalog } from "@/lib/warehouseCountries";
 import { Feather } from "@expo/vector-icons";
-import { Image } from "expo-image";
 import { useRouter } from "expo-router";
-import { useLanguage } from "@/context/LanguageContext";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
-  Modal,
   Pressable,
+  RefreshControl,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -15,402 +18,720 @@ import {
   View,
 } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
+import { MemoWholesaleProductCard } from "@/components/wholesale/WholesaleProductCard";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
-import { COUNTRY_FLAGS, SUPPORTED_COUNTRIES } from "@/lib/countries";
+import { useLanguage } from "@/context/LanguageContext";
+import { useMarketplace } from "@/context/MarketplaceContext";
+import { pickFromGallery } from "@/lib/nativePhotoPicker";
+import { resolveStaffBrowseCountry } from "@/lib/staffBrowseCountry";
+import { visualSearchImage } from "@/lib/visualSearchApi";
 import {
+  getWholesaleCardWidth,
+  WHOLESALE_UI,
+  wholesaleHomeColumns,
+} from "@/lib/wholesaleHomeLayout";
+import {
+  fetchFavorites,
   fetchWholesaleProductsPage,
-  formatMoney,
   type WholesalePagination,
   type WholesaleProduct,
 } from "@/lib/wholesaleApi";
-import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
+import { WHOLESALE_CATEGORIES } from "@/lib/wholesaleTaxonomy";
+import { WHOLESALE_COLORS, wholesaleTheme as T } from "@/lib/wholesaleTheme";
+
+const categoryIcons: Record<string, React.ComponentProps<typeof Feather>["name"]> = {
+  all: "grid",
+  "food-beverages": "coffee",
+  "agriculture-fresh": "sun",
+  "clothing-footwear": "shopping-bag",
+  "beauty-personal-care": "droplet",
+  "electronics-accessories": "smartphone",
+  "household-cleaning": "home",
+  "construction-hardware": "tool",
+  "automotive-parts": "truck",
+  "industrial-equipment": "settings",
+  "packaging-supplies": "box",
+  "office-school": "book",
+  "health-medical": "heart",
+  "restaurant-supplies": "shopping-bag",
+};
 
 const PAGE_SIZE = 20;
-const GRID_GAP = 12;
+
+/** Survives product/supplier navigation so the home list can restore its offset. */
+let wholesaleHomeScrollOffset = 0;
 
 export default function WholesaleCatalogScreen() {
-  const { t } = useLanguage();
   const { token, user } = useAuth();
+  const { country, isReady, setCountry } = useMarketplace();
+  const browse = resolveStaffBrowseCountry({ user, marketCountry: country });
+  const { t, lang } = useLanguage();
+  const copy = catalogText(lang);
+  const countries = useMemo(() => warehouseCountryCatalog(t), [t]);
   const router = useRouter();
-  const { width } = useWindowDimensions();
-  const cardWidth = Math.floor((width - 32 - GRID_GAP) / 2);
-
   const [q, setQ] = useState("");
-  const [country, setCountry] = useState(user?.country ?? "");
-  const [countryOpen, setCountryOpen] = useState(false);
+  const [activeCat, setActiveCat] = useState<string>("all");
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [products, setProducts] = useState<WholesaleProduct[]>([]);
   const [pagination, setPagination] = useState<WholesalePagination | null>(null);
+  const [favoriteError, setFavoriteError] = useState(false);
+  const [favoriteRetry, setFavoriteRetry] = useState(0);
+  const [favoriteIds, setFavoriteIds] = useState<Set<number>>(new Set());
+  const [imageBusy, setImageBusy] = useState(false);
+  const [listWidth, setListWidth] = useState(0);
+  const marketplaceCountry = browse.allCountries
+    ? ""
+    : (browse.country || user?.country || country || "Haiti");
+  const { width, fontScale } = useWindowDimensions();
+  const containerWidth = listWidth > 0 ? listWidth : width;
+  const columns = wholesaleHomeColumns(containerWidth / Math.max(1, fontScale / 1.2));
+  const cardWidth = getWholesaleCardWidth(containerWidth, columns);
+  const request = useRef(0);
+  const activeRequest = useRef<AbortController | null>(null);
+  const loadingMoreRef = useRef(false);
+  const listRef = useRef<FlatList<WholesaleProduct>>(null);
+  const alive = useRef(true);
+  const restoredScroll = useRef(false);
 
   useEffect(() => {
-    if (user?.country && !country) setCountry(user.country);
-  }, [user?.country, country]);
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      request.current += 1;
+      activeRequest.current?.abort();
+    };
+  }, []);
 
   const load = useCallback(
     async (offset = 0, append = false) => {
-      if (!token) return;
+      if (!isReady) return;
+      const id = ++request.current;
+      if (!marketplaceCountry && !browse.allCountries) {
+        setError(t("wholesale_emptyBody") || "Set your marketplace country to browse Flexa Wholesale.");
+        setLoading(false);
+        setProducts([]);
+        return;
+      }
+      activeRequest.current?.abort();
+      const controller = new AbortController();
+      activeRequest.current = controller;
       if (append) setLoadingMore(true);
-      else setLoading(true);
+      else {
+        setLoading(true);
+        setPagination(null);
+      }
       setError(null);
       try {
-        const page = await fetchWholesaleProductsPage(
-          {
-            q: q.trim() || undefined,
-            country: country || undefined,
-            limit: PAGE_SIZE,
-            offset,
-          },
-          { token },
-        );
-        setProducts((prev) => (append ? [...prev, ...page.products] : page.products));
-        setPagination(page.pagination);
-      } catch (e: any) {
-        setError(e?.message || "Failed to load");
+        let cursor = offset;
+        let pageProducts: WholesaleProduct[] = [];
+        let pageMeta: WholesalePagination | null = null;
+        // Skip empty intermediate pages after client-side visibility filtering.
+        while (!controller.signal.aborted) {
+          const page = await fetchWholesaleProductsPage(
+            {
+              q: q.trim() || undefined,
+              category: activeCat !== "all" ? activeCat : undefined,
+              country: browse.allCountries ? undefined : marketplaceCountry,
+              limit: PAGE_SIZE,
+              offset: cursor,
+            },
+            { token: token ?? null, signal: controller.signal },
+          );
+          if (id !== request.current || !alive.current) return;
+          pageMeta = page.pagination;
+          const next = page.pagination.offset + page.pagination.limit;
+          const more = page.pagination.hasMore && Number.isSafeInteger(next) && next > cursor;
+          pageProducts = page.products;
+          cursor = next;
+          if (!pageProducts.length && more) continue;
+          break;
+        }
+        if (id !== request.current || !alive.current) return;
+        setProducts((previous) => {
+          const combined = append ? [...previous, ...pageProducts] : pageProducts;
+          return Array.from(new Map(combined.map((product) => [product.id, product])).values());
+        });
+        if (pageMeta) {
+          setPagination({
+            ...pageMeta,
+            offset: cursor - pageMeta.limit,
+            hasMore: pageMeta.hasMore && cursor > offset,
+          });
+        }
+      } catch {
+        if (id !== request.current || !alive.current) return;
+        setError(t("wholesale_connectionRetry"));
         if (!append) setProducts([]);
       } finally {
+        if (id !== request.current || !alive.current) return;
+        activeRequest.current = null;
         setLoading(false);
         setLoadingMore(false);
+        setRefreshing(false);
       }
     },
-    [token, q, country],
+    [token, q, activeCat, marketplaceCountry, browse.allCountries, isReady, t],
   );
 
   useEffect(() => {
-    void load(0, false);
-  }, [load]);
+    setLoading(true);
+    setPagination(null);
+    const timer = setTimeout(() => void load(0, false), q.trim() ? 300 : 0);
+    return () => {
+      clearTimeout(timer);
+      request.current += 1;
+      activeRequest.current?.abort();
+    };
+  }, [load, q, activeCat]);
 
-  const countryLabel = country
-    ? `${COUNTRY_FLAGS[country] ? `${COUNTRY_FLAGS[country]} ` : ""}${country}`
-    : t("wholesale_allCountries");
+  useEffect(() => {
+    setFavoriteError(false);
+    setFavoriteIds(new Set());
+    if (!token) {
+      return;
+    }
+    let cancelled = false;
+    void fetchFavorites({ token, limit: 100 })
+      .then((res) => {
+        if (cancelled || !alive.current) return;
+        setFavoriteIds(new Set(res.products.map((p) => p.id).filter(Boolean)));
+      })
+      .catch(() => { if (!cancelled && alive.current) setFavoriteError(true); });
+    return () => {
+      cancelled = true;
+    };
+  }, [token, favoriteRetry]);
 
-  const leadText = country
-    ? `Wholesale only — chat vendors stocking a verified warehouse in ${country}.`
-    : t("wholesale_tagline");
+  const openWholesaleSearch = useCallback(() => {
+    router.push({
+      pathname: "/wholesale/search",
+      params: {
+        q: q.trim(),
+        category: activeCat !== "all" ? activeCat : "",
+      },
+    } as any);
+  }, [router, q, activeCat]);
 
-  return (
-    <WholesaleGate>
-      <WholesaleShell
-        headerRight={
-          <Pressable
-            style={styles.sellBtn}
-            onPress={() => router.push("/wholesale/seller/new")}
-            testID="wholesale-sell-cta"
-          >
-            <Feather name="plus" size={14} color={T.forest} />
-            <Text style={styles.sellBtnText}>{t("wholesale_sellCta")}</Text>
-          </Pressable>
-        }
-      >
-        <Text style={styles.lead}>{leadText}</Text>
-        <View style={styles.banner}>
-          <Text style={styles.bannerText}>{t("wholesale_modelNote")}</Text>
+  const onImageSearch = async () => {
+    if (imageBusy) return;
+    setImageBusy(true);
+    try {
+      const picked = await pickFromGallery({ multiple: false, selectionLimit: 1 });
+      const asset = picked[0];
+      if (!asset?.localUri) return;
+      if (!token) {
+        router.push("/login" as any);
+        return;
+      }
+      const result = await visualSearchImage(asset.localUri, {
+        token,
+        mimeType: asset.mimeType,
+        fileName: asset.fileName,
+      });
+      const keywords = result.keywords.trim();
+      if (keywords) setQ(keywords);
+    } catch (e: any) {
+      Alert.alert(t("wholesale.home.searchPlaceholder") || "Search", e?.message || "Image search failed");
+    } finally {
+      if (alive.current) setImageBusy(false);
+    }
+  };
+
+  const handleLoadMore = useCallback(async () => {
+    if (
+      loading
+      || loadingMore
+      || loadingMoreRef.current
+      || refreshing
+      || error
+      || !pagination?.hasMore
+    ) {
+      return;
+    }
+    loadingMoreRef.current = true;
+    try {
+      const nextOffset = pagination.offset + pagination.limit;
+      await load(nextOffset, true);
+    } finally {
+      loadingMoreRef.current = false;
+    }
+  }, [loading, loadingMore, refreshing, error, pagination, load]);
+
+  const modeTabs = useMemo(
+    () =>
+      [
+        {
+          key: "products",
+          label: t("wholesale.home.products") || t("wholesale_products") || "Products",
+          href: "/wholesale",
+          on: true,
+        },
+        {
+          key: "suppliers",
+          label: t("wholesale.home.suppliers") || "Suppliers",
+          href: "/wholesale/warehouses",
+          on: false,
+        },
+        {
+          key: "countries",
+          label: t("wholesale.home.global") || "Global",
+          href: "/wholesale/map",
+          on: false,
+        },
+      ] as const,
+    [t],
+  );
+
+  const categories = useMemo(
+    () => [
+      { slug: "all", label: t("wholesale_catAll") || "All" },
+      ...WHOLESALE_CATEGORIES.map((c) => ({ slug: c.slug, label: c.name })),
+    ],
+    [t],
+  );
+
+  const renderListHeader = () => (
+    <View>
+      <View style={styles.banner}>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={styles.bannerTitle}>{copy("homeHeadline")}</Text>
+          <Text style={styles.bannerIntro}>{copy("intro")}</Text>
         </View>
-
-        <View style={styles.chips}>
-          {[
-            { label: t("wholesale_categoriesTitle"), href: "/wholesale/categories" },
-            { label: t("wholesale_depotsTitle"), href: "/wholesale/warehouses" },
-            { label: t("wholesale_searchTitle"), href: "/wholesale/search" },
-            { label: t("wholesale_helpTitle"), href: "/wholesale/help" },
-            { label: "Haiti", href: "/wholesale/country/Haiti" },
-          ].map((c) => (
-            <Pressable key={c.href} style={styles.chip} onPress={() => router.push(c.href as any)}>
-              <Text style={styles.chipText}>{c.label}</Text>
-            </Pressable>
-          ))}
-        </View>
-
-        <View style={styles.searchRow}>
+        <Feather name="package" size={44} color="#B3EDCB" />
+      </View>
+      <View style={styles.searchContainer} testID="alibaba-sticky-search">
+        <View style={styles.searchInputContainer}>
+          <Feather name="search" size={19} color="#667085" />
           <TextInput
             value={q}
             onChangeText={setQ}
-            placeholder={t("wholesale_searchPlaceholder")}
-            placeholderTextColor={T.muted}
-            style={styles.search}
+            placeholder={
+              copy("search")
+            }
+            placeholderTextColor="#667085"
+            style={styles.searchInput}
             returnKeyType="search"
-            onSubmitEditing={() => void load(0, false)}
+            onSubmitEditing={openWholesaleSearch}
             testID="wholesale-search-input"
           />
-          <Pressable style={styles.searchBtn} onPress={() => void load(0, false)}>
-            <Feather name="search" size={18} color={T.white} />
+          {q.length > 0 ? (
+            <Pressable
+              onPress={() => setQ("")}
+              hitSlop={8}
+              accessibilityLabel={copy("clear")}
+              testID="wholesale-search-clear"
+            >
+              <Feather name="x" size={16} color="#667085" />
+            </Pressable>
+          ) : null}
+          <Pressable
+            onPress={() => void onImageSearch()}
+            hitSlop={8}
+            accessibilityLabel={copy("camera")}
+            testID="wholesale-image-search"
+          >
+            {imageBusy ? (
+              <ActivityIndicator size="small" color={WHOLESALE_COLORS.primary} />
+            ) : (
+              <Feather name="camera" size={20} color={WHOLESALE_COLORS.primary} />
+            )}
           </Pressable>
         </View>
-
         <Pressable
-          style={styles.countryBtn}
-          onPress={() => setCountryOpen(true)}
-          testID="wholesale-country-filter"
+          hitSlop={1}
+          style={styles.filterButton}
+          onPress={openWholesaleSearch}
+          accessibilityLabel={t("wholesale_filters") || "Filters"}
+          testID="wholesale-filter-btn"
         >
-          <Feather name="globe" size={16} color={T.accent} />
-          <Text style={styles.countryBtnText} numberOfLines={1}>
-            {countryLabel}
-          </Text>
-          <Feather name="chevron-down" size={16} color={T.muted} />
+          <Feather name="sliders" size={20} color={WHOLESALE_COLORS.primary} />
         </Pressable>
+      </View>
 
-        {loading ? (
-          <ActivityIndicator color={T.accent} style={{ marginTop: 24 }} />
-        ) : error ? (
-          <Text style={styles.error}>{error}</Text>
-        ) : products.length === 0 ? (
-          <View style={styles.empty}>
-            <Feather name="package" size={28} color={T.accent} />
-            <Text style={styles.emptyTitle}>{t("wholesale_emptyTitle")}</Text>
-            <Text style={styles.emptyBody}>{t("wholesale_emptyBody")}</Text>
-            <Pressable style={styles.primary} onPress={() => router.push("/wholesale/seller/new")}>
-              <Text style={styles.primaryText}>+ {t("wholesale_createFirst")}</Text>
-            </Pressable>
-          </View>
-        ) : (
-          <View style={styles.grid}>
-            {products.map((p) => (
-              <Pressable
-                key={p.id}
-                style={[styles.card, { width: cardWidth }]}
-                onPress={() => router.push(`/wholesale/products/${p.id}`)}
-                testID={`wholesale-product-${p.id}`}
-              >
-                <View style={styles.thumbWrap}>
-                  {p.images?.[0] ? (
-                    <Image source={{ uri: p.images[0] }} style={styles.thumb} contentFit="cover" />
-                  ) : (
-                    <View style={[styles.thumb, styles.thumbEmpty]}>
-                      <Feather name="package" size={28} color={T.accent} />
-                    </View>
-                  )}
-                  <View style={styles.tag}>
-                    <Text style={styles.tagText}>{t("wholesale_bulkBadge").toUpperCase()}</Text>
-                  </View>
-                </View>
-                <Text style={styles.cardTitle} numberOfLines={2}>
-                  {p.title}
-                </Text>
-                <Text style={styles.price}>
-                  {formatMoney(p.unitPrice, p.currency)} / {p.wholesaleUnitType}
-                </Text>
-                <Text style={styles.meta} numberOfLines={1}>
-                  {t("wholesale_minOrder")} {p.minOrderQty} · {p.sellerName || "Seller"}
-                </Text>
-                {p.warehouseName ? (
-                  <Text style={styles.depot} numberOfLines={1}>
-                    {p.warehouseName}
-                    {p.warehouseCity ? ` · ${p.warehouseCity}` : ""}
-                  </Text>
-                ) : null}
-              </Pressable>
-            ))}
-            {pagination?.hasMore ? (
-              <Pressable
-                style={[styles.loadMore, { width: "100%" }]}
-                onPress={() => void load(products.length, true)}
-                disabled={loadingMore}
-                testID="wholesale-load-more"
-              >
-                {loadingMore ? (
-                  <ActivityIndicator color={T.forest} />
-                ) : (
-                  <Text style={styles.loadMoreText}>
-                    Load more ({products.length}/{pagination.total})
-                  </Text>
-                )}
-              </Pressable>
-            ) : pagination ? (
-              <Text style={[styles.footer, { width: "100%" }]}>
-                Showing {products.length} of {pagination.total}
-                {country ? ` · ${country}` : ""}
-              </Text>
-            ) : null}
-          </View>
-        )}
-
-        <Text style={styles.footer}>{t("wholesale_nativeNote")}</Text>
-      </WholesaleShell>
-
-      <Modal
-        visible={countryOpen}
-        animationType="slide"
-        transparent
-        onRequestClose={() => setCountryOpen(false)}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.modeTabs}
+        testID="alibaba-mode-tabs"
       >
-        <Pressable style={styles.backdrop} onPress={() => setCountryOpen(false)}>
-          <View style={styles.sheet}>
-            <Text style={styles.sheetTitle}>{t("wholesale_allCountries")}</Text>
-            <FlatList
-              data={["", ...SUPPORTED_COUNTRIES]}
-              keyExtractor={(item) => item || "__all__"}
-              renderItem={({ item }) => {
-                const selected = item === country;
-                const label = item
-                  ? `${COUNTRY_FLAGS[item] ? `${COUNTRY_FLAGS[item]} ` : ""}${item}`
-                  : t("wholesale_allCountries");
-                return (
-                  <Pressable
-                    style={styles.countryRow}
-                    onPress={() => {
-                      setCountry(item);
-                      setCountryOpen(false);
-                    }}
-                  >
-                    <Text style={styles.countryName}>{label}</Text>
-                    {selected ? <Feather name="check" size={18} color={T.accent} /> : null}
-                  </Pressable>
-                );
-              }}
-            />
-          </View>
+        {modeTabs.map((tab) => (
+          <Pressable
+            key={tab.key}
+            onPress={() => { if (!tab.on) router.navigate(tab.href as any); }}
+            style={styles.modeTab}
+            accessibilityRole="button"
+          >
+            <Text style={[styles.modeTabText, tab.on && styles.modeTabOn]}>{tab.label}</Text>
+            {tab.on ? <View style={styles.modeUnderline} /> : null}
+          </Pressable>
+        ))}
+      </ScrollView>
+
+      {browse.staffBrowse && (
+        <CountryPicker
+          countries={countries}
+          value={marketplaceCountry}
+          onChange={(value) => void setCountry(value)}
+          orange={WHOLESALE_COLORS.primary}
+          t={t}
+        />
+      )}
+
+
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.categoryRow}
+        testID="wholesale-home-categories"
+      >
+        {categories.map((category) => {
+          const selected = activeCat === category.slug;
+          return (
+            <Pressable
+              key={category.slug}
+              accessibilityRole="button"
+              accessibilityState={{ selected }}
+              onPress={() => setActiveCat(category.slug)}
+              style={[styles.categoryChip, selected && styles.categoryChipActive]}
+              testID={`wholesale-home-cat-${category.slug}`}
+            >
+              <Feather
+                name={categoryIcons[category.slug] || "box"}
+                color={selected ? "#fff" : "#006047"}
+                size={18}
+              />
+              <Text numberOfLines={1} style={[styles.categoryText, selected && styles.categoryTextActive]}>
+                {copy(category.slug)}
+              </Text>
+            </Pressable>
+          );
+        })}
+        <Pressable
+          style={styles.categoryChip}
+          onPress={() => router.push("/wholesale/categories")}
+          testID="wholesale-home-cat-more"
+        >
+          <Text style={styles.categoryText}>{t("wholesale_moreCategories") || "More"}</Text>
         </Pressable>
-      </Modal>
+      </ScrollView>
+
+      {favoriteError ? (
+        <Pressable
+          accessibilityRole="button"
+          style={styles.retry}
+          onPress={() => setFavoriteRetry((n) => n + 1)}
+        >
+          <Text style={styles.retryText}>
+            {t("wholesale_favoritesLoadError")} · {t("wholesale_retry")}
+          </Text>
+        </Pressable>
+      ) : null}
+      <View style={styles.sectionHead}>
+        <Text style={styles.sectionTitle}>
+          {t("wholesale.home.offers") || copy("offers")}
+        </Text>
+        <Pressable onPress={openWholesaleSearch} style={styles.viewAllHit} testID="wholesale-offers-filters">
+          <Feather name="sliders" size={15} color={WHOLESALE_COLORS.primary} />
+          <Text style={styles.viewAll}>{copy("filters")}</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+
+  const renderEmptyState = () => {
+    if (loading) {
+      return (
+        <View style={styles.skeletonGrid} testID="wholesale-home-skeleton">
+          {Array.from({ length: columns * 2 }).map((_, i) => (
+            <View key={i} style={[styles.skeleton, { width: cardWidth }]}>
+              <View style={styles.skeletonImage} />
+              <View style={styles.skeletonLine} />
+              <View style={[styles.skeletonLine, { width: "55%" }]} />
+            </View>
+          ))}
+        </View>
+      );
+    }
+    if (error) {
+      return (
+        <View style={styles.empty} testID="wholesale-error">
+          <Feather name="wifi-off" size={28} color={T.warn} />
+          <Text style={styles.emptyTitle}>
+            {t("wholesale_loadError") || "Could not load products."}
+          </Text>
+          <Text style={styles.emptyBody}>{error}</Text>
+          <Pressable style={styles.retry} onPress={() => void load(0, false)} testID="wholesale-retry">
+            <Text style={styles.retryText}>{t("wholesale.home.retry") || t("retry") || "Try again"}</Text>
+          </Pressable>
+        </View>
+      );
+    }
+    return (
+      <View style={styles.empty} testID="wholesale-empty">
+        <Feather name="package" size={28} color={WHOLESALE_COLORS.primary} />
+        <Text style={styles.emptyTitle}>
+          {q.trim() || activeCat !== "all"
+            ? (t("wholesale_noSearchMatches") || "No products match your search.")
+            : (t("wholesale.home.emptyProducts") || "No wholesale products nearby")}
+        </Text>
+        {(q.trim() || activeCat !== "all") ? (
+          <Pressable
+            style={styles.retry}
+            onPress={() => {
+              setQ("");
+              setActiveCat("all");
+            }}
+            testID="wholesale-reset-filters"
+          >
+            <Text style={styles.retryText}>
+              {t("wholesale_resetFilters") || "Reset filters"}
+            </Text>
+          </Pressable>
+        ) : null}
+      </View>
+    );
+  };
+
+  const renderListFooter = () => {
+    if (!loadingMore) return <View style={{ height: 12 }} />;
+    return (
+      <View style={styles.footerLoading} testID="wholesale-load-more">
+        <ActivityIndicator color={WHOLESALE_COLORS.primary} />
+      </View>
+    );
+  };
+
+  return (
+    <WholesaleGate>
+      <WholesaleShell scroll={false} showHeaderSell={false}>
+        <FlatList
+          key={`wholesale-grid-${columns}`}
+          ref={listRef}
+          data={loading || error ? [] : products}
+          numColumns={columns}
+          keyExtractor={(item) => String(item.id)}
+          renderItem={({ item }) => (
+            <MemoWholesaleProductCard
+              product={item}
+              width={cardWidth}
+              layout="home"
+              compact
+              favoritedInitially={favoriteIds.has(item.id)}
+            />
+          )}
+          columnWrapperStyle={
+            columns > 1 ? { gap: WHOLESALE_UI.cardGap } : undefined
+          }
+          contentContainerStyle={styles.content}
+          ItemSeparatorComponent={() => <View style={{ height: WHOLESALE_UI.cardGap }} />}
+          ListHeaderComponent={renderListHeader()}
+          ListEmptyComponent={renderEmptyState()}
+          ListFooterComponent={renderListFooter}
+          onEndReached={() => void handleLoadMore()}
+          onEndReachedThreshold={0.5}
+          initialNumToRender={8}
+          maxToRenderPerBatch={8}
+          windowSize={7}
+          removeClippedSubviews={false}
+          automaticallyAdjustKeyboardInsets
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+          onLayout={(e) => setListWidth(e.nativeEvent.layout.width)}
+          onScroll={(e) => {
+            wholesaleHomeScrollOffset = e.nativeEvent.contentOffset.y;
+          }}
+          scrollEventThrottle={16}
+          onContentSizeChange={() => {
+            if (!loading && !error && !restoredScroll.current && wholesaleHomeScrollOffset > 0) {
+              restoredScroll.current = true;
+              listRef.current?.scrollToOffset({ offset: wholesaleHomeScrollOffset, animated: false });
+            }
+          }}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => {
+                setRefreshing(true);
+                void load(0, false);
+              }}
+              tintColor={WHOLESALE_COLORS.primary}
+            />
+          }
+          testID="wholesale-home-scroll"
+          style={{ flex: 1, backgroundColor: WHOLESALE_COLORS.softBackground }}
+        />
+      </WholesaleShell>
     </WholesaleGate>
   );
 }
 
 const styles = StyleSheet.create({
-  lead: { fontSize: 14, color: T.ink, fontWeight: "600", marginBottom: 10 },
-  banner: {
-    backgroundColor: T.accentSoft,
-    borderRadius: 12,
-    padding: 12,
-    marginBottom: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
+  content: {
+    paddingHorizontal: WHOLESALE_UI.horizontalPadding,
+    paddingBottom: 20,
   },
-  bannerText: { color: T.accent, fontSize: 12, fontWeight: "700" },
-  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 12 },
-  chip: {
-    backgroundColor: T.white,
-    borderRadius: 10,
-    paddingHorizontal: 12,
+  searchContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
     paddingVertical: 8,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
   },
-  chipText: { fontSize: 12, fontWeight: "700", color: T.ink },
-  searchRow: { flexDirection: "row", gap: 8, marginBottom: 10 },
-  search: {
+  searchInputContainer: {
     flex: 1,
-    backgroundColor: T.white,
-    borderRadius: 12,
+    minHeight: WHOLESALE_UI.searchHeight,
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: WHOLESALE_COLORS.white,
+    borderRadius: 16,
     paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 14,
-    color: T.ink,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
+    gap: 10,
+    borderWidth: 1,
+    borderColor: WHOLESALE_COLORS.border,
   },
-  searchBtn: {
+  searchInput: {
+    flex: 1,
+    fontSize: 15,
+    color: WHOLESALE_COLORS.text,
+    paddingVertical: 0,
+  },
+  filterButton: {
     width: 46,
-    borderRadius: 12,
-    backgroundColor: T.accent,
+    height: 46,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: WHOLESALE_COLORS.border,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: WHOLESALE_COLORS.white,
+  },
+  modeTabs: {
+    flexDirection: "row",
+    gap: 20,
+    paddingBottom: 2,
+    alignItems: "center",
+  },
+  modeTab: {
+    minHeight: 44,
+    justifyContent: "center",
+    alignItems: "center",
+    paddingHorizontal: 2,
+  },
+  modeTabText: {
+    fontSize: 15,
+    fontWeight: "500",
+    color: WHOLESALE_COLORS.secondaryText,
+  },
+  modeTabOn: {
+    color: WHOLESALE_COLORS.primary,
+    fontWeight: "700",
+  },
+  modeUnderline: {
+    marginTop: 6,
+    height: 3,
+    width: "100%",
+    borderRadius: 2,
+    backgroundColor: WHOLESALE_COLORS.primary,
+  },
+  categoryRow: {
+    paddingVertical: 8,
+    gap: 8,
+  },
+  banner: {backgroundColor:"#005C40",borderRadius:16,padding:14,gap:12,flexDirection:"row",alignItems:"center",marginTop:12,marginBottom:4},
+  bannerTitle: { fontSize: 21, fontWeight: "800", color: "#fff" },
+  bannerIntro: { fontSize: 13, lineHeight: 18, color: "#E1F6EB", marginTop: 4 },
+  categoryChip: {
+    flexDirection:"row",
+    gap:6,
+    paddingHorizontal: 12,
+    minHeight: 44,
+    borderRadius: 22,
+    backgroundColor: WHOLESALE_COLORS.white,
+    borderWidth: 1,
+    borderColor: WHOLESALE_COLORS.border,
     alignItems: "center",
     justifyContent: "center",
   },
-  countryBtn: {
+  categoryChipActive: {
+    backgroundColor: WHOLESALE_COLORS.primary,
+    borderColor: WHOLESALE_COLORS.primary,
+  },
+  categoryText: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: "#344054",
+  },
+  categoryTextActive: {
+    color: WHOLESALE_COLORS.white,
+  },
+  sectionHead: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
-    backgroundColor: T.white,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-    marginBottom: 16,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
+    justifyContent: "space-between",
+    paddingTop: 8,
+    paddingBottom: 12,
   },
-  countryBtnText: { flex: 1, fontSize: 14, fontWeight: "700", color: T.ink },
-  sellBtn: {
+  sectionTitle: {
+    fontSize: WHOLESALE_UI.sectionTitleFontSize,
+    fontWeight: "800",
+    color: WHOLESALE_COLORS.text,
+  },
+  viewAllHit: { minHeight: 44, flexDirection: "row", gap: 6, alignItems: "center", justifyContent: "center", paddingHorizontal: 12, borderRadius: 22, backgroundColor: WHOLESALE_COLORS.mint },
+  viewAll: { color: WHOLESALE_COLORS.primary, fontWeight: "700", fontSize: 13 },
+  skeletonGrid: {
     flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    backgroundColor: T.white,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    borderRadius: 999,
+    flexWrap: "wrap",
+    gap: WHOLESALE_UI.cardGap,
   },
-  sellBtnText: { color: T.forest, fontSize: 11, fontWeight: "800" },
-  grid: { flexDirection: "row", flexWrap: "wrap", gap: GRID_GAP },
-  card: {
-    backgroundColor: T.white,
-    borderRadius: 16,
+  skeleton: {
+    backgroundColor: WHOLESALE_COLORS.white,
+    borderRadius: WHOLESALE_UI.cardRadius,
+    borderWidth: 1,
+    borderColor: WHOLESALE_COLORS.border,
     overflow: "hidden",
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
+    paddingBottom: 10,
   },
-  thumbWrap: { position: "relative" },
-  thumb: { width: "100%", height: 120, backgroundColor: T.mint },
-  thumbEmpty: { alignItems: "center", justifyContent: "center" },
-  tag: {
-    position: "absolute",
-    top: 8,
-    left: 8,
-    backgroundColor: T.forest,
-    paddingHorizontal: 6,
-    paddingVertical: 3,
-    borderRadius: 6,
+  skeletonImage: {
+    width: "100%",
+    aspectRatio: 1,
+    backgroundColor: WHOLESALE_COLORS.softBackground,
   },
-  tagText: { color: T.white, fontSize: 9, fontWeight: "800" },
-  cardTitle: { paddingHorizontal: 10, paddingTop: 8, fontSize: 13, fontWeight: "800", color: T.ink },
-  price: { paddingHorizontal: 10, marginTop: 4, fontSize: 13, fontWeight: "800", color: T.accent },
-  meta: { paddingHorizontal: 10, marginTop: 2, fontSize: 11, color: T.muted },
-  depot: { paddingHorizontal: 10, paddingBottom: 10, marginTop: 4, fontSize: 11, color: T.muted },
-  loadMore: {
-    marginTop: 4,
-    backgroundColor: T.mint,
-    borderRadius: 12,
-    paddingVertical: 14,
-    alignItems: "center",
+  skeletonLine: {
+    marginTop: 8,
+    marginHorizontal: 10,
+    height: 10,
+    borderRadius: 4,
+    backgroundColor: WHOLESALE_COLORS.softBackground,
   },
-  loadMoreText: { color: T.forest, fontWeight: "800" },
   empty: {
     alignItems: "center",
-    padding: 24,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderStyle: "dashed",
-    borderColor: T.line,
-    backgroundColor: T.white,
-  },
-  emptyTitle: { marginTop: 10, fontSize: 15, fontWeight: "800", color: T.ink, textAlign: "center" },
-  emptyBody: { marginTop: 6, fontSize: 13, color: T.muted, textAlign: "center", lineHeight: 18 },
-  primary: {
-    marginTop: 14,
-    backgroundColor: T.accent,
+    paddingVertical: 28,
     paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderRadius: 12,
+    gap: 8,
   },
-  primaryText: { color: T.white, fontWeight: "800", fontSize: 13 },
-  error: { color: T.danger, marginTop: 16, fontWeight: "700" },
-  footer: { marginTop: 24, textAlign: "center", fontSize: 11, color: T.muted },
-  backdrop: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.4)",
-    justifyContent: "flex-end",
-  },
-  sheet: {
-    maxHeight: "70%",
-    backgroundColor: T.white,
-    borderTopLeftRadius: 18,
-    borderTopRightRadius: 18,
-    paddingTop: 16,
-    paddingBottom: 24,
-  },
-  sheetTitle: {
+  emptyTitle: {
     fontSize: 16,
     fontWeight: "800",
-    color: T.ink,
-    paddingHorizontal: 16,
-    marginBottom: 8,
+    color: WHOLESALE_COLORS.text,
+    textAlign: "center",
   },
-  countryRow: {
-    flexDirection: "row",
+  emptyBody: {
+    fontSize: 13,
+    color: WHOLESALE_COLORS.secondaryText,
+    textAlign: "center",
+  },
+  retry: {
+    marginTop: 8,
+    minHeight: 40,
+    paddingHorizontal: 16,
+    borderRadius: 20,
+    backgroundColor: WHOLESALE_COLORS.primary,
     alignItems: "center",
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: T.line,
+    justifyContent: "center",
   },
-  countryName: { flex: 1, fontSize: 15, fontWeight: "600", color: T.ink },
+  retryText: { color: WHOLESALE_COLORS.white, fontWeight: "700", fontSize: 13 },
+  footerLoading: { paddingVertical: 16, alignItems: "center" },
 });

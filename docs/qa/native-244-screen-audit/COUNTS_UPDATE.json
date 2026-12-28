@@ -1,0 +1,18 @@
+{
+  "generatedAt": "2026-12-05T09:51:52.370Z",
+  "totalScreens": 246,
+  "PASS": 241,
+  "FAIL": 0,
+  "BLOCKED": 5,
+  "NOT_TESTED": 0,
+  "wave2Opened": 647,
+  "wave3Opened": 13,
+  "interactiveElementsIdentified": 1315,
+  "correctionsThisWave": [
+    "i18n beauty/services discover subtitles",
+    "restaurant_nearYou* locale keys"
+  ],
+  "wholesalePublicActive": 0,
+  "noEasBuild": true,
+  "platformNote": "Expo web + API — not iOS Simulator/device"
+}

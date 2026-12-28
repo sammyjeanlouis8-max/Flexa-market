@@ -1,18 +1,21 @@
-import { WholesaleSimplePage } from "@/pages/wholesale/WholesaleSimplePage";
+import { useState } from "react";
+import { fetchWholesaleAdminCategories } from "@/lib/wholesaleApi";
+import { WholesaleAdminList } from "./WholesaleAdminList";
 
 export default function WholesaleAdminCategories() {
+  const [page, setPage] = useState(1);
   return (
-    <WholesaleSimplePage
+    <WholesaleAdminList
       titleKey="wholesale.adminCategories"
       subtitleKey="wholesale.adminSubtitle"
-      stats={[
-        { label: "Categories", labelKey: "wholesale.categoriesTitle", value: "6" },
-      ]}
-      items={[
-        { title: "Food & Grocery", meta: "48 listings", href: "/wholesale/categories/food-grocery", badge: "Edit" },
-        { title: "Construction", meta: "31 listings", href: "/wholesale/categories/construction", badge: "Edit" },
-
-      ]}
+      load={() => fetchWholesaleAdminCategories(page)}
+      pagination={{ page, setPage, pages: data => data.rows.length ? page + Number(data.hasMore) : Math.max(1, page - 1) }}
+      items={({ rows }) => rows.map(r => ({
+        title: r.category,
+        meta: `${r.active} active`,
+      }))}
+      emptyTitle="No admin category stats"
+      emptyBody="No category activity has been recorded."
     />
   );
 }

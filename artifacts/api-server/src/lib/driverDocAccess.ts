@@ -1,7 +1,7 @@
 import type { Request, Response } from "express";
 import multer from "multer";
 import { uploadToStorage } from "./storage";
-import { getSignedStreamUrl, getPublicUrl, isConfigured as wasabiConfigured } from "./wasabi";
+import { getSignedStreamUrl, isConfigured as wasabiConfigured } from "./wasabi";
 import { db, driverApplicationsTable } from "@workspace/db";
 import { eq, desc } from "drizzle-orm";
 import { hasRole } from "../middlewares/auth";
@@ -11,7 +11,11 @@ export const driverDocUpload = multer({
   limits: { fileSize: 12 * 1024 * 1024, files: 1 },
   fileFilter: (_req, file, cb) => {
     const ok = ["image/jpeg", "image/png", "image/webp", "application/pdf"].includes(file.mimetype);
-    cb(ok ? null : new Error("Unsupported file type"), ok);
+    if (ok) {
+      cb(null, true);
+      return;
+    }
+    (cb as (error: Error, accept: false) => void)(new Error("Unsupported file type"), false);
   },
 });
 
@@ -67,12 +71,16 @@ export async function serveDriverDocument(req: Request, res: Response): Promise<
   }
 
   try {
-    if (wasabiConfigured()) {
-      const signed = await getSignedStreamUrl(key, 60 * 15);
-      res.redirect(302, signed);
+    // Identity documents must never be served via durable public Wasabi URLs.
+    if (!wasabiConfigured()) {
+      res.status(503).json({
+        error: "Private document storage is not configured",
+        code: "IDV_PRIVATE_STORAGE_UNAVAILABLE",
+      });
       return;
     }
-    res.redirect(302, getPublicUrl(key));
+    const signed = await getSignedStreamUrl(key, 60 * 15);
+    res.redirect(302, signed);
   } catch (err: any) {
     req.log?.error?.({ err }, "driver document serve failed");
     res.status(500).json({ error: "Could not open document" });

@@ -1,19 +1,19 @@
 import { forwardRef, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AlertCircle, Check, Search } from "lucide-react";
+import { AlertCircle, Check, Globe2, MapPin, Search, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { COUNTRY_FLAGS } from "@/lib/countries";
 import { HAITI_COMMUNES_BY_DEPARTMENT, HAITI_DEPARTMENTS } from "@/lib/haitiCommunes";
-import { placesToStatesCities, type GeoPlace } from "@/lib/geoPlaces";
+import { collapseOverlappingPlaces, placesToStatesCities, type GeoPlace } from "@/lib/geoPlaces";
 import { HaitiDepartmentsMap } from "./HaitiDepartmentsMap";
 import { LocationAutocomplete } from "./LocationAutocomplete";
+import { GeoTargetingMap } from "./GeoTargetingMap";
 import { MobileSelect } from "@/components/ui/mobile-select";
 
 export type AudienceTab = "automatic" | "manual" | "map";
-export type MapTool = "areas" | "radius";
 export type GeoLevel = "country" | "department" | "city";
 
-const RADIUS_OPTIONS = [5, 10, 20, 25, 50] as const;
+const RADIUS_OPTIONS = [1, 5, 10, 25, 50] as const;
 
 export type BoostAudiencePanelHandle = {
   /** Scroll/focus the geographic targeting section (for inline validation). */
@@ -48,6 +48,11 @@ type Props = {
   onGeoErrorClear?: () => void;
 };
 
+/**
+ * Facebook Ads Manager–style desktop audience:
+ * left = controls (Advantage+ / Include locations / age / gender),
+ * right = map + estimate (sticky on desktop).
+ */
 export const BoostAudiencePanel = forwardRef<BoostAudiencePanelHandle, Props>(function BoostAudiencePanel({
   country,
   audienceType,
@@ -72,10 +77,10 @@ export const BoostAudiencePanel = forwardRef<BoostAudiencePanelHandle, Props>(fu
   onGeoErrorClear,
 }, ref) {
   const { t } = useTranslation();
-  const [tab, setTab] = useState<AudienceTab>(audienceType === "custom" ? "map" : "automatic");
+  const isCustom = audienceType === "custom";
   const [geoLevel, setGeoLevel] = useState<GeoLevel>("department");
-  const [mapTool, setMapTool] = useState<MapTool>("areas");
   const [cityQuery, setCityQuery] = useState("");
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const geoSectionRef = useRef<HTMLDivElement>(null);
   const isHaiti = country === "Haiti";
   const flag = COUNTRY_FLAGS[country] ?? "🌍";
@@ -90,7 +95,6 @@ export const BoostAudiencePanel = forwardRef<BoostAudiencePanelHandle, Props>(fu
   const primaryState = audStates[0] ?? "";
   const communes = useMemo(() => {
     if (!isHaiti || audStates.length === 0) return [];
-    // Union of communes across selected departments
     const set = new Set<string>();
     for (const st of audStates) {
       for (const c of HAITI_COMMUNES_BY_DEPARTMENT[st] ?? []) set.add(c);
@@ -104,10 +108,14 @@ export const BoostAudiencePanel = forwardRef<BoostAudiencePanelHandle, Props>(fu
     return communes.filter((c) => c.toLowerCase().includes(q));
   }, [communes, cityQuery]);
 
-  const switchTab = (next: AudienceTab) => {
-    setTab(next);
-    if (next === "automatic") onAudienceType("advantage_plus");
-    else onAudienceType("custom");
+  const setMode = (mode: "advantage_plus" | "custom") => {
+    onAudienceType(mode);
+    if (mode === "advantage_plus") {
+      setAudPlaces?.([]);
+      setAudStates([]);
+      setAudCities([]);
+      onGeoErrorClear?.();
+    }
   };
 
   const toggleCity = (city: string) => {
@@ -122,7 +130,6 @@ export const BoostAudiencePanel = forwardRef<BoostAudiencePanelHandle, Props>(fu
     if (audStates.includes(dept)) {
       const next = audStates.filter((d) => d !== dept);
       setAudStates(next);
-      // Drop cities that no longer belong to remaining departments
       if (next.length === 0) setAudCities([]);
       else {
         const allowed = new Set(next.flatMap((s) => HAITI_COMMUNES_BY_DEPARTMENT[s] ?? []));
@@ -149,9 +156,9 @@ export const BoostAudiencePanel = forwardRef<BoostAudiencePanelHandle, Props>(fu
   const syncPlaces = (places: GeoPlace[]) => {
     onGeoErrorClear?.();
     onAudienceType("custom");
-    setAudPlaces?.(places);
-    const { states, cities } = placesToStatesCities(places);
-    // Merge map-selected Haiti departments with autocomplete places.
+    const collapsed = collapseOverlappingPlaces(places);
+    setAudPlaces?.(collapsed);
+    const { states, cities } = placesToStatesCities(collapsed);
     const mapStates = audStates.filter((s) =>
       HAITI_DEPARTMENTS.includes(s as (typeof HAITI_DEPARTMENTS)[number]),
     );
@@ -159,398 +166,416 @@ export const BoostAudiencePanel = forwardRef<BoostAudiencePanelHandle, Props>(fu
     setAudCities(cities);
   };
 
-  const sizeDots = estimatedSize === "large" ? 3 : estimatedSize === "medium" ? 2 : 1;
-  const showDeptMap = isHaiti && (tab === "map" || (tab === "manual" && geoLevel === "department"));
+  const addManualPlace = (place: GeoPlace) => {
+    const next = collapseOverlappingPlaces([
+      ...audPlaces.filter((p) => p.id !== place.id),
+      place,
+    ]);
+    syncPlaces(next);
+  };
 
-  return (
-    <div className="fb-audience" data-testid="boost-audience-panel">
-      <div className="fb-tabs" role="tablist">
-        {([
-          ["automatic", t("boost.tabAutomatic", { defaultValue: "Automatic" })],
-          ["manual", t("boost.tabManual", { defaultValue: "Manual" })],
-          ["map", t("boost.tabMap", { defaultValue: "Map" })],
-        ] as const).map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={tab === id}
-            className={cn("fb-tab", tab === id && "on")}
-            onClick={() => switchTab(id)}
-            data-testid={`boost-audience-tab-${id}`}
-          >
-            {label}
-          </button>
+  const sizeDots = estimatedSize === "large" ? 3 : estimatedSize === "medium" ? 2 : 1;
+  const selectedCount = Math.max(
+    audPlaces.length,
+    audCities.length,
+    audStates.length > 0 && audPlaces.length === 0 ? audStates.length : 0,
+  );
+  const radiusClamped = Math.min(50, Math.max(1, Math.round(audRadiusKm) || 10));
+
+  const reachCard = (
+    <div className="fb-reach-card fb-reach-card-desktop" data-testid="boost-audience-estimate">
+      <div>
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+          {t("boost.audienceSize", { defaultValue: "Audience definition estimate" })}
+        </p>
+        <p className="text-sm font-bold text-slate-900 mt-0.5 capitalize">
+          {estimatedSize === "large"
+            ? t("boost.reachLarge", { defaultValue: "Large" })
+            : estimatedSize === "small"
+              ? t("boost.reachSmall", { defaultValue: "Small" })
+              : t("boost.reachMedium", { defaultValue: "Medium" })}
+        </p>
+        {estimatedLabel ? (
+          <p className="text-xs text-slate-500 mt-0.5">{estimatedLabel}</p>
+        ) : (
+          <p className="text-xs text-slate-400 mt-0.5">
+            {t("boost.estimateDisclaimer", {
+              defaultValue: "Estimate only — results are not guaranteed.",
+            })}
+          </p>
+        )}
+      </div>
+      <div className="fb-reach-dots" aria-hidden>
+        {[1, 2, 3].map((n) => (
+          <span key={n} className={cn("fb-dot", n <= sizeDots && "on")} />
         ))}
       </div>
+    </div>
+  );
 
-      <div className="fb-country-pill">
-        <span className="text-base leading-none">{flag}</span>
-        <span className="font-semibold text-sm">{country || "—"}</span>
-        <span className="text-[11px] text-slate-500 ml-auto">
-          {t("boost.accountCountry", { defaultValue: "Account country" })}
-        </span>
-      </div>
-
-      {tab === "automatic" && (
-        <div className="fb-auto-card">
-          <p className="font-bold text-sm text-slate-900">
-            {t("boost.advantagePlus", { defaultValue: "Automatic Audience" })}
-          </p>
-          <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-            {t("boost.advantagePlusSub", {
-              defaultValue: "Let Flexa find the best people in your area.",
+  return (
+    <div className="fb-audience fb-audience-desktop" data-testid="boost-audience-panel">
+      <div className="fb-audience-head">
+        <div>
+          <h2 className="fb-audience-title">
+            {t("boost.audienceTargetingTitle", { defaultValue: "Audience" })}
+          </h2>
+          <p className="fb-audience-sub">
+            {t("boost.audienceTargetingSubtitle", {
+              defaultValue: "Define who sees your boost — like Facebook Ads Manager.",
             })}
           </p>
         </div>
-      )}
+        <div className="fb-country-pill fb-country-pill-compact mb-0" data-testid="boost-country-lock">
+          <Globe2 className="h-4 w-4 text-emerald-600" />
+          <span className="text-base leading-none">{flag}</span>
+          <span className="font-semibold text-sm">{country || "—"}</span>
+        </div>
+      </div>
 
-      {(tab === "manual" || tab === "map") && (
-        <div ref={geoSectionRef} className="space-y-3" data-testid="boost-geo-section">
-          <div>
-            <p className="font-bold text-sm text-slate-900">
-              {t("boost.advancedGeoTitle", { defaultValue: "Advanced Geographic Targeting" })}
-            </p>
-            <p className="text-xs text-slate-500 mt-0.5">
-              {t("boost.advancedGeoSubtitle", { defaultValue: "Choose where to show your ad." })}
-            </p>
-          </div>
-          {isHaiti && (
-            <div className="fb-seg" role="tablist" aria-label={t("boost.geoLevelAria", { defaultValue: "Geographic level" })}>
-              {([
-                ["country", t("boost.geoCountry", { defaultValue: "Country" })],
-                ["department", t("boost.geoDepartment", { defaultValue: "Department" })],
-                ["city", t("boost.geoCity", { defaultValue: "City" })],
-              ] as const).map(([id, label]) => (
-                <button
-                  key={id}
-                  type="button"
-                  className={cn("fb-seg-btn", geoLevel === id && "on")}
-                  onClick={() => setGeoLevel(id)}
-                  data-testid={`boost-geo-level-${id}`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          )}
+      {/* Facebook-style mode cards */}
+      <div className="fb-mode-grid" role="radiogroup" aria-label={t("boost.audienceMode", { defaultValue: "Audience mode" })}>
+        <button
+          type="button"
+          role="radio"
+          aria-checked={!isCustom}
+          className={cn("fb-mode-card", !isCustom && "on")}
+          onClick={() => setMode("advantage_plus")}
+          data-testid="boost-audience-tab-automatic"
+        >
+          <span className="fb-mode-radio" aria-hidden />
+          <span className="fb-mode-body">
+            <span className="fb-mode-label">
+              <Sparkles className="h-3.5 w-3.5" />
+              {t("boost.tabAutomatic", { defaultValue: "Advantage+" })}
+            </span>
+            <span className="fb-mode-desc">
+              {t("boost.advantagePlusSub", {
+                defaultValue: "Deliver across your eligible campaign country.",
+              })}
+            </span>
+          </span>
+        </button>
+        <button
+          type="button"
+          role="radio"
+          aria-checked={isCustom}
+          className={cn("fb-mode-card", isCustom && "on")}
+          onClick={() => setMode("custom")}
+          data-testid="boost-audience-tab-manual"
+        >
+          <span className="fb-mode-radio" aria-hidden />
+          <span className="fb-mode-body">
+            <span className="fb-mode-label">
+              <MapPin className="h-3.5 w-3.5" />
+              {t("boost.tabManual", { defaultValue: "Locations" })}
+            </span>
+            <span className="fb-mode-desc">
+              {t("boost.locationsModeSub", {
+                defaultValue: "Include cities, communes, or regions — add several, remove before submit.",
+              })}
+            </span>
+          </span>
+        </button>
+      </div>
 
-          <div className="fb-country-pill">
-            <span className="text-base leading-none">{flag}</span>
-            <span className="font-semibold text-sm">{country || "—"}</span>
-            <span className="text-[11px] text-slate-400 ml-auto">▼</span>
-          </div>
-
-          {geoLevel === "country" && (
-            <div className="fb-auto-card">
-              <p className="text-sm font-semibold">
-                {t("boost.entireCountry", { defaultValue: "Entire country" })}: {country}
-              </p>
-              <p className="text-xs text-slate-500 mt-1">
-                {t("boost.entireCountryHint", {
-                  defaultValue: "Use Select All on the department map to target every region, or stay on Automatic.",
+      {!isCustom ? (
+        <div className="fb-auto-card" data-testid="boost-advantage-card">
+          <p className="font-bold text-sm text-slate-900">
+            {t("boost.advantagePlus", { defaultValue: "Nationwide audience" })}
+          </p>
+          <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+            {t("boost.advantagePlusDetail", {
+              defaultValue:
+                "Flexa delivers in your eligible country without pinning to a city. Switch to Locations for Facebook-style zone targeting.",
+            })}
+          </p>
+          {reachCard}
+        </div>
+      ) : (
+        <div ref={geoSectionRef} className="fb-audience-split" data-testid="boost-geo-section">
+          {/* LEFT — controls (Facebook form column) */}
+          <div className="fb-audience-form">
+            <section className="fb-audience-section" data-testid="boost-include-locations">
+              <div className="fb-section-head">
+                <h3 className="fb-section-title">
+                  {t("boost.includeLocations", { defaultValue: "Locations" })}
+                </h3>
+                <span className="fb-section-badge">
+                  {t("boost.include", { defaultValue: "Include" })}
+                </span>
+              </div>
+              <p className="fb-section-hint">
+                {t("boost.includeLocationsHint", {
+                  defaultValue:
+                    "Type a zone name (e.g. Jérémie, Delmas, West Palm Beach). Select suggestions to add several zones, then remove any before you submit.",
                 })}
               </p>
-              {isHaiti && (
-                <button
-                  type="button"
-                  className="fb-util-btn mt-2"
-                  onClick={selectAllDepartments}
-                  data-testid="boost-select-all-country"
-                >
-                  {t("boost.selectAllDepartments", { defaultValue: "Select All" })}
-                </button>
-              )}
-            </div>
-          )}
-
-          {(tab === "map" || geoLevel === "department") && isHaiti && (
-            <>
-              <HaitiDepartmentsMap
-                selected={audStates}
-                onToggle={toggleDepartment}
-                invalid={!!geoError}
+              <LocationAutocomplete
+                country={country}
+                selected={audPlaces}
+                onChange={syncPlaces}
+                showSelected
+                placeholder={t("boost.searchLocationsPlaceholder", {
+                  defaultValue: "Search cities, communes, regions…",
+                })}
               />
-              <div className="fb-util-row">
-                <button
-                  type="button"
-                  className="fb-util-btn"
-                  onClick={selectAllDepartments}
-                  data-testid="boost-select-all-depts"
-                >
-                  {t("boost.selectAll", { defaultValue: "Select All" })}
-                </button>
-                <button
-                  type="button"
-                  className="fb-util-btn"
-                  onClick={clearAllDepartments}
-                  data-testid="boost-clear-all-depts"
-                >
-                  {t("boost.clearAll", { defaultValue: "Clear All" })}
-                </button>
+            </section>
+
+            <section className="fb-audience-section">
+              <div className="fb-section-head">
+                <h3 className="fb-section-title">
+                  {t("boost.targetRadius", { defaultValue: "Radius" })}
+                </h3>
+                <span className="text-sm font-bold text-emerald-700" data-testid="boost-radius-value">
+                  {radiusClamped} km
+                </span>
               </div>
-
-              {audStates.length > 0 && (
-                <div className="fb-selected-tags" data-testid="boost-selected-departments">
-                  <span className="text-xs font-semibold text-slate-500">
-                    {t("boost.selectedDepartments", {
-                      defaultValue: "Selected Departments ({{count}})",
-                      count: audStates.length,
-                    })}
-                  </span>
-                  <div className="flex flex-wrap gap-1.5 mt-1.5">
-                    {audStates.map((d) => (
-                      <span key={d} className="fb-tag">
-                        {d}
-                        <button
-                          type="button"
-                          aria-label={t("boost.removeDepartment", { defaultValue: "Remove {{name}}", name: d })}
-                          onClick={() => toggleDepartment(d)}
-                        >
-                          ×
-                        </button>
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {geoError && (
-                <div
-                  className="fb-inline-error"
-                  role="alert"
-                  data-testid="boost-geo-error"
-                >
-                  <AlertCircle className="h-4 w-4 shrink-0" />
-                  <span>{geoError}</span>
-                </div>
-              )}
-
-              {tab === "map" && (
-                <div className="fb-map-tools">
+              <input
+                type="range"
+                min={1}
+                max={50}
+                step={1}
+                value={radiusClamped}
+                onChange={(e) => setAudRadiusKm(Number(e.target.value))}
+                className="w-full accent-emerald-600"
+                data-testid="boost-radius-slider"
+              />
+              <div className="flex flex-wrap gap-1.5 mt-2">
+                {RADIUS_OPTIONS.map((r) => (
                   <button
+                    key={r}
                     type="button"
-                    className={cn("fb-tool", mapTool === "areas" && "on")}
-                    onClick={() => setMapTool("areas")}
+                    className={cn("fb-chip", radiusClamped === r && "on")}
+                    onClick={() => setAudRadiusKm(r)}
                   >
-                    {t("boost.selectAreas", { defaultValue: "Select Areas" })}
+                    {r} km
                   </button>
-                  <button
-                    type="button"
-                    className={cn("fb-tool", mapTool === "radius" && "on")}
-                    onClick={() => setMapTool("radius")}
-                  >
-                    {t("boost.radiusTool", { defaultValue: "Radius" })}
-                  </button>
-                  <button type="button" className="fb-tool" disabled title={t("boost.comingSoon", { defaultValue: "Coming soon" })}>
-                    {t("boost.drawArea", { defaultValue: "Draw Area" })}
-                  </button>
-                </div>
-              )}
+                ))}
+              </div>
+            </section>
 
-              {tab === "map" && mapTool === "radius" && (
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="fb-label mb-0">{t("boost.radiusDistance", { defaultValue: "Radius distance" })}</label>
-                    <span className="text-sm font-bold text-violet-700">{audRadiusKm} km</span>
-                  </div>
+            <section className="fb-audience-section fb-demo-row">
+              <div>
+                <label className="fb-label">{t("boost.ageRange", { defaultValue: "Age" })}</label>
+                <div className="flex items-center gap-2">
                   <input
-                    type="range"
-                    min={5}
-                    max={50}
-                    step={5}
-                    value={audRadiusKm}
-                    onChange={(e) => setAudRadiusKm(Number(e.target.value))}
-                    className="w-full accent-violet-600"
+                    type="number"
+                    min={18}
+                    max={64}
+                    value={ageMin}
+                    onChange={(e) => setAgeMin(Math.min(Number(e.target.value) || 18, ageMax - 1))}
+                    className="fb-input w-20 text-center"
                   />
-                  <div className="flex flex-wrap gap-1.5 mt-2">
-                    {RADIUS_OPTIONS.map((r) => (
-                      <button
-                        key={r}
-                        type="button"
-                        className={cn("fb-chip", audRadiusKm === r && "on")}
-                        onClick={() => setAudRadiusKm(r)}
-                      >
-                        {r} km
-                      </button>
-                    ))}
-                  </div>
+                  <span className="text-slate-400">–</span>
+                  <input
+                    type="number"
+                    min={19}
+                    max={65}
+                    value={ageMax}
+                    onChange={(e) => setAgeMax(Math.max(Number(e.target.value) || 65, ageMin + 1))}
+                    className="fb-input w-20 text-center"
+                  />
                 </div>
-              )}
-            </>
-          )}
-
-          {geoLevel === "city" && isHaiti && (
-            <>
-              {audStates.length === 0 && (
-                <p className="text-xs text-slate-500">
-                  {t("boost.selectDepartmentFirst", { defaultValue: "Select a department to see communes." })}
-                </p>
-              )}
-              {audStates.length === 1 && (
-                <MobileSelect
-                  value={primaryState}
-                  onValueChange={(v) => { setAudStates(v ? [v] : []); setAudCities([]); onGeoErrorClear?.(); }}
-                  placeholder={t("boost.selectDepartment")}
-                  options={HAITI_DEPARTMENTS.map((d) => ({ value: d, label: d }))}
-                  data-testid="select-audience-state"
-                />
-              )}
-              <div className="fb-search">
-                <Search className="h-4 w-4 text-slate-400" />
-                <input
-                  value={cityQuery}
-                  onChange={(e) => setCityQuery(e.target.value)}
-                  placeholder={t("boost.searchCity", { defaultValue: "Search commune / city" })}
-                  className="fb-search-input"
-                />
               </div>
-              <div className="fb-check-list" data-testid="boost-commune-list">
-                {filteredCommunes.map((city) => {
-                  const on = audCities.includes(city);
-                  return (
+              <div>
+                <label className="fb-label">{t("boost.gender", { defaultValue: "Gender" })}</label>
+                <div className="fb-seg">
+                  {([
+                    ["all", t("boost.genderAll", { defaultValue: "All" })],
+                    ["male", t("boost.genderMale", { defaultValue: "Men" })],
+                    ["female", t("boost.genderFemale", { defaultValue: "Women" })],
+                  ] as const).map(([id, label]) => (
                     <button
-                      key={city}
+                      key={id}
                       type="button"
-                      className={cn("fb-check-row", on && "on")}
-                      onClick={() => toggleCity(city)}
+                      className={cn("fb-seg-btn", gender === id && "on")}
+                      onClick={() => setGender(id)}
                     >
-                      <span className={cn("fb-check", on && "on")}>
-                        {on ? <Check className="h-3 w-3" /> : null}
-                      </span>
-                      {city}
-                    </button>
-                  );
-                })}
-              </div>
-            </>
-          )}
-
-          <div className="space-y-1.5">
-            <label className="fb-label">
-              {t("boost.worldwideLocations", { defaultValue: "Locations" })}
-            </label>
-            <LocationAutocomplete
-              country={country}
-              selected={audPlaces}
-              onChange={syncPlaces}
-            />
-          </div>
-
-          {!isHaiti && (
-            <div className="fb-auto-card">
-              <p className="text-sm font-semibold">
-                {t("boost.mapCenteredOn", { defaultValue: "Map centered on" })} {country}
-              </p>
-              <p className="text-xs text-slate-500 mt-1">
-                {t("boost.mapNonHaitiHint", {
-                  defaultValue: "Search and add cities, regions, or postal codes above. Optional radius refines nearby delivery.",
-                })}
-              </p>
-              <div className="mt-3">
-                <div className="flex items-center justify-between mb-1">
-                  <label className="fb-label mb-0">{t("boost.radiusDistance", { defaultValue: "Radius distance" })}</label>
-                  <span className="text-sm font-bold text-violet-700">{audRadiusKm} km</span>
-                </div>
-                <input
-                  type="range"
-                  min={5}
-                  max={50}
-                  step={5}
-                  value={audRadiusKm}
-                  onChange={(e) => setAudRadiusKm(Number(e.target.value))}
-                  className="w-full accent-violet-600"
-                />
-                <div className="flex flex-wrap gap-1.5 mt-2">
-                  {RADIUS_OPTIONS.map((r) => (
-                    <button
-                      key={r}
-                      type="button"
-                      className={cn("fb-chip", audRadiusKm === r && "on")}
-                      onClick={() => setAudRadiusKm(r)}
-                    >
-                      {r} km
+                      {label}
                     </button>
                   ))}
                 </div>
               </div>
+            </section>
+
+            <button
+              type="button"
+              className="fb-util-btn"
+              onClick={() => setShowAdvanced((v) => !v)}
+              data-testid="boost-geo-advanced-toggle"
+            >
+              {showAdvanced
+                ? t("boost.hideDeptTools", { defaultValue: "Hide department tools" })
+                : t("boost.showDeptTools", { defaultValue: "Browse departments / communes" })}
+            </button>
+
+            {showAdvanced && isHaiti && (
+              <div className="fb-advanced-box space-y-3">
+                <div className="fb-seg" role="tablist" aria-label={t("boost.geoLevelAria", { defaultValue: "Geographic level" })}>
+                  {([
+                    ["country", t("boost.geoCountry", { defaultValue: "Country" })],
+                    ["department", t("boost.geoDepartment", { defaultValue: "Department" })],
+                    ["city", t("boost.geoCity", { defaultValue: "City" })],
+                  ] as const).map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      className={cn("fb-seg-btn", geoLevel === id && "on")}
+                      onClick={() => setGeoLevel(id)}
+                      data-testid={`boost-geo-level-${id}`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+
+                {geoLevel === "country" && (
+                  <div className="fb-auto-card">
+                    <p className="text-sm font-semibold">
+                      {t("boost.entireCountry", { defaultValue: "Entire country" })}: {country}
+                    </p>
+                    <button
+                      type="button"
+                      className="fb-util-btn mt-2"
+                      onClick={selectAllDepartments}
+                      data-testid="boost-select-all-country"
+                    >
+                      {t("boost.selectAllDepartments", { defaultValue: "Select All" })}
+                    </button>
+                  </div>
+                )}
+
+                {geoLevel === "department" && (
+                  <>
+                    <HaitiDepartmentsMap
+                      selected={audStates}
+                      onToggle={toggleDepartment}
+                      invalid={!!geoError}
+                    />
+                    <div className="fb-util-row">
+                      <button type="button" className="fb-util-btn" onClick={selectAllDepartments} data-testid="boost-select-all-depts">
+                        {t("boost.selectAll", { defaultValue: "Select All" })}
+                      </button>
+                      <button type="button" className="fb-util-btn" onClick={clearAllDepartments} data-testid="boost-clear-all-depts">
+                        {t("boost.clearAll", { defaultValue: "Clear All" })}
+                      </button>
+                    </div>
+                    {audStates.length > 0 && (
+                      <div className="fb-selected-tags" data-testid="boost-selected-departments">
+                        <span className="text-xs font-semibold text-slate-500">
+                          {t("boost.selectedDepartments", {
+                            defaultValue: "Selected Departments ({{count}})",
+                            count: audStates.length,
+                          })}
+                        </span>
+                        <div className="flex flex-wrap gap-1.5 mt-1.5">
+                          {audStates.map((d) => (
+                            <span key={d} className="fb-tag">
+                              {d}
+                              <button type="button" aria-label={`Remove ${d}`} onClick={() => toggleDepartment(d)}>
+                                ×
+                              </button>
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </>
+                )}
+
+                {geoLevel === "city" && (
+                  <>
+                    {audStates.length === 0 && (
+                      <p className="text-xs text-slate-500">
+                        {t("boost.selectDepartmentFirst", { defaultValue: "Select a department to see communes." })}
+                      </p>
+                    )}
+                    {audStates.length === 1 && (
+                      <MobileSelect
+                        value={primaryState}
+                        onValueChange={(v) => { setAudStates(v ? [v] : []); setAudCities([]); onGeoErrorClear?.(); }}
+                        placeholder={t("boost.selectDepartment")}
+                        options={HAITI_DEPARTMENTS.map((d) => ({ value: d, label: d }))}
+                        data-testid="select-audience-state"
+                      />
+                    )}
+                    <div className="fb-search">
+                      <Search className="h-4 w-4 text-slate-400" />
+                      <input
+                        value={cityQuery}
+                        onChange={(e) => setCityQuery(e.target.value)}
+                        placeholder={t("boost.searchCity", { defaultValue: "Search commune / city" })}
+                        className="fb-search-input"
+                      />
+                    </div>
+                    <div className="fb-check-list" data-testid="boost-commune-list">
+                      {filteredCommunes.map((city) => {
+                        const on = audCities.includes(city);
+                        return (
+                          <button
+                            key={city}
+                            type="button"
+                            className={cn("fb-check-row", on && "on")}
+                            onClick={() => toggleCity(city)}
+                          >
+                            <span className={cn("fb-check", on && "on")}>
+                              {on ? <Check className="h-3 w-3" /> : null}
+                            </span>
+                            {city}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+
+            {geoError && (
+              <div className="fb-inline-error" role="alert" data-testid="boost-geo-error">
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                <span>{geoError}</span>
+              </div>
+            )}
+
+            <div className="fb-selected-footer" data-testid="boost-selected-count">
+              <MapPin className="h-4 w-4 text-emerald-600" />
+              <span>
+                {t("boost.selectedLocationsCount", {
+                  defaultValue: "{{count}} selected locations",
+                  count: selectedCount,
+                })}
+              </span>
             </div>
-          )}
 
-          {tab === "manual" && (
-            <>
-              <label className="fb-label">{t("boost.ageRange", { defaultValue: "Age range" })}</label>
-              <div className="flex items-center gap-2">
-                <input
-                  type="number"
-                  min={18}
-                  max={64}
-                  value={ageMin}
-                  onChange={(e) => setAgeMin(Math.min(Number(e.target.value) || 18, ageMax - 1))}
-                  className="fb-input w-20 text-center"
-                />
-                <span className="text-slate-400">–</span>
-                <input
-                  type="number"
-                  min={19}
-                  max={65}
-                  value={ageMax}
-                  onChange={(e) => setAgeMax(Math.max(Number(e.target.value) || 65, ageMin + 1))}
-                  className="fb-input w-20 text-center"
-                />
-              </div>
+            {/* Estimate under form on mobile only */}
+            <div className="fb-reach-mobile-only">{reachCard}</div>
+          </div>
 
-              <label className="fb-label">{t("boost.gender", { defaultValue: "Gender" })}</label>
-              <div className="fb-seg">
-                {([
-                  ["all", t("boost.genderAll", { defaultValue: "All" })],
-                  ["male", t("boost.genderMale", { defaultValue: "Men" })],
-                  ["female", t("boost.genderFemale", { defaultValue: "Women" })],
-                ] as const).map(([id, label]) => (
-                  <button
-                    key={id}
-                    type="button"
-                    className={cn("fb-seg-btn", gender === id && "on")}
-                    onClick={() => setGender(id)}
-                  >
-                    {label}
-                  </button>
-                ))}
+          {/* RIGHT — map column (Facebook desktop) */}
+          <aside className="fb-audience-mapcol" data-testid="boost-audience-tab-map">
+            <div className="fb-map-sticky">
+              <div className="fb-section-head">
+                <h3 className="fb-section-title">
+                  {t("boost.tabMap", { defaultValue: "Map" })}
+                </h3>
+                <span className="text-[11px] text-slate-400">
+                  {t("boost.mapDropHint", { defaultValue: "Drop pin · draw area" })}
+                </span>
               </div>
-            </>
-          )}
+              <GeoTargetingMap
+                places={audPlaces}
+                radiusKm={radiusClamped}
+                onRadiusChange={setAudRadiusKm}
+                onAddManualPlace={addManualPlace}
+                country={country}
+              />
+              <div className="fb-reach-desktop-only">{reachCard}</div>
+            </div>
+          </aside>
         </div>
       )}
-
-      {/* Keep showDeptMap referenced for lint clarity when tab/manual overlap */}
-      {showDeptMap ? null : null}
-
-      <div className="fb-reach-card">
-        <div>
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-            {t("boost.audienceSize", { defaultValue: "Audience size (estimated)" })}
-          </p>
-          <p className="text-sm font-bold text-slate-900 mt-0.5 capitalize">
-            {estimatedSize === "large"
-              ? t("boost.reachLarge", { defaultValue: "Large" })
-              : estimatedSize === "small"
-                ? t("boost.reachSmall", { defaultValue: "Small" })
-                : t("boost.reachMedium", { defaultValue: "Medium" })}
-          </p>
-          {estimatedLabel ? (
-            <p className="text-xs text-slate-500 mt-0.5">{estimatedLabel}</p>
-          ) : (
-            <p className="text-xs text-slate-400 mt-0.5">
-              {t("boost.estimateDisclaimer", { defaultValue: "Estimate only — results are not guaranteed." })}
-            </p>
-          )}
-        </div>
-        <div className="fb-reach-dots" aria-hidden>
-          {[1, 2, 3].map((n) => (
-            <span key={n} className={cn("fb-dot", n <= sizeDots && "on")} />
-          ))}
-        </div>
-      </div>
     </div>
   );
 });

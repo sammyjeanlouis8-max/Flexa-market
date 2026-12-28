@@ -21,6 +21,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { useTranslation } from "react-i18next";
 import { apiFetch } from "@/lib/api";
+import { prefersDesktopFilePicker } from "@/lib/desktopMedia";
 
 import { COUNTRY_FLAGS } from "@/lib/countries";
 import { parseAdminScopeCountriesList } from "@/lib/adminCountryAccess";
@@ -353,6 +354,17 @@ export default function SearchPage() {
   const debouncedQ = useDebounce(q, 300);
   const debouncedCity = useDebounce(city, 300);
 
+  // Global cross-module hits (Auto Parts, Wholesale, Services, etc.) — preserves canonical routes
+  const [globalGroups, setGlobalGroups] = useState<Record<string, Array<{
+    id: number | string;
+    module: string;
+    title: string;
+    price?: number | null;
+    currency?: string | null;
+    canonicalRoute: string;
+    image?: string | null;
+  }>>>({});
+
   // ── Silently persist search history so the home page can personalise results ──
   useEffect(() => {
     if (!user?.id || debouncedQ.trim().length < 2) return;
@@ -366,7 +378,7 @@ export default function SearchPage() {
   const { data: categories } = useGetCategories();
 
   const { country: shoppingCountry } = useShoppingLocation();
-  const userCountry = user?.country ?? shoppingCountry;
+  const userCountry = shoppingCountry ?? user?.country;
   const isAdmin = isAdminFromCtx;
   const isSuperAdmin = isSuperAdminFromCtx;
   const adminScopeCountriesListSearch = parseAdminScopeCountriesList(user);
@@ -374,6 +386,45 @@ export default function SearchPage() {
     ? null
     : (adminScopeCountriesListSearch[0] ?? (user as any)?.adminScopeCountry ?? user?.country ?? null);
   const summaryCountry: string | null | undefined = isAdmin ? effectiveAdminCountry : userCountry;
+
+  useEffect(() => {
+    if (debouncedQ.trim().length < 2) {
+      setGlobalGroups({});
+      return;
+    }
+    let cancelled = false;
+    const params = new URLSearchParams({ q: debouncedQ.trim(), limit: "12" });
+    if (summaryCountry) params.set("country", summaryCountry);
+    fetch(`/api/search/global?${params}`)
+      .then((r) => r.json())
+      .then((data) => {
+        if (cancelled) return;
+        setGlobalGroups(data?.groups && typeof data.groups === "object" ? data.groups : {});
+        if (data?.restoreToken) {
+          try {
+            sessionStorage.setItem(
+              "flexa_search_restore",
+              JSON.stringify({ token: data.restoreToken, q: debouncedQ, scrollY: window.scrollY }),
+            );
+          } catch { /* ignore */ }
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setGlobalGroups({});
+      });
+    return () => { cancelled = true; };
+  }, [debouncedQ, summaryCountry]);
+
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem("flexa_search_restore");
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (parsed?.scrollY != null && typeof parsed.scrollY === "number") {
+        requestAnimationFrame(() => window.scrollTo(0, parsed.scrollY));
+      }
+    } catch { /* ignore */ }
+  }, []);
 
   const selectedParent = useMemo(
     () => categories?.find((c: Category) => c.slug === category),
@@ -465,9 +516,10 @@ export default function SearchPage() {
     (priceRange[0] > 0 || priceRange[1] < SEARCH_DEFAULT_MAX_PRICE ? 1 : 0);
 
   return (
-    <div className="max-w-7xl mx-auto px-4 py-6">
+    <div className="mx-auto w-full max-w-[1440px] px-4 py-6">
 
-      {/* ── Hidden file inputs for camera / gallery ── */}
+      {/* ── Hidden file inputs — desktop: gallery/file picker only (no capture) ── */}
+      {!prefersDesktopFilePicker() && (
       <input
         ref={cameraInputRef}
         type="file"
@@ -477,10 +529,11 @@ export default function SearchPage() {
         onChange={handleFileChange}
         aria-label="Take photo"
       />
+      )}
       <input
         ref={galleryInputRef}
         type="file"
-        accept="image/*"
+        accept="image/jpeg,image/png,image/webp,image/avif"
         className="hidden"
         onChange={handleFileChange}
         aria-label="Choose from gallery"
@@ -517,8 +570,15 @@ export default function SearchPage() {
             {/* Idle — show camera / gallery buttons */}
             {vsStatus === "idle" && !vsPreview && (
               <>
-                <p className="text-sm text-muted-foreground text-center">{t("search.visualSearchDesc")}</p>
-                <div className="grid grid-cols-2 gap-3">
+                <p className="text-sm text-muted-foreground text-center">
+                  {prefersDesktopFilePicker()
+                    ? t("upload.desktopFilePickerHint", {
+                        defaultValue: "Opens your computer’s file picker — Finder on Mac, File Explorer on Windows.",
+                      })
+                    : t("search.visualSearchDesc")}
+                </p>
+                <div className={`grid gap-3 ${prefersDesktopFilePicker() ? "grid-cols-1" : "grid-cols-2"}`}>
+                  {!prefersDesktopFilePicker() && (
                   <button
                     onClick={() => cameraInputRef.current?.click()}
                     className="flex flex-col items-center gap-2 py-5 rounded-2xl border-2 border-dashed border-primary/40 hover:border-primary hover:bg-primary/5 transition-all active:scale-95"
@@ -527,16 +587,27 @@ export default function SearchPage() {
                     <Camera className="h-8 w-8 text-primary" />
                     <span className="text-sm font-semibold text-foreground">{t("search.visualSearchCamera")}</span>
                   </button>
+                  )}
                   <button
                     onClick={() => galleryInputRef.current?.click()}
-                    className="flex flex-col items-center gap-2 py-5 rounded-2xl border-2 border-dashed border-border hover:border-primary hover:bg-primary/5 transition-all active:scale-95"
+                    className="flex flex-col items-center gap-2 py-5 rounded-2xl border-2 border-dashed border-primary/40 hover:border-primary hover:bg-primary/5 transition-all active:scale-95"
                     data-testid="btn-visual-gallery"
                   >
-                    <ImageIcon className="h-8 w-8 text-muted-foreground" />
-                    <span className="text-sm font-semibold text-foreground">{t("search.visualSearchGallery")}</span>
+                    <ImageIcon className="h-8 w-8 text-primary" />
+                    <span className="text-sm font-semibold text-foreground">
+                      {prefersDesktopFilePicker()
+                        ? t("upload.chooseFiles", { defaultValue: "Choose files" })
+                        : t("search.visualSearchGallery")}
+                    </span>
                   </button>
                 </div>
-                <p className="text-xs text-muted-foreground text-center">{t("search.visualSearchTip")}</p>
+                <p className="text-xs text-muted-foreground text-center">
+                  {prefersDesktopFilePicker()
+                    ? t("upload.desktopFilePickerHint", {
+                        defaultValue: "Opens your computer’s file picker — Finder on Mac, File Explorer on Windows.",
+                      })
+                    : t("search.visualSearchTip")}
+                </p>
               </>
             )}
 
@@ -604,55 +675,82 @@ export default function SearchPage() {
         </SheetContent>
       </Sheet>
 
-      {/* Search bar */}
-      <div className="flex gap-2 mb-6">
-        <div className="relative flex-1">
-          <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input
-            value={q}
-            onChange={e => { setQ(e.target.value); setPage(1); }}
-            placeholder={
-              userCountry
-                ? t("search.placeholderCountry", { country: userCountry })
-                : t("search.placeholder")
-            }
-            className="pl-9 pr-10"
-            data-testid="input-search"
-          />
-          {/* Camera icon inside the input — right side, like Temu */}
-          <button
-            type="button"
-            onClick={() => { resetVisualSearch(); setVsOpen(true); }}
-            className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/10 transition-all active:scale-90"
-            title={t("search.visualSearchBtn")}
-            data-testid="btn-visual-search"
-            aria-label={t("search.visualSearchBtn")}
-          >
-            <Camera className="h-4 w-4" />
-          </button>
+      <div className="rounded-2xl border border-emerald-100 bg-gradient-to-br from-emerald-50/90 via-white to-white p-4 sm:p-5 mb-6 shadow-sm">
+        <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 mb-4">
+          <div>
+            <p className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-800/80">
+              {summaryCountry
+                ? t("search.discoverIn", { country: summaryCountry, defaultValue: `Discover in ${summaryCountry}` })
+                : t("search.discover", { defaultValue: "Discover Flexa" })}
+            </p>
+            <h1 className="text-xl sm:text-2xl font-black text-foreground tracking-tight mt-0.5">
+              {pageHeading}
+            </h1>
+            <p className="text-sm text-muted-foreground mt-1">
+              {isLoading
+                ? t("search.searching")
+                : summaryCountry
+                  ? t("search.listingsFoundIn", { count: data?.total ?? 0, country: summaryCountry })
+                  : t("search.listingsFound", { count: data?.total ?? 0 })}
+            </p>
+          </div>
+          {boostedOnly ? (
+            <Badge className="self-start bg-orange-100 text-orange-800 hover:bg-orange-100 border-orange-200">
+              ⚡ {t("home.boostedListings", { defaultValue: "Boosted listings" })}
+            </Badge>
+          ) : null}
         </div>
-        <Sheet>
-          <SheetTrigger asChild>
-            <Button
-              variant="outline"
-              className="md:hidden relative"
-              data-testid="button-filters-mobile"
+
+        <div className="flex gap-2">
+          <div className="relative flex-1">
+            <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <Input
+              value={q}
+              onChange={e => { setQ(e.target.value); setPage(1); }}
+              placeholder={
+                userCountry
+                  ? t("search.placeholderCountry", { country: userCountry })
+                  : t("search.placeholder")
+              }
+              className="pl-9 pr-10 h-11 rounded-xl border-emerald-100 bg-white shadow-sm"
+              data-testid="input-search"
+            />
+            <button
+              type="button"
+              onClick={() => { resetVisualSearch(); setVsOpen(true); }}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-muted-foreground hover:text-emerald-700 hover:bg-emerald-50 transition-all active:scale-90"
+              title={t("search.visualSearchBtn")}
+              data-testid="btn-visual-search"
+              aria-label={t("search.visualSearchBtn")}
             >
-              <SlidersHorizontal className="h-4 w-4 mr-1" /> {t("search.filters")}
-              {activeFiltersCount > 0 && (
-                <span className="absolute -top-1.5 -right-1.5 bg-primary text-primary-foreground text-xs font-bold rounded-full h-4 w-4 flex items-center justify-center">
-                  {activeFiltersCount}
-                </span>
-              )}
-            </Button>
-          </SheetTrigger>
-          <SheetContent side="left">
-            <SheetHeader><SheetTitle>{t("search.filters")}</SheetTitle></SheetHeader>
-            <div className="mt-6">
-              <FilterPanel {...filterPanelProps} />
-            </div>
-          </SheetContent>
-        </Sheet>
+              <Camera className="h-4 w-4" />
+            </button>
+          </div>
+          <Sheet>
+            <SheetTrigger asChild>
+              <Button
+                variant="outline"
+                className="md:hidden relative h-11 rounded-xl border-emerald-200 bg-white font-bold"
+                data-testid="button-filters-mobile"
+              >
+                <SlidersHorizontal className="h-4 w-4 mr-1" /> {t("search.filters")}
+                {activeFiltersCount > 0 && (
+                  <span className="absolute -top-1.5 -right-1.5 bg-[#146C43] text-white text-xs font-bold rounded-full h-4 w-4 flex items-center justify-center">
+                    {activeFiltersCount}
+                  </span>
+                )}
+              </Button>
+            </SheetTrigger>
+            <SheetContent side="left" className="border-r border-emerald-100">
+              <SheetHeader>
+                <SheetTitle className="text-emerald-900">{t("search.filters")}</SheetTitle>
+              </SheetHeader>
+              <div className="mt-6">
+                <FilterPanel {...filterPanelProps} />
+              </div>
+            </SheetContent>
+          </Sheet>
+        </div>
       </div>
 
       {/* Active filter chips */}
@@ -697,26 +795,68 @@ export default function SearchPage() {
       <div className="flex gap-6">
         {/* Desktop sidebar */}
         <aside className="hidden md:block w-64 flex-shrink-0">
-          <div className="bg-card border border-border rounded-xl p-5 sticky top-20">
-            <h3 className="font-bold mb-4 text-foreground">{t("search.filters")}</h3>
+          <div className="bg-card border border-emerald-100 rounded-2xl p-5 sticky top-20 shadow-sm">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="font-black text-foreground">{t("search.filters")}</h3>
+              {activeFiltersCount > 0 ? (
+                <Badge variant="secondary" className="bg-emerald-50 text-emerald-800 border-emerald-100">
+                  {activeFiltersCount}
+                </Badge>
+              ) : null}
+            </div>
             <FilterPanel {...filterPanelProps} />
           </div>
         </aside>
 
         {/* Results */}
         <div className="flex-1">
-          <div className="mb-4">
-            <h1 className="text-xl sm:text-2xl font-bold text-foreground tracking-tight">
-              {pageHeading}
-            </h1>
-            <p className="text-sm text-muted-foreground mt-1">
-              {isLoading
-                ? t("search.searching")
-                : summaryCountry
-                ? t("search.listingsFoundIn", { count: data?.total ?? 0, country: summaryCountry })
-                : t("search.listingsFound", { count: data?.total ?? 0 })}
-            </p>
-          </div>
+
+          {Object.keys(globalGroups).filter((k) => k !== "market" && (globalGroups[k]?.length ?? 0) > 0).length > 0 && (
+            <div className="mb-6 space-y-4" data-testid="global-search-groups">
+              {Object.entries(globalGroups)
+                .filter(([mod, items]) => mod !== "market" && items.length > 0)
+                .map(([mod, items]) => (
+                  <section key={mod}>
+                    <h2 className="mb-2 text-sm font-bold capitalize text-foreground">
+                      {mod === "auto-parts"
+                        ? t("search.moduleAutoParts", { defaultValue: "Flexa Auto Parts" })
+                        : mod === "wholesale"
+                          ? t("search.moduleWholesale", { defaultValue: "Flexa Wholesale" })
+                          : mod === "digital-services"
+                            ? t("search.moduleDigital", { defaultValue: "Digital Services" })
+                            : mod === "beauty"
+                              ? t("search.moduleBeauty", { defaultValue: "Séduire Beauty" })
+                              : mod}
+                    </h2>
+                    <ul className="space-y-2">
+                      {items.slice(0, 6).map((hit) => (
+                        <li key={`${mod}-${hit.id}`}>
+                          <a
+                            href={hit.canonicalRoute}
+                            className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card px-3 py-2.5 text-sm hover:border-primary/40"
+                            onClick={() => {
+                              try {
+                                sessionStorage.setItem(
+                                  "flexa_search_restore",
+                                  JSON.stringify({ q: debouncedQ, scrollY: window.scrollY }),
+                                );
+                              } catch { /* ignore */ }
+                            }}
+                          >
+                            <span className="truncate font-medium">{hit.title}</span>
+                            {hit.price != null && (
+                              <span className="shrink-0 tabular-nums text-muted-foreground">
+                                {hit.currency || "USD"} {Number(hit.price).toFixed(2)}
+                              </span>
+                            )}
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                ))}
+            </div>
+          )}
 
           {isLoading ? (
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2 sm:gap-3">

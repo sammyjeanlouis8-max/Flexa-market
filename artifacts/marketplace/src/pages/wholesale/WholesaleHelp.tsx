@@ -13,15 +13,15 @@ export default function WholesaleHelp() {
       }),
     },
     {
-      title: t("wholesale.helpStepChat", { defaultValue: "Chat the seller" }),
+      title: t("wholesale.helpStepChat", { defaultValue: "Chat or request a quote" }),
       body: t("wholesale.helpStepChatBody", {
-        defaultValue: "Negotiate MOQ, price, and pickup in Market chat.",
+        defaultValue: "Message the supplier or request a formal quote — no Buy Now on the product page.",
       }),
     },
     {
-      title: t("wholesale.helpStepPickup", { defaultValue: "Pickup at the depot" }),
-      body: t("wholesale.helpStepPickupBody", {
-        defaultValue: "Confirm the deal in chat, then collect from the warehouse.",
+      title: t("wholesale.helpStepPay", { defaultValue: "Pay after quote accept" }),
+      body: t("wholesale.helpStepPayBody", {
+        defaultValue: "When you accept a quote, pay via card (or FM Card in Haiti on web), then pick up at the depot.",
       }),
     },
   ];
@@ -31,7 +31,7 @@ export default function WholesaleHelp() {
       <WholesaleShell
         title={t("wholesale.helpTitle", { defaultValue: "How it works" })}
         subtitle={t("wholesale.helpSubtitle", {
-          defaultValue: "Wholesale only — chat, no buy button.",
+          defaultValue: "B2B wholesale — browse, quote, then pay. No retail cart.",
         })}
       >
         <ol className="space-y-3">
@@ -48,7 +48,7 @@ export default function WholesaleHelp() {
         <div className="mt-5 flex flex-wrap gap-2">
           <Link
             href="/wholesale"
-            className="rounded-xl bg-[hsl(152,55%,28%)] px-4 py-2.5 text-sm font-bold text-white"
+            className="rounded-xl bg-[#005C40] px-4 py-2.5 text-sm font-bold text-white"
           >
             {t("wholesale.helpBrowseCatalog", { defaultValue: "Browse catalog" })}
           </Link>

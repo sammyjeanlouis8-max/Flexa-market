@@ -1,10 +1,14 @@
+import { recordCompletedMusicUploadClaim } from "../lib/musicUploadClaims";
+import { musicEnabled, musicUnavailable } from "../lib/musicFeature";
+import { restrictedMusicObject } from "../lib/musicMedia";
 import { Router, type IRouter, type Request, type Response } from "express";
 import { createReadStream, createWriteStream, mkdirSync, rmSync, statSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Readable } from "node:stream";
+import { PassThrough, Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { detectMimeFromMagic } from "../lib/aiImageSecurity";
 import {
   RequestUploadUrlBody,
   RequestUploadUrlResponse,
@@ -22,8 +26,10 @@ import {
 } from "../lib/s3";
 import {
   assertVideoDurationAtMost,
+  assertVideoDurationInRange,
   convertVideoFileToH264,
   VideoDurationExceededError,
+  VideoDurationTooShortError,
 } from "../lib/videoConvert";
 import { createVideoAssetProof } from "../lib/boostVideoAsset";
 import {
@@ -41,14 +47,15 @@ import {
 } from "../lib/boostVideoUploadStore";
 import { getBoostVideoUploadReadiness } from "../lib/boostVideoUploadReadiness";
 import { ObjectStorageService } from "../lib/objectStorage";
-import { optionalAuth, requireAuth } from "../middlewares/auth";
+import { getRole, hasRole, optionalAuth, requireAuth } from "../middlewares/auth";
+import { resolveSellerEntitlement } from "../lib/sellerPlans";
 import {
   consumeUploadProxyToken,
   issueUploadProxyToken,
   markUploadProxyTokenUsed,
   peekUploadProxyToken,
 } from "../lib/uploadProxyTokens";
-import { recordCompletedMusicUploadClaim } from "../lib/musicUploadClaims";
+
 
 const router: IRouter = Router();
 const objectStorage = new ObjectStorageService();
@@ -65,38 +72,81 @@ const USE_WASABI     = isWasabiConfigured();
 // the browser's Range requests (seek/buffer) reach Wasabi with the correct
 // headers — some mobile Safari builds silently drop Range when following a
 // cross-origin redirect, causing a black/stuck video player.
+// A signed boost proof or staff session must not override the Music switch.
+router.use(["/storage/wasabi-image", "/storage/video-poster", "/storage/video-stream"], async (req, res, next) => {
+  const key = req.query.key;
+  if (musicEnabled() || typeof key !== "string") return next();
+  try {
+    if (await restrictedMusicObject(key)) return musicUnavailable(res);
+    next();
+  } catch { musicUnavailable(res); }
+});
+
+const PRIVATE_DEDICATED_DOC_PREFIXES = [
+  "seller-idv/",
+  "beauty-idv/",
+  "restaurant-idv/",
+  "services-idv/",
+  "driver-docs/",
+  "uploads/boost-staging/",
+];
+
+function isValidStorageProxyKey(key: unknown): key is string {
+  if (!key || typeof key !== "string") return false;
+  if (key.includes("..") || key.includes("\\")) return false;
+  if (!/^[a-zA-Z0-9_-]+\/[A-Za-z0-9._/-]+$/.test(key)) return false;
+  return !key.split("/").some((segment) => !segment || segment === "." || segment === "..");
+}
+
+async function authorizeStorageProxyRead(req: Request, res: Response, rawKey: unknown): Promise<string | null> {
+  if (!isValidStorageProxyKey(rawKey)) {
+    res.status(400).json({ error: rawKey ? "Invalid key." : "Missing or invalid 'key' query parameter." });
+    return null;
+  }
+  const key = rawKey;
+  if (PRIVATE_DEDICATED_DOC_PREFIXES.some((prefix) => key.startsWith(prefix))) {
+    res.status(403).json({ error: "Private document cannot be served from this endpoint" });
+    return null;
+  }
+  if (key.startsWith("kyc/")) {
+    if (getRole(req.user) !== "superadmin") {
+      res.status(403).json({ error: "KYC documents require Super Admin authorization" });
+      return null;
+    }
+    return key;
+  }
+
+  const { canViewerAccessMedia } = await import("../lib/mediaReviewService");
+  const { parseAndVerifyProof } = await import("../lib/boostVideoAsset");
+  const isStaff = hasRole(req.user, "moderator");
+  if (key.startsWith("media-evidence/")) {
+    if (!isStaff) {
+      res.status(403).json({ error: "Evidence media requires staff authorization" });
+      return null;
+    }
+    return key;
+  }
+
+  const assetToken = typeof req.query["asset"] === "string" ? req.query["asset"] : "";
+  const proof = assetToken ? parseAndVerifyProof(assetToken) : null;
+  const proofOk = !!(proof && proof.key === key);
+  const allowed = proofOk || await canViewerAccessMedia({
+    storageKey: key,
+    viewerId: req.userId ?? (proof?.ownerId ?? null),
+    isStaff,
+  });
+  if (!allowed) {
+    res.status(403).json({ error: "Media is private until approved" });
+    return null;
+  }
+  return key;
+}
+
 router.get("/storage/wasabi-image", optionalAuth, async (req: Request, res: Response) => {
-    const key = req.query["key"];
-    if (!key || typeof key !== "string") {
-      res.status(400).json({ error: "Missing or invalid 'key' query parameter." });
-      return;
-    }
-    if (!/^[a-zA-Z0-9_-]+\/[A-Za-z0-9._/-]+$/.test(key)) {
-      res.status(400).json({ error: "Invalid key." });
-      return;
-    }
+    let key: string | null = null;
     try {
-      const { canViewerAccessMedia } = await import("../lib/mediaReviewService");
-      const { hasRole } = await import("../middlewares/auth");
-      const { parseAndVerifyProof } = await import("../lib/boostVideoAsset");
-      const isStaff = hasRole(req.user, "moderator");
-      const assetToken = typeof req.query["asset"] === "string" ? req.query["asset"] : "";
-      const proof = assetToken ? parseAndVerifyProof(assetToken) : null;
-      const proofOk = !!(proof && proof.key === key);
-      // Blurred rejection evidence is never public.
-      if (key.startsWith("media-evidence/") && !isStaff && !req.userId && !proofOk) {
-        res.status(403).json({ error: "Evidence media requires authentication" });
-        return;
-      }
-      const allowed = proofOk || await canViewerAccessMedia({
-        storageKey: key,
-        viewerId: req.userId ?? (proof?.ownerId ?? null),
-        isStaff,
-      });
-      if (!allowed) {
-        res.status(403).json({ error: "Media is private until approved" });
-        return;
-      }
+      key = await authorizeStorageProxyRead(req, res, req.query["key"]);
+      if (!key) return;
       // Stream the object directly through the server with Range passthrough.
       // A 307 redirect to a presigned Wasabi URL breaks audio/video on iOS
       // WebView/Safari: those builds silently drop the Range header when
@@ -134,7 +184,7 @@ router.get("/storage/wasabi-image", optionalAuth, async (req: Request, res: Resp
         err?.name === "InvalidRange" ||
         err?.Code === "InvalidRange" ||
         err?.$metadata?.httpStatusCode === 416;
-      if (isInvalidRange && !res.headersSent) {
+      if (isInvalidRange && !res.headersSent && key) {
         // Unsatisfiable range (e.g. stale seek offset) — tell the client the real size.
         const size = await getWasabiObjectSize(key).catch(() => undefined);
         res.status(416);
@@ -143,7 +193,7 @@ router.get("/storage/wasabi-image", optionalAuth, async (req: Request, res: Resp
         res.end();
         return;
       }
-      req.log.error({ err, key, errName: err?.name }, "Wasabi proxy error");
+      req.log.error({ err, key: req.query["key"], errName: err?.name }, "Wasabi proxy error");
       if (!res.headersSent) {
         res.status(err?.name === "NoSuchKey" ? 404 : 500).json({ error: err?.name === "NoSuchKey" ? "File not found." : "Could not retrieve file." });
       } else {
@@ -165,14 +215,16 @@ const MAX_UPLOAD_BYTES = 300 * 1024 * 1024;
       const { name = "file", size = 0, contentType = "application/octet-stream" } =
         (req.body ?? {}) as { name?: string; size?: number; contentType?: string };
       if (!USE_WASABI) {
-        return res.status(503).json({
+        res.status(503).json({
           error: "Wasabi storage is not configured. Set WASABI_ACCESS_KEY, WASABI_SECRET_KEY, and WASABI_BUCKET_NAME.",
         });
+        return;
       }
       validateMimeType(contentType);
       const expectedBytes = Number(size);
       if (!Number.isFinite(expectedBytes) || expectedBytes <= 0 || expectedBytes > MAX_UPLOAD_BYTES) {
-        return res.status(400).json({ error: "Invalid file size. Maximum size is 300 MB." });
+        res.status(400).json({ error: "Invalid file size. Maximum size is 300 MB." });
+        return;
       }
       const uploadToken = issueUploadProxyToken({
         contentType,
@@ -198,6 +250,7 @@ router.put("/storage/uploads/put-proxy/:token", optionalAuth, async (req: Reques
   // Peek first so a failed PUT does not burn a valid multi-instance token.
   // Music tokens still consume on first successful claim via consumeUploadProxyToken.
   const peeked = peekUploadProxyToken(token);
+  if (!musicEnabled() && peeked?.purpose === "music") return musicUnavailable(res);
   const uploadToken = peeked?.purpose === "music" ? consumeUploadProxyToken(token) : peeked;
   if (!uploadToken) {
     req.resume();
@@ -218,9 +271,12 @@ router.put("/storage/uploads/put-proxy/:token", optionalAuth, async (req: Reques
   }
 
   try {
-    // Treat iOS voice labelled as video/mp4 the same as audio/mp4 (token may be either).
+    // Treat iOS/Android voice labels (m4a / aac / video/mp4 container) as audio/mp4.
     const normalizeVoiceMime = (value: string) =>
-      value === "video/mp4" || value === "audio/x-m4a" || value === "audio/aac"
+      value === "video/mp4" ||
+      value === "audio/x-m4a" ||
+      value === "audio/m4a" ||
+      value === "audio/aac"
         ? "audio/mp4"
         : value;
     const normalizedIncoming = normalizeVoiceMime(contentType);
@@ -262,10 +318,65 @@ router.put("/storage/uploads/put-proxy/:token", optionalAuth, async (req: Reques
       return;
     }
 
+    // CORE-013: for image uploads, sniff magic bytes so Content-Type spoofing fails closed.
+    // Audio/video keep header MIME (container formats vary); images are the high-risk spoof path.
+    const needsImageMagic =
+      normalizedIncoming.startsWith("image/") ||
+      (normalizedToken !== "application/octet-stream" && normalizedToken.startsWith("image/"));
+    let uploadStream: NodeJS.ReadableStream = req;
+    if (needsImageMagic) {
+      const head = await new Promise<Buffer>((resolve, reject) => {
+        const chunks: Buffer[] = [];
+        let total = 0;
+        const onData = (chunk: Buffer | string) => {
+          const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+          chunks.push(buf);
+          total += buf.length;
+          if (total >= 16) {
+            req.off("data", onData);
+            req.off("error", onErr);
+            req.pause();
+            resolve(Buffer.concat(chunks));
+          }
+        };
+        const onErr = (err: Error) => reject(err);
+        const onEnd = () => {
+          req.off("data", onData);
+          req.off("error", onErr);
+          resolve(Buffer.concat(chunks));
+        };
+        req.on("data", onData);
+        req.once("error", onErr);
+        req.once("end", onEnd);
+        req.resume();
+      });
+      const magic = detectMimeFromMagic(head);
+      if (!magic) {
+        req.resume();
+        res.status(400).json({ error: "Image content does not match an allowed image format." });
+        return;
+      }
+      const declaredImage =
+        normalizedIncoming === "image/jpg" ? "image/jpeg" : normalizedIncoming;
+      if (declaredImage.startsWith("image/") && declaredImage !== magic) {
+        req.resume();
+        res.status(400).json({ error: "Image content does not match declared MIME type." });
+        return;
+      }
+      const rest = new PassThrough();
+      const combined = new PassThrough();
+      combined.write(head);
+      req.pipe(rest);
+      rest.pipe(combined);
+      req.resume();
+      uploadStream = combined;
+    }
+
     // For Wasabi: stream request body directly (no memory buffering).
     // This fixes long-video upload timeouts on DO App Platform.
     if (USE_WASABI) {
-      const key = await streamToWasabi(req, normalizedToken === "application/octet-stream" ? normalizedIncoming : normalizedToken, contentLength);
+      const key = await streamToWasabi(uploadStream, normalizedToken === "application/octet-stream" ? normalizedIncoming : normalizedToken, contentLength,
+        uploadToken.purpose === "generic" ? uploadToken.ownerId : undefined);
       if (uploadToken.purpose === "music") {
         if (!uploadToken.ownerId || !uploadToken.musicKind) {
           throw new Error("Music upload token metadata is incomplete.");
@@ -287,9 +398,10 @@ router.put("/storage/uploads/put-proxy/:token", optionalAuth, async (req: Reques
       return;
     }
 
-    return res.status(503).json({
+    res.status(503).json({
       error: "Wasabi storage is not configured. Uploads are not sent to Cloudinary.",
     });
+    return;
   } catch (err: any) {
     req.log.error({ err, token }, "Proxy upload failed");
     const msg: string = err?.message ?? "Upload failed";
@@ -311,7 +423,12 @@ const PROCESSING_RECOVERY_INTERVAL_MS = 60 * 1000;
 const PROCESSING_RECOVERY_SCAN_LIMIT = 24;
 const MAX_CONCURRENT_VIDEO_NORMALIZATIONS = 2;
 const MAX_QUEUED_VIDEO_NORMALIZATIONS = 24;
-const MAX_MARKETPLACE_VIDEO_SECONDS = 5 * 60;
+/** Optional product listing video (not Boost promo) — max 2 minutes. */
+const MAX_MARKETPLACE_VIDEO_SECONDS = 120;
+/** Listing product videos capped at 100 MB; boost/generic may use MAX_UPLOAD_BYTES. */
+const MAX_LISTING_VIDEO_BYTES = 100 * 1024 * 1024;
+/** Product listing videos must be at least 9 seconds (and ≤ MAX_MARKETPLACE_VIDEO_SECONDS). */
+const MIN_LISTING_VIDEO_SECONDS = 9;
 /** Promotional / Booster Pro campaigns: 120 seconds max. */
 const MAX_BOOST_PROMO_VIDEO_SECONDS = 120;
 const CHUNK_ROOT = join(tmpdir(), "flexa-boost-video-processing");
@@ -464,11 +581,19 @@ async function processChunkUpload(
       typeof session.maxSeconds === "number" && Number.isFinite(session.maxSeconds)
         ? session.maxSeconds
         : MAX_MARKETPLACE_VIDEO_SECONDS;
-    const durationSeconds = await assertVideoDurationAtMost(
-      sourcePath,
-      maxSeconds,
-      conversionAbort.signal,
-    );
+    const isListingVideo = String(session.purpose || "listing") !== "boost";
+    const durationSeconds = isListingVideo
+      ? await assertVideoDurationInRange(
+          sourcePath,
+          MIN_LISTING_VIDEO_SECONDS,
+          maxSeconds,
+          conversionAbort.signal,
+        )
+      : await assertVideoDurationAtMost(
+          sourcePath,
+          maxSeconds,
+          conversionAbort.signal,
+        );
     if (!await heartbeatBoostVideoProcessing(uploadId, processingToken)) return;
 
     stage = "conversion";
@@ -511,7 +636,9 @@ async function processChunkUpload(
       log.warn({ uploadId, ownerId: session.ownerId }, "Boost video processor stopped after losing its lease");
       return;
     }
-    const errorCode = error instanceof VideoDurationExceededError
+    const errorCode = error instanceof VideoDurationTooShortError
+      ? "VIDEO_DURATION_TOO_SHORT"
+      : error instanceof VideoDurationExceededError
       ? "VIDEO_DURATION_EXCEEDED"
       : stage === "conversion" || stage === "validation"
       ? "VIDEO_CONVERSION_FAILED"
@@ -522,12 +649,18 @@ async function processChunkUpload(
       typeof session.maxSeconds === "number" && Number.isFinite(session.maxSeconds)
         ? session.maxSeconds
         : MAX_MARKETPLACE_VIDEO_SECONDS;
-    const durationLimitLabel =
-      exceededCap <= MAX_BOOST_PROMO_VIDEO_SECONDS
+    const isListingFail = String(session.purpose || "listing") !== "boost";
+    const durationLimitLabel = isListingFail
+      ? `${MIN_LISTING_VIDEO_SECONDS}–${Math.min(exceededCap, MAX_MARKETPLACE_VIDEO_SECONDS)} seconds`
+      : exceededCap <= MAX_BOOST_PROMO_VIDEO_SECONDS
         ? "2 minutes or shorter"
         : "5 minutes or shorter";
-    const errorMessage = errorCode === "VIDEO_DURATION_EXCEEDED"
-      ? `Video must be ${durationLimitLabel}.`
+    const errorMessage = errorCode === "VIDEO_DURATION_TOO_SHORT"
+      ? `Product videos must be at least ${MIN_LISTING_VIDEO_SECONDS} seconds.`
+      : errorCode === "VIDEO_DURATION_EXCEEDED"
+      ? (isListingFail
+          ? `Product videos must be ${durationLimitLabel}.`
+          : `Video must be ${durationLimitLabel}.`)
       : errorCode === "VIDEO_CONVERSION_FAILED"
       ? "This video could not be converted. Try exporting it as MP4 or MOV."
       : errorCode === "VIDEO_STORAGE_FAILED"
@@ -723,9 +856,41 @@ router.post("/storage/uploads/chunk-init", requireAuth, async (req: Request, res
   const uploadId = randomUUID();
   const expiresAt = new Date(Date.now() + CHUNK_SESSION_TTL_MS);
   const purpose = String(req.body?.purpose ?? "").trim().toLowerCase();
+  const isListingPurpose = purpose !== "boost";
   const maxSeconds = purpose === "boost"
     ? MAX_BOOST_PROMO_VIDEO_SECONDS
     : MAX_MARKETPLACE_VIDEO_SECONDS;
+  const maxBytes = isListingPurpose ? MAX_LISTING_VIDEO_BYTES : MAX_UPLOAD_BYTES;
+  if (totalBytes > maxBytes) {
+    res.status(400).json({
+      errorCode: "VIDEO_TOO_LARGE",
+      error: isListingPurpose
+        ? "Product videos must be 100 MB or smaller."
+        : `Video exceeds the ${Math.floor(maxBytes / (1024 * 1024))} MB limit.`,
+      maxBytes,
+    });
+    return;
+  }
+  // Product (listing) videos require a video-enabled subscription; admins/superadmins bypass.
+  // Boost purpose keeps the existing paid Boost flow (no entitlement gate here).
+  if (isListingPurpose) {
+    const isStaff = hasRole(req.user, "admin");
+    const entitlement = resolveSellerEntitlement(
+      (req.user as { subscriptionPlan?: string | null } | undefined)?.subscriptionPlan,
+      (req.user as { subscriptionExpiresAt?: Date | string | null } | undefined)?.subscriptionExpiresAt
+        ? new Date(String((req.user as any).subscriptionExpiresAt))
+        : null,
+    );
+    if (!isStaff && !entitlement.videoEnabled) {
+      res.status(403).json({
+        errorCode: "LISTING_VIDEO_PLAN_REQUIRED",
+        error: "Listing video requires a plan that includes video.",
+        upgradeRequired: true,
+        eligible: ["native_business", "native_professional", "web_business", "web_professional"],
+      });
+      return;
+    }
+  }
   try {
     await createBoostVideoUpload({
       id: uploadId,
@@ -1037,6 +1202,30 @@ router.get("/storage/uploads/chunk-status/:uploadId", requireAuth, async (req: R
 });
 
 
+// GET /api/storage/video-poster?key=uploads/videos/xxx.mp4
+// Returns a cached JPEG still (first frame) for home Video Promo thumbnails.
+router.get("/storage/video-poster", optionalAuth, async (req: Request, res: Response) => {
+  try {
+    const key = await authorizeStorageProxyRead(req, res, req.query["key"]);
+    if (!key) return;
+    const { getOrCreateVideoPosterJpeg } = await import("../lib/videoPoster");
+
+    const jpeg = await getOrCreateVideoPosterJpeg(key);
+    if (!jpeg) {
+      res.status(404).json({ error: "Poster unavailable" });
+      return;
+    }
+    res.status(200);
+    res.setHeader("Content-Type", "image/jpeg");
+    res.setHeader("Cache-Control", "public, max-age=86400, stale-while-revalidate=604800");
+    res.setHeader("Content-Length", String(jpeg.length));
+    res.end(jpeg);
+  } catch (err: any) {
+    req.log?.error?.({ err, key: req.query["key"] }, "video-poster error");
+    if (!res.headersSent) res.status(500).json({ error: "Video poster failed" });
+  }
+});
+
 // GET /api/storage/video-stream?key=uploads/videos/xxx.mov
 // Streams the Wasabi object through the same origin and forwards byte ranges.
 // This avoids the cross-origin 307 path that can leave mobile browsers playing
@@ -1044,30 +1233,10 @@ router.get("/storage/uploads/chunk-status/:uploadId", requireAuth, async (req: R
 // uploads are H.264/AAC MP4 derivatives; legacy MOV bytes retain QuickTime MIME
 // rather than being mislabeled as MP4.
 router.get("/storage/video-stream", optionalAuth, async (req: Request, res: Response) => {
-  const key = req.query["key"];
-  if (!key || typeof key !== "string") {
-    res.status(400).json({ error: "Missing key" }); return;
-  }
-  if (!/^[a-zA-Z0-9_-]+\/[A-Za-z0-9._\/-]+$/.test(key)) {
-    res.status(400).json({ error: "Invalid key" }); return;
-  }
-
+  let key: string | null = null;
   try {
-    const { canViewerAccessMedia } = await import("../lib/mediaReviewService");
-    const { hasRole } = await import("../middlewares/auth");
-    const { parseAndVerifyProof } = await import("../lib/boostVideoAsset");
-    const assetToken = typeof req.query["asset"] === "string" ? req.query["asset"] : "";
-    const proof = assetToken ? parseAndVerifyProof(assetToken) : null;
-    const proofOk = !!(proof && proof.key === key);
-    const allowed = proofOk || await canViewerAccessMedia({
-      storageKey: key,
-      viewerId: req.userId ?? (proof?.ownerId ?? null),
-      isStaff: hasRole(req.user, "moderator"),
-    });
-    if (!allowed) {
-      res.status(403).json({ error: "Media is private until approved" });
-      return;
-    }
+    key = await authorizeStorageProxyRead(req, res, req.query["key"]);
+    if (!key) return;
 
     const range = typeof req.headers.range === "string" ? req.headers.range : undefined;
     if (range && (!/^bytes=\d*-\d*$/.test(range) || range.includes(","))) {
@@ -1103,7 +1272,7 @@ router.get("/storage/video-stream", optionalAuth, async (req: Request, res: Resp
       err?.name === "InvalidRange" ||
       err?.Code === "InvalidRange" ||
       err?.$metadata?.httpStatusCode === 416;
-    if (isInvalidRange && !res.headersSent) {
+    if (isInvalidRange && !res.headersSent && key) {
       const size = await getWasabiObjectSize(key).catch(() => undefined);
       res.status(416);
       res.setHeader("Accept-Ranges", "bytes");
@@ -1111,7 +1280,7 @@ router.get("/storage/video-stream", optionalAuth, async (req: Request, res: Resp
       res.end();
       return;
     }
-    req.log.error({ err, key }, "video-stream error");
+    req.log?.error?.({ err, key: req.query["key"] }, "video-stream error");
     if (!res.headersSent) res.status(err?.name === "NoSuchKey" ? 404 : 500).json({ error: "Video stream failed" });
     else res.destroy();
   }

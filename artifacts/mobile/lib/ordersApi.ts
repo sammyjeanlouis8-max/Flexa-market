@@ -30,6 +30,7 @@ export type PurchaseOrder = {
 };
 
 export type OrderDetail = {
+  hasHandoff?:boolean;
   orderId: number;
   orderRef: string;
   createdAt: string;
@@ -52,6 +53,7 @@ export type OrderDetail = {
   fmDelivery: {
     id: number;
     status: string | null;
+    trackingNumber?: string | null;
     deliveryMethod?: string | null;
     pickupCity?: string | null;
     deliveryCity?: string | null;
@@ -194,4 +196,83 @@ export async function confirmDelivery(
   const data = await readJson(res);
   if (!res.ok) return { ok: false, error: data.error || `Confirm failed (${res.status})` };
   return { ok: true };
+}
+
+export type ShipOrderBody = {
+  useFmDriver?: boolean;
+  /** Client field; also sent as `fmVehicleType` for the API. */
+  vehicleType?: "motorcycle" | "car";
+  deliveryDescription?: string;
+  driverPhone?: string;
+  driverName?: string;
+  deliveryNote?: string;
+  /** Non-Haiti / Dominican company carrier shipment. */
+  carrier?: string;
+  trackingNumber?: string;
+};
+
+export async function shipOrder(
+  orderId: number | string,
+  body: ShipOrderBody,
+  opts: AuthOpts,
+): Promise<{ ok: boolean; orderStatus?: string; error?: string }> {
+  const payload: Record<string, unknown> = {
+    deliveryDescription: body.deliveryDescription,
+    useFmDriver: body.useFmDriver,
+    vehicleType: body.vehicleType,
+    // Server currently reads fmVehicleType for the FM driver pool path.
+    fmVehicleType: body.vehicleType,
+    driverPhone: body.driverPhone,
+    driverName: body.driverName,
+    deliveryNote: body.deliveryNote,
+    carrier: body.carrier,
+    trackingNumber: body.trackingNumber,
+  };
+  const res = await authed(`/orders/${orderId}/ship`, {
+    ...opts,
+    method: "POST",
+    body: payload,
+  });
+  const data = await readJson(res);
+  if (!res.ok) {
+    return { ok: false, error: data.error || `Ship failed (${res.status})` };
+  }
+  return { ok: true, orderStatus: data.orderStatus };
+}
+
+/** Supported carrier names for international / non-Haiti ship UI. */
+export async function fetchCarriers(
+  opts: { signal?: AbortSignal } = {},
+): Promise<string[]> {
+  const res = await fetch(`${getApiBase()}/orders/carriers`, {
+    headers: { Accept: "application/json" },
+    signal: opts.signal,
+  });
+  const data = await readJson(res);
+  if (!res.ok) return [];
+  return Array.isArray(data.carriers) ? data.carriers.map(String) : [];
+}
+
+/**
+ * Register carrier tracking for non-Haiti orders (AfterShip path).
+ * POST /orders/:id/tracking — Haiti must use Livrezon / FM ship, not this.
+ */
+export async function registerOrderTracking(
+  orderId: number | string,
+  body: { carrier: string; trackingNumber: string },
+  opts: AuthOpts,
+): Promise<{ ok: boolean; error?: string; shipmentId?: number | string }> {
+  const res = await authed(`/orders/${orderId}/tracking`, {
+    ...opts,
+    method: "POST",
+    body: {
+      carrier: body.carrier.trim(),
+      trackingNumber: body.trackingNumber.trim(),
+    },
+  });
+  const data = await readJson(res);
+  if (!res.ok) {
+    return { ok: false, error: data.error || `Tracking failed (${res.status})` };
+  }
+  return { ok: true, shipmentId: data.shipmentId };
 }

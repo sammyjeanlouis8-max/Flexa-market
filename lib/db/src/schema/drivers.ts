@@ -67,6 +67,7 @@ export const driverApplicationsTable = pgTable("driver_applications", {
   workHours: text("work_hours"),
   maxDeliveryKm: integer("max_delivery_km"),
   adminNote: text("admin_note"),
+  changesRequestedReason: text("changes_requested_reason"),
   allowEdit: boolean("allow_edit").notNull().default(false),
   reviewedById: integer("reviewed_by_id").references(() => usersTable.id),
   reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
@@ -126,6 +127,10 @@ export const deliveriesTable = pgTable("deliveries", {
   id: serial("id").primaryKey(),
   transactionId: integer("transaction_id").references(() => transactionsTable.id),
   listingId: integer("listing_id").references(() => listingsTable.id),
+  /** Autoparts Pro Max Livrezon (Haiti) — no marketplace transaction. */
+  autopartsOrderId: integer("autoparts_order_id"),
+  /** Wholesale Pro Max Livrezon (Haiti) — no marketplace transaction. */
+  wholesaleOrderId: integer("wholesale_order_id"),
   sellerId: integer("seller_id").notNull().references(() => usersTable.id),
   buyerId: integer("buyer_id").notNull().references(() => usersTable.id),
   driverId: integer("driver_id").references(() => driversTable.id),
@@ -140,6 +145,11 @@ export const deliveriesTable = pgTable("deliveries", {
   trackingNumber: text("tracking_number"),
   verificationCode: text("verification_code"),
   codeVerifiedAt: timestamp("code_verified_at", { withTimezone: true }),
+  /** Buyer PIN expiry (rotated on accept / reschedule). */
+  verificationCodeExpiresAt: timestamp("verification_code_expires_at", { withTimezone: true }),
+  /** Failed buyer-PIN attempts by the assigned driver (or seller self-delivery). */
+  pinAttemptCount: integer("pin_attempt_count").notNull().default(0),
+  pinLockedUntil: timestamp("pin_locked_until", { withTimezone: true }),
   distanceMiles: real("distance_miles"),
   pricePerMile: real("price_per_mile"),
   totalAmount: real("total_amount"),
@@ -163,6 +173,8 @@ export const deliveriesTable = pgTable("deliveries", {
   holdReleasedAt: timestamp("hold_released_at", { withTimezone: true }),
   returnCode: text("return_code"),
   returnConfirmedAt: timestamp("return_confirmed_at", { withTimezone: true }),
+  returnCodeAttemptCount: integer("return_code_attempt_count").notNull().default(0),
+  returnCodeLockedUntil: timestamp("return_code_locked_until", { withTimezone: true }),
   failedPickupAt: timestamp("failed_pickup_at", { withTimezone: true }),
   returnFeeUsd: real("return_fee_usd"),
   arrivedAt: timestamp("arrived_at", { withTimezone: true }),
@@ -183,6 +195,8 @@ export const deliveriesTable = pgTable("deliveries", {
   byDriver: index("deliveries_driver_user_id_idx").on(t.driverUserId),
   byStatus: index("deliveries_status_idx").on(t.status),
   byTransaction: index("deliveries_transaction_id_idx").on(t.transactionId),
+  byAutopartsOrder: index("deliveries_autoparts_order_id_idx").on(t.autopartsOrderId),
+  byWholesaleOrder: index("deliveries_wholesale_order_id_idx").on(t.wholesaleOrderId),
 }));
 
 export type DriverApplication = typeof driverApplicationsTable.$inferSelect;

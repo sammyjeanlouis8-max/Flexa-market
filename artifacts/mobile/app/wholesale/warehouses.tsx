@@ -1,46 +1,79 @@
 import { Feather } from "@expo/vector-icons";
-import { useLanguage } from "@/context/LanguageContext";
 import { useFocusEffect, useRouter } from "expo-router";
-import React, { useCallback, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import React, { useCallback, useMemo, useState } from "react";
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import {
+  AlibabaManufacturerCard,
+  groupNativeManufacturers,
+} from "@/components/wholesale/AlibabaManufacturerCard";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
-import { fetchWarehouses, type WholesaleWarehouse } from "@/lib/wholesaleApi";
+import { useLanguage } from "@/context/LanguageContext";
+import { useMarketplace } from "@/context/MarketplaceContext";
+import { resolveStaffBrowseCountry } from "@/lib/staffBrowseCountry";
+import {
+  fetchWarehouses,
+  fetchWholesaleProductsPage,
+  type WholesaleProduct,
+  type WholesaleWarehouse,
+} from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 export default function WholesaleWarehousesBrowseScreen() {
-  const { t } = useLanguage();
   const { token, user } = useAuth();
+  const { country } = useMarketplace();
+  const browse = resolveStaffBrowseCountry({ user, marketCountry: country });
+  const { t } = useLanguage();
   const router = useRouter();
-  const [rows, setRows] = useState<WholesaleWarehouse[]>([]);
-  const [country, setCountry] = useState(user?.country || "");
+  const [q, setQ] = useState("");
+  const [warehouses, setWarehouses] = useState<WholesaleWarehouse[]>([]);
+  const [products, setProducts] = useState<WholesaleProduct[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const marketplaceCountry = browse.allCountries
+    ? ""
+    : browse.country || user?.country || country || "Haiti";
 
-  const load = useCallback(
-    async (nextCountry = country) => {
-      if (!token) return;
-      setLoading(true);
-      setError(null);
-      try {
-        const filter = nextCountry.trim();
-        setRows(
-          await fetchWarehouses(
-            filter
-              ? { country: filter, verified: true, limit: 50 }
-              : { admin: true, verified: true, limit: 50 },
-            { token },
-          ),
-        );
-      } catch (e: any) {
-        setError(e?.message || "Failed to load depots");
-      } finally {
-        setLoading(false);
-      }
-    },
-    [token, country],
-  );
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [wh, page] = await Promise.all([
+        fetchWarehouses(
+          {
+            country: browse.allCountries ? undefined : marketplaceCountry || undefined,
+            verified: true,
+            limit: 50,
+          },
+          { token: token ?? null },
+        ).catch(() => [] as WholesaleWarehouse[]),
+        fetchWholesaleProductsPage(
+          {
+            q: q.trim() || undefined,
+            country: browse.allCountries ? undefined : marketplaceCountry || undefined,
+            limit: 80,
+            offset: 0,
+          },
+          { token: token ?? null },
+        ),
+      ]);
+      setWarehouses(wh);
+      setProducts(page.products || []);
+    } catch (e: any) {
+      setError(e?.message || "Failed to load manufacturers");
+    } finally {
+      setLoading(false);
+    }
+  }, [token, q, marketplaceCountry, browse.allCountries]);
 
   useFocusEffect(
     useCallback(() => {
@@ -48,74 +81,83 @@ export default function WholesaleWarehousesBrowseScreen() {
     }, [load]),
   );
 
+  const makers = useMemo(() => {
+    const grouped = groupNativeManufacturers(products);
+    if (grouped.length > 0) return grouped;
+    return warehouses.map((w) => ({
+      sellerId: w.sellerId,
+      name: w.sellerName || w.name,
+      avatar: null as string | null,
+      verified: w.verificationStatus === "verified",
+      city: w.city,
+      country: w.country,
+      warehouseName: w.name,
+      productCount: 0,
+      products: [] as WholesaleProduct[],
+    }));
+  }, [products, warehouses]);
+
   return (
     <WholesaleGate>
-      <WholesaleShell title={t("wholesale_depotsTitle")} subtitle={t("wholesale_depotsSubtitle")}>
+      <WholesaleShell
+        title={t("wholesale_manufacturersTitle") || "Manufacturers"}
+        subtitle={
+          t("wholesale_manufacturersSubtitle")
+          || "Verified suppliers with warehouse stock and MOQ pricing"
+        }
+      >
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.modeTabs}>
+          {[
+            { label: t("wholesale.home.aiMode") || t("wholesale_modeAi") || "AI Mode", href: "/wholesale/search" },
+            { label: t("wholesale.home.products") || t("wholesale_modeProducts") || "Products", href: "/wholesale" },
+            { label: t("wholesale_manufacturersTitle") || t("wholesale_modeManufacturers") || "Manufacturers", href: "/wholesale/warehouses", on: true },
+            { label: t("wholesale.home.global") || t("wholesale_modeGlobal") || "Global", href: "/wholesale/map" },
+          ].map((tab) => (
+            <Pressable
+              key={tab.href}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: !!tab.on }}
+              onPress={() => !tab.on && router.push(tab.href as any)}
+              style={styles.modeTab}
+            >
+              <Text style={[styles.modeTabText, tab.on && styles.modeTabOn]}>{tab.label}</Text>
+              {tab.on ? <View style={styles.modeUnderline} /> : null}
+            </Pressable>
+          ))}
+        </ScrollView>
+
         <View style={styles.searchRow}>
           <TextInput
-            value={country}
-            onChangeText={setCountry}
-            placeholder={`${t("wholesale_allCountries")} / Haiti…`}
+            value={q}
+            onChangeText={setQ}
+            placeholder={t("wholesale_searchManufacturers") || "Search manufacturers…"}
             placeholderTextColor={T.muted}
             style={styles.search}
             onSubmitEditing={() => void load()}
+            returnKeyType="search"
           />
-          <Pressable style={styles.searchBtn} onPress={() => void load()}>
-            <Text style={styles.searchBtnText}>Go</Text>
+          <Pressable
+            testID="alibaba-fabricants-search"
+            accessibilityLabel={t("wholesale_searchManufacturers")}
+            style={styles.searchBtn}
+            onPress={() => void load()}
+          >
+            <Feather name="search" size={20} color={T.white} />
           </Pressable>
         </View>
-        {country ? (
-          <Pressable
-            style={styles.clearFilter}
-            onPress={() => {
-              setCountry("");
-              void load("");
-            }}
-          >
-            <Text style={styles.clearFilterText}>{t("wholesale_allCountries")}</Text>
-          </Pressable>
-        ) : null}
+
         {loading ? (
-          <ActivityIndicator color={T.accent} />
+          <ActivityIndicator color={T.accent} style={{ marginTop: 24 }} />
         ) : error ? (
           <Text style={styles.error}>{error}</Text>
-        ) : rows.length === 0 ? (
-          <View style={styles.empty}>
-            <Feather name="home" size={28} color={T.accent} />
-            <Text style={styles.emptyTitle}>{t("wholesale_noDepots")}</Text>
-            <Text style={styles.emptyBody}>{t("wholesale_noDepotsBody")}</Text>
-            <Pressable
-              style={styles.primary}
-              onPress={() => router.push("/wholesale/seller/warehouse")}
-            >
-              <Text style={styles.primaryText}>{t("wholesale_addDepot")}</Text>
-            </Pressable>
-          </View>
+        ) : makers.length === 0 ? (
+          <Text style={styles.empty}>
+            {t("wholesale_noManufacturers") || "No verified manufacturers yet."}
+          </Text>
         ) : (
-          <View style={styles.list}>
-            {rows.map((w) => (
-              <Pressable
-                key={w.id}
-                style={styles.card}
-                onPress={() => router.push(`/wholesale/stores/${w.id}` as any)}
-                testID={`wholesale-depot-${w.id}`}
-              >
-                <View style={styles.iconTile}>
-                  <Feather name="home" size={20} color={T.accent} />
-                </View>
-                <View style={styles.cardBody}>
-                  <Text style={styles.title}>{w.name}</Text>
-                  <View style={styles.metaRow}>
-                    <Feather name="map-pin" size={12} color={T.muted} />
-                    <Text style={styles.meta}>
-                      {w.city} · {w.country}
-                    </Text>
-                  </View>
-                  <Text style={styles.seller}>
-                    {w.sellerName || "Seller"} · {w.verificationStatus}
-                  </Text>
-                </View>
-              </Pressable>
+          <View style={styles.list} testID="alibaba-fabricants-feed">
+            {makers.map((m) => (
+              <AlibabaManufacturerCard key={m.sellerId} item={m} />
             ))}
           </View>
         )}
@@ -125,68 +167,44 @@ export default function WholesaleWarehousesBrowseScreen() {
 }
 
 const styles = StyleSheet.create({
-  searchRow: { flexDirection: "row", gap: 8, marginBottom: 10 },
+  modeTabs: {
+    flexDirection: "row",
+    gap: 16,
+    marginBottom: 12,
+    paddingHorizontal: 2,
+  },
+  modeTab: { paddingBottom: 8 },
+  modeTabText: { fontSize: 14, fontWeight: "600", color: T.muted },
+  modeTabOn: { fontWeight: "800", color: T.ink },
+  modeUnderline: {
+    marginTop: 6,
+    alignSelf: "center",
+    width: 28,
+    height: 3,
+    borderRadius: 2,
+    backgroundColor: T.forest,
+  },
+  searchRow: { flexDirection: "row", gap: 8, marginBottom: 12 },
   search: {
     flex: 1,
-    backgroundColor: T.white,
+    height: 48,
     borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 11,
+    backgroundColor: T.white,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
+    borderColor: "#E5E5E5",
+    paddingHorizontal: 14,
     color: T.ink,
+    fontSize: 14,
   },
   searchBtn: {
-    backgroundColor: T.accent,
-    borderRadius: 12,
+    minHeight: 48,
     paddingHorizontal: 16,
-    justifyContent: "center",
-  },
-  searchBtnText: { color: T.white, fontWeight: "800" },
-  clearFilter: { marginBottom: 12, alignSelf: "flex-start" },
-  clearFilterText: { fontSize: 12, fontWeight: "700", color: T.accent },
-  list: { gap: 10 },
-  card: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 12,
-    backgroundColor: T.white,
-    borderRadius: 16,
-    padding: 14,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
-  },
-  iconTile: {
-    width: 40,
-    height: 40,
     borderRadius: 12,
-    backgroundColor: T.mint,
+    backgroundColor: T.forest,
     alignItems: "center",
     justifyContent: "center",
   },
-  cardBody: { flex: 1, minWidth: 0 },
-  title: { fontSize: 15, fontWeight: "800", color: T.ink },
-  metaRow: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 4 },
-  meta: { fontSize: 13, color: T.muted },
-  seller: { marginTop: 6, fontSize: 12, fontWeight: "600", color: T.muted },
-  empty: {
-    alignItems: "center",
-    padding: 24,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderStyle: "dashed",
-    borderColor: T.line,
-    backgroundColor: T.white,
-  },
-  emptyTitle: { marginTop: 10, fontSize: 15, fontWeight: "800", color: T.ink, textAlign: "center" },
-  emptyBody: { marginTop: 6, fontSize: 13, color: T.muted, textAlign: "center", lineHeight: 18 },
-  primary: {
-    marginTop: 14,
-    backgroundColor: T.accent,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderRadius: 12,
-  },
-  primaryText: { color: T.white, fontWeight: "800", fontSize: 13 },
-  error: { color: T.danger, fontWeight: "700" },
+  list: { gap: 12 },
+  empty: { marginTop: 20, textAlign: "center", color: T.muted, fontSize: 13 },
+  error: { marginTop: 12, color: T.danger, fontSize: 13 },
 });

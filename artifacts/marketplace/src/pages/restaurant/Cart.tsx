@@ -24,13 +24,20 @@ export default function RestaurantCartPage() {
 
   const totals = cartTotals(cart);
 
-  function updateQty(lineId: number, mode: "order" | "reserve", quantity: number) {
+  function updateQty(line: { dailyMenuItemId: number; mode: "order" | "reserve"; optionIds?: number[] }, quantity: number) {
     if (!cart) return;
-    const line = cart.lines.find((l) => l.dailyMenuItemId === lineId && l.mode === mode);
-    if (!line) return;
+    const optionKey = (line.optionIds || []).slice().sort((a, b) => a - b).join(",");
+    const current = cart.lines.find((l) =>
+      l.dailyMenuItemId === line.dailyMenuItemId
+      && l.mode === line.mode
+      && (l.optionIds || []).slice().sort((a, b) => a - b).join(",") === optionKey,
+    );
+    if (!current) return;
+    const nextLine = current;
     const next = upsertCartLine(
       { id: cart.restaurantId, name: cart.restaurantName },
-      { ...line, quantity },
+      { ...nextLine, quantity },
+      { replaceQuantity: true },
     );
     setCart(next.lines.length ? next : null);
   }
@@ -73,7 +80,7 @@ export default function RestaurantCartPage() {
       >
         <ul className="space-y-3">
           {cart.lines.map((line) => (
-            <li key={`${line.mode}-${line.dailyMenuItemId}`} className="flex gap-3 rounded-2xl border border-black/5 bg-white p-3 shadow-sm">
+            <li key={`${line.mode}-${line.dailyMenuItemId}-${(line.optionIds || []).join("-")}`} className="flex gap-3 rounded-2xl border border-black/5 bg-white p-3 shadow-sm">
               <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-[hsl(152,25%,92%)]">
                 {line.photo ? <img src={line.photo} alt="" className="h-full w-full object-cover" /> : null}
               </div>
@@ -84,8 +91,8 @@ export default function RestaurantCartPage() {
                     <p className="text-[11px] text-muted-foreground">
                       {line.mode === "reserve"
                         ? t("restaurant.reserve", { defaultValue: "Reserve" })
-                        : t("restaurant.placeOrder")}
-                      {line.availableFrom ? ` · ${line.availableFrom}–${line.availableUntil}` : ""}
+                        : t("restaurant.todayMenu", { defaultValue: "Today's menu" })}
+                      {line.availableFrom ? ` · ${line.availableFrom}–${line.availableUntil || ""}` : ""}
                     </p>
                   </div>
                   <p className="font-extrabold text-[hsl(152,55%,28%)]">
@@ -96,7 +103,7 @@ export default function RestaurantCartPage() {
                   <button
                     type="button"
                     className="flex h-8 w-8 items-center justify-center rounded-full border"
-                    onClick={() => updateQty(line.dailyMenuItemId, line.mode, line.quantity - 1)}
+                    onClick={() => updateQty(line, line.quantity - 1)}
                   >
                     {line.quantity <= 1 ? <Trash2 className="h-3.5 w-3.5" /> : <Minus className="h-3.5 w-3.5" />}
                   </button>
@@ -104,7 +111,7 @@ export default function RestaurantCartPage() {
                   <button
                     type="button"
                     className="flex h-8 w-8 items-center justify-center rounded-full border"
-                    onClick={() => updateQty(line.dailyMenuItemId, line.mode, line.quantity + 1)}
+                    onClick={() => updateQty(line, line.quantity + 1)}
                   >
                     <Plus className="h-3.5 w-3.5" />
                   </button>

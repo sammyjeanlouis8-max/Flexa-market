@@ -137,6 +137,20 @@ export function silenceAllPromoVideos(): void {
   }
 }
 
+/** Pause every other <video> in the DOM so two videos never play audio simultaneously. */
+export function silenceOtherDocumentVideos(except?: HTMLVideoElement | null): void {
+  silenceOthers(except ?? null);
+  if (typeof document === "undefined") return;
+  for (const el of Array.from(document.querySelectorAll("video"))) {
+    if (el === except || el.paused) continue;
+    try {
+      el.pause();
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
 /** Test / diagnostics helper. */
 export function getPromoPlaybackOwner(): PromoPlayerOwner | null {
   return owner;

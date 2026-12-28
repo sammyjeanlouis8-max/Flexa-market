@@ -13,8 +13,16 @@ import { Router } from "express";
 import { db, driversTable, deliveriesTable, usersTable, notificationsTable } from "@workspace/db";
 import { eq, and, desc, sql, avg, count } from "drizzle-orm";
 import { requireAuth, requireAdmin } from "../middlewares/auth";
+import { logger } from "../lib/logger";
 
 const router = Router();
+
+/** drizzle `db.execute` may return RowList or a pg Result-like `{ rows }`. */
+function rowsOf(result: unknown): any[] {
+  if (Array.isArray(result)) return result as any[];
+  const rows = (result as { rows?: unknown } | null)?.rows;
+  return Array.isArray(rows) ? rows : [];
+}
 
 const POSITIVE_TAGS = [
   "Livrezon rapid", "Chauffè pwofesyonèl", "Trè janti", "Ekselan sèvis",
@@ -143,15 +151,19 @@ router.get("/delivery/:id/rating-status", requireAuth, async (req, res): Promise
   const userId = req.userId!;
   if (isNaN(deliveryId)) { res.status(400).json({ error: "Invalid ID" }); return; }
 
-  const [rows] = await db.execute(sql`
-    SELECT id, rating, comment, tags, created_at
-    FROM driver_reviews
-    WHERE delivery_id = ${deliveryId} AND from_user_id = ${userId}
-    LIMIT 1
-  `) as any;
-  const review = (rows as any[])?.[0] ?? null;
-
-  res.json({ alreadyRated: !!review, review });
+  try {
+    const rows = rowsOf(await db.execute(sql`
+      SELECT id, rating, comment, tags, created_at
+      FROM driver_reviews
+      WHERE delivery_id = ${deliveryId} AND from_user_id = ${userId}
+      LIMIT 1
+    `));
+    const review = rows[0] ?? null;
+    res.json({ alreadyRated: !!review, review });
+  } catch (err) {
+    logger.error({ err, deliveryId, userId }, "[rating-status] query failed");
+    res.status(500).json({ error: "Internal server error" });
+  }
 });
 
 // ── GET /api/driver/my-reviews ────────────────────────────────────────────────
@@ -224,64 +236,77 @@ router.get("/driver/my-reviews", requireAuth, async (req, res): Promise<void> =>
 
 // ── GET /api/admin/driver-reviews ─────────────────────────────────────────────
 router.get("/admin/driver-reviews", requireAdmin, async (req, res): Promise<void> => {
-  // Overall stats
-  const [overall] = await db.execute(sql`
-    SELECT
-      COUNT(*) AS total,
-      ROUND(AVG(rating)::numeric, 2) AS avg_rating,
-      COUNT(*) FILTER (WHERE rating <= 2) AS low_count,
-      COUNT(*) FILTER (WHERE flagged = true) AS flagged_count
-    FROM driver_reviews
-  `) as any;
-  const ov = (overall as any[])?.[0] ?? {};
+  try {
+    // Overall stats — unwrap drizzle execute Result.rows (same class of bug as wallet-monitor).
+    const overallRows = rowsOf(await db.execute(sql`
+      SELECT
+        COUNT(*) AS total,
+        ROUND(AVG(rating)::numeric, 2) AS avg_rating,
+        COUNT(*) FILTER (WHERE rating <= 2) AS low_count,
+        COUNT(*) FILTER (WHERE flagged = true) AS flagged_count
+      FROM driver_reviews
+    `));
+    const ov = overallRows[0] ?? {};
 
-  // Flagged drivers (avg < 3.0 with >= 5 reviews)
-  const flaggedDrivers = await db.execute(sql`
-    SELECT
-      d.id, d.user_id, d.rating, d.review_count, d.flagged_for_review,
-      u.name, u.avatar, u.phone
-    FROM drivers d
-    LEFT JOIN users u ON u.id = d.user_id
-    WHERE d.flagged_for_review = true
-    ORDER BY d.rating ASC NULLS LAST
-    LIMIT 30
-  `) as any;
+    const flaggedDrivers = rowsOf(await db.execute(sql`
+      SELECT
+        d.id, d.user_id, d.rating, d.review_count, d.flagged_for_review,
+        u.name, u.avatar, u.phone
+      FROM drivers d
+      LEFT JOIN users u ON u.id = d.user_id
+      WHERE d.flagged_for_review = true
+      ORDER BY d.rating ASC NULLS LAST
+      LIMIT 30
+    `));
 
-  // Top-rated drivers
-  const topDrivers = await db.execute(sql`
-    SELECT
-      d.id, d.user_id, d.rating, d.review_count,
-      u.name, u.avatar
-    FROM drivers d
-    LEFT JOIN users u ON u.id = d.user_id
-    WHERE d.review_count >= 3
-    ORDER BY d.rating DESC NULLS LAST, d.review_count DESC
-    LIMIT 20
-  `) as any;
+    const topDrivers = rowsOf(await db.execute(sql`
+      SELECT
+        d.id, d.user_id, d.rating, d.review_count,
+        u.name, u.avatar
+      FROM drivers d
+      LEFT JOIN users u ON u.id = d.user_id
+      WHERE d.review_count >= 3
+      ORDER BY d.rating DESC NULLS LAST, d.review_count DESC
+      LIMIT 20
+    `));
 
-  // Recent reviews (last 100)
-  const recent = await db.execute(sql`
-    SELECT
-      dr.id, dr.delivery_id, dr.rating, dr.comment, dr.tags,
-      dr.from_user_type, dr.flagged, dr.created_at,
-      driver_u.name AS driver_name, driver_u.avatar AS driver_avatar,
-      reviewer_u.name AS reviewer_name
-    FROM driver_reviews dr
-    LEFT JOIN users driver_u  ON driver_u.id  = dr.driver_user_id
-    LEFT JOIN users reviewer_u ON reviewer_u.id = dr.from_user_id
-    ORDER BY dr.created_at DESC
-    LIMIT 100
-  `) as any;
+    const recent = rowsOf(await db.execute(sql`
+      SELECT
+        dr.id, dr.delivery_id, dr.rating, dr.comment, dr.tags,
+        dr.from_user_type, dr.flagged, dr.created_at,
+        driver_u.name AS driver_name, driver_u.avatar AS driver_avatar,
+        reviewer_u.name AS reviewer_name
+      FROM driver_reviews dr
+      LEFT JOIN users driver_u  ON driver_u.id  = dr.driver_user_id
+      LEFT JOIN users reviewer_u ON reviewer_u.id = dr.from_user_id
+      ORDER BY dr.created_at DESC
+      LIMIT 100
+    `));
 
-  res.json({
-    totalReviews:  parseInt(String(ov.total ?? 0), 10),
-    avgRating:     parseFloat(String(ov.avg_rating ?? 0)),
-    lowCount:      parseInt(String(ov.low_count ?? 0), 10),
-    flaggedCount:  parseInt(String(ov.flagged_count ?? 0), 10),
-    flaggedDrivers: (flaggedDrivers as any[]) ?? [],
-    topDrivers:    (topDrivers as any[]) ?? [],
-    recent:        (recent as any[]) ?? [],
-  });
+    res.json({
+      totalReviews:  parseInt(String(ov.total ?? 0), 10),
+      avgRating:     parseFloat(String(ov.avg_rating ?? 0)),
+      lowCount:      parseInt(String(ov.low_count ?? 0), 10),
+      flaggedCount:  parseInt(String(ov.flagged_count ?? 0), 10),
+      flaggedDrivers,
+      topDrivers,
+      recent,
+    });
+  } catch (err: any) {
+    logger.error({ err: err?.message }, "GET /admin/driver-reviews failed");
+    // Always degrade for this admin analytics GET — never HTML/opaque 500 the shell.
+    res.json({
+      totalReviews: 0,
+      avgRating: 0,
+      lowCount: 0,
+      flaggedCount: 0,
+      flaggedDrivers: [],
+      topDrivers: [],
+      recent: [],
+      schemaPending: true,
+      error: String(err?.message || "query_failed").slice(0, 160),
+    });
+  }
 });
 
 // ── PATCH /api/admin/driver-reviews/:id/flag ──────────────────────────────────

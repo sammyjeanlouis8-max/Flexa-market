@@ -5,17 +5,21 @@
  */
 import React, { useEffect, useState, useCallback, useRef } from "react";
 import {
-  View, Text, ScrollView, TouchableOpacity, Linking,
-  ActivityIndicator, StyleSheet, RefreshControl, Animated,
+  View, Text, TextInput, ScrollView, TouchableOpacity, Linking,
+  ActivityIndicator, StyleSheet, RefreshControl, Animated, Alert,
 } from "react-native";
 import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "@/context/AuthContext";
 import { getBaseUrl } from "@/hooks/useApi";
+import { blockUser, reportContent } from "@/lib/engagementApi";
+import { AppHeader } from "@/components/shell/AppHeader";
+import { parseDeliveryId } from "@/lib/shipmentTrackingModel";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 interface Delivery {
+  deliveryMethod?:string;
   id: number;
   trackingNumber: string | null;
   status: string;
@@ -298,7 +302,7 @@ function DriverCard({ driver, isMoto }: { driver: Driver; isMoto: boolean }) {
 
       {/* Action buttons */}
       <View style={styles.actionRow}>
-        <TouchableOpacity
+        <TouchableOpacity testID="auto-delivery-tracking-3ce21bb3"
           style={[styles.actionBtn, !driver.phone && { opacity: 0.4 }]}
           onPress={callDriver}
           disabled={!driver.phone}
@@ -306,7 +310,7 @@ function DriverCard({ driver, isMoto }: { driver: Driver; isMoto: boolean }) {
           <Ionicons name="call" size={20} color="#22c55e" />
           <Text style={styles.actionBtnLabel}>Rele</Text>
         </TouchableOpacity>
-        <TouchableOpacity
+        <TouchableOpacity testID="auto-delivery-tracking-f76aa61b"
           style={[styles.actionBtn, !driver.phone && { opacity: 0.4 }]}
           onPress={messageDriver}
           disabled={!driver.phone}
@@ -315,7 +319,7 @@ function DriverCard({ driver, isMoto }: { driver: Driver; isMoto: boolean }) {
           <Text style={styles.actionBtnLabel}>WhatsApp</Text>
         </TouchableOpacity>
         {driver.latitude != null && driver.longitude != null && (
-          <TouchableOpacity
+          <TouchableOpacity testID="auto-delivery-tracking-8862cec5"
             style={[styles.actionBtn, { borderColor: "#22c55e30", backgroundColor: "#022c1a" }]}
             onPress={() => Linking.openURL(`https://www.google.com/maps?q=${driver.latitude},${driver.longitude}`)}
           >
@@ -330,11 +334,13 @@ function DriverCard({ driver, isMoto }: { driver: Driver; isMoto: boolean }) {
 
 // ── Main Screen ───────────────────────────────────────────────────────────────
 export default function DeliveryTrackingScreen() {
-  const params = useLocalSearchParams<{ id?: string }>();
-  const id = typeof params.id === "string" ? params.id : Array.isArray(params.id) ? params.id[0] : undefined;
+  const params = useLocalSearchParams<{ id?: string; deliveryId?: string }>();
+  const deliveryId = parseDeliveryId(params.id ?? params.deliveryId);
   const { token, user } = useAuth();
   const router = useRouter();
 
+  const [pin,changePin]=useState("");
+  const [submitting,lock]=useState(false);
   const [delivery, setDelivery] = useState<Delivery | null>(null);
   const [driver, setDriver] = useState<Driver | null>(null);
   const [loading, setLoading] = useState(true);
@@ -343,11 +349,9 @@ export default function DeliveryTrackingScreen() {
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const fetchData = useCallback(async (silent = false) => {
-    if (!id) {
-      if (!silent) {
-        setError("Pa gen ID livrezon.");
-        setLoading(false);
-      }
+    if (deliveryId === null) {
+      setError("");
+      setLoading(false);
       return;
     }
     if (!silent) setLoading(true);
@@ -357,9 +361,11 @@ export default function DeliveryTrackingScreen() {
       };
       if (token) headers["Authorization"] = `Bearer ${token}`;
 
-      const r = await fetch(`${getBaseUrl()}/delivery/tracking/${id}`, { headers });
+      const r = await fetch(`${getBaseUrl()}/delivery/tracking/${deliveryId}`, { headers });
       if (!r.ok) {
-        setError("Pa ka jwenn livrezon sa.");
+        setError(r.status === 403 || r.status === 401
+          ? "You do not have access to this live delivery."
+          : "Pa ka jwenn livrezon sa.");
         return;
       }
       const data = await r.json();
@@ -371,7 +377,7 @@ export default function DeliveryTrackingScreen() {
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [id, token]);
+  }, [deliveryId, token]);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -379,14 +385,18 @@ export default function DeliveryTrackingScreen() {
     setRefreshing(false);
   }, [fetchData]);
 
-  // Initial fetch + 10-second poll
+  // Initial fetch + 10-second poll (only with a valid deliveryId)
   useEffect(() => {
+    if (deliveryId === null) {
+      setLoading(false);
+      return;
+    }
     fetchData();
     pollRef.current = setInterval(() => fetchData(true), 10_000);
     return () => {
       if (pollRef.current) clearInterval(pollRef.current);
     };
-  }, [fetchData]);
+  }, [fetchData, deliveryId]);
 
   // Stop polling on delivered / terminal states
   useEffect(() => {
@@ -395,23 +405,67 @@ export default function DeliveryTrackingScreen() {
     }
   }, [delivery?.status]);
 
+  if (deliveryId === null) {
+    return (
+      <View style={{ flex: 1, backgroundColor: "#F5F7F9" }}>
+        <AppHeader title="Live tracking" showBack />
+        <View style={[styles.center, { paddingHorizontal: 24 }]}>
+          <Ionicons name="cube-outline" size={48} color="#146C43" />
+          <Text style={[styles.errorText, { color: "#111827", marginTop: 12 }]}>
+            Live GPS tracking is not available yet.
+          </Text>
+          <Text style={{ color: "#64748B", textAlign: "center", marginTop: 8, lineHeight: 20 }}>
+            Use Track Shipment with your FM number, or open My Orders when a delivery is assigned.
+          </Text>
+          <TouchableOpacity
+            testID="delivery-tracking-open-track"
+            style={[styles.retryBtn, { backgroundColor: "#146C43", marginTop: 20 }]}
+            onPress={() => router.push("/track")}
+          >
+            <Text style={styles.retryBtnText}>Track Shipment</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            testID="delivery-tracking-open-orders"
+            style={[styles.retryBtn, { backgroundColor: "#E8F7EE", marginTop: 10 }]}
+            onPress={() => router.push("/orders")}
+          >
+            <Text style={[styles.retryBtnText, { color: "#146C43" }]}>My Orders</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    );
+  }
+
   if (loading && !delivery) {
     return (
-      <View style={styles.center}>
-        <ActivityIndicator size="large" color="#f97316" />
-        <Text style={styles.loadingText}>Ap chaje tracking...</Text>
+      <View style={{ flex: 1, backgroundColor: "#0f172a" }}>
+        <AppHeader title="Live tracking" showBack />
+        <View style={styles.center}>
+          <ActivityIndicator size="large" color="#f97316" />
+          <Text style={styles.loadingText}>Ap chaje tracking...</Text>
+        </View>
       </View>
     );
   }
 
   if (error && !delivery) {
     return (
-      <View style={styles.center}>
-        <Ionicons name="alert-circle" size={48} color="#ef4444" />
-        <Text style={styles.errorText}>{error}</Text>
-        <TouchableOpacity style={styles.retryBtn} onPress={() => fetchData()}>
-          <Text style={styles.retryBtnText}>Try again</Text>
-        </TouchableOpacity>
+      <View style={{ flex: 1, backgroundColor: "#0f172a" }}>
+        <AppHeader title="Live tracking" showBack />
+        <View style={styles.center}>
+          <Ionicons name="alert-circle" size={48} color="#ef4444" />
+          <Text style={styles.errorText}>{error}</Text>
+          <TouchableOpacity testID="auto-delivery-tracking-e4f994f5" style={styles.retryBtn} onPress={() => fetchData()}>
+            <Text style={styles.retryBtnText}>Try again</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            testID="delivery-tracking-fallback-track"
+            style={[styles.retryBtn, { backgroundColor: "#146C43", marginTop: 10 }]}
+            onPress={() => router.push("/track")}
+          >
+            <Text style={styles.retryBtnText}>Track Shipment</Text>
+          </TouchableOpacity>
+        </View>
       </View>
     );
   }
@@ -424,12 +478,29 @@ export default function DeliveryTrackingScreen() {
   const statusLabel = STATUS_LABELS[delivery.status] ?? delivery.status;
   const isDelivered = delivery.status === "delivered";
   const isWaiting = delivery.status === "waiting";
+  const selfStep:Record<string,[string,string]>={
+    waiting:["seller-accept","M ap livre kòmann nan mwen menm"],
+    seller_delivering:["seller-status","Mwen rive"],
+    seller_arrived:["seller-verify-code","Konfime remiz la avèk kòd la"]
+  };
+  const step=selfStep[delivery.status];
+  async function proceed(){
+    if(!token||!step||submitting)return;
+    lock(true);
+    try{
+      const r=await fetch(getBaseUrl()+"/delivery/"+deliveryId+"/"+step[0],{
+        method:step[0]==="seller-status"?"PATCH":"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},
+        body:JSON.stringify(step[0]==="seller-status"?{status:"seller_arrived"}:{code:pin})});
+      if(!r.ok)throw Error((await r.json()).error);
+      changePin("");await fetchData(true);
+    }catch(e){Alert.alert("Livrezon",e instanceof Error?e.message:"Eseye ankò.")}finally{lock(false)}
+  }
 
   return (
     <View style={styles.screen}>
       {/* ── Header ── */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+        <TouchableOpacity hitSlop={6} testID="auto-delivery-tracking-ae753c59" onPress={() => router.back()} style={styles.backBtn}>
           <Ionicons name="arrow-back" size={22} color="#f1f5f9" />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
@@ -461,6 +532,10 @@ export default function DeliveryTrackingScreen() {
           <Text style={[styles.statusLabel, { color: statusColor }]}>{statusLabel}</Text>
         </View>
 
+        {step&&user?.id===delivery.sellerId&&delivery.country==="Haiti"&&["car","motorcycle"].includes(delivery.deliveryMethod??"")?<View style={{padding:16,gap:10}}>
+          {delivery.status==="seller_arrived"?<TextInput placeholder="Kòd achtè a" style={{backgroundColor:"white",color:"black",padding:12,borderRadius:12}} keyboardType="number-pad" value={pin} onChangeText={changePin}/>:null}
+          <TouchableOpacity disabled={submitting} onPress={()=>void proceed()} style={{backgroundColor:"#036747",borderRadius:12,padding:14}}>
+            <Text style={{color:"white",textAlign:"center",fontWeight:"700"}}>{step[1]}</Text></TouchableOpacity></View>:null}
         {/* ── Waiting pulse ── */}
         {isWaiting && !driver && (
           <View style={styles.waitingCard}>
@@ -494,7 +569,7 @@ export default function DeliveryTrackingScreen() {
             <Text style={styles.sectionTitle}>FOTO PRÈV LIVREZON</Text>
             <View style={styles.proofRow}>
               {delivery.dropoffPhotoUrl ? (
-                <TouchableOpacity
+                <TouchableOpacity testID="auto-delivery-tracking-fee65fb7"
                   style={styles.proofCard}
                   onPress={() => Linking.openURL(delivery.dropoffPhotoUrl!)}
                   accessibilityRole="link"
@@ -505,7 +580,7 @@ export default function DeliveryTrackingScreen() {
                 </TouchableOpacity>
               ) : null}
               {delivery.pickupPhotoUrl ? (
-                <TouchableOpacity
+                <TouchableOpacity testID="auto-delivery-tracking-af686b8c"
                   style={styles.proofCard}
                   onPress={() => Linking.openURL(delivery.pickupPhotoUrl!)}
                   accessibilityRole="link"
@@ -558,7 +633,7 @@ export default function DeliveryTrackingScreen() {
           )}
           {delivery.feeUsd && (
             <View style={styles.infoRow}>
-              <Ionicons name="wallet-outline" size={12} color="#64748b" style={{ marginRight: 8 }} />
+              <Ionicons name="cash-outline" size={12} color="#64748b" style={{ marginRight: 8 }} />
               <Text style={styles.infoLabel}>Frè Livrezon</Text>
               <Text style={styles.infoValue}>${delivery.feeUsd.toFixed(2)}</Text>
             </View>
@@ -572,10 +647,86 @@ export default function DeliveryTrackingScreen() {
           </View>
         </View>
 
-        {/* ── Trust footer ── */}
+        {/* ── Safety (Apple 1.2 / Play UGC) ── */}
+        {token && user?.id ? (
+          <View style={styles.safetyRow} testID="delivery-safety-actions">
+            {delivery.driverUserId && user.id !== delivery.driverUserId ? (
+              <TouchableOpacity
+                testID="delivery-report-driver"
+                style={styles.safetyBtn}
+                onPress={() => {
+                  Alert.alert("Report driver", "Report this driver to Flexa moderation?", [
+                    { text: "Cancel", style: "cancel" },
+                    {
+                      text: "Report",
+                      style: "destructive",
+                      onPress: () =>
+                        void reportContent(
+                          {
+                            targetType: "user",
+                            targetId: Number(delivery.driverUserId),
+                            reason: "Delivery driver issue",
+                          },
+                          token,
+                        )
+                          .then(() => Alert.alert("Reported", "Thanks — our team will review."))
+                          .catch((e: unknown) =>
+                            Alert.alert("Report failed", e instanceof Error ? e.message : "Try again"),
+                          ),
+                    },
+                  ]);
+                }}
+              >
+                <Text style={styles.safetyText}>Report driver</Text>
+              </TouchableOpacity>
+            ) : null}
+            {isBuyer && delivery.sellerId && user.id !== delivery.sellerId ? (
+              <TouchableOpacity
+                testID="delivery-report-seller"
+                style={styles.safetyBtn}
+                onPress={() => {
+                  Alert.alert("Report seller", "Report the seller on this delivery?", [
+                    { text: "Cancel", style: "cancel" },
+                    {
+                      text: "Report",
+                      style: "destructive",
+                      onPress: () =>
+                        void reportContent(
+                          {
+                            targetType: "user",
+                            targetId: Number(delivery.sellerId),
+                            reason: "Delivery seller issue",
+                          },
+                          token,
+                        )
+                          .then(() => Alert.alert("Reported", "Thanks — our team will review."))
+                          .catch((e: unknown) =>
+                            Alert.alert("Report failed", e instanceof Error ? e.message : "Try again"),
+                          ),
+                    },
+                    {
+                      text: "Block",
+                      style: "destructive",
+                      onPress: () =>
+                        void blockUser(Number(delivery.sellerId), token)
+                          .then(() => Alert.alert("Blocked", "Seller blocked."))
+                          .catch((e: unknown) =>
+                            Alert.alert("Block failed", e instanceof Error ? e.message : "Try again"),
+                          ),
+                    },
+                  ]);
+                }}
+              >
+                <Text style={styles.safetyText}>Report seller</Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+        ) : null}
+
+        {/* ── Trust footer (no wallet/escrow claims — store-safe) ── */}
         <View style={styles.trustRow}>
           <Ionicons name="shield-checkmark" size={14} color="#22c55e" />
-          <Text style={styles.trustText}>Pwoteje pa FM Escrow System</Text>
+          <Text style={styles.trustText}>Tracked by Flexa Delivery · Support available in app</Text>
         </View>
       </ScrollView>
     </View>
@@ -585,6 +736,16 @@ export default function DeliveryTrackingScreen() {
 // ── Styles ────────────────────────────────────────────────────────────────────
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "#0f172a" },
+  safetyRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingHorizontal: 16, marginTop: 8 },
+  safetyBtn: {
+    backgroundColor: "#1e293b",
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "#334155",
+  },
+  safetyText: { color: "#F8FAFC", fontWeight: "700", fontSize: 12 },
   center: { flex: 1, backgroundColor: "#0f172a", alignItems: "center", justifyContent: "center", padding: 24, gap: 12 },
   loadingText: { color: "#64748b", fontSize: 14, marginTop: 8 },
   errorText: { color: "#ef4444", fontSize: 14, textAlign: "center" },

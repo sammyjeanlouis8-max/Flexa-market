@@ -51,7 +51,7 @@ test("Favorites sync via backend APIs", () => {
   assert.match(fav, /removeFavorite/);
   const api = read("lib/favoritesApi.ts");
   assert.match(api, /\/favorites/);
-  const listing = read("app/listing/[id].tsx");
+  const listing = read("components/listing/PremiumListingDetail.tsx");
   assert.match(listing, /addFavorite|removeFavorite/);
 });
 

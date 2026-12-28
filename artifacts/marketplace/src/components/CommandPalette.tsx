@@ -1,3 +1,4 @@
+import { useMusicEnabled } from "@/lib/musicFeature";
 import { useEffect, useMemo, useState, type ComponentType } from "react";
 import { useLocation } from "wouter";
 import {
@@ -18,9 +19,15 @@ import {
   HelpCircle,
   Sparkles,
   Calculator,
+  UtensilsCrossed,
   Warehouse,
+  Scissors,
+  Car,
+  Camera,
+  Wrench,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { isFlexaTvEnabled } from "@/lib/flexaTvLaunch";
 
 import {
   CommandDialog,
@@ -34,13 +41,17 @@ import {
 import { useAuth } from "@/contexts/auth";
 import { prefetchRoute } from "@/lib/prefetchRoutes";
 import { canAccessWholesale } from "@/lib/wholesaleAccess";
+import { canAccessRestaurant } from "@/lib/restaurantAccess";
+import { canAccessBeauty } from "@/lib/beautyAccess";
+import { canAccessServices } from "@/lib/servicesAccess";
+import { canAccessAutoparts } from "@/lib/autopartsAccess";
 
 type CommandEntry = {
   href: string;
   label: string;
   icon: ComponentType<{ className?: string }>;
   keywords?: string;
-  superAdminOnly?: boolean;
+  moduleAccess?: "wholesale" | "restaurant" | "beauty" | "services" | "autoparts";
   auth?: boolean;
 };
 
@@ -49,6 +60,7 @@ type CommandEntry = {
  * English-first labels with i18n where keys already exist.
  */
 export function CommandPalette() {
+  const showMusic = useMusicEnabled();
   const [open, setOpen] = useState(false);
   const [, setLocation] = useLocation();
   const { user } = useAuth();
@@ -78,9 +90,44 @@ export function CommandPalette() {
       { href: "/offers", label: t("nav.offers", { defaultValue: "Offers" }), icon: Tag, auth: true },
       { href: "/subscription", label: t("nav.subscription", { defaultValue: "Subscription" }), icon: Crown, auth: true },
       { href: "/videos", label: t("nav.videos", { defaultValue: "Videos" }), icon: Film },
-      { href: "/wholesale", label: t("nav.flexaWholesale", { defaultValue: "Flexa Wholesale" }), icon: Warehouse, keywords: "wholesale bulk b2b", superAdminOnly: true },
-      { href: "/tv", label: "Flexa TV", icon: Tv },
-      { href: "/music", label: "Flexa Music", icon: Music2 },
+      { href: "/wholesale", label: t("nav.flexaWholesale", { defaultValue: "Flexa Wholesale" }), icon: Warehouse, keywords: "wholesale bulk b2b", moduleAccess: "wholesale" },
+      {
+        href: "/restaurant",
+        label: t("nav.flexaRestaurant", { defaultValue: "Flexa Restaurant" }),
+        icon: UtensilsCrossed,
+        keywords: "food restaurant kitchen truck",
+        moduleAccess: "restaurant",
+      },
+      {
+        href: "/beauty",
+        label: t("nav.seduireBeauty", { defaultValue: "Séduire Beauty" }),
+        icon: Scissors,
+        keywords: "beauty salon barber spa nails",
+        moduleAccess: "beauty",
+      },
+      {
+        href: "/services",
+        label: t("nav.flexaServices", { defaultValue: "Flexa Services" }),
+        icon: Wrench,
+        keywords: "services trades plumbing electrical",
+        moduleAccess: "services",
+      },
+      {
+        href: "/autoparts",
+        label: t("nav.flexaAutoparts", { defaultValue: "Autoparts" }),
+        icon: Car,
+        keywords: "auto parts spare oem garage scan",
+        moduleAccess: "autoparts",
+      },
+      {
+        href: "/smart-scan",
+        label: t("autoparts.smartScan", { defaultValue: "Smart Scan" }),
+        icon: Camera,
+        keywords: "barcode qr photo scan oem",
+        moduleAccess: "autoparts",
+      },
+      ...(isFlexaTvEnabled() ? [{ href: "/tv", label: "Flexa TV", icon: Tv }] : []),
+      ...(showMusic ? [{ href: "/music", label: "Flexa Music", icon: Music2 } as const] : []),
       { href: "/chatbot", label: "FlexaBot AI", icon: Sparkles },
       { href: "/calculator", label: "CalcAI", icon: Calculator, auth: true },
       { href: "/support", label: t("nav.support", { defaultValue: "Support" }), icon: HelpCircle },
@@ -88,10 +135,14 @@ export function CommandPalette() {
     ];
     return base.filter((e) => {
       if (e.auth && !user) return false;
-      if (e.superAdminOnly && !canAccessWholesale(user)) return false;
+      if (e.moduleAccess === "wholesale" && !canAccessWholesale(user)) return false;
+      if (e.moduleAccess === "restaurant" && !canAccessRestaurant(user)) return false;
+      if (e.moduleAccess === "beauty" && !canAccessBeauty(user)) return false;
+      if (e.moduleAccess === "services" && !canAccessServices(user)) return false;
+      if (e.moduleAccess === "autoparts" && !canAccessAutoparts(user)) return false;
       return true;
     });
-  }, [t, user]);
+  }, [showMusic, t, user]);
 
   const go = (href: string) => {
     prefetchRoute(href);

@@ -294,7 +294,7 @@ function ChangePasswordDialog({ onClose }: { onClose: () => void }) {
 
   const submit = async () => {
     if (next !== confirm) { toast({ title: t("settings.passwordMismatch"), variant: "destructive" }); return; }
-    if (next.length < 6) { toast({ title: t("settings.passwordTooShort"), variant: "destructive" }); return; }
+    if (next.length < 8) { toast({ title: t("settings.passwordTooShort"), variant: "destructive" }); return; }
     setBusy(true);
     try {
       const tk = getCurrentSessionToken();

@@ -44,11 +44,18 @@ test("music player wires natural finish to ad break helper", () => {
   assert.match(src, /recordNaturalSongCompletion/);
   assert.match(src, /setMusicAdBreakHandler/);
   assert.match(src, /resetAdCounter/);
-  // Count always; only skip playing an ad into silence.
-  assert.match(src, /Queue ending into silence/);
+  // Count always; silence only when there is no next AND no playback intent.
   const countIdx = src.indexOf("recordNaturalSongCompletion");
-  const silenceIdx = src.indexOf("if (!hasNext) return");
+  const silenceIdx = src.indexOf("if (!hasNext || !intendsPlay)");
   assert.ok(countIdx > 0 && silenceIdx > countIdx, "count before silence gate");
+  // Silence gate: unload + return before any adBreakHandler branch.
+  const silenceReturnIdx = src.indexOf("return;", silenceIdx);
+  assert.ok(silenceReturnIdx > silenceIdx, "silence gate must return");
+  const silenceBlock = src.slice(silenceIdx, silenceReturnIdx + "return;".length);
+  assert.match(silenceBlock, /await unload\(\)/);
+  assert.doesNotMatch(silenceBlock, /adBreakHandler/);
+  // Continuous listening advances with wrap when intent remains.
+  assert.match(src, /nextInternal\(true,\s*\{\s*wrap:\s*true/);
   assert.doesNotMatch(src, /export async function next\(\)[\s\S]*recordNaturalSongCompletion/);
 });
 
@@ -65,7 +72,7 @@ test("Watch replay pauses music and does not touch ad counter", () => {
   assert.match(src, /resumeRef/);
   assert.match(src, /pause\(\)/);
   assert.match(src, /seek\(resume\.ms\)/);
-  assert.match(src, /Manual replays do not affect/);
+  assert.match(src, /music_sponsoredReplayNote/);
   assert.doesNotMatch(src, /recordNaturalSongCompletion/);
   assert.doesNotMatch(src, /appendSponsoredAdHistory/);
 });

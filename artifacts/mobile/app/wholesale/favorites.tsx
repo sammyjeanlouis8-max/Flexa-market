@@ -1,9 +1,9 @@
-import { useLanguage } from "@/context/LanguageContext";
 import { Image } from "expo-image";
 import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
+import { useLanguage } from "@/context/LanguageContext";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import {
@@ -50,7 +50,7 @@ export default function WholesaleFavoritesScreen() {
   return (
     <WholesaleGate>
       <WholesaleShell
-        title={t("wholesale_favoritesTitle")}
+        title={t("wholesale_titleFavorites") || "Favorites"}
         subtitle={country ? `Saved in ${country} only` : "Saved wholesale products"}
       >
         {loading ? (
@@ -64,7 +64,7 @@ export default function WholesaleFavoritesScreen() {
         ) : (
           <View style={styles.list}>
             {rows.map((p) => (
-              <Pressable
+              <Pressable testID="auto-favorites-a69761b6"
                 key={p.id}
                 style={styles.row}
                 onPress={() => router.push(`/wholesale/products/${p.id}`)}

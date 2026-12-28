@@ -1,19 +1,22 @@
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
-import React, { useEffect, useState } from "react";
-import { PixelRatio, Platform, Pressable, StatusBar, StyleSheet, Text, View } from "react-native";
+import React from "react";
+import { Platform, Pressable, StatusBar, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
 import { useNavigationChrome } from "@/context/NavigationContext";
-import { fetchUnreadCount as fetchNotifUnread } from "@/lib/notificationsApi";
+import { resolveAndroidHeaderTopInset } from "@/lib/androidHeaderInset";
 
 type Props = {
   title?: string;
+  light?: boolean;
   showBrand?: boolean;
   showBack?: boolean;
+  /** When set with showBack, called instead of router.back(). */
+  onBack?: () => void;
   showMenu?: boolean;
   showBell?: boolean;
   showCart?: boolean;
@@ -21,84 +24,65 @@ type Props = {
   rightExtra?: React.ReactNode;
 };
 
-/** Typical Android status-bar content height in density-independent pixels. */
-const ANDROID_STATUS_DP = 24;
-
 /**
  * Top inset for the green chrome — apply once (no outer SafeAreaView).
- *
- * Android note: `StatusBar.currentHeight` is in **physical pixels**, while
- * `useSafeAreaInsets()` and style padding are in **dp**. Mixing them made a
- * "63px" cap apply as 63dp (~165px) and recreated the tall empty green gap.
- * Convert status height to dp, then cap to a normal status-bar height so tall
- * cutout/statusBars frames do not inflate the toolbar.
+ * Android: StatusBar.currentHeight is already dp; never divide by PixelRatio.
+ * Prefer safe-area top so cutouts clear; floor prevents under-status overlap.
  */
 function useHeaderTopInset(): number {
   const insets = useSafeAreaInsets();
   if (Platform.OS === "android") {
-    const statusPx = StatusBar.currentHeight ?? 0;
-    const statusDp = statusPx > 0 ? statusPx / PixelRatio.get() : 0;
-    const raw = statusDp > 0 ? Math.min(insets.top || statusDp, statusDp) : insets.top;
-    return Math.min(raw || ANDROID_STATUS_DP, ANDROID_STATUS_DP);
+    return resolveAndroidHeaderTopInset(insets.top, StatusBar.currentHeight);
   }
   return insets.top;
 }
 
 export function AppHeader({
   title,
+  light = false,
   showBrand = true,
   showBack = false,
+  onBack,
   showMenu = true,
   showBell = true,
   showCart = true,
-  showProfile = true,
+  // Account lives in bottom tabs / drawer — omit header Profile by default.
+  showProfile = false,
   rightExtra,
 }: Props) {
   const topInset = useHeaderTopInset();
+  const iconColor = light ? colors.flexaGreen : "#FFFFFF";
   const router = useRouter();
   const { token } = useAuth();
   const { count } = useCart();
   const { openDrawer } = useNavigationChrome();
-  const [notifUnread, setNotifUnread] = useState(0);
 
-  useEffect(() => {
-    if (!token || !showBell) {
-      setNotifUnread(0);
+  const handleBack = () => {
+    if (onBack) {
+      onBack();
       return;
     }
-    let cancelled = false;
-    const tick = async () => {
-      try {
-        const n = await fetchNotifUnread({ token });
-        if (!cancelled) setNotifUnread(n);
-      } catch {
-        /* keep previous */
-      }
-    };
-    void tick();
-    const id = setInterval(tick, 60000);
-    return () => {
-      cancelled = true;
-      clearInterval(id);
-    };
-  }, [showBell, token]);
+    if (router.canGoBack()) router.back();
+    else router.replace("/");
+  };
 
   return (
-    <View style={[styles.wrap, { paddingTop: topInset }]} testID="app-header">
+    <View style={[styles.wrap, light && styles.light, { paddingTop: topInset }]} testID="app-header">
       <StatusBar
-        barStyle="light-content"
-        backgroundColor={colors.flexaGreen}
+        barStyle={light ? "dark-content" : "light-content"}
+        backgroundColor={light ? "#fff" : colors.flexaGreen}
         translucent={Platform.OS === "android"}
       />
-      <View style={styles.bar}>
+      <View style={[styles.bar, light && styles.lightBar]}>
         <View style={styles.left}>
           {showBack ? (
             <Pressable
-              onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
+              onPress={handleBack}
               style={styles.iconBtn}
               accessibilityLabel="Go back"
+              testID="app-header-back"
             >
-              <Feather name="arrow-left" size={22} color="#FFFFFF" />
+              <Feather name={light ? "chevron-left" : "arrow-left"} size={light ? 25 : 22} color={light ? "#10131A" : "#FFFFFF"} />
             </Pressable>
           ) : showMenu ? (
             <Pressable
@@ -109,7 +93,7 @@ export function AppHeader({
               accessibilityLabel="Open menu"
               testID="nav-hamburger"
             >
-              <Feather name="menu" size={22} color="#FFFFFF" />
+              <Feather name="menu" size={22} color={iconColor} />
             </Pressable>
           ) : (
             <View style={styles.iconBtn} />
@@ -123,13 +107,13 @@ export function AppHeader({
                 contentFit="contain"
               />
               <View style={{ minWidth: 0, flexShrink: 1 }}>
-                <Text style={styles.brandTitle} numberOfLines={1}>
+                <Text style={[styles.brandTitle, light && styles.lightTitle]} numberOfLines={1}>
                   {title || "Flexa Market"}
                 </Text>
               </View>
             </View>
           ) : title ? (
-            <Text style={styles.pageTitle} numberOfLines={1}>
+            <Text style={[styles.pageTitle, light && styles.lightTitle]} numberOfLines={light ? undefined : 1}>
               {title}
             </Text>
           ) : null}
@@ -138,12 +122,12 @@ export function AppHeader({
         <View style={styles.right}>
           {rightExtra}
           {showProfile ? (
-            <Pressable
+            <Pressable testID="auto-appheader-7cb0f74f"
               onPress={() => router.push(token ? "/profile" : "/auth/login")}
               style={styles.iconBtn}
               accessibilityLabel="Account"
             >
-              <Feather name="user" size={20} color="#FFFFFF" />
+              <Feather name="user" size={20} color={iconColor} />
             </Pressable>
           ) : null}
           {showBell ? (
@@ -153,14 +137,7 @@ export function AppHeader({
               accessibilityLabel="Notifications"
               testID="nav-bell"
             >
-              <Feather name="bell" size={20} color="#FFFFFF" />
-              {notifUnread > 0 ? (
-                <View style={styles.badge}>
-                  <Text style={styles.badgeText}>
-                    {notifUnread > 99 ? "99+" : String(notifUnread)}
-                  </Text>
-                </View>
-              ) : null}
+              <Feather name="bell" size={20} color={iconColor} />
             </Pressable>
           ) : null}
           {showCart ? (
@@ -170,7 +147,7 @@ export function AppHeader({
               accessibilityLabel="Cart"
               testID="nav-cart"
             >
-              <Feather name="shopping-cart" size={20} color="#FFFFFF" />
+              <Feather name="shopping-cart" size={20} color={iconColor} />
               {count > 0 ? (
                 <View style={styles.badge}>
                   <Text style={styles.badgeText}>{count > 99 ? "99+" : String(count)}</Text>
@@ -185,6 +162,9 @@ export function AppHeader({
 }
 
 const styles = StyleSheet.create({
+  light: { backgroundColor: "#fff" },
+  lightBar: { height: "auto", minHeight: 54 },
+  lightTitle: { flex: 1, textAlign: "center", color: "#10131A", fontSize: 18, fontWeight: "800" },
   wrap: {
     backgroundColor: colors.flexaGreen,
   },
@@ -199,10 +179,11 @@ const styles = StyleSheet.create({
   },
   left: { flexDirection: "row", alignItems: "center", flex: 1, gap: 2, minWidth: 0 },
   right: { flexDirection: "row", alignItems: "center" },
+  // Spec: 48×48 touch target; Feather menu icon stays 22dp
   iconBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -210,12 +191,12 @@ const styles = StyleSheet.create({
   logo: { width: 26, height: 26, borderRadius: 7 },
   brandTitle: {
     color: "#FFFFFF",
-    fontSize: 15,
+    fontSize: 17,
     fontWeight: "800",
     letterSpacing: 0.2,
-    maxWidth: 120,
+    maxWidth: 220,
   },
-  pageTitle: { color: "#FFFFFF", fontSize: 16, fontWeight: "700", marginLeft: 2, flexShrink: 1 },
+  pageTitle: { color: "#FFFFFF", fontSize: 17, fontWeight: "700", marginLeft: 2, flexShrink: 1 },
   badge: {
     position: "absolute",
     top: 4,

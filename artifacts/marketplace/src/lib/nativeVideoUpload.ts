@@ -20,7 +20,10 @@ export function nativeUploadRequest<T = Record<string, unknown>>(
 ): Promise<T> {
   if (signal?.aborted) return Promise.reject(new DOMException("Aborted", "AbortError"));
   return new Promise((resolve, reject) => {
-    const requestId = crypto.randomUUID();
+    const requestId =
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `nu_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
     const cleanup = () => {
       clearTimeout(timer);
       window.removeEventListener("flexa-upload-result", onResult);

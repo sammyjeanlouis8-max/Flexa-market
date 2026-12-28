@@ -30,11 +30,12 @@ export type TodaysDealSlotResult<T extends TodaysDealCandidate> = {
   useNeutralHeading: boolean;
 };
 
-/** Number of cards in one row, matching Tailwind's md and lg breakpoints. */
-export function getTodaysDealSlotCount(viewportWidth: number): 2 | 3 | 4 {
-  if (viewportWidth >= 1024) return 4;
-  if (viewportWidth >= 768) return 3;
-  return 2;
+/** Number of cards in one row — Alibaba-density 3-up on phones. */
+export function getTodaysDealSlotCount(viewportWidth: number): 3 | 4 | 5 | 6 {
+  if (viewportWidth >= 1280) return 6;
+  if (viewportWidth >= 1024) return 5;
+  if (viewportWidth >= 768) return 4;
+  return 3;
 }
 
 const BLOCKED_LIFECYCLES = new Set(["suspended", "archived", "deleted", "sold", "rejected", "draft"]);
@@ -104,7 +105,7 @@ export function selectTodaysDealSlots<T extends TodaysDealCandidate>(
     skipCountryFilter?: boolean;
   },
 ): TodaysDealSlotResult<T> {
-  const slotCount = options?.slotCount ?? 2;
+  const slotCount = options?.slotCount ?? 3;
   const nowMs = options?.nowMs ?? Date.now();
   const activeCategory = options?.activeCategory ?? null;
   const activeCountry = options?.activeCountry ?? null;
@@ -113,7 +114,23 @@ export function selectTodaysDealSlots<T extends TodaysDealCandidate>(
   const eligible = candidates.filter((listing) => {
     if (!isEligibleDealListing(listing)) return false;
     if (activeCategory && listing.categorySlug && listing.categorySlug !== activeCategory) return false;
-    if (!skipCountry && activeCountry && listing.country && listing.country !== activeCountry) return false;
+    if (!skipCountry && activeCountry && listing.country) {
+      const listingCanon = String(listing.country).trim().toLowerCase();
+      const activeCanon = String(activeCountry).trim().toLowerCase();
+      const aliases: Record<string, string> = {
+        ht: "haiti",
+        hti: "haiti",
+        "haïti": "haiti",
+        ayiti: "haiti",
+        us: "usa",
+        "united states": "usa",
+        do: "dominican republic",
+        dom: "dominican republic",
+      };
+      const a = aliases[listingCanon] ?? listingCanon;
+      const b = aliases[activeCanon] ?? activeCanon;
+      if (a !== b) return false;
+    }
     return true;
   });
 

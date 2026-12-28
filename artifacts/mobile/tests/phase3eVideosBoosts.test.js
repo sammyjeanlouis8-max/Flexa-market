@@ -34,9 +34,13 @@ test("videos discover fetches feed with sort/seed and filters live boosts", () =
   assert.match(api, /\/videos\/feed/);
   assert.match(api, /page|sort|seed|q|country/);
   assert.match(api, /isLiveBoost|boostEndAt/);
-  assert.match(screen, /fetchVideoFeed/);
-  assert.match(screen, /videos_all|videos_trending|videos_new|videos_mine|useLanguage/);
-  assert.match(screen, /numColumns=\{2\}|numColumns:\s*2/);
+  assert.match(screen, /fetchVideosFeed/);
+  assert.match(screen, /tabToSort/);
+  assert.match(screen, /pagingEnabled/);
+  assert.match(screen, /isLiveBoost\(video, now\)/);
+  assert.doesNotMatch(screen, /token: null/);
+  assert.match(screen, /status\.isPlaying && status\.positionMillis >= 1000/);
+  assert.doesNotMatch(screen, /trackBoosterEvent\(listingId, "(view|click)"/);
 });
 
 test("videos watch uses expo-av Video", () => {
@@ -52,25 +56,27 @@ test("my-boosts loads active campaigns and can cancel", () => {
   assert.match(api, /\/boost\/my-active/);
   assert.match(api, /\/boost\/\$\{boostId\}\/cancel|\/boost\/.*\/cancel/);
   assert.match(screen, /fetchMyActiveBoosts|cancelBoost/);
-  assert.match(screen, /expo-linear-gradient|LinearGradient/);
+  assert.match(screen, /boost_cancelConfirm/);
   assert.match(screen, /boosts_impressions|impressions/);
   assert.match(screen, /my-listings|boosts_createHint|boost_payBlockedTitle|boost_payBlockedBody|useLanguage/);
   assert.equal(/\/boost\/initiate|boost\/video-only/.test(screen), false);
 });
 
-test("boost wizard is visual-only and blocks paid purchase on store apps", () => {
-  const screen = read("app/boost.tsx");
+test("boost wizard permits store checkout only and blocks external payment", () => {
+  assert.match(read("app/boost.tsx"), /BoostVideoScreen productFirst/);
+  const screen = read("app/boost-video.tsx");
   const api = read("lib/boostApi.ts");
-  assert.match(api, /BOOST_PLANS/);
-  assert.match(api, /id:\s*"1day".*price:\s*2/s);
-  assert.match(api, /id:\s*"3day".*price:\s*5/s);
-  assert.match(api, /id:\s*"7day".*price:\s*10/s);
+  assert.match(api, /NATIVE_VIDEO_BOOST_PLANS/);
+  assert.match(api, /id:\s*"1day"/);
+  assert.match(api, /id:\s*"7day"/);
+  assert.equal(/iapProductId/.test(api), false);
   assert.match(screen, /useLocalSearchParams/);
   assert.match(screen, /listingId/);
   assert.match(screen, /my-listings/);
-  assert.match(screen, /BOOST_PLANS|p\.price|selected\.price/);
-  assert.match(screen, /boost_viewOnWeb|boost_policyShort|boost_payBlockedTitle|boost_payBlockedBody/);
-  assert.match(screen, /Linking\.openURL|flexamarket\.com/);
+  assert.match(screen, /purchaseVideoBoostProduct/);
+  assert.match(screen, /activateNativeVideoBoost/);
+  assert.match(screen, /boost-manage-in-app/);
+  assert.equal(/openBrowserAsync|Manage boosts on web|flexamarket\.com\/my-boosts/.test(screen), false);
   assert.equal(/\/boost\/initiate|verify-stripe|video-only/.test(screen), false);
   assert.equal(PlatformPurchasePathBlocked(screen), true);
 });

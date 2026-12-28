@@ -1,6 +1,6 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import { useLanguage } from "@/context/LanguageContext";
-import React, { useEffect, useState } from "react";
+import { useFocusEffect } from "expo-router";
+import * as WebBrowser from "expo-web-browser";
+import React, { useCallback, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -10,99 +10,73 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { NativePhotoField } from "@/components/media/NativePhotoField";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
 import {
-  wholesaleSellerSettings,
-  type WholesaleSellerSettings,
-} from "@/lib/wholesaleApi";
+  createStripeConnectDashboardLink,
+  createStripeConnectOnboardLink,
+  fetchStripeConnectStatus,
+} from "@/lib/stripeConnectApi";
+import { fetchSellerSettings, putSellerSettings } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
-const LOCAL_KEY = "flexa_wholesale_seller_settings";
-
-const DEFAULTS: WholesaleSellerSettings = {
-  company: "",
-  chatAuto: true,
-  showStock: true,
-};
-
-export default function WholesaleSellerSettingsScreen() {
-  const { t } = useLanguage();
+export default function SellerSettingsScreen() {
   const { token } = useAuth();
-  const [values, setValues] = useState<WholesaleSellerSettings | null>(null);
+  const { t } = useLanguage();
+  const [company, setCompany] = useState("");
+  const [showStock, setShowStock] = useState(true);
+  const [logoUrl, setLogoUrl] = useState<string | null>(null);
+  const [coverUrl, setCoverUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [usedLocal, setUsedLocal] = useState(false);
+  const [ok, setOk] = useState(false);
 
-  useEffect(() => {
+  const load = useCallback(async () => {
     if (!token) return;
-    let alive = true;
     setLoading(true);
     setError(null);
-    wholesaleSellerSettings({ token })
-      .then(async (settings) => {
-        if (!alive) return;
-        setValues(settings);
-        setUsedLocal(false);
-        await AsyncStorage.setItem(LOCAL_KEY, JSON.stringify(settings)).catch(() => {});
-      })
-      .catch(async () => {
-        if (!alive) return;
-        try {
-          const raw = await AsyncStorage.getItem(LOCAL_KEY);
-          if (raw) {
-            const parsed = JSON.parse(raw) as WholesaleSellerSettings;
-            setValues({
-              company: String(parsed.company ?? ""),
-              chatAuto: !!parsed.chatAuto,
-              showStock: !!parsed.showStock,
-            });
-          } else {
-            setValues({ ...DEFAULTS });
-          }
-          setUsedLocal(true);
-        } catch {
-          if (alive) {
-            setValues({ ...DEFAULTS });
-            setUsedLocal(true);
-          }
-        }
-      })
-      .finally(() => {
-        if (alive) setLoading(false);
-      });
-    return () => {
-      alive = false;
-    };
+    try {
+      const s = await fetchSellerSettings({ token });
+      setCompany(s.company || "");
+      setShowStock(s.showStock !== false);
+      setLogoUrl(s.logoUrl ?? null);
+      setCoverUrl(s.coverUrl ?? null);
+    } catch (e: any) {
+      setError(e?.message || "Failed to load settings");
+    } finally {
+      setLoading(false);
+    }
   }, [token]);
 
+  useFocusEffect(
+    useCallback(() => {
+      void load();
+    }, [load]),
+  );
+
   const save = async () => {
-    if (!token || !values) return;
+    if (!token) return;
     setSaving(true);
-    setNotice(null);
-    const payload: WholesaleSellerSettings = {
-      company: values.company.trim().slice(0, 160),
-      chatAuto: values.chatAuto,
-      showStock: values.showStock,
-    };
+    setError(null);
+    setOk(false);
     try {
-      const saved = await wholesaleSellerSettings({ token }, payload);
-      setValues(saved);
-      setUsedLocal(false);
-      await AsyncStorage.setItem(LOCAL_KEY, JSON.stringify(saved)).catch(() => {});
-      setNotice("Changes saved.");
-    } catch {
-      try {
-        await AsyncStorage.setItem(LOCAL_KEY, JSON.stringify(payload));
-        setValues(payload);
-        setUsedLocal(true);
-        setNotice("Saved locally on this device.");
-      } catch {
-        setNotice("Could not save settings.");
-      }
+      await putSellerSettings(
+        {
+          company: company.trim().slice(0, 160),
+          showStock,
+          chatAuto: false,
+          logoUrl: logoUrl || null,
+          coverUrl: coverUrl || null,
+        },
+        { token },
+      );
+      setOk(true);
+    } catch (e: any) {
+      setError(e?.message || "Save failed");
     } finally {
       setSaving(false);
     }
@@ -111,124 +85,145 @@ export default function WholesaleSellerSettingsScreen() {
   return (
     <WholesaleGate>
       <WholesaleShell
-        title={t("wholesale_sellerSettingsTitle")}
-        subtitle={t("wholesale_sellerSettingsHint")}
+        title={t("wholesale_titleSellerSettings") || "Seller settings"}
+        subtitle={t("wholesale_subtitleSellerSettings") || "Company profile · stock visibility · Stripe Connect payouts"}
+        showHeaderSell={false}
+        backHref="/wholesale/seller"
       >
         {loading ? (
           <ActivityIndicator color={T.accent} />
-        ) : error ? (
-          <Text style={styles.error}>{error}</Text>
-        ) : values ? (
-          <View style={styles.card}>
-            <Text style={styles.label}>Company name</Text>
+        ) : (
+          <View style={styles.form} testID="wholesale-seller-settings">
+            {error ? <Text style={styles.error}>{error}</Text> : null}
+            {ok ? <Text style={styles.ok}>Saved.</Text> : null}
+            <Text style={styles.fieldLabel}>Company / store name</Text>
             <TextInput
-              value={values.company}
-              onChangeText={(company) => {
-                setValues((v) => (v ? { ...v, company } : v));
-                setNotice(null);
-              }}
-              style={styles.input}
-              maxLength={160}
-              editable={!saving}
-              placeholder="Your wholesale company"
+              value={company}
+              onChangeText={setCompany}
+              placeholder="Official store name"
               placeholderTextColor={T.muted}
+              style={styles.input}
               testID="wholesale-settings-company"
             />
-
-            <View style={styles.switchRow}>
-              <Text style={styles.switchLabel}>Auto-reply in chat</Text>
-              <Switch
-                value={values.chatAuto}
-                onValueChange={(chatAuto) => {
-                  setValues((v) => (v ? { ...v, chatAuto } : v));
-                  setNotice(null);
-                }}
-                disabled={saving}
-                trackColor={{ false: T.line, true: T.accentSoft }}
-                thumbColor={values.chatAuto ? T.accent : T.muted}
-              />
-            </View>
-
-            <View style={styles.switchRow}>
-              <Text style={styles.switchLabel}>Show stock to buyers</Text>
-              <Switch
-                value={values.showStock}
-                onValueChange={(showStock) => {
-                  setValues((v) => (v ? { ...v, showStock } : v));
-                  setNotice(null);
-                }}
-                disabled={saving}
-                trackColor={{ false: T.line, true: T.accentSoft }}
-                thumbColor={values.showStock ? T.accent : T.muted}
-              />
-            </View>
-
-            {usedLocal ? (
-              <Text style={styles.hint}>Using device prefs until the server syncs.</Text>
-            ) : null}
-
+            <NativePhotoField
+              token={token}
+              value={coverUrl ? [coverUrl] : []}
+              onChange={(urls) => setCoverUrl(urls[0] || null)}
+              max={1}
+              variant="wide"
+              aspect={[16, 9]}
+              label="Company cover photo"
+              addLabel="Photo Picker"
+              testID="wholesale-settings-cover"
+            />
+            <NativePhotoField
+              token={token}
+              value={logoUrl ? [logoUrl] : []}
+              onChange={(urls) => setLogoUrl(urls[0] || null)}
+              max={1}
+              variant="circle"
+              aspect={[1, 1]}
+              label="Company logo"
+              addLabel="Photo Picker"
+              testID="wholesale-settings-logo"
+            />
+            <Row label="Show stock publicly" value={showStock} onChange={setShowStock} />
+            <Row label="Auto-reply (unavailable)" value={false} onChange={() => {}} disabled />
+            <Text style={styles.hint}>
+              Auto-reply stays off — negotiate MOQ and packaging in chat. Quote payments settle via Stripe.
+            </Text>
+            <Text style={styles.fieldLabel}>{t("wholesale_connectPayouts") || "Connect payouts"}</Text>
             <Pressable
-              style={[styles.save, saving && styles.saveDisabled]}
+              testID="wholesale-settings-connect"
+              style={[styles.btn, { backgroundColor: T.white, borderWidth: StyleSheet.hairlineWidth, borderColor: T.line }]}
+              onPress={() => {
+                if (!token) return;
+                void (async () => {
+                  try {
+                    const status = await fetchStripeConnectStatus({ token });
+                    const link =
+                      status.stripeAccountStatus === "active"
+                        ? await createStripeConnectDashboardLink({ token })
+                        : await createStripeConnectOnboardLink({ token });
+                    await WebBrowser.openBrowserAsync(link.url, {
+                      enableDefaultShareMenuItem: false,
+                      showInRecents: true,
+                    });
+                  } catch (e: unknown) {
+                    setError(e instanceof Error ? e.message : "Stripe Connect unavailable");
+                  }
+                })();
+              }}
+            >
+              <Text style={[styles.btnText, { color: T.ink }]}>
+                {t("wholesale_openPayoutSetup") || "Open Stripe Connect payout setup"}
+              </Text>
+            </Pressable>
+            <Text style={styles.hint}>
+              {t("wholesale_deliveryRuleHint") ||
+                "Haiti delivery uses Flexa Livrezon. Other countries use carrier + tracking. Pickup OK."}
+            </Text>
+            <Pressable
+              testID="wholesale-settings-save"
+              style={styles.btn}
               onPress={() => void save()}
               disabled={saving}
-              testID="wholesale-settings-save"
             >
-              {saving ? (
-                <ActivityIndicator color={T.white} />
-              ) : (
-                <Text style={styles.saveText}>{t("wholesale_saveChanges")}</Text>
-              )}
+              <Text style={styles.btnText}>{saving ? "Saving…" : "Save settings"}</Text>
             </Pressable>
           </View>
-        ) : (
-          <Text style={styles.error}>{t("wholesale_failedLoad")}</Text>
         )}
-        {notice ? <Text style={styles.notice}>{notice}</Text> : null}
       </WholesaleShell>
     </WholesaleGate>
   );
 }
 
+function Row({
+  label,
+  value,
+  onChange,
+  disabled,
+}: {
+  label: string;
+  value: boolean;
+  onChange: (v: boolean) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <View style={styles.row}>
+      <Text style={styles.label}>{label}</Text>
+      <Switch value={value} onValueChange={onChange} disabled={disabled} />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  card: {
-    backgroundColor: T.white,
-    borderRadius: 16,
-    padding: 16,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
-  },
-  label: { fontSize: 13, fontWeight: "700", color: T.ink },
+  form: { gap: 16 },
+  fieldLabel: { fontSize: 12, fontWeight: "700", color: T.muted, textTransform: "uppercase", marginTop: 4 },
   input: {
-    marginTop: 6,
-    height: 44,
-    borderRadius: 12,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: T.line,
-    backgroundColor: T.mintSoft,
-    paddingHorizontal: 12,
-    fontSize: 15,
-    fontWeight: "600",
-    color: T.ink,
-  },
-  switchRow: {
-    marginTop: 18,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 12,
-  },
-  switchLabel: { flex: 1, fontSize: 14, fontWeight: "700", color: T.ink },
-  hint: { marginTop: 12, fontSize: 12, color: T.muted },
-  save: {
-    marginTop: 20,
-    height: 44,
+    backgroundColor: T.white,
     borderRadius: 12,
-    backgroundColor: T.accent,
-    alignItems: "center",
-    justifyContent: "center",
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    color: T.ink,
+    fontWeight: "600",
   },
-  saveDisabled: { opacity: 0.7 },
-  saveText: { color: T.white, fontWeight: "800", fontSize: 15 },
-  notice: { marginTop: 12, fontSize: 13, fontWeight: "700", color: T.accent },
+  row: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    backgroundColor: T.white,
+    borderRadius: 12,
+    padding: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: T.line,
+  },
+  label: { fontSize: 14, fontWeight: "600", color: T.ink, flex: 1, paddingRight: 12 },
+  hint: { fontSize: 12, color: T.muted, lineHeight: 18 },
+  btn: { backgroundColor: T.accent, borderRadius: 12, paddingVertical: 14, alignItems: "center" },
+  btnText: { color: T.white, fontWeight: "800" },
   error: { color: T.danger, fontWeight: "700" },
+  ok: { color: T.accent, fontWeight: "700" },
 });

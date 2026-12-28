@@ -1,67 +1,79 @@
 /**
- * Native boost campaign analytics detail.
+ * Native Boost Analytics — GET /api/boost-analytics
  */
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
-import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
-import React, { useCallback, useMemo, useState } from "react";
+import { useFocusEffect, useRouter, useLocalSearchParams } from "expo-router";
+import React, { useCallback, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  FlatList,
   Pressable,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   Text,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useAuth } from "@/context/AuthContext";
+import { AppHeader } from "@/components/shell/AppHeader";
 import { useLanguage } from "@/context/LanguageContext";
-import { friendlyApiError, tr } from "@/i18n/nativeScreens";
-import {
-  fetchBoostAnalytics,
-  type BoostAnalyticsDetail,
-} from "@/lib/boostApi";
+import { useAuth } from "@/context/AuthContext";
+import { fetchBoostAnalytics, type BoostAnalyticsSummary } from "@/lib/boostApi";
+import { formatMoney } from "@/lib/orderUi";
+import { resolveMediaUrl } from "@/lib/mediaUrl";
 
-function money(n: number): string {
-  return `$${n.toLocaleString(undefined, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
+const FOREST = "#146C43";
+const FOREST_DARK = "#0F5434";
+const MINT = "#ECFDF5";
+
+const RANGES = ["7d", "30d", "90d"] as const;
+
+const RANGE_LABELS: Record<(typeof RANGES)[number], string> = {
+  "7d": "7 days",
+  "30d": "30 days",
+  "90d": "90 days",
+};
+
+function statusStyle(status: string): { bg: string; fg: string } {
+  const s = status.toLowerCase();
+  if (s === "active" || s === "running") return { bg: MINT, fg: FOREST_DARK };
+  if (s === "pending") return { bg: "#DBEAFE", fg: "#1D4ED8" };
+  if (s === "paused") return { bg: "#FEF3C7", fg: "#B45309" };
+  return { bg: "#F1F5F9", fg: "#475569" };
 }
 
 export default function BoostAnalyticsScreen() {
-  const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { id: idParam } = useLocalSearchParams<{ id?: string }>();
-  const boostId = Number(idParam);
-  const { token, isLoading: authLoading } = useAuth();
   const { t } = useLanguage();
-
-  const [data, setData] = useState<BoostAnalyticsDetail | null>(null);
+  const { boostId } = useLocalSearchParams<{ boostId?: string }>();
+  const requestId = useRef(0);
+  const insets = useSafeAreaInsets();
+  const { token, isLoading: authLoading } = useAuth();
+  const [range, setRange] = useState<(typeof RANGES)[number]>("7d");
+  const [data, setData] = useState<BoostAnalyticsSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(
     async (mode: "initial" | "refresh" = "initial") => {
-      if (!token || !Number.isFinite(boostId)) return;
+      const current = ++requestId.current;
+      if (!token) return;
       if (mode === "refresh") setRefreshing(true);
-      else setError(null);
       try {
-        const detail = await fetchBoostAnalytics(boostId, { token });
-        setData(detail);
+        const rows = await fetchBoostAnalytics({ token }, { range, boostId: Number(boostId) || undefined });
+        if (current !== requestId.current) return;
+        setData(rows);
         setError(null);
       } catch (e) {
-        setError(
-          friendlyApiError(e instanceof Error ? e.message : undefined, t) ||
-            t("boost_analytics_loadError"),
-        );
+        if (current !== requestId.current) return;
+        setError(t("promoStatsError"));
+        setData({ campaigns: [], totals: {} });
       } finally {
-        setRefreshing(false);
+        if (current === requestId.current) setRefreshing(false);
       }
     },
-    [token, boostId, t],
+    [token, range, boostId, t],
   );
 
   useFocusEffect(
@@ -70,196 +82,328 @@ export default function BoostAnalyticsScreen() {
         router.replace("/auth/login");
         return;
       }
-      if (token && Number.isFinite(boostId)) void load("initial");
-    }, [authLoading, token, router, load, boostId]),
+      if (token) void load("initial");
+      return () => { requestId.current++; };
+    }, [authLoading, token, router, load]),
   );
 
-  const maxImpressions = useMemo(() => {
-    const series = data?.series ?? [];
-    return Math.max(1, ...series.map((p) => p.impressions));
-  }, [data?.series]);
+  const totals = data?.totals || {};
+  const campaignCount = data?.campaigns?.length ?? 0;
 
-  const o = data?.overview;
+  const listHeader = (
+    <View>
+      <LinearGradient
+        colors={[FOREST, FOREST_DARK]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.hero}
+      >
+        <Text style={styles.heroEyebrow}>Boost performance</Text>
+        <Text style={styles.heroTitle}>Boost analytics</Text>
+        <Text style={styles.heroSub}>
+          {t("promoStatsHint")}
+        </Text>
+      </LinearGradient>
 
-  return (
-    <View style={[styles.root, { paddingTop: insets.top + 8 }]} testID="boost-analytics">
-      <View style={styles.topBar}>
-        <Pressable onPress={() => router.back()} style={styles.back}>
-          <Feather name="arrow-left" size={20} color="#0F172A" />
-        </Pressable>
-        <Text style={styles.topTitle}>{t("boost_analytics_title")}</Text>
-        <View style={{ width: 40 }} />
+      <View style={styles.tabs}>
+        {RANGES.map((r) => {
+          const on = range === r;
+          return (
+            <Pressable
+              testID="auto-boost-analytics-8bf700e6"
+              key={r}
+              style={[styles.tab, on && styles.tabOn]}
+              onPress={() => setRange(r)}
+            >
+              <Text style={[styles.tabText, on && styles.tabTextOn]}>{RANGE_LABELS[r]}</Text>
+            </Pressable>
+          );
+        })}
       </View>
 
-      <ScrollView
-        contentContainerStyle={{ paddingBottom: insets.bottom + 32, gap: 14, paddingHorizontal: 16 }}
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={() => void load("refresh")} tintColor="#F97316" />
-        }
-      >
-        {error ? (
-          <View style={styles.errorBox}>
-            <Text style={styles.errorText}>{error}</Text>
-            <Pressable onPress={() => void load("initial")}>
-              <Text style={styles.retry}>{t("common_retry")}</Text>
-            </Pressable>
-          </View>
-        ) : null}
+      <View style={styles.statsGrid}>
+        <Stat icon="eye" label="Impressions" value={String(totals.impressions ?? 0)} />
+        <Stat icon="mouse-pointer" label="Clicks" value={String(totals.clicks ?? 0)} />
+        <Stat icon="percent" label="CTR" value={totals.impressions ? ((totals.clicks ?? 0) * 100 / totals.impressions).toFixed(1) + "%" : "—"} />
+        <Stat icon="play-circle" label={t("promoVideoViews")} value={String(totals.videoViews ?? 0)} />
+      </View>
 
-        {!data && !error ? <ActivityIndicator color="#F97316" style={{ marginTop: 40 }} /> : null}
+      <View style={styles.sectionHead}>
+        <Feather name="zap" size={16} color={FOREST_DARK} />
+        <Text style={styles.sectionTitle}>
+          Campaigns {data ? `(${campaignCount})` : ""}
+        </Text>
+      </View>
+    </View>
+  );
 
-        {o ? (
-          <>
-            <LinearGradient colors={["#F97316", "#F59E0B"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.hero}>
-              <View style={styles.heroRow}>
-                {o.thumbnail ? (
-                  <Image source={{ uri: o.thumbnail }} style={styles.heroThumb} contentFit="cover" />
-                ) : (
-                  <View style={[styles.heroThumb, styles.heroThumbFallback]}>
-                    <Feather name="zap" size={22} color="#fff" />
-                  </View>
-                )}
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.heroTitle} numberOfLines={2}>
-                    {o.title || t("boosts_title")}
-                  </Text>
-                  <Text style={styles.heroMeta}>
-                    {o.status || "—"}
-                    {o.plan ? ` · ${o.plan}` : ""}
-                  </Text>
-                </View>
+  return (
+    <View style={styles.root}>
+      <AppHeader title="Boost analytics" showBrand={false} showBack showCart={false} />
+      {!data && !error ? (
+        <View style={styles.center}>
+          <ActivityIndicator color={FOREST} />
+          <Text style={styles.loadingHint}>Loading analytics…</Text>
+        </View>
+      ) : (
+        <FlatList
+          data={data?.campaigns ?? []}
+          keyExtractor={(item) => String(item.boostId)}
+          ListHeaderComponent={listHeader}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => void load("refresh")}
+              tintColor={FOREST}
+            />
+          }
+          contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 32 }]}
+          ListEmptyComponent={
+            <View style={styles.emptyCard}>
+              <View style={styles.emptyIconWrap}>
+                <Feather name="zap" size={26} color={FOREST} />
               </View>
-            </LinearGradient>
-
-            <View style={styles.metrics}>
-              {[
-                { key: "imp", label: t("boosts_impressions"), value: String(o.impressions) },
-                { key: "clk", label: t("boosts_clicks"), value: String(o.clicks) },
-                { key: "vid", label: t("boost_analytics_videoViews"), value: String(o.videoViews) },
-                {
-                  key: "ctr",
-                  label: t("boost_analytics_ctr"),
-                  value: o.ctr != null ? `${o.ctr}%` : "—",
-                },
-                { key: "spend", label: t("boosts_spent"), value: money(o.spend) },
-                { key: "budget", label: t("boosts_budget"), value: money(o.budget) },
-              ].map((m) => (
-                <View key={m.key} style={styles.metricCard}>
-                  <Text style={styles.metricValue}>{m.value}</Text>
-                  <Text style={styles.metricLabel}>{m.label}</Text>
-                </View>
-              ))}
-            </View>
-
-            <View style={styles.seriesCard}>
-              <Text style={styles.seriesTitle}>{t("boost_analytics_daily")}</Text>
-              {(data?.series.length ?? 0) === 0 ? (
-                <Text style={styles.seriesEmpty}>{t("boost_analytics_noSeries")}</Text>
-              ) : (
-                <View style={styles.bars}>
-                  {(data?.series ?? []).slice(-14).map((p) => {
-                    const h = Math.max(4, Math.round((p.impressions / maxImpressions) * 72));
-                    return (
-                      <View key={p.date} style={styles.barCol}>
-                        <View style={[styles.bar, { height: h }]} />
-                        <Text style={styles.barCap}>
-                          {p.date.slice(5) || p.date}
-                        </Text>
-                      </View>
-                    );
-                  })}
-                </View>
+              <Text style={styles.emptyTitle}>
+                {error || t("promoNoCampaigns")}
+              </Text>
+              {error && (
+                <Pressable accessibilityRole="button" style={{ minHeight: 44, justifyContent: "center" }}
+                  onPress={() => void load("refresh")}>
+                  <Text style={styles.emptySub}>{t("pvRetry")}</Text>
+                </Pressable>
               )}
-              {(data?.series.length ?? 0) > 0 ? (
-                <Text style={styles.seriesHint}>
-                  {tr(t, "boost_analytics_lastDays", { n: Math.min(14, data?.series.length ?? 0) })}
-                </Text>
-              ) : null}
             </View>
+          }
+          renderItem={({ item }) => {
+            const thumb = resolveMediaUrl(item.thumbnail) || item.thumbnail;
+            const chip = statusStyle(item.status);
+            const canRenew = Boolean(item.canRenew);
+            return (
+              <View style={styles.card} testID="auto-boost-analytics-0dbc97d6">
+                <Pressable
+                  style={styles.cardMain}
+                  onPress={() => router.push(`/listing/${item.listingId}`)}
+                >
+                  {thumb ? (
+                    <Image source={{ uri: thumb }} style={styles.thumb} contentFit="cover" />
+                  ) : (
+                    <View style={[styles.thumb, styles.thumbEmpty]}>
+                      <Feather name="image" size={18} color={FOREST} />
+                    </View>
+                  )}
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={styles.title} numberOfLines={2}>
+                      {item.title}
+                    </Text>
+                    <View style={[styles.statusPill, { backgroundColor: chip.bg }]}>
+                      <Text style={[styles.statusPillText, { color: chip.fg }]}>
+                        {item.status} · CTR {item.ctr}%
+                      </Text>
+                    </View>
+                    <Text style={styles.stats}>
+                      {item.impressions} imps · {item.clicks} clicks
+                    </Text>
+                    <Text style={styles.spendLine}>
+                      {t("promoEstimated")} {formatMoney(item.spend)} / {formatMoney(item.budget)}
+                    </Text>
+                  </View>
+                  <View style={styles.chevronTile}>
+                    <Feather name="chevron-right" size={18} color={FOREST} />
+                  </View>
+                </Pressable>
+                {canRenew ? (
+                  <Pressable
+                    style={styles.renewBtn}
+                    onPress={() =>
+                      router.push({
+                        pathname: "/boost-renew",
+                        params: {
+                          boostId: String(item.boostId),
+                          listingId: String(item.listingId),
+                        },
+                      } as any)
+                    }
+                    testID={`analytics-renew-${item.boostId}`}
+                  >
+                    <Feather name="refresh-cw" size={14} color="#fff" />
+                    <Text style={styles.renewBtnText}>{t("pvRenewBoost") || "Renew Boost"}</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            );
+          }}
+        />
+      )}
+    </View>
+  );
+}
 
-            {o.listingId ? (
-              <Pressable
-                style={styles.linkBtn}
-                onPress={() => router.push(`/listing/${o.listingId}` as never)}
-              >
-                <Feather name="external-link" size={16} color="#F97316" />
-                <Text style={styles.linkBtnText}>{t("boost_analytics_openListing")}</Text>
-              </Pressable>
-            ) : null}
-          </>
-        ) : null}
-      </ScrollView>
+function Stat({
+  icon,
+  label,
+  value,
+}: {
+  icon: keyof typeof Feather.glyphMap;
+  label: string;
+  value: string;
+}) {
+  return (
+    <View style={styles.stat}>
+      <View style={styles.statIconWrap}>
+        <Feather name={icon} size={14} color={FOREST} />
+      </View>
+      <Text style={styles.statValue} numberOfLines={1}>
+        {value}
+      </Text>
+      <Text style={styles.statLabel}>{label}</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: "#F8FAFC" },
-  topBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    marginBottom: 8,
-  },
-  back: {
-    width: 40,
-    height: 40,
+  hero: {
+    marginBottom: 12,
     borderRadius: 20,
+    padding: 16,
+  },
+  heroEyebrow: {
+    fontSize: 11,
+    fontWeight: "800",
+    color: "rgba(255,255,255,0.75)",
+    textTransform: "uppercase",
+    letterSpacing: 0.6,
+  },
+  heroTitle: { fontSize: 22, fontWeight: "900", color: "#FFFFFF", marginTop: 4 },
+  heroSub: {
+    fontSize: 13,
+    color: "rgba(255,255,255,0.88)",
+    marginTop: 6,
+    lineHeight: 18,
+  },
+  tabs: { flexDirection: "row", paddingBottom: 12, gap: 6 },
+  tab: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 14,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    alignItems: "center",
+  },
+  tabOn: { backgroundColor: FOREST_DARK, borderColor: FOREST_DARK },
+  tabText: { fontSize: 12, fontWeight: "800", color: "#475569" },
+  tabTextOn: { color: "#fff" },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 10 },
+  loadingHint: { fontSize: 13, color: "#64748B", fontWeight: "600" },
+  list: { paddingHorizontal: 12, paddingTop: 4 },
+  statsGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginBottom: 16,
+  },
+  stat: {
+    width: "48%",
+    flexGrow: 1,
+    backgroundColor: MINT,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "#A7F3D0",
+    padding: 12,
+  },
+  statIconWrap: {
+    width: 28,
+    height: 28,
+    borderRadius: 10,
+    backgroundColor: "#FFFFFF",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#fff",
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
+    marginBottom: 6,
   },
-  topTitle: { fontSize: 15, fontWeight: "800", color: "#0F172A" },
-  hero: { borderRadius: 18, padding: 16 },
-  heroRow: { flexDirection: "row", gap: 12, alignItems: "center" },
-  heroThumb: { width: 56, height: 56, borderRadius: 12, backgroundColor: "rgba(255,255,255,0.2)" },
-  heroThumbFallback: { alignItems: "center", justifyContent: "center" },
-  heroTitle: { color: "#fff", fontSize: 16, fontWeight: "900" },
-  heroMeta: { color: "rgba(255,255,255,0.85)", fontSize: 12, fontWeight: "700", marginTop: 4, textTransform: "capitalize" },
-  metrics: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  metricCard: {
-    width: "31.5%",
-    backgroundColor: "#fff",
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
-    paddingVertical: 12,
-    paddingHorizontal: 8,
+  statValue: { fontSize: 17, fontWeight: "900", color: FOREST_DARK },
+  statLabel: { marginTop: 4, fontSize: 11, fontWeight: "700", color: "#64748B" },
+  sectionHead: {
+    flexDirection: "row",
     alignItems: "center",
+    gap: 8,
+    marginBottom: 10,
   },
-  metricValue: { fontSize: 15, fontWeight: "900", color: "#0F172A" },
-  metricLabel: { fontSize: 10, fontWeight: "700", color: "#64748B", marginTop: 4, textAlign: "center" },
-  seriesCard: {
+  sectionTitle: { fontSize: 16, fontWeight: "800", color: "#0F172A" },
+  card: {
     backgroundColor: "#fff",
     borderRadius: 16,
     borderWidth: 1,
     borderColor: "#E2E8F0",
-    padding: 14,
+    padding: 12,
+    marginBottom: 10,
+    shadowColor: "#0F172A",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 2,
+    gap: 10,
+  },
+  cardMain: {
+    flexDirection: "row",
+    alignItems: "center",
     gap: 12,
   },
-  seriesTitle: { fontSize: 14, fontWeight: "800", color: "#0F172A" },
-  seriesEmpty: { fontSize: 13, color: "#94A3B8", fontWeight: "600" },
-  bars: { flexDirection: "row", alignItems: "flex-end", gap: 4, minHeight: 90 },
-  barCol: { flex: 1, alignItems: "center", gap: 4 },
-  bar: { width: "100%", maxWidth: 18, borderRadius: 4, backgroundColor: "#F97316" },
-  barCap: { fontSize: 8, color: "#94A3B8", fontWeight: "700" },
-  seriesHint: { fontSize: 11, color: "#94A3B8", fontWeight: "600" },
-  linkBtn: {
-    height: 44,
+  thumb: { width: 64, height: 64, borderRadius: 12, backgroundColor: MINT },
+  thumbEmpty: { alignItems: "center", justifyContent: "center" },
+  title: { fontSize: 15, fontWeight: "800", color: "#0F172A" },
+  statusPill: {
+    alignSelf: "flex-start",
+    marginTop: 6,
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  statusPillText: { fontSize: 10, fontWeight: "800", textTransform: "capitalize" },
+  stats: { marginTop: 6, fontSize: 12, color: "#64748B", fontWeight: "600" },
+  spendLine: { marginTop: 2, fontSize: 13, fontWeight: "800", color: FOREST },
+  chevronTile: {
+    width: 36,
+    height: 36,
     borderRadius: 12,
-    borderWidth: 1.5,
-    borderColor: "#FDBA74",
-    backgroundColor: "#FFF7ED",
+    backgroundColor: MINT,
     alignItems: "center",
     justifyContent: "center",
+  },
+  renewBtn: {
+    backgroundColor: "#F97316",
+    borderRadius: 12,
+    minHeight: 42,
     flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
     gap: 8,
   },
-  linkBtnText: { color: "#C2410C", fontWeight: "800", fontSize: 13 },
-  errorBox: { backgroundColor: "#FEF2F2", borderRadius: 12, padding: 14, gap: 8 },
-  errorText: { color: "#B91C1C", fontWeight: "700" },
-  retry: { color: "#F97316", fontWeight: "800" },
+  renewBtnText: { color: "#fff", fontSize: 13, fontWeight: "800" },
+  emptyCard: {
+    marginTop: 8,
+    backgroundColor: "#fff",
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    padding: 24,
+    alignItems: "center",
+  },
+  emptyIconWrap: {
+    width: 56,
+    height: 56,
+    borderRadius: 16,
+    backgroundColor: MINT,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 12,
+  },
+  emptyTitle: { fontSize: 16, fontWeight: "800", color: "#0F172A", textAlign: "center" },
+  emptySub: {
+    marginTop: 8,
+    fontSize: 13,
+    color: "#64748B",
+    textAlign: "center",
+    lineHeight: 18,
+  },
 });

@@ -1,3 +1,4 @@
+import { requireTrustedUploadPath } from "./trustedUploadPath";
 /**
  * Edit profile — PUT /api/users/:id, language/theme/password, avatar upload via Wasabi proxy.
  */
@@ -139,12 +140,11 @@ export async function uploadAvatarImage(
   if (!uploadURL) throw new Error("No upload URL returned");
 
   // uploadURL is typically `/api/storage/uploads/put-proxy/...`
-  const absolutePut = uploadURL.startsWith("http")
-    ? uploadURL
-    : `${getApiBase().replace(/\/api$/, "")}${uploadURL}`;
+  const absolutePut = `${getApiBase().replace(/\/api$/, "")}${requireTrustedUploadPath(uploadURL)}`;
 
   const putRes = await fetch(absolutePut, {
     method: "PUT",
+    redirect: "error",
     headers: {
       "Content-Type": contentType,
       "Content-Length": String(size),

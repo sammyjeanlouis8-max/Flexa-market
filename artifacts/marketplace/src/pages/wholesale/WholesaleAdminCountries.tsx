@@ -1,19 +1,19 @@
-import { WholesaleSimplePage } from "@/pages/wholesale/WholesaleSimplePage";
+import { fetchWholesaleAdminCountries } from "@/lib/wholesaleApi";
+import { WholesaleAdminList } from "./WholesaleAdminList";
 
 export default function WholesaleAdminCountries() {
   return (
-    <WholesaleSimplePage
+    <WholesaleAdminList
       titleKey="wholesale.adminCountries"
       subtitleKey="wholesale.adminCountriesSub"
-      stats={[
-        { label: "Live", labelKey: "wholesale.live", value: "3" },
-      ]}
-      items={[
-        { title: "Haiti", meta: "4 depots", href: "/wholesale/country/Haiti", badge: "On" },
-        { title: "USA", meta: "1 depot", href: "/wholesale/country/USA", badge: "On" },
-        { title: "Dominican Republic", meta: "1 depot", href: "/wholesale/country/Dominican%20Republic", badge: "On" },
-
-      ]}
+      load={fetchWholesaleAdminCountries}
+      items={rows => rows.map(r => ({
+        title: r.country,
+        meta: `${r.products} products · ${r.warehouses} warehouses · ${r.verified} verified`,
+        badge: r.verified > 0 ? "live" : undefined,
+      }))}
+      emptyTitle="No country metrics yet"
+      emptyBody="No warehouse data is available for this region."
     />
   );
 }

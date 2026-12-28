@@ -1,57 +1,85 @@
+import { Image } from "expo-image";
+import { useFocusEffect, useRouter } from "expo-router";
+import React, { useCallback, useState } from "react";
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { Feather } from "@expo/vector-icons";
+import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { useLanguage } from "@/context/LanguageContext";
-import { useRouter } from "expo-router";
-import React from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
-import { WholesaleSimplePage } from "@/components/wholesale/WholesaleSimplePage";
+import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
+import { useAuth } from "@/context/AuthContext";
+import { fetchSellerMedia } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
-export default function WholesaleSellerMediaScreen() {
+export default function MediaLibraryScreen() {
   const { t } = useLanguage();
+  const { token } = useAuth();
   const router = useRouter();
+  const [photos, setPhotos] = useState<Awaited<ReturnType<typeof fetchSellerMedia>>["photos"]>([]);
+  const [videos, setVideos] = useState<Awaited<ReturnType<typeof fetchSellerMedia>>["videos"]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    if (!token) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await fetchSellerMedia({ token });
+      setPhotos(data.photos);
+      setVideos(data.videos);
+    } catch (e: any) {
+      setError(e?.message || "Failed to load media");
+    } finally {
+      setLoading(false);
+    }
+  }, [token]);
+
+  useFocusEffect(useCallback(() => { void load(); }, [load]));
 
   return (
-    <WholesaleSimplePage
-      title={t("wholesale_mediaTitle")}
-      subtitle={t("wholesale_mediaSubtitle")}
-      stats={[{ label: t("wholesale_images"), value: "18" }]}
-      items={[
-        { title: "rice-main.jpg", meta: "Used on 2 listings", href: "/wholesale/seller", badge: "Image" },
-        { title: "depot-door.jpg", meta: "Warehouse proof", href: "/wholesale/seller/warehouse", badge: "Image" },
-      ]}
-      actions={
-        <View style={styles.wrap}>
-          <View style={styles.tip}>
-            <Text style={styles.tipTitle}>Listing photo tips</Text>
-            <Text style={styles.tipBody}>
-              Use clear depot stock photos — bag counts, pallet stacks, and warehouse doors help buyers trust chat deals.
-            </Text>
+    <WholesaleGate>
+      <WholesaleShell title={t("wholesale_titleMediaLibrary") || "Media library"} subtitle={t("wholesale_subtitleMediaLibrary") || "Photos and videos stored separately per product"}>
+        {loading ? (
+          <ActivityIndicator color={T.accent} />
+        ) : error ? (
+          <Text style={styles.error}>{error}</Text>
+        ) : (
+          <View style={styles.wrap}>
+            <Text style={styles.section}>Photos ({photos.length})</Text>
+            <View style={styles.grid}>
+              {photos.map((p, i) => (
+                <Pressable testID="auto-media-0f77873a" key={`${p.url}-${i}`} onPress={() => router.push(`/wholesale/seller/products/${p.productId}/edit`)}>
+                  <Image source={{ uri: p.url }} style={styles.thumb} contentFit="cover" />
+                </Pressable>
+              ))}
+            </View>
+            {photos.length === 0 ? <Text style={styles.empty}>No product photos yet.</Text> : null}
+            <Text style={[styles.section, { marginTop: 16 }]}>Videos ({videos.length})</Text>
+            <View style={styles.grid}>
+              {videos.map((v, i) => (
+                <Pressable testID="auto-media-44fae902"
+                  key={`${v.url}-${i}`}
+                  style={[styles.thumb, styles.video]}
+                  onPress={() => router.push(`/wholesale/seller/products/${v.productId}/edit`)}
+                >
+                  <Feather name="video" size={20} color={T.white} />
+                </Pressable>
+              ))}
+            </View>
+            {videos.length === 0 ? <Text style={styles.empty}>No product videos yet.</Text> : null}
           </View>
-          <Pressable style={styles.cta} onPress={() => router.push("/wholesale/seller/new")}>
-            <Text style={styles.ctaText}>Add listing with photos</Text>
-          </Pressable>
-        </View>
-      }
-    />
+        )}
+      </WholesaleShell>
+    </WholesaleGate>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { gap: 10 },
-  tip: {
-    backgroundColor: T.mint,
-    borderRadius: 12,
-    padding: 14,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
-  },
-  tipTitle: { fontSize: 13, fontWeight: "800", color: T.ink },
-  tipBody: { marginTop: 6, fontSize: 13, color: T.muted, lineHeight: 18 },
-  cta: {
-    backgroundColor: T.accent,
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    alignItems: "center",
-  },
-  ctaText: { color: T.white, fontWeight: "800", fontSize: 13 },
+  wrap: { gap: 8 },
+  section: { fontSize: 13, fontWeight: "800", color: T.ink },
+  grid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  thumb: { width: 88, height: 88, borderRadius: 10, backgroundColor: T.mint },
+  video: { alignItems: "center", justifyContent: "center", backgroundColor: T.forest },
+  empty: { color: T.muted, fontSize: 13 },
+  error: { color: T.danger, fontWeight: "700" },
 });

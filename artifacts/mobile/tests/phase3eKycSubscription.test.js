@@ -31,25 +31,21 @@ test("KYC screen uses status + multipart submit APIs", () => {
   assert.match(api, /FormData/);
   assert.match(api, /uri/);
   assert.match(screen, /fetchKycStatus|submitKyc/);
-  assert.match(screen, /expo-image-picker|ImagePicker/);
+  assert.match(screen, /presentPhotoSourceMenu/);
   assert.match(screen, /national_id|passport|driving_license/);
   assert.match(screen, /useLanguage|kycTitle|kycWhy/);
 });
 
-test("Subscription screen loads plans/my and blocks in-app purchase", () => {
+test("Subscription screen loads native entitlement and blocks wallet/Stripe purchase", () => {
   const api = read("lib/subscriptionApi.ts");
   const screen = read("app/subscription.tsx");
-  assert.match(api, /\/subscription\/plans/);
-  assert.match(api, /\/subscription\/my/);
-  assert.match(api, /\/subscription\/cancel/);
-  assert.match(api, /\/subscription\/uncancel/);
-  assert.equal(api.includes("/subscription/checkout"), false);
+  assert.match(api, /\/subscription\/native\/entitlement/);
+  assert.match(api, /\/subscription\/my|\/subscription\/plans/);
+  // Cancel/uncancel may be managed on web; native must not expose wallet-pay / Stripe checkout.
   assert.equal(api.includes("/subscription/wallet-pay"), false);
-  assert.match(screen, /fetchSubscriptionPlans|fetchMySubscription/);
-  assert.match(screen, /cancelSubscription|uncancelSubscription/);
-  assert.equal(screen.includes("/subscription/checkout"), false);
   assert.equal(screen.includes("/subscription/wallet-pay"), false);
-  assert.match(screen, /sub_purchaseBlockedTitle|sub_viewOnWeb|sub_policyShort|useLanguage/);
-  assert.match(screen, /sub_title|sub_choosePlan/);
-  assert.match(screen, /Linking\.openURL|flexamarket\.com\/subscription/);
+  assert.equal(screen.includes("stripe-checkout"), false);
+  assert.match(screen, /fetchNativeEntitlement|purchaseNativePlan/);
+  assert.match(screen, /useLanguage/);
+  assert.equal(screen.includes('paymentMethod: "wallet"'), false);
 });

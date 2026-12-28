@@ -1,3 +1,6 @@
+import { checkDelivery, handoffFields } from "../lib/handoffPolicy";
+import { verifiedListingPhotos } from "../lib/verifiedListingPhotos";
+import { marketLimitPayload } from "../lib/webPlans";
 import { contactOnlyError, hasContactOnlyListing } from "../lib/contactOnlyCheckout";
 import { createHash } from "node:crypto";
 import { Router } from "express";
@@ -8,9 +11,15 @@ import { alias } from "drizzle-orm/pg-core";
 import { requireAuth, optionalAuth, requireNotRestricted, hasRole, isAdminAccessSuspended } from "../middlewares/auth";
 import { requireListingPublicationAccess } from "../middlewares/listingPublicationAccess";
 import { CreateListingBody, UpdateListingBody, BoostListingBody } from "@workspace/api-zod";
+import {
+  validateSellerCurrency,
+  defaultCurrencyForCountry,
+  FlexaCurrencyError,
+} from "../lib/flexaCurrency";
 import { resolveListingDeliveryMethod } from "../lib/listingDeliveryPolicy";
 import { computeProximity, scoreToLevel, buildProximitySql, buildDistanceSql, type GeoUser } from "../lib/geoRanking";
-import { evaluateProductEligibility, isPubliclyDiscoverable } from "../lib/productEligibility";
+import { isPubliclyDiscoverable } from "../lib/productEligibility";
+import { evaluateProductVerification } from "../lib/productVerification";
 import { isStripeOnlySale } from "../lib/usSellerPayoutPolicy";
 import { requireNewSalePayout, NEW_SALE_PAYOUT_ERROR } from "../lib/newSalePayoutPolicy";
 import { quoteForListing } from "../lib/commission";
@@ -23,9 +32,19 @@ import { emitListingEngagement } from "../lib/socketServer";
 import { queueNewListingPush } from "../lib/listing-notifications";
 import { cleanListingImages, hasUsableListingImage, keepPublicListingsWithPhotos, listingHasUsableImageSql } from "../lib/listingMedia";
 import {
+  isQaListing,
+  publicListingNotQaSql,
+  publicSellerPhone,
+  trimListingText,
+} from "../lib/publicListingHygiene";
+import { enqueueListingHeroImageEval } from "../lib/marketHeroImageEval";
+import { getEmergencyBlock } from "../lib/emergencyControls";
+import {
   canonicalizeListingVideoUrl,
   normalizedVideoStorageKey,
 } from "../lib/boostVideoAsset";
+import { assertCanActivateMarketListing } from "../lib/marketQuota";
+import { resolveSellerEntitlement } from "../lib/sellerPlans";
 import {
   derivePromaxViewerGroup,
   deriveLegacyPromaxGroup,
@@ -35,8 +54,13 @@ import {
   paginateLegacyPage,
   pinPromaxFreshItems,
   orderPromaxItems,
+  scopePromaxSnapshotGroups,
   type PromaxGroup,
 } from "../lib/promaxRotation";
+import {
+  buildBoostGpsFix,
+  isInterstitialEligibleForGeoPlaces,
+} from "../lib/boostDelivery";
 import {
   BOOST_IMPRESSIONS_PER_USD,
   isUndefinedTableError,
@@ -44,9 +68,20 @@ import {
   matchesPromaxAudience,
 } from "../lib/promaxBoostGating";
 import {
+  calculateInterestDecay,
+  calculateRecommendationScore,
+  clampFeedLimit,
+  decodeFeedCursor,
+  diversifyProducts,
+  encodeFeedCursor,
   escapeIlikePattern,
+  injectFreshExploration,
+  mixHomePicks,
+  parseFeedMode,
+  RECOMMENDATION_WEIGHTS,
   scoreSearchRelevance,
   sortPersonalizedRank,
+  whyThisProductReasons,
 } from "../lib/personalizedFeed";
 import { logger } from "../lib/logger";
 import {
@@ -54,12 +89,76 @@ import {
   filterPublicMediaUrls,
   isMediaPubliclyAllowed,
 } from "../lib/mediaReviewService";
+import { notifySellerListingModeration } from "../lib/listingModerationNotify";
+import { startListingAiReviewClock } from "../lib/listingAiAutoReview";
 import {
   getAdminScopeCities,
   hasGlobalCountryAdminScope,
   listingInAdminScope,
   parseAdminCountries,
 } from "../lib/adminScope";
+import {
+  canonicalizeMarketplaceCountry,
+  listingCountryMatchesViewer,
+  marketplaceCountrySqlCondition,
+} from "../lib/marketplaceCountryEligibility";
+
+/** First Home page: weave brand-new same-country listings so every shopper sees them. */
+async function pinSameCountryFreshOnDiscoveryPage<T extends { id: number }>(
+  pageListings: T[],
+  opts: {
+    pageNum: number;
+    limitNum: number;
+    marketCountry: string | null;
+    formatFresh: (
+      row: {
+        listings: typeof listingsTable.$inferSelect;
+        users: typeof usersTable.$inferSelect | null;
+        categories: typeof categoriesTable.$inferSelect | null;
+        subcategories: typeof subcategoriesTable.$inferSelect | null;
+      },
+    ) => Promise<T>;
+  },
+): Promise<T[]> {
+  if (opts.pageNum !== 1 || !opts.marketCountry || opts.limitNum < 1) {
+    return pageListings;
+  }
+  const since = new Date(Date.now() - 7 * 86_400_000);
+  const freshRows = await db
+    .select({
+      listings: listingsTable,
+      users: usersTable,
+      categories: categoriesTable,
+      subcategories: subcategoriesTable,
+    })
+    .from(listingsTable)
+    .innerJoin(usersTable, eq(listingsTable.sellerId, usersTable.id))
+    .leftJoin(categoriesTable, eq(listingsTable.categoryId, categoriesTable.id))
+    .leftJoin(subcategoriesTable, eq(listingsTable.subcategoryId, subcategoriesTable.id))
+    .where(
+      and(
+        eq(listingsTable.status, "available"),
+        eq(listingsTable.moderationStatus, "approved"),
+        listingHasUsableImageSql(),
+        publicListingNotQaSql(),
+        or(isNull(listingsTable.stockQuantity), gt(listingsTable.stockQuantity, 0))!,
+        marketplaceCountrySqlCondition(listingsTable.country, opts.marketCountry) as any,
+        sql`coalesce(${listingsTable.lifecycleStatus}, 'published') NOT IN ('suspended','archived','deleted','rejected','sold','draft')`,
+        gte(listingsTable.createdAt, since),
+      ),
+    )
+    .orderBy(desc(listingsTable.createdAt), desc(listingsTable.id))
+    .limit(8);
+
+  if (!freshRows.length) return pageListings;
+  const formatted = await Promise.all(freshRows.map((row) => opts.formatFresh(row)));
+  const fresh = keepPublicListingsWithPhotos(formatted as Array<T & { images?: unknown }>) as T[];
+  return injectFreshExploration(pageListings, fresh, {
+    maxFresh: 4,
+    limit: opts.limitNum,
+    pinCount: 0,
+  });
+}
 
 const CITIES_BY_COUNTRY: Record<string, string[]> = {
   Haiti: ["Port-au-Prince","Cap-Haïtien","Pétion-Ville","Delmas","Carrefour","Jacmel","Les Cayes","Gonaïves","Jérémie","Port-de-Paix"],
@@ -143,31 +242,68 @@ function toStreamingVideoUrl(url: string): string {
 function getAdminScopeCountriesList(user: any): string[] {
   if (!user || user.isSuperAdmin || hasGlobalCountryAdminScope(user)) return [];
   const parsedCountries = parseAdminCountries(user);
-  if (parsedCountries.length > 0) return parsedCountries;
-  if (user.adminScopeCountry) return [user.adminScopeCountry];
+  if (parsedCountries.length > 0) {
+    return parsedCountries.map((c) => canonicalizeMarketplaceCountry(c) ?? c);
+  }
+  if (user.adminScopeCountry) {
+    return [canonicalizeMarketplaceCountry(user.adminScopeCountry) ?? user.adminScopeCountry];
+  }
   return [];
+}
+
+/** Resolve storefront browsing country (explicit manual pick beats registration country). */
+function resolveStorefrontQueryCountry(
+  req: any,
+  rawQueryCountry: unknown,
+): string | null {
+  const requested = canonicalizeMarketplaceCountry(
+    typeof rawQueryCountry === "string" ? rawQueryCountry : "",
+  );
+  if (requested) return requested;
+  if (req.userId) {
+    return canonicalizeMarketplaceCountry(req.user?.country);
+  }
+  return null;
+}
+
+function buildSameCountryGeoUser(user: any, targetCountry: string | null | undefined): GeoUser | null {
+  if (!user) return null;
+  if (targetCountry && !listingCountryMatchesViewer(user.country, targetCountry)) {
+    return null;
+  }
+  return {
+    country: user.country ?? null,
+    state: user.state ?? null,
+    neighborhood: user.neighborhood ?? null,
+    location: user.location ?? null,
+    latitude: user.latitude ?? null,
+    longitude: user.longitude ?? null,
+  };
 }
 
 /** Appends country-scope conditions without allowing scoped admins to widen access. */
 function enforceAdminCountryScope(conditions: any[], user: any, country?: string): void {
   const isSuperAdmin = user?.isSuperAdmin;
+  const canonicalCountry = canonicalizeMarketplaceCountry(country);
   // Super admin and global-country admin may select any one country or omit it
   // to see every country. Global-country access does not grant Super Admin.
   if (isSuperAdmin || hasGlobalCountryAdminScope(user)) {
-    if (country) conditions.push(eq(listingsTable.country!, country));
+    if (canonicalCountry) conditions.push(marketplaceCountrySqlCondition(listingsTable.country, canonicalCountry) as any);
     return;
   }
 
   const list = getAdminScopeCountriesList(user);
-  if (country) {
+  if (canonicalCountry) {
     // The UI only offers assigned countries, but the API must enforce the
     // same boundary in case a caller tampers with the query parameter.
-    conditions.push(list.includes(country)
-      ? eq(listingsTable.country!, country)
+    conditions.push(list.some((c) => listingCountryMatchesViewer(c, canonicalCountry))
+      ? marketplaceCountrySqlCondition(listingsTable.country, canonicalCountry) as any
       : sql`false`);
   } else {
-    if (list.length === 1) conditions.push(eq(listingsTable.country!, list[0]));
-    else if (list.length > 1) conditions.push(inArray(listingsTable.country!, list) as any);
+    if (list.length === 1) conditions.push(marketplaceCountrySqlCondition(listingsTable.country, list[0]) as any);
+    else if (list.length > 1) {
+      conditions.push(or(...list.map((c) => marketplaceCountrySqlCondition(listingsTable.country, c))) as any);
+    }
     else conditions.push(sql`false`);
   }
 
@@ -276,7 +412,7 @@ async function formatListing(
   }
       return {
     id: listing.id,
-    title: listing.title,
+    title: trimListingText(listing.title),
     description: listing.description,
     price: listing.price,
     currency: (listing.currency ?? "USD") as "USD" | "HTG" | "DOP",
@@ -329,7 +465,14 @@ async function formatListing(
     sellerAvatar: sellerAvatarOut,
     sellerRating: seller.rating,
     sellerIsVerified: seller.isVerified,
-    sellerPhone: seller.phone ?? null,
+    sellerPhone: publicSellerPhone(seller.phone, {
+      listing: {
+        subcategorySlug: subcat?.slug ?? null,
+        subcategory: subcat?.name ?? null,
+        categorySlug: cat?.slug ?? null,
+        category: cat?.name ?? null,
+      },
+    }),
     sellerSubscriptionPlan: (() => {
       const plan = seller.subscriptionPlan ?? "basic";
       const expired = seller.subscriptionExpiresAt && new Date(seller.subscriptionExpiresAt) < new Date();
@@ -356,7 +499,8 @@ async function formatListing(
 
 router.get("/listings", optionalAuth, async (req, res): Promise<void> => {
   try {
-  const { q, category, subcategory, minPrice, maxPrice, condition, location, city, country, boosted, scope, hourKey, promaxDemotedIds, promaxDemotionsPinned, promaxFreshIds, promaxFreshIdsPinned, promaxResolvedScope, promaxDisabled, page = "1", limit = "20" } = req.query as Record<string, string>;
+  const { q, category, subcategory, minPrice, maxPrice, condition, location, city, country: countryRaw, boosted, scope, hourKey, promaxDemotedIds, promaxDemotionsPinned, promaxFreshIds, promaxFreshIdsPinned, promaxResolvedScope, promaxDisabled, catalogBrowse, page = "1", limit = "20" } = req.query as Record<string, string>;
+  const country = canonicalizeMarketplaceCountry(countryRaw) ?? "";
   const pageNum = parseInt(page, 10) || 1;
   const limitNum = Math.min(parseInt(limit, 10) || 20, 50);
   const offset = (pageNum - 1) * limitNum;
@@ -367,6 +511,7 @@ router.get("/listings", optionalAuth, async (req, res): Promise<void> => {
     eq(listingsTable.moderationStatus, "approved"),
     sql`coalesce(${listingsTable.lifecycleStatus}, 'published') NOT IN ('suspended', 'archived')`,
     listingHasUsableImageSql(),
+    publicListingNotQaSql(),
     or(isNull(listingsTable.stockQuantity), gt(listingsTable.stockQuantity, 0)) as any,
   ];
   excludeBlockedSellers(baseConditions, req.userId);
@@ -385,49 +530,31 @@ router.get("/listings", optionalAuth, async (req, res): Promise<void> => {
   }
 
   const isAdmin = hasRole(req.user, "admin");
-  if (req.userId && req.user?.country && !isAdmin) {
+  const effectiveCountry = resolveStorefrontQueryCountry(req, countryRaw);
+  if (isAdmin) {
+    enforceAdminCountryScope(baseConditions, req.user, country || undefined);
+  } else if (effectiveCountry) {
     // STRICT country gate FIRST — paid boosts, audience ALL, 72h exposure, and
     // trending scores never admit a listing from another marketplace country.
-    baseConditions.push(eq(listingsTable.country!, req.user.country));
-  } else if (isAdmin) {
-    enforceAdminCountryScope(baseConditions, req.user, country || undefined);
-  } else if (!req.userId && country) {
-    baseConditions.push(eq(listingsTable.country!, country));
-  } else if (!req.userId && !country) {
-    // Guests must declare a marketplace country — fail closed (no global dump).
-    baseConditions.push(sql`false` as any);
-  } else if (req.userId && !req.user?.country && !isAdmin) {
-    // Authenticated shoppers without a selected country see nothing until they pick one.
+    baseConditions.push(marketplaceCountrySqlCondition(listingsTable.country, effectiveCountry) as any);
+  } else {
+    // Viewers without a selected marketplace country fail closed (no global dump).
     baseConditions.push(sql`false` as any);
   }
 
-  const geoUser: GeoUser | null = req.user
-    ? {
-        country: req.user.country ?? null,
-        state: (req.user as any).state ?? null,
-        neighborhood: (req.user as any).neighborhood ?? null,
-        location: req.user.location ?? null,
-        latitude: (req.user as any).latitude ?? null,
-        longitude: (req.user as any).longitude ?? null,
-      }
-    : null;
+  const geoUser: GeoUser | null = buildSameCountryGeoUser(req.user, effectiveCountry);
 
   const proximitySql = geoUser ? buildProximitySql(geoUser) : sql<number>`(0)::int`;
   const distanceSql = geoUser ? buildDistanceSql(geoUser) : sql<number | null>`NULL::real`;
   const requestedHourKey = typeof hourKey === "string" && hourKey.trim() ? hourKey.trim() : undefined;
   const promaxResolution = await getPromaxOrderMetadataForHour(requestedHourKey);
   const promaxOrder = promaxResolution.order;
-  const promaxSnapshot = promaxDisabled === "1" || promaxDisabled === "true"
+  const promaxSnapshot = catalogBrowse === "1" || promaxDisabled === "1" || promaxDisabled === "true"
     ? null
     : promaxResolution.snapshot;
   if (!promaxSnapshot && requestedHourKey) {
     res.status(410).json({ error: "PROMAX page token has expired. Restart pagination.", code: "PROMAX_SNAPSHOT_EXPIRED" });
     return;
-  }
-  // Country eligibility is already hard-gated above. Keep this redundant pin so
-  // a missing PROMAX snapshot can never widen customer country scope.
-  if (!promaxSnapshot && req.userId && req.user?.country && !isAdmin) {
-    baseConditions.push(eq(listingsTable.country!, req.user.country));
   }
   const paidBoostRows = await db.select({
     id: boostsTable.id,
@@ -458,18 +585,17 @@ router.get("/listings", optionalAuth, async (req, res): Promise<void> => {
     }
   }
   const impressionsByBoost = new Map(impressionRows.map((row) => [row.boostId, row.impressionCount]));
-  const guestCountry =
-    !req.userId && typeof country === "string" && country.trim() ? country.trim() : null;
+  const activeBrowsingCountry = isAdmin ? (country || null) : effectiveCountry;
   const promaxViewer = req.user ? {
     // Admin visibility is controlled by enforceAdminCountryScope above, not
-    // by the admin's shopper profile country. For a selected admin country,
-    // use that country only for PROMAX ordering/audience evaluation.
-    country: isAdmin ? (country || null) : req.user.country,
-    location: isAdmin ? null : req.user.location,
+    // by the admin's shopper profile country. Non-admin storefront honors the
+    // resolved browsing country.
+    country: activeBrowsingCountry,
+    location: isAdmin || !geoUser ? null : req.user.location,
     gender: isAdmin ? null : (req.user as any).gender,
     dateOfBirth: isAdmin ? null : (req.user as any).dateOfBirth,
-  } : guestCountry
-    ? { country: guestCountry, location: null, gender: null, dateOfBirth: null }
+  } : activeBrowsingCountry
+    ? { country: activeBrowsingCountry, location: null, gender: null, dateOfBirth: null }
     : null;
   const requestedDemotions = new Set(
     typeof promaxDemotedIds === "string"
@@ -516,7 +642,7 @@ router.get("/listings", optionalAuth, async (req, res): Promise<void> => {
       if (isAdmin) return true;
       // Country eligibility is absolute — paid boost / ALL audience cannot keep
       // a foreign listing in the customer feed after ranking.
-      if (promaxViewer?.country && row.listings.country !== promaxViewer.country) {
+      if (promaxViewer?.country && !listingCountryMatchesViewer(row.listings.country, promaxViewer.country)) {
         return false;
       }
       return true;
@@ -614,9 +740,18 @@ router.get("/listings", optionalAuth, async (req, res): Promise<void> => {
   // feed. If the current snapshot is unavailable during startup/generation,
   // preserve the normal legacy query order and pagination instead of making
   // products disappear behind a 503.
+  // Same-country fresh pin: profile country when admin browses "All Countries".
+  const freshPinCountry =
+    effectiveCountry || canonicalizeMarketplaceCountry(req.user?.country) || null;
+  // Fresh discovery pins belong on the open Home feed only. A category, search,
+  // or other browse filter must not pull in products from outside that filter.
+  const pinFreshDiscovery = catalogBrowse !== "1" && !(
+    q || category || subcategory || minPrice || maxPrice || condition || location || city || boosted === "true"
+  );
+
   if (!promaxSnapshot) {
     const legacyPage = paginateLegacyPage(rows, pageNum, limitNum);
-    const listings = keepPublicListingsWithPhotos(
+    let listings = keepPublicListingsWithPhotos(
       await Promise.all(legacyPage.items.map((row) =>
         formatListing(row.listings, row.users!, row.categories, row.subcategories, geoUser, {
           distanceKm: row.distanceKm,
@@ -626,6 +761,18 @@ router.get("/listings", optionalAuth, async (req, res): Promise<void> => {
         }),
       )),
     );
+    if (pinFreshDiscovery) listings = await pinSameCountryFreshOnDiscoveryPage(listings, {
+      pageNum,
+      limitNum,
+      marketCountry: freshPinCountry,
+      formatFresh: (row) =>
+        formatListing(row.listings, row.users!, row.categories, row.subcategories, geoUser, {
+          distanceKm: null,
+          proximityLevel: scoreToLevel(0),
+          promaxGroup: deriveLegacyPromaxGroup(isActiveVip(row.users ?? {}, promaxNow)),
+          promaxPosition: null,
+        }),
+    });
     res.json({
       listings,
       total: legacyPage.total,
@@ -671,12 +818,13 @@ router.get("/listings", optionalAuth, async (req, res): Promise<void> => {
     );
     return { id: row.listings.id, group, legacyPosition, row };
   }), promaxSnapshot);
+  const eligibleListingIds = new Set(rows.map((row) => row.listings.id));
   rows = ordered.map((entry, position) => {
     promaxDisplayPositions.set(entry.id, position);
     return entry.row;
   }).slice(offset, offset + limitNum);
 
-  const listings = keepPublicListingsWithPhotos(
+  let listings = keepPublicListingsWithPhotos(
     await Promise.all(rows.map(r =>
       (() => {
         const activeBoost = isActiveBoost(r.listings, promaxNow);
@@ -699,6 +847,18 @@ router.get("/listings", optionalAuth, async (req, res): Promise<void> => {
       })()
     )),
   );
+  if (pinFreshDiscovery) listings = await pinSameCountryFreshOnDiscoveryPage(listings, {
+    pageNum,
+    limitNum,
+    marketCountry: freshPinCountry,
+    formatFresh: (row) =>
+      formatListing(row.listings, row.users!, row.categories, row.subcategories, geoUser, {
+        distanceKm: null,
+        proximityLevel: scoreToLevel(0),
+        promaxGroup: deriveLegacyPromaxGroup(isActiveVip(row.users ?? {}, promaxNow)),
+        promaxPosition: null,
+      }),
+  });
   res.json({
     listings,
     total,
@@ -711,15 +871,12 @@ router.get("/listings", optionalAuth, async (req, res): Promise<void> => {
       return snapshot
         ? {
             hourKey: snapshot.hourKey,
-            demotedListingIds: [...demotedListingIds],
+            demotedListingIds: [...demotedListingIds].filter((id) => eligibleListingIds.has(id)),
             demotionsPinned: true,
-            freshListingIds: pinnedFresh.freshIds,
+            freshListingIds: pinnedFresh.freshIds.filter((id) => eligibleListingIds.has(id)),
             freshIdsPinned: true,
             resolvedScope: effectiveScope,
-            groups: snapshot.groups.map((group) => ({
-              key: group.key,
-              listingIds: group.listingIds,
-            })),
+            groups: scopePromaxSnapshotGroups(snapshot.groups, eligibleListingIds),
           }
         : null;
     })(),
@@ -732,23 +889,23 @@ router.get("/listings", optionalAuth, async (req, res): Promise<void> => {
 
 router.get("/listings/trending", optionalAuth, async (req, res): Promise<void> => {
   try {
-  const conditions = [eq(listingsTable.status, "available"), eq(listingsTable.moderationStatus, "approved"), sql`coalesce(${listingsTable.lifecycleStatus}, 'published') NOT IN ('suspended', 'archived')`, listingHasUsableImageSql(), or(isNull(listingsTable.stockQuantity), gt(listingsTable.stockQuantity, 0)) as any];
+  const conditions = [eq(listingsTable.status, "available"), eq(listingsTable.moderationStatus, "approved"), sql`coalesce(${listingsTable.lifecycleStatus}, 'published') NOT IN ('suspended', 'archived')`, listingHasUsableImageSql(), publicListingNotQaSql(), or(isNull(listingsTable.stockQuantity), gt(listingsTable.stockQuantity, 0)) as any];
   excludeBlockedSellers(conditions, req.userId);
   const isAdmin = hasRole(req.user, "admin");
-  const guestCountry = typeof req.query.country === "string" ? req.query.country.trim() : "";
-  if (req.userId && req.user?.country && !isAdmin) {
-    conditions.push(eq(listingsTable.country!, req.user.country));
-  } else if (isAdmin) {
-    enforceAdminCountryScope(conditions, req.user);
-  } else if (guestCountry) {
-    conditions.push(eq(listingsTable.country!, guestCountry));
+  const requestedCountry =
+    canonicalizeMarketplaceCountry(
+      typeof req.query.country === "string" ? req.query.country : "",
+    ) ?? "";
+  const effectiveTrendCountry = resolveStorefrontQueryCountry(req, req.query.country);
+  if (isAdmin) {
+    enforceAdminCountryScope(conditions, req.user, requestedCountry || undefined);
+  } else if (effectiveTrendCountry) {
+    conditions.push(marketplaceCountrySqlCondition(listingsTable.country, effectiveTrendCountry) as any);
   } else {
     conditions.push(sql`false` as any);
   }
 
-  const geoUserT: GeoUser | null = req.user
-    ? { country: req.user.country ?? null, state: (req.user as any).state ?? null, neighborhood: (req.user as any).neighborhood ?? null, location: req.user.location ?? null, latitude: (req.user as any).latitude ?? null, longitude: (req.user as any).longitude ?? null }
-    : null;
+  const geoUserT: GeoUser | null = buildSameCountryGeoUser(req.user, effectiveTrendCountry);
   const proximityTrend = geoUserT ? buildProximitySql(geoUserT) : sql<number>`(0)::int`;
   const distanceTrend  = geoUserT ? buildDistanceSql(geoUserT)  : sql<number | null>`NULL::real`;
 
@@ -788,32 +945,24 @@ router.get("/listings/trending", optionalAuth, async (req, res): Promise<void> =
 
 router.get("/listings/foryou", optionalAuth, async (req, res): Promise<void> => {
   try {
-  const conditions = [eq(listingsTable.status, "available"), eq(listingsTable.moderationStatus, "approved"), sql`coalesce(${listingsTable.lifecycleStatus}, 'published') NOT IN ('suspended', 'archived')`, listingHasUsableImageSql(), or(isNull(listingsTable.stockQuantity), gt(listingsTable.stockQuantity, 0)) as any];
+  const conditions = [eq(listingsTable.status, "available"), eq(listingsTable.moderationStatus, "approved"), sql`coalesce(${listingsTable.lifecycleStatus}, 'published') NOT IN ('suspended', 'archived')`, listingHasUsableImageSql(), publicListingNotQaSql(), or(isNull(listingsTable.stockQuantity), gt(listingsTable.stockQuantity, 0)) as any];
   excludeBlockedSellers(conditions, req.userId);
   const isAdmin = hasRole(req.user, "admin");
-  const userCountry = req.user?.country ?? null;
-  const guestCountry = typeof req.query.country === "string" ? req.query.country.trim() : "";
+  const requestedCountry =
+    canonicalizeMarketplaceCountry(
+      typeof req.query.country === "string" ? req.query.country : "",
+    ) ?? "";
+  const effectiveForyouCountry = resolveStorefrontQueryCountry(req, req.query.country);
 
-  if (req.userId && userCountry && !isAdmin) {
-    conditions.push(eq(listingsTable.country!, userCountry));
-  } else if (isAdmin) {
-    enforceAdminCountryScope(conditions, req.user);
-  } else if (guestCountry) {
-    conditions.push(eq(listingsTable.country!, guestCountry));
+  if (isAdmin) {
+    enforceAdminCountryScope(conditions, req.user, requestedCountry || undefined);
+  } else if (effectiveForyouCountry) {
+    conditions.push(marketplaceCountrySqlCondition(listingsTable.country, effectiveForyouCountry) as any);
   } else {
     conditions.push(sql`false` as any);
   }
 
-  const geoUserF: GeoUser | null = req.user
-    ? {
-        country: req.user.country ?? null,
-        state: (req.user as any).state ?? null,
-        neighborhood: (req.user as any).neighborhood ?? null,
-        location: req.user.location ?? null,
-        latitude: (req.user as any).latitude ?? null,
-        longitude: (req.user as any).longitude ?? null,
-      }
-    : null;
+  const geoUserF: GeoUser | null = buildSameCountryGeoUser(req.user, effectiveForyouCountry);
 
   const proximitySql = geoUserF ? buildProximitySql(geoUserF) : sql<number>`(0)::int`;
   const distanceSql = geoUserF ? buildDistanceSql(geoUserF) : sql<number | null>`NULL::real`;
@@ -861,23 +1010,23 @@ router.get("/listings/foryou", optionalAuth, async (req, res): Promise<void> => 
 
 router.get("/listings/featured", optionalAuth, async (req, res): Promise<void> => {
   try {
-  const conditions = [eq(listingsTable.status, "available"), eq(listingsTable.isBoosted, true), eq(listingsTable.moderationStatus, "approved"), listingHasUsableImageSql(), or(isNull(listingsTable.stockQuantity), gt(listingsTable.stockQuantity, 0)) as any];
+  const conditions = [eq(listingsTable.status, "available"), eq(listingsTable.isBoosted, true), eq(listingsTable.moderationStatus, "approved"), listingHasUsableImageSql(), publicListingNotQaSql(), or(isNull(listingsTable.stockQuantity), gt(listingsTable.stockQuantity, 0)) as any];
   excludeBlockedSellers(conditions, req.userId);
   const isAdmin = hasRole(req.user, "admin");
-  const guestCountry = typeof req.query.country === "string" ? req.query.country.trim() : "";
-  if (req.userId && req.user?.country && !isAdmin) {
-    conditions.push(eq(listingsTable.country!, req.user.country));
-  } else if (isAdmin) {
-    enforceAdminCountryScope(conditions, req.user);
-  } else if (guestCountry) {
-    conditions.push(eq(listingsTable.country!, guestCountry));
+  const requestedCountry =
+    canonicalizeMarketplaceCountry(
+      typeof req.query.country === "string" ? req.query.country : "",
+    ) ?? "";
+  const effectiveFeaturedCountry = resolveStorefrontQueryCountry(req, req.query.country);
+  if (isAdmin) {
+    enforceAdminCountryScope(conditions, req.user, requestedCountry || undefined);
+  } else if (effectiveFeaturedCountry) {
+    conditions.push(marketplaceCountrySqlCondition(listingsTable.country, effectiveFeaturedCountry) as any);
   } else {
     conditions.push(sql`false` as any);
   }
 
-  const geoUserFeat: GeoUser | null = req.user
-    ? { country: req.user.country ?? null, state: (req.user as any).state ?? null, neighborhood: (req.user as any).neighborhood ?? null, location: req.user.location ?? null, latitude: (req.user as any).latitude ?? null, longitude: (req.user as any).longitude ?? null }
-    : null;
+  const geoUserFeat: GeoUser | null = buildSameCountryGeoUser(req.user, effectiveFeaturedCountry);
   const proximityFeat = geoUserFeat ? buildProximitySql(geoUserFeat) : sql<number>`(0)::int`;
   const distanceFeat  = geoUserFeat ? buildDistanceSql(geoUserFeat)  : sql<number | null>`NULL::real`;
 
@@ -920,25 +1069,34 @@ router.get("/listings/boosted-feed", optionalAuth, async (req, res): Promise<voi
     return;
   }
 
-  const userLoc = (req.user.location ?? "").toLowerCase();
-  const userCountry = req.user.country ?? null;
-  const userState = (req.user as any).state ?? null;
+  const isBoostAdmin = hasRole(req.user, "admin");
+  const requestedBoostCountry = canonicalizeMarketplaceCountry(
+    typeof req.query.country === "string" ? req.query.country : "",
+  );
+  const userCountry = requestedBoostCountry ?? canonicalizeMarketplaceCountry(req.user.country) ?? null;
+  const userState =
+    userCountry && listingCountryMatchesViewer(req.user.country, userCountry)
+      ? ((req.user as any).state ?? null)
+      : null;
 
   const conditions: ReturnType<typeof eq>[] = [
     eq(listingsTable.isBoosted, true),
     eq(listingsTable.status, "available"),
     eq(listingsTable.moderationStatus, "approved"),
     listingHasUsableImageSql(),
+    publicListingNotQaSql(),
     or(isNull(listingsTable.stockQuantity), gt(listingsTable.stockQuantity, 0)) as any,
     sql`${listingsTable.boostExpiresAt} > NOW()` as any,
     sql`${listingsTable.sellerId} != ${req.userId}` as any,
   ];
   excludeBlockedSellers(conditions, req.userId);
 
-  if (userCountry) {
-    // STRICT: listing.country must match the viewer. Audience ALL only means
+  if (isBoostAdmin) {
+    enforceAdminCountryScope(conditions, req.user, requestedBoostCountry ?? undefined);
+  } else if (userCountry) {
+    // STRICT: listing.country must match the viewer's browsing market. Audience ALL only means
     // unrestricted cities within that same listing country — never cross-border.
-    conditions.push(eq(listingsTable.country!, userCountry) as any);
+    conditions.push(marketplaceCountrySqlCondition(listingsTable.country, userCountry) as any);
     conditions.push(
       sql`(
         ${listingsTable.boostAudienceCountry} IS NULL
@@ -950,17 +1108,8 @@ router.get("/listings/boosted-feed", optionalAuth, async (req, res): Promise<voi
     conditions.push(sql`false` as any);
   }
 
-  if (userLoc) {
-    conditions.push(
-      sql`(
-        (${listingsTable.boostAudienceCity} IS NULL AND ${listingsTable.boostAudienceCities} IS NULL)
-        OR (${listingsTable.boostAudienceCity} IS NOT NULL AND ${userLoc} ILIKE '%' || lower(${listingsTable.boostAudienceCity}) || '%')
-        OR (${listingsTable.boostAudienceCities} IS NOT NULL AND EXISTS (
-          SELECT 1 FROM unnest(${listingsTable.boostAudienceCities}) AS c WHERE ${userLoc} ILIKE '%' || lower(c) || '%'
-        ))
-      )` as any
-    );
-  }
+  // Local commune/city matching uses exact catalog place ids in application
+  // code (isInterstitialEligibleForGeoPlaces) — never partial ILIKE city names.
 
   // Gender targeting: only show to matching gender when the seller specified one.
   // 'all' / NULL means no gender restriction — shown to everyone.
@@ -1027,7 +1176,25 @@ router.get("/listings/boosted-feed", optionalAuth, async (req, res): Promise<voi
   const proximityBoost = buildProximitySql(geoUser);
   const distanceBoost  = buildDistanceSql(geoUser);
 
-  const rows = await db
+  const gpsAllowedQ = String(req.query.gpsAllowed ?? "").trim().toLowerCase();
+  const gpsLat = parseFloat(String(req.query.lat ?? ""));
+  const gpsLng = parseFloat(String(req.query.lng ?? ""));
+  const gpsAccuracy = parseFloat(String(req.query.accuracyM ?? ""));
+  const gpsCapturedAt = parseFloat(String(req.query.capturedAt ?? ""));
+  const viewerGps = buildBoostGpsFix({
+    allowed:
+      gpsAllowedQ === ""
+        ? Number.isFinite(gpsLat) && Number.isFinite(gpsLng)
+        : ["1", "true", "yes"].includes(gpsAllowedQ),
+    lat: Number.isFinite(gpsLat) ? gpsLat : null,
+    lng: Number.isFinite(gpsLng) ? gpsLng : null,
+    accuracyM: Number.isFinite(gpsAccuracy) ? gpsAccuracy : null,
+    capturedAt: Number.isFinite(gpsCapturedAt) ? gpsCapturedAt : Date.now(),
+    countryHint: userCountry,
+  });
+  const decisionNow = Date.now();
+
+  const rowsRaw = await db
     .select({
       listings: listingsTable,
       users: usersTable,
@@ -1048,7 +1215,30 @@ router.get("/listings/boosted-feed", optionalAuth, async (req, res): Promise<voi
       desc(listingsTable.boostDailyBudget),
       desc(listingsTable.createdAt),
     )
-    .limit(20);
+    .limit(60);
+
+  const rows = rowsRaw
+    .filter((r) =>
+      isInterstitialEligibleForGeoPlaces({
+        audienceType: r.listings.boostAudienceType,
+        boostAudienceCountry: r.listings.boostAudienceCountry,
+        boostAudienceInterests: r.listings.boostAudienceInterests,
+        boostAudienceRadiusKm: r.listings.boostAudienceRadiusKm,
+        boostAudienceState: r.listings.boostAudienceState,
+        boostAudienceCity: r.listings.boostAudienceCity,
+        boostAudienceCities: r.listings.boostAudienceCities,
+        viewer: {
+          country: userCountry,
+          state: userState,
+          city: req.user?.location ?? null,
+          lat: Number.isFinite(gpsLat) ? gpsLat : null,
+          lng: Number.isFinite(gpsLng) ? gpsLng : null,
+        },
+        gps: viewerGps,
+        now: decisionNow,
+      }),
+    )
+    .slice(0, 20);
 
   res.json({
     listings: keepPublicListingsWithPhotos(
@@ -1068,6 +1258,11 @@ router.get("/listings/boosted-feed", optionalAuth, async (req, res): Promise<voi
 
 router.post("/listings", requireAuth, requireListingPublicationAccess, async (req, res): Promise<void> => {
   try {
+  const listingFreeze = await getEmergencyBlock("listings");
+  if (listingFreeze) {
+    res.status(423).json(listingFreeze);
+    return;
+  }
   const parsed = CreateListingBody.safeParse(req.body);
   if (!parsed.success) {
     // Return the first validation issue as a human-readable string.
@@ -1078,9 +1273,13 @@ router.post("/listings", requireAuth, requireListingPublicationAccess, async (re
     res.status(400).json({ error: field ? `${field}: ${msg}` : msg });
     return;
   }
-   const imageUrls = cleanListingImages(parsed.data.images);
-   if (imageUrls.length < 1 || !hasUsableListingImage(imageUrls)) {
-     res.status(400).json({ error: "At least one valid product photo is required." });
+  if (!Number.isFinite(parsed.data.price) || parsed.data.price <= 0) {
+    res.status(400).json({ error: "Enter a positive product price." });
+    return;
+  }
+  const imageUrls = await verifiedListingPhotos(parsed.data.images, req.userId!);
+  if (!imageUrls) {
+    res.status(400).json({ error: "At least one valid product photo is required." });
     return;
   }
 
@@ -1133,6 +1332,20 @@ router.post("/listings", requireAuth, requireListingPublicationAccess, async (re
   const listingCountry = canChangeListingCountry
     ? ((parsed.data.country ?? "").trim() || sellerCountry || null)
     : sellerCountry;
+  let listingCurrency: string;
+  try {
+    listingCurrency = validateSellerCurrency(
+      parsed.data.currency ?? defaultCurrencyForCountry(listingCountry),
+      listingCountry,
+      { fallbackToLocal: false },
+    );
+  } catch (e) {
+    if (e instanceof FlexaCurrencyError) {
+      res.status(e.http).json({ error: e.detail || e.message, code: e.code });
+      return;
+    }
+    throw e;
+  }
   const requiresStripePayout = isStripeOnlySale(seller?.country, listingCountry);
   // Publishing does not move money and must not require payout onboarding.
   // Preserve the settlement obligation; checkout and escrow still verify it.
@@ -1162,40 +1375,17 @@ router.post("/listings", requireAuth, requireListingPublicationAccess, async (re
     }
   }
 
-  // ── Subscription enforcement ────────────────────────────────────────────────
+  // ── Subscription entitlement (limits apply when a listing becomes active) ──
   const sellerIsAdmin = hasRole(seller, "admin");
-  const sellerPlan = (seller.subscriptionPlan ?? "basic") as string;
-  const sellerPlanExpired = seller.subscriptionExpiresAt && new Date(seller.subscriptionExpiresAt) < new Date();
-  const effectivePlan = sellerPlanExpired ? "basic" : sellerPlan;
+  const acceptLang = String(req.headers["accept-language"] || "").split(",")[0] || "en";
+  const entitlement = resolveSellerEntitlement(seller.subscriptionPlan, seller.subscriptionExpiresAt);
 
-  // Basic plan: max 4 published listings (admins bypass). Pending/rejected do not count.
-  if (!sellerIsAdmin && effectivePlan === "basic") {
-    const [activeRow] = await db
-      .select({ count: sql<number>`COUNT(*)` })
-      .from(listingsTable)
-      .where(and(
-        eq(listingsTable.sellerId, req.userId!),
-        eq(listingsTable.status, "available"),
-        eq(listingsTable.moderationStatus, "approved"),
-        sql`coalesce(${listingsTable.lifecycleStatus}, 'published') NOT IN ('suspended', 'archived')`,
-      ));
-    const activeCount = Number(activeRow.count ?? 0);
-
-    if (activeCount >= 4) {
-      res.status(403).json({
-        error: "Ou rive limit 4 lis gratis ou. Pran yon plan pou pibliye plis.",
-        upgradeRequired: true,
-        listingLimit: 4,
-      });
-      return;
-    }
-  }
-
-  // Video field only for paid plans (admins bypass)
-  if (!sellerIsAdmin && (parsed.data as any).listingVideoUrl && effectivePlan === "basic") {
+  // Video field only for plans that include video (admins bypass)
+  if (!sellerIsAdmin && (parsed.data as any).listingVideoUrl && !entitlement.videoEnabled) {
     res.status(403).json({
-      error: "Videyo sou lis se yon fonksyon pou abonè peye. Chwazi plan Standard, Premium, oswa VIP.",
+      error: "Listing video requires a plan that includes video.",
       upgradeRequired: true,
+      eligible: ["native_business", "native_professional", "web_business", "web_professional"],
     });
     return;
   }
@@ -1225,7 +1415,7 @@ router.post("/listings", requireAuth, requireListingPublicationAccess, async (re
     const limit = accountAgeDays < 1 ? 3 : 5;
     if (dailyCount >= limit) {
       res.status(429).json({
-        error: `New accounts can post a maximum of ${limit} listing${limit === 1 ? "" : "s"} per day. Your limit resets at midnight.`,
+        error: `New accounts can post a maximum of ${limit} listings per day. Your limit resets at midnight.`,
       });
       return;
     }
@@ -1234,12 +1424,27 @@ router.post("/listings", requireAuth, requireListingPublicationAccess, async (re
   let subcatForEligibility: { name: string; slug: string } | null = null;
   if (parsed.data.subcategoryId) {
     const [sc] = await db.select().from(categoriesTable).where(eq(categoriesTable.id, parsed.data.subcategoryId));
-    subcatForEligibility = sc ? { name: sc.name, slug: sc.slug } : null;
+    if (!sc) {
+      res.status(400).json({
+        error: "Invalid subcategory.",
+        code: "INVALID_TAXONOMY",
+      });
+      return;
+    }
+    if (sc.parentId != null && sc.parentId !== parsed.data.categoryId) {
+      res.status(400).json({
+        error: "The selected subcategory does not belong to the selected parent category.",
+        code: "SUBCATEGORY_PARENT_MISMATCH",
+      });
+      return;
+    }
+    subcatForEligibility = { name: sc.name, slug: sc.slug };
   }
 
-  const eligibility = await evaluateProductEligibility({
+  const categoryChallengeAcknowledged = !!(req.body as any)?.categoryChallengeAcknowledged;
+  const verification = await evaluateProductVerification({
     title: parsed.data.title,
-    description: parsed.data.description,
+    description: parsed.data.description ?? "",
     price: parsed.data.price,
     imageUrls,
     categorySlug: cat.slug,
@@ -1248,46 +1453,118 @@ router.post("/listings", requireAuth, requireListingPublicationAccess, async (re
     subcategoryName: subcatForEligibility?.name,
     sellerCountry: seller?.country,
     listingCountry,
+    categoryChallengeAcknowledged,
   });
+  const eligibility = verification;
 
-  if (eligibility.rejectionCode === "VALIDATION_FAILED") {
-    res.status(400).json({ error: eligibility.reason, code: eligibility.rejectionCode });
+  if (
+    eligibility.rejectionCode === "VALIDATION_FAILED"
+    || verification.verificationDecision === "CORRECTION_REQUIRED"
+    || verification.verificationDecision === "REJECTED"
+  ) {
+    if (verification.verificationDecision === "REJECTED") {
+      await notifySellerListingModeration({ sellerId: req.userId!, listingId: null, listingTitle: trimListingText(parsed.data.title),
+        event:"rejected", code:eligibility.rejectionCode, reason:eligibility.reason, flags:eligibility.flags });
+    }
+    res.status(400).json({
+      error: eligibility.reason,
+      code: eligibility.rejectionCode || verification.verificationDecision,
+      verificationDecision: verification.verificationDecision,
+      suggestions: verification.suggestions,
+      categoryRecommendationMandatory: false,
+    });
     return;
   }
 
-  const moderationStatus = eligibility.decision;
+  // Eligible new listings must pass the scheduled review before becoming public.
+  const scheduled = eligibility.decision==="approved" && eligibility.publishStatus==="available" && eligibility.lifecycleOnInsert==="published";
+  const moderationStatus = scheduled ? "pending" : eligibility.decision;
   const insertStatus = eligibility.publishStatus;
 
   // Derive state from city if not explicitly provided
   const listingState = ((parsed.data as any).state ?? "").trim() || STATE_BY_CITY[rawCity] || null;
 
+  // Quota only when this insert would create an active Market listing.
+  const lifecycle = String(eligibility.lifecycleOnInsert || "");
+  const willBeActive =
+    eligibility.decision === "approved" &&
+    insertStatus === "available" &&
+    lifecycle !== "suspended" &&
+    lifecycle !== "archived";
+  if (willBeActive) {
+    const quota = await assertCanActivateMarketListing({
+      sellerId: req.userId!,
+      isAdmin: sellerIsAdmin,
+      lang: acceptLang,
+    });
+    if (!quota.ok) {
+      res.status(quota.status).json(quota.body);
+      return;
+    }
+  }
+
   let listing;
   try {
-    [listing] = await db.insert(listingsTable).values({
-      ...parsed.data,
-      ...(canonicalListingVideoUrl ? { listingVideoUrl: canonicalListingVideoUrl } : {}),
-      images: imageUrls,
-      subcategoryId: parsed.data.subcategoryId ?? null,
-      city: rawCity || null,
-      state: listingState,
-      country: listingCountry,
-      requiresStripePayout,
-      deliveryMethod: listingDeliveryMethod,
-      sellerId: req.userId!,
-      publishIdempotencyKey,
-      status: insertStatus,
-      moderationStatus,
-      moderationRiskLevel: eligibility.riskLevel,
-      moderationReason: eligibility.reason,
-      moderationConfidence: eligibility.confidence,
-      moderationFlags: eligibility.flags,
-      moderationSource: eligibility.source === "policy" ? "rules" : eligibility.source,
-      moderatedAt: new Date(),
-      eligibilityClass: eligibility.eligibilityClass.toLowerCase(),
-      lifecycleStatus: eligibility.lifecycleOnInsert,
-      rejectionCode: eligibility.rejectionCode,
-    }).returning();
+    // Hold a seller advisory lock across the final count + insert to block
+    // concurrent activations from exceeding the verified Market quota.
+    listing = await db.transaction(async (tx) => {
+      if (willBeActive && !sellerIsAdmin) {
+        await tx.execute(sql`SELECT pg_advisory_xact_lock(${req.userId!})`);
+        const recheck = await assertCanActivateMarketListing({
+          sellerId: req.userId!,
+          isAdmin: false,
+          lang: acceptLang,
+          client: tx as any,
+          lockHeld: true,
+        });
+        if (!recheck.ok) {
+          const err = new Error("MARKET_LIMIT") as Error & { payload?: unknown };
+          err.payload = recheck.body;
+          throw err;
+        }
+      }
+      const aiReviewClock =
+        moderationStatus === "pending" ? startListingAiReviewClock() : { autoApproveAt: null };
+      const [row] = await tx.insert(listingsTable).values({
+        ...parsed.data,
+        title: trimListingText(parsed.data.title),
+        description: String(parsed.data.description ?? "").trim(),
+        currency: listingCurrency,
+        ...(canonicalListingVideoUrl ? { listingVideoUrl: canonicalListingVideoUrl } : {}),
+        images: imageUrls,
+        subcategoryId: parsed.data.subcategoryId ?? null,
+        city: rawCity || null,
+        state: listingState,
+        country: listingCountry,
+        requiresStripePayout,
+        deliveryMethod: listingDeliveryMethod,
+        sellerId: req.userId!,
+        publishIdempotencyKey,
+        status: insertStatus,
+        moderationStatus,
+        moderationRiskLevel: eligibility.riskLevel,
+        moderationReason: eligibility.reason,
+        moderationConfidence: eligibility.confidence,
+        moderationFlags: eligibility.flags,
+        moderationSource: eligibility.source === "policy" ? "rules" : eligibility.source,
+        moderatedAt: new Date(),
+        autoApproveAt: aiReviewClock.autoApproveAt,
+        eligibilityClass: eligibility.eligibilityClass.toLowerCase(),
+        lifecycleStatus: scheduled?"pending_review":eligibility.lifecycleOnInsert,
+        rejectionCode: eligibility.rejectionCode,
+      }).returning();
+      return row;
+    });
   } catch (insertErr: any) {
+    if (String(insertErr?.message) === "MARKET_LIMIT" && insertErr.payload) {
+      res.status(403).json(insertErr.payload);
+      return;
+    }
+    if (String((insertErr.cause ?? insertErr).message || "").includes("MARKET_LIMIT")) {
+      const cap = entitlement.marketListingLimit ?? 3;
+      res.status(403).json(marketLimitPayload(cap, acceptLang));
+      return;
+    }
     // Concurrent retries with the same Idempotency-Key race the unique index.
     if (publishIdempotencyKey && String(insertErr?.message ?? "").toLowerCase().includes("listings_seller_publish_idempotency")) {
       const [replay] = await db
@@ -1311,6 +1588,12 @@ router.post("/listings", requireAuth, requireListingPublicationAccess, async (re
       }
     }
     throw insertErr;
+  }
+
+  // Async Gemini hero-image quality eval (cached by hash — never on homepage rotation)
+  {
+    const firstImage = Array.isArray(listing.images) ? listing.images[0] : null;
+    if (firstImage) enqueueListingHeroImageEval(listing.id, firstImage);
   }
 
   // Fraud: assess listing for scam content + rapid posting (fire-and-forget)
@@ -1392,6 +1675,22 @@ router.post("/listings", requireAuth, requireListingPublicationAccess, async (re
         listingId: listing.id,
       })));
     }
+    // Seller: Message System + bell — under review / rejected (localized).
+    await notifySellerListingModeration({
+      sellerId: req.userId!,
+      listingId: listing.id,
+      listingTitle: listing.title,
+      event: moderationStatus === "rejected" ? "rejected" : "pending",
+      reason: eligibility.reason,
+    });
+  } else {
+    // Auto-approved on create — confirm in Message System too.
+    await notifySellerListingModeration({
+      sellerId: req.userId!,
+      listingId: listing.id,
+      listingTitle: listing.title,
+      event: "approved",
+    });
   }
 
   let subcat: { name: string; slug: string } | null = null;
@@ -1400,7 +1699,18 @@ router.post("/listings", requireAuth, requireListingPublicationAccess, async (re
     subcat = sc ? { name: sc.name, slug: sc.slug } : null;
   }
 
-  res.status(201).json(await formatListing(listing, seller, cat, subcat, null, { includeUnapprovedMedia: true }));
+  const formatted = await formatListing(listing, seller, cat, subcat, null, { includeUnapprovedMedia: true });
+  res.status(201).json({
+    ...formatted,
+    verification: {
+      decision: scheduled?"UNDER_REVIEW":verification.verificationDecision,
+      suggestions: verification.suggestions,
+      allowsPublication: !scheduled&&verification.allowsPublication,
+      mode: verification.mode,
+      categoryRecommendationMandatory: false,
+      challengeAllowed: true,
+    },
+  });
   } catch (err: any) {
     req.log.error({ err }, "CREATE LISTING ERROR");
     const isSchemaError =
@@ -1434,9 +1744,673 @@ router.get("/listings/my-count", requireAuth, async (req, res): Promise<void> =>
   });
 });
 
+/**
+ * POST /listings/search-history
+ * Upsert a search term for the authenticated user.
+ * Body: { query: string, category?: string }
+ * Called silently from the Search page whenever the user types a meaningful query.
+ * History is per account (userId) — same house / Wi-Fi never merges two people.
+ */
+router.post("/listings/search-history", requireAuth, async (req, res): Promise<void> => {
+  try {
+    const { query, category } = req.body as { query?: string; category?: string };
+    if (!query || query.trim().length < 2) {
+      res.status(400).json({ error: "query too short" });
+      return;
+    }
+    const q = query.trim().toLowerCase().slice(0, 120);
+    const categoryValue = typeof category === "string" && category.trim()
+      ? category.trim().slice(0, 80)
+      : null;
+
+    await db
+      .insert(searchHistoryTable)
+      .values({
+        userId: req.userId!,
+        query: q,
+        category: categoryValue,
+        searchCount: 1,
+        lastSearchedAt: new Date(),
+      })
+      .onConflictDoUpdate({
+        target: [searchHistoryTable.userId, searchHistoryTable.query],
+        set: {
+          searchCount: sql`${searchHistoryTable.searchCount} + 1`,
+          lastSearchedAt: new Date(),
+          ...(categoryValue ? { category: categoryValue } : {}),
+        },
+      });
+
+    res.json({ ok: true });
+  } catch (err: any) {
+    // Non-blocking telemetry — search still works if history table is mid-migrate.
+    req.log?.warn?.({ err }, "POST search-history ERROR — ignored");
+    if (!res.headersSent) res.json({ ok: false, skipped: true });
+  }
+});
+
+/**
+ * GET /listings/search-history
+ * Returns the user's top recent searches (max 10), ordered by frequency then recency.
+ */
+router.get("/listings/search-history", requireAuth, async (req, res): Promise<void> => {
+  try {
+    const rows = await db
+      .select({ query: searchHistoryTable.query, count: searchHistoryTable.searchCount })
+      .from(searchHistoryTable)
+      .where(eq(searchHistoryTable.userId, req.userId!))
+      .orderBy(desc(searchHistoryTable.searchCount), desc(searchHistoryTable.lastSearchedAt))
+      .limit(10);
+    res.json({ searches: rows });
+  } catch (err: any) {
+    // Table may not exist until startup migration runs — never break Search UI.
+    req.log?.warn?.({ err }, "GET search-history ERROR — returning empty");
+    if (!res.headersSent) res.json({ searches: [] });
+  }
+});
+
+/**
+ * GET /listings/personalized  ("Pour toi" / For You)
+ * Continuous personalized pagination — every page stays personalized while
+ * candidates remain. Backward-compatible: clients that ignore pagination still
+ * receive listings[] + searches[].
+ */
+router.get("/listings/personalized", requireAuth, async (req, res): Promise<void> => {
+  try {
+    res.set("Cache-Control", "private, no-store");
+    const uid = req.userId!;
+    // Explicit browsing country wins over registration country (HT → Haiti).
+    const requestedMarket = canonicalizeMarketplaceCountry(
+      typeof req.query.country === "string" ? req.query.country : "",
+    );
+    const profileMarket = canonicalizeMarketplaceCountry(req.user?.country);
+    const isAdminViewer = hasRole(req.user, "admin");
+    let market = requestedMarket ?? profileMarket ?? null;
+    if (isAdminViewer && market && req.user && !req.user.isSuperAdmin && !hasGlobalCountryAdminScope(req.user)) {
+      const allowedCountries = getAdminScopeCountriesList(req.user);
+      if (allowedCountries.length > 0 && !allowedCountries.some((c) => listingCountryMatchesViewer(c, market))) {
+        market = null;
+      }
+    }
+    const limit = clampFeedLimit(req.query.limit, 20);
+    const mode = parseFeedMode(req.query.mode);
+    const sessionId = String(req.query.sessionId || `s-${uid}`).slice(0, 64);
+    const categoryFilter = String(req.query.category || "").trim() || null;
+
+    const emptyPage = (extra: Record<string, unknown> = {}) => {
+      res.json({
+        listings: [],
+        searches: [],
+        personalized: mode === "for_you",
+        degraded: false,
+        feedMode: mode,
+        pagination: { limit, nextCursor: null, hasMore: false },
+        ...extra,
+      });
+    };
+
+    if (!market) {
+      emptyPage({ degraded: true });
+      return;
+    }
+
+    const cursorState = decodeFeedCursor(String(req.query.cursor || ""), {
+      userId: uid,
+      mode,
+      country: market,
+      sessionId,
+    });
+    if (!cursorState) {
+      res.status(400).json({ error: "Invalid cursor" });
+      return;
+    }
+    const offset = cursorState.offset;
+    const rankingNow = new Date();
+    const since = new Date(Date.now() - 90 * 86400000);
+    const emptyIds = [] as Array<{ id: number | null; at?: Date | null }>;
+
+    const [historyRows, views, favorites, orders, feedbackRows] = await Promise.all([
+      Promise.resolve(
+        db
+          .select({
+            query: searchHistoryTable.query,
+            searchCount: searchHistoryTable.searchCount,
+            category: searchHistoryTable.category,
+            lastSearchedAt: searchHistoryTable.lastSearchedAt,
+          })
+          .from(searchHistoryTable)
+          .where(and(eq(searchHistoryTable.userId, uid), gte(searchHistoryTable.lastSearchedAt, since)))
+          .orderBy(desc(searchHistoryTable.searchCount), desc(searchHistoryTable.lastSearchedAt))
+          .limit(12),
+      ).catch((err) => {
+        req.log?.warn?.({ err }, "personalized: search_history unavailable — continuing");
+        return [] as Array<{
+          query: string;
+          searchCount: number;
+          category: string | null;
+          lastSearchedAt: Date;
+        }>;
+      }),
+      Promise.resolve(
+        db
+          .select({ id: listingViewsTable.listingId, at: listingViewsTable.viewedAt })
+          .from(listingViewsTable)
+          .where(and(eq(listingViewsTable.userId, uid), gte(listingViewsTable.viewedAt, since)))
+          .orderBy(desc(listingViewsTable.viewedAt))
+          .limit(60),
+      ).catch(() => emptyIds),
+      Promise.resolve(
+        db
+          .select({ id: favoritesTable.listingId, at: favoritesTable.createdAt })
+          .from(favoritesTable)
+          .where(eq(favoritesTable.userId, uid))
+          .orderBy(desc(favoritesTable.createdAt))
+          .limit(40),
+      ).catch(() => emptyIds),
+      Promise.resolve(
+        db
+          .select({ id: transactionsTable.listingId, at: transactionsTable.createdAt })
+          .from(transactionsTable)
+          .where(
+            and(
+              eq(transactionsTable.userId, uid),
+              eq(transactionsTable.type, "purchase"),
+              eq(transactionsTable.paymentStatus, "completed"),
+              gte(transactionsTable.createdAt, since),
+            ),
+          )
+          .orderBy(desc(transactionsTable.createdAt))
+          .limit(25),
+      ).catch(() => emptyIds),
+      Promise.resolve(
+        db.execute(sql`
+          SELECT listing_id, seller_id, action
+          FROM recommendation_feedback
+          WHERE user_id = ${uid}
+            AND created_at >= ${since}
+          LIMIT 200
+        `).then((r: any) => (r?.rows ?? r ?? []) as Array<{
+          listing_id?: number;
+          seller_id?: number | null;
+          action?: string;
+        }>),
+      ).catch(() => [] as Array<{ listing_id?: number; seller_id?: number | null; action?: string }>),
+    ]);
+
+    const hiddenListingIds = new Set<number>();
+    const hiddenSellerIds = new Set<number>();
+    for (const row of feedbackRows) {
+      const action = String(row.action || "");
+      if ((action === "not_interested" || action === "hide_listing") && row.listing_id) {
+        hiddenListingIds.add(Number(row.listing_id));
+      }
+      if (action === "hide_seller" && row.seller_id) {
+        hiddenSellerIds.add(Number(row.seller_id));
+      }
+    }
+
+    const signalWeights = new Map<number, number>();
+    const viewCounts = new Map<number, number>();
+    for (const row of views) {
+      if (row.id == null) continue;
+      viewCounts.set(row.id, (viewCounts.get(row.id) ?? 0) + 1);
+      const decay = row.at ? calculateInterestDecay(new Date(row.at), rankingNow) : 1;
+      const occ = viewCounts.get(row.id) ?? 1;
+      const w = occ >= 3
+        ? RECOMMENDATION_WEIGHTS.repeatView
+        : occ >= 2
+          ? RECOMMENDATION_WEIGHTS.meaningfulView
+          : RECOMMENDATION_WEIGHTS.productView;
+      signalWeights.set(row.id, (signalWeights.get(row.id) ?? 0) + w * decay);
+    }
+    for (const row of favorites) {
+      if (row.id == null) continue;
+      const decay = row.at ? calculateInterestDecay(new Date(row.at), rankingNow) : 1;
+      signalWeights.set(
+        row.id,
+        (signalWeights.get(row.id) ?? 0) + RECOMMENDATION_WEIGHTS.favorite * decay,
+      );
+    }
+    for (const row of orders) {
+      if (row.id == null) continue;
+      const decay = row.at ? calculateInterestDecay(new Date(row.at), rankingNow) : 1;
+      signalWeights.set(
+        row.id,
+        (signalWeights.get(row.id) ?? 0) + RECOMMENDATION_WEIGHTS.completedPurchase * decay,
+      );
+    }
+
+    const interests = new Map<number, number>();
+    if (signalWeights.size) {
+      const sources = await db
+        .select({ id: listingsTable.id, category: listingsTable.categoryId })
+        .from(listingsTable)
+        .where(
+          and(
+            inArray(listingsTable.id, [...signalWeights.keys()]),
+            ne(listingsTable.sellerId, uid),
+            marketplaceCountrySqlCondition(listingsTable.country, market) as any,
+          ),
+        );
+      for (const item of sources) {
+        if (item.category == null) continue;
+        interests.set(
+          item.category,
+          Math.min(18, (interests.get(item.category) ?? 0) + (signalWeights.get(item.id) ?? 0)),
+        );
+      }
+    }
+
+    const slugs = historyRows.flatMap((r) => (r.category ? [r.category] : []));
+    if (slugs.length) {
+      const cats = await db
+        .select({ id: categoriesTable.id })
+        .from(categoriesTable)
+        .where(inArray(categoriesTable.slug, slugs));
+      for (const cat of cats) {
+        interests.set(
+          cat.id,
+          (interests.get(cat.id) ?? 0) + RECOMMENDATION_WEIGHTS.categorySearch,
+        );
+      }
+    }
+
+    const weightedTerms = historyRows.map((r) => ({
+      query: r.query,
+      weight: Math.min(
+        10,
+        Math.max(
+          1,
+          Number(r.searchCount) || 1,
+        ) * (r.lastSearchedAt
+          ? calculateInterestDecay(new Date(r.lastSearchedAt), rankingNow)
+          : 1),
+      ),
+    }));
+    const topTerms = weightedTerms.map((r) => r.query);
+
+    const termConditions = topTerms.map(
+      (term) =>
+        or(
+          ilike(listingsTable.title, `%${escapeIlikePattern(term)}%`),
+          ilike(listingsTable.description, `%${escapeIlikePattern(term)}%`),
+        )!,
+    );
+
+    // Include the viewer's own listings so a seller can confirm a new post on Home
+    // ("Pour toi"). Diversity still caps how many consecutive cards share a seller.
+    const baseConditions = [
+      eq(listingsTable.status, "available"),
+      eq(listingsTable.moderationStatus, "approved"),
+      listingHasUsableImageSql(),
+      publicListingNotQaSql(),
+      or(isNull(listingsTable.stockQuantity), gt(listingsTable.stockQuantity, 0))!,
+      marketplaceCountrySqlCondition(listingsTable.country, market) as any,
+      sql`coalesce(${listingsTable.lifecycleStatus}, 'published') NOT IN ('deleted','suspended','archived','rejected','sold')`,
+    ];
+    if (categoryFilter) {
+      baseConditions.push(
+        or(
+          eq(categoriesTable.slug, categoryFilter),
+          eq(listingsTable.categoryId, Number(categoryFilter) || -1),
+        )!,
+      );
+    }
+    excludeBlockedSellers(baseConditions, req.userId);
+    if (hiddenListingIds.size) {
+      baseConditions.push(sql`${listingsTable.id} NOT IN (${sql.join([...hiddenListingIds].map((id) => sql`${id}`), sql`,`)})`);
+    }
+    if (hiddenSellerIds.size) {
+      baseConditions.push(sql`${listingsTable.sellerId} NOT IN (${sql.join([...hiddenSellerIds].map((id) => sql`${id}`), sql`,`)})`);
+    }
+
+    const geoUserP: GeoUser | null = buildSameCountryGeoUser(req.user, market);
+
+    const proximitySqlP = geoUserP ? buildProximitySql(geoUserP) : sql<number>`(0)::int`;
+    const distanceSqlP = geoUserP ? buildDistanceSql(geoUserP) : sql<number | null>`NULL::real`;
+
+    const interestIds = [...interests.keys()];
+    const matchFilter =
+      termConditions.length || interestIds.length
+        ? or(
+            ...(termConditions.length ? termConditions : []),
+            ...(interestIds.length ? [inArray(listingsTable.categoryId, interestIds)] : []),
+          )
+        : undefined;
+
+    const selectPersonalized = () =>
+      db
+        .select({
+          listings: listingsTable,
+          users: usersTable,
+          categories: categoriesTable,
+          subcategories: subcategoriesTable,
+          proximity: proximitySqlP,
+          distanceKm: distanceSqlP,
+        })
+        .from(listingsTable)
+        .innerJoin(usersTable, eq(listingsTable.sellerId, usersTable.id))
+        .leftJoin(categoriesTable, eq(listingsTable.categoryId, categoriesTable.id))
+        .leftJoin(subcategoriesTable, eq(listingsTable.subcategoryId, subcategoriesTable.id));
+
+    type CandidateRow = Awaited<ReturnType<typeof selectPersonalized>>[number];
+
+    const candidates = async (
+      kind: "match" | "popular" | "new" | "nearby" | "promotions",
+      take: number,
+    ): Promise<CandidateRow[]> => {
+      const whereParts = [...baseConditions];
+      if (kind === "match" && matchFilter) whereParts.push(matchFilter);
+      if (kind === "promotions") {
+        whereParts.push(
+          or(
+            eq(listingsTable.isFeatured, true),
+            ilike(listingsTable.title, "%promo%"),
+            ilike(listingsTable.title, "%sale%"),
+            ilike(listingsTable.title, "%soldes%"),
+            ilike(listingsTable.title, "%rabais%"),
+          )!,
+        );
+      }
+      if (kind === "nearby" && geoUserP?.latitude == null) {
+        // No coords — fall back to city/state proximity score only (no invented GPS).
+      }
+
+      let query = selectPersonalized().where(and(...whereParts)).$dynamic();
+
+      if (kind === "popular") {
+        query = query.orderBy(
+          desc(listingsTable.viewCount),
+          desc(listingsTable.favoriteCount),
+          desc(listingsTable.createdAt),
+          desc(listingsTable.id),
+        );
+      } else if (kind === "nearby") {
+        query = query.orderBy(
+          desc(proximitySqlP),
+          sql`${distanceSqlP} ASC NULLS LAST`,
+          desc(listingsTable.createdAt),
+          desc(listingsTable.id),
+        );
+      } else if (kind === "match" && termConditions.length) {
+        query = query.orderBy(
+          sql`CASE WHEN ${or(...termConditions)} THEN 0 ELSE 1 END`,
+          desc(listingsTable.createdAt),
+          desc(listingsTable.id),
+        );
+      } else {
+        query = query.orderBy(desc(listingsTable.createdAt), desc(listingsTable.id));
+      }
+
+      return query.limit(take);
+    };
+
+    // Bound candidate selection — grow with cursor so pages 2+ stay personalized
+    // without downloading the entire catalog into memory.
+    const poolSize = Math.min(500, Math.max(80, offset + limit * 5));
+
+    let ranked: Array<{ id: number; row: CandidateRow; sellerId: number; categoryId: number | null }> = [];
+
+    if (mode === "newest") {
+      const rows = await candidates("new", offset + limit + 5);
+      ranked = rows.map((r) => ({
+        id: r.listings.id,
+        row: r,
+        sellerId: r.listings.sellerId,
+        categoryId: r.listings.categoryId,
+      }));
+    } else if (mode === "nearby") {
+      const rows = await candidates("nearby", offset + limit + 5);
+      ranked = rows.map((r) => ({
+        id: r.listings.id,
+        row: r,
+        sellerId: r.listings.sellerId,
+        categoryId: r.listings.categoryId,
+      }));
+    } else if (mode === "popular") {
+      const rows = await candidates("popular", offset + limit + 5);
+      ranked = rows.map((r) => ({
+        id: r.listings.id,
+        row: r,
+        sellerId: r.listings.sellerId,
+        categoryId: r.listings.categoryId,
+      }));
+    } else if (mode === "promotions") {
+      const [promo, popular] = await Promise.all([
+        candidates("promotions", poolSize),
+        candidates("popular", 40),
+      ]);
+      const wrap = (row: CandidateRow) => ({
+        id: row.listings.id,
+        row,
+        sellerId: row.listings.sellerId,
+        categoryId: row.listings.categoryId,
+      });
+      ranked = mixHomePicks(promo.map(wrap), popular.map(wrap), [], offset + limit + 10);
+    } else {
+      // for_you — continuous personalized mix (larger recent pool so new posts
+      // surface for other accounts whose interests don't match yet).
+      const [rows, popular, recent] = await Promise.all([
+        matchFilter ? candidates("match", poolSize) : Promise.resolve([] as CandidateRow[]),
+        candidates("popular", Math.min(60, poolSize)),
+        candidates("new", Math.min(80, poolSize)),
+      ]);
+
+      const maxInterest = Math.max(1, ...[...interests.values(), 1]);
+      const maxSignal = Math.max(1, ...[...signalWeights.values(), 1]);
+
+      const matches = sortPersonalizedRank(
+        rows.map((r) => {
+          const searchRaw = scoreSearchRelevance(
+            r.listings.title,
+            r.listings.description,
+            weightedTerms,
+            null,
+            r.categories?.name ?? null,
+          );
+          const catInterest = interests.get(r.listings.categoryId) ?? 0;
+          const fav = favorites.some((f) => f.id === r.listings.id) ? 1 : 0;
+          const purchased = orders.some((o) => o.id === r.listings.id) ? 1 : 0;
+          const viewW = signalWeights.get(r.listings.id) ?? 0;
+          const dist = r.distanceKm == null ? null : Number(r.distanceKm);
+          const ageDays = r.listings.createdAt
+            ? (rankingNow.getTime() - new Date(r.listings.createdAt).getTime()) / 86_400_000
+            : 365;
+          const freshness = Math.max(0, 1 - Math.min(1, ageDays / 60));
+          const pop = Math.min(1, Number(r.listings.viewCount || 0) / 500);
+          const score = calculateRecommendationScore({
+            searchRelevance: Math.min(1, searchRaw / 50),
+            categoryInterest: catInterest / maxInterest,
+            brandInterest: 0,
+            cartInterest: Math.min(1, viewW / maxSignal) * 0.4,
+            favoriteInterest: fav,
+            purchaseInterest: purchased,
+            proximityScore: Math.min(1, Number(r.proximity ?? 0) / 3),
+            freshnessScore: freshness,
+            popularityScore: pop,
+            repetitionPenalty: 0,
+            negativeFeedbackPenalty: hiddenListingIds.has(r.listings.id) ? 1 : 0,
+          });
+          return {
+            row: r,
+            id: r.listings.id,
+            relevance: score + catInterest + searchRaw,
+            isBoosted: Boolean(r.listings.isBoosted),
+            distanceKm: dist,
+            proximity: Number(r.proximity ?? 0),
+            createdAt: r.listings.createdAt,
+          };
+        }),
+      );
+
+      const wrap = (row: CandidateRow) => ({
+        id: row.listings.id,
+        row,
+        sellerId: row.listings.sellerId,
+        categoryId: row.listings.categoryId,
+      });
+
+      // Pin within the recent pool only. Keep the same ordering on every
+      // cursor page so a pinned listing cannot reappear on the next page.
+      const recentCutoff = new Date(rankingNow.getTime() - 7 * 86_400_000);
+      const ownRecent = await selectPersonalized()
+        .where(and(
+          ...baseConditions,
+          eq(listingsTable.sellerId, uid),
+          gte(listingsTable.createdAt, recentCutoff),
+        ))
+        .orderBy(desc(listingsTable.createdAt), desc(listingsTable.id))
+        .limit(1);
+      const countryRecent = [...ownRecent, ...recent].map(wrap);
+      const matchPool = matches.map((m) => wrap(m.row));
+      const popularPool = popular.map(wrap);
+      // Diversify within sources before mixing. Reordering the combined
+      // stream across page boundaries can change quotas and duplicate IDs.
+      ranked = mixHomePicks(
+        diversifyProducts(matchPool, matchPool.length),
+        diversifyProducts(popularPool, popularPool.length),
+        diversifyProducts(countryRecent, countryRecent.length),
+        offset + limit + 20,
+      );
+    }
+
+    const pageSlice = mode === "for_you"
+      ? ranked.slice(offset, offset + limit)
+      : diversifyProducts(
+          ranked.slice(offset),
+          limit,
+          ranked.slice(Math.max(0, offset - 5), offset),
+        );
+
+    const nextOffset = offset + pageSlice.length;
+    const hasMore = nextOffset < ranked.length && pageSlice.length > 0;
+    const nextCursor = hasMore
+      ? encodeFeedCursor({
+          userId: uid,
+          mode,
+          country: market,
+          offset: nextOffset,
+          sessionId: cursorState.sessionId,
+        })
+      : null;
+
+    const listings = keepPublicListingsWithPhotos(
+      await Promise.all(
+        pageSlice.map(({ row: r }) => {
+          const searchHit = scoreSearchRelevance(
+            r.listings.title,
+            r.listings.description,
+            weightedTerms,
+          ) > 0;
+          const reasons = whyThisProductReasons({
+            searchHit,
+            favoriteRelated: favorites.some((f) => f.id === r.listings.id)
+              || (r.listings.categoryId != null && interests.has(r.listings.categoryId)),
+            categoryRelated: r.listings.categoryId != null && interests.has(r.listings.categoryId),
+            nearby: Number(r.proximity ?? 0) >= 2,
+            isNew: r.listings.createdAt
+              ? rankingNow.getTime() - new Date(r.listings.createdAt).getTime() < 7 * 86_400_000
+              : false,
+            isSponsored: Boolean(r.listings.isBoosted),
+          });
+          return formatListing(r.listings, r.users, r.categories, r.subcategories, geoUserP, {
+            distanceKm: r.distanceKm,
+            proximityLevel: scoreToLevel(Number(r.proximity ?? 0)),
+          }).then((formatted) => ({
+            ...formatted,
+            recommendationReasons: reasons,
+          }));
+        }),
+      ),
+    );
+
+    res.json({
+      listings,
+      searches: topTerms,
+      personalized: mode === "for_you",
+      degraded: false,
+      feedMode: mode,
+      pagination: {
+        limit,
+        nextCursor,
+        hasMore: Boolean(nextCursor),
+      },
+    });
+  } catch (err: any) {
+    req.log?.error?.({ err }, "GET personalized ERROR — returning empty feed");
+    if (!res.headersSent) {
+      res.json({
+        listings: [],
+        searches: [],
+        personalized: false,
+        degraded: true,
+        feedMode: parseFeedMode(req.query.mode),
+        pagination: { limit: clampFeedLimit(req.query.limit, 20), nextCursor: null, hasMore: false },
+      });
+    }
+  }
+});
+
+/** Persist recommendation feedback (not interested / hide listing / hide seller). */
+router.post("/recommendations/feedback", requireAuth, async (req, res): Promise<void> => {
+  const uid = req.userId!;
+  const listingId = Number(req.body?.listingId);
+  const action = String(req.body?.action || "").trim();
+  const allowed = new Set(["not_interested", "hide_listing", "hide_seller", "undo"]);
+  if (!Number.isSafeInteger(listingId) || listingId <= 0 || !allowed.has(action)) {
+    res.status(400).json({ error: "listingId and action are required" });
+    return;
+  }
+
+  try {
+    if (action === "undo") {
+      await db.execute(sql`
+        DELETE FROM recommendation_feedback
+        WHERE user_id = ${uid} AND listing_id = ${listingId}
+      `);
+      res.json({ ok: true, undone: true });
+      return;
+    }
+
+    let sellerId: number | null = null;
+    if (action === "hide_seller") {
+      const [row] = await db
+        .select({ sellerId: listingsTable.sellerId })
+        .from(listingsTable)
+        .where(eq(listingsTable.id, listingId))
+        .limit(1);
+      sellerId = row?.sellerId ?? null;
+      if (sellerId == null) {
+        res.status(404).json({ error: "Listing not found" });
+        return;
+      }
+      await db.execute(sql`
+        INSERT INTO user_blocks (blocker_id, blocked_id)
+        VALUES (${uid}, ${sellerId})
+        ON CONFLICT DO NOTHING
+      `);
+    }
+
+    await db.execute(sql`
+      INSERT INTO recommendation_feedback (user_id, listing_id, seller_id, action)
+      VALUES (${uid}, ${listingId}, ${sellerId}, ${action})
+    `);
+    res.json({ ok: true, action, listingId, sellerId });
+  } catch (err: any) {
+    req.log?.error?.({ err }, "POST recommendations/feedback failed");
+    res.status(500).json({ error: "Could not save feedback" });
+  }
+});
+
 router.get("/listings/:id", optionalAuth, async (req, res): Promise<void> => {
   try {
   const rawId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  // Named routes (/personalized, /search-history, …) must register above this handler.
+  // Reject non-numeric ids so a mis-ordered route cannot look like a listing fetch.
+  if (!/^\d+$/.test(String(rawId ?? ""))) {
+    res.status(404).json({ error: "Listing not found" });
+    return;
+  }
   const id = parseInt(rawId, 10);
 
   const [row] = await db.select().from(listingsTable)
@@ -1445,12 +2419,12 @@ router.get("/listings/:id", optionalAuth, async (req, res): Promise<void> => {
     .leftJoin(subcategoriesTable, eq(listingsTable.subcategoryId, subcategoriesTable.id))
     .where(eq(listingsTable.id, id));
    if (!row) { res.status(404).json({ error: "Listing not found" }); return; }
-   if (req.userId && req.userId !== row.listings.sellerId) {
+   if (req.userId && Number(req.userId) !== Number(row.listings.sellerId)) {
      const blocked = await db.execute(sql`SELECT 1 FROM user_blocks WHERE blocker_id = ${req.userId} AND blocked_id = ${row.listings.sellerId} LIMIT 1`);
      if (blocked.rows.length) { res.status(404).json({ error: "Listing not found" }); return; }
    }
    const isAdminD = hasRole(req.user, "admin");
-   const isOwnerD = req.userId === row.listings.sellerId;
+   const isOwnerD = Number(req.userId) === Number(row.listings.sellerId);
    if (isAdminD && !isOwnerD && !listingInAdminScope(req.user!, {
      country: row.listings.country,
      city: row.listings.city,
@@ -1459,14 +2433,44 @@ router.get("/listings/:id", optionalAuth, async (req, res): Promise<void> => {
      res.status(404).json({ error: "Listing not found" });
      return;
    }
-   if (!hasUsableListingImage(row.listings.images) && !isAdminD) {
+   // Owners must still open their own listing to replace a missing photo.
+   if (!hasUsableListingImage(row.listings.images) && !isAdminD && !isOwnerD) {
+    res.status(404).json({ error: "Listing not found" });
+    return;
+  }
+   if (isQaListing({ ...row.listings, sellerName: row.users?.name }) && !isAdminD && !isOwnerD) {
     res.status(404).json({ error: "Listing not found" });
     return;
   }
 
-  if (req.userId && req.user?.country && !isAdminD && !isOwnerD &&
-      row.listings.country && row.listings.country !== req.user.country) {
-    res.status(404).json({ error: "Listing not found" }); return;
+  // Country isolation: explicit storefront browsing country (query ?country=) takes
+  // precedence when provided; otherwise fall back to profile country for signed-in shoppers.
+  // ISO codes (HT / DO / US) and aliases canonicalize to listing labels.
+  if (!isAdminD && !isOwnerD && row.listings.country) {
+    const profileCountry = canonicalizeMarketplaceCountry(req.user?.country);
+    const selectedCountry = canonicalizeMarketplaceCountry(
+      typeof req.query.country === "string" ? req.query.country : "",
+    );
+    const effectiveCountry = selectedCountry || profileCountry;
+    if (!effectiveCountry) {
+      res.status(400).json({
+        error: req.userId
+          ? "Your account country is required to view this listing. Update your profile country."
+          : "Select a marketplace country.",
+        code: "COUNTRY_REQUIRED",
+      });
+      return;
+    }
+    if (!listingCountryMatchesViewer(row.listings.country, effectiveCountry)) {
+      // Distinct from genuine 404 — clients must offer a country switch, not "Listing not found".
+      res.status(403).json({
+        error: "This product is not available in your selected marketplace country.",
+        code: "LISTING_COUNTRY_MISMATCH",
+        listingCountry: row.listings.country,
+        selectedCountry: effectiveCountry,
+      });
+      return;
+    }
   }
   if (row.listings.moderationStatus !== "approved" && !isAdminD && !isOwnerD) {
     res.status(404).json({ error: "Listing not found" }); return;
@@ -1510,24 +2514,34 @@ router.get("/listings/:id", optionalAuth, async (req, res): Promise<void> => {
     .where(eq(sellerPayoutAccountsTable.userId, row.listings.sellerId));
   const sellerMonCashNumber = (payoutAccount?.moncashVerified && payoutAccount?.moncashNumber) ? payoutAccount.moncashNumber : null;
 
-  const isOwnerDetail = req.userId === row.listings.sellerId;
+  const isOwnerDetail = Number(req.userId) === Number(row.listings.sellerId);
   const isStaffDetail = hasRole(req.user, "moderator");
   const base = await formatListing(row.listings, row.users!, row.categories, row.subcategories, geoUserD, {
     includeUnapprovedMedia: isOwnerDetail || isStaffDetail,
   });
-  res.json({ ...base, isFavorited, isOwner: isOwnerDetail, sellerMonCashNumber });
+  res.json({
+    ...base,
+    sellerPhone: publicSellerPhone(row.users?.phone, {
+      isOwner: isOwnerDetail,
+      isStaff: isStaffDetail,
+      listing: base,
+    }),
+    isFavorited,
+    isOwner: isOwnerDetail,
+    sellerMonCashNumber,
+  });
   } catch (err: any) {
     req.log.error({ err }, "GET LISTING BY ID ERROR");
     if (!res.headersSent) res.status(500).json({ error: "Failed to load listing. Please try again." });
   }
 });
 
-router.put("/listings/:id", requireAuth, async (req, res): Promise<void> => {
+async function updateListingHandler(req: any, res: any): Promise<void> {
   const rawId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
   const id = parseInt(rawId, 10);
   const [existing] = await db.select().from(listingsTable).where(eq(listingsTable.id, id));
   if (!existing) { res.status(404).json({ error: "Not found" }); return; }
-  if (existing.sellerId !== req.userId) { res.status(403).json({ error: "Forbidden" }); return; }
+  if (Number(existing.sellerId) !== Number(req.userId)) { res.status(403).json({ error: "Forbidden" }); return; }
 
   const parsed = UpdateListingBody.safeParse(req.body);
   if (!parsed.success) {
@@ -1537,8 +2551,12 @@ router.put("/listings/:id", requireAuth, async (req, res): Promise<void> => {
     res.status(400).json({ error: field ? `${field}: ${msg}` : msg });
     return;
   }
-  const updatedImages = cleanListingImages(parsed.data.images ?? existing.images ?? []);
-  if (!hasUsableListingImage(updatedImages)) {
+  if (parsed.data.price != null && (!Number.isFinite(parsed.data.price) || parsed.data.price <= 0)) {
+    res.status(400).json({ error: "Enter a positive product price." });
+    return;
+  }
+  const updatedImages = await verifiedListingPhotos(parsed.data.images ?? existing.images ?? [], req.userId!, existing.images ?? []);
+  if (!updatedImages) {
     res.status(400).json({ error: "A listing must keep at least one product photo." });
     return;
   }
@@ -1570,13 +2588,45 @@ router.put("/listings/:id", requireAuth, async (req, res): Promise<void> => {
     return;
   }
 
-  const submittedListingVideoUrl = (parsed.data as any).listingVideoUrl as string | undefined;
-  const canonicalListingVideoUrl = submittedListingVideoUrl
-    ? canonicalizeListingVideoUrl(submittedListingVideoUrl, req.userId!, existing.listingVideoUrl)
-    : undefined;
-  if (submittedListingVideoUrl && normalizedVideoStorageKey(submittedListingVideoUrl) && !canonicalListingVideoUrl) {
+  const submittedListingVideoUrl = (parsed.data as any).listingVideoUrl as string | null | undefined;
+  // Explicit null clears the product video; omit leaves it unchanged.
+  const clearingListingVideo = submittedListingVideoUrl === null;
+  const canonicalListingVideoUrl = clearingListingVideo
+    ? null
+    : submittedListingVideoUrl
+      ? canonicalizeListingVideoUrl(submittedListingVideoUrl, req.userId!, existing.listingVideoUrl)
+      : undefined;
+  if (
+    typeof submittedListingVideoUrl === "string"
+    && submittedListingVideoUrl
+    && normalizedVideoStorageKey(submittedListingVideoUrl)
+    && !canonicalListingVideoUrl
+  ) {
     res.status(400).json({ error: "Listing video upload proof is invalid or expired." });
     return;
+  }
+  // Adding/replacing a product video requires a video-enabled plan (admins/superadmins bypass).
+  if (
+    typeof submittedListingVideoUrl === "string"
+    && submittedListingVideoUrl
+    && canonicalListingVideoUrl
+    && canonicalListingVideoUrl !== existing.listingVideoUrl
+  ) {
+    const editorIsAdmin = hasRole(req.user, "admin");
+    const editorEntitlement = resolveSellerEntitlement(
+      (req.user as { subscriptionPlan?: string | null })?.subscriptionPlan,
+      (req.user as { subscriptionExpiresAt?: Date | string | null })?.subscriptionExpiresAt
+        ? new Date(String((req.user as any).subscriptionExpiresAt))
+        : null,
+    );
+    if (!editorIsAdmin && !editorEntitlement.videoEnabled) {
+      res.status(403).json({
+        error: "Listing video requires a plan that includes video.",
+        upgradeRequired: true,
+        eligible: ["native_business", "native_professional", "web_business", "web_professional"],
+      });
+      return;
+    }
   }
 
   // Suspended listings cannot self-republish via edit — admin must clear suspension.
@@ -1585,26 +2635,48 @@ router.put("/listings/:id", requireAuth, async (req, res): Promise<void> => {
     return;
   }
 
-  const nextTitle = parsed.data.title ?? existing.title;
-  const nextDescription = parsed.data.description ?? existing.description;
-  const nextCategoryId = parsed.data.categoryId ?? existing.categoryId;
-  const nextSubcategoryId = parsed.data.subcategoryId !== undefined ? parsed.data.subcategoryId : existing.subcategoryId;
+  const nextTitle = trimListingText(parsed.data.title ?? existing.title);
+  const nextDescription = String(parsed.data.description ?? existing.description ?? "").trim();
+  const taxonomyPatch = parsed.data as typeof parsed.data & {
+    categoryId?: number;
+    subcategoryId?: number | null;
+  };
+  const nextCategoryId = taxonomyPatch.categoryId ?? existing.categoryId;
+  const nextSubcategoryId = taxonomyPatch.subcategoryId !== undefined ? taxonomyPatch.subcategoryId : existing.subcategoryId;
+  // Price-only and stock-only updates must NOT re-run AI / eligibility.
   const contentChanged =
     nextTitle !== existing.title ||
     nextDescription !== existing.description ||
     JSON.stringify(updatedImages) !== JSON.stringify(existing.images ?? []) ||
-    nextCategoryId !== existing.categoryId;
+    nextCategoryId !== existing.categoryId ||
+    nextSubcategoryId !== existing.subcategoryId;
 
   const [cat] = await db.select().from(categoriesTable).where(eq(categoriesTable.id, nextCategoryId));
+  if (!cat) {
+    res.status(400).json({ error: "Invalid category", code: "INVALID_TAXONOMY" });
+    return;
+  }
   let subcat: { name: string; slug: string } | null = null;
   if (nextSubcategoryId) {
     const [sc] = await db.select().from(categoriesTable).where(eq(categoriesTable.id, nextSubcategoryId));
-    subcat = sc ? { name: sc.name, slug: sc.slug } : null;
+    if (!sc) {
+      res.status(400).json({ error: "Invalid subcategory", code: "INVALID_TAXONOMY" });
+      return;
+    }
+    if (sc.parentId != null && sc.parentId !== nextCategoryId) {
+      res.status(400).json({
+        error: "The selected subcategory does not belong to the selected parent category.",
+        code: "SUBCATEGORY_PARENT_MISMATCH",
+      });
+      return;
+    }
+    subcat = { name: sc.name, slug: sc.slug };
   }
 
   let eligibilityPatch: Record<string, unknown> = {};
   if (contentChanged) {
-    const eligibility = await evaluateProductEligibility({
+    const categoryChallengeAcknowledged = !!(req.body as any)?.categoryChallengeAcknowledged;
+    const verification = await evaluateProductVerification({
       title: nextTitle,
       description: nextDescription,
       price: parsed.data.price ?? existing.price,
@@ -1615,9 +2687,25 @@ router.put("/listings/:id", requireAuth, async (req, res): Promise<void> => {
       subcategoryName: subcat?.name,
       sellerCountry: (req.user as any)?.country,
       listingCountry: updatedCountry,
+      categoryChallengeAcknowledged,
     });
-    if (eligibility.rejectionCode === "VALIDATION_FAILED") {
-      res.status(400).json({ error: eligibility.reason, code: eligibility.rejectionCode });
+    const eligibility = verification;
+    if (
+      eligibility.rejectionCode === "VALIDATION_FAILED"
+      || verification.verificationDecision === "CORRECTION_REQUIRED"
+      || verification.verificationDecision === "REJECTED"
+    ) {
+      if (verification.verificationDecision === "REJECTED") {
+        await notifySellerListingModeration({ sellerId: existing.sellerId, listingId: null, listingTitle: nextTitle,
+          event:"rejected", code:eligibility.rejectionCode, reason:eligibility.reason, flags:eligibility.flags });
+      }
+      res.status(400).json({
+        error: eligibility.reason,
+        code: eligibility.rejectionCode || verification.verificationDecision,
+        verificationDecision: verification.verificationDecision,
+        suggestions: verification.suggestions,
+        categoryRecommendationMandatory: false,
+      });
       return;
     }
     eligibilityPatch = {
@@ -1628,6 +2716,10 @@ router.put("/listings/:id", requireAuth, async (req, res): Promise<void> => {
       moderationFlags: eligibility.flags,
       moderationSource: eligibility.source === "policy" ? "rules" : eligibility.source,
       moderatedAt: new Date(),
+      autoApproveAt:
+        eligibility.decision === "pending"
+          ? startListingAiReviewClock().autoApproveAt
+          : null,
       eligibilityClass: eligibility.eligibilityClass.toLowerCase(),
       lifecycleStatus: eligibility.lifecycleOnInsert,
       rejectionCode: eligibility.rejectionCode,
@@ -1641,14 +2733,31 @@ router.put("/listings/:id", requireAuth, async (req, res): Promise<void> => {
     };
   }
 
-  const [listing] = await db.update(listingsTable).set({
-    ...parsed.data,
-    ...(parsed.data.images !== undefined ? { images: updatedImages } : {}),
-    ...(canonicalListingVideoUrl ? { listingVideoUrl: canonicalListingVideoUrl } : {}),
-    country: updatedCountry || null,
-    deliveryMethod: listingDeliveryMethod,
-    ...eligibilityPatch,
-  }).where(eq(listingsTable.id, id)).returning();
+  let listing;
+  try {
+    [listing] = await db.update(listingsTable).set({
+      ...parsed.data,
+      ...(parsed.data.title !== undefined ? { title: nextTitle } : {}),
+      ...(parsed.data.description !== undefined ? { description: nextDescription } : {}),
+      ...(parsed.data.images !== undefined ? { images: updatedImages } : {}),
+      ...(canonicalListingVideoUrl !== undefined ? { listingVideoUrl: canonicalListingVideoUrl } : {}),
+      country: updatedCountry || null,
+      deliveryMethod: listingDeliveryMethod,
+      ...eligibilityPatch,
+    }).where(eq(listingsTable.id, id)).returning();
+  } catch (updateErr: any) {
+    if (String((updateErr.cause ?? updateErr).message || "").includes("MARKET_LIMIT")) {
+      const lang = String(req.headers["accept-language"] || "").split(",")[0] || "en";
+      const sellerPlan = String((req.user as any)?.subscriptionPlan || "basic");
+      const sellerEnd = (req.user as any)?.subscriptionExpiresAt
+        ? new Date((req.user as any).subscriptionExpiresAt)
+        : null;
+      const cap = resolveSellerEntitlement(sellerPlan, sellerEnd).marketListingLimit ?? 3;
+      res.status(403).json(marketLimitPayload(cap, lang));
+      return;
+    }
+    throw updateErr;
+  }
 
   // Re-review any newly attached / replaced media versions.
   const imagesChanged = parsed.data.images !== undefined;
@@ -1662,9 +2771,33 @@ router.put("/listings/:id", requireAuth, async (req, res): Promise<void> => {
     }).catch((err) => logger.warn({ err, listingId: listing.id }, "enqueue listing media failed"));
   }
 
+  if (contentChanged && eligibilityPatch.moderationStatus) {
+    const event =
+      eligibilityPatch.moderationStatus === "rejected"
+        ? "rejected"
+        : eligibilityPatch.moderationStatus === "pending"
+          ? "pending"
+          : eligibilityPatch.moderationStatus === "approved"
+            ? "approved"
+            : null;
+    if (event) {
+      await notifySellerListingModeration({
+        sellerId: listing.sellerId,
+        listingId: listing.id,
+        listingTitle: listing.title,
+        event,
+        reason: event === "rejected" ? String(eligibilityPatch.moderationReason || "") : undefined,
+      });
+    }
+  }
+
   const [seller] = await db.select().from(usersTable).where(eq(usersTable.id, listing.sellerId));
   res.json(await formatListing(listing, seller, cat ?? null, subcat, null, { includeUnapprovedMedia: true }));
-});
+}
+
+router.put("/listings/:id", requireAuth, updateListingHandler);
+// Clients historically called PATCH; keep parity with PUT update semantics.
+router.patch("/listings/:id", requireAuth, updateListingHandler);
 
 /** Seller appeal / correction request for a rejected or pending listing. */
 router.post("/listings/:id/appeal", requireAuth, async (req, res): Promise<void> => {
@@ -1676,7 +2809,7 @@ router.post("/listings/:id/appeal", requireAuth, async (req, res): Promise<void>
   }
   const [existing] = await db.select().from(listingsTable).where(eq(listingsTable.id, id));
   if (!existing) { res.status(404).json({ error: "Not found" }); return; }
-  if (existing.sellerId !== req.userId) { res.status(403).json({ error: "Forbidden" }); return; }
+  if (Number(existing.sellerId) !== Number(req.userId)) { res.status(403).json({ error: "Forbidden" }); return; }
   if (!["rejected", "pending"].includes(existing.moderationStatus) && (existing as any).lifecycleStatus !== "suspended") {
     res.status(400).json({ error: "Only pending, rejected, or suspended listings can be appealed." });
     return;
@@ -1714,13 +2847,13 @@ router.post("/listings/:id/resubmit", requireAuth, requireListingPublicationAcce
   const id = parseInt(String(req.params.id), 10);
   const [existing] = await db.select().from(listingsTable).where(eq(listingsTable.id, id));
   if (!existing) { res.status(404).json({ error: "Not found" }); return; }
-  if (existing.sellerId !== req.userId) { res.status(403).json({ error: "Forbidden" }); return; }
+  if (Number(existing.sellerId) !== Number(req.userId)) { res.status(403).json({ error: "Forbidden" }); return; }
   if ((existing as any).lifecycleStatus === "suspended") {
     res.status(403).json({ error: "Suspended listings cannot be resubmitted by the seller." });
     return;
   }
-  const images = cleanListingImages(existing.images ?? []);
-  if (images.length < 1 || !hasUsableListingImage(images)) {
+  const images = await verifiedListingPhotos(existing.images ?? [], req.userId!, existing.images ?? []);
+  if (!images) {
     res.status(400).json({ error: "Add at least one valid product photo before resubmitting." });
     return;
   }
@@ -1730,7 +2863,7 @@ router.post("/listings/:id/resubmit", requireAuth, requireListingPublicationAcce
     const [sc] = await db.select().from(categoriesTable).where(eq(categoriesTable.id, existing.subcategoryId));
     subcat = sc ? { name: sc.name, slug: sc.slug } : null;
   }
-  const eligibility = await evaluateProductEligibility({
+  const verification = await evaluateProductVerification({
     title: existing.title,
     description: existing.description,
     price: existing.price,
@@ -1742,23 +2875,94 @@ router.post("/listings/:id/resubmit", requireAuth, requireListingPublicationAcce
     sellerCountry: (req.user as any)?.country,
     listingCountry: existing.country,
   });
-  const [listing] = await db.update(listingsTable).set({
-    moderationStatus: eligibility.decision,
-    moderationRiskLevel: eligibility.riskLevel,
-    moderationReason: eligibility.reason,
-    moderationConfidence: eligibility.confidence,
-    moderationFlags: eligibility.flags,
-    moderationSource: eligibility.source === "policy" ? "rules" : eligibility.source,
-    moderatedAt: new Date(),
-    eligibilityClass: eligibility.eligibilityClass.toLowerCase(),
-    lifecycleStatus: eligibility.lifecycleOnInsert,
-    rejectionCode: eligibility.rejectionCode,
-    status: eligibility.publishStatus,
-    appealStatus: eligibility.decision === "approved" ? "resolved" : (existing as any).appealStatus,
-    appealResolvedAt: eligibility.decision === "approved" ? new Date() : (existing as any).appealResolvedAt,
-  } as any).where(eq(listingsTable.id, id)).returning();
+  const eligibility = verification;
+  if (
+    verification.verificationDecision === "CORRECTION_REQUIRED"
+    || verification.verificationDecision === "REJECTED"
+    || eligibility.rejectionCode === "VALIDATION_FAILED"
+  ) {
+    if (verification.verificationDecision === "REJECTED") {
+      await notifySellerListingModeration({ sellerId: existing.sellerId, listingId: null, listingTitle: existing.title,
+        event:"rejected", code:eligibility.rejectionCode, reason:eligibility.reason, flags:eligibility.flags });
+    }
+    res.status(400).json({
+      error: eligibility.reason,
+      code: eligibility.rejectionCode || verification.verificationDecision,
+      verificationDecision: verification.verificationDecision,
+      suggestions: verification.suggestions,
+      categoryRecommendationMandatory: false,
+    });
+    return;
+  }
+  let listing;
+  try {
+    [listing] = await db.update(listingsTable).set({
+      moderationStatus: eligibility.decision,
+      moderationRiskLevel: eligibility.riskLevel,
+      moderationReason: eligibility.reason,
+      moderationConfidence: eligibility.confidence,
+      moderationFlags: eligibility.flags,
+      moderationSource: eligibility.source === "policy" ? "rules" : eligibility.source,
+      moderatedAt: new Date(),
+      autoApproveAt:
+        eligibility.decision === "pending"
+          ? startListingAiReviewClock().autoApproveAt
+          : null,
+      eligibilityClass: eligibility.eligibilityClass.toLowerCase(),
+      lifecycleStatus: eligibility.lifecycleOnInsert,
+      rejectionCode: eligibility.rejectionCode,
+      status: eligibility.publishStatus,
+      appealStatus: eligibility.decision === "approved" ? "resolved" : (existing as any).appealStatus,
+      appealResolvedAt: eligibility.decision === "approved" ? new Date() : (existing as any).appealResolvedAt,
+    } as any).where(eq(listingsTable.id, id)).returning();
+  } catch (updateErr: any) {
+    if (String((updateErr.cause ?? updateErr).message || "").includes("MARKET_LIMIT")) {
+      const lang = String(req.headers["accept-language"] || "").split(",")[0] || "en";
+      const sellerPlan = String((req.user as any)?.subscriptionPlan || "basic");
+      const sellerEnd = (req.user as any)?.subscriptionExpiresAt
+        ? new Date((req.user as any).subscriptionExpiresAt)
+        : null;
+      const cap = resolveSellerEntitlement(sellerPlan, sellerEnd).marketListingLimit ?? 3;
+      res.status(403).json(marketLimitPayload(cap, lang));
+      return;
+    }
+    throw updateErr;
+  }
+  if (eligibility.decision === "pending") {
+    await notifySellerListingModeration({
+      sellerId: listing.sellerId,
+      listingId: listing.id,
+      listingTitle: listing.title,
+      event: "pending",
+    });
+  } else if (eligibility.decision === "approved") {
+    await notifySellerListingModeration({
+      sellerId: listing.sellerId,
+      listingId: listing.id,
+      listingTitle: listing.title,
+      event: "approved",
+    });
+  } else if (eligibility.decision === "rejected") {
+    await notifySellerListingModeration({
+      sellerId: listing.sellerId,
+      listingId: listing.id,
+      listingTitle: listing.title,
+      event: "rejected",
+      reason: eligibility.reason,
+    });
+  }
   const [seller] = await db.select().from(usersTable).where(eq(usersTable.id, listing.sellerId));
-  res.json(await formatListing(listing, seller, cat ?? null, subcat));
+  const formatted = await formatListing(listing, seller, cat ?? null, subcat);
+  res.json({
+    ...formatted,
+    verification: {
+      decision: verification.verificationDecision,
+      suggestions: verification.suggestions,
+      allowsPublication: verification.allowsPublication,
+      mode: verification.mode,
+      categoryRecommendationMandatory: false,
+    },
+  });
 });
 
 router.delete("/listings/:id", requireAuth, async (req, res): Promise<void> => {
@@ -1777,7 +2981,7 @@ router.delete("/listings/:id", requireAuth, async (req, res): Promise<void> => {
       // pages should succeed when the listing is already gone.
       if (!existing) return { status: 200 as const, alreadyMissing: true };
 
-      const isOwner = existing.sellerId === req.userId;
+      const isOwner = Number(existing.sellerId) === Number(req.userId);
       const isScopedModerator =
         hasRole(req.user, "moderator") &&
         !isAdminAccessSuspended(req.user) &&
@@ -1909,7 +3113,7 @@ router.delete("/listings/:id/video", requireAuth, async (req, res): Promise<void
   try {
     const [existing] = await db.select().from(listingsTable).where(eq(listingsTable.id, id));
     if (!existing) { res.status(404).json({ error: "Not found" }); return; }
-    if (existing.sellerId !== req.userId) { res.status(403).json({ error: "Forbidden" }); return; }
+    if (Number(existing.sellerId) !== Number(req.userId)) { res.status(403).json({ error: "Forbidden" }); return; }
 
     const [updated] = await db
       .update(listingsTable)
@@ -1936,7 +3140,7 @@ router.post("/listings/:id/boost", requireAuth, async (req, res): Promise<void> 
   const id = parseInt(rawId, 10);
   const [existing] = await db.select().from(listingsTable).where(eq(listingsTable.id, id));
   if (!existing) { res.status(404).json({ error: "Not found" }); return; }
-  if (existing.sellerId !== req.userId && !(req as any).user?.role?.includes("admin")) {
+  if (Number(existing.sellerId) !== Number(req.userId) && !hasRole(req.user, "admin")) {
     res.status(403).json({ error: "Forbidden" }); return;
   }
 
@@ -2065,7 +3269,7 @@ router.post("/listings/:id/purchase", requireAuth, async (req, res): Promise<voi
     res.status(409).json(contactOnlyError);
     return;
   }
-  if (listing.sellerId === req.userId) { res.status(400).json({ error: "Cannot buy your own listing" }); return; }
+  if (Number(listing.sellerId) === Number(req.userId)) { res.status(400).json({ error: "Cannot buy your own listing" }); return; }
   if (listing.status === "sold") { res.status(409).json({ error: "Listing already sold" }); return; }
   if ((listing as any).moderationStatus && (listing as any).moderationStatus !== "approved") {
     res.status(409).json({ error: "Listing is not available for purchase", code: "LISTING_NOT_APPROVED" });
@@ -2181,6 +3385,8 @@ router.post("/listings/:id/purchase", requireAuth, async (req, res): Promise<voi
   let safeDeliveryFee = rawDeliveryFee !== null && rawDeliveryFee > 0 && rawDeliveryFee < 500 ? rawDeliveryFee : 0;
   let deliveryMethodForTx = typeof req.body?.deliveryMethod === "string" ? req.body.deliveryMethod : null;
   try {
+    const personalFee = checkDelivery(listing,deliveryMethodForTx, req.body?.shippingCountry);
+    if(personalFee!==null) safeDeliveryFee=personalFee;
     const shipping = resolveDominicanCheckout(listing, deliveryMethodForTx);
     if (shipping) { safeDeliveryFee = shipping.fee; deliveryMethodForTx = shipping.method; }
   } catch (error) {
@@ -2304,6 +3510,7 @@ router.post("/listings/:id/purchase", requireAuth, async (req, res): Promise<voi
         buyerFeeAmount: commission.buyerFeeAmount,
         // Delivery fee — charged to buyer at checkout; paid to driver on delivery
         deliveryFeeUsd: safeDeliveryFee > 0 ? safeDeliveryFee : null,
+        ...handoffFields(deliveryMethodForTx,req.body),
         deliveryMethod: deliveryMethodForTx,
         deliveryPickupCity: deliveryPickupCityForTx,
         deliveryDestCity: shippingCity ?? null,
@@ -2352,24 +3559,42 @@ router.post("/listings/:id/purchase", requireAuth, async (req, res): Promise<voi
     ]).catch(e => req.log.error({ err: e }, "[purchase] promo code recording failed"));
   }
 
-  // Award $0.40 referral purchase commission (best-effort, non-fatal).
-  // Reuses buyerReferredByUserId already fetched above (avoids a second DB query).
-  if (productPrice > 14.99 && buyerReferredByUserId) {
-    (async () => {
-      try {
-        const cycleMonth = new Date().toISOString().slice(0, 7); // "YYYY-MM"
-        await db.insert(promoPurchaseCommissionsTable).values({
-          referrerUserId: buyerReferredByUserId!,
-          buyerUserId: req.userId!,
-          transactionId: insertedTxId,
-          purchaseAmount: productPrice,
-          commissionAmount: 0.40,
-          cycleMonth,
-        });
-      } catch (commErr) {
+  // Referral commission: 5% of Flexa net revenue; one per referred user (purchase or sale).
+  if (insertedTxId && Number(commission.commissionAmount) > 0) {
+    void import("../lib/referralCommissions")
+      .then(async ({ awardReferralCommission }) => {
+        if (buyerReferredByUserId) {
+          await awardReferralCommission({
+            referrerUserId: buyerReferredByUserId,
+            referredUserId: req.userId!,
+            transactionId: insertedTxId!,
+            platformRevenueAmount: Number(commission.commissionAmount) || 0,
+            purchaseAmount: productPrice,
+            currency: listing.currency || "USD",
+            sourceType: "purchase",
+          });
+        }
+        // First sale path: referred seller's first qualifying sale.
+        const [sellerRef] = await db
+          .select({ referredByUserId: usersTable.referredByUserId })
+          .from(usersTable)
+          .where(eq(usersTable.id, listing.sellerId))
+          .limit(1);
+        if (sellerRef?.referredByUserId) {
+          await awardReferralCommission({
+            referrerUserId: sellerRef.referredByUserId,
+            referredUserId: listing.sellerId,
+            transactionId: insertedTxId!,
+            platformRevenueAmount: Number(commission.commissionAmount) || 0,
+            purchaseAmount: productPrice,
+            currency: listing.currency || "USD",
+            sourceType: "sale",
+          });
+        }
+      })
+      .catch((commErr) => {
         req.log.error({ err: commErr }, "[purchase] commission award failed (non-fatal)");
-      }
-    })();
+      });
   }
 
   // Best-effort notifications (non-critical).
@@ -2383,12 +3608,6 @@ router.post("/listings/:id/purchase", requireAuth, async (req, res): Promise<voi
   const sellerPushBody = requiresManualVerification
     ? `New ${paymentMethod.toUpperCase()} order for "${listing.title}" — wait for payment verification before shipping.`
     : `You received a new order for "${listing.title}". Get the package ready!`;
-  void sendPushToUser(listing.sellerId, {
-    title: requiresManualVerification ? "Order pending payment verification" : "🛍️ New Order Received!",
-    body: sellerPushBody,
-    url: insertedTxId ? `/orders/${insertedTxId}` : "/sales",
-    tag: `new-order-${insertedTxId ?? Date.now()}`,
-  });
   void sendNewOrderAlertsForSeller(listing.sellerId, {
     title: requiresManualVerification ? "Order pending payment verification" : "🛍️ New Order Received!",
     body: sellerPushBody,
@@ -2450,14 +3669,20 @@ router.post("/listings/:id/view", optionalAuth, async (req, res): Promise<void> 
   const cooldownAgo = new Date(Date.now() - 30 * 60 * 1000);
 
   try {
+    const [existingListing] = await db
+      .select({ viewCount: listingsTable.viewCount })
+      .from(listingsTable)
+      .where(eq(listingsTable.id, id))
+      .limit(1);
+    if (!existingListing) { res.status(404).json({ error: "Not found" }); return; }
+
     // Dedup: same IP OR same logged-in user within the 30-minute window
+    const dupParts = [eq(listingViewsTable.ipHash, ipHash)];
+    if (userId) dupParts.push(eq(listingViewsTable.userId, userId));
     const dupFilter = and(
       eq(listingViewsTable.listingId, id),
       gte(listingViewsTable.viewedAt, cooldownAgo),
-      or(
-        eq(listingViewsTable.ipHash, ipHash),
-        ...(userId ? [eq(listingViewsTable.userId, userId)] : []),
-      )!,
+      or(...dupParts),
     );
 
     const [dup] = await db
@@ -2467,12 +3692,7 @@ router.post("/listings/:id/view", optionalAuth, async (req, res): Promise<void> 
       .limit(1);
 
     if (dup) {
-      // Already counted — return current count without touching it
-      const [listing] = await db
-        .select({ viewCount: listingsTable.viewCount })
-        .from(listingsTable)
-        .where(eq(listingsTable.id, id));
-      res.json({ viewCount: listing?.viewCount ?? 0, counted: false });
+      res.json({ viewCount: existingListing.viewCount ?? 0, counted: false });
       return;
     }
 
@@ -2482,7 +3702,7 @@ router.post("/listings/:id/view", optionalAuth, async (req, res): Promise<void> 
     // Increment the canonical counter
     const [updated] = await db
       .update(listingsTable)
-      .set({ viewCount: sql`${listingsTable.viewCount} + 1` })
+      .set({ viewCount: sql`COALESCE(${listingsTable.viewCount}, 0) + 1` })
       .where(eq(listingsTable.id, id))
       .returning({ viewCount: listingsTable.viewCount });
 
@@ -2512,7 +3732,7 @@ router.post("/listings/:id/share", optionalAuth, async (req, res): Promise<void>
     if (!updated) { res.status(404).json({ error: "Not found" }); return; }
 
     // Notify seller when a logged-in user (who is not the seller) shares
-    if (req.userId && req.userId !== updated.sellerId) {
+    if (req.userId && Number(req.userId) !== Number(updated.sellerId)) {
       await db.insert(notificationsTable).values({
         userId: updated.sellerId, actorId: req.userId, type: "share", listingId: id,
       }).catch(() => {});
@@ -2593,7 +3813,7 @@ router.post("/listings/:id/mark-sold", requireAuth, async (req, res): Promise<vo
   const id = parseInt(rawId, 10);
   const [existing] = await db.select().from(listingsTable).where(eq(listingsTable.id, id));
   if (!existing) { res.status(404).json({ error: "Not found" }); return; }
-  if (existing.sellerId !== req.userId) { res.status(403).json({ error: "Forbidden" }); return; }
+  if (Number(existing.sellerId) !== Number(req.userId)) { res.status(403).json({ error: "Forbidden" }); return; }
 
   const update = decrementStock(existing);
   const [listing] = await db.update(listingsTable).set(update).where(eq(listingsTable.id, id)).returning();
@@ -2633,208 +3853,54 @@ router.patch("/listings/:id/restock", requireAuth, requireNotRestricted, async (
 
   const [existing] = await db.select().from(listingsTable).where(eq(listingsTable.id, id));
   if (!existing) { res.status(404).json({ error: "Not found" }); return; }
-  if (existing.sellerId !== req.userId) { res.status(403).json({ error: "Forbidden" }); return; }
+  if (Number(existing.sellerId) !== Number(req.userId)) { res.status(403).json({ error: "Forbidden" }); return; }
 
   const currentQty = existing.stockQuantity ?? 0;
   const newQty = currentQty + add;
-  const newStatus = existing.status === "sold" ? "available" : existing.status;
+  const willActivate = existing.status === "sold";
+  if (willActivate) {
+    if (!await verifiedListingPhotos(existing.images, req.userId!, existing.images ?? [])) {
+      res.status(400).json({ error: "Upload a valid product photo before restocking." });
+      return;
+    }
+    const acceptLang = String(req.headers["accept-language"] || "").split(",")[0] || "en";
+    const quota = await assertCanActivateMarketListing({
+      sellerId: req.userId!,
+      isAdmin: hasRole(req.user, "admin"),
+      lang: acceptLang,
+      alreadyActive: false,
+    });
+    if (!quota.ok) {
+      res.status(quota.status).json(quota.body);
+      return;
+    }
+  }
+  const newStatus = willActivate ? "available" : existing.status;
 
-  const [updated] = await db
-    .update(listingsTable)
-    .set({ stockQuantity: newQty, status: newStatus })
-    .where(eq(listingsTable.id, id))
-    .returning();
+  let updated;
+  try {
+    [updated] = await db
+      .update(listingsTable)
+      .set({ stockQuantity: newQty, status: newStatus })
+      .where(eq(listingsTable.id, id))
+      .returning();
+  } catch (updateErr: any) {
+    if (String((updateErr.cause ?? updateErr).message || "").includes("MARKET_LIMIT")) {
+      const lang = String(req.headers["accept-language"] || "").split(",")[0] || "en";
+      const sellerPlan = String((req.user as any)?.subscriptionPlan || "basic");
+      const sellerEnd = (req.user as any)?.subscriptionExpiresAt
+        ? new Date((req.user as any).subscriptionExpiresAt)
+        : null;
+      const cap = resolveSellerEntitlement(sellerPlan, sellerEnd).marketListingLimit ?? 3;
+      res.status(403).json(marketLimitPayload(cap, lang));
+      return;
+    }
+    throw updateErr;
+  }
 
   res.json({ ok: true, stockQuantity: updated.stockQuantity, status: updated.status });
 });
 
 // ─── Search History ────────────────────────────────────────────────────────────
-
-/**
- * POST /listings/search-history
- * Upsert a search term for the authenticated user.
- * Body: { query: string, category?: string }
- * Called silently from the Search page whenever the user types a meaningful query.
- * History is per account (userId) — same house / Wi-Fi never merges two people.
- */
-router.post("/listings/search-history", requireAuth, async (req, res): Promise<void> => {
-  try {
-    const { query, category } = req.body as { query?: string; category?: string };
-    if (!query || query.trim().length < 2) {
-      res.status(400).json({ error: "query too short" });
-      return;
-    }
-    const q = query.trim().toLowerCase().slice(0, 120);
-    const categoryValue = typeof category === "string" && category.trim()
-      ? category.trim().slice(0, 80)
-      : null;
-
-    await db
-      .insert(searchHistoryTable)
-      .values({
-        userId: req.userId!,
-        query: q,
-        category: categoryValue,
-        searchCount: 1,
-        lastSearchedAt: new Date(),
-      })
-      .onConflictDoUpdate({
-        target: [searchHistoryTable.userId, searchHistoryTable.query],
-        set: {
-          searchCount: sql`${searchHistoryTable.searchCount} + 1`,
-          lastSearchedAt: new Date(),
-          ...(categoryValue ? { category: categoryValue } : {}),
-        },
-      });
-
-    res.json({ ok: true });
-  } catch (err: any) {
-    req.log?.error?.({ err }, "POST search-history ERROR");
-    if (!res.headersSent) res.status(500).json({ error: "Failed to save search" });
-  }
-});
-
-/**
- * GET /listings/search-history
- * Returns the user's top recent searches (max 10), ordered by frequency then recency.
- */
-router.get("/listings/search-history", requireAuth, async (req, res): Promise<void> => {
-  try {
-    const rows = await db
-      .select({ query: searchHistoryTable.query, count: searchHistoryTable.searchCount })
-      .from(searchHistoryTable)
-      .where(eq(searchHistoryTable.userId, req.userId!))
-      .orderBy(desc(searchHistoryTable.searchCount), desc(searchHistoryTable.lastSearchedAt))
-      .limit(10);
-    res.json({ searches: rows });
-  } catch (err: any) {
-    req.log?.error?.({ err }, "GET search-history ERROR");
-    if (!res.headersSent) res.status(500).json({ error: "Failed to load search history" });
-  }
-});
-
-/**
- * GET /listings/personalized  ("For You" / Pou ou)
- * Returns up to 20 listings that match THIS user's top search terms, ranked by
- * search relevance first so two household accounts with different histories see
- * different products at the top of Home.
- * Falls back to an empty list if the user has no search history.
- */
-router.get("/listings/personalized", requireAuth, async (req, res): Promise<void> => {
-  try {
-    // 1. Fetch user's top 8 search terms with frequency weights (most frequent first)
-    const historyRows = await db
-      .select({
-        query: searchHistoryTable.query,
-        searchCount: searchHistoryTable.searchCount,
-      })
-      .from(searchHistoryTable)
-      .where(eq(searchHistoryTable.userId, req.userId!))
-      .orderBy(desc(searchHistoryTable.searchCount), desc(searchHistoryTable.lastSearchedAt))
-      .limit(8);
-
-    if (historyRows.length === 0) {
-      res.json({ listings: [], searches: [] });
-      return;
-    }
-
-    const weightedTerms = historyRows.map((r) => ({
-      query: r.query,
-      weight: Math.max(1, Number(r.searchCount) || 1),
-    }));
-    const topTerms = weightedTerms.map((r) => r.query);
-
-    // 2. Build OR conditions — title or description matches any top term
-    const termConditions = topTerms.map((term) =>
-      or(
-        ilike(listingsTable.title, `%${escapeIlikePattern(term)}%`),
-        ilike(listingsTable.description, `%${escapeIlikePattern(term)}%`),
-      )!,
-    );
-
-    const baseConditions = [
-      eq(listingsTable.status, "available"),
-      eq(listingsTable.moderationStatus, "approved"),
-      listingHasUsableImageSql(),
-      or(isNull(listingsTable.stockQuantity), gt(listingsTable.stockQuantity, 0))!,
-      or(...termConditions)!,
-      // Exclude the user's own listings
-      ne(listingsTable.sellerId, req.userId!),
-    ];
-    excludeBlockedSellers(baseConditions, req.userId);
-
-    // 3. Country eligibility FIRST (before boost / distance / relevance ranking)
-    const userCountry = req.user?.country ?? null;
-    const isAdmin = hasRole(req.user, "admin");
-    if (userCountry && !isAdmin) {
-      baseConditions.push(eq(listingsTable.country!, userCountry));
-    } else if (!isAdmin) {
-      baseConditions.push(sql`false` as any);
-    }
-
-    const geoUserP: GeoUser | null = req.user
-      ? {
-          country: req.user.country ?? null,
-          state: (req.user as any).state ?? null,
-          neighborhood: (req.user as any).neighborhood ?? null,
-          location: req.user.location ?? null,
-          latitude: (req.user as any).latitude ?? null,
-          longitude: (req.user as any).longitude ?? null,
-        }
-      : null;
-
-    const proximitySqlP = geoUserP ? buildProximitySql(geoUserP) : sql<number>`(0)::int`;
-    const distanceSqlP  = geoUserP ? buildDistanceSql(geoUserP)  : sql<number | null>`NULL::real`;
-
-    // Over-fetch then re-rank in memory by THIS user's search relevance so
-    // shared household geo cannot make two accounts see the same top order.
-    const rows = await db
-      .select({
-        listings: listingsTable,
-        users: usersTable,
-        categories: categoriesTable,
-        subcategories: subcategoriesTable,
-        proximity: proximitySqlP,
-        distanceKm: distanceSqlP,
-      })
-      .from(listingsTable)
-      .leftJoin(usersTable, eq(listingsTable.sellerId, usersTable.id))
-      .leftJoin(categoriesTable, eq(listingsTable.categoryId, categoriesTable.id))
-      .leftJoin(subcategoriesTable, eq(listingsTable.subcategoryId, subcategoriesTable.id))
-      .where(and(...baseConditions))
-      .orderBy(
-        desc(listingsTable.isBoosted),
-        sql`${distanceSqlP} ASC NULLS LAST`,
-        desc(proximitySqlP),
-        desc(listingsTable.createdAt),
-      )
-      .limit(60);
-
-    const ranked = sortPersonalizedRank(
-      rows.map((r) => ({
-        row: r,
-        id: r.listings.id,
-        relevance: scoreSearchRelevance(r.listings.title, r.listings.description, weightedTerms),
-        isBoosted: Boolean(r.listings.isBoosted),
-        distanceKm: r.distanceKm == null ? null : Number(r.distanceKm),
-        proximity: Number(r.proximity ?? 0),
-        createdAt: r.listings.createdAt,
-      })),
-    ).slice(0, 20);
-
-    res.json({
-      listings: keepPublicListingsWithPhotos(
-        await Promise.all(ranked.map(({ row: r }) => formatListing(r.listings, r.users!, r.categories, r.subcategories, geoUserP, {
-          distanceKm: r.distanceKm,
-          proximityLevel: scoreToLevel(Number(r.proximity ?? 0)),
-        }))),
-      ),
-      searches: topTerms,
-    });
-  } catch (err: any) {
-    req.log?.error?.({ err }, "GET personalized ERROR");
-    if (!res.headersSent) res.status(500).json({ error: "Failed to load personalized listings" });
-  }
-});
 
 export default router;

@@ -138,12 +138,12 @@ export async function rateSupportThread(
 
 export async function sendChatbotMessage(
   messages: { role: string; content: string }[],
-  opts: AuthOpts & { preferredLang?: string },
+  opts: AuthOpts & { preferredLang?: string; aiConsent: "chat-v1" },
 ): Promise<{ reply?: string; message?: string; [key: string]: unknown }> {
   const res = await authedFetch("/chatbot/message", {
     ...opts,
     method: "POST",
-    body: { messages, preferredLang: opts.preferredLang },
+    body: { messages, aiConsent: opts.aiConsent, preferredLang: opts.preferredLang },
   });
   const data = await readJson(res);
   if (!res.ok) throw new Error(data.error || `FlexaBot failed (${res.status})`);

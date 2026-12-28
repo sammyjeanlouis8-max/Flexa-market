@@ -5,6 +5,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  ArrowLeft,
   Compass,
   Heart,
   Home,
@@ -28,6 +29,8 @@ import {
   getSponsoredBannerCount,
   getSponsoredHistory,
 } from "@/lib/musicAdBreak";
+import { musicSetUiMode } from "@/lib/musicStore";
+import MusicProMaxDashboard from "./MusicProMaxDashboard";
 
 export type MusicHomeTrack = {
   id: number;
@@ -69,6 +72,8 @@ type Props = {
   onOpenPlaylist: (id: number) => void;
   onPlayPlaylist: (id: number) => void;
   setLocation: (path: string) => void;
+  onArtistClick?: (artist: string) => void;
+  onExpandPlayer?: () => void;
 };
 
 function Cover({
@@ -101,7 +106,7 @@ function Cover({
         width: size,
         height: size,
         borderRadius: radius,
-        background: "linear-gradient(135deg,#0B3022,#1A1A1A)",
+        background: "linear-gradient(135deg,#18181F,#231A12)",
       }}
     >
       {(title?.[0] || "♪").toUpperCase()}
@@ -165,6 +170,8 @@ export default function MusicHome({
   onOpenPlaylist,
   onPlayPlaylist,
   setLocation,
+  onArtistClick,
+  onExpandPlayer,
 }: Props) {
   const { t } = useTranslation();
   const artistToolsAvailable = !isNativeMobileApp();
@@ -174,6 +181,7 @@ export default function MusicHome({
   const [recentSearches, setRecentSearches] = useState<string[]>(() => readRecentSearches());
   const [playlists, setPlaylists] = useState<MusicPlaylistCard[]>([]);
   const [playlistsLoading, setPlaylistsLoading] = useState(true);
+  const [forYou, setForYou] = useState<MusicHomeTrack[]>([]);
   const [featuredIdx, setFeaturedIdx] = useState(0);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const searchSeq = useRef(0);
@@ -207,6 +215,49 @@ export default function MusicHome({
   }, []);
 
   useEffect(() => {
+    if (!user?.id) {
+      setForYou([]);
+      return;
+    }
+    const bearer =
+      localStorage.getItem("flexamarket_token") ??
+      sessionStorage.getItem("flexamarket_token") ??
+      "";
+    if (!bearer) {
+      setForYou([]);
+      return;
+    }
+    let cancelled = false;
+    const controller = new AbortController();
+    (async () => {
+      try {
+        const res = await fetch("/api/music/personalized", {
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${bearer}`,
+          },
+          signal: controller.signal,
+          cache: "no-store",
+        });
+        if (!res.ok) {
+          if (!cancelled) setForYou([]);
+          return;
+        }
+        const data = await res.json();
+        if (!cancelled) {
+          setForYou(Array.isArray(data.tracks) ? data.tracks.slice(0, 12) : []);
+        }
+      } catch {
+        if (!cancelled) setForYou([]);
+      }
+    })();
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [user?.id]);
+
+  useEffect(() => {
     const seq = ++searchSeq.current;
     const id = setTimeout(() => {
       if (seq !== searchSeq.current) return;
@@ -233,6 +284,22 @@ export default function MusicHome({
     if (fromHistory.length >= 3) return fromHistory.slice(0, 12);
     return tracks.slice(0, 12);
   }, [tracks, currentTrackId]);
+
+  /** Server For You mix; guest / cold-start falls back to likes + popular catalog. */
+  const forYouPicks = useMemo(() => {
+    if (forYou.length >= 3) return forYou.slice(0, 12);
+    const likedTracks = tracks.filter((t) => liked.has(t.id));
+    const popular = [...tracks].sort((a, b) => (b.play_count ?? 0) - (a.play_count ?? 0));
+    const seen = new Set<number>();
+    const out: MusicHomeTrack[] = [];
+    for (const t of [...forYou, ...likedTracks, ...popular]) {
+      if (seen.has(t.id)) continue;
+      seen.add(t.id);
+      out.push(t);
+      if (out.length >= 12) break;
+    }
+    return out;
+  }, [forYou, tracks, liked]);
 
   const newReleases = useMemo(() => {
     return [...tracks]
@@ -264,11 +331,25 @@ export default function MusicHome({
     onPlay(featuredTrack, q, i);
   };
 
-  return (
+  const mobilePane = (
     <div className="music-view-root" style={{ minHeight: "100vh", paddingBottom: 130 }} data-testid="music-home-redesign">
       {/* Brand header */}
-      <div className="music-topbar sticky top-0 z-30 flex items-center justify-between px-4 py-3">
-        <BrandMark />
+      <div className="music-topbar sticky top-0 z-30 flex items-center justify-between px-4 py-3 gap-2">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <button
+            type="button"
+            onClick={() => {
+              // SPA navigate keeps GlobalMusicPlayer mounted (playback continues).
+              setLocation("/");
+            }}
+            className="music-icon-button w-9 h-9 rounded-full flex items-center justify-center shrink-0"
+            aria-label={t("common.back", { defaultValue: "Back to Flexa Market" })}
+            data-testid="music-back"
+          >
+            <ArrowLeft size={20} />
+          </button>
+          <BrandMark />
+        </div>
         <div className="flex items-center gap-2">
           {artistToolsAvailable && (
             <button
@@ -518,21 +599,27 @@ export default function MusicHome({
           {/* Featured Track */}
           {featuredTrack && (
             <section className="relative mb-6" data-testid="music-featured-track">
-              <div className="relative min-h-[240px] overflow-hidden">
+              <div className="relative min-h-[280px] overflow-hidden">
                 {featuredTrack.cover_url ? (
                   <img
                     src={featuredTrack.cover_url}
                     alt=""
-                    className="absolute inset-0 w-full h-full object-cover"
+                    className="absolute inset-0 w-full h-full object-cover scale-105"
                   />
                 ) : (
-                  <div className="absolute inset-0" style={{ background: "var(--music-forest)" }} />
+                  <div className="absolute inset-0" style={{ background: "linear-gradient(135deg,#18181F,#231A12)" }} />
                 )}
-                <div className="absolute inset-0 bg-gradient-to-t from-black via-black/45 to-black/20" />
-                <div className="relative z-10 px-4 pt-16 pb-5 flex flex-col justify-end min-h-[240px]">
-                  <p className="music-kicker mb-1.5">FEATURED TRACK</p>
-                  <h1 className="text-3xl font-black leading-tight">{featuredTrack.title}</h1>
-                  <p className="text-white/80 text-sm mt-1">{featuredTrack.artist}</p>
+                <div
+                  className="absolute inset-0"
+                  style={{
+                    background:
+                      "linear-gradient(180deg, rgba(11,11,15,.25) 0%, rgba(11,11,15,.55) 42%, #0B0B0F 100%), radial-gradient(ellipse 70% 50% at 80% 20%, rgba(255,121,0,.22), transparent 60%)",
+                  }}
+                />
+                <div className="relative z-10 px-4 pt-16 pb-6 flex flex-col justify-end min-h-[280px]">
+                  <p className="music-kicker mb-1.5" style={{ color: "var(--music-orange)" }}>FEATURED TRACK</p>
+                  <h1 className="text-3xl font-black leading-tight tracking-tight">{featuredTrack.title}</h1>
+                  <p className="text-white/75 text-sm mt-1">{featuredTrack.artist}</p>
                   <div className="flex items-center gap-3 mt-4">
                     <button
                       type="button"
@@ -574,6 +661,47 @@ export default function MusicHome({
                     </div>
                   )}
                 </div>
+              </div>
+            </section>
+          )}
+
+          {/* For You — same mix pattern as Marketplace Home */}
+          {forYouPicks.length > 0 && (
+            <section className="mb-6" data-testid="music-for-you">
+              <div className="flex items-center justify-between px-4 mb-1">
+                <div>
+                  <p className="music-section-title">{t("music.forYou", { defaultValue: "For You" })}</p>
+                  <p className="text-[11px] text-white/45 mt-0.5">
+                    {t("music.forYouDesc", {
+                      defaultValue: "Your tastes, popular picks and new arrivals",
+                    })}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="music-see-all"
+                  onClick={() => {
+                    if (forYouPicks[0]) onPlay(forYouPicks[0], forYouPicks, 0);
+                  }}
+                >
+                  {t("music.seeAll", { defaultValue: "See all" })} &gt;
+                </button>
+              </div>
+              <div className="flex gap-3 overflow-x-auto pl-4 pr-4 pb-1 scrollbar-hide">
+                {forYouPicks.map((track, i) => (
+                  <button
+                    key={track.id}
+                    type="button"
+                    onClick={() => onPlay(track, forYouPicks, i)}
+                    className="shrink-0 text-left"
+                    style={{ width: 132 }}
+                    data-testid={`music-for-you-track-${track.id}`}
+                  >
+                    <Cover src={track.cover_url} title={track.title} size={132} />
+                    <p className="text-white text-xs font-bold truncate mt-1.5">{track.title}</p>
+                    <p className="text-white/45 text-[10px] truncate">{track.artist}</p>
+                  </button>
+                ))}
               </div>
             </section>
           )}
@@ -692,6 +820,42 @@ export default function MusicHome({
         ))}
       </nav>
     </div>
+  );
+
+  return (
+    <MusicProMaxDashboard
+      tracks={tracks}
+      forYou={forYouPicks}
+      playlists={playlists}
+      liked={liked}
+      user={user}
+      search={search}
+      searchLoading={searchLoading}
+      onSearchChange={(q) => {
+        setSearch(q);
+        setSearchOpen(!!q || searchOpen);
+        if (q) setTab("explore");
+      }}
+      onPlay={onPlay}
+      onToggleLike={onToggleLike}
+      onUpload={onUpload}
+      onOpenPlaylist={onOpenPlaylist}
+      onPlayPlaylist={onPlayPlaylist}
+      onExpandPlayer={() => {
+        musicSetUiMode("full");
+        onExpandPlayer?.();
+      }}
+      onArtistClick={(artist) => {
+        if (onArtistClick) onArtistClick(artist);
+        else {
+          setSearch(artist);
+          setTab("explore");
+          setSearchOpen(true);
+        }
+      }}
+      setLocation={setLocation}
+      mobilePane={mobilePane}
+    />
   );
 }
 

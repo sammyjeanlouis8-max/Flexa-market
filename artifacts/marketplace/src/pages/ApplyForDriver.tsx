@@ -10,6 +10,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { APPLY_BRAND, HAITI_COMMUNES_BY_DEPARTMENT, HAITI_DEPARTMENTS } from "@/lib/haitiCommunes";
+import { prefersDesktopFilePicker } from "@/lib/desktopMedia";
 
 type WizardStep = 0 | 1 | 2 | 3 | 4 | 5;
 
@@ -182,7 +183,7 @@ function DocSlot({
         ref={inputRef}
         type="file"
         accept="image/*,application/pdf"
-        capture="environment"
+        {...(prefersDesktopFilePicker() ? {} : { capture: "environment" as const })}
         className="hidden"
         onChange={(e) => {
           const f = e.target.files?.[0];

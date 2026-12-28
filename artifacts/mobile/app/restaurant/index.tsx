@@ -1,109 +1,565 @@
+import { Feather } from "@expo/vector-icons";
+import { Image } from "expo-image";
 import { useRouter } from "expo-router";
-import React, { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  useWindowDimensions,
+  View,
+} from "react-native";
+import { RestaurantDishCard } from "@/components/restaurant/RestaurantDishCard";
+import { RestaurantFeaturedCard } from "@/components/restaurant/RestaurantFeaturedCard";
 import { RestaurantShell } from "@/components/restaurant/RestaurantShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
-import { fetchRestaurants, type Restaurant } from "@/lib/restaurantApi";
-import { restaurantTheme as T } from "@/lib/restaurantTheme";
+import { useMarketplace } from "@/context/MarketplaceContext";
+import {
+  browseCategoryLabel,
+  fallbackBrowseCategories,
+  type BrowseCuisineCategory,
+} from "@/lib/restaurantCountryCuisines";
+import {
+  dishCanonicalId,
+  mergeUniqueById,
+  restaurantCanonicalId,
+  uniqueByCanonicalId,
+} from "@/lib/restaurantHomeDedupe";
+import {
+  fetchRestaurantBrowseCategories,
+  fetchRestaurantHomeFeed,
+  fetchRestaurantLaunch,
+  type HomeFeedDish,
+  type Restaurant,
+} from "@/lib/restaurantApi";
+import { isRestaurantCountryHardDisabled } from "@/lib/restaurantCountryPolicy";
+import { resolveStaffBrowseCountry } from "@/lib/staffBrowseCountry";
+import { RESTAURANT_COLORS, restaurantTheme as T } from "@/lib/restaurantTheme";
+
+const HORIZONTAL_PADDING = 16;
+const GAP = 12;
 
 export default function RestaurantHubScreen() {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
+  const tx = (key: string, fallback: string) => {
+    const value = t(key);
+    return !value || value === key ? fallback : value;
+  };
   const { token, user } = useAuth();
+  const { country: marketCountry } = useMarketplace();
   const router = useRouter();
-  const [rows, setRows] = useState<Restaurant[]>([]);
+  const { width } = useWindowDimensions();
+  const [q, setQ] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+  const [selectedCuisine, setSelectedCuisine] = useState("");
+  const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
+  const [dailyMenu, setDailyMenu] = useState<HomeFeedDish[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<"auth" | "restricted" | "load" | "empty" | "country" | null>(null);
+  const [disclaimer, setDisclaimer] = useState("");
+  const requestVersion = useRef(0);
+  const abortRef = useRef<AbortController | null>(null);
+  const browse = resolveStaffBrowseCountry({ user, marketCountry });
+  const [browseCategories, setBrowseCategories] = useState<BrowseCuisineCategory[]>(
+    fallbackBrowseCategories(browse.country),
+  );
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      setRows(
-        await fetchRestaurants(
-          { country: user?.country, status: "published", menuPreview: true },
-          { token },
-        ),
+  const localizedDisclaimer = useMemo(() => {
+    if (!disclaimer) return "";
+    if (/managed directly by this business|delivery is managed/i.test(disclaimer)) {
+      return tx(
+        "restaurant_deliveryManagedByBusiness",
+        "Delivery is managed directly by this business.",
       );
-    } catch (e: any) {
-      setError(e?.message || t("restaurant_loadError"));
-      setRows([]);
-    } finally {
-      setLoading(false);
     }
-  }, [token, user?.country, t]);
+    return disclaimer;
+  }, [disclaimer, t]);
+
+  const countryBlocked =
+    !browse.allCountries && browse.country
+      ? isRestaurantCountryHardDisabled(browse.country)
+      : false;
+
+  const nearbyCardWidth = Math.max(280, width - HORIZONTAL_PADDING * 2);
+  const dishCardWidth = Math.floor((width - HORIZONTAL_PADDING * 2 - GAP) / 2);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    const timer = setTimeout(() => {
+      setDebouncedQuery(q.trim());
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [q]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setBrowseCategories(fallbackBrowseCategories(browse.country));
+    void fetchRestaurantBrowseCategories(browse.country, { token })
+      .then((rows) => {
+        if (!cancelled && rows.length) {
+          const visible = rows.filter((category) => !String(category.slug).startsWith("dish-"));
+          setBrowseCategories(visible.length ? visible : fallbackBrowseCategories(browse.country));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setBrowseCategories(fallbackBrowseCategories(browse.country));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [browse.country, token]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const launch = await fetchRestaurantLaunch({ token });
+        if (!cancelled) setDisclaimer(launch.fulfillmentDisclaimer || "");
+      } catch {
+        if (!cancelled) setDisclaimer("");
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [token, browse.country, browse.allCountries]);
+
+  const loadHome = useCallback(async (opts?: { append?: boolean }) => {
+    const version = ++requestVersion.current;
+    abortRef.current?.abort();
+    const ac = new AbortController();
+    abortRef.current = ac;
+    if (!opts?.append) setLoading(true);
+    setError(null);
+    try {
+      if (countryBlocked) {
+        if (version !== requestVersion.current) return;
+        setRestaurants([]);
+        setDailyMenu([]);
+        setError("country");
+        return;
+      }
+      const feed = await fetchRestaurantHomeFeed(
+        {
+          q: debouncedQuery || undefined,
+          country: browse.country,
+          allCountries: browse.allCountries,
+          cuisine: selectedCuisine || undefined,
+          restaurantLimit: 20,
+          dishLimit: 20,
+        },
+        { token, signal: ac.signal },
+      );
+      if (version !== requestVersion.current) return;
+
+      const nextRestaurants = uniqueByCanonicalId(feed.restaurants, restaurantCanonicalId);
+      const nextDishes = uniqueByCanonicalId(
+        feed.dailyMenu.map((d) => ({
+          ...d,
+          restaurantId: Number(d.restaurantId),
+        })),
+        dishCanonicalId,
+      );
+
+      if (opts?.append) {
+        setRestaurants((prev) => mergeUniqueById(prev, nextRestaurants, restaurantCanonicalId));
+        setDailyMenu((prev) => mergeUniqueById(prev, nextDishes, dishCanonicalId));
+      } else {
+        setRestaurants(nextRestaurants);
+        setDailyMenu(nextDishes);
+      }
+      setError(nextRestaurants.length === 0 && nextDishes.length === 0 ? "empty" : null);
+    } catch (e: any) {
+      if (version !== requestVersion.current) return;
+      if (e?.name === "AbortError") return;
+      setRestaurants([]);
+      setDailyMenu([]);
+      const raw = String(e?.message || "");
+      if (/401|unauthorized/i.test(raw)) setError("auth");
+      else if (/403|COUNTRY_|restricted|disabled|not available/i.test(raw)) setError("restricted");
+      else setError("load");
+    } finally {
+      if (version === requestVersion.current) setLoading(false);
+    }
+  }, [
+    token,
+    browse.country,
+    browse.allCountries,
+    debouncedQuery,
+    selectedCuisine,
+    countryBlocked,
+  ]);
+
+  useEffect(() => {
+    // Reset collections when query/country/category/filters change (TEST G/I).
+    setRestaurants([]);
+    setDailyMenu([]);
+    void loadHome();
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, [loadHome]);
+
+  const friendlyError =
+    error === "auth"
+      ? tx("restaurant_authRequired", "Sign in to browse Flexa Restaurant.")
+      : error === "restricted" || error === "country"
+        ? tx("restaurant_countryDisabled", "Flexa Restaurant is not available in your country.")
+        : error === "load"
+          ? tx("restaurant_loadError", "Unable to load restaurants. Please try again.")
+          : null;
+
+  const headerSearch = (
+    <View style={styles.searchRow}>
+      <View style={styles.searchBox}>
+        <Feather name="search" size={16} color={T.muted} />
+        <TextInput
+          value={q}
+          onChangeText={setQ}
+          placeholder={tx(
+            "restaurant_searchPlaceholder",
+            "Rechercher un restaurant, un plat...",
+          )}
+          placeholderTextColor={T.muted}
+          style={styles.searchInput}
+          returnKeyType="search"
+          onSubmitEditing={() => {
+            const next = q.trim();
+            if (next) {
+              router.push(`/restaurant/discover?q=${encodeURIComponent(next)}` as any);
+            }
+          }}
+          testID="restaurant-home-search"
+        />
+      </View>
+    </View>
+  );
 
   return (
-    <RestaurantShell title={t("restaurant_hubTitle")} subtitle={t("restaurant_hubSubtitle")}>
-      <View style={styles.notice}>
-        <Text style={styles.noticeText}>{t("restaurant_freeLaunchNote")}</Text>
-      </View>
-      <View style={styles.notice}>
-        <Text style={styles.noticeText}>{t("restaurant_identityBadgeNote")}</Text>
-      </View>
-      <View style={styles.row}>
-        <Pressable style={styles.chip} onPress={() => router.push("/restaurant/discover" as any)}>
-          <Text style={styles.chipText}>{t("restaurant_discoverTitle")}</Text>
-        </Pressable>
-        <Pressable style={styles.chip} onPress={() => router.push("/restaurant/owner" as any)}>
-          <Text style={styles.chipText}>{t("restaurant_tabOwner")}</Text>
-        </Pressable>
-        <Pressable style={styles.chip} onPress={() => router.push("/restaurant/add" as any)}>
-          <Text style={styles.chipText}>{t("restaurant_addRestaurant")}</Text>
-        </Pressable>
-      </View>
-      {loading ? (
-        <ActivityIndicator color={T.accent} style={{ marginTop: 24 }} />
-      ) : error ? (
-        <Text style={styles.err}>{error}</Text>
-      ) : rows.length === 0 ? (
-        <Text style={styles.muted}>{t("restaurant_emptyTitle")}</Text>
-      ) : (
-        rows.slice(0, 8).map((r) => (
-          <Pressable key={r.id} style={styles.card} onPress={() => router.push(`/restaurant/${r.id}` as any)}>
-            <Text style={styles.cardTitle}>{r.name}</Text>
-            <Text style={styles.muted}>
-              {(r.avgRating ?? 0) > 0 ? `★ ${(r.avgRating ?? 0).toFixed(1)} · ` : ""}
-              {r.serviceArea || `${r.city}, ${r.country}`}
+    <RestaurantShell scroll={false} showHeaderAdd={false} headerExtra={headerSearch}>
+      <ScrollView
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => {
+              setRefreshing(true);
+              void loadHome().finally(() => setRefreshing(false));
+            }}
+            tintColor={T.accent}
+          />
+        }
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        testID="restaurant-home"
+      >
+        {localizedDisclaimer ? (
+          <Text style={styles.disclaimer}>{localizedDisclaimer}</Text>
+        ) : null}
+
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={{ flexGrow: 0, flexShrink: 0, minHeight: 70 }}
+          contentContainerStyle={styles.cuisineRow}
+          testID="restaurant-cuisine-grid"
+        >
+          {browseCategories.map((c) => {
+            const selected = (c.query || "") === selectedCuisine;
+            const all = c.slug === "all" || !c.query;
+            return (
+              <Pressable
+                key={c.slug}
+                style={[styles.cuisineItem, all && styles.cuisineAll, selected && styles.cuisineAllOn]}
+                onPress={() => setSelectedCuisine(c.query || "")}
+                testID={`restaurant-home-cuisine-${c.slug}`}
+              >
+                {all ? (
+                  <Feather name="grid" size={16} color={selected ? "#fff" : T.forest} />
+                ) : (
+                  <Image
+                    source={{ uri: c.image }}
+                    style={styles.cuisineImg}
+                    contentFit="cover"
+                    cachePolicy="memory-disk"
+                  />
+                )}
+                <Text
+                  style={[styles.cuisineLabel, selected && styles.cuisineLabelOn]}
+                  numberOfLines={2}
+                >
+                  {browseCategoryLabel(c, lang)}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+
+        {friendlyError ? (
+          <View style={styles.errBox}>
+            <Text style={styles.err}>{friendlyError}</Text>
+            <Pressable style={styles.retry} onPress={() => void loadHome()}>
+              <Text style={styles.retryText}>{t("common_retry") || "Retry"}</Text>
+            </Pressable>
+          </View>
+        ) : null}
+
+        {loading ? (
+          <ActivityIndicator color={T.accent} style={{ marginTop: 16 }} testID="restaurant-home-loading" />
+        ) : error === "empty" || (restaurants.length === 0 && dailyMenu.length === 0) ? (
+          <View style={styles.empty} testID="restaurant-home-empty">
+            <Text style={styles.emptyTitle}>
+              {debouncedQuery
+                ? (t("restaurant_noSearchResults") || "No matching restaurants")
+                : (t("restaurant_emptyAreaTitle") || "No restaurants available in your area")}
             </Text>
-          </Pressable>
-        ))
-      )}
+            <Text style={styles.emptyBody}>
+              {t("restaurant_emptyAreaBody") || "Change location or list your kitchen from your profile."}
+            </Text>
+            <Pressable
+              style={styles.secondaryCta}
+              onPress={() => router.push("/restaurant/owner" as any)}
+              testID="restaurant-home-owner-link"
+            >
+              <Text style={styles.secondaryCtaText}>
+                {t("restaurant_myRestaurant") || "Mon restaurant"}
+              </Text>
+            </Pressable>
+          </View>
+        ) : (
+          <>
+            {restaurants.length > 0 ? (
+              <>
+                <View style={styles.sectionHead}>
+                  <Text style={styles.sectionTitle}>
+                    {tx("restaurant_nearYouRestaurants", "Restaurants près de vous")}
+                  </Text>
+                  <Pressable
+                    onPress={() => router.push("/restaurant/discover" as any)}
+                    hitSlop={8}
+                    testID="restaurant-home-nearby-all"
+                  >
+                    <Text style={styles.viewAll}>{tx("restaurant_viewAll", "Voir tout")} ›</Text>
+                  </Pressable>
+                </View>
+                <View style={styles.nearbyList} testID="restaurant-nearby-rail">
+                  {restaurants.map((r) => (
+                    <RestaurantFeaturedCard
+                      key={restaurantCanonicalId(r)}
+                      restaurant={r}
+                      width={nearbyCardWidth}
+                      home
+                    />
+                  ))}
+                </View>
+              </>
+            ) : null}
+
+            {dailyMenu.length > 0 ? (
+              <>
+                <View style={[styles.sectionHead, { marginTop: 18 }]}>
+                  <Text style={styles.sectionTitle}>
+                    {tx("restaurant_menuOfTheDay", "Menu du jour")}
+                  </Text>
+                  <Pressable
+                    onPress={() => router.push("/restaurant/discover" as any)}
+                    hitSlop={8}
+                    testID="restaurant-home-menu-all"
+                  >
+                    <Text style={styles.viewAll}>{tx("restaurant_viewAll", "Voir tout")} ›</Text>
+                  </Pressable>
+                </View>
+                <View style={styles.menuGrid} testID="restaurant-daily-menu-rail">
+                  {dailyMenu.map((d) => (
+                    <RestaurantDishCard
+                      key={dishCanonicalId(d)}
+                      dish={d}
+                      width={dishCardWidth}
+                      home
+                    />
+                  ))}
+                </View>
+              </>
+            ) : null}
+          </>
+        )}
+      </ScrollView>
     </RestaurantShell>
   );
 }
 
 const styles = StyleSheet.create({
-  notice: {
-    backgroundColor: "rgba(26,107,71,0.1)",
-    borderRadius: 12,
-    padding: 10,
-    marginBottom: 8,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
-  },
-  noticeText: { fontSize: 12, color: T.ink, lineHeight: 17 },
-  row: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginVertical: 8 },
-  chip: {
-    backgroundColor: T.accent,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 20,
-  },
-  chipText: { color: T.white, fontWeight: "800", fontSize: 12 },
-  card: {
+  content: { paddingHorizontal: HORIZONTAL_PADDING, paddingTop: 12, paddingBottom: 32 },
+  disclaimer: { fontSize: 11, color: T.muted, marginBottom: 10, lineHeight: 15 },
+  searchRow: { flexDirection: "row", gap: 8 },
+  searchBox: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
     backgroundColor: T.white,
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    minHeight: 48,
+    shadowColor: "#000",
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 2,
+  },
+  searchInput: { flex: 1, color: T.ink, fontSize: 13, fontWeight: "600", padding: 0 },
+  filterBtn: {
+    width: 46,
+    height: 46,
     borderRadius: 14,
-    padding: 14,
-    marginTop: 8,
+    backgroundColor: T.white,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  filterBtnOn: { backgroundColor: T.forest },
+  filterPanel: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginBottom: 12,
+  },
+  chip: {
+    borderRadius: 999,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: T.line,
+    backgroundColor: T.white,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
   },
-  cardTitle: { fontWeight: "800", color: T.ink, fontSize: 15 },
-  muted: { color: T.muted, fontSize: 12, marginTop: 2 },
-  err: { color: "#b91c1c", marginTop: 12 },
+  chipOn: { backgroundColor: T.forest, borderColor: T.forest },
+  chipText: { fontSize: 12, fontWeight: "700", color: T.ink },
+  chipTextOn: { color: T.white },
+  banner: {
+    height: 160,
+    borderRadius: 16,
+    overflow: "hidden",
+    marginBottom: 14,
+    backgroundColor: T.forestDark,
+  },
+  bannerImg: { ...StyleSheet.absoluteFillObject },
+  bannerOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: "rgba(0,92,45,0.55)",
+  },
+  bannerCopy: {
+    flex: 1,
+    justifyContent: "flex-end",
+    padding: 14,
+    gap: 6,
+  },
+  bannerTitle: { color: T.white, fontSize: 18, fontWeight: "900", maxWidth: "85%" },
+  bannerBody: { color: "rgba(255,255,255,0.88)", fontSize: 12, fontWeight: "600", maxWidth: "90%" },
+  bannerCta: {
+    alignSelf: "flex-start",
+    marginTop: 4,
+    backgroundColor: T.yellow,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+  },
+  bannerCtaText: { color: T.ink, fontSize: 12, fontWeight: "900" },
+  bannerDots: {
+    position: "absolute",
+    bottom: 8,
+    left: 0,
+    right: 0,
+    flexDirection: "row",
+    justifyContent: "center",
+    gap: 5,
+  },
+  dot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: "rgba(255,255,255,0.4)",
+  },
+  dotOn: { backgroundColor: T.white, width: 14 },
+  cuisineRow: { gap: 10, paddingBottom: 16, alignItems: "center" },
+  cuisineItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    borderRadius: 999,
+    backgroundColor: RESTAURANT_COLORS.white,
+    paddingVertical: 6,
+    paddingHorizontal: 8,
+    paddingRight: 12,
+  },
+  cuisineAll: { backgroundColor: RESTAURANT_COLORS.white, paddingHorizontal: 12, minHeight: 44 },
+  cuisineAllOn: { backgroundColor: T.forest },
+  cuisineImg: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: T.white,
+  },
+  cuisineLabel: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: T.ink,
+    maxWidth: 78,
+    lineHeight: 14,
+  },
+  cuisineLabelOn: { color: T.white },
+  nearbyList: { gap: 12 },
+  menuGrid: { flexDirection: "row", flexWrap: "wrap", gap: GAP },
+  sectionHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginBottom: 10,
+  },
+  sectionBar: { width: 3, height: 16, borderRadius: 2, backgroundColor: T.forest },
+  sectionTitle: { flex: 1, fontSize: 20, fontWeight: "900", color: T.ink },
+  viewAll: { fontSize: 13, fontWeight: "800", color: T.accent },
+  rail: { gap: GAP, paddingBottom: 4, paddingRight: 4 },
+  errBox: {
+    backgroundColor: "#FEF2F2",
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 10,
+    gap: 8,
+  },
+  err: { color: T.danger, fontWeight: "700", fontSize: 12 },
+  retry: {
+    alignSelf: "flex-start",
+    backgroundColor: T.white,
+    borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: T.line,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  retryText: { fontWeight: "800", color: T.accent },
+  empty: {
+    backgroundColor: T.white,
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: T.line,
+    padding: 16,
+    gap: 8,
+  },
+  emptyTitle: { fontSize: 15, fontWeight: "900", color: T.ink },
+  emptyBody: { fontSize: 12, color: T.muted, lineHeight: 17 },
+  secondaryCta: {
+    marginTop: 8,
+    alignSelf: "flex-start",
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: T.forest,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  secondaryCtaText: { color: T.forest, fontWeight: "800", fontSize: 13 },
 });

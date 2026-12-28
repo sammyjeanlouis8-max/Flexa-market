@@ -3,7 +3,10 @@ import { db, usersTable, notificationsTable } from "@workspace/db";
 import { eq, sql } from "drizzle-orm";
 import { requireAdmin, requireAuth } from "../middlewares/auth";
 import { logger } from "../lib/logger";
-import { getClientIp, upsertRiskScore, logFraudEvent, createFraudAlert, applyRiskActions, assessNewAccount, getUserRiskScore } from "../lib/fraudEngine";
+import { parseAccountModerationReason } from "../lib/accountModerationReason";
+import { userInAdminScope } from "../lib/adminScope";
+import { isMessageSystemAccount } from "../lib/adminUserPresence";
+import { RISK_THRESHOLDS, getClientIp, upsertRiskScore, logFraudEvent, createFraudAlert, applyRiskActions, assessNewAccount, getUserRiskScore } from "../lib/fraudEngine";
 import type { RiskLevel } from "../lib/fraudEngine";
 
 const router = Router();
@@ -46,36 +49,41 @@ router.post("/fraud/fingerprint", requireAuth, async (req, res): Promise<void> =
     hardwareConcurrency?: number;
   };
 
-  if (!fingerprint || typeof fingerprint !== "string" || fingerprint.length < 8) {
+  if (!fingerprint || typeof fingerprint !== "string" || fingerprint.length < 8 || fingerprint.length > 256) {
     res.status(400).json({ error: "Invalid fingerprint" });
     return;
   }
 
   const ip = getClientIp(req);
 
-  const [existing] = await db.execute(sql`
+  const existingResult = await db.execute(sql`
     SELECT fp.user_id, u.is_banned FROM fraud_device_fingerprints fp
     JOIN users u ON u.id = fp.user_id
     WHERE fp.fingerprint = ${fingerprint} AND fp.user_id != ${userId}
+    ORDER BY u.is_banned DESC, fp.user_id
     LIMIT 1
   `);
+  const existingRows = existingResult.rows as Array<Record<string, unknown>>;
+  const existing = existingRows[0];
+  const linkedUserId = existing ? Number(existing.user_id) : null;
 
-  if (existing && (existing as any).is_banned) {
-    await logFraudEvent(userId, "ban_bypass_attempt", "critical", 20,
-      { fingerprint: fingerprint.slice(0, 16), linkedUserId: (existing as any).user_id }, ip);
-    await createFraudAlert(userId, "ban_bypass_fingerprint", "critical",
-      "🚨 Ban Bypass — Fingerprint Match",
-      `User #${userId} shares browser fingerprint with banned account #${(existing as any).user_id}.`,
-      { linkedUserId: (existing as any).user_id }
+  if (existing && Boolean(existing.is_banned) && linkedUserId !== null) {
+    await logFraudEvent(userId, "ban_bypass_attempt", "high", 20,
+      { fingerprint: fingerprint.slice(0, 16), linkedUserId, reviewOnly: true }, ip);
+    await createFraudAlert(userId, "ban_bypass_fingerprint", "high",
+      "Possible shared fingerprint linked to prior ban — review",
+      `User #${userId} shares browser fingerprint with banned account #${linkedUserId}; this alone does not establish ban evasion.`,
+      { linkedUserId, reviewOnly: true }
     );
     const prev = await getUserRiskScore(userId);
-    const newDeviceScore = Math.min(20, (prev?.deviceScore ?? 0) + 20);
+    const newDeviceScore = Math.max(20, prev?.deviceScore ?? 0);
     const newScore = await upsertRiskScore(userId, { deviceScore: newDeviceScore });
-    const level: RiskLevel = newScore >= 80 ? "critical" : newScore >= 60 ? "high" : "medium";
+    const level: RiskLevel = newScore >= RISK_THRESHOLDS.CRITICAL ? "critical" :
+      newScore >= RISK_THRESHOLDS.HIGH ? "high" : newScore >= RISK_THRESHOLDS.MEDIUM ? "medium" : "low";
     await applyRiskActions(userId, newScore, level);
-  } else if (existing) {
-    await logFraudEvent(userId, "device_reuse", "medium", 8,
-      { fingerprint: fingerprint.slice(0, 16), linkedUserId: (existing as any).user_id }, ip);
+  } else if (existing && linkedUserId !== null) {
+    await logFraudEvent(userId, "device_reuse", "low", 0,
+      { fingerprint: fingerprint.slice(0, 16), linkedUserId }, ip);
   }
 
   await db.execute(sql`
@@ -95,7 +103,7 @@ router.post("/fraud/fingerprint", requireAuth, async (req, res): Promise<void> =
 // ─── GET /api/admin/fraud/dashboard ───────────────────────────────────────────
 router.get("/admin/fraud/dashboard", requireAdmin, async (req, res): Promise<void> => {
   try {
-    const [stats] = await db.execute(sql`
+    const statsResult = await db.execute(sql`
       SELECT
         (SELECT COUNT(*) FROM fraud_alerts WHERE resolved = false)::int                             AS open_alerts,
         (SELECT COUNT(*) FROM fraud_alerts WHERE resolved = false AND severity = 'critical')::int   AS critical_alerts,
@@ -114,7 +122,7 @@ router.get("/admin/fraud/dashboard", requireAdmin, async (req, res): Promise<voi
           AND created_at > NOW() - INTERVAL '24 hours')::int                                       AS bypass_24h
     `);
 
-    const recentAlerts = await db.execute(sql`
+    const recentAlertsResult = await db.execute(sql`
       SELECT fa.id, fa.user_id, fa.alert_type, fa.severity, fa.title, fa.description, fa.created_at,
              u.name AS user_name, u.email AS user_email, u.avatar AS user_avatar,
              u.is_banned, u.is_flagged, u.country
@@ -127,7 +135,7 @@ router.get("/admin/fraud/dashboard", requireAdmin, async (req, res): Promise<voi
       LIMIT 20
     `);
 
-    const topRiskUsers = await db.execute(sql`
+    const topRiskUsersResult = await db.execute(sql`
       SELECT frs.user_id, frs.score, frs.level, frs.device_score, frs.ip_score,
              frs.behavior_score, frs.payment_score, frs.content_score,
              u.name, u.email, u.avatar, u.country, u.is_banned, u.is_flagged, u.created_at AS joined_at
@@ -138,7 +146,11 @@ router.get("/admin/fraud/dashboard", requireAdmin, async (req, res): Promise<voi
       LIMIT 15
     `);
 
-    res.json({ stats: stats as any, recentAlerts, topRiskUsers });
+    res.json({
+      stats: statsResult.rows[0] ?? null,
+      recentAlerts: recentAlertsResult.rows,
+      topRiskUsers: topRiskUsersResult.rows,
+    });
   } catch (err) {
     logger.error({ err }, "fraud dashboard error");
     res.status(500).json({ error: "Internal error" });
@@ -189,13 +201,14 @@ router.get("/admin/fraud/alerts", requireAdmin, async (req, res): Promise<void> 
           `
     );
 
-    const [countRow] = await db.execute(
+    const countResult = await db.execute(
       severity
         ? sql`SELECT COUNT(*)::int AS total FROM fraud_alerts WHERE resolved = ${resolved} AND severity = ${severity}`
         : sql`SELECT COUNT(*)::int AS total FROM fraud_alerts WHERE resolved = ${resolved}`
     );
+    const countRows = countResult.rows as Array<Record<string, unknown>>;
 
-    res.json({ alerts, total: (countRow as any)?.total ?? 0, page, limit });
+    res.json({ alerts: alerts.rows, total: Number(countRows[0]?.total ?? 0), page, limit });
   } catch (err) {
     logger.error({ err }, "fraud alerts error");
     res.status(500).json({ error: "Internal error" });
@@ -204,7 +217,7 @@ router.get("/admin/fraud/alerts", requireAdmin, async (req, res): Promise<void> 
 
 // ─── POST /api/admin/fraud/alerts/:id/resolve ─────────────────────────────────
 router.post("/admin/fraud/alerts/:id/resolve", requireAdmin, async (req, res): Promise<void> => {
-  const alertId = parseInt(req.params.id, 10);
+  const alertId = parseInt(String(req.params.id), 10);
   const adminId = req.userId!;
   if (isNaN(alertId)) { res.status(400).json({ error: "Invalid alert id" }); return; }
   try {
@@ -278,7 +291,7 @@ router.get("/admin/fraud/users", requireAdmin, async (req, res): Promise<void> =
           `
     );
 
-    const [countRow] = await db.execute(
+    const countResult = await db.execute(
       level !== null && search !== null
         ? sql`SELECT COUNT(*)::int AS total FROM fraud_risk_scores frs JOIN users u ON u.id = frs.user_id WHERE frs.level = ${level} AND (u.name ILIKE ${search} OR u.email ILIKE ${search})`
         : level !== null
@@ -287,8 +300,9 @@ router.get("/admin/fraud/users", requireAdmin, async (req, res): Promise<void> =
         ? sql`SELECT COUNT(*)::int AS total FROM fraud_risk_scores frs JOIN users u ON u.id = frs.user_id WHERE frs.level IN ('critical','high','medium') AND (u.name ILIKE ${search} OR u.email ILIKE ${search})`
         : sql`SELECT COUNT(*)::int AS total FROM fraud_risk_scores WHERE level IN ('critical','high','medium')`
     );
+    const countRows = countResult.rows as Array<Record<string, unknown>>;
 
-    res.json({ users, total: (countRow as any)?.total ?? 0, page, limit });
+    res.json({ users: users.rows, total: Number(countRows[0]?.total ?? 0), page, limit });
   } catch (err) {
     logger.error({ err }, "fraud users error");
     res.status(500).json({ error: "Internal error" });
@@ -297,33 +311,33 @@ router.get("/admin/fraud/users", requireAdmin, async (req, res): Promise<void> =
 
 // ─── GET /api/admin/fraud/user/:id ────────────────────────────────────────────
 router.get("/admin/fraud/user/:id", requireAdmin, async (req, res): Promise<void> => {
-  const userId = parseInt(req.params.id, 10);
+  const userId = parseInt(String(req.params.id), 10);
   if (isNaN(userId)) { res.status(400).json({ error: "Invalid user id" }); return; }
   try {
     const [user] = await db.select().from(usersTable).where(eq(usersTable.id, userId));
     if (!user) { res.status(404).json({ error: "User not found" }); return; }
 
-    const [riskScore] = await db.execute(sql`
+    const riskScoreResult = await db.execute(sql`
       SELECT * FROM fraud_risk_scores WHERE user_id = ${userId}
     `);
-    const events = await db.execute(sql`
+    const eventsResult = await db.execute(sql`
       SELECT * FROM fraud_events WHERE user_id = ${userId} ORDER BY created_at DESC LIMIT 50
     `);
-    const alerts = await db.execute(sql`
+    const alertsResult = await db.execute(sql`
       SELECT fa.*, u.name AS resolved_by_name FROM fraud_alerts fa
       LEFT JOIN users u ON u.id = fa.resolved_by
       WHERE fa.user_id = ${userId} ORDER BY fa.created_at DESC LIMIT 30
     `);
-    const fingerprints = await db.execute(sql`
+    const fingerprintsResult = await db.execute(sql`
       SELECT * FROM fraud_device_fingerprints WHERE user_id = ${userId}
       ORDER BY last_seen_at DESC LIMIT 10
     `);
-    const ipLogs = await db.execute(sql`
+    const ipLogsResult = await db.execute(sql`
       SELECT * FROM fraud_ip_logs WHERE user_id = ${userId}
       ORDER BY created_at DESC LIMIT 20
     `);
     // Accounts that share an IP address with this user
-    const sharedIpUsers = await db.execute(sql`
+    const sharedIpUsersResult = await db.execute(sql`
       SELECT DISTINCT u.id, u.name, u.email, u.is_banned, u.is_flagged, uil.ip
       FROM fraud_ip_logs uil
       JOIN fraud_ip_logs uil2
@@ -340,12 +354,12 @@ router.get("/admin/fraud/user/:id", requireAdmin, async (req, res): Promise<void
         country: user.country, isBanned: user.isBanned, isFlagged: user.isFlagged,
         isTrusted: user.isTrusted, createdAt: user.createdAt, phone: user.phone,
       },
-      riskScore: riskScore ?? null,
-      events,
-      alerts,
-      fingerprints,
-      ipLogs,
-      sharedIpUsers,
+      riskScore: riskScoreResult.rows[0] ?? null,
+      events: eventsResult.rows,
+      alerts: alertsResult.rows,
+      fingerprints: fingerprintsResult.rows,
+      ipLogs: ipLogsResult.rows,
+      sharedIpUsers: sharedIpUsersResult.rows,
     });
   } catch (err) {
     logger.error({ err, userId }, "fraud user detail error");
@@ -355,7 +369,7 @@ router.get("/admin/fraud/user/:id", requireAdmin, async (req, res): Promise<void
 
 // ─── POST /api/admin/fraud/user/:id/action ────────────────────────────────────
 router.post("/admin/fraud/user/:id/action", requireAdmin, async (req, res): Promise<void> => {
-  const userId  = parseInt(req.params.id, 10);
+  const userId  = parseInt(String(req.params.id), 10);
   const adminId = req.userId!;
   if (isNaN(userId)) { res.status(400).json({ error: "Invalid user id" }); return; }
 
@@ -373,15 +387,20 @@ router.post("/admin/fraud/user/:id/action", requireAdmin, async (req, res): Prom
     const [user] = await db.select().from(usersTable).where(eq(usersTable.id, userId));
     if (!user) { res.status(404).json({ error: "User not found" }); return; }
 
-    const safeReason = typeof reason === "string" ? reason.slice(0, 500) : null;
+    if (!userInAdminScope(req.user!, user)) { res.status(403).json({ error: "Out of scope" }); return; }
+    if (user.isSuperAdmin || userId === adminId || isMessageSystemAccount(user) || (user.isAdmin && !req.user?.isSuperAdmin)) { res.status(403).json({ error: "Protected account" }); return; }
+    const safeReason = typeof reason === "string" ? reason.trim().slice(0, 500) : null;
+    const banReason = action === "ban" ? parseAccountModerationReason(reason) : null;
+    if (action === "ban" && !banReason) { res.status(400).json({ error: "A clear explanation of 10-500 characters is required to block an account" }); return; }
 
     switch (action) {
       case "ban":
-        await db.update(usersTable).set({ isBanned: true, isFlagged: true }).where(eq(usersTable.id, userId));
+        await db.update(usersTable).set({ isBanned: true, isFlagged: false, flagReason: banReason, tokenInvalidatedAt: new Date() }).where(eq(usersTable.id, userId));
+        await db.insert(notificationsTable).values({ userId, actorId: adminId, type: "system_alert", message: `Your account was blocked by an administrator. Reason: ${banReason}. Contact Flexa support if you need help.` });
         await logFraudEvent(userId, "admin_review", "high", 0, { action: "ban", adminId, reason: safeReason });
         break;
       case "unban":
-        await db.update(usersTable).set({ isBanned: false }).where(eq(usersTable.id, userId));
+        await db.update(usersTable).set({ isBanned: false, flagReason: null, tokenInvalidatedAt: null }).where(eq(usersTable.id, userId));
         await logFraudEvent(userId, "admin_review", "low", 0, { action: "unban", adminId, reason: safeReason });
         break;
       case "flag":
@@ -471,7 +490,7 @@ router.get("/admin/fraud/events", requireAdmin, async (req, res): Promise<void> 
           `
     );
 
-    const [countRow] = await db.execute(
+    const countResult = await db.execute(
       eventType !== null && severity !== null
         ? sql`SELECT COUNT(*)::int AS total FROM fraud_events WHERE event_type = ${eventType} AND severity = ${severity}`
         : eventType !== null
@@ -480,8 +499,9 @@ router.get("/admin/fraud/events", requireAdmin, async (req, res): Promise<void> 
         ? sql`SELECT COUNT(*)::int AS total FROM fraud_events WHERE severity = ${severity}`
         : sql`SELECT COUNT(*)::int AS total FROM fraud_events`
     );
+    const countRows = countResult.rows as Array<Record<string, unknown>>;
 
-    res.json({ events, total: (countRow as any)?.total ?? 0, page, limit });
+    res.json({ events: events.rows, total: Number(countRows[0]?.total ?? 0), page, limit });
   } catch (err) {
     res.status(500).json({ error: "Internal error" });
   }
@@ -490,10 +510,10 @@ router.get("/admin/fraud/events", requireAdmin, async (req, res): Promise<void> 
 // ─── GET /api/admin/fraud/rules ───────────────────────────────────────────────
 router.get("/admin/fraud/rules", requireAdmin, async (req, res): Promise<void> => {
   try {
-    const rules = await db.execute(sql`
+    const rulesResult = await db.execute(sql`
       SELECT * FROM fraud_rules ORDER BY country NULLS FIRST, rule_key
     `);
-    res.json({ rules });
+    res.json({ rules: rulesResult.rows });
   } catch (err) {
     res.status(500).json({ error: "Internal error" });
   }

@@ -1,0 +1,20 @@
+{
+  "generatedAt": "2026-12-07T20:30:12.307490+00:00",
+  "stripe": "pk_live_ (no charges)",
+  "uploadRequestUrl": "probed",
+  "messaging": "GET /conversations 200",
+  "categories": "GET /categories 200",
+  "webPages": {
+    "/": 200,
+    "/login": 200,
+    "/tv": 200,
+    "/music": 200
+  },
+  "blockers": [
+    "multi-role secrets",
+    "stripe test keys",
+    "native device",
+    "#548 merge",
+    "#549 CI"
+  ]
+}

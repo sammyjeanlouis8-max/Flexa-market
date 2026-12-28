@@ -34,7 +34,7 @@ export const SELL_VALIDATION_EN = {
   titleRequired: "Product title is required.",
   titleTooShort: "Title must be at least 3 characters.",
   categoryRequired: "Please select a category.",
-  descriptionRequired: "Product description is required.",
+  descriptionRequired: "Product description is optional.",
   photoRequired: "Please add at least one product photo that displays.",
   photoUnsupported: "Unsupported image format.",
   photoUploadFailed: "Image upload failed. Please try again.",

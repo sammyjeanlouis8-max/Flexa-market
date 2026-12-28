@@ -79,7 +79,7 @@ export default function WholesaleCountry() {
             {depots.map((w) => (
               <WholesaleListCard
                 key={w.id}
-                href={`/wholesale/stores/${w.id}`}
+                href={`/wholesale/stores/${w.sellerId}`}
                 title={w.name}
                 meta={`${w.city} · ${w.sellerName || "Seller"}`}
                 badge={w.country}

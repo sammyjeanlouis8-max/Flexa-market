@@ -7,6 +7,8 @@ import { getStripeClient } from "../lib/stripeClient";
 import { getOrCreateStripeCustomer } from "../lib/stripeCustomer";
 import { modernCheckoutSessionExtras } from "../lib/stripePaymentCapabilities";
 import { safeNotify } from "../lib/safeNotify";
+import { routeParam } from "../lib/routeParams";
+import type Stripe from "stripe";
 
 const router = Router();
 
@@ -40,10 +42,22 @@ const RECHARGE_FEE_PCT = 0.02;
 // Hosted checkout attempts are internal settlement records, not completed
 // financial activity. Keep them available for provider webhooks/reconciliation,
 // but do not expose them in wallet transaction history until payment succeeds.
-const visibleWalletTransaction = not(and(
+const pendingRechargeFilter = and(
   eq(walletTransactionsTable.type, "recharge"),
   eq(walletTransactionsTable.status, "pending"),
-));
+)!;
+const visibleWalletTransaction = not(pendingRechargeFilter);
+
+async function searchCheckoutSessions(
+  stripe: Stripe,
+  query: string,
+  limit = 5,
+): Promise<Stripe.ApiSearchResult<Stripe.Checkout.Session>> {
+  const sessions = stripe.checkout.sessions as Stripe.Checkout.SessionResource & {
+    search(params: { query: string; limit?: number }): Promise<Stripe.ApiSearchResult<Stripe.Checkout.Session>>;
+  };
+  return sessions.search({ query, limit });
+}
 
 // ── Dynamic fee rate cache (platform_settings, 30 s TTL) ──────────────────────
 const _walletFeeCache = new Map<string, { value: number; expiresAt: number }>();
@@ -336,32 +350,38 @@ export async function deductWalletHybrid(
   note: string,
   txType: string = "boost_debit",
   assertSelf?: number,
+  activate?: (tx: Parameters<Parameters<typeof db.transaction>[0]>[0]) => Promise<void>,
 ): Promise<{ ok: true; promoUsed: number; realUsed: number } | { ok: false; error: string; promoBalance: number; realBalance: number }> {
   // Self-ownership guard: reject if caller is not the wallet owner (user-initiated actions only)
   if (assertSelf !== undefined && assertSelf !== userId) {
     logger.error({ assertSelf, userId, totalUsd, note }, "SECURITY: deductWalletHybrid called with mismatched userId — deduction BLOCKED");
     return { ok: false, error: "Aksyon sa refize — moun ki mande a pa pwopriyetè pòtfèy la", promoBalance: 0, realBalance: 0 };
   }
-  const wallet = await getOrCreateWallet(userId);
-  const minBal = effectiveMinBalance(wallet.firstRechargeDone);
-  const promoAvail = Math.max(0, wallet.promoBalance);
-  const realAvail = Math.max(0, wallet.balanceUsd - minBal);
-
-  const promoToUse = Math.min(promoAvail, totalUsd);
-  const realToUse = Math.min(realAvail, totalUsd - promoToUse);
-  const covered = promoToUse + realToUse;
-
-  if (covered < totalUsd - 0.001) {
-    return { ok: false, error: "Balans pa ase (promo + reyèl)", promoBalance: promoAvail, realBalance: realAvail };
+  if (!Number.isFinite(totalUsd) || totalUsd <= 0) {
+    return { ok: false, error: "Invalid debit amount", promoBalance: 0, realBalance: 0 };
   }
-
-  const promoUsed = parseFloat(promoToUse.toFixed(4));
-  const realUsed = parseFloat(realToUse.toFixed(4));
-
-  // Both deductions run inside a single DB transaction so that if the real-balance
-  // deduction fails after the promo deduction succeeds, the whole thing rolls back —
-  // preventing a partial charge where promo is spent but the purchase never completes.
+  await getOrCreateWallet(userId);
   const result = await db.transaction(async (dbtx) => {
+    // Calculate the split after taking the lock, including when a competing
+    // request has just consumed the available promotional balance.
+    const [wallet] = await dbtx.select().from(promoWalletTable)
+      .where(eq(promoWalletTable.userId, userId)).for("update");
+    if (!wallet) throw new Error("Wallet unavailable");
+    const minBal = effectiveMinBalance(wallet.firstRechargeDone);
+    const promoAvail = Math.max(0, wallet.promoBalance);
+    const realAvail = Math.max(0, wallet.balanceUsd - minBal);
+
+    const promoToUse = Math.min(promoAvail, totalUsd);
+    const realToUse = Math.min(realAvail, totalUsd - promoToUse);
+    const covered = promoToUse + realToUse;
+
+    if (covered < totalUsd - 0.001) {
+      return { ok: false as const, error: "Balans pa ase (promo + reyèl)", promoBalance: promoAvail, realBalance: realAvail };
+    }
+
+    const promoUsed = parseFloat(promoToUse.toFixed(4));
+    const realUsed = parseFloat(realToUse.toFixed(4));
+
     if (promoUsed > 0) {
       const updatedPromo = await dbtx.update(promoWalletTable)
         .set({ promoBalance: sql`${promoWalletTable.promoBalance} - ${promoUsed}`, updatedAt: new Date() })
@@ -390,13 +410,14 @@ export async function deductWalletHybrid(
         ))
         .returning({ id: promoWalletTable.id });
       if (updatedReal.length === 0) {
-        return { ok: false as const, error: "Balans reyèl pa ase (race condition)", promoBalance: promoAvail, realBalance: realAvail };
+        throw new Error("Wallet balance changed during debit");
       }
       await dbtx.insert(walletTransactionsTable).values({
         userId, type: txType, amountUsd: -realUsed, status: "completed", note: `[Real] ${note}`,
       });
     }
 
+    await activate?.(dbtx);
     return { ok: true as const, promoUsed, realUsed };
   });
 
@@ -1341,10 +1362,11 @@ router.get("/wallet/stripe/auto-retry", requireAuth, async (req: any, res): Prom
       // Fallback: search Stripe by paymentRef metadata (catches old transactions)
       if (!sessionId && tx.paymentRef) {
         try {
-          const found = await stripe.checkout.sessions.search({
-            query: `metadata["paymentRef"]:"${tx.paymentRef}"`,
-            limit: 5,
-          });
+          const found = await searchCheckoutSessions(
+            stripe,
+            `metadata["paymentRef"]:"${tx.paymentRef}"`,
+            5,
+          );
           sessionId = found.data[0]?.id ?? null;
           // Cache it for next time
           if (sessionId) {
@@ -1448,7 +1470,11 @@ router.get("/wallet/referral", requireAuth, async (req, res): Promise<void> => {
     const [updated] = await db.update(usersTable)
       .set({ referralCode: newCode })
       .where(and(eq(usersTable.id, req.userId!), sql`${usersTable.referralCode} IS NULL`))
-      .returning({ referralCode: usersTable.referralCode, referredByUserId: usersTable.referredByUserId });
+      .returning({
+        referralCode: usersTable.referralCode,
+        referredByUserId: usersTable.referredByUserId,
+        name: usersTable.name,
+      });
     if (updated) me = updated;
   }
 
@@ -1539,10 +1565,11 @@ router.post("/wallet/admin/stripe-retry", requireFinanceAdmin, async (req: any, 
     // Fallback: search Stripe by metadata paymentRef (handles old transactions)
     if (!sessionId && tx.paymentRef) {
       try {
-        const found = await stripe.checkout.sessions.search({
-          query: `metadata["paymentRef"]:"${tx.paymentRef}"`,
-          limit: 5,
-        });
+        const found = await searchCheckoutSessions(
+          stripe,
+          `metadata["paymentRef"]:"${tx.paymentRef}"`,
+          5,
+        );
         sessionId = found.data[0]?.id ?? null;
       } catch { /* search not available on account — skip */ }
     }
@@ -1691,7 +1718,7 @@ router.post("/wallet/redeem-card", requireAuth, async (req, res): Promise<void> 
 router.get("/wallet/admin/user/:id", requireFinanceAdmin, async (req, res): Promise<void> => {
   const admin = req.user!;
 
-  const targetId = parseInt(req.params.id, 10);
+  const targetId = parseInt(routeParam(req.params.id), 10);
   if (isNaN(targetId)) { res.status(400).json({ error: "ID envalid" }); return; }
 
   const [targetUser] = await db

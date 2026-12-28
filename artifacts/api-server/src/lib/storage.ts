@@ -46,7 +46,15 @@ export async function uploadToStorage(
     // the first segment by adjusting the mime-derived path in wasabi.ts.
     // For simplicity we always call uploadMedia and let wasabi handle naming.
     const result = await uploadMedia(buffer, mimetype, keyPrefix);
-    return { url: result.url, backend: "wasabi", key: result.key };
+    // Marketplace image/video buckets are private — never return a raw
+    // wasabisys.com URL (anonymous GET → 403). Serve via the app proxy,
+    // matching POST /api/storage/uploads/:token streaming uploads.
+    const mime = String(mimetype || "").split(";")[0].trim().toLowerCase();
+    const isVideo = mime.startsWith("video/");
+    const proxyPath = isVideo
+      ? `/api/storage/video-stream?key=${encodeURIComponent(result.key)}`
+      : `/api/storage/wasabi-image?key=${encodeURIComponent(result.key)}`;
+    return { url: proxyPath, backend: "wasabi", key: result.key };
   }
 
   // Fallback: Replit Object Storage (dev only)

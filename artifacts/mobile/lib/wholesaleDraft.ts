@@ -17,7 +17,11 @@ export type WholesaleProductDraft = {
   minOrderQty: string;
   stockQuantity: string;
   wholesaleUnitType: string;
+  itemsPerPackage: string;
+  quantityIncrement: string;
   category: string;
+  categoryAttributes?: Record<string, unknown>;
+  subcategory: string;
   country: string;
   city: string;
   warehouseId: number | null;

@@ -1,73 +1,109 @@
+import { useFocusEffect } from "expo-router";
+import React, { useCallback, useState } from "react";
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { useLanguage } from "@/context/LanguageContext";
-import { useRouter } from "expo-router";
-import React from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
-import { WholesaleSimplePage } from "@/components/wholesale/WholesaleSimplePage";
+import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
+import { useAuth } from "@/context/AuthContext";
+import { fetchInventory, patchInventoryStock } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
-export default function WholesaleSellerAvailabilityScreen() {
+type Row = Awaited<ReturnType<typeof fetchInventory>>["inventory"][number];
+
+export default function StockAvailabilityScreen() {
   const { t } = useLanguage();
-  const router = useRouter();
+  const { token } = useAuth();
+  const [rows, setRows] = useState<Row[]>([]);
+  const [edits, setEdits] = useState<Record<number, string>>({});
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    if (!token) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await fetchInventory({ token });
+      setRows(data.inventory);
+      const next: Record<number, string> = {};
+      for (const r of data.inventory) next[r.id] = String(r.stockQuantity);
+      setEdits(next);
+    } catch (e: any) {
+      setError(e?.message || "Failed to load stock");
+    } finally {
+      setLoading(false);
+    }
+  }, [token]);
+
+  useFocusEffect(useCallback(() => { void load(); }, [load]));
+
+  const save = async (id: number) => {
+    if (!token) return;
+    const qty = Math.max(0, Math.floor(Number(edits[id]) || 0));
+    await patchInventoryStock(id, qty, { token });
+    await load();
+  };
 
   return (
-    <WholesaleSimplePage
-      title={t("wholesale_availabilityTitle")}
-      subtitle={t("wholesale_availabilitySubtitle")}
-      stats={[{ label: t("wholesale_alerts"), value: "3" }]}
-      items={[
-        {
-          title: "Water pallets",
-          meta: "Under 50 cases",
-          href: "/wholesale/seller/inventory",
-          badge: "Alert",
-        },
-        {
-          title: "Oil cartons",
-          meta: "Under 20",
-          href: "/wholesale/seller/inventory",
-          badge: "Alert",
-        },
-        {
-          title: "Cement bags",
-          meta: "Under 100",
-          href: "/wholesale/seller/inventory",
-          badge: "Alert",
-        },
-      ]}
-      actions={
-        <View style={styles.wrap}>
-          <View style={styles.tip}>
-            <Text style={styles.tipTitle}>Stock alert tips</Text>
-            <Text style={styles.tipBody}>
-              Keep depot SKUs accurate before weekend pickup windows. Low stock alerts help you pause chat quotes before buyers arrive.
-            </Text>
+    <WholesaleGate>
+      <WholesaleShell title={t("wholesale_titleStockAvailability") || "Stock availability"} subtitle={t("wholesale_subtitleStockAvailability") || "Per-warehouse inventory quantities"}>
+        {loading ? (
+          <ActivityIndicator color={T.accent} />
+        ) : error ? (
+          <Text style={styles.error}>{error}</Text>
+        ) : rows.length === 0 ? (
+          <Text style={styles.empty}>No inventory rows yet. Publish a product to a verified warehouse.</Text>
+        ) : (
+          <View style={styles.list}>
+            {rows.map((r) => (
+              <View key={r.id} style={styles.row}>
+                <Text style={styles.title} numberOfLines={1}>{r.productTitle}</Text>
+                <Text style={styles.meta}>{r.warehouseName} · {r.warehouseCountry}</Text>
+                <View style={styles.editRow}>
+                  <TextInput
+                    style={styles.input}
+                    value={edits[r.id] ?? ""}
+                    onChangeText={(v) => setEdits((prev) => ({ ...prev, [r.id]: v }))}
+                    keyboardType="number-pad"
+                    placeholderTextColor={T.muted}
+                  />
+                  <Pressable testID="auto-availability-9d5974be" style={styles.btn} onPress={() => void save(r.id)}>
+                    <Text style={styles.btnText}>Update</Text>
+                  </Pressable>
+                </View>
+              </View>
+            ))}
           </View>
-          <Pressable style={styles.cta} onPress={() => router.push("/wholesale/seller/inventory")}>
-            <Text style={styles.ctaText}>Open inventory</Text>
-          </Pressable>
-        </View>
-      }
-    />
+        )}
+      </WholesaleShell>
+    </WholesaleGate>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { gap: 10 },
-  tip: {
-    backgroundColor: T.mint,
+  list: { gap: 10 },
+  row: {
+    backgroundColor: T.white,
     borderRadius: 12,
-    padding: 14,
+    padding: 12,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: T.line,
+    gap: 4,
   },
-  tipTitle: { fontSize: 13, fontWeight: "800", color: T.ink },
-  tipBody: { marginTop: 6, fontSize: 13, color: T.muted, lineHeight: 18 },
-  cta: {
-    backgroundColor: T.accent,
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    alignItems: "center",
+  title: { fontSize: 14, fontWeight: "700", color: T.ink },
+  meta: { fontSize: 12, color: T.muted },
+  editRow: { flexDirection: "row", gap: 8, marginTop: 6 },
+  input: {
+    flex: 1,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: T.line,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    color: T.ink,
   },
-  ctaText: { color: T.white, fontWeight: "800", fontSize: 13 },
+  btn: { backgroundColor: T.accent, borderRadius: 8, paddingHorizontal: 14, justifyContent: "center" },
+  btnText: { color: T.white, fontWeight: "800" },
+  empty: { color: T.muted },
+  error: { color: T.danger, fontWeight: "700" },
 });

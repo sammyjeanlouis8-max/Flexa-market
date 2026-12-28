@@ -1,3 +1,4 @@
+import { requireTrustedUploadPath } from "@workspace/object-storage-web";
 /**
  * MusicUploadContext — global background upload manager
  *
@@ -105,7 +106,7 @@ function uploadToWasabi(
 ): Promise<string> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open('PUT', uploadURL);
+    xhr.open('PUT', requireTrustedUploadPath(uploadURL));
     xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
     xhr.setRequestHeader('Authorization', `Bearer ${authToken}`);
     if (onProgress) {
@@ -172,6 +173,17 @@ export function MusicUploadProvider({ children }: { children: ReactNode }) {
         setState(prev => ({ ...prev, status: 'error', error: t('music.planRequired', 'Artist plan required') }));
         return;
       }
+      if (plan.licensingAgreement && plan.licensingAgreement.signed === false) {
+        setState(prev => ({
+          ...prev,
+          status: 'error',
+          error: t(
+            'music.agreementRequired',
+            'Sign the Flexa Music artist licensing agreement before uploading.',
+          ),
+        }));
+        return;
+      }
 
       const uploadUrls = await requestMusicUploadUrls(audioFile, coverFile, tk);
       const storageKey = await uploadToWasabi(
@@ -191,8 +203,11 @@ export function MusicUploadProvider({ children }: { children: ReactNode }) {
 
       setState(prev => ({ ...prev, progress: 95 }));
 
-      const regBody: Record<string, string | number> = {
+      const regBody: Record<string, string | number | boolean> = {
         title: meta.title, artist: meta.artist, storageKey,
+        rightsAttested: true,
+        rightsAttestationText:
+          "Uploader attested ownership or licensed distribution rights in the Flexa Music upload form.",
         ...(coverStorageKey       ? { coverStorageKey }                          : {}),
         ...(meta.album            ? { album: meta.album }                        : {}),
         ...(meta.genre            ? { genre: meta.genre }                        : {}),
@@ -213,6 +228,17 @@ export function MusicUploadProvider({ children }: { children: ReactNode }) {
         if (err.error === 'ARTIST_PLAN_REQUIRED') {
           onPlanRef.current?.(err.count ?? 0);
           setState(prev => ({ ...prev, status: 'error', error: t('music.planRequired', 'Artist plan required') }));
+          return;
+        }
+        if (err.error === 'ARTIST_AGREEMENT_REQUIRED') {
+          setState(prev => ({
+            ...prev,
+            status: 'error',
+            error: t(
+              'music.agreementRequired',
+              'Sign the Flexa Music artist licensing agreement before uploading.',
+            ),
+          }));
           return;
         }
         throw new Error(err.error ?? `Register failed: HTTP ${regRes.status}`);

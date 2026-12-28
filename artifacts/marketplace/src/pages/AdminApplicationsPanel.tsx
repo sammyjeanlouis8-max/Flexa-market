@@ -1188,7 +1188,11 @@ function AddAgentManualModal({
 }) {
   const { toast } = useToast();
   const { t } = useTranslation();
-  const isSuperAdmin = !!(adminUser?.isSuperAdmin || adminUser?.role === "super_admin");
+  const isSuperAdmin = !!(
+    adminUser?.isSuperAdmin ||
+    adminUser?.role === "superadmin" ||
+    adminUser?.role === "super_admin"
+  );
 
   // Derive admin's locked country scope
   let adminCountry = "";

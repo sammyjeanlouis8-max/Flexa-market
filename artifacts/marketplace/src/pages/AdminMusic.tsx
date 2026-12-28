@@ -1,6 +1,8 @@
+import { requireTrustedUploadPath } from "@workspace/object-storage-web";
+import { useMusicEnabled } from "@/lib/musicFeature";
 /**
  * AdminMusic — Professional Flexa Music Management Dashboard
- * Tabs: Dashboard · Songs · Add Song · Import · Stats · Playlists · Artists · Monetization · Copyright · Storage
+ * Tabs: Dashboard · Songs · Add Song · Import · Stats · Playlists · Artists · Monetization · Copyright · Reports · Storage
  */
 import { useState, useEffect, useRef, useCallback } from "react";
 import {
@@ -9,10 +11,11 @@ import {
   RefreshCw, Users, Upload, Download, Shield, HardDrive,
   ListMusic, Mic2, Tag, Search, Filter, Globe, Zap,
   ChevronDown, CheckSquare, Square, AlertCircle, Copy,
-  BadgeCheck, Clock, Play, Heart,
+  BadgeCheck, Clock, Play, Heart, Flag,
 } from "lucide-react";
 import { useLocation } from "wouter";
 import { useTranslation } from "react-i18next";
+import { useAuth } from "@/contexts/auth";
 import {
   LineChart, Line, BarChart, Bar, PieChart, Pie, Cell,
   XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
@@ -59,10 +62,15 @@ const PIE_COLORS = ["#7c3aed","#c026d3","#10b981","#f59e0b","#3b82f6","#ef4444",
 const TAB_ICONS: Record<string, React.ElementType> = {
   dashboard: BarChart2, songs: Music2, add: Plus, import: Download,
   stats: TrendingUp, playlists: ListMusic, artists: Mic2,
-  monetization: DollarSign, copyright: Shield, storage: HardDrive,
+  monetization: DollarSign, copyright: Shield, reports: Flag, storage: HardDrive,
 };
-const TABS: TabId[] = ["dashboard","songs","add","import","stats","playlists","artists","monetization","copyright","storage"];
-type TabId = "dashboard"|"songs"|"add"|"import"|"stats"|"playlists"|"artists"|"monetization"|"copyright"|"storage";
+const TABS: TabId[] = ["dashboard","songs","add","import","stats","playlists","artists","monetization","copyright","reports","storage"];
+type TabId = "dashboard"|"songs"|"add"|"import"|"stats"|"playlists"|"artists"|"monetization"|"copyright"|"reports"|"storage";
+
+type MusicReport = {
+  id: number; reporterName: string; targetType: string; targetId: number;
+  reason: string; status: string; priority: string; createdAt: string;
+};
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 const fmtDur = (s: number | null) => !s ? "—" : `${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`;
@@ -526,7 +534,7 @@ function AddSongTab({ track, onSave, onCancel }: { track?: Track|null; onSave: (
       setProgress(10);
       const audioResult = await new Promise<{storageKey:string;url:string}>((resolve, reject) => {
         const xhr = new XMLHttpRequest();
-        xhr.open("PUT", sig.audio.uploadUrl);
+        xhr.open("PUT", requireTrustedUploadPath(sig.audio.uploadUrl));
         xhr.setRequestHeader("Content-Type", audioFile.type || "audio/mpeg");
         if (authH.Authorization) xhr.setRequestHeader("Authorization", authH.Authorization);
         xhr.upload.onprogress = (ev) => { if (ev.lengthComputable) setProgress(10 + Math.round((ev.loaded/ev.total)*75)); };
@@ -546,7 +554,7 @@ function AddSongTab({ track, onSave, onCancel }: { track?: Track|null; onSave: (
         try {
           const cd = await new Promise<{storageKey:string;url:string}>((resolve, reject) => {
             const xhr = new XMLHttpRequest();
-            xhr.open("PUT", sig.cover.uploadUrl);
+            xhr.open("PUT", requireTrustedUploadPath(sig.cover.uploadUrl));
             xhr.setRequestHeader("Content-Type", coverFile.type || "image/jpeg");
             if (authH.Authorization) xhr.setRequestHeader("Authorization", authH.Authorization);
             xhr.onload = () => {
@@ -570,6 +578,8 @@ function AddSongTab({ track, onSave, onCancel }: { track?: Track|null; onSave: (
           album: form.album || "", genre: form.genre || "", type: form.type || "free",
           storageKey: audioResult.storageKey, audioUrl: audioResult.url,
           coverStorageKey: coverResult?.storageKey ?? null, coverUrl: coverResult?.url ?? null,
+          rightsAttested: true,
+          rightsAttestationText: "Admin upload — staff attested catalog rights before register.",
         }),
       });
       if (!regRes.ok) { const d = await regRes.json().catch(()=>({})); throw new Error(d.error ?? "Register failed"); }
@@ -1439,6 +1449,98 @@ function CopyrightTab({ tracks, onRefresh }: { tracks: Track[]; onRefresh: ()=>v
 // ══════════════════════════════════════════════════════════════════════════════
 // TAB: Storage
 // ══════════════════════════════════════════════════════════════════════════════
+function ReportsTab() {
+  const { t } = useTranslation();
+  const [reports, setReports] = useState<MusicReport[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const token = localStorage.getItem("flexamarket_token");
+      const r = await fetch("/api/admin/reports?targetType=music_track", {
+        headers: { Authorization: `Bearer ${token ?? ""}` },
+      });
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? r.statusText);
+      const data = await r.json();
+      setReports(Array.isArray(data) ? data : []);
+    } catch (e: any) {
+      setError(e?.message || "Failed to load reports");
+      setReports([]);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { void load(); }, [load]);
+
+  const setStatus = async (id: number, status: string) => {
+    setBusyId(id);
+    try {
+      await adminFetch(`/api/admin/reports/${id}`, "PATCH", { status });
+      await load();
+    } catch (e: any) {
+      setError(e?.message || "Update failed");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-black flex items-center gap-2">
+            <Flag size={18} className="text-rose-400" />
+            {t("adminMusic.reportsTitle", { defaultValue: "Music reports & copyright" })}
+          </h2>
+          <p className="text-xs text-muted-foreground">
+            {t("adminMusic.reportsSubtitle", { defaultValue: "Connected to shared /api/admin/reports — takedown notifies artists." })}
+          </p>
+        </div>
+        <button type="button" onClick={() => void load()} className="w-9 h-9 rounded-full hover:bg-muted flex items-center justify-center">
+          <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
+        </button>
+      </div>
+      {error && <p className="text-sm text-rose-400">{error}</p>}
+      {loading ? (
+        <div className="py-16 text-center"><Loader2 className="animate-spin mx-auto text-violet-500" /></div>
+      ) : reports.length === 0 ? (
+        <p className="text-sm text-muted-foreground py-12 text-center">No music track reports.</p>
+      ) : (
+        <div className="rounded-2xl border border-border overflow-hidden divide-y divide-border">
+          {reports.map((r) => (
+            <div key={r.id} className="p-4 flex flex-col sm:flex-row sm:items-center gap-3 bg-card">
+              <div className="flex-1 min-w-0">
+                <p className="font-bold text-sm truncate">Track #{r.targetId} · {r.reason}</p>
+                <p className="text-[11px] text-muted-foreground">
+                  {r.reporterName} · {r.status} · {r.priority} · {new Date(r.createdAt).toLocaleString()}
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {(["reviewing", "resolved", "rejected", "taken_down", "appealed"] as const).map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    disabled={busyId === r.id || r.status === st}
+                    onClick={() => void setStatus(r.id, st)}
+                    className="text-[11px] font-bold px-2.5 py-1.5 rounded-lg border border-border hover:bg-muted disabled:opacity-40"
+                  >
+                    {st}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function StorageTab({ storage, tracks }: { storage: StorageStats|null; tracks: Track[] }) {
   const { t } = useTranslation();
   if (!storage) return <div className="flex justify-center py-16"><Loader2 size={24} className="animate-spin text-violet-400" /></div>;
@@ -1505,8 +1607,15 @@ function StorageTab({ storage, tracks }: { storage: StorageStats|null; tracks: T
 // MAIN PAGE
 // ══════════════════════════════════════════════════════════════════════════════
 export default function AdminMusic() {
+  const enabled = useMusicEnabled();
   const { t } = useTranslation();
   const [, setLocation] = useLocation();
+  const { user, isLoading: authLoading } = useAuth();
+  const isStaff = !["support", "moderator"].includes(String(user?.role).toLowerCase()) && Boolean(
+    (user as any)?.isSuperAdmin ||
+    (user as any)?.isAdmin ||
+    ["admin", "superadmin", "super_admin"].includes(String((user as any)?.role || "").toLowerCase()),
+  );
 
   const [tracks,    setTracks]    = useState<Track[]>([]);
   const [platform,  setPlatform]  = useState<PlatformStats|null>(null);
@@ -1518,6 +1627,7 @@ export default function AdminMusic() {
   const [editTrack, setEditTrack] = useState<Track|null>(null);
 
   const load = useCallback(async (silent=false) => {
+    if (!isStaff) { setLoading(false); return; }
     if (!silent) setLoading(true); else setRefreshing(true);
     try {
       const [td, sd, stg] = await Promise.all([
@@ -1531,9 +1641,35 @@ export default function AdminMusic() {
       if (stg) setStorage(stg);
     } catch { /* stale */ }
     finally { setLoading(false); setRefreshing(false); }
-  }, []);
+  }, [isStaff]);
 
   useEffect(() => { load(); }, [load]);
+
+  // MUSIC-P1-001: never render admin chrome for guests / non-staff
+  if (authLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center" style={{ background:"#0d0d1a", color:"#e2e8f0" }}>
+        <Loader2 className="animate-spin opacity-60" size={28} />
+      </div>
+    );
+  }
+  if (!user || !isStaff) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-4 px-6" style={{ background:"#0d0d1a", color:"#e2e8f0" }}>
+        <Shield size={36} className="text-violet-400" />
+        <p className="font-bold text-lg">Admin access required</p>
+        <p className="text-sm opacity-50 text-center max-w-sm">Sign in with a staff account to manage Flexa Music.</p>
+        <button
+          type="button"
+          onClick={() => setLocation("/login?redirect=/admin/music")}
+          className="px-5 py-2.5 rounded-xl font-bold text-sm text-white"
+          style={{ background:"linear-gradient(135deg,#7c3aed,#c026d3)" }}
+        >
+          Sign in
+        </button>
+      </div>
+    );
+  }
 
   const openEdit = (t: Track) => { setEditTrack(t); setActiveTab("add"); };
   const afterSave = () => { setEditTrack(null); setActiveTab("songs"); load(); };
@@ -1561,6 +1697,7 @@ export default function AdminMusic() {
           </div>
           <div className="flex-1">
             <h1 className="font-black text-base leading-tight">Flexa Music Admin</h1>
+            {!enabled && <p role="status">Flexa Music is temporarily disabled.</p>}
             <p className="text-[10px] opacity-40">{t("adminMusic.headerSubtitle")}</p>
           </div>
           <div className="flex items-center gap-2">
@@ -1575,11 +1712,11 @@ export default function AdminMusic() {
               className="w-8 h-8 rounded-full hover:bg-white/10 flex items-center justify-center transition-colors">
               <RefreshCw size={14} className={refreshing?"animate-spin text-violet-400":"text-white/40"} />
             </button>
-            <button onClick={()=>{setEditTrack(null);setActiveTab("add")}}
+            {enabled && <button onClick={()=>{setEditTrack(null);setActiveTab("add")}}
               className="flex items-center gap-1.5 text-xs font-black px-3 py-2 rounded-xl"
               style={{ background:"linear-gradient(135deg,#7c3aed,#c026d3)", color:"#fff" }}>
               <Plus size={14} /> {t("adminMusic.addBtn")}
-            </button>
+            </button>}
           </div>
         </div>
 
@@ -1587,7 +1724,7 @@ export default function AdminMusic() {
         <div ref={tabScrollRef}
           className="flex gap-1 overflow-x-auto pb-3 mb-4 scrollbar-hide"
           style={{ scrollbarWidth:"none" }}>
-          {TABS.map(tab => {
+          {TABS.filter(tab => enabled || !["add","import"].includes(tab)).map(tab => {
             const Icon = TAB_ICONS[tab];
             const active = activeTab === tab;
             return (
@@ -1610,10 +1747,10 @@ export default function AdminMusic() {
         {activeTab === "songs" && (
           <SongsTab tracks={tracks} onEdit={openEdit} onRefresh={()=>load(true)} loading={loading} />
         )}
-        {activeTab === "add" && (
+        {enabled && activeTab === "add" && (
           <AddSongTab track={editTrack} onSave={afterSave} onCancel={cancelEdit} />
         )}
-        {activeTab === "import" && (
+        {enabled && activeTab === "import" && (
           <ImportTab onImportDone={()=>load(true)} />
         )}
         {activeTab === "stats" && (
@@ -1630,6 +1767,9 @@ export default function AdminMusic() {
         )}
         {activeTab === "copyright" && (
           <CopyrightTab tracks={tracks} onRefresh={()=>load(true)} />
+        )}
+        {activeTab === "reports" && (
+          <ReportsTab />
         )}
         {activeTab === "storage" && (
           <StorageTab storage={storage} tracks={tracks} />

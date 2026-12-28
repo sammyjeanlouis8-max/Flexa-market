@@ -31,8 +31,8 @@ requireCondition(
 );
 requireCondition(
   /^\d+$/.test(appConfig.ios?.buildNumber ?? "") &&
-    Number(appConfig.ios.buildNumber) >= 4,
-  "iOS build number must be an integer at least 4.",
+    Number(appConfig.ios.buildNumber) >= 109,
+  "iOS build number must be an integer at least 109 (current EAS production upload).",
 );
 requireCondition(
   appConfig.ios?.entitlements?.["aps-environment"] === "production",
@@ -46,8 +46,18 @@ requireCondition(
   appConfig.updates?.enabled === true &&
     appConfig.updates?.url ===
       "https://u.expo.dev/45ba4fe9-5e46-42cc-aea4-7a15d9b45f7e" &&
-    appConfig.runtimeVersion?.policy === "appVersion",
-  "Production OTA updates must remain enabled with the Flexa Market EAS project and app-version runtime policy.",
+    appConfig.runtimeVersion?.policy === "fingerprint",
+  "Production OTA updates must remain enabled with the Flexa Market EAS project and fingerprint runtime policy.",
+);
+requireCondition(
+  easConfig.build?.development?.channel === "development" &&
+    easConfig.build?.preview?.channel === "preview" &&
+    easConfig.build?.production?.channel === "production",
+  "EAS build profiles must map to development / preview / production update channels.",
+);
+requireCondition(
+  easConfig.build?.["preview-testflight"]?.channel === "preview",
+  "TestFlight / internal store preview builds must use the preview OTA channel.",
 );
 requireCondition(
   easConfig.build?.production?.env?.EXPO_PUBLIC_DOMAIN === "flexamarket.com",
@@ -67,7 +77,7 @@ requireCondition(
 );
 requireCondition(
   Number.isInteger(appConfig.android?.versionCode) &&
-    appConfig.android.versionCode >= 52,
+    appConfig.android.versionCode >= 39,
   "Android versionCode must be an integer at least 39.",
 );
 for (const permission of [

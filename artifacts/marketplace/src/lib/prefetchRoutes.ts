@@ -1,3 +1,4 @@
+import { musicEnabled } from "./musicFeature";
 /**
  * Warm high-traffic route chunks after first paint so desktop navigation
  * feels native (no cold Suspense flash on Home → Search → Listing).
@@ -87,6 +88,7 @@ function normalizePath(href: string): string {
 /** Prefetch a single route chunk (idempotent). */
 export function prefetchRoute(href: string) {
   const key = normalizePath(href);
+  if (key === "/music" && !musicEnabled()) return;
   if (warmed.has(key)) return;
   const run =
     ROUTE_IMPORTERS[key] ||

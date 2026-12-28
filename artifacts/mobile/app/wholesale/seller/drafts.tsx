@@ -1,8 +1,8 @@
-import { useLanguage } from "@/context/LanguageContext";
 import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
+import { useLanguage } from "@/context/LanguageContext";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import {
@@ -41,7 +41,7 @@ export default function WholesaleDraftsScreen() {
 
   return (
     <WholesaleGate>
-      <WholesaleShell title={t("wholesale_draftsTitle")} subtitle="Unpublished wholesale drafts">
+      <WholesaleShell title={t("wholesale_titleDrafts") || "Draft listings"} subtitle={t("wholesale_subtitleDrafts") || "Unpublished wholesale drafts"}>
         {loading ? (
           <ActivityIndicator color={T.accent} />
         ) : error ? (
@@ -51,7 +51,7 @@ export default function WholesaleDraftsScreen() {
         ) : (
           <View style={styles.list}>
             {rows.map((p) => (
-              <Pressable
+              <Pressable testID="auto-drafts-035cfe3f"
                 key={p.id}
                 style={styles.row}
                 onPress={() => router.push(`/wholesale/seller/products/${p.id}/edit` as any)}

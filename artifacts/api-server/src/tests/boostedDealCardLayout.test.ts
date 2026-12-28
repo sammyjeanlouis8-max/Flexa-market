@@ -72,12 +72,12 @@ describe("BoostedDealCard layout contract", () => {
 });
 
 describe("Today's Deals Home section contract", () => {
-  it("renders 2 mobile, 3 tablet and 4 desktop columns with View All Boosted link", () => {
+  it("renders responsive columns with View All Boosted link", () => {
     expect(home).toMatch(/todays-deals-section/);
     expect(home).toMatch(/todays-deals-grid/);
-    expect(home).toMatch(/grid-cols-2 md:grid-cols-3 lg:grid-cols-4[^"]*"\s+data-testid="todays-deals-grid"/);
+    expect(home).toMatch(/fm-home-grid fm-home-unified-promo-grid[^"]*"\s+data-testid="todays-deals-grid"/);
     expect(home).toMatch(/slotCount: todaysDealSlotCount/);
-    expect(home).toMatch(/TodaysDealCard/);
+    expect(home).toMatch(/todaysDeals\.slots\.map[\s\S]*<HomeProductCard/);
     expect(home).toMatch(/selectTodaysDealSlots/);
     expect(home).toMatch(/view-all-boosted-listings/);
     expect(home).toMatch(/\/search\?boosted=true/);
@@ -87,7 +87,7 @@ describe("Today's Deals Home section contract", () => {
   });
 
   it("selects one responsive row using eligible, distinct products", () => {
-    expect([375, 767, 768, 1023, 1024, 1440].map(getTodaysDealSlotCount)).toEqual([2, 2, 3, 3, 4, 4]);
+    expect([375, 767, 768, 1023, 1024, 1440].map(getTodaysDealSlotCount)).toEqual([3, 3, 4, 4, 5, 6]);
 
     const nowMs = Date.parse("2026-11-05T12:00:00.000Z");
     const candidates = [

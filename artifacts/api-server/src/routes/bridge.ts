@@ -14,24 +14,31 @@ const router = Router();
 router.use("/bridge/v1", requireBridgeHmac);
 
 router.post("/bridge/v1/users/search", async (req, res): Promise<void> => {
-  const query = String(req.body?.query ?? "").trim();
-  const keys = Object.keys(req.body ?? {});
-  if (req.body?.source_app !== "wholesale" || keys.length !== 2 || !keys.every((key) => key === "query" || key === "source_app")
-    || query.length < 2 || query.length > 100) {
-    res.status(400).json({ error: "Query must contain 2 to 100 characters" });
-    return;
+  try {
+    const query = String(req.body?.query ?? "").trim();
+    const keys = Object.keys(req.body ?? {});
+    if (req.body?.source_app !== "wholesale" || keys.length !== 2 || !keys.every((key) => key === "query" || key === "source_app")
+      || query.length < 2 || query.length > 100) {
+      res.status(400).json({ error: "Query must contain 2 to 100 characters" });
+      return;
+    }
+    const rows = await db.select({
+      id: usersTable.id,
+      name: usersTable.name,
+      avatar: usersTable.avatar,
+      country: usersTable.country,
+    }).from(usersTable).where(or(
+      ilike(usersTable.name, `%${query}%`),
+      ilike(usersTable.email, `%${query}%`),
+      ilike(usersTable.phone, `%${query}%`),
+    )).limit(10);
+    res.json({ users: rows.map((row) => ({ ...row, id: encodeBridgeUserId(row.id) })) });
+  } catch (err) {
+    res.status(500).json({
+      error: "Bridge search failed",
+      detail: String((err as Error)?.message ?? "").slice(0, 200) || undefined,
+    });
   }
-  const rows = await db.select({
-    id: usersTable.id,
-    name: usersTable.name,
-    avatar: usersTable.avatar,
-    country: usersTable.country,
-  }).from(usersTable).where(or(
-    ilike(usersTable.name, `%${query}%`),
-    ilike(usersTable.email, `%${query}%`),
-    ilike(usersTable.phone, `%${query}%`),
-  )).limit(10);
-  res.json({ users: rows.map((row) => ({ ...row, id: encodeBridgeUserId(row.id) })) });
 });
 
 router.post("/bridge/v1/wallet/credits", async (req, res): Promise<void> => {

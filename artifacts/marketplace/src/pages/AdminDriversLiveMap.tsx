@@ -89,7 +89,8 @@ export default function AdminDriversLiveMap() {
   const [drivers, setDrivers]       = useState<LiveDriver[]>([]);
   const [loading, setLoading]       = useState(true);
   const [selected, setSelected]     = useState<LiveDriver | null>(null);
-  const [lastRefresh, setLastRefresh] = useState<Date>(new Date());
+  const [lastRefresh, setLastRefresh] = useState<Date | null>(null);
+  const [offline, setOffline] = useState(false);
   // Local GPS state updated via socket
   const [gpsMap, setGpsMap]         = useState<Map<number, { lat: number; lng: number; updatedAt: string }>>(new Map());
 
@@ -99,12 +100,15 @@ export default function AdminDriversLiveMap() {
       const res = await fetch("/api/admin/drivers/live", {
         headers: { Authorization: `Bearer ${token}` },
       });
-      if (res.ok) {
-        const data = await res.json();
-        setDrivers(data.drivers ?? []);
-        setLastRefresh(new Date());
-      }
-    } catch {/* */} finally {
+      if (!res.ok) throw new Error("Driver feed unavailable");
+      const data = await res.json();
+      if (!Array.isArray(data.drivers)) throw new Error("Invalid driver feed");
+      setDrivers(data.drivers);
+      setLastRefresh(new Date());
+      setOffline(false);
+    } catch {
+      setOffline(true);
+    } finally {
       setLoading(false);
     }
   }, [token]);
@@ -153,7 +157,7 @@ export default function AdminDriversLiveMap() {
             Live Driver Map
           </h1>
           <p className="text-sm text-muted-foreground">
-            {driversWithGps.length} online drivers · {withGps.length} with GPS · Last refresh: {lastRefresh.toLocaleTimeString()}
+            {driversWithGps.length} online drivers · {withGps.length} with GPS · Last refresh: {lastRefresh?.toLocaleTimeString() ?? "—"}
           </p>
         </div>
         <Button
@@ -167,6 +171,9 @@ export default function AdminDriversLiveMap() {
         </Button>
       </div>
 
+      {offline && <p role="alert" className="rounded-lg bg-amber-50 p-3 text-amber-950">
+        Driver feed unavailable. {lastRefresh ? "Showing the last known list." : "No data received yet."} Use Refresh to retry.
+      </p>}
       {/* Stat cards */}
       <div className="grid grid-cols-3 gap-3">
         {[

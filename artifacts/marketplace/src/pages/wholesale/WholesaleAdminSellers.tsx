@@ -1,18 +1,23 @@
-import { useTranslation } from "react-i18next";
-import { WholesalePageGate } from "@/components/wholesale/WholesalePageGate";
-import { WholesaleListCard, WholesaleShell } from "@/components/wholesale/WholesaleShell";
+import { useState } from "react";
+import { fetchWholesaleAdminSellers } from "@/lib/wholesaleApi";
+import { WholesaleAdminList } from "./WholesaleAdminList";
 
 export default function WholesaleAdminSellers() {
-  const { t } = useTranslation();
+  const [page, setPage] = useState(1);
   return (
-    <WholesalePageGate>
-      <WholesaleShell title={t("wholesale.adminSellers", { defaultValue: "Admin · sellers" })}>
-        <div className="space-y-2">
-          <WholesaleListCard href="/wholesale/stores/1" title="Caribbean Bulk Co" meta="2 depots · Haiti · Growth" badge="Verified" />
-          <WholesaleListCard href="/wholesale/stores/2" title="Nord Supply" meta="1 depot · Haiti · Starter" badge="Verified" />
-          <WholesaleListCard href="/wholesale/stores/5" title="SunTech Wholesale" meta="1 depot · USA · Pro" badge="Verified" />
-        </div>
-      </WholesaleShell>
-    </WholesalePageGate>
+    <WholesaleAdminList
+      titleKey="wholesale.adminSellers"
+      subtitleKey="wholesale.adminSubtitle"
+      load={() => fetchWholesaleAdminSellers(page)}
+      pagination={{ page, setPage, pages: data => data.rows.length ? page + Number(data.hasMore) : Math.max(1, page - 1) }}
+      items={({ rows }) => rows.map(r => ({
+        title: r.sellerName || `Seller #${r.sellerId}`,
+        meta: `${r.warehouses} warehouses · ${r.verificationStatus}`,
+        badge: r.verified > 0 ? "verified" : "pending",
+        href: `/wholesale/admin/warehouses`,
+      }))}
+      emptyTitle="No seller queue"
+      emptyBody="No sellers are awaiting review."
+    />
   );
 }

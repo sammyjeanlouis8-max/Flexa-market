@@ -58,7 +58,7 @@ export type SalesDashboard = {
   [key: string]: unknown;
 };
 
-type AuthOpts = { token: string; signal?: AbortSignal };
+type AuthOpts = { token: string; signal?: AbortSignal; idempotencyKey?: string };
 
 async function authedFetch(
   path: string,
@@ -68,6 +68,7 @@ async function authedFetch(
     Accept: "application/json",
     Authorization: `Bearer ${opts.token}`,
   };
+  if (opts.idempotencyKey) headers["Idempotency-Key"] = opts.idempotencyKey;
   if (opts.body !== undefined) headers["Content-Type"] = "application/json";
   return fetch(`${getApiBase()}${path}`, {
     method: opts.method ?? (opts.body !== undefined ? "POST" : "GET"),
@@ -174,8 +175,9 @@ export async function fetchSellerOrders(opts: AuthOpts): Promise<SellerSaleOrder
 
 export function validateListingDraft(input: Partial<CreateListingInput>): string | null {
   if (!input.title?.trim() || input.title.trim().length < 3) return "Title must be at least 3 characters";
-  if (!input.description?.trim() || input.description.trim().length < 10) {
-    return "Description must be at least 10 characters";
+  // Description is optional — empty string is allowed for publication.
+  if (input.description != null && String(input.description).length > 5000) {
+    return "Description is too long";
   }
   if (input.price == null || !(Number(input.price) > 0)) return "Enter a valid price";
   if (!input.categoryId) return "Select a category";

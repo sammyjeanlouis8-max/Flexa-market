@@ -2,13 +2,13 @@ import { Link, useRoute } from "wouter";
 import { useTranslation } from "react-i18next";
 import { WholesalePageGate } from "@/components/wholesale/WholesalePageGate";
 import { WholesaleEmpty, WholesaleShell } from "@/components/wholesale/WholesaleShell";
-import { WHOLESALE_CATEGORIES } from "@/lib/wholesaleDemo";
+import { findWholesaleCategory } from "@/lib/wholesaleCategories";
 import { WholesaleLiveProductsPage } from "@/pages/wholesale/WholesaleLiveProducts";
 
 export default function WholesaleCategory() {
   const { t } = useTranslation();
   const [, params] = useRoute("/wholesale/categories/:slug");
-  const cat = WHOLESALE_CATEGORIES.find((c) => c.slug === params?.slug);
+  const cat = findWholesaleCategory(params?.slug);
 
   if (!cat) {
     return (
@@ -32,7 +32,7 @@ export default function WholesaleCategory() {
     <WholesaleLiveProductsPage
       title={cat.name}
       subtitle={t("wholesale.categoryLive", { defaultValue: "Live wholesale listings · chat to buy" })}
-      category={cat.name}
+      category={cat.slug}
       badge="Wholesale"
     />
   );

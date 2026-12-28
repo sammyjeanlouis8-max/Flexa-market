@@ -1,142 +1,217 @@
-import { useLanguage } from "@/context/LanguageContext";
-import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { useMemo } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import React, { useCallback, useState } from "react";
+import { ActivityIndicator, Alert, Pressable, StyleSheet, Switch, Text, View } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
+import { useLanguage } from "@/context/LanguageContext";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
+import { useAuth } from "@/context/AuthContext";
+import {
+  fetchWholesaleQuotation,
+  formatMoney,
+  respondWholesaleQuotation,
+  sendWholesalePaymentRequest,
+} from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
-export default function WholesaleQuoteDetailScreen() {
+export default function QuoteDetailsScreen() {
   const { t } = useLanguage();
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const quoteId = Number(id);
+  const { token, user } = useAuth();
   const router = useRouter();
-  const params = useLocalSearchParams<{ id?: string }>();
-  const quoteId = useMemo(() => {
-    const raw = Array.isArray(params.id) ? params.id[0] : params.id;
-    return raw || "—";
-  }, [params.id]);
+  const [data, setData] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [acceptTerms, setAcceptTerms] = useState(false);
+
+  const load = useCallback(async () => {
+    if (!token || !Number.isFinite(quoteId)) return;
+    setLoading(true);
+    setError(null);
+    try {
+      setData(await fetchWholesaleQuotation(quoteId, { token }));
+    } catch (e: any) {
+      setError(e?.message || "Failed to load quotation");
+    } finally {
+      setLoading(false);
+    }
+  }, [token, quoteId]);
+
+  useFocusEffect(useCallback(() => { void load(); }, [load]));
+
+  const quote = data?.quotation;
+  const isBuyer = user?.id === quote?.buyerId;
+  const isSeller = user?.id === quote?.sellerId;
+
+  const onRespond = async (action: "accept" | "decline" | "request_changes") => {
+    if (!token || !quote || busy) return;
+    if (action === "accept" && !acceptTerms) {
+      Alert.alert("Terms required", "Accept Wholesale Terms before accepting.");
+      return;
+    }
+    setBusy(true);
+    try {
+      await respondWholesaleQuotation(
+        quote.id,
+        {
+          action,
+          acceptTerms: action === "accept" ? acceptTerms : undefined,
+          expectedVersion: action === "accept" ? quote.version : undefined,
+        },
+        { token },
+      );
+      await load();
+    } catch (e: any) {
+      Alert.alert("Quotation", e?.message || "Action failed");
+      await load();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onPaymentRequest = async () => {
+    if (!token || !quote || busy) return;
+    setBusy(true);
+    try {
+      const result = await sendWholesalePaymentRequest(quote.id, { token });
+      await load();
+      const payId = result?.paymentRequest?.id;
+      if (payId) router.push(`/wholesale/payments/${payId}`);
+    } catch (e: any) {
+      Alert.alert("Payment request", e?.message || "Failed");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <WholesaleGate>
-      <WholesaleShell
-        title={`${t("wholesale_quoteTitle")} #${quoteId}`}
-        subtitle={t("wholesale_quoteSubtitle")}
-      >
-        <View style={styles.stats}>
-          <View style={styles.stat}>
-            <Text style={styles.statLabel}>{t("wholesale_qty")}</Text>
-            <Text style={styles.statValue}>40</Text>
-          </View>
-          <View style={styles.stat}>
-            <Text style={styles.statLabel}>{t("wholesale_quote")}</Text>
-            <Text style={styles.statValue}>$1,040</Text>
-          </View>
-        </View>
+      <WholesaleShell title={t("wholesale_titleQuotation") || "Quotation"} subtitle={t("wholesale_subtitleQuotation") || "Accept, request changes, or decline"}>
+        {loading ? (
+          <ActivityIndicator color={T.accent} />
+        ) : error ? (
+          <Text style={styles.error}>{error}</Text>
+        ) : !quote ? (
+          <Text style={styles.empty}>Quotation not found.</Text>
+        ) : (
+          <View style={styles.card}>
+            <Text style={styles.title}>{quote.publicRef}</Text>
+            <Text style={styles.meta}>Status: {quote.status} · v{quote.version}</Text>
+            {(quote.items || []).map((it: any) => (
+              <Text key={it.id} style={styles.meta}>
+                {it.quantity}× {it.title} · {formatMoney(it.lineSubtotal, quote.currency)}
+              </Text>
+            ))}
+            <Text style={styles.price}>Total: {formatMoney(quote.total, quote.currency)}</Text>
+            <Text style={styles.meta}>
+              Native checkout is Stripe card only. Wallet and FM Card are unavailable in the app.
+            </Text>
 
-        <View style={styles.card}>
-          <Text style={styles.label}>Quote summary</Text>
-          <Text style={styles.body}>
-            Placeholder summary for quote {quoteId}. Finalize qty, price, and depot pickup in chat — Flexa Wholesale has no checkout cart.
-          </Text>
-        </View>
+            {Array.isArray(data?.versions) && data.versions.length > 0 ? (
+              <View style={{ marginTop: 8 }}>
+                <Text style={styles.section}>Version history</Text>
+                {data.versions.slice(0, 5).map((v: any) => (
+                  <Text key={v.id} style={styles.meta}>
+                    v{v.version} · {v.changeNote || "Snapshot"}
+                  </Text>
+                ))}
+              </View>
+            ) : null}
 
-        <View style={styles.list}>
-          <View style={styles.row}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.rowTitle}>Buyer</Text>
-              <Text style={styles.rowMeta}>Hotel Karibe · Haiti</Text>
-            </View>
-            <View style={styles.badge}>
-              <Text style={styles.badgeText}>Open</Text>
-            </View>
+            {isBuyer && (quote.status === "pending" || quote.status === "change_requested") ? (
+              <View style={{ gap: 8, marginTop: 12 }}>
+                <View style={styles.termsRow}>
+                  <Switch value={acceptTerms} onValueChange={setAcceptTerms} />
+                  <Pressable onPress={() => router.push("/wholesale/terms")}>
+                    <Text style={styles.link}>Accept Wholesale Terms</Text>
+                  </Pressable>
+                </View>
+                <Pressable
+                  testID="wholesale-accept-quote"
+                  style={styles.cta}
+                  disabled={busy}
+                  onPress={() => void onRespond("accept")}
+                >
+                  <Text style={styles.ctaText}>Accept Quote</Text>
+                </Pressable>
+                <Pressable
+                  testID="wholesale-request-changes"
+                  style={styles.secondary}
+                  disabled={busy}
+                  onPress={() => void onRespond("request_changes")}
+                >
+                  <Text style={styles.secondaryText}>Request Changes</Text>
+                </Pressable>
+                <Pressable
+                  testID="wholesale-decline-quote"
+                  style={styles.secondary}
+                  disabled={busy}
+                  onPress={() => void onRespond("decline")}
+                >
+                  <Text style={styles.secondaryText}>Decline Quote</Text>
+                </Pressable>
+              </View>
+            ) : null}
+
+            {isSeller && quote.status === "accepted" ? (
+              <Pressable
+                testID="wholesale-send-payment-request"
+                style={[styles.cta, { marginTop: 12 }]}
+                disabled={busy}
+                onPress={() => void onPaymentRequest()}
+              >
+                <Text style={styles.ctaText}>Send Payment Request</Text>
+              </Pressable>
+            ) : null}
+
+            {quote.conversationId ? (
+              <Pressable
+                testID="wholesale-open-quote-chat"
+                style={styles.linkWrap}
+                onPress={() => router.push(`/chat/${quote.conversationId}`)}
+              >
+                <Text style={styles.link}>Open conversation</Text>
+              </Pressable>
+            ) : null}
           </View>
-          <Pressable style={styles.row} onPress={() => router.push("/wholesale/stores/1")}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.rowTitle}>Depot</Text>
-              <Text style={styles.rowMeta}>Flexa Delmas Depot</Text>
-            </View>
-            <View style={styles.badge}>
-              <Text style={styles.badgeText}>Pickup</Text>
-            </View>
-          </Pressable>
-        </View>
-
-        <View style={styles.ctas}>
-          <Pressable style={styles.primary} onPress={() => router.push("/wholesale/inquiries")}>
-            <Text style={styles.primaryText}>Continue in chat</Text>
-          </Pressable>
-          <Pressable style={styles.secondary} onPress={() => router.push("/wholesale/deals")}>
-            <Text style={styles.secondaryText}>View deals</Text>
-          </Pressable>
-        </View>
+        )}
       </WholesaleShell>
     </WholesaleGate>
   );
 }
 
 const styles = StyleSheet.create({
-  stats: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginBottom: 14 },
-  stat: {
-    flexGrow: 1,
-    minWidth: "45%",
-    backgroundColor: T.white,
-    borderRadius: 14,
-    padding: 14,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
-  },
-  statLabel: {
-    fontSize: 10,
-    fontWeight: "800",
-    color: T.muted,
-    textTransform: "uppercase",
-    letterSpacing: 0.4,
-  },
-  statValue: { marginTop: 4, fontSize: 24, fontWeight: "800", color: T.accent },
   card: {
-    backgroundColor: T.mint,
-    borderRadius: 14,
-    padding: 14,
-    marginBottom: 14,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
-  },
-  label: { fontSize: 12, fontWeight: "800", color: T.forest, textTransform: "uppercase" },
-  body: { marginTop: 6, fontSize: 13, color: T.muted, lineHeight: 18 },
-  list: { gap: 8 },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
     backgroundColor: T.white,
-    borderRadius: 12,
-    padding: 12,
+    borderRadius: 14,
+    padding: 16,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: T.line,
+    gap: 8,
   },
-  rowTitle: { fontSize: 14, fontWeight: "700", color: T.ink },
-  rowMeta: { marginTop: 2, fontSize: 12, color: T.muted },
-  badge: {
-    backgroundColor: T.accentSoft,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-  },
-  badgeText: { fontSize: 10, fontWeight: "800", color: T.accent, textTransform: "uppercase" },
-  ctas: { marginTop: 16, flexDirection: "row", flexWrap: "wrap", gap: 10 },
-  primary: {
+  title: { fontSize: 16, fontWeight: "800", color: T.ink },
+  meta: { fontSize: 13, color: T.muted },
+  section: { fontSize: 12, fontWeight: "800", color: T.ink },
+  price: { fontSize: 15, fontWeight: "700", color: T.accent },
+  empty: { fontSize: 14, color: T.muted },
+  error: { fontSize: 14, color: "#b91c1c" },
+  termsRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  cta: {
     backgroundColor: T.accent,
     borderRadius: 12,
-    paddingHorizontal: 16,
     paddingVertical: 12,
+    alignItems: "center",
   },
-  primaryText: { color: T.white, fontWeight: "800", fontSize: 13 },
+  ctaText: { color: T.white, fontWeight: "800" },
   secondary: {
-    backgroundColor: T.white,
     borderRadius: 12,
-    paddingHorizontal: 16,
     paddingVertical: 12,
+    alignItems: "center",
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: T.line,
   },
-  secondaryText: { color: T.ink, fontWeight: "800", fontSize: 13 },
+  secondaryText: { color: T.ink, fontWeight: "700" },
+  linkWrap: { marginTop: 8 },
+  link: { color: T.accent, fontWeight: "700", textDecorationLine: "underline" },
 });

@@ -1,0 +1,410 @@
+{
+  "generatedAt": "2026-12-07T19:40:16.909185+00:00",
+  "batch": "API_BATCH_13",
+  "counts": {
+    "PASS": 50
+  },
+  "total": 50,
+  "results": [
+    {
+      "id": "/referrals/my-stats",
+      "path": "/referrals/my-stats",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 94,
+      "notes": "{\"referralLink\":\"https://bonjour-tool.replit.app/auth/register?ref=Samy93\",\"referralCode\":\"Samy93\",\"referralPoints\":0,\"referralCount\":0,\"leaderboardRank\":5,\"his"
+    },
+    {
+      "id": "/sales/dashboard",
+      "path": "/sales/dashboard",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 167,
+      "notes": "{\"period\":\"overview\",\"timezone\":\"UTC\",\"currency\":\"USD\",\"asOf\":\"2026-12-07T19:40:11.118Z\",\"cards\":{\"total\":{\"amount\":0,\"orders\":0,\"changePct\":null},\"today\":{\"amo"
+    },
+    {
+      "id": "/sales/summary",
+      "path": "/sales/summary",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 91,
+      "notes": "{\"orderCount\":0,\"totalSales\":0,\"totalCommission\":0,\"netEarnings\":0}"
+    },
+    {
+      "id": "/search/global",
+      "path": "/search/global",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 92,
+      "notes": "{\"error\":\"Query must be at least 2 characters\"}"
+    },
+    {
+      "id": "/seller-verification/business-docs",
+      "path": "/seller-verification/business-docs",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 189,
+      "notes": "{\"countryCode\":\"XX\",\"documents\":[{\"countryCode\":\"XX\",\"countryName\":\"XX\",\"documentKey\":\"business_registration\",\"officialName\":\"Business Registration Document\",\"n"
+    },
+    {
+      "id": "/seller-verification/documents/file",
+      "path": "/seller-verification/documents/file",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 72,
+      "notes": "{\"error\":\"Invalid document key\"}"
+    },
+    {
+      "id": "/seller-verification/status",
+      "path": "/seller-verification/status",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 106,
+      "notes": "{\"profile\":null,\"marketKyc\":{\"approved\":false,\"documentType\":null,\"canReuse\":false},\"account\":{\"phone\":\"+50936000001\",\"phoneVerified\":true,\"email\":\"jeanlouis.sa"
+    },
+    {
+      "id": "/seller/analytics",
+      "path": "/seller/analytics",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 139,
+      "notes": "{\"range\":\"7d\",\"from\":\"2026-11-30T19:40:11.759Z\",\"to\":\"2026-12-07T19:40:11.759Z\",\"overview\":{\"views\":75,\"organicViews\":0,\"sponsoredViews\":75,\"clicks\":0,\"sales\":0"
+    },
+    {
+      "id": "/seller/manager",
+      "path": "/seller/manager",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 91,
+      "notes": "{\"manager\":null}"
+    },
+    {
+      "id": "/services/admin/audit",
+      "path": "/services/admin/audit",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 52,
+      "notes": "{\"logs\":[{\"id\":4,\"actorId\":3812,\"businessId\":2,\"action\":\"business_created\",\"entityType\":\"business\",\"entityId\":2,\"meta\":{},\"createdAt\":\"2026-12-05T11:11:46.223Z\""
+    },
+    {
+      "id": "/services/admin/businesses",
+      "path": "/services/admin/businesses",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 91,
+      "notes": "{\"businesses\":[{\"id\":1,\"ownerId\":3812,\"businessType\":\"independent\",\"serviceDomain\":\"local\",\"name\":\"QA-ISO-1796467899 Services\",\"slug\":\"qa-iso-1796467899-service"
+    },
+    {
+      "id": "/services/admin/categories",
+      "path": "/services/admin/categories",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 753,
+      "notes": "{\"categories\":[{\"id\":1,\"kind\":\"local\",\"slug\":\"plumbing\",\"nameEn\":\"Plumbing\",\"nameFr\":\"Plomberie\",\"nameHt\":\"Plonbri\",\"nameEs\":\"Plomer\u00eda\",\"descriptionEn\":\"Pipes, "
+    },
+    {
+      "id": "/services/admin/control-center-module",
+      "path": "/services/admin/control-center-module",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 75,
+      "notes": "{\"module\":{\"id\":\"flexa-services-safety\",\"title\":\"Flexa Services Live Safety\",\"description\":\"Live monitoring, dual-PIN verification, incidents & overdue alerts\","
+    },
+    {
+      "id": "/services/admin/countries",
+      "path": "/services/admin/countries",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 67,
+      "notes": "{\"countries\":[{\"id\":1,\"countryCode\":\"HT\",\"enabled\":true,\"status\":\"approved\",\"notes\":\"Public launch market for Flexa Services\",\"updatedBy\":null,\"createdAt\":\"2026"
+    },
+    {
+      "id": "/services/admin/live-monitoring",
+      "path": "/services/admin/live-monitoring",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 97,
+      "notes": "{\"counts\":{\"confirmed\":0,\"onTheWay\":0,\"arrived\":0,\"inProgress\":0,\"disputed\":0,\"openAlerts\":0},\"bookings\":[],\"alerts\":[],\"module\":{\"id\":\"flexa-services-safety\",\""
+    },
+    {
+      "id": "/services/admin/overview",
+      "path": "/services/admin/overview",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 119,
+      "notes": "{\"businesses\":{\"total\":2,\"approved\":1,\"submitted\":0,\"suspended\":0},\"bookings\":{\"total\":0,\"completed\":0,\"pending\":0},\"openReports\":0,\"publicLaunch\":true}"
+    },
+    {
+      "id": "/services/admin/reports",
+      "path": "/services/admin/reports",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 140,
+      "notes": "{\"reports\":[]}"
+    },
+    {
+      "id": "/services/availability",
+      "path": "/services/availability",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 70,
+      "notes": "{\"error\":\"businessId, offeringId, and date (YYYY-MM-DD) are required\"}"
+    },
+    {
+      "id": "/services/businesses",
+      "path": "/services/businesses",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 66,
+      "notes": "{\"businesses\":[],\"total\":0,\"code\":\"COUNTRY_REQUIRED\",\"message\":\"Select a country or city to browse nearby service businesses.\",\"platformFees\":{\"commission\":0}}"
+    },
+    {
+      "id": "/services/countries",
+      "path": "/services/countries",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 69,
+      "notes": "{\"countries\":[{\"countryCode\":\"HT\",\"enabled\":true,\"status\":\"approved\",\"publiclyActive\":true,\"notes\":\"Public launch market for Flexa Services\"},{\"countryCode\":\"US"
+    },
+    {
+      "id": "/services/digital/custom-offers",
+      "path": "/services/digital/custom-offers",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 83,
+      "notes": "{\"offers\":[]}"
+    },
+    {
+      "id": "/services/digital/listings",
+      "path": "/services/digital/listings",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 69,
+      "notes": "{\"listings\":[]}"
+    },
+    {
+      "id": "/services/digital/orders",
+      "path": "/services/digital/orders",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 79,
+      "notes": "{\"orders\":[]}"
+    },
+    {
+      "id": "/services/digital/profile/me",
+      "path": "/services/digital/profile/me",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 117,
+      "notes": "{\"profile\":null}"
+    },
+    {
+      "id": "/services/favorites",
+      "path": "/services/favorites",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 77,
+      "notes": "{\"favorites\":[],\"businesses\":[]}"
+    },
+    {
+      "id": "/services/hub",
+      "path": "/services/hub",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 78,
+      "notes": "{\"sections\":[{\"id\":\"local\",\"path\":\"/services\"},{\"id\":\"digital\",\"path\":\"/services/digital\"}]}"
+    },
+    {
+      "id": "/services/identity/document",
+      "path": "/services/identity/document",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 85,
+      "notes": "{\"error\":\"Invalid document key\"}"
+    },
+    {
+      "id": "/services/launch",
+      "path": "/services/launch",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 125,
+      "notes": "{\"native\":true,\"publicLaunch\":true,\"access\":\"public\",\"privacyNotice\":\"Your identification documents and selfie are strictly confidential. They are used to verif"
+    },
+    {
+      "id": "/services/my-bookings",
+      "path": "/services/my-bookings",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 81,
+      "notes": "{\"bookings\":[]}"
+    },
+    {
+      "id": "/services/my-businesses",
+      "path": "/services/my-businesses",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 69,
+      "notes": "{\"businesses\":[]}"
+    },
+    {
+      "id": "/services/my-notifications",
+      "path": "/services/my-notifications",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 85,
+      "notes": "{\"notifications\":[]}"
+    },
+    {
+      "id": "/services/my-quotes",
+      "path": "/services/my-quotes",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 74,
+      "notes": "{\"quotes\":[]}"
+    },
+    {
+      "id": "/services/recently-viewed",
+      "path": "/services/recently-viewed",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 90,
+      "notes": "{\"recentlyViewed\":[]}"
+    },
+    {
+      "id": "/services/safety/eligibility",
+      "path": "/services/safety/eligibility",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 136,
+      "notes": "{\"customer\":{\"canConfirmInPerson\":false,\"isPhoneVerified\":true,\"kycStatus\":\"not_submitted\",\"reasons\":[\"kyc_not_approved\"],\"browseWithoutKyc\":true},\"professional"
+    },
+    {
+      "id": "/services/safety/trusted-contacts",
+      "path": "/services/safety/trusted-contacts",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 87,
+      "notes": "{\"contacts\":[]}"
+    },
+    {
+      "id": "/shipping/carriers",
+      "path": "/shipping/carriers",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 64,
+      "notes": "{\"carriers\":[{\"id\":\"dhl\",\"name\":\"DHL Express\",\"logoUrl\":\"https://www.dhl.com/favicon.ico\",\"levels\":[\"standard\",\"express\"]},{\"id\":\"fedex\",\"name\":\"FedEx Internati"
+    },
+    {
+      "id": "/shipping/countries",
+      "path": "/shipping/countries",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 134,
+      "notes": "{\"countries\":[{\"name\":\"Antigua & Barbuda\",\"code\":\"AG\",\"zone\":\"A\",\"returnWindowDays\":7,\"returnPolicy\":\"Retou 7 jou apre livrezon\",\"currency\":\"XCD\"},{\"name\":\"Arge"
+    },
+    {
+      "id": "/shipping/return-policy",
+      "path": "/shipping/return-policy",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 151,
+      "notes": "{\"error\":\"country obligatwa\"}"
+    },
+    {
+      "id": "/sitemap-categories.xml",
+      "path": "/sitemap-categories.xml",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 90,
+      "notes": "<?xml version=\"1.0\" encoding=\"UTF-8\"?> <urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\"> <url> <loc>https://flexamarket.com/categories/appliances</lo"
+    },
+    {
+      "id": "/sitemap-listings.xml",
+      "path": "/sitemap-listings.xml",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 79,
+      "notes": "<?xml version=\"1.0\" encoding=\"UTF-8\"?> <urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\"> <url> <loc>https://flexamarket.com/listings/145</loc> <lastm"
+    },
+    {
+      "id": "/smart-scan/history",
+      "path": "/smart-scan/history",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 68,
+      "notes": "{\"events\":[]}"
+    },
+    {
+      "id": "/storage/video-stream",
+      "path": "/storage/video-stream",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 64,
+      "notes": "{\"error\":\"Missing key\"}"
+    },
+    {
+      "id": "/storage/wasabi-image",
+      "path": "/storage/wasabi-image",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 192,
+      "notes": "{\"error\":\"Missing or invalid 'key' query parameter.\"}"
+    },
+    {
+      "id": "/stripe/checkout/activate",
+      "path": "/stripe/checkout/activate",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 130,
+      "notes": "{\"error\":\"session_id required\"}"
+    },
+    {
+      "id": "/stripe/checkout/complete-redirect",
+      "path": "/stripe/checkout/complete-redirect",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 173,
+      "notes": "<!DOCTYPE html> <html lang=\"en\" dir=\"ltr\"> <head> <meta charset=\"UTF-8\" /> <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, maximum-scale=1"
+    },
+    {
+      "id": "/stripe/checkout/session",
+      "path": "/stripe/checkout/session",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 138,
+      "notes": "{\"error\":\"session_id required\"}"
+    },
+    {
+      "id": "/stripe/payment-methods",
+      "path": "/stripe/payment-methods",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 541,
+      "notes": "{\"paymentMethods\":[]}"
+    },
+    {
+      "id": "/subscription/android/purchase-status",
+      "path": "/subscription/android/purchase-status",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 73,
+      "notes": "{\"active\":false,\"plan\":null}"
+    },
+    {
+      "id": "/subscription/android/status",
+      "path": "/subscription/android/status",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 59,
+      "notes": "{\"enabled\":true}"
+    },
+    {
+      "id": "/subscription/hidden-listings",
+      "path": "/subscription/hidden-listings",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 73,
+      "notes": "{\"count\":0,\"listings\":[]}"
+    }
+  ]
+}

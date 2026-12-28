@@ -1397,82 +1397,105 @@ export default function BoostPage() {
 
       {/* ── Step 1: Flexa Boost redesign — product, video, audience, live preview ── */}
       {step === "audience" && (
-        <div className="bl-step-panel space-y-4">
-          {listing && (
-            <BoostProductCard
-              listing={{
-                title: (listing as any).title,
-                price: (listing as any).price,
-                currency: (listing as any).currency,
-                country: (listing as any).country,
-                images: (listing as any).images,
-                description: (listing as any).description,
-              }}
-            />
-          )}
+        <div className="bl-step-panel bl-audience-desktop space-y-4 lg:space-y-5">
+          <div className="lg:grid lg:grid-cols-[minmax(0,1.15fr)_minmax(260px,0.85fr)] lg:gap-5 lg:items-start">
+            <div className="space-y-4 min-w-0">
+              {listing && (
+                <BoostProductCard
+                  listing={{
+                    title: (listing as any).title,
+                    price: (listing as any).price,
+                    currency: (listing as any).currency,
+                    country: (listing as any).country,
+                    images: (listing as any).images,
+                    description: (listing as any).description,
+                  }}
+                />
+              )}
 
-          {isSuperAdmin && (
-            <div className="bl-card p-3 space-y-2" style={{ borderColor: "#c4b5fd" }}>
-              <div className="flex items-center gap-2">
-                <span className="text-[10px] font-bold bg-violet-600 text-white rounded-full px-1.5 py-0.5">ADMIN</span>
-                <p className="text-xs font-semibold text-violet-700">{t("boost.audienceCountry")}</p>
+              {isSuperAdmin && (
+                <div className="bl-card p-3 space-y-2" style={{ borderColor: "#c4b5fd" }}>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] font-bold bg-violet-600 text-white rounded-full px-1.5 py-0.5">ADMIN</span>
+                    <p className="text-xs font-semibold text-violet-700">{t("boost.audienceCountry")}</p>
+                  </div>
+                  <Select
+                    value={adminCountry || user?.country || ""}
+                    onValueChange={v => { setAdminCountry(v); setAdminCity("__all__"); setAudStates([]); setAudCities([]); }}
+                  >
+                    <SelectTrigger className="h-10">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {SUPPORTED_COUNTRIES.map(c => (
+                        <SelectItem key={c} value={c}>{COUNTRY_FLAGS[c]} {c}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+
+              <div>
+                <label className="fb-label">{t("boost.objective", { defaultValue: "Campaign objective" })}</label>
+                <select
+                  className="fb-input"
+                  value={objective}
+                  onChange={(e) => setObjective(e.target.value as typeof objective)}
+                  data-testid="boost-objective-select"
+                >
+                  <option value="auto">{t("boost.objAuto", { defaultValue: "More Sales / Automatic" })}</option>
+                  <option value="messages">{t("boost.objMessages", { defaultValue: "Get more messages" })}</option>
+                  <option value="views">{t("boost.objViews", { defaultValue: "Get more views" })}</option>
+                </select>
               </div>
-              <Select
-                value={adminCountry || user?.country || ""}
-                onValueChange={v => { setAdminCountry(v); setAdminCity("__all__"); setAudStates([]); setAudCities([]); }}
-              >
-                <SelectTrigger className="h-10">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {SUPPORTED_COUNTRIES.map(c => (
-                    <SelectItem key={c} value={c}>{COUNTRY_FLAGS[c]} {c}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          )}
 
-          <div>
-            <label className="fb-label">{t("boost.objective", { defaultValue: "Campaign objective" })}</label>
-            <select
-              className="fb-input"
-              value={objective}
-              onChange={(e) => setObjective(e.target.value as typeof objective)}
-              data-testid="boost-objective-select"
-            >
-              <option value="auto">{t("boost.objAuto", { defaultValue: "More Sales / Automatic" })}</option>
-              <option value="messages">{t("boost.objMessages", { defaultValue: "Get more messages" })}</option>
-              <option value="views">{t("boost.objViews", { defaultValue: "Get more views" })}</option>
-            </select>
+              <BoostPromoVideoPanel
+                videoUrl={videoUrl}
+                previewUrl={videoPreviewUrl}
+                posterUrl={videoPosterUrl}
+                onPoster={setVideoPosterUrl}
+                uploading={videoUploading}
+                uploadPercent={videoUploadPercent}
+                onPick={() => videoFileInputRef.current?.click()}
+                onRemove={() => {
+                  if (videoPreviewUrl?.startsWith("blob:")) URL.revokeObjectURL(videoPreviewUrl);
+                  setVideoUrl(null);
+                  setVideoPreviewUrl(null);
+                  setVideoPosterUrl(null);
+                }}
+                onUseSaved={(url) => {
+                  if (videoPreviewUrl?.startsWith("blob:")) URL.revokeObjectURL(videoPreviewUrl);
+                  setVideoUrl(url);
+                  setVideoPreviewUrl(url);
+                  setVideoPosterUrl(null);
+                  void extractVideoPoster(url).then((frame) => {
+                    if (frame) setVideoPosterUrl(frame);
+                  });
+                }}
+                maxPreviewHeight={420}
+              />
+            </div>
+
+            <div className="hidden lg:block lg:sticky lg:top-4 space-y-3">
+              {listing && (
+                <div>
+                  <p className="fb-label">{t("boost.livePreview", { defaultValue: "Live ad preview" })}</p>
+                  <BoostAdPreview
+                    title={(listing as any).title}
+                    price={(listing as any).price}
+                    currency={(listing as any).currency}
+                    country={(listing as any).country}
+                    description={(listing as any).description}
+                    images={(listing as any).images}
+                    videoUrl={videoUrl}
+                    sellerName={user?.name ?? null}
+                  />
+                </div>
+              )}
+            </div>
           </div>
 
-          <BoostPromoVideoPanel
-            videoUrl={videoUrl}
-            previewUrl={videoPreviewUrl}
-            posterUrl={videoPosterUrl}
-            onPoster={setVideoPosterUrl}
-            uploading={videoUploading}
-            uploadPercent={videoUploadPercent}
-            onPick={() => videoFileInputRef.current?.click()}
-            onRemove={() => {
-              if (videoPreviewUrl?.startsWith("blob:")) URL.revokeObjectURL(videoPreviewUrl);
-              setVideoUrl(null);
-              setVideoPreviewUrl(null);
-              setVideoPosterUrl(null);
-            }}
-            onUseSaved={(url) => {
-              if (videoPreviewUrl?.startsWith("blob:")) URL.revokeObjectURL(videoPreviewUrl);
-              setVideoUrl(url);
-              setVideoPreviewUrl(url);
-              setVideoPosterUrl(null);
-              void extractVideoPoster(url).then((frame) => {
-                if (frame) setVideoPosterUrl(frame);
-              });
-            }}
-            maxPreviewHeight={420}
-          />
-
+          {/* Full-width Facebook-style audience (form + map) */}
           <BoostAudiencePanel
             ref={audiencePanelRef}
             country={effectiveAudienceCountry || user?.country || ""}
@@ -1498,21 +1521,23 @@ export default function BoostPage() {
             estimatedSize={plan === "7day" || audStates.length >= 3 || audCities.length >= 3 || audPlaces.length >= 3 ? "large" : audienceType === "advantage_plus" ? "medium" : "small"}
           />
 
-          {listing && (
-            <div>
-              <p className="fb-label">{t("boost.livePreview", { defaultValue: "Live ad preview" })}</p>
-              <BoostAdPreview
-                title={(listing as any).title}
-                price={(listing as any).price}
-                currency={(listing as any).currency}
-                country={(listing as any).country}
-                description={(listing as any).description}
-                images={(listing as any).images}
-                videoUrl={videoUrl}
-                sellerName={user?.name ?? null}
-              />
-            </div>
-          )}
+          <div className="lg:hidden">
+            {listing && (
+              <div>
+                <p className="fb-label">{t("boost.livePreview", { defaultValue: "Live ad preview" })}</p>
+                <BoostAdPreview
+                  title={(listing as any).title}
+                  price={(listing as any).price}
+                  currency={(listing as any).currency}
+                  country={(listing as any).country}
+                  description={(listing as any).description}
+                  images={(listing as any).images}
+                  videoUrl={videoUrl}
+                  sellerName={user?.name ?? null}
+                />
+              </div>
+            )}
+          </div>
 
           <input
             ref={videoFileInputRef}

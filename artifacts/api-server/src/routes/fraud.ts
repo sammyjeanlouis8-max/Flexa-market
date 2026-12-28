@@ -6,7 +6,7 @@ import { logger } from "../lib/logger";
 import { parseAccountModerationReason } from "../lib/accountModerationReason";
 import { userInAdminScope } from "../lib/adminScope";
 import { isMessageSystemAccount } from "../lib/adminUserPresence";
-import { getClientIp, upsertRiskScore, logFraudEvent, createFraudAlert, applyRiskActions, assessNewAccount, getUserRiskScore } from "../lib/fraudEngine";
+import { RISK_THRESHOLDS, getClientIp, upsertRiskScore, logFraudEvent, createFraudAlert, applyRiskActions, assessNewAccount, getUserRiskScore } from "../lib/fraudEngine";
 import type { RiskLevel } from "../lib/fraudEngine";
 
 const router = Router();
@@ -49,7 +49,7 @@ router.post("/fraud/fingerprint", requireAuth, async (req, res): Promise<void> =
     hardwareConcurrency?: number;
   };
 
-  if (!fingerprint || typeof fingerprint !== "string" || fingerprint.length < 8) {
+  if (!fingerprint || typeof fingerprint !== "string" || fingerprint.length < 8 || fingerprint.length > 256) {
     res.status(400).json({ error: "Invalid fingerprint" });
     return;
   }
@@ -60,6 +60,7 @@ router.post("/fraud/fingerprint", requireAuth, async (req, res): Promise<void> =
     SELECT fp.user_id, u.is_banned FROM fraud_device_fingerprints fp
     JOIN users u ON u.id = fp.user_id
     WHERE fp.fingerprint = ${fingerprint} AND fp.user_id != ${userId}
+    ORDER BY u.is_banned DESC, fp.user_id
     LIMIT 1
   `);
   const existingRows = existingResult.rows as Array<Record<string, unknown>>;
@@ -67,20 +68,21 @@ router.post("/fraud/fingerprint", requireAuth, async (req, res): Promise<void> =
   const linkedUserId = existing ? Number(existing.user_id) : null;
 
   if (existing && Boolean(existing.is_banned) && linkedUserId !== null) {
-    await logFraudEvent(userId, "ban_bypass_attempt", "critical", 20,
-      { fingerprint: fingerprint.slice(0, 16), linkedUserId }, ip);
-    await createFraudAlert(userId, "ban_bypass_fingerprint", "critical",
-      "🚨 Ban Bypass — Fingerprint Match",
-      `User #${userId} shares browser fingerprint with banned account #${linkedUserId}.`,
-      { linkedUserId }
+    await logFraudEvent(userId, "ban_bypass_attempt", "high", 20,
+      { fingerprint: fingerprint.slice(0, 16), linkedUserId, reviewOnly: true }, ip);
+    await createFraudAlert(userId, "ban_bypass_fingerprint", "high",
+      "Possible shared fingerprint linked to prior ban — review",
+      `User #${userId} shares browser fingerprint with banned account #${linkedUserId}; this alone does not establish ban evasion.`,
+      { linkedUserId, reviewOnly: true }
     );
     const prev = await getUserRiskScore(userId);
-    const newDeviceScore = Math.min(20, (prev?.deviceScore ?? 0) + 20);
+    const newDeviceScore = Math.max(20, prev?.deviceScore ?? 0);
     const newScore = await upsertRiskScore(userId, { deviceScore: newDeviceScore });
-    const level: RiskLevel = newScore >= 80 ? "critical" : newScore >= 60 ? "high" : "medium";
+    const level: RiskLevel = newScore >= RISK_THRESHOLDS.CRITICAL ? "critical" :
+      newScore >= RISK_THRESHOLDS.HIGH ? "high" : newScore >= RISK_THRESHOLDS.MEDIUM ? "medium" : "low";
     await applyRiskActions(userId, newScore, level);
   } else if (existing && linkedUserId !== null) {
-    await logFraudEvent(userId, "device_reuse", "medium", 8,
+    await logFraudEvent(userId, "device_reuse", "low", 0,
       { fingerprint: fingerprint.slice(0, 16), linkedUserId }, ip);
   }
 

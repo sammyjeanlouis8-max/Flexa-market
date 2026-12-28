@@ -1,6 +1,7 @@
 import handoffRouter from "./handoff";
 import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
 import rateLimit from "express-rate-limit";
+import { REGISTRATION_ATTEMPTS_PER_HOUR } from "../lib/accountSharingPolicy";
 import healthRouter from "./health";
 import authRouter from "./auth";
 import usersRouter from "./users";
@@ -147,8 +148,16 @@ const sessionMeLimiter = rateLimit({
 
 const registerLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
+  max: REGISTRATION_ATTEMPTS_PER_HOUR,
+  message: { error: "Too many registration attempts. Please try again after the temporary cooldown. Existing accounts remain active.", code: "REGISTRATION_RATE_LIMITED" },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+const setupLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
   max: 5,
-  message: { error: "Too many registration attempts from this IP. Please try again later." },
+  message: { error: "Too many setup attempts. Please try again later." },
   standardHeaders: true,
   legacyHeaders: false,
 });
@@ -223,7 +232,7 @@ router.use(profileCompletionGuard);
 
 router.use(generalLimiter);
 router.use("/auth/register", registerLimiter);
-router.use("/auth/setup", registerLimiter);
+router.use("/auth/setup", setupLimiter);
 router.use("/auth/send-otp", otpLimiter);
 router.use("/auth/verify-otp", otpLimiter);
 router.use("/auth/login", authLimiter);

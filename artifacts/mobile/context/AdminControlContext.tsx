@@ -66,15 +66,15 @@ const AdminControlContext = createContext<AdminControlValue | null>(null);
 function toScopeUser(user: User | null, me: AdminMe | null): ScopeUser {
   if (!user) return null;
   return {
-    isAdmin: user.isAdmin,
-    isSuperAdmin: user.isSuperAdmin,
+    isAdmin: me ? me.role === "admin" || me.role === "superadmin" : user.isAdmin,
+    isSuperAdmin: me ? me.role === "superadmin" : user.isSuperAdmin,
     role: me?.role ?? user.role,
-    adminScopeCountry: me?.scopeCountry ?? user.adminScopeCountry,
+    adminScopeCountry: me ? me.scopeCountry : user.adminScopeCountry,
     adminScopeCountries: me?.scopeCountries
       ? JSON.stringify(me.scopeCountries)
-      : user.adminScopeCountries,
-    adminScopeDepartment: me?.scopeDepartment ?? user.adminScopeDepartment,
-    adminScopeCity: me?.scopeCity ?? user.adminScopeCity,
+      : me ? null : user.adminScopeCountries,
+    adminScopeDepartment: me ? me.scopeDepartment : user.adminScopeDepartment,
+    adminScopeCity: me ? me.scopeCity : user.adminScopeCity,
     country: user.country,
   };
 }
@@ -99,7 +99,7 @@ export function AdminControlProvider({ children }: { children: ReactNode }) {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [selectedCountry, setSelectedCountryState] = useState<string | null>(null);
   const [period, setPeriod] = useState<PeriodKey>("today");
-  const lastUserId = useRef<number | null>(null);
+  const accessRevision = useRef(0);
 
   const clearPrivileged = useCallback(() => {
     setMe(null);
@@ -109,6 +109,7 @@ export function AdminControlProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const refreshAccess = useCallback(async () => {
+    const version = ++accessRevision.current;
     if (authLoading) {
       setPhase("boot");
       return;
@@ -124,9 +125,16 @@ export function AdminControlProvider({ children }: { children: ReactNode }) {
 
     try {
       const profile = await apiRequest<AdminMe>("/admin/me", { token });
+      if (version !== accessRevision.current) return;
+      if (!user?.id || profile.id !== user.id || !mayAccessFlexaControl(profile)) {
+        clearPrivileged();
+        setPhase("denied");
+        return;
+      }
       setMe(profile);
       setPhase("allowed");
     } catch (e) {
+      if (version !== accessRevision.current) return;
       if (e instanceof ApiError) {
         if (e.status === 401) {
           clearPrivileged();
@@ -149,20 +157,13 @@ export function AdminControlProvider({ children }: { children: ReactNode }) {
       setPhase("network_error");
       setErrorMessage(e instanceof Error ? e.message : "Network error loading permissions");
     }
-  }, [authLoading, token, clearPrivileged, logout]);
+  }, [authLoading, token, user?.id, user?.role, user?.isAdmin, user?.isSuperAdmin, clearPrivileged, logout]);
 
   useEffect(() => {
+    clearPrivileged();
     void refreshAccess();
-  }, [refreshAccess]);
-
-  // Clear privileged caches when account identity changes
-  useEffect(() => {
-    const id = user?.id ?? null;
-    if (lastUserId.current != null && id !== lastUserId.current) {
-      clearPrivileged();
-    }
-    lastUserId.current = id;
-  }, [user?.id, clearPrivileged]);
+    return () => { accessRevision.current++; };
+  }, [clearPrivileged, refreshAccess]);
 
   // Also clear when role flags flip between staff ↔ non-staff
   useEffect(() => {
@@ -176,18 +177,21 @@ export function AdminControlProvider({ children }: { children: ReactNode }) {
   // Restore country preference once allowed
   useEffect(() => {
     if (phase !== "allowed") return;
+    let active=true;
     AsyncStorage.getItem(ADMIN_COUNTRY_KEY)
       .then((raw) => {
+        if(!active)return;
         if (!raw || raw === "all" || raw === "null") setSelectedCountryState(null);
         else setSelectedCountryState(raw);
       })
       .catch(() => {});
+    return ()=>{active=false;};
   }, [phase, user?.id]);
 
   const scopeUser = useMemo(() => toScopeUser(user, me), [user, me]);
-  const role = getCanonicalRole(
-    me ? { role: me.role, isAdmin: user?.isAdmin, isSuperAdmin: user?.isSuperAdmin } : user,
-  );
+  // /admin/me already resolves legacy flags. Do not re-elevate its role using stale device flags.
+  const role = getCanonicalRole(me ?? user);
+  const sessionPhase = phase === "allowed" && (!token || !me || me.id !== user?.id) ? "checking" : phase;
   const clampedCountry = useMemo(
     () => clampSelection(scopeUser, selectedCountry),
     [scopeUser, selectedCountry],
@@ -220,7 +224,7 @@ export function AdminControlProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<AdminControlValue>(
     () => ({
-      phase,
+      phase:sessionPhase,
       me,
       errorMessage,
       role,
@@ -242,7 +246,7 @@ export function AdminControlProvider({ children }: { children: ReactNode }) {
       clearPrivileged,
     }),
     [
-      phase,
+      sessionPhase,
       me,
       errorMessage,
       role,

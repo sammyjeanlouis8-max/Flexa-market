@@ -10,6 +10,9 @@ export function getApiBase(): string {
 }
 
 export type Listing = {
+  deliveryMethod?: string | null;
+  shippingCarriers?: string[] | null;
+  isFavorited?: boolean;
   id: number;
   title: string;
   description?: string;
@@ -112,6 +115,8 @@ export async function fetchListings(
     boosted?: boolean;
     /** Geographic expansion: nearby → city → state → country. */
     scope?: "nearby" | "city" | "state" | "country";
+    /** Stable catalog pagination, without Home discovery pins. */
+    catalogBrowse?: boolean;
   },
   opts: FetchOpts = {},
 ): Promise<ListingsPage> {
@@ -128,6 +133,7 @@ export async function fetchListings(
   if (params.category) q.set("category", params.category);
   if (params.boosted) q.set("boosted", "true");
   if (params.scope) q.set("scope", params.scope);
+  if (params.catalogBrowse) q.set("catalogBrowse", "1");
   const res = await apiFetch(`/listings?${q}`, opts);
   if (!res.ok) throw new Error(`Listings failed (${res.status})`);
   return res.json();
@@ -140,7 +146,12 @@ export async function fetchListing(
   // Production gate: GET /listings/:id returns 400 COUNTRY_REQUIRED without ?country=
   const country = (opts.country || "").trim();
   const q = country ? `?${new URLSearchParams({ country }).toString()}` : "";
-  const res = await apiFetch(`/listings/${id}${q}`, opts);
+  const path = `/listings/${id}${q}`;
+  let res = await apiFetch(path, opts);
+  // Recheck a potentially cached 404 once with the same account and market.
+  if (res.status === 404 && !opts.signal?.aborted) {
+    res = await apiFetch(`${path}${q ? "&" : "?"}_refresh=${Date.now()}`, opts);
+  }
   if (!res.ok) {
     let detail = "";
     let code: string | undefined;
@@ -161,7 +172,9 @@ export async function fetchListing(
       detail || `Listing ${id} failed (${res.status})`,
     ) as Error & { status?: number; code?: string; listingCountry?: string };
     err.status = res.status;
-    if (code) err.code = code;
+    if (res.status === 404 && detail === "Listing not found") {
+      err.code = "LISTING_NOT_FOUND";
+    } else if (code) err.code = code;
     else if (detail.includes("COUNTRY") || detail.toLowerCase().includes("country")) {
       err.code = "COUNTRY_REQUIRED";
     }

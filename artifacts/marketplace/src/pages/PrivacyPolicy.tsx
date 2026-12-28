@@ -3,7 +3,7 @@ import { ArrowLeft, Shield, Mail } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 const CONTACT_EMAIL = "support@flexamarket.com";
-const EFFECTIVE_DATE = "December 19, 2026";
+const EFFECTIVE_DATE = "December 22, 2026";
 const APP_NAME = "FLEXA MARKET";
 
 function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
@@ -127,6 +127,8 @@ export default function PrivacyPolicy() {
               <Li>Authenticate your identity and secure your account with OTP phone verification.</Li>
               <Li>Personalize your marketplace experience (country-based listings, language preference).</Li>
               <Li>Send transactional notifications: new messages, order updates, boost status, security alerts.</Li>
+              <Li>Use searches, favorites, purchases and listing views to personalize results. Measure views and clicks on promoted content. Process messages, voice notes and support requests to provide communication features.</Li>
+              <Li>Use delivery addresses to fulfill orders and the selected area to show nearby listings. With permission, use precise location for maps or share it with the intended recipient when you start live sharing.</Li>
               <Li>Enforce our community standards and detect fraudulent or suspicious activity.</Li>
               <Li>Calculate and display a risk score visible only to platform administrators.</Li>
             </ul>
@@ -141,7 +143,7 @@ export default function PrivacyPolicy() {
             <ul className="space-y-1.5 mt-2">
               <Li><strong className="text-foreground">Payout information:</strong> Stripe Connect or bank payout details used to pay sellers. Card numbers are handled by Stripe. We do not store full card numbers.</Li>
               <Li><strong className="text-foreground">Listing analytics:</strong> view count, favorite count, share count, and boost impression data.</Li>
-              <Li><strong className="text-foreground">Subscription plan:</strong> Basic, Standard, Premium, or VIP — linked to Stripe for recurring billing.</Li>
+              <Li><strong className="text-foreground">Subscription plan:</strong> Basic, Business or Professional, including renewal status and the payment provider used.</Li>
               <Li><strong className="text-foreground">Vendor identity:</strong> store name, verified badge status, seller rating and reviews submitted by buyers.</Li>
               <Li><strong className="text-foreground">Referral codes:</strong> your unique referral link and referral activity (who signed up, bonus earned).</Li>
             </ul>
@@ -153,7 +155,7 @@ export default function PrivacyPolicy() {
           <Section id="payments" title="4. Payments & Transactions">
             <p>We process payments through the following providers:</p>
             <ul className="space-y-1.5 mt-2">
-              <Li><strong className="text-foreground">Stripe:</strong> card payments for physical goods and on-site services, seller payouts, and subscription billing where offered. Stripe stores and processes card data directly. We never receive or store raw card numbers. Stripe's privacy policy applies.</Li>
+              <Li><strong className="text-foreground">Stripe:</strong> card payments for physical goods and on-site services, seller payouts and website subscription billing where offered. Stripe stores and processes card data directly. We never receive or store raw card numbers. Stripe's privacy policy applies.</Li>
               <Li><strong className="text-foreground">Store apps:</strong> the iOS and Android apps do not offer wallet balance, MonCash checkout, FM Card, loans, or cash-agent tools.</Li>
               <Li><strong className="text-foreground">Website:</strong> flexamarket.com may offer additional payment methods that are not available inside the store apps. Those website payments are covered by this policy when you use them.</Li>
               <Li><strong className="text-foreground">Order records:</strong> we store payment status, amounts, and delivery confirmation for accounting, fraud prevention, and dispute resolution.</Li>
@@ -214,11 +216,13 @@ export default function PrivacyPolicy() {
             <p>We do not sell your personal information. We may share data with:</p>
             <ul className="space-y-1.5 mt-2">
               <Li><strong className="text-foreground">Payment processors:</strong> Stripe, for card payments and seller payouts.</Li>
-              <Li><strong className="text-foreground">SMS providers:</strong> Twilio, for OTP verification messages.</Li>
+              <Li><strong className="text-foreground">Store payments:</strong> Apple or Google handles in-app purchases. RevenueCat processes account and transaction identifiers, product IDs and purchase status to verify Video Boost purchases and subscriptions and restore access.</Li>
+              <Li><strong className="text-foreground">Diagnostics:</strong> when enabled, Sentry receives crash reports, technical diagnostics and an account ID when supplied to investigate errors.</Li>
+              <Li><strong className="text-foreground">Notifications:</strong> Resend delivers email, including account verification codes. Where SMS verification is enabled, Twilio delivers those messages.</Li>
               <Li><strong className="text-foreground">Hosting and database:</strong> DigitalOcean App Platform and DigitalOcean PostgreSQL.</Li>
-              <Li><strong className="text-foreground">File storage:</strong> Wasabi, for listing photos, videos, and private verification documents.</Li>
+              <Li><strong className="text-foreground">File storage:</strong> Wasabi, for listing photos, videos and private verification documents. Cloudinary may serve older media.</Li>
               <Li><strong className="text-foreground">Push delivery:</strong> Expo push notification service, using the device token needed to deliver alerts.</Li>
-              <Li><strong className="text-foreground">AI services:</strong> Google Gemini, for support replies, translation, listing assistance, and image understanding. Conversation or listing text needed for that request may be sent to Google.</Li>
+              <Li><strong className="text-foreground">AI services:</strong> Google Gemini, for support replies, translation, listing assistance, and image understanding. Relevant text and images may be sent to Google to provide these features or review content.</Li>
               <Li><strong className="text-foreground">Law enforcement:</strong> if required by valid legal process, court order, or to protect the safety of our users.</Li>
               <Li><strong className="text-foreground">Business transfers:</strong> in the event of a merger, acquisition, or sale of assets, your data may be transferred to the acquiring entity.</Li>
             </ul>

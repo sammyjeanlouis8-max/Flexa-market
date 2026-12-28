@@ -1,3 +1,4 @@
+import { reviewNotice } from "@/lib/reviewNotice";
 /**
  * Native Sell — create listing via POST /api/listings + Wasabi media upload.
  * Drafts persist to AsyncStorage (`flexa_sell_draft_v2`) on Back / Save Draft.
@@ -47,7 +48,7 @@ type DraftBlob = ListingEditorValues & { savedAt?: string };
 
 export default function SellScreen() {
   const router = useRouter();
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const insets = useSafeAreaInsets();
   const { categorySlug } = useLocalSearchParams<{ categorySlug?: string }>();
   const { token, user, isLoading: authLoading } = useAuth();
@@ -78,7 +79,7 @@ export default function SellScreen() {
   const cities = useMemo(() => citiesForCountry(listingCountry), [listingCountry]);
 
   const buildDefaults = useCallback((): ListingEditorValues => {
-    const local = listingCountry === "Haiti" || listingCountry === "Dominican Republic";
+    const local = listingCountry === "Haiti";
     return {
       title: "",
       description: "",
@@ -239,7 +240,8 @@ export default function SellScreen() {
           : mod === "pending"
             ? "Your listing was submitted for moderation. It will appear on Home after approval."
             : "Your listing is live. It should appear on Home for buyers in your country.";
-      Alert.alert(title, message, [
+      const review = reviewNotice(lang);
+      Alert.alert(mod === "pending" ? review.title : title, mod === "pending" ? review.description : message, [
         { text: "View listings", onPress: () => router.replace("/my-listings") },
         ...(mod !== "rejected"
           ? [{ text: "Open listing", onPress: () => router.replace(`/listing/${listing.id}`) }]
@@ -254,23 +256,24 @@ export default function SellScreen() {
         setBlockingProvider(null);
         setProducts({});
         setPackages({});
+        if (!token || !user?.id) return;
+        const ent = await fetchNativeEntitlement({ token }).catch(() => null);
+        if (!ent?.sellerSubscriptionsEnabled || ent.entitlement.marketListingLimit === null) {
+          Alert.alert(t("common_error"), t("sub_loadError"));
+          return;
+        }
         setPaywall(true);
-        if (token && user?.id) {
-          void (async () => {
-            try {
-              await identifyRevenueCatUser(user.id);
-              const ent = await fetchNativeEntitlement({ token });
-              setCanPurchase(ent.canPurchaseNative);
-              setBlockingProvider(ent.billingProvider);
-              if (purchasesAvailability().ok) {
-                const store = await loadStoreProducts(user.id);
-                setProducts(store.products);
-                setPackages(store.packages);
-              }
-            } catch {
-              // Leave purchases disabled until the store returns a current offer.
-            }
-          })();
+        setBlockingProvider(ent.billingProvider);
+        if (ent.canPurchaseNative && purchasesAvailability().ok) {
+          try {
+            await identifyRevenueCatUser(user.id);
+            const store = await loadStoreProducts(user.id);
+            setProducts(store.products);
+            setPackages(store.packages);
+            setCanPurchase(true);
+          } catch {
+            // Leave purchases disabled until the store returns a current offer.
+          }
         }
         return;
       }
@@ -356,6 +359,12 @@ export default function SellScreen() {
             }
             setPayBusy(true);
             try {
+              const latest = await fetchNativeEntitlement({ token });
+              if (!latest.sellerSubscriptionsEnabled || !latest.canPurchaseNative ||
+                  latest.pendingSync || latest.revenueCatAppUserId !== String(user.id)) {
+                setPaywall(false);
+                return;
+              }
               const result = await purchaseNativePlan(user.id, planId, packages);
               if (result === "cancelled") return;
               setPayPending(true);

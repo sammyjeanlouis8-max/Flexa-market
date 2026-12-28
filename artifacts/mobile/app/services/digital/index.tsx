@@ -10,12 +10,15 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from "react-native";
+import { DigitalMarketplaceCard } from "@/components/services/DigitalMarketplaceCard";
 import { GigFavoriteButton } from "@/components/services/GigCard";
 import { ServicesShell } from "@/components/services/ServicesShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { networkErrorLabel } from "@/lib/i18nLabel";
 import {
   fetchDigitalListings,
   formatDigitalStartingPrice,
@@ -75,37 +78,44 @@ export default function DigitalServicesHomeScreen() {
   const { t } = useLanguage();
   const { token, user } = useAuth();
   const router = useRouter();
+  const { width: winW } = useWindowDimensions();
+  const cardWidth = Math.floor((winW - 32 - 12) / 2);
   const params = useLocalSearchParams<{ q?: string; category?: string }>();
-  const [q, setQ] = useState(String(params.q || params.category || ""));
+  const [q, setQ] = useState(String(params.q || ""));
+  const category = String(params.category || "").trim() || undefined;
+  const requestSeq = React.useRef(0);
   const [listings, setListings] = useState<DigitalListing[]>([]);
   const [mine, setMine] = useState<DigitalListing[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [rawError, setError] = useState<string | null>(null);
+  const error = networkErrorLabel(rawError, t);
   const country = user?.country || undefined;
 
   useEffect(() => {
-    const incoming = String(params.q || params.category || "").trim();
-    if (incoming) setQ(incoming);
+    setQ(String(params.q || "").trim());
   }, [params.q, params.category]);
 
   const load = useCallback(async () => {
+    const seq = ++requestSeq.current;
     setError(null);
     try {
       const [rows, own] = await Promise.all([
-        fetchDigitalListings({ q: q.trim() || undefined, country, limit: 40 }, { token }),
+        fetchDigitalListings({ q: q.trim() || undefined, category, country, limit: 40 }, { token }),
         token
           ? fetchDigitalListings({ mine: true, limit: 40 }, { token }).catch(() => [] as DigitalListing[])
           : Promise.resolve([] as DigitalListing[]),
       ]);
+      if (seq !== requestSeq.current) return;
       setListings(rows);
       setMine(own);
     } catch (e: any) {
+      if (seq !== requestSeq.current) return;
       setError(e?.message || t("services_loadError") || "Could not load listings");
       setListings([]);
       setMine([]);
     }
-  }, [q, country, token, t]);
+  }, [q, category, country, token, t]);
 
   useEffect(() => {
     setLoading(true);
@@ -132,7 +142,7 @@ export default function DigitalServicesHomeScreen() {
             tintColor={T.accent}
           />
         }
-        contentContainerStyle={{ paddingBottom: 36 }}
+        contentContainerStyle={{ paddingBottom: 36, paddingHorizontal: 16 }}
         testID="digital-fiverr-home"
       >
         <View style={styles.searchRow}>
@@ -253,55 +263,34 @@ export default function DigitalServicesHomeScreen() {
           </Pressable>
         </View>
 
-        {!loading &&
-          listings.map((item) => {
-            const from = formatDigitalStartingPrice(item);
-            const rating = Number(item.avgRating) || 0;
-            const reviews = Number(item.reviewCount) || 0;
-            return (
-              <Pressable
+        {!loading ? (
+          <View style={styles.grid} testID="digital-listings-grid">
+            {listings.map((item) => (
+              <DigitalMarketplaceCard
                 key={item.id}
-                style={styles.listCard}
-                onPress={() => router.push(`/services/digital/${item.id}` as any)}
+                id={item.id}
+                width={cardWidth}
+                title={item.title}
+                imageUrl={item.coverImage}
+                formattedPrice={formatDigitalStartingPrice(item)}
+                rating={item.avgRating}
+                reviewCount={item.reviewCount}
+                providerName={item.sellerName}
+                providerAvatarUrl={item.sellerAvatar}
+                onProvider={item.sellerId ? () => router.push(`/services/provider/${item.sellerId}` as any) : undefined}
+                onOpen={() => router.push(`/services/digital/${item.id}` as any)}
                 testID={`digital-listing-${item.id}`}
-              >
-                <View style={styles.listCoverWrap}>
-                  {item.coverImage ? (
-                    <Image source={{ uri: item.coverImage }} style={styles.listCover} />
-                  ) : (
-                    <View style={[styles.listCover, styles.gigCoverFallback]}>
-                      <Feather name="image" size={22} color={T.muted} />
-                    </View>
-                  )}
-                  <GigFavoriteButton id={item.id} />
-                </View>
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={styles.cat} numberOfLines={1}>
-                    {item.sellerLevel || item.category || t("services_digitalServices") || "Digital"}
-                  </Text>
-                  <Text style={styles.listTitle} numberOfLines={2}>
-                    {item.title}
-                  </Text>
-                  {reviews > 0 ? (
-                    <Text style={styles.gigRating}>
-                      ★ {rating.toFixed(1)} ({reviews})
-                    </Text>
-                  ) : null}
-                  {from ? (
-                    <Text style={styles.gigPrice}>
-                      {t("services_fromPrice") || "From"} {from}
-                    </Text>
-                  ) : null}
-                </View>
-              </Pressable>
-            );
-          })}
+              />
+            ))}
+          </View>
+        ) : null}
       </ScrollView>
     </ServicesShell>
   );
 }
 
 const styles = StyleSheet.create({
+  grid: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
   searchRow: {
     flexDirection: "row",
     alignItems: "center",

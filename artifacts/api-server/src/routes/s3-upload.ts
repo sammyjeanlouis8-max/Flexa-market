@@ -46,7 +46,7 @@ router.post("/upload", requireAuth, upload.single("file"), async (req: Request, 
 
   try {
     validateMimeType(mimetype);
-    const { url, backend } = await uploadToStorage(buffer, mimetype);
+    const { url, backend } = await uploadToStorage(buffer, mimetype, mimetype.startsWith("image/") ? `uploads/images/${req.user!.id}` : undefined);
     req.log.info({ mimetype, url, backend }, "Multipart upload complete");
     const isVideo = mimetype.startsWith("video/");
     const isImage = mimetype.startsWith("image/");
@@ -82,7 +82,7 @@ router.post(
     const { buffer, mimetype } = req.file;
     try {
       validateMimeType(mimetype);
-      const { url, backend } = await uploadToStorage(buffer, mimetype);
+      const { url, backend } = await uploadToStorage(buffer, mimetype, mimetype.startsWith("image/") ? `uploads/images/${req.user!.id}` : undefined);
       req.log.info({ mimetype, url, backend }, "Image fallback upload complete");
       res.status(201).json({ url });
     } catch (err: any) {

@@ -159,6 +159,7 @@ function CheckoutModal({
     if (!quote?.lines.length) return;
     const queueItems: CartStripeQueueItem[] = selectedItems.map((item, index) => ({
       expectedTotalCents: quote.lines[index]!.total,
+      deliveryMethod:quote.lines[index]!.deliveryMethod,
       listingId: item.listingId,
       sellerId: item.sellerId,
       quantity: item.quantity ?? 1,
@@ -192,7 +193,7 @@ function CheckoutModal({
         checkoutAttemptId,
         expectedTotalCents: quote.lines[0]!.total,
         ...shipping,
-        deliveryMethod: "motorcycle",
+        deliveryMethod: quote.lines[0]!.deliveryMethod,
       }),
     });
     if (res.status === 401) { onExpired(); return; }
@@ -207,7 +208,7 @@ function CheckoutModal({
       items: queueItems,
       index: 0,
       shipping,
-      deliveryMethod: "motorcycle",
+      deliveryMethod: quote.lines[0]!.deliveryMethod,
       savedAt: Date.now(),
     })) throw new Error(t("cart.storageRequired"));
     window.location.assign(data.url as string);

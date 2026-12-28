@@ -704,11 +704,7 @@ export default function BeautyBookScreen() {
               </View>
             {(() => {
               type PayMode = "full" | "deposit" | "pay_at_location";
-              const offered: PayMode[] = (selectedService.acceptedPaymentModes?.length
-                ? selectedService.acceptedPaymentModes.filter((m): m is PayMode =>
-                    m === "full" || m === "deposit" || m === "pay_at_location",
-                  )
-                : (["pay_at_location", "full", "deposit"] as PayMode[]));
+              const offered: PayMode[] = ["pay_at_location", "full", "deposit"];
               const allModes: Array<{ mode: PayMode; key: string }> = [
                 { mode: "pay_at_location", key: "beauty_payAtLocation" },
                 { mode: "full", key: "beauty_payFull" },
@@ -835,10 +831,13 @@ export default function BeautyBookScreen() {
                   } catch {
                     quote = null;
                   }
+                  const configuredDeposit = selectedService.depositRequired
+                    ? (selectedService.depositType === "percent"
+                      ? Math.round((selectedService.priceMinor * Math.min(100, Math.max(0, selectedService.depositMinor || 0))) / 100)
+                      : (selectedService.depositMinor || 0))
+                    : 0;
                   const depositMinor = paymentMode === "deposit"
-                    ? (selectedService.depositMinor && selectedService.depositMinor > 0
-                      ? selectedService.depositMinor
-                      : (quote?.onlinePaymentMinor ?? 0))
+                    ? (configuredDeposit > 0 ? configuredDeposit : (quote?.onlinePaymentMinor ?? 0))
                     : 0;
                   const remaining = paymentMode === "deposit"
                     ? Math.max(0, totalMinor - depositMinor)

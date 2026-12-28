@@ -15,6 +15,7 @@ import {
   AppState,
   Dimensions,
   FlatList,
+  Modal,
   NativeScrollEvent,
   NativeSyntheticEvent,
   Platform,
@@ -27,6 +28,9 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import { addFavorite } from "@/lib/favoritesApi";
+import { blockUser } from "@/lib/engagementApi";
+import { reportListing } from "@/lib/videosApi";
 import { HomeProductCard } from "@/components/HomeProductCard";
 import { SearchBar } from "@/components/SearchBar";
 import { SkeletonCard } from "@/components/SkeletonCard";
@@ -96,12 +100,15 @@ function HomePromoVideoCell({
   const firedRef = useRef(alreadyImpressed);
   const videoRef = useRef<Video>(null);
   const [posterFailed, setPosterFailed] = useState(false);
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const [inView, setInView] = useState(false);
   const [appActive, setAppActive] = useState(AppState.currentState === "active");
   const posterUri = resolvePromoVideoPoster(video);
   const playableUrl = toPlayableVideoUrl(video.videoUrl) || video.videoUrl?.trim() || "";
   // Always keep the Video Promo tile — muted loop when URL exists; poster otherwise.
-  const shouldPlay = Boolean(playableUrl) && inView && appActive && impressionsEnabled;
+  const canPlay = Boolean(playableUrl) && failedUrl !== playableUrl;
+  const shouldPlay = canPlay && inView && appActive && impressionsEnabled;
+  useEffect(() => { setPosterFailed(false); }, [posterUri]);
 
   useEffect(() => {
     const sub = AppState.addEventListener("change", (next) => {
@@ -157,7 +164,7 @@ function HomePromoVideoCell({
         onPress={onOpen}
         testID={`home-promo-video-${video.id}`}
       >
-        {playableUrl ? (
+        {canPlay ? (
           <Video
             ref={videoRef}
             source={{ uri: playableUrl }}
@@ -171,7 +178,7 @@ function HomePromoVideoCell({
             posterSource={posterUri && !posterFailed ? { uri: posterUri } : undefined}
             posterStyle={promoStyles.poster}
             pointerEvents="none"
-            onError={() => setPosterFailed(true)}
+            onError={() => setFailedUrl(playableUrl)}
             testID={`home-promo-video-${video.id}-player`}
           />
         ) : posterUri && !posterFailed ? (
@@ -200,9 +207,20 @@ function HomePromoVideoCell({
 
 function formatPrice(listing: Listing) {
   const n = Number(listing.price || 0);
-  const cur = listing.currency === "HTG" ? "G" : listing.currency === "DOP" ? "RD$" : "$";
-  return `${cur}${n.toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
+  const currency = listing.currency?.toUpperCase() || "USD";
+  return `${n.toLocaleString(undefined, { maximumFractionDigits: 2 })} ${currency}`;
 }
+
+const categoryLabels: Record<string, string[]> = {
+  "Appliances": ["Électroménager", "Aparèy kay", "Electrodomésticos"],
+  "Art & Collectibles": ["Art et collections", "Atizay ak koleksyon", "Arte y colecciones"],
+  "Baby & Kids": ["Bébé et enfants", "Tibebe ak timoun", "Bebés y niños"],
+  "Beauty & Health": ["Beauté et santé", "Bote ak sante", "Belleza y salud"],
+  "Books & Education": ["Livres et éducation", "Liv ak edikasyon", "Libros y educación"],
+  "Electronics": ["Électronique", "Elektwonik", "Electrónica"],
+  "Fashion": ["Mode", "Mòd", "Moda"],
+  "Food & Agriculture": ["Alimentation et agriculture", "Manje ak agrikilti", "Alimentos y agricultura"],
+};
 
 export default function HomeTab() {
   const router = useRouter();
@@ -508,17 +526,25 @@ export default function HomeTab() {
     [lang, t],
   );
 
+  const [menu, setMenu] = useState<{ title: string; actions: {
+    text: string; style?: string; onPress?: () => void;
+  }[] } | null>(null);
   const openProductMenu = useCallback(
     (item: Listing) => {
       if (!token) {
         router.push("/auth/login");
         return;
       }
-      Alert.alert(item.title, undefined, [
+      const fail = () => Alert.alert(t("services_genericError"));
+      const report = (reason: string) => {
+        void reportListing(item.id, reason, { token })
+          .then(() => Alert.alert(t("product_reported"))).catch(fail);
+      };
+      setMenu({ title: item.title, actions: [
         {
           text: t("market_addToFavorites"),
-          onPress: () =>
-            router.push({ pathname: "/listing/[id]", params: { id: String(item.id) } }),
+          onPress: () => void addFavorite(item.id, { token })
+            .then(() => Alert.alert(t("product_saved"))).catch(fail),
         },
         {
           text: t("market_shareProduct"),
@@ -558,17 +584,32 @@ export default function HomeTab() {
         },
         {
           text: t("market_reportProduct"),
-          onPress: () =>
-            router.push({ pathname: "/listing/[id]", params: { id: String(item.id) } }),
+          onPress: () => Alert.alert(t("market_reportProduct"), item.title, [
+            { text: t("product_fraud"), onPress: () => report("Suspected scam or fraud") },
+            { text: t("product_abuse"), onPress: () => report("Inappropriate or abusive content") },
+            { text: t("cancel"), style: "cancel" },
+          ]),
         },
         {
           text: t("market_whyThisProduct"),
           onPress: () => explainWhy(item),
         },
+        ...(item.sellerId && item.sellerId !== user?.id ? [{
+          text: t("product_blockSeller"), style: "destructive",
+          onPress: () => Alert.alert(t("product_blockSeller"), item.sellerName ?? "", [
+            { text: t("cancel"), style: "cancel" },
+            { text: t("product_blockSeller"), style: "destructive", onPress: () => {
+              void blockUser(item.sellerId!, token).then(() => {
+                setListings(prev => prev.filter(row => row.sellerId !== item.sellerId));
+                setFeedProducts(prev => prev.filter(row => row.sellerId !== item.sellerId));
+              }).catch(fail);
+            } },
+          ]),
+        }] : []),
         { text: t("cancel") || "Cancel", style: "cancel" },
-      ]);
+      ] });
     },
-    [token, t, router, explainWhy],
+    [token, t, router, explainWhy, user?.id],
   );
 
   const loadHomePromos = useCallback(
@@ -1069,7 +1110,7 @@ export default function HomeTab() {
         <View style={styles.section}>
           <View style={styles.sectionHead}>
             <Text style={styles.sectionTitle}>{t("market_shopByCategory")}</Text>
-            <Pressable testID="auto-index-1eeb6e8c" onPress={() => router.push("/search")} style={styles.seeAll}>
+            <Pressable testID="auto-index-1eeb6e8c" onPress={() => router.navigate({ pathname: "/search", params: { category: "all", browseIntent: String(Date.now()) } } as any)} style={styles.seeAll}>
               <Text style={styles.seeAllText}>{t("seeAll")}</Text>
               <Feather name="chevron-right" size={14} color={colors.flexaGreen} />
             </Pressable>
@@ -1081,14 +1122,14 @@ export default function HomeTab() {
                 key={String(cat.id)}
                 style={[styles.catTile, (windowWidth < 360 || fontScale > 1.15) && { width: "32%" }]}
                 onPress={() => {
-                  router.push({ pathname: "/search", params: { category: cat.slug } } as any);
+                  router.navigate({ pathname: "/search", params: { category: cat.slug, browseIntent: String(Date.now()) } } as any);
                 }}
               >
                 <View style={styles.catTileIconWrap}>
                   <Text style={styles.catTileIcon}>{cat.icon || "📦"}</Text>
                 </View>
                 <Text style={styles.catTileName} numberOfLines={2}>
-                  {cat.name}
+                  {cat.slug === "real-estate" ? t("market.real-estate") : categoryLabels[cat.name]?.[["fr", "ht", "es"].indexOf(lang)] ?? cat.name}
                 </Text>
               </Pressable>
             ))}
@@ -1119,6 +1160,8 @@ export default function HomeTab() {
             <View key={`promo-fill-${item.id}`} style={promoStyles.cell}>
               <HomeProductCard
                 imageUrl={resolveMediaUrl(item.images?.[0]) || ""}
+                moreImages={item.images?.slice(1).map(url => resolveMediaUrl(url) || "")}
+                city={item.city}
                 formattedPrice={formatPrice(item)}
                 title={item.title}
                 videoUrl={toPlayableVideoUrl(item.listingVideoUrl) || null}
@@ -1190,7 +1233,7 @@ export default function HomeTab() {
 
       {feedError && usePersonalizedFeed && homeRows.length === 0 ? (
         <View style={{ gap: 8, paddingBottom: 4 }}>
-          <Text style={styles.error}>{feedError}</Text>
+          <Text style={styles.error}>{t("market_feedUnavailable")}</Text>
           <Pressable
             onPress={() => {
               resetFeedSession();
@@ -1204,21 +1247,51 @@ export default function HomeTab() {
         </View>
       ) : null}
 
-      {error ? <Text style={styles.error}>{error}</Text> : null}
+      {error && homeRows.some(item => !homePromoFillerIds.has(item.id)) ? (
+        <Text style={styles.error}>{t("market_loadRetryHint")}</Text>
+      ) : null}
     </View>
   );
 
   return (
     <View style={styles.root}>
+      <Modal transparent visible={!!menu} animationType="none" onRequestClose={() => setMenu(null)}>
+        <View style={{ flex: 1, justifyContent: "flex-end", backgroundColor: "#0006" }}>
+          <Pressable style={{ flex: 1 }} accessibilityLabel={t("cancel")} onPress={() => setMenu(null)} />
+          <ScrollView style={{ maxHeight: "85%", backgroundColor: "white", borderRadius: 18 }}
+            contentContainerStyle={{ padding: 20, paddingBottom: 44 }}>
+            <Text style={styles.sectionTitle} numberOfLines={2}>{menu?.title}</Text>
+            {menu?.actions.map(action => (
+              <Pressable key={action.text} accessibilityRole="button"
+                style={{ minHeight: 48, justifyContent: "center" }}
+                onPress={() => { setMenu(null); action.onPress?.(); }}>
+                <Text style={{ fontSize: 17, color: action.style === "destructive" ? "#b91c1c" : FOREST }}>{action.text}</Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        </View>
+      </Modal>
       <View style={styles.homeChrome} testID="home-sticky-chrome">
         <AppHeader />
         <View style={styles.stickySearch} testID="home-sticky-search">
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <View style={{ flex: 1 }}>
           <SearchBar
             value={query}
             onChangeText={setQuery}
             onSubmit={runSearch}
             placeholder={t("market_searchPlaceholder") || "Search products..."}
           />
+          </View>
+      <Pressable
+        style={styles.fab}
+        onPress={() => router.push("/calculator")}
+        accessibilityLabel="CalcAI"
+        testID="fab-calcai"
+      >
+        <Feather name="cpu" size={22} color="#FFFFFF" />
+      </Pressable>
+          </View>
         </View>
       </View>
       {(loading || (feedLoading && usePersonalizedFeed && feedProducts.length === 0))
@@ -1265,6 +1338,8 @@ export default function HomeTab() {
           renderItem={({ item }) => (
             <HomeProductCard
               imageUrl={resolveMediaUrl(item.images?.[0]) || ""}
+                moreImages={item.images?.slice(1).map(url => resolveMediaUrl(url) || "")}
+                city={item.city}
               formattedPrice={formatPrice(item)}
               title={item.title}
               videoUrl={toPlayableVideoUrl(item.listingVideoUrl) || null}
@@ -1320,7 +1395,7 @@ export default function HomeTab() {
               <ActivityIndicator style={{ marginVertical: 16 }} color={colors.flexaGreen} />
             ) : paginationError ? (
               <View style={{ paddingVertical: 16, alignItems: "center", gap: 8 }}>
-                <Text style={styles.error}>{paginationError}</Text>
+                <Text style={styles.error}>{t("market_moreUnavailable")}</Text>
                 <Pressable
                   onPress={() => void loadMore()}
                   style={styles.emptyCta}
@@ -1344,7 +1419,7 @@ export default function HomeTab() {
                 </Text>
                 <Text style={styles.empty}>
                   {error
-                    ? error
+                    ? t("market_loadRetryHint")
                     : (t("market_noListingsCountry") || "No products for {country}.").replace(
                         "{country}",
                         isAllCountries ? (t("market_allCountries") || "All Countries") : country,
@@ -1372,14 +1447,7 @@ export default function HomeTab() {
         />
       )}
 
-      <Pressable
-        style={styles.fab}
-        onPress={() => router.push("/calculator")}
-        accessibilityLabel="CalcAI"
-        testID="fab-calcai"
-      >
-        <Feather name="cpu" size={22} color="#FFFFFF" />
-      </Pressable>
+
     </View>
   );
 }
@@ -1656,13 +1724,9 @@ const styles = StyleSheet.create({
   },
   skeletons: { flex: 1 },
   fab: {
-    position: "absolute",
-    right: 10,
-    // Keep FAB clear of the 2×2 product meta on short viewports
-    bottom: 88,
-    width: 46,
-    height: 46,
-    borderRadius: 23,
+    height: 48,
+    width: 48,
+    borderRadius: 24,
     backgroundColor: colors.flexaOrange,
     alignItems: "center",
     justifyContent: "center",

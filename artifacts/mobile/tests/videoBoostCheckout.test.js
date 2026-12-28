@@ -55,9 +55,39 @@ test("lost receipt after payment and restart cannot trigger a second charge", as
 });
 test("both native draft flows declare receipt support and mode changes reset product data", () => {
   const src = require("node:fs").readFileSync(require.resolve("../app/boost-video.tsx"), "utf8");
-  assert.equal(src.match(/pricingChannel: "native_video",\s+receiptVersion: 1/g)?.length, 2);
+  assert.equal(src.match(/pricingChannel: "native_video",\s+receiptVersion: 1/g)?.length, 1);
+  assert.equal(src.match(/await prepareDraft\(token\)/g)?.length, 2);
+  assert.match(src, /photoOnly && !saved.nativePhotoReady/);
+  assert.match(src, /adFormat: photoOnly \? "image" : "video"/);
   const reset = src.slice(src.indexOf("if (m.id === mode) return;"), src.indexOf("setMode(m.id)"));
   for (const clear of ['setAdTitle("")', 'setListingId(null)', 'setVideoUri(null)', 'setRemoteVideoUrl(null)'])
     assert.ok(reset.includes(clear));
   assert.ok(src.includes('router.push("/support"'));
+});
+
+test("a missing receipt can be checked after restart without a second charge", async () => {
+  const db = storage();
+  const prepare = async () => ({ ...record, buy: async () => ({transactionId:""}) });
+  await assert.rejects(checkoutVideoBoost(db, 91, prepare, assert.fail, async () => null), /reconciliation/);
+  const restart = await import("../lib/videoBoostCheckout.ts?check");
+  let verified = 0;
+  await restart.checkoutVideoBoost(db, 91, assert.fail, async body => {
+    assert.deepEqual(body, record);
+    verified++;
+  }, async (id, start) => {
+    assert.equal(id, record.productId);
+    assert.ok(start > 0);
+    return record.transactionId;
+  });
+  assert.equal(verified, 1);
+  assert.equal(await restart.pendingActivation(db, 91), null);
+});
+
+test("only a definitive store refusal clears a failed attempt", async () => {
+  const db = storage();
+  await assert.rejects(checkoutVideoBoost(db, 92, async () => ({...record, buy: async () => "unavailable"}), assert.fail));
+  assert.equal(await pendingActivation(db, 92), null);
+  await assert.rejects(checkoutVideoBoost(db, 92, async () => ({...record, buy: async () => { throw Error("offline"); }}), assert.fail));
+  await assert.rejects(checkoutVideoBoost(db, 92, assert.fail, assert.fail, async () => null), /reconciliation/);
+  assert.equal((await pendingActivation(db, 92)).boostId, record.boostId);
 });

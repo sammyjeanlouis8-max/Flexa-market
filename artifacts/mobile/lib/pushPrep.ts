@@ -9,7 +9,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Device from "expo-device";
 import * as Notifications from "expo-notifications";
-import { AppState, Platform } from "react-native";
+import { Alert, AppState, Platform } from "react-native";
 import { getApiBase } from "./api";
 import { musicEnabled } from "./musicFeature";
 import { ALL_PUSH_CHANNEL_IDS, PUSH_CHANNELS } from "./pushChannels";
@@ -24,6 +24,7 @@ import {
 
 const EAS_PROJECT_ID = "45ba4fe9-5e46-42cc-aea4-7a15d9b45f7e";
 const RETRY_DELAYS_MS = [800, 2000, 5000];
+const REGISTRATION_RETRY_DELAYS_MS = [5000, 15000, 60000];
 
 export type PushPrepStatus = {
   googleServicesFileConfigured: boolean;
@@ -49,9 +50,29 @@ let lastStatus: PushPrepStatus = {
 
 let handlerConfigured = false;
 let tokenListenerAttached = false;
+let foregroundListenerAttached = false;
+let registrationRetryTimer: ReturnType<typeof setTimeout> | null = null;
+let registrationRetryAttempt = 0;
 let activeJwt: string | null = null;
 let activeUserId: number | null = null;
 let registerInFlight: Promise<string | null> | null = null;
+let registrationEpoch = 0;
+let lastConfirmedAt = 0;
+const RENEW_AFTER_MS = 6 * 60 * 60 * 1000;
+let registeringJwt: string | null = null;
+let registeringPost: { jwt: string; promise: Promise<void> } | null = null;
+
+/** Track every dispatched registration write independently of the active
+ * account, which can be cleared by PushBootstrap before logout unregisters. */
+async function trackRegistrationPost(jwt: string, post: () => Promise<void>): Promise<void> {
+  const pending = { jwt, promise: post() };
+  registeringPost = pending;
+  try {
+    await pending.promise;
+  } finally {
+    if (registeringPost === pending) registeringPost = null;
+  }
+}
 
 export function getPushPrepStatus(): PushPrepStatus {
   return { ...lastStatus };
@@ -64,10 +85,94 @@ export function getConfiguredEasProjectId(): string {
 /** Track which account currently owns this install's push registration. */
 export function setActivePushUser(userId: number | null) {
   activeUserId = userId;
+  if (userId === null) {
+    activeJwt = null;
+    registeringJwt = null;
+    registrationEpoch++;
+    clearRegistrationRetry();
+    registrationRetryAttempt = 0;
+  }
 }
 
 export function getActivePushUserId(): number | null {
   return activeUserId;
+}
+
+const PUSH_EXPLAINED_KEY = "flexa_push_permission_explained_v1";
+
+async function explainPushPermissionBeforePrompt(): Promise<boolean> {
+  try {
+    if (await AsyncStorage.getItem(PUSH_EXPLAINED_KEY) === "1") return true;
+  } catch {
+    /* ask below */
+  }
+  const lang = await AsyncStorage.getItem("flexa_lang").catch(() => null);
+  const copy = lang === "ht"
+    ? {
+        title: "Notifikasyon",
+        body: "Flexa Market voye alèt pou nouvo mesaj, kòmand ak livrezon. Ou ka chanje sa pita nan Settings.",
+        allow: "Kontinye",
+        later: "Pita",
+      }
+    : lang === "fr"
+      ? {
+          title: "Notifications",
+          body: "Flexa Market envoie des alertes pour les nouveaux messages, commandes et livraisons. Vous pourrez modifier ce choix plus tard dans Réglages.",
+          allow: "Continuer",
+          later: "Plus tard",
+        }
+      : {
+          title: "Notifications",
+          body: "Flexa Market sends alerts for new messages, orders, and deliveries. You can change this later in Settings.",
+          allow: "Continue",
+          later: "Not now",
+        };
+  const accepted = await new Promise<boolean>((resolve) => {
+    Alert.alert(copy.title, copy.body, [
+      { text: copy.later, style: "cancel", onPress: () => resolve(false) },
+      { text: copy.allow, onPress: () => resolve(true) },
+    ]);
+  });
+  if (accepted) {
+    await AsyncStorage.setItem(PUSH_EXPLAINED_KEY, "1").catch(() => {});
+  }
+  return accepted;
+}
+
+function clearRegistrationRetry() {
+  if (registrationRetryTimer !== null) {
+    clearTimeout(registrationRetryTimer);
+    registrationRetryTimer = null;
+  }
+}
+
+function scheduleRegistrationRetry(jwt: string, epoch: number) {
+  if (
+    registrationRetryTimer !== null ||
+    registrationRetryAttempt >= REGISTRATION_RETRY_DELAYS_MS.length ||
+    AppState.currentState !== "active" ||
+    lastStatus.permissionStatus !== "granted" ||
+    lastStatus.tokenRegistered
+  ) return;
+
+  const delay = REGISTRATION_RETRY_DELAYS_MS[registrationRetryAttempt++];
+  registrationRetryTimer = setTimeout(() => {
+    registrationRetryTimer = null;
+    if (activeJwt !== jwt || registrationEpoch !== epoch || AppState.currentState !== "active") return;
+    void registerExpoPushToken(jwt, activeUserId);
+  }, delay);
+}
+
+async function getExpoTokenWithTimeout(): Promise<Notifications.ExpoPushToken | null> {
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race<Notifications.ExpoPushToken | null>([
+      Notifications.getExpoPushTokenAsync({ projectId: EAS_PROJECT_ID }),
+      new Promise<null>((resolve) => { timeout = setTimeout(() => resolve(null), 30000); }),
+    ]);
+  } finally {
+    if (timeout !== undefined) clearTimeout(timeout);
+  }
 }
 
 async function sleep(ms: number) {
@@ -94,7 +199,7 @@ async function withRetries<T>(
 
 function isNetworkish(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String(err ?? "");
-  return /network|timeout|offline|failed to fetch|Network request failed/i.test(msg);
+  return /network|timeout|offline|failed to fetch|Network request failed|Token unregister failed \(5\d{2}\)/i.test(msg);
 }
 
 async function ensureAndroidChannels() {
@@ -147,18 +252,20 @@ function ensureHandler() {
       // this install is authenticated as a different user.
       const intended = data.intendedUserId ?? data.userId;
       if (
-        activeUserId != null &&
         intended != null &&
-        Number(intended) !== Number(activeUserId)
+        (activeUserId == null || Number(intended) !== Number(activeUserId))
       ) {
         return {
+          shouldShowAlert: false,
           shouldShowBanner: false,
           shouldShowList: false,
           shouldPlaySound: false,
           shouldSetBadge: false,
         };
       }
+      // A chat body or sender name can contain "music" without being a music alert.
       const show =
+        data.screen === "messages" ||
         musicEnabled() ||
         !/Flexa Music|\/music\b|^music/im.test(
           [data?.type, data?.screen, data?.url, data?.route, data?.deepLink, content.title, content.body].join(
@@ -166,6 +273,7 @@ function ensureHandler() {
           ),
         );
       return {
+        shouldShowAlert: show,
         shouldShowBanner: show,
         shouldShowList: show,
         shouldPlaySound: show,
@@ -176,29 +284,67 @@ function ensureHandler() {
   handlerConfigured = true;
 }
 
-async function postToken(
-  jwt: string,
-  token: string,
-  deviceId: string,
-): Promise<void> {
-  const res = await fetch(`${getApiBase()}/push/expo-token`, {
+async function readIosApnsToken(): Promise<string | null> {
+  if (Platform.OS !== "ios") return null;
+  try {
+    const result = await Notifications.getDevicePushTokenAsync();
+    const raw = typeof result?.data === "string" ? result.data.trim().toLowerCase() : "";
+    return /^[0-9a-f]{32,}$/.test(raw) ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+async function postApnsToken(jwt: string, token: string, deviceId: string): Promise<void> {
+  const res = await fetch(`${getApiBase()}/push/apns-token`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${jwt}`,
       Accept: "application/json",
     },
-    body: JSON.stringify({
-      token,
-      platform: Platform.OS,
-      deviceId,
-    }),
+    body: JSON.stringify({ token, deviceId }),
   });
   if (!res.ok) {
-    const body = await res.text().catch(() => "");
-    throw new Error(
-      `Token save failed (${res.status})${body ? `: ${body.slice(0, 80)}` : ""}`,
-    );
+    throw new Error(`APNs token save failed (${res.status})`);
+  }
+}
+
+async function postToken(
+  jwt: string,
+  token: string,
+  deviceId: string,
+): Promise<void> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15000);
+  try {
+    const res = await fetch(`${getApiBase()}/push/expo-token`, {
+      signal: controller.signal,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${jwt}`,
+        Accept: "application/json",
+      },
+      body: JSON.stringify({
+        token,
+        platform: Platform.OS,
+        deviceId,
+      }),
+    });
+    if (!res.ok) {
+      const body = await res.text().catch(() => "");
+      throw new Error(
+        `Token save failed (${res.status})${body ? `: ${body.slice(0, 80)}` : ""}`,
+      );
+    }
+    const result = await res.json();
+    if (result?.ok !== true) throw new Error("Push registration not confirmed");
+  } catch (error) {
+    if (controller.signal.aborted) throw new Error("Push registration timeout");
+    throw error;
+  } finally {
+    clearTimeout(timeout);
   }
 }
 
@@ -206,9 +352,15 @@ async function deleteTokenOnServer(
   jwt: string,
   token: string | null,
   deviceId?: string | null,
+  apnsToken?: string | null,
 ): Promise<void> {
-  const body: Record<string, string> = {};
-  if (token) body.token = token;
+  const tokens = [
+    ...(token ? [token] : []),
+    ...(apnsToken ? [`apns:${apnsToken}`] : []),
+  ];
+  const body: { token?: string; tokens?: string[]; deviceId?: string } = {};
+  if (tokens[0]) body.token = tokens[0];
+  if (tokens.length > 0) body.tokens = tokens;
   if (deviceId) body.deviceId = deviceId;
   if (!body.token && !body.deviceId) return;
 
@@ -233,6 +385,8 @@ async function deleteTokenOnServer(
  * Always safe offline — does not require network.
  */
 export async function clearLocalPushState(): Promise<void> {
+  setActivePushUser(null);
+  const epoch = registrationEpoch;
   try {
     await Notifications.dismissAllNotificationsAsync();
   } catch {
@@ -243,9 +397,9 @@ export async function clearLocalPushState(): Promise<void> {
   } catch {
     /* ignore */
   }
-  await storeExpoPushToken(null);
+  if (epoch !== registrationEpoch) return;
   lastStatus.tokenRegistered = false;
-  activeUserId = null;
+  await storeExpoPushToken(null);
 }
 
 /**
@@ -256,11 +410,23 @@ export async function registerExpoPushToken(
   jwt: string,
   userId?: number | null,
 ): Promise<string | null> {
+  if (activeJwt !== jwt) {
+    clearRegistrationRetry();
+    registrationRetryAttempt = 0;
+    lastStatus.tokenRegistered = false;
+  }
   activeJwt = jwt;
   if (userId != null) activeUserId = userId;
-  if (registerInFlight) return registerInFlight;
-
-  registerInFlight = (async () => {
+  if (registerInFlight && registeringJwt === jwt) return registerInFlight;
+  clearRegistrationRetry();
+  // Serialize transfers so an older network response cannot reclaim this device.
+  const previous = registerInFlight;
+  const epoch = ++registrationEpoch;
+  const current = () => activeJwt === jwt && epoch === registrationEpoch;
+  registeringJwt = jwt;
+  const task = (async () => {
+    if (previous) await previous.catch(() => null);
+    if (!current()) return null;
     lastStatus.registrationAttempted = true;
     lastStatus.lastError = undefined;
 
@@ -271,20 +437,32 @@ export async function registerExpoPushToken(
 
     try {
       ensureHandler();
+      // Recovery must exist before requesting the first FCM/APNs token.
+      attachTokenRefreshListener();
       await ensureAndroidChannels();
       const deviceId = await getOrCreatePushDeviceId();
+      if (!current()) return null;
       lastStatus.deviceIdPresent = true;
 
       // If a previous logout was offline, this upsert still retires the
       // previous account's binding via deviceId — then clear the flag.
       await clearPendingUnregister().catch(() => {});
 
-      const { status: existing } = await Notifications.getPermissionsAsync();
+      const { status: existing, canAskAgain } = await Notifications.getPermissionsAsync();
+      if (!current()) return null;
       let finalStatus = existing;
-      if (existing !== "granted") {
+      if (existing !== "granted" && canAskAgain !== false) {
+        const explained = await explainPushPermissionBeforePrompt();
+        if (!current()) return null;
+        if (!explained) {
+          lastStatus.lastError = "Notification permission explanation declined";
+          lastStatus.tokenRegistered = false;
+          return null;
+        }
         const { status } = await Notifications.requestPermissionsAsync();
         finalStatus = status;
       }
+      if (!current()) return null;
       lastStatus.permissionStatus = finalStatus;
       if (finalStatus !== "granted") {
         lastStatus.lastError = "Notification permission not granted";
@@ -292,10 +470,8 @@ export async function registerExpoPushToken(
         return null;
       }
 
-      const tokenResult = await Promise.race<Notifications.ExpoPushToken | null>([
-        Notifications.getExpoPushTokenAsync({ projectId: EAS_PROJECT_ID }),
-        new Promise<null>((resolve) => setTimeout(() => resolve(null), 30000)),
-      ]);
+      const tokenResult = await getExpoTokenWithTimeout();
+      if (!current()) return null;
       const token = tokenResult?.data ?? null;
       if (!token || !token.startsWith("Expo")) {
         lastStatus.lastError =
@@ -304,22 +480,44 @@ export async function registerExpoPushToken(
         return null;
       }
 
-      await withRetries("register", () => postToken(jwt, token, deviceId), isNetworkish);
+      if (!current()) return null;
+      await withRetries("register", async () => {
+        if (!current()) return;
+        await trackRegistrationPost(jwt, () => postToken(jwt, token, deviceId));
+      }, isNetworkish);
+      if (!current()) return null;
       await storeExpoPushToken(token);
+      if (!current()) return null;
+      // Bind the raw APNs token to this install too. Older iPhone rows were
+      // saved without a device id, so logout-by-device left them delivering
+      // pushes after the account signed out.
+      const apnsToken = await readIosApnsToken();
+      if (apnsToken && current()) {
+        await trackRegistrationPost(jwt, () => postApnsToken(jwt, apnsToken, deviceId)).catch(() => {});
+      }
+      if (!current()) return null;
+      lastConfirmedAt = Date.now();
       lastStatus.tokenRegistered = true;
-      attachTokenRefreshListener();
+      registrationRetryAttempt = 0;
       return token;
     } catch (e) {
+      if (!current()) return null;
       lastStatus.lastError =
         e instanceof Error ? e.message : "Push registration failed";
       lastStatus.tokenRegistered = false;
       return null;
-    } finally {
-      registerInFlight = null;
     }
   })();
-
-  return registerInFlight;
+  registerInFlight = task;
+  try {
+    return await task;
+  } finally {
+    if (registerInFlight === task) {
+      registerInFlight = null;
+      registeringJwt = null;
+      if (current() && Device.isDevice) scheduleRegistrationRetry(jwt, epoch);
+    }
+  }
 }
 
 /**
@@ -330,14 +528,25 @@ export async function registerExpoPushToken(
 export async function unregisterExpoPushToken(
   jwt: string | null | undefined,
 ): Promise<void> {
-  const token = await getStoredExpoPushToken();
-  const deviceId = await getOrCreatePushDeviceId().catch(() => null);
+  const pendingPost = jwt && registeringPost?.jwt === jwt ? registeringPost.promise : null;
+  if (activeJwt === jwt || !activeJwt) setActivePushUser(null);
+  const epoch = registrationEpoch;
+  // Snapshot credentials before any await. Logout clears local push state in
+  // parallel, and a late read would otherwise miss the token.
+  const tokenRead = getStoredExpoPushToken();
+  const deviceRead = getOrCreatePushDeviceId().catch(() => null);
+  const apnsRead = readIosApnsToken();
+  // Finish an already dispatched POST before removing this account's binding.
+  if (pendingPost) await pendingPost.catch(() => {});
+  const token = await tokenRead;
+  const deviceId = await deviceRead;
+  const apnsToken = await apnsRead;
 
   if (jwt) {
     try {
       await withRetries(
         "unregister",
-        () => deleteTokenOnServer(jwt, token, deviceId),
+        () => deleteTokenOnServer(jwt, token, deviceId, apnsToken),
         isNetworkish,
       );
       await clearPendingUnregister();
@@ -362,8 +571,7 @@ export async function unregisterExpoPushToken(
     }).catch(() => {});
   }
 
-  await clearLocalPushState();
-  if (activeJwt === jwt) activeJwt = null;
+  if (!activeJwt && epoch === registrationEpoch) await clearLocalPushState();
 }
 
 /**
@@ -380,26 +588,37 @@ export async function drainPendingUnregisterIfNeeded(): Promise<void> {
 }
 
 function attachTokenRefreshListener() {
-  if (tokenListenerAttached) return;
-  tokenListenerAttached = true;
-  Notifications.addPushTokenListener(() => {
-    const jwt = activeJwt;
-    if (!jwt) return;
-    void registerExpoPushToken(jwt, activeUserId);
-  });
+  if (!foregroundListenerAttached) {
+    AppState.addEventListener("change", (state) => {
+      if (state !== "active" || !activeJwt || registerInFlight) return;
+      const jwt = activeJwt;
+      const epoch = registrationEpoch;
+      // Return from Android Settings: recheck permission without prompting
+      // again if the user has chosen to deny it.
+      if (lastStatus.permissionStatus && lastStatus.permissionStatus !== "granted") {
+        void Notifications.getPermissionsAsync().then(({ status }) => {
+          if (activeJwt !== jwt || registrationEpoch !== epoch) return;
+          if (status !== "granted") return;
+          registrationRetryAttempt = 0;
+          void registerExpoPushToken(jwt, activeUserId);
+        }).catch(() => {});
+      } else if (!lastStatus.tokenRegistered || Date.now() - lastConfirmedAt >= RENEW_AFTER_MS) {
+        // A server-side token can expire while the app stays signed in.
+        registrationRetryAttempt = 0;
+        void registerExpoPushToken(jwt, activeUserId);
+      }
+    });
+    foregroundListenerAttached = true;
+  }
 
-  AppState.addEventListener("change", (state) => {
-    if (state !== "active" || !activeJwt) return;
-    if (lastStatus.permissionStatus && lastStatus.permissionStatus !== "granted") {
-      void registerExpoPushToken(activeJwt, activeUserId);
-    } else if (
-      !lastStatus.tokenRegistered &&
-      lastStatus.lastError &&
-      isNetworkish(lastStatus.lastError)
-    ) {
-      void registerExpoPushToken(activeJwt, activeUserId);
-    }
-  });
+  if (!tokenListenerAttached) {
+    Notifications.addPushTokenListener(() => {
+      const jwt = activeJwt;
+      if (!jwt || (lastStatus.permissionStatus && lastStatus.permissionStatus !== "granted")) return;
+      void registerExpoPushToken(jwt, activeUserId);
+    });
+    tokenListenerAttached = true;
+  }
 }
 
 /** Test helper — not used in production UI. */
@@ -414,9 +633,13 @@ export async function __resetPushPrepForTests() {
     deviceIdPresent: false,
   };
   handlerConfigured = false;
+  clearRegistrationRetry();
+  registrationRetryAttempt = 0;
   activeJwt = null;
   activeUserId = null;
   registerInFlight = null;
+  registeringJwt = null;
+  registrationEpoch++;
   await AsyncStorage.multiRemove([
     "flexa_push_last_expo_token_v1",
     "flexa_push_pending_unregister_v1",

@@ -5,7 +5,7 @@
  */
 import React, { useEffect, useState, useCallback, useRef } from "react";
 import {
-  View, Text, ScrollView, TouchableOpacity, Linking,
+  View, Text, TextInput, ScrollView, TouchableOpacity, Linking,
   ActivityIndicator, StyleSheet, RefreshControl, Animated, Alert,
 } from "react-native";
 import { Image } from "expo-image";
@@ -19,6 +19,7 @@ import { parseDeliveryId } from "@/lib/shipmentTrackingModel";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 interface Delivery {
+  deliveryMethod?:string;
   id: number;
   trackingNumber: string | null;
   status: string;
@@ -338,6 +339,8 @@ export default function DeliveryTrackingScreen() {
   const { token, user } = useAuth();
   const router = useRouter();
 
+  const [pin,changePin]=useState("");
+  const [submitting,lock]=useState(false);
   const [delivery, setDelivery] = useState<Delivery | null>(null);
   const [driver, setDriver] = useState<Driver | null>(null);
   const [loading, setLoading] = useState(true);
@@ -475,6 +478,23 @@ export default function DeliveryTrackingScreen() {
   const statusLabel = STATUS_LABELS[delivery.status] ?? delivery.status;
   const isDelivered = delivery.status === "delivered";
   const isWaiting = delivery.status === "waiting";
+  const selfStep:Record<string,[string,string]>={
+    waiting:["seller-accept","M ap livre kòmann nan mwen menm"],
+    seller_delivering:["seller-status","Mwen rive"],
+    seller_arrived:["seller-verify-code","Konfime remiz la avèk kòd la"]
+  };
+  const step=selfStep[delivery.status];
+  async function proceed(){
+    if(!token||!step||submitting)return;
+    lock(true);
+    try{
+      const r=await fetch(getBaseUrl()+"/delivery/"+deliveryId+"/"+step[0],{
+        method:step[0]==="seller-status"?"PATCH":"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},
+        body:JSON.stringify(step[0]==="seller-status"?{status:"seller_arrived"}:{code:pin})});
+      if(!r.ok)throw Error((await r.json()).error);
+      changePin("");await fetchData(true);
+    }catch(e){Alert.alert("Livrezon",e instanceof Error?e.message:"Eseye ankò.")}finally{lock(false)}
+  }
 
   return (
     <View style={styles.screen}>
@@ -512,6 +532,10 @@ export default function DeliveryTrackingScreen() {
           <Text style={[styles.statusLabel, { color: statusColor }]}>{statusLabel}</Text>
         </View>
 
+        {step&&user?.id===delivery.sellerId&&delivery.country==="Haiti"&&["car","motorcycle"].includes(delivery.deliveryMethod??"")?<View style={{padding:16,gap:10}}>
+          {delivery.status==="seller_arrived"?<TextInput placeholder="Kòd achtè a" style={{backgroundColor:"white",color:"black",padding:12,borderRadius:12}} keyboardType="number-pad" value={pin} onChangeText={changePin}/>:null}
+          <TouchableOpacity disabled={submitting} onPress={()=>void proceed()} style={{backgroundColor:"#036747",borderRadius:12,padding:14}}>
+            <Text style={{color:"white",textAlign:"center",fontWeight:"700"}}>{step[1]}</Text></TouchableOpacity></View>:null}
         {/* ── Waiting pulse ── */}
         {isWaiting && !driver && (
           <View style={styles.waitingCard}>

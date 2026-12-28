@@ -57,7 +57,7 @@ describe("Flexa Wholesale share Open Graph + native open", () => {
       "utf8",
     );
     expect(pdp).toMatch(/openWholesaleInNativeApp/);
-    expect(pdp).toMatch(/Telechaje sou App Store/);
-    expect(pdp).toMatch(/Telechaje sou Google Play/);
+    expect(pdp).toContain("href={storeUrl}");
+    expect(pdp).toMatch(/platform\s*===\s*"ios"\s*\?\s*"App Store"\s*:\s*"Google Play"/);
   });
 });

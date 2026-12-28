@@ -1,9 +1,12 @@
+import { loadShowStockBySellerIds, wholesaleManagedSellerIds, viewerOwnsWholesaleProduct } from "../lib/wholesaleViewer";
+import { validCount, validListingCounts } from "../lib/wholesaleInput";
 import { wholesaleChatDenial, wholesaleChatScope } from "../lib/wholesaleChatAccess";
 import { transitionWholesaleOrder } from "../lib/wholesaleOrderState";
-import { catalogCountries, catalogFilter, matchesCatalogCountry, mayManageCatalog, wholesaleRecordFilter } from "../lib/catalogScope";
+import { catalogCountries, selectedCatalogCountries, catalogFilter, matchesCatalogCountry, mayManageCatalog, wholesaleRecordFilter } from "../lib/catalogScope";
 import { canonicalizeMarketplaceCountry } from "../lib/marketplaceCountryEligibility";
 import { Router } from "express";
-import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
+import { limitModuleWrites } from "../lib/moduleWriteRateLimit";
+import { and, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
 import {
   db,
   usersTable,
@@ -29,7 +32,7 @@ import {
   wholesaleCompareTable,
   sellerIdentityProfilesTable,
 } from "@workspace/db";
-import { getRole, hasRole, requireAuth, optionalAuth, requireNotRestricted } from "../middlewares/auth";
+import { getRole, isAdminAccessSuspended, hasRole, requireAuth, optionalAuth, requireNotRestricted } from "../middlewares/auth";
 import {
   WHOLESALE_COMMENT_MAX_LEN,
   WHOLESALE_COMMENT_PAGE_SIZE,
@@ -111,6 +114,7 @@ import {
 import { getWholesaleSellerSettlementStatus } from "../lib/wholesaleStripe";
 
 const router = Router();
+router.use(limitModuleWrites);
 
 /** Keep in sync with marketplace `WHOLESALE_PUBLIC_LAUNCH`. */
 const WHOLESALE_PUBLIC_LAUNCH = true;
@@ -422,22 +426,6 @@ function shapeProduct(
   };
 }
 
-async function loadShowStockBySellerIds(sellerIds: number[]): Promise<Map<number, boolean>> {
-  const unique = [...new Set(sellerIds.filter((id) => Number.isFinite(id) && id > 0))];
-  const map = new Map<number, boolean>();
-  for (const id of unique) map.set(id, true);
-  if (!unique.length) return map;
-  const rows = await db
-    .select({
-      sellerId: wholesaleSellerSettingsTable.sellerId,
-      showStock: wholesaleSellerSettingsTable.showStock,
-    })
-    .from(wholesaleSellerSettingsTable)
-    .where(inArray(wholesaleSellerSettingsTable.sellerId, unique));
-  for (const row of rows) map.set(row.sellerId, row.showStock !== false);
-  return map;
-}
-
 /** Keep public launch metadata for menu / hub. */
 router.get("/wholesale/launch", (req, res): void => {
   const raw = process.env.FLEXA_WHOLESALE_PUBLIC_URL || process.env.FLEXA_WHOLESALE_BASE_URL || "";
@@ -465,7 +453,9 @@ router.get("/wholesale/warehouses", requireWholesaleAccess, async (req, res): Pr
   const mine = String(req.query.mine ?? "") === "1";
   // Public Accueil/Fabricants: never auto-elevate into pending/unverified catalog.
   // Explicit ?admin=1 is required for staff audits (keeps QA fixtures off buyer UI).
-  const adminAll = !!req.user?.isSuperAdmin && String(req.query.admin ?? "") === "1";
+  const requestsAdmin = String(req.query.admin ?? "") === "1";
+  const adminAll = requestsAdmin && (getRole(req.user) === "admin" || getRole(req.user) === "superadmin") && !isAdminAccessSuspended(req.user);
+  if (requestsAdmin && !adminAll) { res.status(403).json({ error: "Admin only" }); return; }
   const staffBrowse = canWholesaleStaffBrowseCountry(req.user);
   if ((mine || adminAll) && !req.userId) {
     res.status(401).json({ error: "Authentication required" });
@@ -496,6 +486,7 @@ router.get("/wholesale/warehouses", requireWholesaleAccess, async (req, res): Pr
     // Sellers see all their depots across countries (pending / inactive included).
     // Optional country query is intentionally NOT applied — multi-country ownership.
   } else if (adminAll) {
+    conds.push(catalogFilter("wholesale_warehouses", selectedCatalogCountries(req.user!, req.query.country)));
     const status = String(req.query.status ?? "").trim();
     if (status) {
       conds.push(eq(wholesaleWarehousesTable.verificationStatus, status));
@@ -547,7 +538,7 @@ router.get("/wholesale/warehouses", requireWholesaleAccess, async (req, res): Pr
 
   res.json({
     warehouses: visible.map((r) =>
-      shapeWarehouse(r.warehouse, r.sellerName, { confidential: mine || adminAll }),
+      shapeWarehouse(r.warehouse, r.sellerName, { confidential: mine || (adminAll && !!req.user?.isSuperAdmin) }),
     ),
     pagination: {
       limit,
@@ -1305,7 +1296,7 @@ router.get("/wholesale/products", requireWholesaleAccess, async (req, res): Prom
   if (mine) {
     const managedSellerIds = await wholesaleManagedSellerIds(userId);
     conds.push(inArray(wholesaleProductsTable.sellerId, managedSellerIds));
-    if (statusFilter && ["active", "draft", "archived"].includes(statusFilter)) {
+    if (statusFilter && ["active", "draft", "hidden", "archived"].includes(statusFilter)) {
       conds.push(eq(wholesaleProductsTable.status, statusFilter));
     }
     // Owner inventory is multi-country by default. Only apply country when the
@@ -1400,6 +1391,28 @@ router.get("/wholesale/products", requireWholesaleAccess, async (req, res): Prom
             OR ${wholesaleWarehousesTable.city} ILIKE ${like} ESCAPE '\\'
             OR ${wholesaleWarehousesTable.country} ILIKE ${like} ESCAPE '\\'
           )
+      )
+    )`);
+  }
+
+  const supplierFilter = String(req.query.supplier ?? "").trim().slice(0, 100);
+  if (supplierFilter) {
+    const like = `%${escapeIlikePattern(supplierFilter)}%`;
+    conds.push(sql`EXISTS (
+      SELECT 1 FROM ${usersTable}
+      WHERE ${usersTable.id} = ${wholesaleProductsTable.sellerId}
+      AND ${usersTable.name} ILIKE ${like} ESCAPE '\\'
+    )`);
+  }
+  const warehouseFilter = String(req.query.warehouse ?? "").trim().slice(0, 100);
+  if (warehouseFilter) {
+    const like = `%${escapeIlikePattern(warehouseFilter)}%`;
+    conds.push(sql`(
+      ${wholesaleProductsTable.warehouseName} ILIKE ${like} ESCAPE '\\'
+      OR EXISTS (
+        SELECT 1 FROM ${wholesaleWarehousesTable}
+        WHERE ${wholesaleWarehousesTable.id} = ${wholesaleProductsTable.warehouseId}
+        AND ${wholesaleWarehousesTable.name} ILIKE ${like} ESCAPE '\\'
       )
     )`);
   }
@@ -1556,6 +1569,7 @@ router.get("/wholesale/products", requireWholesaleAccess, async (req, res): Prom
           r.warehouse,
           { hideStock },
         ),
+        viewerIsOwner: mine || isOwner,
         featured: featuredIds.has(r.product.id),
       };
     }),
@@ -1608,7 +1622,7 @@ router.get("/wholesale/products/:id", requireWholesaleAccess, async (req, res): 
     productSellerId: row.product.sellerId,
     warehouseSellerId: row.warehouse?.sellerId ?? null,
   });
-  const isAdmin = !!req.user?.isSuperAdmin;
+  const isAdmin = isWholesaleSuperAdmin(req.user) || (getRole(req.user) === "admin" && !isAdminAccessSuspended(req.user));
   const adminDetail = isAdmin && String(req.query.admin ?? "") === "1";
   if (!isOwner && canWholesaleStaffBrowseCountry(req.user) && !matchesCatalogCountry(catalogCountries(req.user!), row.product.country)) {
     res.status(403).json({ error: "Forbidden" }); return;
@@ -1684,7 +1698,7 @@ router.get("/wholesale/products/:id", requireWholesaleAccess, async (req, res): 
     .where(eq(wholesalePriceTiersTable.productId, id));
 
   const showStockBySeller = await loadShowStockBySellerIds([row.product.sellerId]);
-  const staffBrowseStock = isWholesaleSuperAdmin(req.user);
+  const staffBrowseStock = adminDetail || isWholesaleSuperAdmin(req.user);
   const hideStock =
     !isOwner && !staffBrowseStock && showStockBySeller.get(row.product.sellerId) === false;
 
@@ -1707,6 +1721,10 @@ router.get("/wholesale/products/:id", requireWholesaleAccess, async (req, res): 
 router.post("/wholesale/products", requireWholesaleAuthAccess, requireSellerModule, async (req, res): Promise<void> => {
   const userId = req.userId!;
   const body = req.body ?? {};
+  if (!validListingCounts(body)) {
+    res.status(400).json({ error: "INVALID_WHOLESALE_QUANTITY" });
+    return;
+  }
   const title = String(body.title ?? "").trim().slice(0, 160);
   const description = String(body.description ?? "").trim().slice(0, 4000);
   const unitPrice = Number(body.unitPrice);
@@ -1968,18 +1986,20 @@ router.patch("/wholesale/products/:id", requireWholesaleAuthAccess, async (req, 
     return;
   }
   const managedSellerIds = await wholesaleManagedSellerIds(userId);
-  if (!managedSellerIds.includes(existing.sellerId) && !req.user?.isSuperAdmin) {
+  const isWholesaleAdmin = isWholesaleSuperAdmin(req.user) || (getRole(req.user) === "admin" && !isAdminAccessSuspended(req.user));
+  const inScope = (country: string | null) => isWholesaleAdmin && matchesCatalogCountry(catalogCountries(req.user!), country);
+  const managesSeller = managedSellerIds.includes(existing.sellerId);
+  if ((!managesSeller || isWholesaleAdmin) && !inScope(existing.country)) {
     res.status(403).json({ error: "Not allowed" });
     return;
   }
 
   const body = req.body ?? {};
+  if (!validListingCounts(body)) {
+    res.status(400).json({ error: "INVALID_WHOLESALE_QUANTITY" });
+    return;
+  }
   const patch: Record<string, unknown> = {};
-  const isWholesaleAdmin =
-    !!req.user?.isSuperAdmin ||
-    !!req.user?.isAdmin ||
-    String(getRole(req.user as any) || "").toLowerCase() === "admin";
-
   if (isWholesaleAdmin && (body.reviewStatus === "rejected" || body.reviewDecision === "reject")) {
     if (!matchesCatalogCountry(catalogCountries(req.user!), existing.country)) { res.status(403).json({ error: "Forbidden" }); return; }
     const rej = rejectModuleReviewFields({
@@ -1993,7 +2013,17 @@ router.patch("/wholesale/products/:id", requireWholesaleAuthAccess, async (req, 
     patch.autoApproveAt = null;
   }
 
-  if (body.title != null) patch.title = String(body.title).trim().slice(0, 160);
+  if (body.title != null) {
+    const title = String(body.title).trim().slice(0, 160);
+    if (title.length < 3) {
+      res.status(400).json({ error: "INVALID_WHOLESALE_TITLE" });
+      return;
+    }
+    patch.title = title;
+  }
+  if ("sku" in body) patch.sku = String(body.sku ?? "").trim().slice(0, 60) || null;
+  if (typeof body.offersLocalDelivery === "boolean") patch.offersLocalDelivery = body.offersLocalDelivery;
+  if (typeof body.offersWarehousePickup === "boolean") patch.offersWarehousePickup = body.offersWarehousePickup;
   if (body.description != null) patch.description = String(body.description).trim().slice(0, 4000);
   if (body.unitPrice != null) {
     const unitPrice = Number(body.unitPrice);
@@ -2015,9 +2045,11 @@ router.patch("/wholesale/products/:id", requireWholesaleAuthAccess, async (req, 
     patch.category = sub ? `${main} > ${sub}`.slice(0, 80) : main;
   }
   if (body.currency != null) patch.currency = String(body.currency).trim().slice(0, 8).toUpperCase();
-  if (body.status != null) {
-    const status = String(body.status);
-    if (!["active", "draft", "archived"].includes(status)) {
+  const changedPublicationFields = ["warehouseId", "minOrderQty", "quantityIncrement",
+    "itemsPerPackage", "wholesaleUnitType", "images"].some(key => body[key] != null);
+  if (body.status != null || (existing.status === "active" && changedPublicationFields)) {
+    const status = String(body.status ?? existing.status);
+    if (!["active", "draft", "hidden", "archived"].includes(status)) {
       res.status(400).json({ error: "Invalid status" });
       return;
     }
@@ -2028,7 +2060,7 @@ router.patch("/wholesale/products/:id", requireWholesaleAuthAccess, async (req, 
         return;
       }
       const [wh] = await db.select().from(wholesaleWarehousesTable).where(eq(wholesaleWarehousesTable.id, whId)).limit(1);
-      if (!wh || wh.sellerId !== existing.sellerId || wh.verificationStatus !== "verified") {
+      if (!wh || wh.sellerId !== existing.sellerId || !wh.isActive || wh.verificationStatus !== "verified") {
         res.status(400).json({ error: "Warehouse must be verified in the selling country before publishing" });
         return;
       }
@@ -2037,7 +2069,7 @@ router.patch("/wholesale/products/:id", requireWholesaleAuthAccess, async (req, 
       patch.city = wh.city;
       patch.warehouseName = wh.name;
       patch.warehouseCity = wh.city;
-      const imgs = Array.isArray(body.images) ? body.images : existing.images;
+      const imgs = Array.isArray(body.images) ? body.images.filter((image: unknown) => typeof image === "string" && image.trim()) : existing.images;
       if (!imgs?.length) {
         res.status(400).json({ error: "At least one product image is required to publish" });
         return;
@@ -2112,9 +2144,6 @@ router.patch("/wholesale/products/:id", requireWholesaleAuthAccess, async (req, 
   if (Array.isArray(body.videos)) {
     patch.videos = body.videos.map((x: unknown) => String(x).trim()).filter((url: string) => /^https:\/\//i.test(url)).slice(0, 4);
   }
-  if (typeof body.featured === "boolean") {
-    await setWholesaleProductFeatured(id, existing.sellerId, userId, body.featured);
-  }
 
   if (body.warehouseId != null) {
     const whId = Number(body.warehouseId);
@@ -2137,6 +2166,14 @@ router.patch("/wholesale/products/:id", requireWholesaleAuthAccess, async (req, 
     return;
   }
 
+  if (isWholesaleAdmin && patch.country != null && !inScope(String(patch.country))) {
+    res.status(403).json({ error: "Forbidden" });
+    return;
+  }
+  if (typeof body.featured === "boolean") {
+    await setWholesaleProductFeatured(id, existing.sellerId, userId, body.featured);
+  }
+
   const { updated, tiers } = await db.transaction(async (tx) => {
     const [product] = await tx
       .update(wholesaleProductsTable)
@@ -2148,7 +2185,7 @@ router.patch("/wholesale/products/:id", requireWholesaleAuthAccess, async (req, 
       throw new Error("WHOLESALE_PRODUCT_NOT_FOUND");
     }
 
-    if (patch.stockQuantity != null && product.warehouseId) {
+    if ((patch.stockQuantity != null || product.warehouseId !== existing.warehouseId) && product.warehouseId) {
       await tx
         .insert(wholesaleInventoryTable)
         .values({
@@ -2162,6 +2199,16 @@ router.patch("/wholesale/products/:id", requireWholesaleAuthAccess, async (req, 
         });
     }
 
+    // Legacy web listings saved the base price as an open tier. Remove only that
+    // redundant row so an edit cannot leave the old price overriding the new base.
+    if (parsedTiers === undefined && (patch.unitPrice != null || patch.minOrderQty != null)) {
+      await tx.delete(wholesalePriceTiersTable).where(and(
+        eq(wholesalePriceTiersTable.productId, id),
+        eq(wholesalePriceTiersTable.minQuantity, existing.minOrderQty),
+        eq(wholesalePriceTiersTable.unitPrice, existing.unitPrice),
+        sql`${wholesalePriceTiersTable.maxQuantity} IS NULL`,
+      ));
+    }
     if (parsedTiers !== undefined) {
       await tx
         .delete(wholesalePriceTiersTable)
@@ -2200,6 +2247,7 @@ router.patch("/wholesale/products/:id", requireWholesaleAuthAccess, async (req, 
   res.json({
     product: {
       ...shapeProduct(updated, seller ?? null, tiers, warehouse),
+      viewerIsOwner: managesSeller,
       featured: featuredIds.has(updated.id),
     },
   });
@@ -2256,7 +2304,11 @@ router.get("/wholesale/inventory", requireWholesaleAuthAccess, async (req, res):
 router.patch("/wholesale/inventory/:id", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
   const userId = req.userId!;
-  const stockQuantity = Math.max(0, Math.floor(Number(req.body?.stockQuantity) || 0));
+  if (!validCount(req.body?.stockQuantity, 0)) {
+    res.status(400).json({ error: "INVALID_WHOLESALE_QUANTITY" });
+    return;
+  }
+  const stockQuantity = Number(req.body.stockQuantity);
   if (!Number.isFinite(id) || id <= 0) {
     res.status(400).json({ error: "Invalid inventory id" });
     return;
@@ -2278,24 +2330,24 @@ router.patch("/wholesale/inventory/:id", requireWholesaleAuthAccess, async (req,
     return;
   }
 
-  const [updated] = await db
-    .update(wholesaleInventoryTable)
-    .set({ stockQuantity, updatedAt: new Date() })
-    .where(eq(wholesaleInventoryTable.id, id))
-    .returning();
-
-  // Keep product.stockQuantity in sync when this is the product's primary warehouse.
-  const [product] = await db
-    .select()
-    .from(wholesaleProductsTable)
-    .where(eq(wholesaleProductsTable.id, updated.productId))
-    .limit(1);
-  if (product?.warehouseId === updated.warehouseId) {
-    await db
-      .update(wholesaleProductsTable)
+  // Use the same lock order as listing edits, and update only the current primary depot.
+  const updated = await db.transaction(async (tx) => {
+    await tx.update(wholesaleProductsTable)
       .set({ stockQuantity, updatedAt: new Date() })
-      .where(eq(wholesaleProductsTable.id, product.id));
-  }
+      .where(and(
+        eq(wholesaleProductsTable.id, row.inventory.productId),
+        eq(wholesaleProductsTable.sellerId, row.warehouse.sellerId),
+        eq(wholesaleProductsTable.warehouseId, row.warehouse.id),
+      ));
+    const [inventory] = await tx.update(wholesaleInventoryTable)
+      .set({ stockQuantity, updatedAt: new Date() })
+      .where(and(eq(wholesaleInventoryTable.id, id),
+        eq(wholesaleInventoryTable.warehouseId, row.warehouse.id),
+        eq(wholesaleInventoryTable.productId, row.inventory.productId)))
+      .returning();
+    if (!inventory) throw new Error("WHOLESALE_INVENTORY_NOT_FOUND");
+    return inventory;
+  });
 
   res.json({ inventory: updated });
 });
@@ -2365,7 +2417,6 @@ router.get("/wholesale/favorites", requireWholesaleAuthAccess, async (req, res):
   }
 
   const showStockBySeller = await loadShowStockBySellerIds(rows.map((r) => r.product.sellerId));
-  const staffBrowse = canWholesaleStaffBrowseCountry(req.user);
   const adminFavs = isWholesaleSuperAdmin(req.user) && String(req.query.admin ?? "") === "1";
   const visibleFavs = rows.filter((r) => {
     if (!adminFavs && !isWholesaleConfigComplete(r.product)) return false;
@@ -2840,6 +2891,7 @@ router.get("/wholesale/inquiries", requireWholesaleAuthAccess, async (req, res):
     .select({
       inquiry: wholesaleInquiriesTable,
       productTitle: wholesaleProductsTable.title,
+      productImages: wholesaleProductsTable.images,
       productCountry: wholesaleProductsTable.country,
     })
     .from(wholesaleInquiriesTable)
@@ -2855,6 +2907,7 @@ router.get("/wholesale/inquiries", requireWholesaleAuthAccess, async (req, res):
       sellerId: r.inquiry.sellerId,
       productId: r.inquiry.productId,
       productTitle: r.productTitle,
+      productImageUrl: r.productImages?.find((url) => url?.trim()) ?? null,
       productCountry: r.productCountry,
       qty: r.inquiry.qty,
       message: r.inquiry.message,
@@ -2869,8 +2922,12 @@ router.post("/wholesale/inquiries", requireWholesaleAuthAccess, wholesaleWriteLi
   const buyerId = req.userId!;
   const sellerId = Number(req.body?.sellerId);
   const productId = req.body?.productId != null ? Number(req.body.productId) : null;
-  const qtyProvided = req.body?.qty != null && String(req.body.qty).trim() !== "";
-  const qty = qtyProvided ? Math.floor(Number(req.body.qty)) : 0;
+  const qtyProvided = req.body?.qty !== undefined;
+  if (qtyProvided && !validCount(req.body.qty)) {
+    res.status(400).json({ error: "INVALID_WHOLESALE_QUANTITY" });
+    return;
+  }
+  const qty = qtyProvided ? Number(req.body.qty) : 0;
   const message = String(req.body?.message ?? "").trim().slice(0, 2000);
 
   if (!Number.isFinite(sellerId) || sellerId <= 0) {
@@ -2895,22 +2952,17 @@ router.post("/wholesale/inquiries", requireWholesaleAuthAccess, wholesaleWriteLi
     res.status(400).json({ error: "Seller does not own this product" });
     return;
   }
-  const buyerCountry = normalizeWholesaleCountry(req.user?.country ?? null);
-  if (
-    !req.user?.isSuperAdmin &&
-    (!buyerCountry ||
-      !isWarehouseBuyerVisible({
-        warehouse: loaded.warehouse,
-        product: loaded.product,
-        buyerCountry,
-      }))
-  ) {
-    res.status(400).json({
-      error: "Inquiry blocked: product must be in your account country with an active verified warehouse",
-    });
+  if (await viewerOwnsWholesaleProduct({
+    userId: buyerId, productSellerId: loaded.product.sellerId, warehouseSellerId: loaded.warehouse?.sellerId,
+  })) {
+    res.status(400).json({ error: "Cannot inquire with yourself", code: "SELF_INTERACTION_NOT_ALLOWED" });
     return;
   }
-
+  const denial = wholesaleChatDenial(req.user!, loaded);
+  if (denial) {
+    res.status(denial.status).json({ error: denial.error });
+    return;
+  }
   const inquiryMoq = Math.max(2, Math.floor(Number(loaded.product.minOrderQty) || 2));
   const inquiryInc = Math.max(1, Math.floor(Number((loaded.product as any).quantityIncrement) || 1));
   const inquiryStock = Math.max(0, Math.floor(Number(loaded.product.stockQuantity) || 0));
@@ -2919,7 +2971,7 @@ router.post("/wholesale/inquiries", requireWholesaleAuthAccess, wholesaleWriteLi
   // (that would let buyers oracle hidden inventory via 400 vs success).
   const inquiryShowStock = await loadShowStockBySellerIds([loaded.product.sellerId]);
   const inquiryIncludeStock = inquiryShowStock.get(loaded.product.sellerId) !== false;
-  if (qtyProvided && inquiryIncludeStock && !validateWholesaleQuantity(inquiryQty, inquiryMoq, inquiryInc, inquiryStock)) {
+  if (inquiryIncludeStock && !validateWholesaleQuantity(inquiryQty, inquiryMoq, inquiryInc, inquiryStock)) {
     res.status(400).json({ error: "INVALID_WHOLESALE_QUANTITY" });
     return;
   }
@@ -3139,8 +3191,12 @@ router.post("/wholesale/conversations", requireWholesaleAuthAccess, wholesaleWri
   const sellerId = Number(req.body?.sellerId);
   const productId = Number(req.body?.productId);
   const productTitle = String(req.body?.productTitle ?? "Wholesale product").trim().slice(0, 160);
-  const qtyProvided = req.body?.qty != null && String(req.body.qty).trim() !== "";
-  const qty = qtyProvided ? Math.floor(Number(req.body.qty)) : 0;
+  const qtyProvided = req.body?.qty !== undefined;
+  if (qtyProvided && !validCount(req.body.qty)) {
+    res.status(400).json({ error: "INVALID_WHOLESALE_QUANTITY" });
+    return;
+  }
+  const qty = qtyProvided ? Number(req.body.qty) : 0;
 
   if (!Number.isFinite(sellerId) || sellerId <= 0) {
     res.status(400).json({ error: "Invalid seller" });
@@ -3203,9 +3259,8 @@ router.post("/wholesale/conversations", requireWholesaleAuthAccess, wholesaleWri
   const minOrderQty = Math.max(2, Math.floor(Number(product.minOrderQty) || 2));
   const quantityIncrement = Math.max(1, Math.floor(Number((product as any).quantityIncrement) || 1));
   const availableStock = Math.max(0, Math.floor(Number(product.stockQuantity) || 0));
-  const requestedQty = Math.floor(Number(qty));
+  const requestedQty = qtyProvided ? qty : minOrderQty;
   if (
-    qtyProvided &&
     includeStock &&
     !validateWholesaleQuantity(requestedQty, minOrderQty, quantityIncrement, availableStock)
   ) {
@@ -3260,7 +3315,7 @@ router.post("/wholesale/conversations", requireWholesaleAuthAccess, wholesaleWri
   });
   const cardContent = serializeWholesaleCard(card);
   const preview = wholesaleCardPreview(card);
-  const clientMessageId = wholesaleCardClientMessageId(productId);
+  const cardKey = wholesaleCardClientMessageId(productId);
   const legacyMarker = `[wholesale:${productId}]`;
 
   const [open] = await db
@@ -3295,27 +3350,29 @@ router.post("/wholesale/conversations", requireWholesaleAuthAccess, wholesaleWri
     createdConversation = true;
   }
 
-  // Deduplicate: same product card already in this conversation (or legacy opener).
+  // A changed quantity or price is a new request. Only deduplicate the latest
+  // matching card, so buyers can also change back to an earlier quantity.
   const [existingCard] = await db
-    .select({ id: messagesTable.id })
+    .select({ id: messagesTable.id, content: messagesTable.content, deleted: messagesTable.isDeleted })
     .from(messagesTable)
     .where(
       and(
         eq(messagesTable.conversationId, conversationId),
-        eq(messagesTable.isDeleted, false),
+        eq(messagesTable.senderId, buyerId),
         sql`(
-          ${messagesTable.clientMessageId} = ${clientMessageId}
+          ${messagesTable.clientMessageId} = ${cardKey}
           OR ${messagesTable.content} ILIKE ${`%${legacyMarker}%`}
           OR (
             ${messagesTable.messageType} = ${WHOLESALE_CARD_MESSAGE_TYPE}
-            AND ${messagesTable.content} ILIKE ${`%"productId":${productId}%`}
+            AND ${messagesTable.content} LIKE ${`%"productId":${productId},%`}
           )
         )`,
       ),
     )
+    .orderBy(desc(messagesTable.id))
     .limit(1);
 
-  if (existingCard) {
+  if (existingCard && !existingCard.deleted && (!qtyProvided || existingCard.content === cardContent)) {
     res.json({
       id: conversationId,
       conversationType: "wholesale",
@@ -3325,6 +3382,9 @@ router.post("/wholesale/conversations", requireWholesaleAuthAccess, wholesaleWri
     return;
   }
 
+  const clientMessageId = existingCard
+    ? `${cardKey}-after-${existingCard.id}-qty-${clampedQty}`
+    : cardKey;
   const [msg] = await db
     .insert(messagesTable)
     .values({
@@ -3638,13 +3698,7 @@ router.get("/wholesale/stores/:sellerId", requireWholesaleAccess, async (req, re
 /* ─── Admin overview ─────────────────────────────────────────────────────── */
 
 router.get("/wholesale/admin/overview", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
-  const role = String(getRole(req.user as any) || req.user?.role || "").trim().toLowerCase();
-  const isAdmin =
-    !!req.user?.isSuperAdmin ||
-    !!req.user?.isAdmin ||
-    role === "superadmin" ||
-    role === "admin";
-  if (!isAdmin) {
+  if (!hasRole(req.user, "admin") || isAdminAccessSuspended(req.user)) {
     res.status(403).json({ error: "Admin only" });
     return;
   }
@@ -3655,7 +3709,7 @@ router.get("/wholesale/admin/overview", requireWholesaleAuthAccess, async (req, 
       draft: sql<number>`count(*) filter (where ${wholesaleProductsTable.status} = 'draft')`,
       total: sql<number>`count(*)`,
     })
-    .from(wholesaleProductsTable).where(catalogFilter("wholesale_products", catalogCountries(req.user!)));
+    .from(wholesaleProductsTable).where(catalogFilter("wholesale_products", selectedCatalogCountries(req.user!, req.query.country)));
 
   const [warehouses] = await db
     .select({
@@ -3663,11 +3717,11 @@ router.get("/wholesale/admin/overview", requireWholesaleAuthAccess, async (req, 
       verified: sql<number>`count(*) filter (where ${wholesaleWarehousesTable.verificationStatus} = 'verified')`,
       total: sql<number>`count(*)`,
     })
-    .from(wholesaleWarehousesTable).where(catalogFilter("wholesale_warehouses", catalogCountries(req.user!)));
+    .from(wholesaleWarehousesTable).where(catalogFilter("wholesale_warehouses", selectedCatalogCountries(req.user!, req.query.country)));
 
   const sellers = await db
     .selectDistinct({ sellerId: wholesaleWarehousesTable.sellerId })
-    .from(wholesaleWarehousesTable).where(catalogFilter("wholesale_warehouses", catalogCountries(req.user!)));
+    .from(wholesaleWarehousesTable).where(catalogFilter("wholesale_warehouses", selectedCatalogCountries(req.user!, req.query.country)));
 
   res.json({
     products: {
@@ -3683,6 +3737,35 @@ router.get("/wholesale/admin/overview", requireWholesaleAuthAccess, async (req, 
     sellers: sellers.length,
     publicLaunch: WHOLESALE_PUBLIC_LAUNCH,
   });
+});
+
+// Separate staff catalog read. Public /wholesale/products remains approved-only.
+router.get("/wholesale/admin/products", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
+  const role = getRole(req.user);
+  if ((role !== "admin" && role !== "superadmin") || isAdminAccessSuspended(req.user)) {
+    res.status(403).json({ error: "Admin only" });
+    return;
+  }
+  const countries = selectedCatalogCountries(req.user!, req.query.country);
+  const status = String(req.query.status ?? "").trim();
+  const q = String(req.query.q ?? "").trim().slice(0, 100);
+  const { limit, offset } = parsePagination(req.query);
+  const where = and(
+    catalogFilter("wholesale_products", countries),
+    status ? eq(wholesaleProductsTable.status, status) : undefined,
+    q ? or(ilike(wholesaleProductsTable.title, '%' + q + '%'), ilike(usersTable.name, '%' + q + '%')) : undefined,
+  );
+  const [count] = await db.select({ total: sql<number>`count(*)::int` })
+    .from(wholesaleProductsTable).leftJoin(usersTable, eq(wholesaleProductsTable.sellerId, usersTable.id)).where(where);
+  const rows = await db.select({ product: wholesaleProductsTable, sellerName: usersTable.name, sellerAvatar: usersTable.avatar })
+    .from(wholesaleProductsTable).leftJoin(usersTable, eq(wholesaleProductsTable.sellerId, usersTable.id))
+    .where(where).orderBy(desc(wholesaleProductsTable.createdAt), desc(wholesaleProductsTable.id))
+    .limit(limit).offset(offset);
+  const total = Number(count?.total ?? 0);
+  res.json({ products: rows.map(r => ({
+    ...shapeProduct(r.product, { id: r.product.sellerId, name: r.sellerName ?? "", avatar: r.sellerAvatar }, [], null, { hideStock: false }),
+    viewerIsOwner: false,
+  })), pagination: { limit, offset, total, hasMore: offset + rows.length < total } });
 });
 
 /* ─── Derived seller/admin reads (real Postgres aggregates — no mock data) ─ */
@@ -3898,7 +3981,7 @@ router.get("/wholesale/admin/countries", requireWholesaleAuthAccess, async (req,
 });
 
 router.get("/wholesale/admin/sellers", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
-  if (!req.user?.isSuperAdmin && !req.user?.isAdmin) {
+  if (!hasRole(req.user, "admin") || isAdminAccessSuspended(req.user)) {
     res.status(403).json({ error: "Admin only" });
     return;
   }
@@ -3914,7 +3997,7 @@ router.get("/wholesale/admin/sellers", requireWholesaleAuthAccess, async (req, r
     })
     .from(wholesaleWarehousesTable)
     .leftJoin(usersTable, eq(wholesaleWarehousesTable.sellerId, usersTable.id))
-    .where(catalogFilter("wholesale_warehouses", catalogCountries(req.user!)))
+    .where(catalogFilter("wholesale_warehouses", selectedCatalogCountries(req.user!, req.query.country)))
     .groupBy(wholesaleWarehousesTable.sellerId, usersTable.name, usersTable.avatar)
     .orderBy(desc(sql`count(*)`), wholesaleWarehousesTable.sellerId)
     .limit(pageSize + 1)
@@ -3935,7 +4018,7 @@ router.get("/wholesale/admin/sellers", requireWholesaleAuthAccess, async (req, r
 });
 
 router.get("/wholesale/admin/chats", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
-  if (!req.user?.isSuperAdmin && !req.user?.isAdmin) {
+  if (!hasRole(req.user, "admin") || isAdminAccessSuspended(req.user)) {
     res.status(403).json({ error: "Admin only" });
     return;
   }
@@ -3951,7 +4034,7 @@ router.get("/wholesale/admin/chats", requireWholesaleAuthAccess, async (req, res
       conversationType: conversationsTable.conversationType,
     })
     .from(conversationsTable)
-    .where(and(eq(conversationsTable.conversationType, "wholesale"), wholesaleRecordFilter("chat", catalogCountries(req.user!))))
+    .where(and(eq(conversationsTable.conversationType, "wholesale"), wholesaleRecordFilter("chat", selectedCatalogCountries(req.user!, req.query.country))))
     .orderBy(desc(conversationsTable.lastMessageAt), desc(conversationsTable.id))
     .limit(pageSize + 1)
     .offset((page - 1) * pageSize);
@@ -3969,7 +4052,7 @@ router.get("/wholesale/admin/chats", requireWholesaleAuthAccess, async (req, res
 });
 
 router.get("/wholesale/admin/flags", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
-  if (!req.user?.isSuperAdmin && !req.user?.isAdmin) {
+  if (!hasRole(req.user, "admin") || isAdminAccessSuspended(req.user)) {
     res.status(403).json({ error: "Admin only" });
     return;
   }
@@ -3981,7 +4064,7 @@ router.get("/wholesale/admin/flags", requireWholesaleAuthAccess, async (req, res
     .select({ id: p.id, title: p.title, images: p.images, warehouseId: p.warehouseId, status: p.status })
     .from(p)
     .where(and(
-      catalogFilter("wholesale_products", catalogCountries(req.user!)),
+      catalogFilter("wholesale_products", selectedCatalogCountries(req.user!, req.query.country)),
       eq(p.status, "active"),
       or(sql`cardinality(${p.images}) = 0`, sql`${p.warehouseId} IS NULL`),
     ))
@@ -3992,7 +4075,7 @@ router.get("/wholesale/admin/flags", requireWholesaleAuthAccess, async (req, res
 });
 
 router.get("/wholesale/admin/reports", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
-  if (!req.user?.isSuperAdmin && !req.user?.isAdmin) {
+  if (!hasRole(req.user, "admin") || isAdminAccessSuspended(req.user)) {
     res.status(403).json({ error: "Admin only" });
     return;
   }
@@ -4001,7 +4084,7 @@ router.get("/wholesale/admin/reports", requireWholesaleAuthAccess, async (req, r
   const pageSize = 100;
   const disputes = await db
     .select()
-    .from(wholesaleDisputesTable).where(wholesaleRecordFilter("dispute", catalogCountries(req.user!)))
+    .from(wholesaleDisputesTable).where(wholesaleRecordFilter("dispute", selectedCatalogCountries(req.user!, req.query.country)))
     .orderBy(desc(wholesaleDisputesTable.createdAt), desc(wholesaleDisputesTable.id))
     .limit(pageSize).offset((page - 1) * pageSize);
 
@@ -4010,11 +4093,11 @@ router.get("/wholesale/admin/reports", requireWholesaleAuthAccess, async (req, r
       open: sql<number>`count(*) filter (where ${wholesaleDisputesTable.status} = 'open')::int`,
       total: sql<number>`count(*)::int`,
     })
-    .from(wholesaleDisputesTable).where(wholesaleRecordFilter("dispute", catalogCountries(req.user!)));
+    .from(wholesaleDisputesTable).where(wholesaleRecordFilter("dispute", selectedCatalogCountries(req.user!, req.query.country)));
 
   const reports = await db
     .select()
-    .from(wholesaleReportsTable).where(wholesaleRecordFilter("report", catalogCountries(req.user!)))
+    .from(wholesaleReportsTable).where(wholesaleRecordFilter("report", selectedCatalogCountries(req.user!, req.query.country)))
     .orderBy(desc(wholesaleReportsTable.createdAt), desc(wholesaleReportsTable.id))
     .limit(pageSize).offset((page - 1) * pageSize);
 
@@ -4023,7 +4106,7 @@ router.get("/wholesale/admin/reports", requireWholesaleAuthAccess, async (req, r
       open: sql<number>`count(*) filter (where ${wholesaleReportsTable.status} = 'open')::int`,
       total: sql<number>`count(*)::int`,
     })
-    .from(wholesaleReportsTable).where(wholesaleRecordFilter("report", catalogCountries(req.user!)));
+    .from(wholesaleReportsTable).where(wholesaleRecordFilter("report", selectedCatalogCountries(req.user!, req.query.country)));
 
   res.json({
     page,
@@ -4101,49 +4184,6 @@ async function setWholesaleProductFeatured(productId: number, sellerId: number, 
     eq(notificationsTable.referenceId, productId),
     eq(notificationsTable.userId, sellerId),
   ));
-}
-
-async function wholesaleManagedSellerIds(userId: number): Promise<number[]> {
-  // Catalog write requires an accepted membership row — never notification isRead.
-  const memberships = await db
-    .select({ sellerId: wholesaleTeamMembersTable.sellerId })
-    .from(wholesaleTeamMembersTable)
-    .where(and(
-      eq(wholesaleTeamMembersTable.memberUserId, userId),
-      eq(wholesaleTeamMembersTable.status, "active"),
-    ));
-  // Store managers (users.managed_seller_id) must manage that seller’s catalog too.
-  const [me] = await db
-    .select({ managedSellerId: usersTable.managedSellerId })
-    .from(usersTable)
-    .where(eq(usersTable.id, userId))
-    .limit(1);
-  const managed = Number(me?.managedSellerId ?? 0);
-  return [
-    ...new Set(
-      [
-        userId,
-        ...(managed > 0 ? [managed] : []),
-        ...memberships.map((row) => row.sellerId).filter((id) => id > 0),
-      ].filter((id) => Number.isFinite(id) && id > 0),
-    ),
-  ];
-}
-
-/** True when the viewer owns or manages this product (seller, warehouse seller, or store manager). */
-async function viewerOwnsWholesaleProduct(opts: {
-  userId: number | null | undefined;
-  productSellerId: number;
-  warehouseSellerId?: number | null;
-}): Promise<boolean> {
-  const uid = Number(opts.userId ?? 0);
-  if (!(uid > 0)) return false;
-  const productSellerId = Number(opts.productSellerId ?? 0);
-  const warehouseSellerId = Number(opts.warehouseSellerId ?? 0);
-  const managed = await wholesaleManagedSellerIds(uid);
-  if (productSellerId > 0 && managed.includes(productSellerId)) return true;
-  if (warehouseSellerId > 0 && managed.includes(warehouseSellerId)) return true;
-  return false;
 }
 
 router.get("/wholesale/compare", requireWholesaleAuthAccess, async (req, res): Promise<void> => {

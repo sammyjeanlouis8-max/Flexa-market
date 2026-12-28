@@ -19,6 +19,7 @@ export type DigitalListing = {
   country?: string | null;
   language?: string | null;
   status?: string;
+  rejectionReason?: string | null;
   checkoutEnabled?: boolean;
   updatedAt?: string;
   startingPriceCents?: number | null;
@@ -120,6 +121,7 @@ function mapListing(raw: DigitalListing & Record<string, unknown>): DigitalListi
     country: (raw.country as string | null | undefined) ?? null,
     language: (raw.language as string | null | undefined) ?? null,
     status: (raw.status as string | undefined) ?? undefined,
+    rejectionReason: (raw.rejectionReason as string | null | undefined) ?? null,
     checkoutEnabled: false,
     updatedAt: (raw.updatedAt ?? raw.updated_at) as string | undefined,
     startingPriceCents:

@@ -52,10 +52,12 @@ export default function WholesaleQuoteDetail() {
         action,
         note: changeNote,
         acceptTerms: action === "accept" ? acceptTerms : undefined,
+        expectedVersion: action === "accept" ? quote.version : undefined,
       });
       await load();
     } catch (e: any) {
       setError(e?.message || "Action failed");
+      await load();
     } finally {
       setBusy(false);
     }

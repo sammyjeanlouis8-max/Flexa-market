@@ -25,7 +25,7 @@ const help = readFileSync(
 describe("wholesale audit 2026 corrections", () => {
   it("inquiry qty does not oracle stock when showStock=false", () => {
     expect(routes).toContain("inquiryIncludeStock");
-    expect(routes).toMatch(/qtyProvided && inquiryIncludeStock && !validateWholesaleQuantity/);
+    expect(routes).toMatch(/inquiryIncludeStock && !validateWholesaleQuantity/);
     expect(routes).toMatch(/!inquiryIncludeStock/);
   });
 
@@ -97,7 +97,8 @@ describe("wholesale audit 2026 corrections", () => {
 
   it("team invites require accept before managed access", () => {
     expect(routes).toContain("wholesaleTeamMembersTable");
-    expect(routes).toContain('eq(wholesaleTeamMembersTable.status, "active")');
+    const viewer = readFileSync(join(__dirname, "../lib/wholesaleViewer.ts"), "utf8");
+    expect(viewer).toContain('eq(wholesaleTeamMembersTable.status, "active")');
     expect(routes).toContain("/wholesale/seller/team/accept");
     expect(routes).toContain("Verify a depot before inviting team members");
   });

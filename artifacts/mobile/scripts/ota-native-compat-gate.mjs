@@ -10,7 +10,9 @@
  *   EXPO_TOKEN — required to query EAS builds (optional with --allow-missing-binary for dry docs runs)
  *   OTA_BASE_SHA — optional git SHA to diff against (default: origin/main)
  */
-import { execFileSync, spawnSync } from "node:child_process";
+import { buildChannel, buildRuntime, matchingBuilds, targetPlatforms } from "./ota-build-match.mjs";
+import { verifyLocalAndroidBuild } from "./verify-local-android-aab.mjs";
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -23,6 +25,13 @@ const args = process.argv.slice(2);
 const channel =
   args.includes("--channel") ? args[args.indexOf("--channel") + 1] : "preview";
 const allowMissingBinary = args.includes("--allow-missing-binary");
+const target = args.includes("--platform") ? args[args.indexOf("--platform") + 1] : "all";
+if (!target) throw new Error("Missing OTA platform");
+const platforms = targetPlatforms(target);
+const localAndroid = args.includes("--verify-local-android-95");
+if (localAndroid && (channel !== "production" || target !== "android" || allowMissingBinary)) {
+  throw new Error("Verified local Android is restricted to a real Android-only production compatibility check.");
+}
 
 const NATIVE_GLOBS = [
   "artifacts/mobile/app.json",
@@ -55,7 +64,7 @@ function gitDiffNative(baseSha) {
     ["diff", "--name-only", `${baseSha}...HEAD`, "--", ...NATIVE_GLOBS],
     { cwd: repoRoot, encoding: "utf8" },
   );
-  if (out.status !== 0) return [];
+  if (out.status !== 0) throw new Error("Cannot verify native diff against " + baseSha);
   return (out.stdout || "")
     .split("\n")
     .map((s) => s.trim())
@@ -64,6 +73,7 @@ function gitDiffNative(baseSha) {
 
 function fingerprint(platform) {
   const raw = run("npx", [
+    "--no-install",
     "expo-updates",
     "fingerprint:generate",
     "--platform",
@@ -79,7 +89,7 @@ function fingerprint(platform) {
   }
 }
 
-console.log(`OTA native compatibility gate (channel=${channel})`);
+console.log(`OTA native compatibility gate (channel=${channel}, platform=${target})`);
 
 const appJson = JSON.parse(readFileSync(path.join(mobileDir, "app.json"), "utf8"));
 const policy = appJson.expo?.runtimeVersion?.policy;
@@ -89,12 +99,7 @@ if (policy !== "fingerprint") {
 }
 
 const baseSha = process.env.OTA_BASE_SHA || "origin/main";
-let nativeChanged = [];
-try {
-  nativeChanged = gitDiffNative(baseSha);
-} catch {
-  nativeChanged = [];
-}
+const nativeChanged = gitDiffNative(baseSha);
 if (nativeChanged.length) {
   console.error("Native-sensitive paths changed since base — a new binary build is required before OTA:");
   for (const f of nativeChanged) console.error(`  - ${f}`);
@@ -102,13 +107,12 @@ if (nativeChanged.length) {
   process.exit(2);
 }
 
-let iosFp;
-let androidFp;
+const fingerprints = {};
 try {
-  iosFp = fingerprint("ios");
-  androidFp = fingerprint("android");
-  console.log(`iOS fingerprint: ${iosFp}`);
-  console.log(`Android fingerprint: ${androidFp}`);
+  for (const platform of platforms) {
+    fingerprints[platform] = fingerprint(platform);
+    console.log(`${platform} fingerprint: ${fingerprints[platform]}`);
+  }
 } catch (e) {
   console.error(String(e.message || e));
   if (allowMissingBinary) {
@@ -130,53 +134,46 @@ if (!process.env.EXPO_TOKEN) {
 let builds = [];
 try {
   const json = run("npx", [
-    "eas-cli",
+    "--yes",
+    "eas-cli@28.5.0",
     "build:list",
     "--non-interactive",
     "--json",
     "--status=finished",
-    "--limit=20",
+    "--limit=50",
     `--channel=${channel}`,
   ]);
   builds = JSON.parse(json);
-  if (!Array.isArray(builds)) builds = [];
+  if (!Array.isArray(builds)) throw new Error("Invalid build list");
 } catch (e) {
   console.warn(`Could not list EAS builds: ${e.message || e}`);
   if (!allowMissingBinary) process.exit(1);
   process.exit(0);
 }
 
-const fps = new Set([iosFp, androidFp].filter(Boolean));
-const match = builds.find((b) => {
-  // EAS JSON may put the fingerprint hash on fingerprint.hash while
-  // runtimeVersion is null/undefined for policy=fingerprint builds.
-  const rv =
-    b.runtimeVersion ||
-    b?.fingerprint?.hash ||
-    b?.fingerprintHash ||
-    b?.appVersion ||
-    "";
-  return fps.has(String(rv));
-});
-
-if (!match) {
-  console.error(
-    `No finished EAS build on channel "${channel}" matches the current fingerprint(s).`,
-  );
-  console.error(
-    "Installed store/TestFlight binaries built with runtimeVersion policy=appVersion will NOT receive fingerprint OTAs.",
-  );
-  console.error(
-    "Ship one new iOS + Android binary (preview-testflight or production profile) to activate OTA, then re-run publish.",
-  );
-  if (allowMissingBinary) {
-    console.warn("Continuing due to --allow-missing-binary (documentation / dry-run only).");
-    process.exit(0);
-  }
-  process.exit(3);
+const matches = matchingBuilds(builds, channel, fingerprints, target);
+if (localAndroid) {
+  // Do not trust the incomplete catalog metadata. Verify the actual, immutable signed AAB.
+  const proof = await verifyLocalAndroidBuild({
+    buildId: process.env.OTA_ANDROID_LOCAL_BUILD_ID,
+    fingerprint: fingerprints.android,
+    mobileDir,
+  });
+  matches[0].build = proof;
 }
-
-console.log(
-  `Compatible binary found: id=${match.id} platform=${match.platform} runtimeVersion=${match.runtimeVersion}`,
-);
-console.log("OTA publish may proceed for JS-only changes.");
+for (const { platform, hash, build } of matches) {
+  if (build) {
+    console.log(`Compatible binary found: id=${build.id} platform=${platform} runtimeVersion=${hash} build=${build.appBuildVersion}`);
+  } else {
+    console.error(`No finished ${platform} build on ${channel} matches ${hash}.`);
+    for (const b of builds.filter((item) => item.platform?.toLowerCase() === platform).slice(0, 3)) {
+      console.log(`${platform} candidate: id=${b.id} build=${b.appBuildVersion} channel=${buildChannel(b)} runtime=${buildRuntime(b) || "unknown"}`);
+    }
+  }
+}
+if (matches.some(({ build }) => !build)) {
+  if (allowMissingBinary) console.warn("Dry run only. Compatibility unverified.");
+  else process.exit(3);
+} else {
+  console.log(`All requested platforms have verified compatible binaries (${target}).`);
+}

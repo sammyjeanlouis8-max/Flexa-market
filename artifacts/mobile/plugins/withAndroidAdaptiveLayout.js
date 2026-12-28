@@ -16,6 +16,13 @@ function applyAdaptiveLayout(manifest) {
   if (!activity?.$) throw new Error("Android launcher activity is missing; cannot apply adaptive layout");
   activity.$["android:screenOrientation"] = "unspecified";
   activity.$["android:resizeableActivity"] = "true";
+  // Changing display scale recreated MainActivity mid-session while the
+  // React process stayed alive. Let the existing React Native resize path
+  // receive density changes as well, only on a size-aware launcher.
+  const handled = (activity.$["android:configChanges"] || "").split("|");
+  if (handled.includes("screenSize") && !handled.includes("density")) {
+    activity.$["android:configChanges"] = [...handled, "density"].join("|");
+  }
   delete activity.$["android:maxAspectRatio"];
   delete activity.$["android:minAspectRatio"];
   return manifest;

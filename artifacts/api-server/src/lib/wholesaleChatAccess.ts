@@ -23,18 +23,17 @@ export function wholesaleChatDenial(
   },
 ) {
   const scope = wholesaleChatScope(user);
-  if (scope.role === "superadmin") return null;
   const { product, warehouse } = listing;
   if (scope.role === "admin") {
     if (!matchesCatalogCountry(scope.countries, product.country)) {
       return { status: 403, error: "Forbidden" };
     }
-    if (product.status !== "active" || product.reviewStatus !== "approved") {
-      return { status: 404, error: "Product not found" };
-    }
+  }
+  if (product.status !== "active" || product.reviewStatus !== "approved") {
+    return { status: 404, error: "Product not found" };
   }
   // Use the listing's authorized country, never a country supplied by the chat client.
-  const buyerCountry = scope.role === "admin" ? product.country : scope.country;
+  const buyerCountry = scope.role === "buyer" ? scope.country : product.country;
   if (!buyerCountry || !isWarehouseBuyerVisible({ warehouse, product, buyerCountry })) {
     return {
       status: 400,

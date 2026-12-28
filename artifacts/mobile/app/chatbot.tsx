@@ -1,6 +1,7 @@
 /**
  * FlexaBot — POST /api/chatbot/message
  */
+import { confirmAiSharing } from "@/lib/aiConsent";
 import { Feather } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
@@ -8,7 +9,6 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
-  KeyboardAvoidingView,
   Linking,
   Platform,
   Pressable,
@@ -18,8 +18,10 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ChatKeyboardFrame } from "@/components/chat/ChatKeyboardFrame";
 import { AppHeader } from "@/components/shell/AppHeader";
 import colors from "@/constants/colors";
+import { useLanguage } from "@/context/LanguageContext";
 import { useAuth } from "@/context/AuthContext";
 import { mapWebPathToNative } from "@/lib/nativePath";
 import { apiRequest } from "@/lib/request";
@@ -38,13 +40,13 @@ type Msg = {
 export default function ChatbotScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const { lang, t } = useLanguage();
   const { token, isLoading: authLoading } = useAuth();
   const [messages, setMessages] = useState<Msg[]>([
     {
       id: "hi",
       role: "assistant",
-      content:
-        "Hi — I'm FlexaBot. I can help with orders, delivery, payments (card), and account questions. Wallet tools are not available in the app. For account changes I'll point you to Support.",
+      content: "",
     },
   ]);
   const [draft, setDraft] = useState("");
@@ -78,6 +80,7 @@ export default function ChatbotScreen() {
         router.push("/auth/login");
         return;
       }
+      if (!await confirmAiSharing(lang, "chat")) return;
       setDraft("");
       const userMsg: Msg = { id: `u-${Date.now()}`, role: "user", content };
       setMessages((prev) => [...prev, userMsg]);
@@ -93,7 +96,7 @@ export default function ChatbotScreen() {
         }>("/chatbot/message", {
           token,
           method: "POST",
-          body: { messages: history },
+          body: { messages: history, aiConsent: "chat-v1" },
         });
         const links = Array.isArray(res.deepLinks) ? res.deepLinks : [];
         if (res.escalateSuggested && !links.includes("/support")) links.push("/support");
@@ -121,7 +124,7 @@ export default function ChatbotScreen() {
         setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 80);
       }
     },
-    [messages, sending, token, router],
+    [messages, sending, token, router, lang],
   );
 
   if (!authLoading && !token) {
@@ -132,9 +135,9 @@ export default function ChatbotScreen() {
           <View style={styles.emptyIcon}>
             <Feather name="cpu" size={28} color={FOREST} />
           </View>
-          <Text style={styles.emptyTitle}>Sign in to chat with FlexaBot</Text>
+          <Text style={styles.emptyTitle}>{t("guest_bot")}</Text>
           <Pressable testID="auto-chatbot-1eeb54c8" style={styles.cta} onPress={() => router.push("/auth/login")}>
-            <Text style={styles.ctaText}>Log in</Text>
+            <Text style={styles.ctaText}>{t("guest_signIn")}</Text>
           </Pressable>
         </View>
       </View>
@@ -154,7 +157,7 @@ export default function ChatbotScreen() {
           status ? (
             <View style={styles.statusPill}>
               <View style={[styles.statusDot, { backgroundColor: statusDot }]} />
-              <Text style={styles.status}>{status}</Text>
+              <Text style={styles.status}>{status === "Online" ? t("guest_online") : status === "Limited" ? t("guest_limited") : t("guest_offline")}</Text>
             </View>
           ) : null
         }
@@ -170,14 +173,13 @@ export default function ChatbotScreen() {
         </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.shellTitle}>FlexaBot</Text>
-          <Text style={styles.shellSub}>Verified answers · orders, delivery & account</Text>
+          <Text style={styles.shellSub}>{t("guest_botSub")}</Text>
         </View>
       </LinearGradient>
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-      >
+      <ChatKeyboardFrame top={0} bottom={insets.bottom} backgroundColor="#F8FAFC">
         <FlatList
+          style={{ flex: 1 }}
+          keyboardShouldPersistTaps="handled"
           ref={listRef}
           data={messages}
           keyExtractor={(m) => m.id}
@@ -201,7 +203,7 @@ export default function ChatbotScreen() {
                   </View>
                   <Text style={styles.botLabel}>FlexaBot</Text>
                 </View>
-                <Text style={[styles.text, { color: colors.light.text }]}>{item.content}</Text>
+                <Text style={[styles.text, { color: colors.light.text }]}>{item.id === "hi" ? t("guest_intro") : item.content}</Text>
                 {item.deepLinks?.length ? (
                   <View style={styles.links}>
                     {item.deepLinks.map((l) => (
@@ -219,17 +221,18 @@ export default function ChatbotScreen() {
             sending ? (
               <View style={styles.typing}>
                 <ActivityIndicator color={FOREST} size="small" />
-                <Text style={styles.typingText}>Thinking…</Text>
+                <Text style={styles.typingText}>{t("guest_thinking")}</Text>
               </View>
             ) : null
           }
         />
-        <View style={[styles.composer, { paddingBottom: Math.max(insets.bottom, 10) }]}>
+        <View style={[styles.composer, { paddingBottom: Platform.OS === "android" ? 8 : Math.max(insets.bottom, 10) }]}>
           <TextInput
+            testID="flexabot-input"
             style={styles.input}
             value={draft}
             onChangeText={setDraft}
-            placeholder="Ask FlexaBot…"
+            placeholder={t("guest_askBot")}
             placeholderTextColor="#94A3B8"
             multiline
             maxLength={2000}
@@ -244,7 +247,7 @@ export default function ChatbotScreen() {
             <Feather name="send" size={18} color="#fff" />
           </Pressable>
         </View>
-      </KeyboardAvoidingView>
+      </ChatKeyboardFrame>
     </View>
   );
 }

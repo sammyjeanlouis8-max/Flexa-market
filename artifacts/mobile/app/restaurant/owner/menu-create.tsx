@@ -28,6 +28,7 @@ import {
   fetchRestaurant,
 } from "@/lib/restaurantApi";
 import { restaurantTheme as T } from "@/lib/restaurantTheme";
+import { WEEKDAY_CHOICES } from "@/lib/restaurantAvailability";
 
 function parsePrice(raw: string): number | null {
   const amount = Number(String(raw || "").trim().replace(",", "."));
@@ -59,6 +60,7 @@ export default function OwnerMenuCreateScreen() {
   const [formAllergens, setFormAllergens] = useState("");
   const [availableFrom, setAvailableFrom] = useState("08:00");
   const [availableUntil, setAvailableUntil] = useState("20:00");
+  const [recurringWeekdays, setRecurringWeekdays] = useState<number[]>([]);
   const [publicationCountry, setPublicationCountry] = useState("Haiti");
   const submitting = React.useRef(false);
   const savedModel = React.useRef<{ key: string; dish: Awaited<ReturnType<typeof createDishModel>> } | null>(null);
@@ -161,9 +163,10 @@ export default function OwnerMenuCreateScreen() {
           price: dish.price,
           currency: dish.currency || formCurrency,
           allergens: dish.allergens,
-          category: category.trim() || null,
+          category: category.trim() || menuCategory,
           availableFrom: availableFrom.trim(),
           availableUntil: availableUntil.trim(),
+          recurringWeekdays,
         },
         { token },
       );
@@ -335,6 +338,27 @@ export default function OwnerMenuCreateScreen() {
             cancelLabel={tx("common_cancel", "Cancel")}
             confirmLabel={tx("common_save", "Save")}
           />
+        </View>
+        <Text style={styles.label}>{tx("restaurant_availableDays", "Available days")}</Text>
+        <View style={styles.chipRowContent}>
+          {WEEKDAY_CHOICES.map((day) => {
+            const on = recurringWeekdays.includes(day.id);
+            const label = lang === "ht" ? day.ht : lang === "es" ? day.es : lang === "en" ? day.en : day.fr;
+            return (
+              <Pressable
+                key={day.id}
+                style={[styles.chip, on && styles.chipOn]}
+                onPress={() =>
+                  setRecurringWeekdays((prev) =>
+                    prev.includes(day.id) ? prev.filter((d) => d !== day.id) : [...prev, day.id],
+                  )
+                }
+                testID={`restaurant-menu-weekday-${day.id}`}
+              >
+                <Text style={[styles.chipText, on && styles.chipTextOn]}>{label}</Text>
+              </Pressable>
+            );
+          })}
         </View>
 
         <Pressable

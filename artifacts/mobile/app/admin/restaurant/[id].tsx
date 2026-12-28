@@ -1,3 +1,6 @@
+import { Heading } from "@/components/admin/ControlUI";
+import { Field } from "@/components/admin/ControlRecords";
+import { useControlUI } from "@/components/admin/ControlUI";
 import { useAdminControl } from "@/context/AdminControlContext";
 import { Redirect } from "expo-router";
 /**
@@ -32,6 +35,7 @@ import {
 } from "@/lib/restaurantApi";
 
 export default function AdminRestaurantDetailScreen() {
+  const styles=useStyles();
   const { id } = useLocalSearchParams<{ id: string }>();
   const restaurantId = Number(id) || 0;
   const { token } = useAuth();
@@ -111,15 +115,13 @@ export default function AdminRestaurantDetailScreen() {
   return (
     <FlexaControlShell activeTab="more">
       <ScrollView contentContainerStyle={styles.pad}>
-        <Pressable onPress={() => router.back()}>
-          <Text style={styles.back}>← Back</Text>
-        </Pressable>
+
         {err ? <Text style={styles.err}>{err}</Text> : null}
         {!r ? (
           <Text style={styles.meta}>Restaurant not found</Text>
         ) : (
           <>
-            <Text style={styles.title}>{r.name}</Text>
+            <Heading title={r.name} icon="shopping-bag"/>
             <Text style={styles.meta}>
               #{r.id} · {r.status} · ID {r.identityStatus} · {r.country}
             </Text>
@@ -459,6 +461,7 @@ export default function AdminRestaurantDetailScreen() {
 }
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  const styles=useStyles();
   return (
     <View style={styles.section}>
       <Text style={styles.sectionTitle}>{title}</Text>
@@ -468,12 +471,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 }
 
 function Line({ label, value }: { label: string; value: string }) {
-  return (
-    <Text style={styles.meta}>
-      <Text style={{ fontWeight: "800", color: "#0F172A" }}>{label}: </Text>
-      {value}
-    </Text>
-  );
+  return <Field label={label} value={value}/>;
 }
 
 function Btn({
@@ -487,6 +485,7 @@ function Btn({
   danger?: boolean;
   disabled?: boolean;
 }) {
+  const styles=useStyles();
   return (
     <Pressable
       onPress={onPress}
@@ -498,33 +497,36 @@ function Btn({
   );
 }
 
-const styles = StyleSheet.create({
-  pad: { padding: 14, paddingBottom: 48 },
-  back: { color: "#0F766E", fontWeight: "800", marginBottom: 8 },
-  title: { fontSize: 22, fontWeight: "900", color: "#0F172A" },
+function useStyles(){
+  const ui=useControlUI();
+  return React.useMemo(()=>StyleSheet.create({
+  pad: { width:"100%",maxWidth:820,alignSelf:"center",padding:16, paddingBottom: 48 },
+  back: { color: "#096841", fontWeight: "800", marginBottom: 8 },
+  title: { fontSize: 26, fontWeight: "800", color: ui.text },
   section: {
     marginTop: 14,
-    backgroundColor: "#fff",
+    backgroundColor: ui.card,
     borderRadius: 14,
-    padding: 12,
+    padding: 16,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "#E2E8F0",
+    borderColor: ui.border,
   },
-  sectionTitle: { fontSize: 15, fontWeight: "900", color: "#0F172A", marginBottom: 8 },
-  meta: { fontSize: 13, color: "#64748B", marginBottom: 4, lineHeight: 18 },
+  sectionTitle: { fontSize: 18, fontWeight: "800", color: ui.text, marginBottom: 8 },
+  meta: { fontSize: 13, color: ui.muted, marginBottom: 4, lineHeight: 18 },
   hint: { fontSize: 12, color: "#94A3B8", marginBottom: 8 },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 8 },
   btn: {
-    backgroundColor: "#0F766E",
+    backgroundColor: "#096841",
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    minHeight: 40,
+    minHeight: 44,
     justifyContent: "center",
   },
   btnDanger: { backgroundColor: "#B91C1C" },
   btnText: { color: "#fff", fontWeight: "800", fontSize: 12 },
-  menuRow: { marginBottom: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: "#E2E8F0", paddingBottom: 8 },
-  rowTitle: { fontSize: 14, fontWeight: "700", color: "#0F172A" },
+  menuRow: { marginBottom: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: ui.border, paddingBottom: 8 },
+  rowTitle: { fontSize: 14, fontWeight: "700", color: ui.text },
   err: { color: "#B91C1C", fontWeight: "700", marginBottom: 8 },
-});
+}),[ui.isDark]);
+}

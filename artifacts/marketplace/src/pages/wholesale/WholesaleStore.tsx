@@ -1,3 +1,4 @@
+import { useWholesaleVisit } from "@/lib/wholesaleHistory";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { Link, useLocation, useRoute } from "wouter";
@@ -79,8 +80,9 @@ export default function WholesaleStore() {
     ["reviews", t("wholesale.reviewsTitle")],
     ["warehouses", t("wholesale.heroWarehouses")],
   ] as const;
+  const visit = useWholesaleVisit(`store:${sellerId}:${user?.id}:${country}`, !!first);
   const [selection, select] = useState<{ seller: number; tab: typeof tabs[number][0] }>();
-  const tab = selection?.seller === sellerId ? selection.tab : "products";
+  const tab = selection?.seller === sellerId ? selection.tab : (tabs.find(([key]) => key === visit.saved.tab)?.[0] ?? "products");
 
   return (
     <WholesalePageGate>
@@ -130,7 +132,7 @@ export default function WholesaleStore() {
           </div>
         ) : !first ? null : (
           <>
-            <section className="border-b border-[#F0F0F0] bg-white px-3 py-4 lg:rounded-xl lg:border">
+            <section className="border-b border-[#F0F0F0] bg-white dark:bg-slate-900 dark:border-slate-700 px-3 py-4 lg:rounded-xl lg:border">
               {cover && <img src={cover} alt="" className="mb-3 h-40 w-full rounded-xl object-cover md:h-56" />}
               <div className="flex items-start gap-3">
                 <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full border border-[#EEE] bg-[#FAFAFA]">
@@ -138,18 +140,17 @@ export default function WholesaleStore() {
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <h1 className="text-[18px] font-extrabold text-[#222]">{displayName}</h1>
+                    <h1 className="text-[18px] font-extrabold text-[#222] dark:text-white">{displayName}</h1>
                     {verified ? (
                       <span
-                        className="inline-flex items-center gap-0.5 text-[12px] font-semibold"
-                        style={{ color: ALIBABA.verified }}
+                        className="inline-flex items-center gap-0.5 text-[12px] font-semibold text-emerald-700 dark:text-emerald-300"
                       >
                         <BadgeCheck className="h-4 w-4" />
                         {t("wholesale.verified")}
                       </span>
                     ) : null}
                   </div>
-                  <p className="mt-1 text-sm text-slate-600">
+                  <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
                     {[
                       primaryWh?.city,
                       primaryWh?.country,
@@ -173,8 +174,8 @@ export default function WholesaleStore() {
               <div className="mt-4 flex flex-wrap gap-1.5 pb-1" role="group" aria-label={displayName}>
                 {tabs.map(([id, label]) => (
                   <button key={id} type="button" aria-pressed={id === tab}
-                    onClick={() => select({seller: sellerId, tab: id})}
-                    className="min-h-11 shrink-0 rounded-full border px-2 text-xs sm:px-4 sm:text-sm font-bold text-slate-600 aria-pressed:border-[#005C40] aria-pressed:bg-[#005C40] aria-pressed:text-white">
+                    onClick={() => { visit.save({ tab: id }); select({seller: sellerId, tab: id}); }}
+                    className="min-h-11 shrink-0 rounded-full border px-2 text-xs sm:px-4 sm:text-sm font-bold text-slate-600 dark:text-slate-200 aria-pressed:border-[#005C40] aria-pressed:bg-[#005C40] aria-pressed:text-white">
                     {label}
                   </button>
                 ))}
@@ -215,7 +216,7 @@ export default function WholesaleStore() {
 
             {tab === "products" && <section className="px-3 py-4">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-xl font-extrabold text-slate-900">
+              <h2 className="text-xl font-extrabold text-slate-900 dark:text-white">
                 {owner ? t("wholesale.myProducts") : t("wholesale.products")}
               </h2>
               {owner && products.length > 0 && <Link href="/wholesale/seller" className="inline-flex min-h-11 items-center rounded-full bg-[#005C40] px-4 py-2 text-sm font-bold text-white">+ {t("wholesale.addProduct")}</Link>}

@@ -28,11 +28,22 @@ export function catalogCountries(user: Staff): string[] | null {
   return single ? [canonicalizeMarketplaceCountry(single)!] : null;
 }
 
+/** A country selector can narrow existing staff scope, never expand it. */
+export function selectedCatalogCountries(user: Staff, requested: unknown): string[] | null {
+  const allowed = catalogCountries(user);
+  const value = typeof requested === "string" ? requested.trim() : "";
+  if (!value || value.toLowerCase() === "all") return allowed;
+  const country = canonicalizeMarketplaceCountry(value);
+  if (!country) return [];
+  return matchesCatalogCountry(allowed, country) ? [country] : [];
+}
+
 const entities = {
   beauty_businesses: ["beauty"],
   beauty_services: ["beauty", "beauty_businesses", "business_id"],
   services_businesses: ["services"],
   services_offerings: ["services", "services_businesses", "business_id"],
+  digital_service_listings: ["services", "users", "seller_id"],
   restaurants: ["restaurant"],
   restaurant_dish_models: ["restaurant", "restaurants", "restaurant_id"],
   restaurant_daily_menu_items: ["restaurant", "restaurants", "restaurant_id"],
@@ -55,11 +66,13 @@ export function catalogFilter(table: CatalogTable, countries?: string[] | null):
   return scopedCountry(country, countries);
 }
 
-export async function mayManageCatalog(user: Staff, module: string, name: string, id: number) {
+export async function mayManageCatalog(user: Staff, module: string, name: string, id: number, requestedCountry?: unknown) {
   if (!Object.hasOwn(entities, name) || !Number.isSafeInteger(id) || id < 1) return false;
   const table = name as CatalogTable;
   if (entities[table][0] !== module) return false;
-  const where = catalogFilter(table, catalogCountries(user));
+  const countries = selectedCatalogCountries(user, requestedCountry);
+  if (countries && !countries.length) return false;
+  const where = catalogFilter(table, countries);
   if (!where) return true;
   const rows = await db.execute(sql`select id from ${sql.identifier(table)} where id = ${id} and ${where}`);
   return rows.rows.length === 1;
@@ -87,6 +100,32 @@ export function beautyReportFilter(countries: string[] | null) {
       ((select business_id from beauty_portfolio_items where id = beauty_reports.portfolio_item_id)),
       ((select business_id from beauty_appointments where id = beauty_reports.appointment_id))
     ) refs(id) join beauty_businesses b on b.id = refs.id)`;
+}
+
+/** Commercial service data follows the provider's registered country. */
+export function serviceBookingFilter(countries: string[] | null) {
+  if (!countries) return undefined;
+  return sql`exists (select 1 from services_businesses
+    where services_businesses.id = services_bookings.business_id
+      and ${catalogFilter("services_businesses", countries)})`;
+}
+
+export function serviceAlertFilter(countries: string[] | null) {
+  if (!countries) return undefined;
+  return sql`exists (select 1 from services_bookings
+    where services_bookings.id = services_safety_alerts.booking_id
+      and ${serviceBookingFilter(countries)})`;
+}
+
+export function serviceReportFilter(countries: string[] | null) {
+  if (!countries) return undefined;
+  return sql`(select bool_and(${scopedCountry(sql`b.country`, countries)})
+    from (values (services_reports.business_id),
+      ((select business_id from services_staff where id = services_reports.staff_id)),
+      ((select business_id from services_reviews where id = services_reports.review_id)),
+      ((select business_id from services_portfolio_items where id = services_reports.portfolio_item_id)),
+      ((select business_id from services_bookings where id = services_reports.booking_id))
+    ) refs(id) join services_businesses b on b.id = refs.id)`;
 }
 
 export function autoCatalogFilter(countries: string[] | null) {

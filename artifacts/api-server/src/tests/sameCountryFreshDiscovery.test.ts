@@ -15,9 +15,10 @@ describe("same-country fresh discovery pin", () => {
     expect(listingsSrc).toMatch(/scopePromaxSnapshotGroups\(snapshot\.groups, eligibleListingIds\)/);
   });
 
-  it("does not weave fresh listings into a filtered category or search page", () => {
+  it("does not weave fresh listings into catalog browse, filtered category or search pages", () => {
+    expect(listingsSrc).toMatch(/const promaxSnapshot = catalogBrowse === "1"/);
     expect(listingsSrc).toMatch(
-      /const pinFreshDiscovery = !\(\s*q \|\| category \|\| subcategory \|\| minPrice \|\| maxPrice \|\| condition \|\| location \|\| city \|\| boosted === "true"\s*\)/,
+      /const pinFreshDiscovery = catalogBrowse !== "1" && !\(\s*q \|\| category \|\| subcategory \|\| minPrice \|\| maxPrice \|\| condition \|\| location \|\| city \|\| boosted === "true"\s*\)/,
     );
   });
 });

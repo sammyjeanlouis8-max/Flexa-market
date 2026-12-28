@@ -1,0 +1,48 @@
+import sharp from "sharp";
+import { getWasabiObject } from "./s3";
+
+const limit = 20 * 1024 * 1024;
+const proxy = "/api/storage/wasabi-image";
+
+function photoKey(value: unknown): string | null {
+  if (typeof value !== "string" || !value.trim()) return null;
+  const url = new URL(value, "https://flexamarket.com");
+  if (url.pathname !== proxy || url.protocol !== "https:") return null;
+  const key = url.searchParams.get("key");
+  return key && /^uploads\/(?:images\/(?:[1-9]\d*\/)?)?[a-f0-9-]{36}\.[a-z0-9]+$/i.test(key) ? key : null;
+}
+
+// Only read server-generated keys. Never fetch a client URL or persist its host.
+export async function verifiedListingPhotos(
+  input: unknown, sellerId: number, existing: string[] = [],
+): Promise<string[] | null> {
+  if (!Array.isArray(input) || input.length < 1 || input.length > 5) return null;
+  try {
+    const prior = new Set(existing.map(value => {
+      try { return photoKey(value); } catch { return null; }
+    }));
+    const keys = input.map(photoKey);
+    if (new Set(keys).size !== keys.length) return null;
+    const result: string[] = [];
+    for (const key of keys) {
+      if (!key) return null;
+      const legacy = key.split("/").length <= 3 && prior.has(key);
+      if (!legacy && !key.startsWith(`uploads/images/${sellerId}/`)) return null;
+      // Bound the read even if the object is oversized. Decode sequentially.
+      const object = await getWasabiObject(key, `bytes=0-${limit}`);
+      if (!object.Body) return null;
+      const bytes = await object.Body.transformToByteArray();
+      if (!bytes.length || bytes.length > limit || bytes.length !== object.ContentLength) return null;
+      const image = sharp(bytes, { limitInputPixels: 60_000_000, failOn: "warning" });
+      const meta = await image.metadata();
+      if (!["jpeg", "png", "webp", "gif", "heif"].includes(meta.format) ||
+          !meta.width || !meta.height || meta.width < 2 || meta.height < 2) return null;
+      await image.resize(512, 512, { fit: "inside" }).jpeg().toBuffer();
+      result.push(proxy + "?key=" + encodeURIComponent(key));
+    }
+    return result;
+  } catch {
+    // Missing object, unavailable storage and corrupt images all block publication.
+    return null;
+  }
+}

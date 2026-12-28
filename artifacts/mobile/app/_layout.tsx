@@ -1,3 +1,5 @@
+import {HandoffInbox} from "@/components/Handoff";
+import { Platform } from "react-native";
 import { Fragment } from "react";
 import { useMusicConfiguration, useMusicStatus } from "@/lib/musicFeature";
 /**
@@ -23,6 +25,9 @@ import { NavigationProvider } from "@/context/NavigationContext";
 import { ThemeProvider } from "@/context/ThemeContext";
 import { StripeProviderGate } from "@/components/StripeProviderGate";
 import { startMemoryHygiene } from "@/lib/memoryHygiene";
+import { initCrashReporting } from "@/lib/crashReporting";
+
+initCrashReporting();
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -58,7 +63,8 @@ export default function RootLayout() {
                   <PushBootstrap />
                   <OtaUpdateBootstrap />
                   <BoostAdOverlayHost />
-                  <Stack screenOptions={{ headerShown: false }}>
+                  <Stack screenOptions={{ headerShown: false, orientation: Platform.OS === "ios" ? "portrait" : "default" }}>
+                    <Stack.Screen name="wholesale" options={{ orientation: "default" }} />
                     <Stack.Screen name="(tabs)" />
                     <Stack.Screen name="auth/login" />
                     <Stack.Screen name="auth/register" />
@@ -158,6 +164,7 @@ export default function RootLayout() {
                     <Stack.Screen name="website" />
                     <Stack.Screen name="+not-found" />
                   </Stack>
+                  <HandoffInbox/>
                   <AppDrawer />
                   {enabled ? <MusicChrome /> : null}
                 </NavigationProvider>

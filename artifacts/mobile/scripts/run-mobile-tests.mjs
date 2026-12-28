@@ -12,9 +12,14 @@ const mobileDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..
 const testsDir = path.join(mobileDir, "tests");
 
 const PREFLIGHT_TESTS = [
+  "controlDesign.test.js",
+  "nativeModuleRefinement.test.ts",
+  "searchCatalog.test.ts",
   "walletRemovalNative.test.js",
   "permissionsNative.test.js",
+  "wholesaleRelease.test.mjs",
   "i18nCoverage.test.js",
+  "coreNativeFlowI18n.test.js",
   "supportChatNoVoice.test.js",
   "voiceMessagingNative.test.js",
   "nativePolicy.test.js",
@@ -33,6 +38,7 @@ const PREFLIGHT_TESTS = [
   "autopartsPremiumSellerOnboardingOta.test.js",
   "nativePhotoPickerAutoparts.test.js",
   "restaurantCheckoutCart.test.js",
+  "restaurantDishDetails.test.js",
   "nativeScreensI18n.test.js",
   "webviewPolicy.test.ts",
   "galleryArrowNav.test.js",
@@ -50,7 +56,9 @@ const PREFLIGHT_TESTS = [
   "wholesaleStoreLayout.test.ts",
   "wholesaleNativeBackButton.test.js",
   "storeComplianceGaps.test.js",
+  "videoBoostPurchasePreview.test.js",
   "storeReviewRegression.test.js",
+  "sellerSubscriptionView.test.ts",
   "restaurantNativeUltraProMax.test.js",
   "chatImageBubbleNoBorderOta.test.js",
   "voiceLinearProgressOta.test.js",
@@ -60,6 +68,12 @@ const PREFLIGHT_TESTS = [
   "restaurantQaIsoHide.test.js",
   "shipmentTrackingNative.test.js",
   "homeProductVideoAutoplay.test.js",
+  "uploadChunkSizeParity.test.js",
+  "secureTokenStorage.test.js",
+  "crashReporting.test.js",
+  "chunkSource.test.js",
+  "iosReviewReadiness.test.js",
+  "digitalDevisNative.test.js",
 ];
 
 const available = new Set(readdirSync(testsDir));
@@ -120,6 +134,7 @@ const libSmoke = [
   "lib/mediaUrl.test.ts",
   "lib/planBoosts.test.ts",
   "lib/flexaCurrency.test.ts",
+  "lib/digitalServiceDetailCopy.test.ts",
 ];
 let libPassed = 0;
 for (const rel of libSmoke) {

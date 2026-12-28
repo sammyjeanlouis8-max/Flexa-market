@@ -1,3 +1,4 @@
+import { useLanguage } from "@/context/LanguageContext";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -51,9 +52,10 @@ export function NativeShipmentTracking({
   openOrders,
   openSupport,
   initialNumber,
-  title = "Track Shipment",
+  title,
 }: Props) {
   const insets = useSafeAreaInsets();
+  const { t } = useLanguage();
   const vm = useShipmentTracking(lookup, initialNumber);
   const shipment = vm.shipment;
   const [copied, setCopied] = useState(false);
@@ -101,7 +103,7 @@ export function NativeShipmentTracking({
 
   return (
     <View style={s.root}>
-      <AppHeader title={title} showBack />
+      <AppHeader title={title ?? t("guest_track")} showBack />
 
       <ScrollView
         keyboardShouldPersistTaps="handled"
@@ -114,15 +116,15 @@ export function NativeShipmentTracking({
       >
         <View style={s.hero}>
           <View style={{ flex: 1 }}>
-            <Text style={s.heroTitle}>Track Shipment</Text>
-            <Text style={s.heroSub}>Track your package in real time.</Text>
+            <Text style={s.heroTitle}>{t("guest_track")}</Text>
+            <Text style={s.heroSub}>{t("guest_realTime")}</Text>
           </View>
           <Feather name="package" size={48} color="#FFFFFF" />
         </View>
 
         <View style={s.content}>
           <View style={s.card}>
-            <Text style={s.label}>Tracking Number</Text>
+            <Text style={s.label}>{t("guest_number")}</Text>
             <View style={s.inputWrap}>
               <Feather name="package" size={20} color="#146C43" />
               <TextInput
@@ -134,7 +136,7 @@ export function NativeShipmentTracking({
                 returnKeyType="search"
                 placeholder="FM-XXXXXXXXX"
                 placeholderTextColor="#94A3B8"
-                accessibilityLabel="Tracking Number"
+                accessibilityLabel={t("guest_number")}
                 testID="track-number-input"
                 onSubmitEditing={() => {
                   setCopied(false);
@@ -144,7 +146,7 @@ export function NativeShipmentTracking({
               />
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Clear tracking number"
+                accessibilityLabel={t("guest_clear")}
                 hitSlop={10}
                 testID="track-clear"
                 onPress={vm.clear}
@@ -168,7 +170,7 @@ export function NativeShipmentTracking({
               ) : (
                 <Feather name="search" size={19} color="#FFFFFF" />
               )}
-              <Text style={s.primaryText}>{vm.loading ? "Tracking..." : "Track Shipment"}</Text>
+              <Text style={s.primaryText}>{vm.loading ? t("guest_tracking") : t("guest_track")}</Text>
             </Pressable>
           </View>
 
@@ -177,13 +179,13 @@ export function NativeShipmentTracking({
               <View style={s.errorIcon}>
                 <Feather name="alert-circle" size={32} color="#B91C1C" />
               </View>
-              <Text style={s.errorTitle}>Unable to track shipment</Text>
+              <Text style={s.errorTitle}>{t("guest_trackError")}</Text>
               <Text style={s.errorText}>{vm.error}</Text>
               <Pressable style={s.primary} testID="track-retry" onPress={() => void vm.search()}>
-                <Text style={s.primaryText}>Try again</Text>
+                <Text style={s.primaryText}>{t("guest_retry")}</Text>
               </Pressable>
               <Pressable style={s.secondary} testID="track-another" onPress={vm.clear}>
-                <Text style={s.secondaryText}>Try another number</Text>
+                <Text style={s.secondaryText}>{t("guest_another")}</Text>
               </Pressable>
             </View>
           ) : null}
@@ -198,7 +200,7 @@ export function NativeShipmentTracking({
               style={[s.footerButton, s.outlineButton]}
             >
               <Feather name="package" size={18} color="#146C43" />
-              <Text style={s.secondaryText}>My Orders</Text>
+              <Text style={s.secondaryText}>{t("guest_orders")}</Text>
             </Pressable>
             <Pressable
               accessibilityRole="button"
@@ -207,7 +209,7 @@ export function NativeShipmentTracking({
               style={[s.footerButton, s.mintButton]}
             >
               <Feather name="headphones" size={18} color="#146C43" />
-              <Text style={s.secondaryText}>Contact Support</Text>
+              <Text style={s.secondaryText}>{t("guest_contact")}</Text>
             </Pressable>
           </View>
         </View>
@@ -227,6 +229,7 @@ function ShipmentResultCard({
   copied: boolean;
   setCopied: (v: boolean) => void;
 }) {
+  const { t } = useLanguage();
   return (
     <View style={s.card} testID="track-result">
       <View style={s.row}>
@@ -249,7 +252,7 @@ function ShipmentResultCard({
           ) : null}
         </View>
         <Pressable
-          accessibilityLabel="Copy tracking number"
+          accessibilityLabel={t("guest_copy")}
           accessibilityRole="button"
           style={s.row}
           testID="track-copy"
@@ -263,7 +266,7 @@ function ShipmentResultCard({
           }}
         >
           <Feather name="copy" size={17} color="#146C43" />
-          <Text style={s.secondaryText}>{copied ? "Copied" : "Copy"}</Text>
+          <Text style={s.secondaryText}>{copied ? t("guest_copied") : t("guest_copyButton")}</Text>
         </Pressable>
       </View>
 
@@ -276,7 +279,7 @@ function ShipmentResultCard({
             <Text style={s.statusTitle}>{statusLabel(shipment.status)}</Text>
             <Text style={s.muted}>{statusHint(shipment.status)}</Text>
             {shipment.updatedAt ? (
-              <Text style={s.muted}>Updated {formatTrackingDate(shipment.updatedAt)}</Text>
+              <Text style={s.muted}>{t("guest_updated")} {formatTrackingDate(shipment.updatedAt)}</Text>
             ) : null}
           </View>
         </View>
@@ -284,7 +287,7 @@ function ShipmentResultCard({
         <View style={s.eta}>
           <Feather name="calendar" size={20} color="#146C43" />
           <View style={{ flex: 1 }}>
-            <Text style={s.muted}>Estimated Delivery</Text>
+            <Text style={s.muted}>{t("guest_estimate")}</Text>
             <Text style={s.secondaryText}>
               {formatTrackingDate(shipment.estimatedDelivery) ??
                 (shipment.estimatedMinutes != null
@@ -328,9 +331,9 @@ function ShipmentResultCard({
       </View>
 
       <View style={s.divider} />
-      <Text style={s.label}>Tracking History</Text>
+      <Text style={s.label}>{t("guest_history")}</Text>
       {shipment.events.length === 0 ? (
-        <Text style={s.muted}>No tracking events available yet.</Text>
+        <Text style={s.muted}>{t("guest_none")}</Text>
       ) : (
         shipment.events.map((event, index) => (
           <View key={event.id} style={s.eventRow}>

@@ -1,21 +1,28 @@
+import { DigitalSafetyActions } from "@/components/DigitalSafetyActions";
 import { Feather } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
   Image,
+  Keyboard,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
   Pressable,
   ScrollView,
   Share,
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useGigFavorites } from "@/components/services/GigFavorites";
 import { ServicesShell } from "@/components/services/ServicesShell";
+import { ChatKeyboardFrame } from "@/components/chat/ChatKeyboardFrame";
+import { ensureFocusedInputVisible } from "@/components/KeyboardAwareScrollViewCompat";
 import { stageServiceDraft } from "@/lib/serviceChatDraft";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
@@ -32,7 +39,12 @@ import {
   type DigitalPortfolioProject,
   type DigitalReview,
 } from "@/lib/digitalServicesApi";
+import {
+  digitalCountNoun,
+  localizeDigitalPackageText,
+} from "@/lib/digitalServiceDetailCopy";
 import { reportContent } from "@/lib/engagementApi";
+import { clampGalleryIndex } from "@/lib/galleryNav";
 import { servicesTheme as T } from "@/lib/servicesTheme";
 
 const TIER_ORDER = ["basic", "standard", "premium"];
@@ -47,6 +59,7 @@ export default function DigitalServiceDetailScreen() {
   const { token, user } = useAuth();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { width: winW } = useWindowDimensions();
   const params = useLocalSearchParams<{ id?: string }>();
   const id = Number(params.id);
   const { favorites, toggleFavorite } = useGigFavorites();
@@ -57,12 +70,26 @@ export default function DigitalServiceDetailScreen() {
   const [portfolio, setPortfolio] = useState<DigitalPortfolioProject[]>([]);
   const [selectedPkgId, setSelectedPkgId] = useState<number | null>(null);
   const [galleryIndex, setGalleryIndex] = useState(0);
+  const [galleryWidth, setGalleryWidth] = useState(0);
+  const galleryRef = useRef<ScrollView>(null);
+  const galleryWidthRef = useRef(0);
+  const galleryIndexRef = useRef(0);
   const [loading, setLoading] = useState(true);
   const [publishing, setPublishing] = useState(false);
+  const scrollRef = useRef<ScrollView>(null);
+  const contentRef = useRef<View>(null);
+  const requirementsRef = useRef<TextInput>(null);
+  useEffect(() => {
+    const sub = Keyboard.addListener("keyboardDidShow", () => {
+      if (requirementsRef.current?.isFocused()) ensureFocusedInputVisible(scrollRef, contentRef, requirementsRef);
+    });
+    return () => sub.remove();
+  }, []);
   const [requirements, setRequirements] = useState("");
   useEffect(() => setRequirements(""), [id, user?.id]);
   const [messaging, setMessaging] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [aboutOpen, setAboutOpen] = useState(false);
 
   const load = useCallback(async () => {
     if (!Number.isInteger(id) || id < 1) {
@@ -112,6 +139,8 @@ export default function DigitalServiceDetailScreen() {
   useEffect(() => {
     setLoading(true);
     setGalleryIndex(0);
+    galleryIndexRef.current = 0;
+    galleryRef.current?.scrollTo({ x: 0, y: 0, animated: false });
     void load().finally(() => setLoading(false));
   }, [load]);
 
@@ -127,6 +156,16 @@ export default function DigitalServiceDetailScreen() {
     const all = [cover, ...extras].filter(Boolean) as string[];
     return [...new Set(all)];
   }, [listing]);
+
+  const showGalleryPhoto = useCallback((index: number, fromPager = false) => {
+    const next = clampGalleryIndex(index, gallery.length);
+    galleryIndexRef.current = next;
+    setGalleryIndex(next);
+    const width = galleryWidthRef.current || winW;
+    if (!fromPager && width > 0) {
+      galleryRef.current?.scrollTo({ x: next * width, y: 0, animated: true });
+    }
+  }, [gallery.length, winW]);
 
   const portfolioThumbs = useMemo(() => {
     const imgs: { uri: string; title: string; id: number }[] = [];
@@ -234,84 +273,93 @@ export default function DigitalServiceDetailScreen() {
   }
 
   const features = Array.isArray(selected?.features) ? selected!.features! : [];
-  const stickyPad = Math.max(12, insets.bottom);
+  const stickyPad = 12;
 
   return (
     <ServicesShell
       title={t("services_digitalServices") || "Numérique"}
       scroll={false}
       showBack
+      hideHeader
       showBottomNav={false}
     >
-      <View style={{ flex: 1 }} testID="digital-service-detail">
-        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 28 }}>
+      <ChatKeyboardFrame top={0} bottom={insets.bottom} reserveBottomOnIOS backgroundColor="#fff">
+      <View style={{ flex: 1, backgroundColor: "#fff" }} testID="digital-service-detail">
+        <View style={[styles.detailTop, { paddingTop: insets.top + 6, backgroundColor: "#008F5B" }]}>
+          <Pressable onPress={() => router.back()} style={styles.detailIcon} accessibilityRole="button">
+            <Feather name="arrow-left" size={22} color="#fff" />
+          </Pressable>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.detailTopTitle, { color: "#fff", textAlign: "center" }]} numberOfLines={1}>
+              {t("services_serviceDetail") || "Détail du service"}
+            </Text>
+            {isOwner ? (
+              <Text style={{ color: "rgba(255,255,255,0.82)", textAlign: "center", fontSize: 11, fontWeight: "700" }}>
+                {t("services_navMyServices") || "Mes services"}
+              </Text>
+            ) : null}
+          </View>
+          <Pressable onPress={() => toggleFavorite(id)} style={styles.detailIcon} testID="digital-detail-fav">
+            <Feather name="heart" size={20} color="#fff" />
+          </Pressable>
+          <Pressable onPress={() => void onShare()} style={styles.detailIcon}>
+            <Feather name="share-2" size={20} color="#fff" />
+          </Pressable>
+        </View>
+        <ScrollView ref={scrollRef} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingBottom: 28 }}>
+          <View ref={contentRef} collapsable={false}>
           {loading ? (
             <ActivityIndicator color={T.accent} style={{ marginTop: 24 }} />
           ) : error || !listing ? (
             <Text style={styles.error}>{error || "Not found"}</Text>
           ) : (
             <>
-              <View style={styles.crumbRow}>
-                <Pressable onPress={() => router.push("/services" as any)} hitSlop={6}>
-                  <Feather name="home" size={14} color={T.muted} />
-                </Pressable>
-                <Text style={styles.crumbSep}>›</Text>
-                <Text style={styles.crumb} numberOfLines={1}>
-                  {t("services_digitalFeedTitle") || "Services numériques"}
-                </Text>
-                {listing.category ? (
-                  <>
-                    <Text style={styles.crumbSep}>›</Text>
-                    <Text style={styles.crumb} numberOfLines={1}>
-                      {listing.category}
-                    </Text>
-                  </>
-                ) : null}
-                <View style={{ flex: 1 }} />
-                <Pressable onPress={() => void onShare()} hitSlop={8} style={styles.iconBtn}>
-                  <Feather name="share-2" size={18} color={T.ink} />
-                </Pressable>
-                <Pressable
-                  onPress={() => toggleFavorite(id)}
-                  hitSlop={8}
-                  style={styles.iconBtn}
-                  testID="digital-detail-fav"
-                >
-                  <Feather name="heart" size={18} color={favorited ? T.green : T.ink} />
-                </Pressable>
-              </View>
-
-              <Text style={styles.title}>{listing.title}</Text>
-
-              <View style={styles.proofRow}>
-                {Number(listing.reviewCount) > 0 ? (
-                  <Text style={styles.proof}>
-                    ★ {(Number(listing.avgRating) || 0).toFixed(1)} ({listing.reviewCount}{" "}
-                    {t("services_reviews") || "avis"})
-                  </Text>
-                ) : (
-                  <Text style={styles.proofMuted}>{t("services_newSeller") || "New"}</Text>
-                )}
-                {Number(listing.sellerCompletedOrders) > 0 ? (
-                  <Text style={styles.proof}>
-                    · {listing.sellerCompletedOrders} {t("services_ordersCount") || "commandes"}
-                  </Text>
-                ) : null}
-                {verified ? (
-                  <Text style={styles.verified}>
-                    {" "}
-                    · ✓ {t("services_verifiedProvider") || "Prestataire vérifié"}
-                  </Text>
-                ) : null}
-              </View>
+              {isOwner && listing.status === "rejected" && <View style={{backgroundColor:"#FEF2F2",borderRadius:12,padding:12,gap:4, marginHorizontal: 16}}><Text style={{color:"#991B1B",fontWeight:"800"}}>{t("rejected") || "Rejected"}</Text>{listing.rejectionReason && <Text style={{color:"#991B1B"}}>{listing.rejectionReason}</Text>}</View>}
 
               {gallery.length > 0 ? (
-                <View style={styles.galleryBlock}>
-                  <Image
-                    source={{ uri: gallery[Math.min(galleryIndex, gallery.length - 1)] }}
-                    resizeMode="contain"
-                    style={styles.hero}
-                  />
+                <View style={styles.galleryBlock} testID="digital-service-gallery">
+                  <View
+                    onLayout={(event) => {
+                      const width = Math.round(event.nativeEvent.layout.width);
+                      if (width > 0 && width !== galleryWidthRef.current) {
+                        galleryWidthRef.current = width;
+                        setGalleryWidth(width);
+                        requestAnimationFrame(() => {
+                          galleryRef.current?.scrollTo({
+                            x: galleryIndexRef.current * width,
+                            y: 0,
+                            animated: false,
+                          });
+                        });
+                      }
+                    }}
+                  >
+                    <ScrollView
+                      ref={galleryRef}
+                      horizontal
+                      pagingEnabled
+                      nestedScrollEnabled
+                      directionalLockEnabled
+                      disableIntervalMomentum
+                      showsHorizontalScrollIndicator={false}
+                      decelerationRate="fast"
+                      testID="digital-service-gallery-pager"
+                      onMomentumScrollEnd={(event: NativeSyntheticEvent<NativeScrollEvent>) => {
+                        const width = Math.max(1, galleryWidthRef.current || winW);
+                        const page = Math.round(event.nativeEvent.contentOffset.x / width);
+                        showGalleryPhoto(page, true);
+                      }}
+                    >
+                      {gallery.map((uri, idx) => (
+                        <Image
+                          key={`${uri}-${idx}`}
+                          source={{ uri }}
+                          resizeMode="cover"
+                          style={[styles.hero, { width: galleryWidth || winW }]}
+                        />
+                      ))}
+                    </ScrollView>
+                  </View>
                   {gallery.length > 1 ? (
                     <ScrollView
                       horizontal
@@ -321,8 +369,9 @@ export default function DigitalServiceDetailScreen() {
                       {gallery.map((uri, idx) => (
                         <Pressable
                           key={`${uri}-${idx}`}
-                          onPress={() => setGalleryIndex(idx)}
+                          onPress={() => showGalleryPhoto(idx)}
                           style={[styles.thumb, idx === galleryIndex && styles.thumbOn]}
+                          testID={`digital-service-gallery-thumb-${idx}`}
                         >
                           <Image source={{ uri }} style={styles.thumbImg} />
                         </Pressable>
@@ -358,16 +407,42 @@ export default function DigitalServiceDetailScreen() {
                     <Text style={styles.sellerName} numberOfLines={1}>
                       {listing.sellerName || t("services_digitalServices") || "Seller"}
                     </Text>
-                    {verified ? <Feather name="check-circle" size={14} color="#7C3AED" /> : null}
+                    {verified ? <Feather name="check-circle" size={16} color={T.green} /> : null}
                   </View>
                   <Text style={styles.sellerMeta} numberOfLines={1}>
-                    {[listing.sellerLevel || t("services_newSeller") || "New", listing.country]
-                      .filter(Boolean)
-                      .join(" · ")}
+                    {Number(listing.reviewCount) > 0
+                      ? `★ ${(Number(listing.avgRating) || 0).toFixed(1)} (${listing.reviewCount} ${t("services_reviews") || "avis"})`
+                      : t("services_noReviews") || "Pas encore d'avis"}
                   </Text>
                 </View>
                 <Feather name="chevron-right" size={20} color={T.green} />
               </Pressable>
+
+              <View style={styles.detailPad}>
+                <Text style={styles.listingLead}>{listing.title}</Text>
+                {startingPrice ? (
+                  <Text style={styles.priceLine}>
+                    {t("services_fromPrice") || "À partir de"} {startingPrice}
+                  </Text>
+                ) : null}
+                {listing.category ? (
+                  <View style={styles.tagRow}>
+                    <Text style={styles.tag}>{listing.category}</Text>
+                  </View>
+                ) : null}
+                {!isOwner ? (
+                  <View style={styles.actionRow}>
+                    <Pressable style={styles.contactFill} onPress={() => void onChat()} disabled={messaging} testID="digital-chat-fab">
+                      <Feather name="message-circle" size={16} color="#fff" />
+                      <Text style={styles.orderBtnText}>{t("services_contactShort") || "Contacter"}</Text>
+                    </Pressable>
+                    <Pressable style={styles.orderOutline} onPress={onOrderBlocked} testID="digital-order-now">
+                      <Feather name="shopping-bag" size={16} color={T.green} />
+                      <Text style={styles.orderOutlineText}>{t("services_orderCta") || "Commander"}</Text>
+                    </Pressable>
+                  </View>
+                ) : null}
+              </View>
 
               {packages.length > 0 ? (
                 <View style={styles.pkgWrap} testID="digital-package-tiers">
@@ -396,14 +471,20 @@ export default function DigitalServiceDetailScreen() {
                         <Text style={styles.pkgPrice}>{formatDigitalPackagePrice(selected)}</Text>
                       </View>
                       {selected.description ? (
-                        <Text style={styles.muted}>{selected.description}</Text>
+                        <Text style={styles.muted}>
+                          {localizeDigitalPackageText(selected.description, lang)}
+                        </Text>
                       ) : null}
                       <View style={styles.metaRow}>
                         <View style={styles.metaItem}>
                           <Feather name="clock" size={14} color={T.muted} />
                           <Text style={styles.meta}>
                             {t("services_delivery") || "Livraison"} : {selected.delivery_days ?? "—"}{" "}
-                            {t("services_days") || "jours"}
+                            {digitalCountNoun(
+                              Number(selected.delivery_days),
+                              t("services_day") || "jour",
+                              t("services_days") || "jours",
+                            )}
                           </Text>
                         </View>
                         <View style={styles.metaItem}>
@@ -411,7 +492,11 @@ export default function DigitalServiceDetailScreen() {
                           <Text style={styles.meta}>
                             {selected.revisions == null || Number(selected.revisions) < 0
                               ? t("services_unlimitedRevisions") || "Unlimited revisions"
-                              : `${selected.revisions} ${t("services_revisions") || "révisions"}`}
+                              : `${selected.revisions} ${digitalCountNoun(
+                                  Number(selected.revisions),
+                                  t("services_revision") || "révision",
+                                  t("services_revisions") || "révisions",
+                                )}`}
                           </Text>
                         </View>
                       </View>
@@ -420,7 +505,9 @@ export default function DigitalServiceDetailScreen() {
                           {features.map((f, i) => (
                             <View key={`${f}-${i}`} style={styles.featureRow}>
                               <Feather name="check" size={15} color={T.green} />
-                              <Text style={styles.featureText}>{f}</Text>
+                              <Text style={styles.featureText}>
+                                {localizeDigitalPackageText(f, lang)}
+                              </Text>
                             </View>
                           ))}
                         </View>
@@ -429,6 +516,8 @@ export default function DigitalServiceDetailScreen() {
                       {!isOwner ? (
                         <View style={styles.pkgActions}>
                           <TextInput
+                            ref={requirementsRef}
+                            onFocus={() => ensureFocusedInputVisible(scrollRef, contentRef, requirementsRef)}
                             testID="digital-order-requirements"
                             placeholder={t("uiBrief")}
                             accessibilityLabel={t("uiBrief")}
@@ -443,7 +532,6 @@ export default function DigitalServiceDetailScreen() {
                             style={[styles.orderBtnPrimary, messaging && { opacity: 0.7 }]}
                             onPress={() => void onChat()}
                             disabled={messaging}
-                            testID="digital-chat-fab"
                           >
                             {messaging ? (
                               <ActivityIndicator color={T.white} />
@@ -468,18 +556,29 @@ export default function DigitalServiceDetailScreen() {
               ) : (
                 <>
                   <Text style={styles.section}>{t("services_packages") || "Packages"}</Text>
-                  <Text style={styles.muted}>
+                  <Text style={styles.emptyNote}>
                     {t("services_noPackagesYet") || "No packages yet."}
                   </Text>
                 </>
               )}
 
               <Text style={styles.section}>
-                {t("services_aboutThisService") || "À propos de ce service"}
+                {t("services_about") || "À propos"}
               </Text>
               <Text style={styles.body}>
-                {listing.description?.trim() || t("services_noDescription") || "No description provided."}
+                {(() => {
+                  const text = listing.description?.trim() || t("services_noDescription") || "No description provided.";
+                  if (aboutOpen || text.length <= 180) return text;
+                  return `${text.slice(0, 180).trim()}…`;
+                })()}
               </Text>
+              {(listing.description || "").trim().length > 180 ? (
+                <Pressable onPress={() => setAboutOpen((v) => !v)}>
+                  <Text style={styles.seeAll}>
+                    {aboutOpen ? t("services_seeLess") || "Voir moins" : t("services_seeMore") || "Voir plus"}
+                  </Text>
+                </Pressable>
+              ) : null}
 
               <View style={styles.sectionHead}>
                 <Text style={styles.section}>
@@ -495,7 +594,7 @@ export default function DigitalServiceDetailScreen() {
                 ) : null}
               </View>
               {portfolioThumbs.length === 0 ? (
-                <Text style={styles.muted}>{t("services_noPortfolio") || "No portfolio yet."}</Text>
+                <Text style={styles.emptyNote}>{t("services_noPortfolio") || "Aucun portfolio pour le moment."}</Text>
               ) : (
                 <View style={styles.portfolioGrid}>
                   {portfolioThumbs.map((p, idx) => (
@@ -508,13 +607,13 @@ export default function DigitalServiceDetailScreen() {
 
               <View style={styles.sectionHead}>
                 <Text style={styles.section}>
-                  {t("services_clientReviews") || "Avis des clients"}
+                  {t("services_clientReviews") || "Commentaires clients"}
                   {Number(listing.reviewCount) > 0 ? ` (${listing.reviewCount})` : ""}
                 </Text>
               </View>
               {reviews.length === 0 ? (
-                <Text style={styles.muted} testID="digital-no-reviews">
-                  {t("services_noReviews") || "No reviews yet."}
+                <Text style={styles.emptyNote} testID="digital-no-reviews">
+                  {t("services_noReviews") || "Aucun avis pour le moment."}
                 </Text>
               ) : (
                 reviews.slice(0, 6).map((r) => (
@@ -609,6 +708,8 @@ export default function DigitalServiceDetailScreen() {
 
             </>
           )}
+          {listing && !isOwner ? <DigitalSafetyActions sellerId={Number(listing.sellerId)} listingId={id} /> : null}
+          </View>
         </ScrollView>
 
         {!loading && listing ? (
@@ -636,36 +737,95 @@ export default function DigitalServiceDetailScreen() {
             </View>
           ) : (
             <View style={[styles.stickyBar, { paddingBottom: stickyPad }]} testID="digital-sticky-order">
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={styles.stickyFrom}>
-                  {t("services_fromPrice") || "À partir de"}{" "}
-                  <Text style={styles.stickyPrice}>
-                    {selected ? formatDigitalPackagePrice(selected) : startingPrice || "—"}
-                  </Text>
-                </Text>
-                {selected ? (
-                  <Text style={styles.stickyMeta} numberOfLines={1}>
-                    {selected.delivery_days ?? "—"}j ·{" "}
-                    {selected.revisions == null || Number(selected.revisions) < 0
-                      ? "∞"
-                      : selected.revisions}{" "}
-                    {t("services_revisions") || "révisions"}
-                  </Text>
-                ) : null}
-              </View>
-              <Pressable style={styles.stickyCta} onPress={onChat} disabled={messaging} testID="digital-sticky-cta">
-                <Text style={[styles.orderBtnText, { textAlign: "center" }]}>{t("services_contactProvider") || "Chat"}</Text>
+              <Pressable style={styles.stickyChat} onPress={() => void onChat()} disabled={messaging} testID="digital-sticky-cta">
+                <Feather name="message-circle" size={16} color={T.green} />
+                <Text style={styles.stickyChatText}>{t("services_chat") || "Chat"}</Text>
+              </Pressable>
+              <Pressable style={styles.stickyOrder} onPress={onOrderBlocked} testID="digital-order-now">
+                <Feather name="shopping-bag" size={16} color="#fff" />
+                <Text style={styles.orderBtnText}>{t("services_orderCta") || "Commander"}</Text>
               </Pressable>
             </View>
           )
         ) : null}
       </View>
+      </ChatKeyboardFrame>
     </ServicesShell>
   );
 }
 
 const styles = StyleSheet.create({
-  error: { color: "#b91c1c", marginTop: 16, fontSize: 13 },
+  error: { color: "#b91c1c", marginTop: 16, fontSize: 13, paddingHorizontal: 16 },
+  detailTop: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 8,
+    paddingBottom: 8,
+    backgroundColor: "#fff",
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: "#E5E7EB",
+  },
+  detailIcon: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
+  detailTopTitle: { flex: 1, textAlign: "center", fontSize: 16, fontWeight: "800", color: T.ink },
+  detailPad: { paddingHorizontal: 16, gap: 10, marginBottom: 8 },
+  listingLead: { fontSize: 15, lineHeight: 22, color: T.ink, fontWeight: "600" },
+  priceLine: { fontSize: 18, fontWeight: "900", color: T.green },
+  tagRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  tag: {
+    backgroundColor: "#F3F4F6",
+    color: "#374151",
+    overflow: "hidden",
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  actionRow: { flexDirection: "row", gap: 10, marginTop: 4 },
+  contactFill: {
+    flex: 1,
+    minHeight: 48,
+    borderRadius: 14,
+    backgroundColor: T.green,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+  },
+  orderOutline: {
+    flex: 1,
+    minHeight: 48,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: T.green,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+  },
+  orderOutlineText: { color: T.green, fontWeight: "800", fontSize: 14 },
+  stickyChat: {
+    flex: 1,
+    minHeight: 48,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+  },
+  stickyChatText: { color: T.green, fontWeight: "800", fontSize: 14 },
+  stickyOrder: {
+    flex: 1.2,
+    minHeight: 48,
+    borderRadius: 14,
+    backgroundColor: T.green,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+  },
   crumbRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -688,11 +848,10 @@ const styles = StyleSheet.create({
   proof: { fontSize: 13, fontWeight: "700", color: T.ink },
   proofMuted: { fontSize: 13, fontWeight: "600", color: T.muted },
   verified: { fontSize: 13, fontWeight: "800", color: T.green },
-  galleryBlock: { marginBottom: 16 },
+  galleryBlock: { marginBottom: 12 },
   hero: {
     width: "100%",
-    aspectRatio: 16 / 9,
-    borderRadius: 16,
+    aspectRatio: 16 / 10,
     backgroundColor: T.blushSoft,
   },
   heroFallback: { alignItems: "center", justifyContent: "center", marginBottom: 16 },
@@ -711,11 +870,9 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    marginBottom: 18,
-    padding: 12,
-    borderRadius: 14,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
+    marginBottom: 8,
+    marginHorizontal: 16,
+    paddingVertical: 8,
     backgroundColor: T.white,
   },
   avatar: { width: 48, height: 48, borderRadius: 24, backgroundColor: T.blushSoft },
@@ -735,17 +892,24 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
   },
   followText: { color: T.green, fontWeight: "800", fontSize: 12 },
-  section: { marginTop: 16, marginBottom: 8, fontSize: 18, fontWeight: "900", color: T.ink },
+  section: { marginTop: 16, marginBottom: 8, marginHorizontal: 16, fontSize: 18, fontWeight: "900", color: T.ink },
   sectionHead: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     marginTop: 8,
   },
-  seeAll: { color: T.green, fontWeight: "800", fontSize: 13 },
-  body: { fontSize: 15, lineHeight: 24, color: T.ink, marginBottom: 8 },
+  seeAll: { color: T.green, fontWeight: "800", fontSize: 13, marginHorizontal: 16 },
+  body: { fontSize: 15, lineHeight: 24, color: T.ink, marginBottom: 8, paddingHorizontal: 16 },
   muted: { color: T.muted, fontSize: 13, lineHeight: 18 },
-  pkgWrap: { marginTop: 12, marginBottom: 8 },
+  emptyNote: {
+    color: T.muted,
+    fontSize: 13,
+    lineHeight: 18,
+    marginHorizontal: 16,
+    marginBottom: 8,
+  },
+  pkgWrap: { marginTop: 12, marginBottom: 8, marginHorizontal: 16 },
   tierRow: {
     flexDirection: "row",
     backgroundColor: T.blushSoft,

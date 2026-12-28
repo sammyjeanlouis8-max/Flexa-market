@@ -1,6 +1,23 @@
 FLEXA WEB PLANS — staging rollout notes (do not enable in production without evidence)
 
-Flags (default OFF)
+Seller launch (shared API, web and native)
+- FLEXA_SELLER_SUBSCRIPTIONS defaults to off. Only the exact value 1 enables seller
+  subscriptions. Restart the API after changing it. There is no scheduled cutoff.
+- During launch all seller modules, unlimited Market publishing and standard listing
+  videos are available without subscribing. Boost and order payments remain separate.
+- Deploy the API first, then the web and native clients. Check GET /api/subscription/policy
+  for sellerSubscriptionsEnabled=false. Test publishing with an existing free seller.
+- Before rollout, verify the optional database triggers below are absent. They enforce
+  independent limits even if the API grants unlimited access.
+  SELECT tgname, tgenabled FROM pg_trigger
+  WHERE tgname IN ('flexa_market_limit', 'flexa_market_reduce') AND NOT tgisinternal;
+- No automatic changes to store products, existing Stripe or app store agreements,
+  or previously hidden listings. Review provider renewals separately. FM Wallet
+  subscription retries and renewals are paused. Expired wallet plans do not accrue debt.
+- To restore plan limits, set FLEXA_SELLER_SUBSCRIPTIONS=1 after the launch decision.
+  Check the paid catalog and expiry handling in staging before rollout.
+
+Web checkout flags (default OFF)
 - API: FLEXA_WEB_PLANS=1
 - Web: VITE_FLEXA_WEB_PLANS=1
 

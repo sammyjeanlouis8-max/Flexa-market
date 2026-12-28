@@ -132,8 +132,9 @@ test("web + native PDP expose Request Quote and Message Supplier", () => {
     path.join(root, "../marketplace/src/pages/WholesaleProduct.tsx"),
     "utf8",
   );
-  assert.match(web, /wholesale\.askForQuote/);
-  assert.match(web, /wholesale\.messageSupplier/);
+  assert.match(web, /copy\("formal"\)/);
+  assert.match(web, /onClick=\{\(\) => void onChatSeller\(\)\}/);
+  assert.match(web, /copy\("quote"\)/);
   assert.match(web, /requestWholesaleQuote/);
   const native = fs.readFileSync(
     path.join(root, "../mobile/app/wholesale/products/[id].tsx"),
@@ -141,7 +142,8 @@ test("web + native PDP expose Request Quote and Message Supplier", () => {
   );
   assert.match(native, /wholesale_requestQuote/);
   assert.match(native, /wholesale_messageSupplier/);
-  assert.match(native, /Stripe card only/);
+  assert.match(native, /copy\("quote"\)/);
+  assert.match(native, /onPress=\{\(\) => void onChat\(\)\}/);
 });
 
 test("terms page flags legal review and rejects Trade Assurance advertising", () => {

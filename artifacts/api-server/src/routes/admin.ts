@@ -1,5 +1,6 @@
 import { readControlPayouts } from "../lib/controlPayouts";
 import { Router } from "express";
+import { summarizeAccountSharing } from "../lib/accountSharingPolicy";
 import crypto from "node:crypto";
 import { db, usersTable, listingsTable, boostsTable, reportsTable, adminLogsTable, adminAuditLogsTable, categoriesTable, loginLogsTable, notificationsTable, transactionsTable, jobsTable, platformSettingsTable, messagesTable, conversationsTable, listingViewsTable, userRestrictionsTable, deliveriesTable, vendorSubscriptionsTable, promoWalletTable, flexCardDebtsTable, siteDailyVisitsTable, adminAppealsTable, walletTransactionsTable } from "@workspace/db";
 import { eq, count, sql, desc, asc, and, ilike, or, ne, inArray, gte, lte, like, isNotNull, isNull } from "drizzle-orm";
@@ -13,7 +14,9 @@ import { parseAccountModerationReason } from "../lib/accountModerationReason";
 import { accountRestrictedEmail, broadcastEmail } from "../lib/emailTemplates";
 import { verifyAndCanonicalizeBoostVideoUrl } from "../lib/boostVideoAsset";
 import { listingAudienceFieldsForActivation } from "../lib/boostDelivery";
-import { SCOPE_OPTIONS, userInAdminScope } from "../lib/adminScope";
+import { SCOPE_OPTIONS, userInAdminScope, getAdminScopeCities } from "../lib/adminScope";
+import { operationalScopeWhere } from "../lib/adminOperationalScope";
+import { DELIVERY_FORCE_REVIEW_TYPE, forceReviewHref, withForceReviewInfo } from "../lib/deliveryForceReview";
 import { cleanListingImages, hasUsableListingImage } from "../lib/listingMedia";
 import { parseAdminUserSearchQuery } from "../lib/adminUserSearch";
 import {
@@ -70,6 +73,9 @@ import {
   rankSearchHit,
 } from "../lib/adminGlobalSearch";
 import { isGeminiConfigured } from "../lib/geminiProvider";
+
+import { adminPermissions, adminSearchBuckets, ownActivityOnly, validSearchScope } from "../lib/adminAccessPolicy";
+import { aggregateCountryDistribution } from "../lib/adminCountryDistribution";
 
 const router = Router();
 
@@ -144,33 +150,7 @@ function computeRisk(
   linkedByIpCount = 0,
   linkedByDeviceCount = 0,
 ): RiskResult {
-  if (user.isTrusted) return { score: 0, level: "low", factors: ["Marked as trusted by admin"] };
-  if (user.isBanned) return { score: 100, level: "high", factors: ["Account is banned"] };
-
-  let score = 0;
-  const factors: string[] = [];
-
-  if (user.isFlagged) {
-    score += 25;
-    factors.push("Account was auto-flagged during registration");
-  }
-  if (linkedByIpCount >= 3) {
-    score += 45;
-    factors.push(`${linkedByIpCount} other accounts share the same registration IP`);
-  } else if (linkedByIpCount >= 1) {
-    score += 20;
-    factors.push(`${linkedByIpCount} other account(s) share the same registration IP`);
-  }
-  if (linkedByDeviceCount >= 2) {
-    score += 40;
-    factors.push(`${linkedByDeviceCount} other accounts share the same device`);
-  } else if (linkedByDeviceCount === 1) {
-    score += 25;
-    factors.push("Another account shares the same device fingerprint");
-  }
-
-  const level: RiskLevel = score >= 60 ? "high" : score >= 25 ? "medium" : "low";
-  return { score: Math.min(score, 99), level, factors };
+  return summarizeAccountSharing({ ...user, linkedByIpCount, linkedByDeviceCount });
 }
 
 async function log(adminId: number, action: string, targetType?: string, targetId?: number, details?: string) {
@@ -184,7 +164,10 @@ type AdminUser = typeof usersTable.$inferSelect;
 /** Parse adminScopeCountries JSON field into a string array (empty = not set) */
 function parseAdminCountries(admin: AdminUser): string[] {
   if (!admin.adminScopeCountries) return [];
-  try { return JSON.parse(admin.adminScopeCountries) as string[]; } catch { return []; }
+  try {
+    const countries: unknown = JSON.parse(admin.adminScopeCountries);
+    return Array.isArray(countries) ? countries.filter((country): country is string => typeof country === "string") : [];
+  } catch { return []; }
 }
 
 /** Returns ALL countries this admin has scope over (combines single + multi-country fields). Empty = super/global. */
@@ -205,7 +188,8 @@ function isCountryInAdminScope(admin: AdminUser, country: string | null | undefi
 
 /** Returns a human-readable scope level label */
 export function getScopeLevel(admin: AdminUser): string {
-  if (admin.isSuperAdmin) return "Super Admin";
+  if (getRole(admin) === "superadmin") return "Super Admin";
+  if (!validSearchScope(admin)) return "Invalid scope assignment";
   if (admin.adminScopeCity) return "City Admin";
   if (admin.adminScopeDepartment) return "Department Admin";
   const countries = parseAdminCountries(admin);
@@ -216,51 +200,32 @@ export function getScopeLevel(admin: AdminUser): string {
 
 /** Builds listing-table WHERE conditions enforcing admin's geographic scope */
 function getListingScopeConditions(admin: AdminUser): ReturnType<typeof eq>[] {
-  if (admin.isSuperAdmin) return [];
+  if (getRole(admin) === "superadmin") return [];
+  if (!validSearchScope(admin)) return [sql`false` as any];
   const conds: ReturnType<typeof eq>[] = [];
   const countries = parseAdminCountries(admin);
-  if (countries.length > 1) {
-    conds.push(inArray(listingsTable.country!, countries) as any);
-  } else if (countries.length === 1) {
-    conds.push(eq(listingsTable.country!, countries[0]));
-  } else if (admin.adminScopeCountry) {
-    conds.push(eq(listingsTable.country!, admin.adminScopeCountry));
-  }
-  if (admin.adminScopeCity) {
-    conds.push(eq(listingsTable.city!, admin.adminScopeCity));
-  } else if (admin.adminScopeDepartment && admin.adminScopeCountry) {
-    const scopeData = SCOPE_OPTIONS[admin.adminScopeCountry];
-    const deptCities = scopeData?.citiesByDept[admin.adminScopeDepartment] ?? [];
-    if (deptCities.length > 0) {
-      conds.push(inArray(listingsTable.city!, deptCities) as any);
-    } else {
-      conds.push(sql`false` as any);
-    }
+  if (countries.length > 0) conds.push(inArray(listingsTable.country!, countries) as any);
+  else if (admin.adminScopeCountry) conds.push(eq(listingsTable.country!, admin.adminScopeCountry));
+  if (admin.adminScopeCity) conds.push(eq(listingsTable.city!, admin.adminScopeCity));
+  else if (admin.adminScopeDepartment) {
+    const cities = getAdminScopeCities(admin);
+    conds.push(cities.length ? inArray(listingsTable.city!, cities) as any : sql`false` as any);
   }
   return conds;
 }
 
 /** Builds user-table WHERE conditions enforcing admin's geographic scope */
 function getUserScopeConditions(admin: AdminUser): ReturnType<typeof eq>[] {
-  if (admin.isSuperAdmin) return [];
+  if (getRole(admin) === "superadmin") return [];
+  if (!validSearchScope(admin)) return [sql`false` as any];
   const conds: ReturnType<typeof eq>[] = [];
   const countries = parseAdminCountries(admin);
-  if (countries.length > 1) {
-    conds.push(inArray(usersTable.country!, countries) as any);
-  } else if (countries.length === 1) {
-    conds.push(eq(usersTable.country!, countries[0]));
-  } else if (admin.adminScopeCountry) {
-    conds.push(eq(usersTable.country!, admin.adminScopeCountry));
-  }
-  if (admin.adminScopeCity) {
-    conds.push(eq(usersTable.location!, admin.adminScopeCity));
-  } else if (admin.adminScopeDepartment && admin.adminScopeCountry) {
-    const departmentCities = SCOPE_OPTIONS[admin.adminScopeCountry]?.citiesByDept[admin.adminScopeDepartment] ?? [];
-    if (departmentCities.length > 0) {
-      conds.push(inArray(usersTable.location!, departmentCities) as any);
-    } else {
-      conds.push(sql`false` as any);
-    }
+  if (countries.length > 0) conds.push(inArray(usersTable.country!, countries) as any);
+  else if (admin.adminScopeCountry) conds.push(eq(usersTable.country!, admin.adminScopeCountry));
+  if (admin.adminScopeCity) conds.push(eq(usersTable.location!, admin.adminScopeCity));
+  else if (admin.adminScopeDepartment) {
+    const cities = getAdminScopeCities(admin);
+    conds.push(cities.length ? inArray(usersTable.location!, cities) as any : sql`false` as any);
   }
   return conds;
 }
@@ -535,16 +500,7 @@ router.get("/admin/stats", requireRole("moderator"), async (req, res): Promise<v
 
   const globalRegistered = Number(globalTotalRegisteredUsers.count);
   const scopedRegistered = Number(totalUsers.count);
-  const countryTotal = usersByCountryRows.reduce((sum, row) => sum + Number(row.count), 0);
-  const usersByCountry = usersByCountryRows.map((row) => {
-    const n = Number(row.count);
-    const country = row.country?.trim() || "Unknown";
-    return {
-      country,
-      count: n,
-      percent: countryTotal > 0 ? Math.round((n / countryTotal) * 1000) / 10 : 0,
-    };
-  });
+  const usersByCountry = aggregateCountryDistribution(usersByCountryRows);
 
   const metricDefinitions = {
     globalTotalRegisteredUsers: isSuperAdmin
@@ -3469,7 +3425,7 @@ router.get("/admin/logs", requireRole("moderator"), async (req, res): Promise<vo
   const conditions: any[] = [];
   // Scoped admins can only see their own activity log — they cannot inspect
   // the action history of admins from other countries / scopes.
-  if (!admin.isSuperAdmin) {
+  if (ownActivityOnly(getRole(admin))) {
     conditions.push(eq(adminLogsTable.adminId, admin.id));
   }
   if (since) {
@@ -3500,7 +3456,7 @@ router.get("/admin/logs/export.csv", requireRole("moderator"), async (req, res):
   const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
   const admin = req.user!;
   const conditions: any[] = [gte(adminLogsTable.createdAt, since)];
-  if (!admin.isSuperAdmin) {
+  if (ownActivityOnly(getRole(admin))) {
     conditions.push(eq(adminLogsTable.adminId, admin.id));
   }
   const rows = await db
@@ -3512,8 +3468,9 @@ router.get("/admin/logs/export.csv", requireRole("moderator"), async (req, res):
     .limit(5000);
 
   const esc = (v: unknown) => {
-    const s = v == null ? "" : String(v);
-    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    const raw = v == null ? "" : String(v);
+    const s = /^[\s]*[=+@-]/.test(raw) || /^[\t\r\n]/.test(raw) ? "'" + raw : raw;
+    return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   const lines = ["id,createdAt,adminId,adminName,action,targetType,targetId,details"];
   for (const r of rows) {
@@ -4218,20 +4175,7 @@ router.get("/admin/me", requireRole("support"), async (req, res): Promise<void> 
     scopeCountries: parsedCountries.length > 0 ? parsedCountries : null,
     scopeDepartment: admin.adminScopeDepartment ?? null,
     scopeCity: admin.adminScopeCity ?? null,
-    permissions: {
-      users: role !== "user",
-      bans: role === "moderator" || role === "admin" || role === "superadmin",
-      moderation: role === "moderator" || role === "admin" || role === "superadmin",
-      listings: role === "moderator" || role === "admin" || role === "superadmin",
-      payments: role === "admin" || role === "superadmin",
-      refunds: role === "superadmin",
-      boosts: role === "admin" || role === "superadmin",
-      adminTeam: role === "superadmin",
-      resetPasswords: role === "superadmin",
-      logs: role === "admin" || role === "superadmin",
-      reports: role !== "user",
-      setScope: role === "superadmin",
-    },
+    permissions: adminPermissions(role, hasFinanceAdminAccess(admin)),
   });
 });
 
@@ -4319,16 +4263,9 @@ router.get("/admin/orders-overview", requireAdmin, async (req, res): Promise<voi
 
   const selectedCountry = typeof req.query.country === "string" ? req.query.country.trim() : "";
   if (selectedCountry) whereClause = sql`${whereClause} AND t.listing_country = ${selectedCountry}`;
-  // Enforce country scope for non-super-admins
-  const adminOrderCountries = getAdminCountryList(admin);
-  if (!admin.isSuperAdmin && adminOrderCountries.length > 0) {
-    if (adminOrderCountries.length === 1) {
-      whereClause = sql`${whereClause} AND t.listing_country = ${adminOrderCountries[0]}`;
-    } else {
-      const countryList = sql.join(adminOrderCountries.map(c => sql`${c}`), sql`, `);
-      whereClause = sql`${whereClause} AND t.listing_country IN (${countryList})`;
-    }
-  }
+  // Scope orders to the persisted listing's market location; do not infer
+  // authorization from the staff member's personal profile or shipping address.
+  whereClause = sql`${whereClause} AND ${operationalScopeWhere(admin, sql`t.listing_country`, sql`l.city`)}`;
 
   if (status && status !== "all") {
     whereClause = sql`${whereClause} AND t.order_status = ${status}`;
@@ -4394,7 +4331,7 @@ router.get("/admin/orders-overview", requireAdmin, async (req, res): Promise<voi
     delivery: r.delivery_id ? {
       id:               r.delivery_id,
       status:           r.delivery_status,
-      verificationCode: admin.isSuperAdmin ? r.verification_code : undefined,
+      verificationCode: getRole(admin) === "superadmin" ? r.verification_code : undefined,
       driverUserName:   r.driver_user_name,
       driverUserPhone:  r.driver_user_phone,
     } : null,
@@ -4905,7 +4842,8 @@ router.get("/admin/finance/export.csv", requireFinanceAdmin, async (req, res): P
 
 router.get("/admin/delivery/live", requireAdmin, async (req, res): Promise<void> => {
   const limit = Math.min(100, Math.max(1, parseInt(String(req.query.limit ?? "40"), 10) || 40));
-  const activeStatuses = ["waiting", "accepted", "picked_up", "in_transit", "arriving"];
+  const activeStatuses = ["waiting", "driver_assigned", "accepted", "picked_up", "on_the_way", "in_transit", "arrived", "arriving", "buyer_absent"];
+  const scope = operationalScopeWhere(req.user, deliveriesTable.country, deliveriesTable.deliveryCity);
   const rows = await db
     .select({
       id: deliveriesTable.id,
@@ -4920,9 +4858,11 @@ router.get("/admin/delivery/live", requireAdmin, async (req, res): Promise<void>
       acceptedAt: deliveriesTable.acceptedAt,
       pickedUpAt: deliveriesTable.pickedUpAt,
       updatedAt: deliveriesTable.updatedAt,
+      pickupPhotoUrl: deliveriesTable.pickupPhotoUrl,
+      dropoffPhotoUrl: deliveriesTable.dropoffPhotoUrl,
     })
     .from(deliveriesTable)
-    .where(inArray(deliveriesTable.status, activeStatuses))
+    .where(and(scope, inArray(deliveriesTable.status, activeStatuses)))
     .orderBy(desc(deliveriesTable.updatedAt))
     .limit(limit)
     .catch(() => []);
@@ -4930,12 +4870,12 @@ router.get("/admin/delivery/live", requireAdmin, async (req, res): Promise<void>
   const [waiting] = await db
     .select({ count: count() })
     .from(deliveriesTable)
-    .where(eq(deliveriesTable.status, "waiting"))
+    .where(and(scope, eq(deliveriesTable.status, "waiting")))
     .catch(() => [{ count: 0 }]);
   const [inProgress] = await db
     .select({ count: count() })
     .from(deliveriesTable)
-    .where(inArray(deliveriesTable.status, ["accepted", "picked_up", "in_transit", "arriving"]))
+    .where(and(scope, inArray(deliveriesTable.status, activeStatuses.filter(status => status !== "waiting"))))
     .catch(() => [{ count: 0 }]);
 
   res.json({
@@ -4945,7 +4885,7 @@ router.get("/admin/delivery/live", requireAdmin, async (req, res): Promise<void>
       inProgress: Number(inProgress?.count ?? 0),
       shown: rows.length,
     },
-    deliveries: rows,
+    deliveries: await withForceReviewInfo(rows),
   });
 });
 
@@ -5080,9 +5020,14 @@ router.get("/admin/global-search", requireRole("moderator"), async (req, res): P
   const pattern = globalSearchIlikePattern(q);
   const idQuery = looksLikeIdQuery(q) ? parseInt(q, 10) : null;
   const limit = 8;
+  const admin = req.user!;
+  const buckets = adminSearchBuckets(getRole(admin));
+  const userScope = getUserScopeConditions(admin);
+  const listingScope = getListingScopeConditions(admin);
+  const phoneDigits = q.replace(/\D/g, "");
 
   const [users, listings, orders, deliveries, reports] = await Promise.all([
-    db
+    buckets.users ? db
       .select({
         id: usersTable.id,
         name: usersTable.name,
@@ -5092,18 +5037,17 @@ router.get("/admin/global-search", requireRole("moderator"), async (req, res): P
         isBanned: usersTable.isBanned,
       })
       .from(usersTable)
-      .where(
+      .where(and(...userScope,
         idQuery != null
           ? eq(usersTable.id, idQuery)
           : or(
               ilike(usersTable.name, pattern),
               ilike(usersTable.email, pattern),
-              sql`regexp_replace(coalesce(${usersTable.phone}, ''), '[^0-9]', '', 'g') LIKE ${`%${q.replace(/\D/g, "")}%`}`,
+              ...(phoneDigits.length >= 3 ? [sql`regexp_replace(coalesce(${usersTable.phone}, ''), '[^0-9]', '', 'g') LIKE ${`%${phoneDigits}%`}`] : []),
             ),
-      )
-      .limit(limit)
-      .catch(() => []),
-    db
+      ))
+      .limit(limit) : Promise.resolve([]),
+    buckets.listings ? db
       .select({
         id: listingsTable.id,
         title: listingsTable.title,
@@ -5112,14 +5056,13 @@ router.get("/admin/global-search", requireRole("moderator"), async (req, res): P
         sellerId: listingsTable.sellerId,
       })
       .from(listingsTable)
-      .where(
+      .where(and(...listingScope,
         idQuery != null
           ? eq(listingsTable.id, idQuery)
           : or(ilike(listingsTable.title, pattern), sql`${listingsTable.id}::text ILIKE ${pattern}`),
-      )
-      .limit(limit)
-      .catch(() => []),
-    db
+      ))
+      .limit(limit) : Promise.resolve([]),
+    buckets.orders ? db
       .select({
         id: transactionsTable.id,
         status: transactionsTable.paymentStatus,
@@ -5130,9 +5073,8 @@ router.get("/admin/global-search", requireRole("moderator"), async (req, res): P
       })
       .from(transactionsTable)
       .where(idQuery != null ? eq(transactionsTable.id, idQuery) : sql`${transactionsTable.id}::text ILIKE ${pattern}`)
-      .limit(limit)
-      .catch(() => []),
-    db
+      .limit(limit) : Promise.resolve([]),
+    buckets.deliveries ? db
       .select({
         id: deliveriesTable.id,
         status: deliveriesTable.status,
@@ -5142,9 +5084,8 @@ router.get("/admin/global-search", requireRole("moderator"), async (req, res): P
       })
       .from(deliveriesTable)
       .where(idQuery != null ? eq(deliveriesTable.id, idQuery) : sql`${deliveriesTable.id}::text ILIKE ${pattern}`)
-      .limit(limit)
-      .catch(() => []),
-    db
+      .limit(limit) : Promise.resolve([]),
+    buckets.reports ? db
       .select({
         id: reportsTable.id,
         reason: reportsTable.reason,
@@ -5158,8 +5099,7 @@ router.get("/admin/global-search", requireRole("moderator"), async (req, res): P
           ? eq(reportsTable.id, idQuery)
           : or(ilike(reportsTable.reason, pattern), sql`${reportsTable.id}::text ILIKE ${pattern}`),
       )
-      .limit(limit)
-      .catch(() => []),
+      .limit(limit) : Promise.resolve([]),
   ]);
 
   const results = [
@@ -5210,7 +5150,7 @@ router.get("/admin/global-search", requireRole("moderator"), async (req, res): P
     })),
   ].sort((a, b) => b.score - a.score);
 
-  res.json({ q, count: results.length, results });
+  res.json({ q, count: results.length, results, buckets });
 });
 
 router.get("/admin/notifications/feed", requireRole("moderator"), async (req, res): Promise<void> => {
@@ -5226,10 +5166,17 @@ router.get("/admin/notifications/feed", requireRole("moderator"), async (req, re
       createdAt: adminLogsTable.createdAt,
     })
     .from(adminLogsTable)
+    .where(ownActivityOnly(getRole(req.user)) ? eq(adminLogsTable.adminId, req.userId!) : undefined)
     .orderBy(desc(adminLogsTable.createdAt))
     .limit(limit);
+  const reviewNotices = ["admin", "superadmin"].includes(getRole(req.user)) ? await db.select({
+    id: notificationsTable.id, body: notificationsTable.message, createdAt: notificationsTable.createdAt, deliveryId: deliveriesTable.id,
+  }).from(notificationsTable).innerJoin(deliveriesTable, eq(deliveriesTable.id, notificationsTable.referenceId)).where(and(
+    eq(notificationsTable.userId, req.userId!), eq(notificationsTable.type, DELIVERY_FORCE_REVIEW_TYPE),
+    operationalScopeWhere(req.user, deliveriesTable.country, deliveriesTable.deliveryCity),
+  )).orderBy(desc(notificationsTable.createdAt)).limit(limit) : [];
   res.json({
-    items: rows.map((r) => ({
+    items: [...rows.map((r) => ({
       id: r.id,
       title: r.action,
       body: r.details || [r.targetType, r.targetId].filter(Boolean).join(" #"),
@@ -5240,7 +5187,8 @@ router.get("/admin/notifications/feed", requireRole("moderator"), async (req, re
           : r.targetType === "listing" && r.targetId
             ? `/admin/listings?listingId=${r.targetId}`
             : "/admin/security",
-    })),
+    })), ...reviewNotices.map(r => ({id: -r.id, title: "Flexa Control", body: r.body, createdAt: r.createdAt, href: forceReviewHref(r.deliveryId)}))]
+      .sort((a,b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()).slice(0,limit),
   });
 });
 

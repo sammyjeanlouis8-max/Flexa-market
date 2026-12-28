@@ -830,7 +830,7 @@ export default function VideosScreen() {
 
   return (
     <View style={styles.root}>
-      <StatusBar barStyle="light-content" translucent backgroundColor="transparent" />
+      <StatusBar barStyle="light-content" />
       <View style={{ flex: 1, backgroundColor: "#000" }}>
         {loading ? (
           <View style={styles.center}>

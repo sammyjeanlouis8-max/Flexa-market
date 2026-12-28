@@ -43,6 +43,7 @@ const PREFLIGHT_TESTS = [
   "webviewPolicy.test.ts",
   "galleryArrowNav.test.js",
   "androidHomeSafeArea.test.js",
+  "androidAdaptiveLayout.test.js",
   "musicGlobalPlayerOta.test.js",
   "musicCircularSkip.test.js",
   "androidChatKeyboardProductCards.test.js",

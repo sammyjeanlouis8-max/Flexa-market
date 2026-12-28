@@ -70,8 +70,6 @@ export function AppHeader({
     <View style={[styles.wrap, light && styles.light, { paddingTop: topInset }]} testID="app-header">
       <StatusBar
         barStyle={light ? "dark-content" : "light-content"}
-        backgroundColor={light ? "#fff" : colors.flexaGreen}
-        translucent={Platform.OS === "android"}
       />
       <View style={[styles.bar, light && styles.lightBar]}>
         <View style={styles.left}>

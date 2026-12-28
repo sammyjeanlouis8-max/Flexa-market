@@ -208,9 +208,7 @@
       "useNativeDebug": false
     },
     "androidStatusBar": {
-      "barStyle": "light-content",
-      "backgroundColor": "#0F172A",
-      "translucent": true
+      "barStyle": "light-content"
     }
   }
 }

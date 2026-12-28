@@ -22,8 +22,9 @@ test("promo videos feed is full-bleed TikTok layout", () => {
   assert.match(src, /savePromoVideo|unsavePromoVideo/);
   assert.match(src, /promo-save-/);
   // Top chrome: transparent tabs over video (no white title block)
-  assert.match(src, /StatusBar/);
-  assert.match(src, /translucent/);
+  assert.match(src, /<StatusBar barStyle="light-content"\s*\/>/);
+  assert.doesNotMatch(src, /<StatusBar[^>]*(?:translucent|backgroundColor)/);
+  assert.match(src, /styles\.chromeTop,\s*\{ paddingTop: insets\.top \}/);
   assert.match(src, /styles\.tabsCenter/);
   assert.match(src, /styles\.tabUnderline/);
   assert.equal(/styles\.brandTitle/.test(src), false);

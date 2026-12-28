@@ -2,8 +2,9 @@
 
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { applyAdaptiveLayout } = require("../plugins/withAndroidAdaptiveLayout");
+const { applyAdaptiveLayout, removeDeprecatedSystemBarColors } = require("../plugins/withAndroidAdaptiveLayout");
 const app = require("../app.json").expo;
+const scannerName = "com.google.mlkit.vision.codescanner.internal.GmsBarcodeScanningDelegateActivity";
 
 function fixture() {
   return {
@@ -68,6 +69,54 @@ test("a launcher without React size handling retains its original lifecycle", ()
 
 test("missing launcher is an explicit build error, not a silent ineffective patch", () => {
   assert.throws(() => applyAdaptiveLayout({ application: [{ activity: [] }] }), /launcher activity is missing/);
+});
+
+test("override the precise ML Kit delegate flagged by Play without changing its access or other activities", () => {
+  const manifest = fixture();
+  applyAdaptiveLayout(manifest);
+  const activities = manifest.application[0].activity;
+  const scanner = activities.find((entry) => entry.$["android:name"] === scannerName);
+  assert.deepEqual(scanner.$, {
+    "android:name": scannerName,
+    "android:screenOrientation": "unspecified",
+    "tools:replace": "android:screenOrientation",
+  });
+  assert.equal(manifest.$["xmlns:tools"], "http://schemas.android.com/tools");
+  assert.equal(activities[1].$["android:screenOrientation"], "portrait");
+  // Preserve existing attributes and merger rules on repeated prebuilds.
+  scanner.$["android:exported"] = "false";
+  scanner.$["tools:replace"] = "android:theme, android:screenOrientation";
+  applyAdaptiveLayout(manifest);
+  assert.equal(scanner.$["android:exported"], "false");
+  assert.equal(scanner.$["tools:replace"], "android:theme,android:screenOrientation");
+  assert.equal(activities.filter((entry) => entry.$["android:name"] === scannerName).length, 1);
+});
+
+test("edge-to-edge uses safe-area backdrops, not deprecated StatusBar color/translucency props", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  assert.equal(app.androidStatusBar.backgroundColor, undefined);
+  assert.equal(app.androidStatusBar.translucent, undefined);
+  for (const file of ["components/shell/AppHeader.tsx", "app/chat/[id].tsx", "app/videos.tsx"]) {
+    const source = fs.readFileSync(path.join(__dirname, "..", file), "utf8");
+    const statusBars = source.match(/<StatusBar\b[\s\S]*?\/>/g);
+    assert.ok(statusBars?.length, file);
+    for (const statusBar of statusBars) {
+      assert.doesNotMatch(statusBar, /\b(?:backgroundColor|translucent)\b/, file);
+    }
+  }
+});
+
+test("generated AppTheme loses only deprecated bar colors; contrast and splash remain", () => {
+  const item = (name) => ({ $: { name }, _: "value" });
+  const styles = { resources: { style: [
+    { $: { name: "AppTheme" }, item: [item("android:statusBarColor"), item("android:navigationBarColor"), item("android:enforceNavigationBarContrast"), item("android:windowLightStatusBar"), item("colorPrimary")] },
+    { $: { name: "Theme.App.SplashScreen" }, item: [item("windowSplashScreenBackground")] },
+  ] } };
+  removeDeprecatedSystemBarColors(styles);
+  assert.deepEqual(styles.resources.style[0].item.map((x) => x.$.name), ["android:enforceNavigationBarContrast", "android:windowLightStatusBar", "colorPrimary"]);
+  assert.deepEqual(styles.resources.style[1].item, [item("windowSplashScreenBackground")]);
+  assert.deepEqual(removeDeprecatedSystemBarColors(styles), styles);
 });
 
 test("adaptive layout and iOS Wholesale rotation preserve portrait elsewhere", () => {

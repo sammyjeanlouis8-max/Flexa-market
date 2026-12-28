@@ -94,6 +94,17 @@ jobs:
             -PreactNativeArchitectures=x86_64 \
             -Pkotlin.compiler.execution.strategy=in-process \
             '-Dorg.gradle.jvmargs=-Xmx3072m -XX:MaxMetaspaceSize=1536m -Dfile.encoding=UTF-8'
+      - name: Verify adaptive settings in the actual packaged manifest
+        run: |
+          set -euo pipefail
+          ANALYZER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name apkanalyzer -print -quit)
+          test -n "$ANALYZER"
+          "$ANALYZER" manifest print artifacts/mobile/android/app/build/outputs/apk/release/app-release.apk > "$RUNNER_TEMP/flexa-manifest.xml"
+          python3 scripts/qa/check-android-adaptive-manifest.py "$RUNNER_TEMP/flexa-manifest.xml"
+          if grep -E 'android:(statusBarColor|navigationBarColor)' artifacts/mobile/android/app/src/main/res/values/styles.xml; then
+            echo 'Deprecated system bar color in generated app theme' >&2
+            exit 1
+          fi
       - name: Enable KVM on the ephemeral runner
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -113,9 +124,20 @@ jobs:
             adb shell pidof com.flexamarket.app
             adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | grep -F com.flexamarket.app
             adb exec-out screencap -p > "$RUNNER_TEMP/flexa-android-launch.png"
+      - name: Verify Android 16 phone and tablet-size landscape launch
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: bash scripts/qa/android-adaptive-runtime.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: android-guest-launch
-          path: ${{ runner.temp }}/flexa-android-launch.png
+          path: |
+            ${{ runner.temp }}/flexa-android-launch.png
+            ${{ runner.temp }}/flexa-android16-*.png
+            ${{ runner.temp }}/flexa-manifest.xml
           if-no-files-found: ignore

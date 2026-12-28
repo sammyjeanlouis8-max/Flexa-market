@@ -1,5 +1,6 @@
 import { handoffSchema } from "./handoffSchema";
 import { forceReviewSchema } from "./deliveryForceReview";
+import { supportAlertBudgetSchema } from "./staffSupportAlerts";
 import { ensureTranslationIndex } from "./translationIndex";
 import { db } from "@workspace/db";
 import { sql } from "drizzle-orm";
@@ -6410,6 +6411,7 @@ ALTER TABLE music_tracks
   });
 
   migrations.push({ name: "delivery.force_reviews.v1", sql: forceReviewSchema });
+  migrations.push({ name: "support.staff_alert_budget.v1", sql: supportAlertBudgetSchema });
 
   for (const m of migrations) {
     try {

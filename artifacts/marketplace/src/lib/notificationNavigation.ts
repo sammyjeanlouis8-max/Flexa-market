@@ -84,6 +84,8 @@ export function getNotificationHref(n: NotificationNavInput): string {
     return n.referenceId ? `/orders/${n.referenceId}` : "/orders";
   }
 
+  if (type === "support" || type === "support_assignment") return n.referenceId ? `/admin/live-support?thread=${n.referenceId}` : "/admin/live-support";
+
   if (type.startsWith("support_")) {
     return n.referenceId ? `/support/${n.referenceId}` : "/support";
   }

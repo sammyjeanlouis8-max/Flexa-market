@@ -20,6 +20,12 @@ function flag(name) {
   return i >= 0 ? args[i + 1] : undefined;
 }
 const channel = flag("--channel");
+const platform = args.includes("--platform") ? flag("--platform") : "all";
+const localAndroid = args.includes("--verify-local-android-95");
+if (!["all", "ios", "android"].includes(platform)) throw new Error("Invalid OTA platform");
+if (localAndroid && (channel !== "production" || platform !== "android" || args.includes("--dry-run"))) {
+  throw new Error("Local Android verification is available only for a real Android-only production release.");
+}
 const message = flag("--message") || `OTA ${channel || "?"} ${new Date().toISOString()}`;
 const approveProd = args.includes("--i-approve-production");
 const dryRun = args.includes("--dry-run");
@@ -49,12 +55,14 @@ if (!skipGate || channel === "production") {
     "scripts/ota-native-compat-gate.mjs",
     "--channel",
     channel,
+    "--platform", platform,
+    ...(localAndroid ? ["--verify-local-android-95"] : []),
     ...(dryRun ? ["--allow-missing-binary"] : []),
   ]);
 }
 
 if (dryRun) {
-  console.log(`[dry-run] would publish to channel=${channel} message=${message}`);
+  console.log(`[dry-run] would publish to channel=${channel} platform=${platform} message=${message}`);
   process.exit(0);
 }
 
@@ -64,10 +72,11 @@ run("npx", [
   "update",
   "--channel",
   channel,
+  "--platform", platform,
   ...(channel === "production" ? ["--environment", "production"] : []),
   "--message",
   message,
   "--non-interactive",
 ]);
 
-console.log(`Published OTA to channel=${channel}`);
+console.log(`Published OTA to channel=${channel} platform=${platform}`);

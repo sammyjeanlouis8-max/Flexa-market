@@ -18,7 +18,6 @@ import {
   Store,
   UtensilsCrossed,
 } from "lucide-react";
-import { RestaurantDishDetails } from "@/components/restaurant/RestaurantDishDetails";
 import { RestaurantPageGate } from "@/components/restaurant/RestaurantPageGate";
 import { RestaurantContactBar } from "@/components/restaurant/RestaurantContactBar";
 import { RestaurantEmpty, RestaurantNotice, RestaurantShell } from "@/components/restaurant/RestaurantShell";
@@ -34,16 +33,19 @@ import {
   type DishOptionGroup,
   type Restaurant,
 } from "@/lib/restaurantApi";
-import { cartTotals, getRestaurantCart, upsertCartLine, type RestaurantCartState } from "@/lib/restaurantCart";
+import { cartConflictsWithRestaurant, cartTotals, clearRestaurantCart, getRestaurantCart, upsertCartLine, type RestaurantCartState } from "@/lib/restaurantCart";
 import { isRestaurantFavorite, toggleRestaurantFavorite } from "@/lib/restaurantFavorites";
 import { useAuth } from "@/contexts/auth";
 import { addDaysYmd } from "@/lib/restaurantScheduleClient";
+import { formatDishAvailabilityLine } from "@/lib/restaurantAvailability";
+import { localizeDishCategory } from "@/lib/restaurantCountryCuisines";
 import { cn } from "@/lib/utils";
 
 type Tab = "menu" | "info" | "photos" | "about";
 
 export default function RestaurantDetail() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const lang = (i18n.language || "fr").slice(0, 2);
   const { user } = useAuth();
   const [, params] = useRoute("/restaurant/:id");
   const [, setLocation] = useLocation();
@@ -52,7 +54,6 @@ export default function RestaurantDetail() {
   const [restaurant, setRestaurant] = useState<Restaurant | null>(null);
   const [errorStatus, setErrorStatus] = useState<number | null>(null);
   const [items, setItems] = useState<DailyMenuItem[]>([]);
-  const [dishDetail, setDishDetail] = useState<DailyMenuItem | null>(null);
   const [menuLoadedFor, setMenuLoadedFor] = useState("");
   const handledDish = useRef<string | null>(null);
   const [menuDate, setMenuDate] = useState<"today" | "tomorrow">("today");
@@ -134,19 +135,19 @@ export default function RestaurantDetail() {
     if (handledDish.current === key) return;
     handledDish.current = key;
     const item = items.find(entry => entry.id === Number(requestedDishId));
-    if (item) setDishDetail(item);
+    if (item) setLocation(`/restaurant/${id}/dish/${item.id}`);
     else setActionMsg(t("restaurant.notOrderableNow", { defaultValue: "This meal is not available right now." }));
-  }, [id, requestedDishId, menuDate, menuLoadedFor, restaurant, items, t]);
+  }, [id, requestedDishId, menuDate, menuLoadedFor, restaurant, items, t, setLocation]);
 
   const categories = useMemo(() => {
     const set = new Set<string>();
-    for (const item of items) if (item.category) set.add(item.category);
+    for (const item of items) set.add(localizeDishCategory(item.category, lang, item.name));
     return ["all", ...Array.from(set)];
-  }, [items]);
+  }, [items, lang]);
 
   const filteredItems = useMemo(
-    () => (category === "all" ? items : items.filter((i) => (i.category || "").toLowerCase() === category.toLowerCase())),
-    [items, category],
+    () => (category === "all" ? items : items.filter((i) => localizeDishCategory(i.category, lang, i.name).toLowerCase() === category.toLowerCase())),
+    [items, category, lang],
   );
 
   const totals = cartTotals(
@@ -207,6 +208,13 @@ export default function RestaurantDetail() {
     if (mode === "order" && !item.orderableNow) {
       setActionMsg(t("restaurant.notOrderableNow", { defaultValue: "This meal is not available to order right now." }));
       return;
+    }
+    if (cartConflictsWithRestaurant(restaurant.id)) {
+      const replace = window.confirm(
+        `${t("restaurant.replaceCartTitle", { defaultValue: "Replace cart?" })}\n${t("restaurant.replaceCartBody", { defaultValue: "Your cart has items from another restaurant. Replace it?" })}`,
+      );
+      if (!replace) return;
+      clearRestaurantCart();
     }
     const next = upsertCartLine(
       { id: restaurant.id, name: restaurant.name },
@@ -591,14 +599,14 @@ export default function RestaurantDetail() {
                 <ul className="space-y-3">
                   {filteredItems.map((item) => (
                     <li key={item.id} className="flex gap-3 rounded-2xl border border-black/5 bg-white p-3 shadow-sm">
-                      <button type="button" onClick={() => setDishDetail(item)} aria-label={item.name} className="h-20 w-20 shrink-0 overflow-hidden rounded-xl bg-[hsl(152,25%,92%)]">
+                      <button type="button" onClick={() => setLocation(`/restaurant/${id}/dish/${item.id}`)} aria-label={item.name} className="h-20 w-20 shrink-0 overflow-hidden rounded-xl bg-[hsl(152,25%,92%)]">
                         {item.photos?.[0] ? (
                           <img src={item.photos[0]} alt="" className="h-full w-full object-cover" />
                         ) : null}
                       </button>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-start justify-between gap-2">
-                          <button type="button" onClick={() => setDishDetail(item)} className="min-w-0 text-left">
+                          <button type="button" onClick={() => setLocation(`/restaurant/${id}/dish/${item.id}`)} className="min-w-0 text-left">
                             <p className="font-extrabold text-[hsl(152,30%,12%)]">{item.name}</p>
                             {item.description && (
                               <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{item.description}</p>
@@ -609,7 +617,7 @@ export default function RestaurantDetail() {
                           </p>
                         </div>
                         <p className="mt-1 text-[11px] text-muted-foreground">
-                          {item.availableFrom} – {item.availableUntil}
+                          {formatDishAvailabilityLine(item, lang)}
                           {" · "}
                           {t(`restaurant.${availabilityLabelKey(item.availability)}`)}
                         </p>
@@ -709,19 +717,6 @@ export default function RestaurantDetail() {
             </button>
           </div>
         </div>
-
-        {dishDetail && (
-          <RestaurantDishDetails
-            key={dishDetail.id}
-            item={dishDetail}
-            restaurantName={restaurant.name}
-            canOrder={!!dishDetail.orderableNow && !dishDetail.soldOut && menuDate === "today"}
-            canReserve={!!dishDetail.acceptsReservations && !!restaurant.acceptsReservations && !dishDetail.soldOut}
-            onClose={() => setDishDetail(null)}
-            onOrder={() => { const item = dishDetail; setDishDetail(null); void openCustomize(item, "order"); }}
-            onReserve={() => { const item = dishDetail; setDishDetail(null); void openCustomize(item, "reserve"); }}
-          />
-        )}
 
         {customizeItem && (
           <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-3 sm:items-center">

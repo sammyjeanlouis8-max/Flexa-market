@@ -1,3 +1,4 @@
+import { requireTrustedUploadPath } from "./trustedUploadPath";
 /**
  * Flexa Music API — same ingress as marketplace (DigitalOcean / flexamarket.com/api).
  */
@@ -293,8 +294,7 @@ export async function registerMusicTrack(
 }
 
 export function proxyUploadUrl(relative: string): string {
-  if (relative.startsWith("http")) return relative;
-  return `${musicMediaOrigin()}${relative.startsWith("/") ? relative : `/${relative}`}`;
+  return `${musicMediaOrigin()}${requireTrustedUploadPath(relative)}`;
 }
 
 /** Valid listen impression (≥30s) — feeds artist stats / CPM honesty. */

@@ -38,6 +38,7 @@ const PREFLIGHT_TESTS = [
   "autopartsPremiumSellerOnboardingOta.test.js",
   "nativePhotoPickerAutoparts.test.js",
   "restaurantCheckoutCart.test.js",
+  "restaurantDishDetails.test.js",
   "nativeScreensI18n.test.js",
   "webviewPolicy.test.ts",
   "galleryArrowNav.test.js",
@@ -72,6 +73,7 @@ const PREFLIGHT_TESTS = [
   "crashReporting.test.js",
   "chunkSource.test.js",
   "iosReviewReadiness.test.js",
+  "digitalDevisNative.test.js",
 ];
 
 const available = new Set(readdirSync(testsDir));
@@ -132,6 +134,7 @@ const libSmoke = [
   "lib/mediaUrl.test.ts",
   "lib/planBoosts.test.ts",
   "lib/flexaCurrency.test.ts",
+  "lib/digitalServiceDetailCopy.test.ts",
 ];
 let libPassed = 0;
 for (const rel of libSmoke) {

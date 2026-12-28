@@ -1,4 +1,6 @@
 import { handoffSchema } from "./handoffSchema";
+import { forceReviewSchema } from "./deliveryForceReview";
+import { supportAlertBudgetSchema } from "./staffSupportAlerts";
 import { ensureTranslationIndex } from "./translationIndex";
 import { db } from "@workspace/db";
 import { sql } from "drizzle-orm";
@@ -4235,6 +4237,25 @@ ALTER TABLE restaurant_daily_menu_items ADD COLUMN IF NOT EXISTS paused BOOLEAN 
   });
 
   migrations.push({
+    name: "restaurant_dish_likes.create",
+    sql: `CREATE TABLE IF NOT EXISTS restaurant_dish_likes (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      restaurant_id INTEGER NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
+      dish_key TEXT NOT NULL,
+      dish_model_id INTEGER REFERENCES restaurant_dish_models(id) ON DELETE SET NULL,
+      daily_menu_item_id INTEGER REFERENCES restaurant_daily_menu_items(id) ON DELETE SET NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      UNIQUE (user_id, dish_key)
+    )`,
+  });
+  migrations.push({
+    name: "restaurant_dish_likes.indexes",
+    sql: `CREATE INDEX IF NOT EXISTS restaurant_dish_likes_dish_idx ON restaurant_dish_likes (dish_key);
+CREATE INDEX IF NOT EXISTS restaurant_dish_likes_restaurant_idx ON restaurant_dish_likes (restaurant_id);`,
+  });
+
+  migrations.push({
     name: "restaurant_audit_fixes.v1",
     sql: `
 ALTER TABLE restaurant_orders ADD COLUMN IF NOT EXISTS stripe_charge_currency TEXT;
@@ -5670,6 +5691,27 @@ CREATE UNIQUE INDEX IF NOT EXISTS digital_service_orders_request_idx
   ON digital_service_orders (buyer_id, request_key) WHERE request_key IS NOT NULL`,
   });
   migrations.push({
+    name: "digital_service_settlements.create_v1",
+    sql: `ALTER TABLE digital_service_orders
+      ADD COLUMN IF NOT EXISTS buyer_accepted_at TIMESTAMPTZ;
+    CREATE TABLE IF NOT EXISTS digital_service_settlements (
+      order_id INTEGER PRIMARY KEY REFERENCES digital_service_orders(id) ON DELETE RESTRICT,
+      seller_id INTEGER NOT NULL REFERENCES users(id),
+      route TEXT,
+      country TEXT,
+      amount_cents INTEGER,
+      currency TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'held',
+      stripe_destination TEXT,
+      stripe_transfer_id TEXT UNIQUE,
+      last_error TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS digital_service_settlements_status_idx
+      ON digital_service_settlements(status, created_at)`,
+  });
+  migrations.push({
     name: "digital_service_reviews.create_v1",
     sql: `CREATE TABLE IF NOT EXISTS digital_service_reviews (
       id SERIAL PRIMARY KEY,
@@ -6367,6 +6409,9 @@ CREATE INDEX IF NOT EXISTS music_agreement_recordings_track_idx
 ALTER TABLE music_tracks
   ADD COLUMN IF NOT EXISTS artist_agreement_id INTEGER REFERENCES music_artist_agreements(id) ON DELETE SET NULL`,
   });
+
+  migrations.push({ name: "delivery.force_reviews.v1", sql: forceReviewSchema });
+  migrations.push({ name: "support.staff_alert_budget.v1", sql: supportAlertBudgetSchema });
 
   for (const m of migrations) {
     try {
@@ -7965,6 +8010,126 @@ ALTER TABLE music_tracks
   } catch (err: any) {
     failed += 1;
     logger.warn({ err: err?.message }, "Migration: wholesale_compare failed (non-fatal)");
+  }
+
+  try {
+    await db.execute(sql.raw(`
+      ALTER TABLE restaurants
+        ADD COLUMN IF NOT EXISTS reservation_fee REAL NOT NULL DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS reservation_fee_minor INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE restaurant_reservations
+        ADD COLUMN IF NOT EXISTS delivery_address TEXT NOT NULL DEFAULT '',
+        ADD COLUMN IF NOT EXISTS payment_mode TEXT NOT NULL DEFAULT 'deposit',
+        ADD COLUMN IF NOT EXISTS amount_due REAL NOT NULL DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS amount_due_minor INTEGER NOT NULL DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS currency TEXT NOT NULL DEFAULT 'USD',
+        ADD COLUMN IF NOT EXISTS payment_status TEXT NOT NULL DEFAULT 'not_required',
+        ADD COLUMN IF NOT EXISTS stripe_payment_intent_id TEXT,
+        ADD COLUMN IF NOT EXISTS stripe_charge_currency TEXT,
+        ADD COLUMN IF NOT EXISTS stripe_charge_minor INTEGER,
+        ADD COLUMN IF NOT EXISTS stripe_fx_rate REAL;
+      CREATE INDEX IF NOT EXISTS restaurant_reservations_payment_intent_idx
+        ON restaurant_reservations(stripe_payment_intent_id);
+    `));
+    applied += 1;
+    logger.info("Migration: restaurant_reservation_payment");
+  } catch (err: any) {
+    failed += 1;
+    logger.warn({ err: err?.message }, "Migration: restaurant_reservation_payment failed (non-fatal)");
+  }
+
+  try {
+    await db.execute(sql.raw(`
+      ALTER TABLE digital_service_orders
+        ADD COLUMN IF NOT EXISTS payment_status TEXT NOT NULL DEFAULT 'unpaid',
+        ADD COLUMN IF NOT EXISTS stripe_payment_intent_id TEXT,
+        ADD COLUMN IF NOT EXISTS receipt_url TEXT;
+      CREATE INDEX IF NOT EXISTS digital_service_orders_payment_intent_idx
+        ON digital_service_orders(stripe_payment_intent_id);
+
+      CREATE TABLE IF NOT EXISTS digital_chat_payment_requests (
+        id SERIAL PRIMARY KEY,
+        conversation_id INTEGER NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+        order_id INTEGER NOT NULL REFERENCES digital_service_orders(id) ON DELETE CASCADE,
+        service_id INTEGER REFERENCES digital_service_listings(id) ON DELETE SET NULL,
+        provider_id INTEGER NOT NULL REFERENCES users(id),
+        client_id INTEGER NOT NULL REFERENCES users(id),
+        amount_cents INTEGER NOT NULL,
+        currency TEXT NOT NULL,
+        description TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending',
+        idempotency_key TEXT NOT NULL,
+        stripe_session_id TEXT,
+        checkout_url TEXT,
+        stripe_payment_intent_id TEXT,
+        receipt_url TEXT,
+        payment_message_id INTEGER,
+        receipt_message_id INTEGER,
+        notice_message_id INTEGER,
+        paid_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE (provider_id, idempotency_key)
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS digital_chat_payment_requests_session_idx
+        ON digital_chat_payment_requests(stripe_session_id)
+        WHERE stripe_session_id IS NOT NULL;
+      CREATE INDEX IF NOT EXISTS digital_chat_payment_requests_conversation_idx
+        ON digital_chat_payment_requests(conversation_id, created_at DESC);
+      CREATE INDEX IF NOT EXISTS digital_chat_payment_requests_intent_idx
+        ON digital_chat_payment_requests(stripe_payment_intent_id);
+      ALTER TABLE digital_chat_payment_requests
+        ALTER COLUMN order_id DROP NOT NULL,
+        ADD COLUMN IF NOT EXISTS title TEXT,
+        ADD COLUMN IF NOT EXISTS deliverables TEXT,
+        ADD COLUMN IF NOT EXISTS delivery_days INTEGER,
+        ADD COLUMN IF NOT EXISTS revisions INTEGER,
+        ADD COLUMN IF NOT EXISTS send_checkout_link BOOLEAN NOT NULL DEFAULT TRUE,
+        ADD COLUMN IF NOT EXISTS amount_paid_cents INTEGER NOT NULL DEFAULT 0;
+      CREATE TABLE IF NOT EXISTS digital_chat_checkout_sessions (
+        stripe_session_id TEXT PRIMARY KEY,
+        payment_request_id INTEGER NOT NULL REFERENCES digital_chat_payment_requests(id) ON DELETE CASCADE,
+        amount_cents INTEGER NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+    `));
+    applied += 1;
+    logger.info("Migration: digital_chat_payment_requests");
+  } catch (err: any) {
+    failed += 1;
+    logger.warn({ err: err?.message }, "Migration: digital_chat_payment_requests failed (non-fatal)");
+  }
+
+  try {
+    await db.execute(sql.raw(`
+      ALTER TABLE digital_chat_payment_requests
+        ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ,
+        ADD COLUMN IF NOT EXISTS payment_attempt INTEGER NOT NULL DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS open_payment_intent_id TEXT,
+        ADD COLUMN IF NOT EXISTS open_amount_cents INTEGER,
+        ADD COLUMN IF NOT EXISTS refunded_cents INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE digital_chat_checkout_sessions
+        ADD COLUMN IF NOT EXISTS payment_method TEXT NOT NULL DEFAULT 'stripe',
+        ADD COLUMN IF NOT EXISTS refund_id TEXT,
+        ADD COLUMN IF NOT EXISTS refunded_cents INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE wholesale_payment_requests
+        ADD COLUMN IF NOT EXISTS refund_id TEXT,
+        ADD COLUMN IF NOT EXISTS refunded_at TIMESTAMPTZ,
+        ADD COLUMN IF NOT EXISTS refund_reason TEXT;
+      CREATE TABLE IF NOT EXISTS wholesale_payment_refunds (
+        payment_intent_id TEXT PRIMARY KEY,
+        payment_request_id INTEGER NOT NULL REFERENCES wholesale_payment_requests(id) ON DELETE CASCADE,
+        refund_id TEXT NOT NULL,
+        reason TEXT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+    `));
+    applied += 1;
+    logger.info("Migration: quote_money_safety");
+  } catch (err: any) {
+    failed += 1;
+    logger.warn({ err: err?.message }, "Migration: quote_money_safety failed (non-fatal)");
   }
 
   logger.info({ applied, failed }, "Startup migrations complete");

@@ -29,6 +29,7 @@ import {
   updateDigitalListing,
 } from "@/lib/digitalServicesApi";
 import { servicesTheme as T } from "@/lib/servicesTheme";
+import { SERVICES_DIGITAL_CATEGORIES } from "@/lib/servicesCategoriesCatalog";
 
 const DRAFT_KEY = "flexa_digital_gig_draft_v1";
 
@@ -248,17 +249,29 @@ export default function DigitalServiceSellScreen() {
               returnKeyType="next"
               onSubmitEditing={() => categoryRef.current?.focus()}
             />
-            <TextInput
-              ref={categoryRef}
-              style={styles.input}
-              value={category}
-              onChangeText={setCategory}
-              onFocus={() => focusField(categoryRef)}
-              placeholder={t("services_categoryOptional") || "Category (optional)"}
-              placeholderTextColor={T.muted}
-              returnKeyType="next"
-              onSubmitEditing={() => descriptionRef.current?.focus()}
-            />
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 10 }} testID="digital-sell-category">
+              {SERVICES_DIGITAL_CATEGORIES.map((item) => {
+                const on = category === item.slug;
+                return (
+                  <Pressable
+                    key={item.slug}
+                    onPress={() => setCategory(item.slug)}
+                    style={{
+                      borderRadius: 999,
+                      paddingHorizontal: 12,
+                      paddingVertical: 8,
+                      backgroundColor: on ? "#008F5B" : "#fff",
+                      borderWidth: 1,
+                      borderColor: on ? "#008F5B" : "#E4E7EC",
+                    }}
+                  >
+                    <Text style={{ color: on ? "#fff" : "#171717", fontWeight: "700", fontSize: 12 }}>
+                      {t(item.labelKey) || item.slug}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
             <TextInput
               ref={descriptionRef}
               style={[styles.input, styles.textarea]}

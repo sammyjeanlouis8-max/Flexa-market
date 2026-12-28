@@ -12,7 +12,7 @@ type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 // The unique ledger reference is the credit guard, even if an older worker
 // already wrote the entry but the order still looks unpaid.
-async function recordEarnings(
+export async function recordEarnings(
   tx: Tx,
   userId: number,
   amountUsd: number,

@@ -1,3 +1,4 @@
+import { requireTrustedUploadPath } from "@workspace/object-storage-web";
 /**
  * MusicUploadContext — global background upload manager
  *
@@ -105,7 +106,7 @@ function uploadToWasabi(
 ): Promise<string> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open('PUT', uploadURL);
+    xhr.open('PUT', requireTrustedUploadPath(uploadURL));
     xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
     xhr.setRequestHeader('Authorization', `Bearer ${authToken}`);
     if (onProgress) {

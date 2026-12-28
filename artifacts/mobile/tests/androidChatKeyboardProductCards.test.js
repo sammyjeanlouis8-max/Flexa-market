@@ -15,8 +15,10 @@ test("Android chat responds to keyboard and viewport changes", () => {
   assert.match(frame, /keyboardDidShow/);
   assert.match(frame, /keyboardDidHide/);
   assert.match(frame, /onLayout=\{refresh\}/);
-  assert.match(frame, /measureInWindow/);
-  assert.match(frame, /chatKeyboardInset\(y \+ height, metrics\)/);
+  assert.match(frame, /androidKeyboardLift/);
+  assert.match(frame, /resolveAndroidKeyboardHeight/);
+  assert.match(frame, /keyboardDidHide/);
+  assert.match(frame, /measureInWindow/); // supplement, never replace, the viewport delta
   assert.match(chat, /barStyle="dark-content"/);
   assert.match(chat, /onPressProduct/);
 });
@@ -86,4 +88,100 @@ test("FlexaBot keeps its multiline draft and send control inside the measured ke
   assert.match(frame, /onPress=\{\(\) => void send\(draft\)\}/);
   assert.match(frame, /Platform\.OS === "android" \? 8 : Math\.max\(insets\.bottom, 10\)/);
   assert.doesNotMatch(bot, /KeyboardAvoidingView/);
+});
+
+test("Android measures remaining IME height independently of a shifted window origin", async () => {
+  const { remainingImeHeight } = await import("../lib/chatKeyboardInset.ts");
+  assert.equal(remainingImeHeight(800, 800, 320), 320);
+  assert.equal(remainingImeHeight(800, 540, 320), 60);
+  assert.equal(remainingImeHeight(800, 480, 320), 0);
+  assert.equal(remainingImeHeight(800, 450, 320), 0);
+  assert.equal(remainingImeHeight(0, 360, 200), 0);
+  assert.equal(remainingImeHeight(800, 800, 0), 0);
+});
+
+test("Android chat pad stays above the keyboard when the window does not shrink", async () => {
+  const { androidChatKeyboardPad } = await import("../lib/chatKeyboardInset.ts");
+  const overlay = {
+    keyboardHeight: 320,
+    restingHeight: 800,
+    currentHeight: 800,
+    frameBottom: 800,
+    // adjustResize reports screenY as the visible bottom. When the window
+    // does not shrink, that value matches the frame bottom and overlap is 0.
+    keyboardScreenY: 800,
+    bottomInset: 48,
+    screenHeight: 800,
+  };
+  assert.equal(androidChatKeyboardPad(overlay), 368);
+  assert.equal(androidChatKeyboardPad({ ...overlay, keyboardScreenY: 480 }), 368);
+  assert.equal(androidChatKeyboardPad({ ...overlay, restingHeight: 0, currentHeight: 800, frameBottom: 0, keyboardScreenY: 0, bottomInset: 0, screenHeight: 0 }), 320);
+  assert.equal(androidChatKeyboardPad({
+    ...overlay,
+    currentHeight: 480,
+    frameBottom: 480,
+    keyboardScreenY: 480,
+  }), 0);
+  assert.equal(androidChatKeyboardPad({
+    ...overlay,
+    currentHeight: 540,
+    frameBottom: 540,
+    keyboardScreenY: 480,
+  }), 60);
+  assert.equal(androidChatKeyboardPad({ ...overlay, keyboardHeight: 0 }), 0);
+});
+
+test("Android keyboard lift ignores a false frame shrink and recovers a zero height report", async () => {
+  const { androidKeyboardLift, resolveAndroidKeyboardHeight } = await import("../lib/chatKeyboardInset.ts");
+  assert.equal(resolveAndroidKeyboardHeight({ height: 320, screenY: 480 }, 800), 320);
+  assert.equal(resolveAndroidKeyboardHeight({ height: 0, screenY: 470 }, 800), 330);
+  assert.equal(resolveAndroidKeyboardHeight({ height: 0, screenY: 0 }, 800), 0);
+  assert.equal(androidKeyboardLift({
+    keyboardOpen: true,
+    keyboardHeight: 320,
+    restingWindowHeight: 800,
+    currentWindowHeight: 800,
+    bottomInset: 48,
+  }), 368);
+  assert.equal(androidKeyboardLift({
+    keyboardOpen: true,
+    keyboardHeight: 320,
+    restingWindowHeight: 800,
+    currentWindowHeight: 480,
+    bottomInset: 48,
+  }), 0);
+  assert.equal(androidKeyboardLift({
+    keyboardOpen: false,
+    keyboardHeight: 320,
+    restingWindowHeight: 800,
+    currentWindowHeight: 800,
+    bottomInset: 48,
+  }), 0);
+});
+
+test("partial Android window resize keeps the exact uncovered keyboard height", async () => {
+  const { androidKeyboardLift } = await import("../lib/chatKeyboardInset.ts");
+  const base = {
+    keyboardOpen: true,
+    keyboardHeight: 320,
+    restingWindowHeight: 800,
+    bottomInset: 48,
+  };
+  assert.equal(androidKeyboardLift({ ...base, currentWindowHeight: 540 }), 60);
+  assert.equal(androidKeyboardLift({ ...base, currentWindowHeight: 600 }), 120);
+  assert.equal(androidKeyboardLift({ ...base, currentWindowHeight: 480 }), 0);
+});
+
+test("measured outer frame corrects a Samsung window resize that still covers the composer", async () => {
+  const { androidKeyboardLift } = await import("../lib/chatKeyboardInset.ts");
+  const base = { keyboardOpen: true, keyboardHeight: 320, restingWindowHeight: 800, currentWindowHeight: 480, bottomInset: 48, keyboardScreenY: 480 };
+  assert.equal(androidKeyboardLift({ ...base, frameBottom: 530 }), 50);
+  assert.equal(androidKeyboardLift({ ...base, frameBottom: 480 }), 0);
+  assert.equal(androidKeyboardLift({ ...base, frameBottom: 530, keyboardOpen: false }), 0);
+});
+
+test("next signed Android build requests IME resize instead of pan", () => {
+  const config = JSON.parse(read("app.json")).expo;
+  assert.equal(config.android.softwareKeyboardLayoutMode, "resize");
+  assert.equal(config.android.package, "com.flexamarket.app");
 });

@@ -4,8 +4,7 @@ const test = require("node:test");
 const ts = require("typescript");
 const path = require("node:path");
 
-function load(name) {
-  const file = path.join(__dirname, "../lib", name + ".ts");
+function load(name, file = path.join(__dirname, "../lib", name + ".ts")) {
   const exports = {};
   const js = ts.transpileModule(fs.readFileSync(file, "utf8"), {
     compilerOptions: {
@@ -19,7 +18,7 @@ function load(name) {
 const { MORE_MODULES, COMMAND_MODULES, BOTTOM_TABS, adminPathAllowed, moduleVisible } = load("adminModules");
 const { ADMIN_MODULE_GROUPS } = load("adminTheme");
 const { readHistory, filterModules, payoutSubtotal, amountText } = load("controlDesign");
-const member = ["support", "live-support"];
+const member = ["support", "live-support", "access"];
 const moderator = [
   ...member,
   "listings",
@@ -32,7 +31,6 @@ const moderator = [
   "moderation",
   "reports",
   "appeals",
-  "flagged",
 ];
 const admin = [
   ...moderator,
@@ -40,6 +38,7 @@ const admin = [
   "promo-videos",
   "deliveries",
   "users",
+  "flagged",
   "wholesale",
   "system-health",
   "finance",
@@ -72,28 +71,18 @@ const history = readHistory(
     visits: Object.fromEntries(MORE_MODULES.map((m, i) => [m.slug, i + 1])),
   }),
 );
-const api = fs
-  .readFileSync(path.join(__dirname, "../../api-server/src/routes/admin.ts"), "utf8")
-  .split('router.get("/admin/me"')[1]
-  .split("permissions: {")[1]
-  .split("},")[0];
+// Evaluate the actual permission helper instead of parsing its source text.
+const { adminPermissions } = load("adminAccessPolicy", path.join(__dirname, "../../api-server/src/lib/adminAccessPolicy.ts"));
+assert.ok(fs.readFileSync(path.join(__dirname, "../../api-server/src/routes/admin.ts"), "utf8").includes("permissions: adminPermissions(role, hasFinanceAdminAccess(admin))"));
 
 for (const [role, slugs, count] of [
-  ["support", member, 5],
+  ["support", member, 6],
   ["moderator", moderator, 16],
-  ["admin", admin, 33],
-  ["superadmin", superadmin, 45],
+  ["admin", admin, 34],
+  ["superadmin", superadmin, 46],
 ]) {
   test(role + " retains exactly " + count + " native pages, including detail screens", () => {
-    const permissions = Object.fromEntries(
-      api
-        .trim()
-        .split("\n")
-        .map((line) => [
-          line.trim().split(":")[0],
-          line.includes('role !== "user"') || line.includes('"' + role + '"'),
-        ]),
-    );
+    const permissions = adminPermissions(role, role === "admin" || role === "superadmin");
     const can = (key) => !!permissions[key];
     const visible = (m) => moduleVisible(m, role, can, role === "superadmin");
     const allowed = catalog.filter(visible);
@@ -118,6 +107,18 @@ for (const [role, slugs, count] of [
     );
   });
 }
+test("support tickets remain available without moderation report rights, including legacy clients", () => {
+  const permissions = adminPermissions("support", false);
+  assert.equal(permissions.reports, true); // legacy installed support clients
+  assert.equal(permissions.supportTickets, true);
+  assert.equal(permissions.moderationReports, false);
+  const can = (key) => !!permissions[key];
+  assert.equal(adminPathAllowed("/admin/support", "support", can), true);
+  assert.equal(adminPathAllowed("/admin/live-support", "support", can), true);
+  assert.equal(adminPathAllowed("/admin/reports", "support", can), false);
+  assert.equal(adminPathAllowed("/admin/flagged", "moderator", key => !!adminPermissions("moderator", false)[key]), false);
+  assert.equal(adminPathAllowed("/admin/finance", "admin", key => !!adminPermissions("admin", false)[key]), false);
+});
 test("all modules are grouped once, and forbidden direct paths stay closed", () => {
   const ids = ADMIN_MODULE_GROUPS.flatMap((g) => g.slugs);
   assert.equal(ids.length, new Set(ids).size);
@@ -159,4 +160,10 @@ test("payment totals keep cents and refuse to mix currencies or assume missing a
   );
   assert.equal(payoutSubtotal([pending(4), pending(1, "HTG")], "pending"), "—");
   assert.equal(payoutSubtotal([pending(null)], "pending"), "—");
+});
+
+test("financial delivery actions are reserved for Super Admin", () => {
+  for (const role of ["user", "support", "moderator", "admin", "superadmin"]) {
+    assert.equal(adminPermissions(role, true).deliveryFinancialActions, role === "superadmin");
+  }
 });

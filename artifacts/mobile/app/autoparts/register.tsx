@@ -140,6 +140,10 @@ export default function AutopartsRegisterScreen() {
   const [draftReady, setDraftReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [locBusy, setLocBusy] = useState(false);
+  const [logoUnfinished, setLogoUnfinished] = useState(false);
+  const [coverUnfinished, setCoverUnfinished] = useState(false);
+  const [galleryUnfinished, setGalleryUnfinished] = useState(false);
+  const brandingUnfinished = logoUnfinished || coverUnfinished || galleryUnfinished;
   const [error, setError] = useState<string | null>(null);
   const [subNote, setSubNote] = useState<string | null>(null);
   const [identityStatus, setIdentityStatus] = useState<string>("unverified");
@@ -314,6 +318,7 @@ export default function AutopartsRegisterScreen() {
 
   function validateStep(step: number): string | null {
     if (step === 1) {
+      if (brandingUnfinished) return t("autoparts_finishPhotoUploads") || "Finish uploading photos, or remove failed photos before continuing.";
       if (draft.name.trim().length < 2) return t("autoparts_errStoreName") || "Enter your store name.";
       if (!draft.businessType) return t("autoparts_errBusinessType") || "Select a business type.";
       if (!draft.phoneLocal.trim()) return t("autoparts_errPhone") || "Enter a business phone number.";
@@ -557,8 +562,10 @@ export default function AutopartsRegisterScreen() {
                 token={token}
                 value={draft.logoUrls}
                 onChange={(logoUrls) => patch({ logoUrls })}
+                onUnfinishedChange={setLogoUnfinished}
+                galleryOnly
                 max={1}
-                allowsEditing
+                allowsEditing={false}
                 aspect={[1, 1]}
                 variant="circle"
                 label={t("autoparts_storeLogo") || "Store logo"}
@@ -568,8 +575,10 @@ export default function AutopartsRegisterScreen() {
                 token={token}
                 value={draft.coverUrls}
                 onChange={(coverUrls) => patch({ coverUrls })}
+                onUnfinishedChange={setCoverUnfinished}
+                galleryOnly
                 max={1}
-                allowsEditing
+                allowsEditing={false}
                 aspect={[16, 9]}
                 variant="wide"
                 label={t("autoparts_coverPhoto") || "Store cover photo"}
@@ -579,6 +588,8 @@ export default function AutopartsRegisterScreen() {
                 token={token}
                 value={draft.galleryUrls}
                 onChange={(galleryUrls) => patch({ galleryUrls })}
+                onUnfinishedChange={setGalleryUnfinished}
+                galleryOnly
                 max={8}
                 label={t("autoparts_storeGallery") || "Store gallery"}
                 testID="autoparts-register-gallery"

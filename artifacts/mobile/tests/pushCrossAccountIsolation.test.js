@@ -41,6 +41,9 @@ test("logout and account switch unregister Expo push tokens", () => {
   assert.match(prep, /export async function unregisterExpoPushToken/);
   assert.match(prep, /method:\s*"DELETE"/);
   assert.match(prep, /deviceId/);
+  assert.match(prep, /apns-token/);
+  assert.match(prep, /getDevicePushTokenAsync/);
+  assert.match(prep, /tokens/);
   assert.match(prep, /RETRY_DELAYS_MS|withRetries/);
   assert.match(prep, /markPendingUnregister|PENDING_UNREGISTER|pending_unregister/);
   assert.match(prep, /dismissAllNotificationsAsync|setBadgeCountAsync/);
@@ -73,7 +76,8 @@ test("PushBootstrap blocks unauthorized and cross-account deep links", () => {
   assert.match(boot, /intendedUserMatches|intendedUserId/);
   assert.match(boot, /markNotificationRead/);
   assert.match(boot, /notificationIdFromPushData/);
-  assert.match(boot, /clearLocalPushState/);
+  assert.match(boot, /dismissAllNotificationsAsync/);
+  assert.doesNotMatch(boot, /clearLocalPushState/);
   assert.doesNotMatch(boot, /insertNotification|fabricat/i);
 });
 

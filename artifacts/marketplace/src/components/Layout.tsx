@@ -842,7 +842,7 @@ export default function Layout({ children, inlineRoutes }: { children: ReactNode
   // MUSIC-P1-001: guests/non-staff must NOT see AdminShell chrome (sidebar/top bar)
   // around gated pages like /admin/music — render children only so page-level auth UI shows.
   if (isAdminConsole) {
-    const staffConsole = canSeeModeratorPanel;
+    const staffConsole = canSeeModeratorPanel || user?.role === "support";
     return (
       <DeliveryMenuCountryContext.Provider value={setDeliveryMenuCountry}>
         <div

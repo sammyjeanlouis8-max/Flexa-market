@@ -70,6 +70,7 @@ export function ServicesFeedCard({
   const avatar = providerAvatarUrl?.trim() || undefined;
   const initials = (providerName || "?").slice(0, 2).toUpperCase();
   const favorited = digitalFavoriteId != null ? !!favorites[digitalFavoriteId] : false;
+  const compact = width != null;
 
   return (
     <Pressable
@@ -233,7 +234,7 @@ export function ServicesFeedCard({
       </View>
 
       <View style={styles.info}>
-        <Text style={styles.title}>{title}</Text>
+        <Text style={[styles.title, compact && styles.titleCompact]} numberOfLines={2}>{title}</Text>
         {formattedPrice ? (
           <>
             <Text style={styles.fromLabel}>{t("services_fromPrice") || "À partir de"}</Text>
@@ -295,7 +296,7 @@ const styles = StyleSheet.create({
   menuBtn: { padding: 4 },
   imageContainer: {
     width: "100%",
-    aspectRatio: 2,
+    aspectRatio: 16 / 10,
     borderRadius: 12,
     overflow: "hidden",
     backgroundColor: C.soft,
@@ -304,6 +305,7 @@ const styles = StyleSheet.create({
   fallback: { flex: 1, alignItems: "center", justifyContent: "center" },
   info: { marginTop: 12, gap: 2 },
   title: { fontSize: 18, fontWeight: "800", color: C.ink, lineHeight: 24 },
+  titleCompact: { fontSize: 13, lineHeight: 17 },
   fromLabel: { marginTop: 6, fontSize: 13, color: C.muted, fontWeight: "600" },
   price: { fontSize: 21, fontWeight: "900", color: C.ink },
   priceMuted: { marginTop: 6, fontSize: 14, fontWeight: "600", color: C.muted },

@@ -9,7 +9,9 @@ import { releaseEscrow } from "./transactions";
 import { emitDriverLocation, emitAdminDriverUpdate, emitDeliveryStatus } from "../lib/socketServer";
 import { safeNotify } from "../lib/safeNotify";
 
-import { requireAuth, requireAdmin } from "../middlewares/auth";
+import { requireAuth, requireAdmin, requireSuperAdmin } from "../middlewares/auth";
+import { operationalScopeWhere, operationalTargetAllowed } from "../lib/adminOperationalScope";
+import { enqueueForceReviewAlerts, flushForceReviewEvents, withForceReviewInfo } from "../lib/deliveryForceReview";
 import { logAdminAction } from "../lib/auditLogger";
 import { sendSms } from "../lib/twilio";
 import { sendPushToUser } from "../lib/push";
@@ -3593,14 +3595,13 @@ router.get("/delivery/tracking/:id", requireAuth, async (req, res): Promise<void
     .limit(1);
 
   if (!delivery) { res.status(404).json({ error: "Not found" }); return; }
+  const canView = [delivery.sellerId, delivery.buyerId, delivery.driverUserId].includes(userId)
+    || operationalTargetAllowed(req.user, delivery.country, delivery.deliveryCity);
+  if (!canView) { res.status(403).json({ error: "Forbidden" }); return; }
   if (delivery.status === "cancelled") {
     res.status(410).json({ error: "This delivery was cancelled and is no longer available" });
     return;
   }
-
-  const canView = [delivery.sellerId, delivery.buyerId, delivery.driverUserId].includes(userId)
-    || !!(req.user?.isAdmin || req.user?.isSuperAdmin);
-  if (!canView) { res.status(403).json({ error: "Forbidden" }); return; }
 
   // Fetch driver info if assigned (including vehicle fields)
   let driverInfo = null;
@@ -3646,17 +3647,17 @@ router.get("/delivery/tracking/:id", requireAuth, async (req, res): Promise<void
 // GET /api/admin/deliveries — admin analytics panel
 router.get("/admin/deliveries", requireAdmin, async (req, res): Promise<void> => {
   const { status, country } = req.query;
+  const reviewId = Number(req.query.reviewId);
 
   const sellerUsers = alias(usersTable, "seller_users");
   const driverUsers = alias(usersTable, "driver_users");
 
   const conditions: ReturnType<typeof eq>[] = [];
+  if (Number.isSafeInteger(reviewId) && reviewId > 0) conditions.push(eq(deliveriesTable.id, reviewId));
   if (status && status !== "all") conditions.push(eq(deliveriesTable.status, String(status)));
   if (country && country !== "all") conditions.push(eq(deliveriesTable.country, String(country)));
 
-  const adminCountry = req.user?.country;
-  const isSuperAdmin = (req.user as any)?.isSuperAdmin ?? false;
-  if (!isSuperAdmin && adminCountry) conditions.push(eq(deliveriesTable.country, adminCountry));
+  conditions.push(operationalScopeWhere(req.user, deliveriesTable.country, deliveriesTable.deliveryCity));
 
   const deliveries = await db
     .select({
@@ -3677,6 +3678,8 @@ router.get("/admin/deliveries", requireAdmin, async (req, res): Promise<void> =>
       sellerAvatar: sellerUsers.avatar,
       driverName: driverUsers.name,
       driverAvatar: driverUsers.avatar,
+      pickupPhotoUrl: deliveriesTable.pickupPhotoUrl,
+      dropoffPhotoUrl: deliveriesTable.dropoffPhotoUrl,
     })
     .from(deliveriesTable)
     .leftJoin(sellerUsers, eq(deliveriesTable.sellerId, sellerUsers.id))
@@ -3685,16 +3688,19 @@ router.get("/admin/deliveries", requireAdmin, async (req, res): Promise<void> =>
     .orderBy(desc(deliveriesTable.createdAt))
     .limit(200);
 
-  res.json({ deliveries });
+  res.json({ deliveries: await withForceReviewInfo(deliveries) });
 });
 
-// POST /api/admin/deliveries/:id/cancel — admin force-cancels any delivery + refunds buyer
-router.post("/admin/deliveries/:id/cancel", requireAdmin, async (req, res): Promise<void> => {
+// POST /api/admin/deliveries/:id/cancel — only Super Admin may force-cancel and refund
+router.post("/admin/deliveries/:id/cancel", requireSuperAdmin, async (req, res): Promise<void> => {
   const deliveryId = Number(req.params.id);
   if (!deliveryId) { res.status(400).json({ error: "Invalid delivery id" }); return; }
 
   const [delivery] = await db.select().from(deliveriesTable).where(eq(deliveriesTable.id, deliveryId)).limit(1);
   if (!delivery) { res.status(404).json({ error: "Delivery not found" }); return; }
+  if (!operationalTargetAllowed(req.user, delivery.country, delivery.deliveryCity)) {
+    res.status(403).json({ error: "Delivery is outside your assigned scope" }); return;
+  }
   const now = new Date();
   const cancellation = await db.transaction(async (dbtx) => {
     // Lock the parent order before the delivery so cancel and code verification
@@ -3714,6 +3720,9 @@ router.post("/admin/deliveries/:id/cancel", requireAdmin, async (req, res): Prom
       .where(eq(deliveriesTable.id, deliveryId))
       .for("update");
     if (!lockedDelivery) return { kind: "missing" as const };
+    if (!operationalTargetAllowed(req.user, lockedDelivery.country, lockedDelivery.deliveryCity)) {
+      return { kind: "outside_scope" as const };
+    }
     if (
       lockedDelivery.status === "delivered" ||
       lockedDelivery.status === "cancelled" ||
@@ -3774,6 +3783,10 @@ router.post("/admin/deliveries/:id/cancel", requireAdmin, async (req, res): Prom
     res.status(404).json({ error: "Delivery not found" });
     return;
   }
+  if (cancellation.kind === "outside_scope") {
+    res.status(403).json({ error: "Delivery is outside your assigned scope" });
+    return;
+  }
   if (cancellation.kind === "terminal") {
     res.status(409).json({
       error: "Delivery can no longer be cancelled because confirmation or payment already started",
@@ -3793,6 +3806,12 @@ router.post("/admin/deliveries/:id/cancel", requireAdmin, async (req, res): Prom
     }, req.log);
   }
 
+  await logAdminAction(req, {
+    actionType: "delivery_force_cancel", actionCategory: "delivery", riskLevel: "high",
+    description: `Super Admin force-cancelled delivery #${deliveryId}`,
+    targetType: "delivery", targetId: deliveryId,
+    afterState: { status: "cancelled", refundedAmount: cancellation.refundedAmount },
+  });
   req.log.info({
     deliveryId,
     adminId: req.userId,
@@ -3806,14 +3825,43 @@ router.post("/admin/deliveries/:id/cancel", requireAdmin, async (req, res): Prom
   });
 });
 
-// POST /api/admin/deliveries/:id/force-complete — admin completes a delivery the driver couldn't finish
+// Staff verify delivery evidence and send a review request. No financial mutation.
+router.post("/admin/deliveries/:id/force-review", requireAdmin, async (req, res): Promise<void> => {
+  const id = Number(req.params.id);
+  const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
+  if (!Number.isSafeInteger(id) || id <= 0 || reason.length < 5 || reason.length > 600) {
+    res.status(400).json({ error: "Delivery ID and review reason (5–600 characters) required" }); return;
+  }
+  const result = await db.transaction(async tx => {
+    const [delivery] = await tx.select().from(deliveriesTable).where(eq(deliveriesTable.id, id)).for("update");
+    if (!delivery) return "missing";
+    if (!operationalTargetAllowed(req.user, delivery.country, delivery.deliveryCity)) return "forbidden";
+    if (!["picked_up", "on_the_way", "arrived", "buyer_absent"].includes(delivery.status) ||
+        delivery.codeVerifiedAt || delivery.sellerPaymentReleased) return "ineligible";
+    const added = await tx.execute(sql`INSERT INTO delivery_force_reviews(delivery_id,requested_by,requested_at,reason,status)
+      VALUES(${id},${req.userId!},now(),${reason},'requested') ON CONFLICT DO NOTHING RETURNING delivery_id`);
+    if (!added.rows.length) return "existing";
+    await enqueueForceReviewAlerts(tx, delivery, req.userId!, "requested");
+    return "created";
+  });
+  if (result === "missing") { res.status(404).json({error:"Delivery not found"}); return; }
+  if (result === "forbidden") { res.status(403).json({error:"Delivery is outside your assigned scope"}); return; }
+  if (result === "ineligible") { res.status(409).json({error:"Delivery is not eligible for forced completion"}); return; }
+  if (result === "created") flushForceReviewEvents();
+  res.status(result === "created" ? 201 : 200).json({success:true, existing: result === "existing"});
+});
+
+// POST /api/admin/deliveries/:id/force-complete — only Super Admin may force-complete
 // Releases escrow to seller + credits driver FM wallet exactly like the verify-code flow
-router.post("/admin/deliveries/:id/force-complete", requireAdmin, async (req, res): Promise<void> => {
+router.post("/admin/deliveries/:id/force-complete", requireSuperAdmin, async (req, res): Promise<void> => {
   const deliveryId = Number(req.params.id);
   if (!deliveryId) { res.status(400).json({ error: "Invalid delivery id" }); return; }
 
   const [delivery] = await db.select().from(deliveriesTable).where(eq(deliveriesTable.id, deliveryId)).limit(1);
   if (!delivery) { res.status(404).json({ error: "Delivery not found" }); return; }
+  if (!operationalTargetAllowed(req.user, delivery.country, delivery.deliveryCity)) {
+    res.status(403).json({ error: "Delivery is outside your assigned scope" }); return;
+  }
   if (delivery.status === "delivered") {
     res.status(409).json({ error: "Already delivered" }); return;
   }
@@ -3824,7 +3872,7 @@ router.post("/admin/deliveries/:id/force-complete", requireAdmin, async (req, re
   const now = new Date();
 
   // 1. Mark delivery complete
-  await db.transaction(async (tx) => {
+  const completed = await db.transaction(async (tx) => {
     const rows = await tx.update(deliveriesTable).set({
       status: "delivered",
       deliveredAt: now,
@@ -3833,10 +3881,30 @@ router.post("/admin/deliveries/:id/force-complete", requireAdmin, async (req, re
       sellerPaymentReleased: true,
       sellerPaymentReleasedAt: now,
       updatedAt: now,
-    }).where(eq(deliveriesTable.id, deliveryId)).returning({ id: deliveriesTable.id });
-    if (rows.length) await syncAutoPartsDelivery(tx, delivery, "delivered");
+    }).where(and(
+      eq(deliveriesTable.id, deliveryId),
+      operationalScopeWhere(req.user, deliveriesTable.country, deliveriesTable.deliveryCity),
+      inArray(deliveriesTable.status, ["picked_up", "on_the_way", "arrived", "buyer_absent"]),
+      sql`EXISTS (SELECT 1 FROM delivery_force_reviews r WHERE r.delivery_id=${deliveryId} AND r.status='requested')`,
+      isNull(deliveriesTable.codeVerifiedAt),
+      eq(deliveriesTable.sellerPaymentReleased, false),
+    )).returning({ id: deliveriesTable.id });
+    if (rows.length) {
+      const claimed = await tx.execute(sql`UPDATE delivery_force_reviews SET status='processing', claimed_by=${req.userId!},
+        claimed_at=now(),updated_at=now() WHERE delivery_id=${deliveryId} AND status='requested' RETURNING delivery_id`);
+      if (!claimed.rows.length) throw new Error("Force review claim changed");
+      await syncAutoPartsDelivery(tx, delivery, "delivered");
+      await enqueueForceReviewAlerts(tx, delivery, req.userId!, "processing");
+    }
     return rows;
   });
+
+  if (completed.length === 0) {
+    res.status(409).json({ error: "No pending reviewed request or delivery status changed" });
+    return;
+  }
+
+  flushForceReviewEvents();
 
   // 2. Release product escrow to seller
   if (delivery.transactionId) {
@@ -3900,6 +3968,18 @@ router.post("/admin/deliveries/:id/force-complete", requireAdmin, async (req, re
     }, req.log);
   }
 
+  await db.transaction(async tx => {
+    const marked = await tx.execute(sql`UPDATE delivery_force_reviews SET status='completed',completed_at=now(),updated_at=now()
+      WHERE delivery_id=${deliveryId} AND status='processing' AND claimed_by=${req.userId!} RETURNING delivery_id`);
+    if (marked.rows.length) await enqueueForceReviewAlerts(tx, delivery, req.userId!, "completed");
+  });
+  flushForceReviewEvents();
+  await logAdminAction(req, {
+    actionType: "delivery_force_complete", actionCategory: "delivery", riskLevel: "high",
+    description: `Super Admin force-completed delivery #${deliveryId}`,
+    targetType: "delivery", targetId: deliveryId, beforeState: { status: delivery.status },
+    afterState: { status: "delivered" },
+  });
   req.log.info({ deliveryId, adminId: req.userId }, "Admin force-completed delivery");
   res.json({ success: true, deliveryId, status: "delivered" });
 });
@@ -4743,6 +4823,7 @@ router.get("/delivery/buyer/active", requireAuth, async (req, res): Promise<void
 
 // GET /api/admin/delivery/list — admin sees all deliveries
 router.get("/admin/delivery/list", requireAdmin, async (req, res): Promise<void> => {
+  const reviewId = Number(req.query.reviewId);
   const deliveries = await db
     .select({
       id: deliveriesTable.id,
@@ -4759,10 +4840,11 @@ router.get("/admin/delivery/list", requireAdmin, async (req, res): Promise<void>
     })
     .from(deliveriesTable)
     .leftJoin(usersTable, eq(deliveriesTable.sellerId, usersTable.id))
+    .where(and(operationalScopeWhere(req.user, deliveriesTable.country, deliveriesTable.deliveryCity), Number.isSafeInteger(reviewId) && reviewId > 0 ? eq(deliveriesTable.id, reviewId) : undefined))
     .orderBy(desc(deliveriesTable.createdAt))
     .limit(100);
 
-  res.json({ deliveries });
+  res.json({ deliveries: await withForceReviewInfo(deliveries) });
 });
 
 // ─── Driver cancels an accepted delivery (before pickup) ───────────────────────

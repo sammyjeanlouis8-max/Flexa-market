@@ -155,7 +155,7 @@ export default function DigitalOrderDetailScreen() {
               ))
             )}
 
-            {isSeller && order.status !== "completed" ? (
+            {isSeller && ["confirmed", "in_progress", "revision_requested", "pending_payment"].includes(order.status) ? (
               <View style={styles.deliverBox} testID="digital-deliver-panel">
                 <Text style={styles.boxLabel}>
                   {t("services_deliverWork") || "Deliver work"}

@@ -64,10 +64,13 @@ test("all four languages have city, address, billing and audience labels", () =>
   }
 });
 
-function pushHarness() {
+function pushHarness({ holdApnsPost = false } = {}) {
   const requests = [];
   let resolve, started;
   let handler;
+  let releaseApns, apnsStarted;
+  const apnsGate = new Promise(done => { releaseApns = done; });
+  const apnsPending = new Promise(done => { apnsStarted = done; });
   const gate = new Promise(done => { resolve = done; });
   const pending = new Promise(done => { started = done; });
   const ok = async () => {};
@@ -78,6 +81,7 @@ function pushHarness() {
       setNotificationHandler: h => { handler = h; },
       getPermissionsAsync: async () => ({status:"granted"}),
       getExpoPushTokenAsync: async () => { started(); await gate; return {data:"ExpoPushToken[test]"}; },
+      getDevicePushTokenAsync: async () => ({ data: "b".repeat(64) }),
       addPushTokenListener: ok, dismissAllNotificationsAsync: ok, setBadgeCountAsync: ok,
     },
     "react-native": { Platform: {OS:"ios"}, AppState: {addEventListener: ok} },
@@ -88,11 +92,15 @@ function pushHarness() {
       clearPendingUnregister:ok, getOrCreatePushDeviceId: async () => "phone",
       getStoredExpoPushToken:async () => null, storeExpoPushToken:ok,
     },
-  }, async (_, req) => {
+  }, async (url, req) => {
     requests.push([req.method,req.headers.Authorization]);
-    return { ok:true };
+    if (holdApnsPost && req.method === "POST" && url.endsWith("/push/apns-token")) {
+      apnsStarted();
+      await apnsGate;
+    }
+    return { ok: true, json: async () => ({ ok: true }) };
   });
-  return { prep, requests, pending, resolve, handle: id => handler.handleNotification({
+  return { prep, requests, pending, resolve, apnsPending, releaseApns, handle: id => handler.handleNotification({
     request:{content:{data:{intendedUserId:id}}}
   }) };
 }
@@ -105,7 +113,7 @@ test("a login during a pending push registration binds the new account only", as
   h.resolve();
   assert.equal(await first, null);
   assert.equal(await second, "ExpoPushToken[test]");
-  assert.deepEqual(h.requests,[["POST","Bearer new"]]);
+  assert.deepEqual(h.requests,[["POST","Bearer new"],["POST","Bearer new"]]);
   assert.equal((await h.handle(1)).shouldShowBanner,false);
   assert.equal((await h.handle(2)).shouldShowBanner,true);
   await h.prep.unregisterExpoPushToken("old");
@@ -121,6 +129,26 @@ test("logout during token acquisition cancels the stale registration", async () 
   assert.equal(await pending,null);
   assert.deepEqual(h.requests,[["DELETE","Bearer old"]]);
   assert.equal((await h.handle(1)).shouldShowBanner,false);
+});
+
+test("logout waits for the already dispatched APNs registration before deleting tokens", async () => {
+  const h = pushHarness({ holdApnsPost: true });
+  const registering = h.prep.registerExpoPushToken("old", 1);
+  await h.pending;
+  h.resolve();
+  await h.apnsPending;
+  // PushBootstrap can observe logout before AuthContext starts unregistering.
+  h.prep.setActivePushUser(null);
+  const logout = h.prep.unregisterExpoPushToken("old");
+  try {
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(h.requests, [["POST", "Bearer old"], ["POST", "Bearer old"]]);
+  } finally {
+    h.releaseApns();
+    await Promise.all([registering, logout]);
+  }
+  assert.deepEqual(h.requests, [["POST", "Bearer old"], ["POST", "Bearer old"], ["DELETE", "Bearer old"]]);
+  assert.equal(h.prep.getActivePushUserId(), null);
 });
 
 test("an interrupted sandbox activation retries without another charge or a public success message", async () => {

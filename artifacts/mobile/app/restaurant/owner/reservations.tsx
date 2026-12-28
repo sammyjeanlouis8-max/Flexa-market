@@ -96,6 +96,12 @@ export default function OwnerReservationsScreen() {
               <Text style={styles.muted}>
                 {r.quantity} × {r.dishName}
               </Text>
+              {["refund_pending", "refunded", "canceled"].includes(r.paymentStatus) && (
+                <Text style={styles.muted} accessibilityRole="text">
+                  {t(r.paymentStatus === "refund_pending" ? "restaurant_reservationPaymentPending" :
+                    r.paymentStatus === "refunded" ? "restaurant_reservationPaymentRefunded" : "restaurant_reservationPaymentCanceled")}
+                </Text>
+              )}
               <Text style={styles.muted}>{r.reservationDate} · {r.reservationTime}</Text>
               {r.specialInstructions ? <Text style={styles.muted}>{r.specialInstructions}</Text> : null}
               <View style={styles.row}>

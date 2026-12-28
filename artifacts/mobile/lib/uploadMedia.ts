@@ -1,3 +1,4 @@
+import { requireTrustedUploadPath } from "./trustedUploadPath";
 /**
  * Shared image upload via Wasabi request-url + put-proxy.
  */
@@ -41,12 +42,11 @@ export async function uploadListingImage(
   const uploadURL: string = reqData.uploadURL;
   if (!uploadURL) throw new Error("No upload URL returned");
 
-  const absolutePut = uploadURL.startsWith("http")
-    ? uploadURL
-    : `${getApiBase().replace(/\/api$/, "")}${uploadURL}`;
+  const absolutePut = `${getApiBase().replace(/\/api$/, "")}${requireTrustedUploadPath(uploadURL)}`;
 
   const putRes = await fetch(absolutePut, {
     method: "PUT",
+    redirect: "error",
     headers: {
       "Content-Type": contentType,
       "Content-Length": String(size),

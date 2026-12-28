@@ -188,15 +188,7 @@ export default function SupportAdminPanel({ initialThreadId, onUnreadChange }: S
   useEffect(() => {
     socket.joinSupportAdmin();
 
-    const unsubNew = socket.onNewSupportThread((data) => {
-      loadThreads();
-      if (statusFilter === "open" || statusFilter === "all") {
-        toast({
-          title: "Nouvo demand sipò",
-          description: `${data?.userName ?? "Itilizatè"}: ${data?.subject ?? ""}`,
-        });
-      }
-    });
+    const unsubNew = socket.onNewSupportThread(() => { loadThreads(); });
 
     const unsubInboxMsg = socket.onSupportMessage((msg: SupportMessage) => {
       if (msg.threadId === activeId) return;

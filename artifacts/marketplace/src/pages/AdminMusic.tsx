@@ -1,3 +1,4 @@
+import { requireTrustedUploadPath } from "@workspace/object-storage-web";
 import { useMusicEnabled } from "@/lib/musicFeature";
 /**
  * AdminMusic — Professional Flexa Music Management Dashboard
@@ -533,7 +534,7 @@ function AddSongTab({ track, onSave, onCancel }: { track?: Track|null; onSave: (
       setProgress(10);
       const audioResult = await new Promise<{storageKey:string;url:string}>((resolve, reject) => {
         const xhr = new XMLHttpRequest();
-        xhr.open("PUT", sig.audio.uploadUrl);
+        xhr.open("PUT", requireTrustedUploadPath(sig.audio.uploadUrl));
         xhr.setRequestHeader("Content-Type", audioFile.type || "audio/mpeg");
         if (authH.Authorization) xhr.setRequestHeader("Authorization", authH.Authorization);
         xhr.upload.onprogress = (ev) => { if (ev.lengthComputable) setProgress(10 + Math.round((ev.loaded/ev.total)*75)); };
@@ -553,7 +554,7 @@ function AddSongTab({ track, onSave, onCancel }: { track?: Track|null; onSave: (
         try {
           const cd = await new Promise<{storageKey:string;url:string}>((resolve, reject) => {
             const xhr = new XMLHttpRequest();
-            xhr.open("PUT", sig.cover.uploadUrl);
+            xhr.open("PUT", requireTrustedUploadPath(sig.cover.uploadUrl));
             xhr.setRequestHeader("Content-Type", coverFile.type || "image/jpeg");
             if (authH.Authorization) xhr.setRequestHeader("Authorization", authH.Authorization);
             xhr.onload = () => {

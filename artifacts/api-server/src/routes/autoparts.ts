@@ -1,11 +1,13 @@
+import { freeSellerLaunch, sellerSubscriptionsEnabled } from "../lib/sellerPlans";
 import { garageFields } from "../lib/autopartsGarage";
-import { autoCatalogFilter, catalogCountries, catalogFilter } from "../lib/catalogScope";
+import { autoCatalogFilter, matchesCatalogCountry, catalogCountries, selectedCatalogCountries, catalogFilter } from "../lib/catalogScope";
 /**
  * Flexa Auto Parts API — stores, listings, garage, part requests, admin review.
  * Never invents stores/products for public lists; categories only are seeded.
  */
 import { safeNotify } from "../lib/safeNotify";
 import { Router } from "express";
+import { limitModuleWrites } from "../lib/moduleWriteRateLimit";
 import { logAdminAction } from "../lib/auditLogger";
 import { validateMarketplaceCategoryForm, isOfficialMarketplaceCategory } from "../lib/marketplaceFormSchemas";
 import { and, asc, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
@@ -109,6 +111,7 @@ import {
 } from "../lib/modulePublicationReview";
 
 const router = Router();
+router.use(limitModuleWrites);
 
 function startAutopartsListingReviewClockFields() {
   const { status: _status, ...fields } = startModuleReviewClock();
@@ -140,7 +143,7 @@ function isPublicAutopartsListing(
 ): boolean {
   if (listing.status !== "published") return false;
   if (!isPubliclyVisibleModulePublication({ reviewStatus: listing.reviewStatus })) return false;
-  if (store && String(store.status || "").toLowerCase() !== "approved") return false;
+  if (!store || String(store.status || "").toLowerCase() !== "approved") return false;
   return true;
 }
 
@@ -331,11 +334,11 @@ router.get("/autoparts/launch", requireAutopartsAccess, (_req, res) => {
   res.json({
     publicLaunch: AUTOPARTS_PUBLIC_LAUNCH,
     module: "autoparts",
-    subscription: {
+    subscription: sellerSubscriptionsEnabled() ? {
       ...AUTOPARTS_SUBSCRIPTION,
       authorizedLaunchPromotionNote:
         "Free trial: 30 days starts when you publish your first product. 7-day payment grace after trial.",
-    },
+    } : freeSellerLaunch,
   });
 });
 
@@ -648,7 +651,7 @@ router.get("/autoparts/fitment/vehicles", requireAutopartsAccess, async (_req, r
   });
 });
 
-router.get("/autoparts/listings/:id/fitment", requireAutopartsAccess, async (req, res): Promise<void> => {
+router.get("/autoparts/listings/:id/fitment", optionalAuth, requireAutopartsAccess, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
   const [listing] = await db
     .select()
@@ -656,6 +659,21 @@ router.get("/autoparts/listings/:id/fitment", requireAutopartsAccess, async (req
     .where(eq(autopartsListingsTable.id, id))
     .limit(1);
   if (!listing) {
+    res.status(404).json({ error: "Listing not found", fitment: [] });
+    return;
+  }
+  const [store] = await db.select().from(autopartsStoresTable).where(eq(autopartsStoresTable.id, listing.storeId)).limit(1);
+  const isOwner = store && Number(store.ownerId) === Number(req.userId);
+  const isStaff = canAccessAutopartsStaff(req.user) || hasRole(req.user, "moderator");
+  if (!isOwner && !isStaff) {
+    const country = storeCountry(req.userId ? req.user?.country : trustedAutopartsCountry(req));
+    if (!country || !isPublicAutopartsListing(listing, store) ||
+        !matchesCatalogCountry([country], listing.country || store?.country || null)) {
+      res.status(404).json({ error: "Listing not found", fitment: [] });
+      return;
+    }
+  }
+  if (!isOwner && isStaff && req.user && !matchesCatalogCountry(selectedCatalogCountries(req.user, req.query.country), listing.country)) {
     res.status(404).json({ error: "Listing not found", fitment: [] });
     return;
   }
@@ -1034,7 +1052,7 @@ router.post("/autoparts/stores/me", requireAutopartsAuthAccess, requireNotRestri
           ? Math.min(5, Math.max(1, Number(body.onboardingStep) || 1))
           : 1,
       status: "draft",
-      subscriptionPlan: "free_trial",
+      subscriptionPlan: sellerSubscriptionsEnabled() ? "free_trial" : "free",
       termsAcceptedAt: body.termsAccepted === true ? new Date() : null,
       privacyConsentAt: body.privacyConsent === true ? new Date() : null,
     })
@@ -1177,7 +1195,7 @@ router.patch("/autoparts/stores/me", requireAutopartsAuthAccess, requireNotRestr
   res.json({ store: shapeOwnerStore(updated) });
 });
 
-router.get("/autoparts/stores/:idOrSlug", requireAutopartsAccess, async (req, res): Promise<void> => {
+router.get("/autoparts/stores/:idOrSlug", optionalAuth, requireAutopartsAccess, async (req, res): Promise<void> => {
   const idOrSlug = String(req.params.idOrSlug || "").trim();
   if (idOrSlug === "me") {
     res.status(401).json({ error: "Authentication required" });
@@ -1200,6 +1218,16 @@ router.get("/autoparts/stores/:idOrSlug", requireAutopartsAccess, async (req, re
     return;
   }
 
+  if (!isOwner) {
+    const allowed = isStaff && req.user
+      ? selectedCatalogCountries(req.user, req.query.country)
+      : [storeCountry(req.userId ? req.user?.country : trustedAutopartsCountry(req))].filter(Boolean);
+    if (!matchesCatalogCountry(allowed, store.country)) {
+      res.status(404).json({ error: "Store not found" });
+      return;
+    }
+  }
+
   const listingRows = store.status === "approved"
     ? await db
         .select()
@@ -1208,7 +1236,10 @@ router.get("/autoparts/stores/:idOrSlug", requireAutopartsAccess, async (req, re
           and(
             eq(autopartsListingsTable.storeId, store.id),
             eq(autopartsListingsTable.status, "published"),
-            ...(isOwner || isStaff ? [] : [eq(autopartsListingsTable.reviewStatus, "approved")]),
+            ...(isOwner || isStaff ? [] : [
+              eq(autopartsListingsTable.reviewStatus, "approved"),
+              marketplaceCountrySqlCondition(autopartsListingsTable.country, store.country),
+            ]),
           ),
         )
         .orderBy(desc(autopartsListingsTable.updatedAt))
@@ -1330,6 +1361,10 @@ router.post("/autoparts/listings/me", requireAutopartsAuthAccess, requireNotRest
   }
   if (!store) {
     res.status(400).json({ error: "Register a store before creating listings" });
+    return;
+  }
+  if (store.status !== "approved") {
+    res.status(403).json({ error: "STORE_NOT_APPROVED", message: "Your store must be approved before creating listings." });
     return;
   }
 
@@ -1695,7 +1730,7 @@ router.post("/autoparts/listings/:id/publish", requireAutopartsAuthAccess, requi
     .returning();
 
   // Free trial begins on first published product — never at store registration.
-  if (!store.subscriptionTrialStartedAt) {
+  if (sellerSubscriptionsEnabled() && !store.subscriptionTrialStartedAt) {
     const trialStart = new Date();
     const graceEnd = new Date(
       trialStart.getTime() +
@@ -1726,7 +1761,7 @@ router.post("/autoparts/listings/:id/publish", requireAutopartsAuthAccess, requi
   res.json({ listing: shapeListing(updated) });
 });
 
-router.get("/autoparts/listings/:id", requireAutopartsAccess, async (req, res): Promise<void> => {
+router.get("/autoparts/listings/:id", optionalAuth, requireAutopartsAccess, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
   const [listing] = await db
     .select()
@@ -1757,7 +1792,7 @@ router.get("/autoparts/listings/:id", requireAutopartsAccess, async (req, res): 
 
   // Country isolation on direct ID lookup (profile country wins; guests must select).
   if (!isOwner && !isStaff) {
-    const country = trustedAutopartsCountry(req);
+    const country = storeCountry(req.userId ? req.user?.country : trustedAutopartsCountry(req));
     if (!country) {
       res.status(400).json({
         code: "COUNTRY_REQUIRED",
@@ -1767,10 +1802,15 @@ router.get("/autoparts/listings/:id", requireAutopartsAccess, async (req, res): 
       });
       return;
     }
-    if (listing.country && storeCountry(listing.country).toLowerCase() !== storeCountry(country).toLowerCase()) {
+    if (!matchesCatalogCountry([country], listing.country || store?.country || null)) {
       res.status(404).json({ error: "Listing not found" });
       return;
     }
+  }
+
+  if (!isOwner && isStaff && req.user && !matchesCatalogCountry(selectedCatalogCountries(req.user, req.query.country), listing.country || store?.country || null)) {
+    res.status(404).json({ error: "Listing not found" });
+    return;
   }
 
   let catalog = null;
@@ -1821,7 +1861,9 @@ router.get("/autoparts/products/search", optionalAuth, requireAutopartsAccess, a
   const vehicleYear = Number.isFinite(vehicleYearRaw) ? Math.floor(vehicleYearRaw) : null;
   const storeId = Number(req.query.storeId ?? NaN);
   const categoryIdNumeric = Number(req.query.categoryId ?? NaN);
-  const country = trustedAutopartsCountry(req);
+  const browse = resolveAutopartsBrowseCountry(req);
+  const country = browse.country;
+  if (!country && !browse.allCountries) { res.status(400).json({ error: "COUNTRY_REQUIRED" }); return; }
   const limit = Math.min(40, Math.max(1, Number(req.query.limit) || 20));
   const offsetRaw = Number(req.query.offset ?? 0);
   const offset = Number.isFinite(offsetRaw) && offsetRaw > 0 ? Math.floor(offsetRaw) : 0;
@@ -1838,6 +1880,7 @@ router.get("/autoparts/products/search", optionalAuth, requireAutopartsAccess, a
       .where(sql`lower(${autopartsCategoriesTable.slug}) = ${categorySlug}`)
       .limit(1);
     categoryId = cat?.id ?? null;
+    if (categoryId == null) { res.json({catalog:[],listings:[],categorySlug,pagination:{limit,offset,hasMore:false},empty:true}); return; }
   }
 
   const catalogConds = [];
@@ -1897,6 +1940,10 @@ router.get("/autoparts/products/search", optionalAuth, requireAutopartsAccess, a
     eq(autopartsListingsTable.reviewStatus, "approved"),
     sql`lower(${autopartsStoresTable.status}) = 'approved'`,
   ];
+  if (req.user && (req.user.isAdmin || req.user.isSuperAdmin)) {
+    const staffScope = catalogFilter("autoparts_listings", catalogCountries(req.user));
+    if (staffScope) listingConds.push(staffScope);
+  }
   if (country) {
     listingConds.push(marketplaceCountrySqlCondition(autopartsListingsTable.country, canonicalizeMarketplaceCountry(country) || country));
   }
@@ -2262,7 +2309,7 @@ router.get("/autoparts/part-requests/:id/offers", requireAutopartsAuthAccess, as
 /* ─── Admin ──────────────────────────────────────────────────────────────── */
 
 router.get("/autoparts/admin/metrics", requireAdminOrModerator, async (req, res): Promise<void> => {
-  const countries = catalogCountries(req.user!);
+  const countries = selectedCatalogCountries(req.user!, req.query.country);
   const [storeCounts] = await db
     .select({
       total: sql<number>`count(*)::int`,
@@ -2305,7 +2352,7 @@ router.get("/autoparts/admin/stores", requireAdminOrModerator, async (req, res):
   const rows = await db
     .select()
     .from(autopartsStoresTable)
-    .where(and(catalogFilter("autoparts_stores", catalogCountries(req.user!)), ...conds))
+    .where(and(catalogFilter("autoparts_stores", selectedCatalogCountries(req.user!, req.query.country)), ...conds))
     .orderBy(desc(autopartsStoresTable.updatedAt))
     .limit(200);
 
@@ -2526,7 +2573,7 @@ router.get("/autoparts/admin/catalog", requireAdminOrModerator, async (req, res)
   const rows = await db
     .select()
     .from(autopartsCatalogProductsTable)
-    .where(and(autoCatalogFilter(catalogCountries(req.user!)), ...conds))
+    .where(and(autoCatalogFilter(selectedCatalogCountries(req.user!, req.query.country)), ...conds))
     .orderBy(desc(autopartsCatalogProductsTable.updatedAt))
     .limit(200);
   res.json({ products: rows });
@@ -2661,16 +2708,8 @@ router.post(
       res.status(400).json({ error: "Store is not eligible for messaging" });
       return;
     }
-    if (listing.status !== "published" && listing.storeId !== store.id) {
+    if (!isStaff && !isPublicAutopartsListing(listing, store)) {
       res.status(404).json({ error: "Product not found" });
-      return;
-    }
-    if (listing.status !== "published" && !isStaff && store.ownerId !== buyerId) {
-      res.status(404).json({ error: "Product not found" });
-      return;
-    }
-    if (listing.status !== "published" && !isStaff) {
-      res.status(400).json({ error: "This product is not available for messaging" });
       return;
     }
 
@@ -2678,9 +2717,7 @@ router.post(
     const listingCountry = storeCountry(listing.country || store.country);
     if (
       !isStaff &&
-      buyerCountry &&
-      listingCountry &&
-      buyerCountry.toLowerCase() !== listingCountry.toLowerCase()
+      (!buyerCountry || !listingCountry || !matchesCatalogCountry([buyerCountry], listingCountry))
     ) {
       res.status(400).json({
         error: "Chat blocked: product is not available in your account country",
@@ -2977,6 +3014,11 @@ router.post("/autoparts/orders", requireAutopartsAuthAccess, requireNotRestricte
   }
 
   const listingCountry = normalizeCountry(listing.country || store.country);
+  const accountCountry = storeCountry(req.user?.country);
+  if (!accountCountry || !matchesCatalogCountry([accountCountry], listingCountry)) {
+    res.status(404).json({ error: "Listing not found" });
+    return;
+  }
   const fulfillmentMode = resolveAutopartsFulfillmentMode(body.fulfillmentMode, listingCountry);
   if (fulfillmentMode !== "pickup") {
     const addr = String(body.shippingAddress || body.address || "").trim();

@@ -1,3 +1,4 @@
+import { useLanguage } from "@/context/LanguageContext";
 /**
  * Flexa TV — authorized native catalog + in-app playback.
  * Sources: Flexa uploads (videoKey) and approved embeds only — never YTS/vidsrc.
@@ -74,6 +75,7 @@ function thumbUri(p: Program): string | undefined {
 
 export default function TvScreen() {
   const router = useRouter();
+  const { t } = useLanguage();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const { token } = useAuth();
@@ -246,10 +248,9 @@ export default function TvScreen() {
       <View style={styles.root}>
         <AppHeader title="Flexa TV" showBack />
         <View style={[styles.center, { padding: 24, paddingBottom: 40 + insets.bottom }]}>
-          <Text style={[styles.hero, { textAlign: "center" }]}>Flexa TV is coming later</Text>
+          <Text style={[styles.hero, { textAlign: "center" }]}>{t("guest_tv")}</Text>
           <Text style={[styles.empty, { marginTop: 12, textAlign: "center", lineHeight: 22 }]}>
-            Flexa TV is temporarily unavailable for the initial Flexa Market launch while we secure
-            authorized HD content and licensing. Music, Boost, and product videos are unaffected.
+            {t("guest_tvInfo")}
           </Text>
           <Pressable
             onPress={() => router.replace("/")}
@@ -262,7 +263,7 @@ export default function TvScreen() {
             }}
             accessibilityRole="button"
           >
-            <Text style={{ color: "#fff", fontWeight: "700" }}>Back to Market</Text>
+            <Text style={{ color: "#fff", fontWeight: "700" }}>{t("guest_market")}</Text>
           </Pressable>
         </View>
       </View>
@@ -290,7 +291,7 @@ export default function TvScreen() {
               <View style={styles.center}>
                 <Text style={styles.empty}>No programs available</Text>
                 <Pressable testID="auto-tv-7e0ca4e7" onPress={() => router.push("/help-center")}>
-                  <Text style={styles.retry}>Help Center</Text>
+                  <Text style={styles.retry}>{t("guest_center")}</Text>
                 </Pressable>
               </View>
             ) : null

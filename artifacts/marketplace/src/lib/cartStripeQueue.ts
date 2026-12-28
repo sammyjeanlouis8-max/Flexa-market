@@ -12,6 +12,7 @@ export type CartStripeQueueItem = {
   title: string;
   price: number;
   expectedTotalCents?: number;
+  deliveryMethod?: string;
 };
 
 export type CartStripeQueuePayload = {
@@ -28,7 +29,7 @@ export type CartStripeQueuePayload = {
     shippingRegion?: string;
     shippingCountry?: string;
   };
-  deliveryMethod: "motorcycle";
+  deliveryMethod: string;
   savedAt: number;
 };
 

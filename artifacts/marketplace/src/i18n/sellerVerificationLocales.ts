@@ -1,4 +1,21 @@
 export type SellerVerificationLocale = {
+  addPhoto?: string;
+  bizDocType?: string;
+  businessAddressAutoparts?: string;
+  emailOk?: string;
+  phoneNeeded?: string;
+  skippingBiz?: string;
+  viewTerms?: string;
+  alreadyVerified?: string;
+  bizSkipped?: string;
+  businessAddressBeauty?: string;
+  businessAddressServices?: string;
+  emailNeeded?: string;
+  gpsDenied?: string;
+  gpsUnsupported?: string;
+  identityStatus?: string;
+  phoneOk?: string;
+  submitted?: string;
   badgeIdentity: string;
   badgeBusiness: string;
   badgeWarehouse: string;
@@ -120,6 +137,23 @@ export const sellerVerificationEn: SellerVerificationLocale = {
     termsAccepted: "Terms acceptance",
     commercialActivityConfirmed: "Commercial activity confirmation",
   },
+  addPhoto: "Add photo",
+  bizDocType: "Document type for your country",
+  businessAddressAutoparts: "Business / store address",
+  emailOk: "Email on account",
+  phoneNeeded: "Verify your phone in account settings first.",
+  skippingBiz: "Skipping optional commercial documents.",
+  viewTerms: "View terms",
+  alreadyVerified: "Your Flexa identity is already verified (including restaurant). No new ID or selfie is required for digital Services.",
+  bizSkipped: "Business documents skipped. You can add them later.",
+  businessAddressBeauty: "Business / studio address",
+  businessAddressServices: "Business address",
+  emailNeeded: "Add a verified email to your account.",
+  gpsDenied: "Could not read GPS. Allow location access or enter coordinates.",
+  gpsUnsupported: "Geolocation is not available on this device.",
+  identityStatus: "Identity status",
+  phoneOk: "Phone verified",
+  submitted: "Submitted.",
 };
 
 export const sellerVerificationFr: SellerVerificationLocale = {
@@ -180,6 +214,23 @@ export const sellerVerificationFr: SellerVerificationLocale = {
     termsAccepted: "Acceptation des conditions",
     commercialActivityConfirmed: "Confirmation d’activité commerciale",
   },
+  addPhoto: "Ajouter une photo",
+  bizDocType: "Type de document pour votre pays",
+  businessAddressAutoparts: "Adresse de l’entreprise / du magasin",
+  emailOk: "E-mail du compte",
+  phoneNeeded: "Vérifiez d’abord votre téléphone dans les paramètres du compte.",
+  skippingBiz: "Documents commerciaux facultatifs ignorés.",
+  viewTerms: "Voir les conditions",
+  alreadyVerified: "Votre identité Flexa est déjà vérifiée (y compris restaurant). Aucune nouvelle pièce d’identité ni selfie n’est requis pour les Services numériques.",
+  bizSkipped: "Documents commerciaux ignorés. Vous pourrez les ajouter plus tard.",
+  businessAddressBeauty: "Adresse de l’entreprise / du studio",
+  businessAddressServices: "Adresse de l’entreprise",
+  emailNeeded: "Ajoutez un e-mail vérifié à votre compte.",
+  gpsDenied: "Impossible de lire le GPS. Autorisez la localisation ou saisissez les coordonnées.",
+  gpsUnsupported: "La géolocalisation n’est pas disponible sur cet appareil.",
+  identityStatus: "Statut de l’identité",
+  phoneOk: "Téléphone vérifié",
+  submitted: "Envoyé.",
 };
 
 export const sellerVerificationHt: SellerVerificationLocale = {
@@ -240,6 +291,23 @@ export const sellerVerificationHt: SellerVerificationLocale = {
     termsAccepted: "Akseptasyon kondisyon",
     commercialActivityConfirmed: "Konfimasyon aktivite komèsyal",
   },
+  addPhoto: "Ajoute foto",
+  bizDocType: "Tip dokiman pou peyi w la",
+  businessAddressAutoparts: "Adrès biznis / magazen",
+  emailOk: "Imèl ki sou kont lan",
+  phoneNeeded: "Verifye telefòn ou nan paramèt kont lan anvan.",
+  skippingBiz: "N ap sote dokiman komèsyal opsyonèl yo.",
+  viewTerms: "Gade kondisyon yo",
+  alreadyVerified: "Idantite Flexa ou a deja verifye (ansanm ak restoran). Pa bezwen nouvo ID ni selfie pou Sèvis dijital yo.",
+  bizSkipped: "Ou sote dokiman biznis yo. Ou ka ajoute yo pita.",
+  businessAddressBeauty: "Adrès biznis / estidyo",
+  businessAddressServices: "Adrès biznis",
+  emailNeeded: "Ajoute yon imèl verifye sou kont ou.",
+  gpsDenied: "Nou pa ka li GPS la. Pèmèt aksè lokalizasyon an oswa antre kowòdone yo.",
+  gpsUnsupported: "Jeolokalizasyon pa disponib sou aparèy sa a.",
+  identityStatus: "Estati idantite",
+  phoneOk: "Telefòn verifye",
+  submitted: "Voye.",
 };
 
 export const sellerVerificationEs: SellerVerificationLocale = {
@@ -300,4 +368,21 @@ export const sellerVerificationEs: SellerVerificationLocale = {
     termsAccepted: "Aceptación de términos",
     commercialActivityConfirmed: "Confirmación de actividad comercial",
   },
+  addPhoto: "Añadir foto",
+  bizDocType: "Tipo de documento para tu país",
+  businessAddressAutoparts: "Dirección del negocio / tienda",
+  emailOk: "Correo de la cuenta",
+  phoneNeeded: "Primero verifica tu teléfono en los ajustes de la cuenta.",
+  skippingBiz: "Omitiendo documentos comerciales opcionales.",
+  viewTerms: "Ver términos",
+  alreadyVerified: "Tu identidad de Flexa ya está verificada (incluido restaurante). No se requiere nueva identificación ni selfie para Servicios digitales.",
+  bizSkipped: "Documentos comerciales omitidos. Puedes añadirlos más tarde.",
+  businessAddressBeauty: "Dirección del negocio / estudio",
+  businessAddressServices: "Dirección del negocio",
+  emailNeeded: "Añade un correo verificado a tu cuenta.",
+  gpsDenied: "No se pudo leer el GPS. Permite el acceso a la ubicación o ingresa las coordenadas.",
+  gpsUnsupported: "La geolocalización no está disponible en este dispositivo.",
+  identityStatus: "Estado de identidad",
+  phoneOk: "Teléfono verificado",
+  submitted: "Enviado.",
 };

@@ -1,4 +1,5 @@
 import { matchesCatalogCountry, catalogFilter, type CatalogTable } from "./catalogScope";
+import { countDigitalCatalog, listDigitalCatalog } from "./digitalCatalogModeration";
 /**
  * Persistent auto-approve worker for module publications.
  * Safe under retries / multi-worker: only rows still `under_review` with
@@ -43,6 +44,8 @@ export type ModuleReviewQueueItem = {
   rejectionReason: string | null;
   rejectedAt: string | null;
   rejectedBy: number | null;
+  coverImage?: string | null;
+  description?: string | null;
 };
 
 function iso(d: Date | string | null | undefined): string | null {
@@ -468,10 +471,10 @@ export async function getModuleReviewCounters(opts: {
         await countItemQueue(beautyServicesTable, beautyServicesTable.reviewStatus, beautyServicesTable.reviewSubmittedAt, "beauty_services", filter),
       );
     } else if (module === "services") {
-      counts = sumCounters(
+      counts = sumCounters(sumCounters(
         await countBusinessQueue(servicesBusinessesTable, servicesBusinessesTable.status, servicesBusinessesTable.reviewSubmittedAt, "services_businesses", filter),
         await countItemQueue(servicesOfferingsTable, servicesOfferingsTable.reviewStatus, servicesOfferingsTable.reviewSubmittedAt, "services_offerings", filter),
-      );
+      ), await countDigitalCatalog(filter));
     } else if (module === "restaurant") {
       counts = sumCounters(
         await countBusinessQueue(restaurantsTable, restaurantsTable.status, restaurantsTable.reviewSubmittedAt, "restaurants", filter),
@@ -665,7 +668,7 @@ export async function listModuleUnderReview(module: ModulePublicationKey, limit 
  */
 export async function listModuleCatalogItems(
   module: ModulePublicationKey,
-  opts?: { reviewStatus?: string; limit?: number; countries?: string[] | null },
+  opts?: { reviewStatus?: string; limit?: number; countries?: string[] | null; catalog?: "local" | "digital" },
 ): Promise<ModuleReviewQueueItem[]> {
   const limit = Math.min(300, Math.max(1, opts?.limit ?? 200));
   const reviewStatus = String(opts?.reviewStatus || "").trim().toLowerCase();
@@ -694,6 +697,7 @@ export async function listModuleCatalogItems(
       });
     }
   } else if (module === "services") {
+    if (opts?.catalog !== "digital") {
     const rows = await db.select().from(servicesOfferingsTable)
       .where(and(catalogFilter("services_offerings", opts?.countries), and(
         sql`${servicesOfferingsTable.status} <> 'archived'`,
@@ -712,6 +716,8 @@ export async function listModuleCatalogItems(
         rejectedAt: iso((s as any).rejectedAt), rejectedBy: (s as any).rejectedBy ?? null,
       });
     }
+    }
+    if (opts?.catalog !== "local") items.push(...await listDigitalCatalog({ countries: opts?.countries, status: statusFilter, limit }));
   } else if (module === "restaurant") {
     const dishes = await db.select().from(restaurantDishModelsTable)
       .where(and(catalogFilter("restaurant_dish_models", opts?.countries), and(
@@ -786,5 +792,6 @@ export async function listModuleCatalogItems(
     }
   }
 
+  if (module === "services") items.sort((a,b) => String(b.reviewSubmittedAt || "").localeCompare(String(a.reviewSubmittedAt || "")));
   return items.slice(0, limit);
 }

@@ -1,13 +1,18 @@
+import {AdminHandoffs} from "@/components/Handoff";
+import { CatalogReviewButton } from "@/components/admin/CatalogReview";
+import { ListingDecisions } from "@/components/admin/ListingDecisions";
 import { moderationSummary, visibleListingIds } from "@/lib/adminModeration";
 import { useMusicEnabled } from "@/lib/musicFeature";
 /**
  * Shared Flexa Control module list with real /api/admin/* reads & writes.
  */
 import { Feather } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
+import { useRouter, useLocalSearchParams } from "expo-router";
+import { forceReviewCopy } from "@/lib/forceReviewCopy";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Image,
   Alert,
   Pressable,
   RefreshControl,
@@ -25,38 +30,41 @@ import { adminSurface } from "@/lib/adminTheme";
 import { AdminPushNotificationsPanel } from "@/components/admin/AdminPushNotificationsPanel";
 import { apiRequest, formatWhen, money } from "@/lib/request";
 import colors from "@/constants/colors";
-import { AdminListingPhotoGallery } from "@/components/admin/AdminListingPhotoGallery";
+import { Blank, ControlSheet, Heading, SearchField, Segments, TileIcon, useControlUI } from "./ControlUI";
+import { ModuleMetric } from "./ModuleMetric";
+import { Avatar, ListingRecord, MoneyRecord, Status } from "./ControlRecords";
+import { amountText } from "@/lib/controlDesign";
+import { MORE_MODULES, adminPathAllowed } from "@/lib/adminModules";
 import {
   AdminPromoVideoPlayer,
   AdminPromoVideoThumbRow,
 } from "@/components/admin/AdminPromoVideoPlayer";
 
 function ActionChip({
+  wide,
   label,
   tone = "neutral",
   onPress,
   disabled,
 }: {
+  wide?: boolean;
   label: string;
   tone?: "neutral" | "danger" | "ok";
   onPress: () => void;
   disabled?: boolean;
 }) {
-  const { isDark } = useTheme();
-  const bg = isDark
-    ? tone === "danger" ? "#3F1D1D" : tone === "ok" ? "#143024" : "#1F2937"
-    : tone === "danger" ? "#FEE2E2" : tone === "ok" ? "#DCFCE7" : "#F1F5F9";
-  const fg = isDark
-    ? tone === "danger" ? "#FECACA" : tone === "ok" ? "#BBF7D0" : "#E2E8F0"
-    : tone === "danger" ? "#B91C1C" : tone === "ok" ? "#166534" : "#334155";
+  const c = useControlUI();
+  const bg=tone==="ok"?"#096841":tone==="danger"?c.card:c.chip;
+  const fg=tone==="ok"?"#fff":tone==="danger"?c.danger:c.text;
   return (
     <Pressable
       accessibilityRole="button" accessibilityState={{ disabled: !!disabled }}
-      style={[baseStyles.chip, { backgroundColor: bg }, disabled && { opacity: 0.45 }]}
+      style={[baseStyles.chip,wide&&{flex:1,flexDirection:"row",gap:7,minHeight:50}, { backgroundColor: bg,borderWidth:1,borderColor:tone==="danger"?fg:bg }, disabled && { opacity: 0.45 }]}
       onPress={onPress}
       disabled={disabled}
     >
-      <Text style={[baseStyles.chipText, { color: fg }]}>{label}</Text>
+      {wide&&<Feather name={tone==="ok"?"check":"x"} color={fg} size={18}/>}
+      <Text style={[baseStyles.chipText,wide&&{fontSize:16,flexShrink:1}, { color: fg }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -107,7 +115,7 @@ export type ModuleKind =
   | "stripe" | "activity" | "ai"
   | "generic";
 
-export function AdminActionList(props: { kind: ModuleKind; title: string; emptyHint?: string }) {
+export function AdminActionList(props: { slug?:string; kind: ModuleKind; title: string; emptyHint?: string }) {
   const { effectiveCountry } = useAdminControl();
   // Scope changes invalidate page offsets, pending reviews and the previous result set.
   return <ScopedActionList key={JSON.stringify([props.kind, effectiveCountry])} {...props} />;
@@ -115,19 +123,33 @@ export function AdminActionList(props: { kind: ModuleKind; title: string; emptyH
 
 function ScopedActionList({
   kind,
+  slug,
   title,
   emptyHint,
 }: {
   kind: ModuleKind;
+  slug?:string;
   title: string;
   emptyHint?: string;
 }) {
+  const ui=useControlUI();
+  const moduleKey=slug??kind;
+  const def=MORE_MODULES.find(m=>m.slug===moduleKey);
+  const [selected,setSelected]=useState<number|null>(null);
+  const [filter,setFilter]=useState(kind==="moderation"?"pending":"all");
+  const [bulk,setBulk]=useState(false);
+  const [rejectNotes,setRejectNotes]=useState<Record<string,string>>({});
   const enabled = useMusicEnabled();
   const { isDark } = useTheme();
   const surface = adminSurface(isDark);
   const styles = useMemo(() => ({
     ...baseStyles,
     ...StyleSheet.create({
+      rowTitle:{...baseStyles.rowTitle,color:surface.text},
+      row:{...baseStyles.row,borderColor:surface.border,backgroundColor:surface.card,gap:12},
+      stat:{...baseStyles.stat,borderColor:surface.border,backgroundColor:surface.card},
+      statValue:{...baseStyles.statValue,color:ui.green},
+      statLabel:{...baseStyles.statLabel,color:surface.muted},
       meta: { ...baseStyles.meta, color: surface.muted },
       scope: { ...baseStyles.scope, color: surface.muted },
       empty: { ...baseStyles.empty, color: surface.muted },
@@ -137,15 +159,29 @@ function ScopedActionList({
     }),
   }), [surface.muted, surface.text, surface.border, surface.input]);
   const router = useRouter();
-  const { token } = useAuth();
-  const { t } = useLanguage();
-  const { isAdmin, isSuperAdmin, effectiveCountry, me, period, setPeriod } = useAdminControl();
+  const { token,user } = useAuth();
+  const { t, lang } = useLanguage();
+  const forceCopy = forceReviewCopy(lang);
+  const { reviewId: rawReviewId } = useLocalSearchParams<{reviewId?: string}>();
+  const reviewId = typeof rawReviewId === "string" && /^[1-9][0-9]*$/.test(rawReviewId) ? rawReviewId : "";
+  const [forceNotes, setForceNotes] = useState<Record<number,string>>({});
+  const moderationUi = lang === "fr" ? ["Bloquer le compte", "Suspendre le compte", "Expliquez clairement le motif (10–500 caractères).", "Motif obligatoire", "Durée en jours (1–3650)", "Annuler", "Confirmer le blocage", "Confirmer la suspension"] : lang === "ht" ? ["Bloke kont", "Sispann kont", "Eksplike rezon an klè (10–500 karaktè).", "Rezon obligatwa", "Kantite jou (1–3650)", "Anile", "Konfime blokaj", "Konfime sispansyon"] : lang === "es" ? ["Bloquear cuenta", "Suspender cuenta", "Explique claramente el motivo (10–500 caracteres).", "Motivo obligatorio", "Duración en días (1–3650)", "Cancelar", "Confirmar bloqueo", "Confirmar suspensión"] : ["Block account", "Suspend account", "Enter a clear reason (10–500 characters).", "Reason required", "Duration in days (1–3650)", "Cancel", "Confirm block", "Confirm suspension"];
+  const { role, can, isAdmin, isSuperAdmin, effectiveCountry, me, period, setPeriod } = useAdminControl();
+  const finance=isSuperAdmin || (role==="admin" && !!user?.isAdmin && can("payments"));
   const [items, setItems] = useState<any[]>([]);
   const [extra, setExtra] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [userModeration, setUserModeration] = useState<{ id: number; name: string; action: "ban" | "restrict" } | null>(null);
+  const [userModerationReason, setUserModerationReason] = useState("");
+  const [userModerationDays, setUserModerationDays] = useState("7");
+  function openUserModeration(u: any, action: "ban" | "restrict") {
+    setUserModerationReason("");
+    setUserModerationDays("7");
+    setUserModeration({ id: u.id, name: u.name || u.email, action });
+  }
   const [note, setNote] = useState<string | null>(null);
   const [watchingBoost, setWatchingBoost] = useState<{
     id: number;
@@ -155,6 +191,7 @@ function ScopedActionList({
   } | null>(null);
   const [searchQ, setSearchQ] = useState("");
   const [listQuery, setListQuery] = useState("");
+  const [moduleSection, setModuleSection] = useState<string | null>(null);
   const [listPage, setListPage] = useState(1);
   const [mfaCode, setMfaCode] = useState("");
   const [emergencyConfirm, setEmergencyConfirm] = useState("");
@@ -175,7 +212,7 @@ function ScopedActionList({
   const [page, setPage] = useState(1);
   const serverList = kind === "moderation" || kind === "audit-logs";
   const load = useCallback(
-    async (mode: "initial" | "refresh" = "initial") => {
+    async (mode: "initial" | "refresh" | "poll" = "initial") => {
       const version = ++revision.current;
       if (!token) return;
       // Never fetch wallet/fintech admin APIs from the store binary.
@@ -193,8 +230,8 @@ function ScopedActionList({
         return;
       }
       if (mode === "refresh") setRefreshing(true);
-      else setLoading(true);
-      setNote(null);
+      else if (mode === "initial") setLoading(true);
+      if (mode !== "poll") setNote(null);
       try {
         const failed: string[] = [];
         function missing(section: string) {
@@ -236,7 +273,7 @@ function ScopedActionList({
             break;
           }
           case "moderation": {
-            const res = await apiRequest<any>(join(`/admin/moderation?status=pending&limit=25&page=${page}`), { token });
+            const res = await apiRequest<any>(join(`/admin/moderation?status=${filter}&limit=25&page=${page}`), { token });
             if (!Array.isArray(res.items)) throw new Error("Invalid moderation response");
             next = res.items;
             extraData = { total: res.total };
@@ -251,7 +288,7 @@ function ScopedActionList({
           }
           case "payments":
           case "refunds": {
-            const path = `/admin/payments?limit=50&offset=${(page-1)*50}${kind === "refunds" ? "&status=refunded" : ""}`;
+            const path = `/admin/payments?limit=50&offset=${(page-1)*50}${kind === "refunds" ? "&status=refunded" : filter==="all"?"":"&status="+filter}`;
             const res = await apiRequest<any>(join(path), { token });
             if (!Array.isArray(res)) throw new Error("Invalid payment response");
             next = res;
@@ -323,9 +360,9 @@ function ScopedActionList({
             break;
           }
           case "deliveries": {
-            const res = await apiRequest<any>(join("/admin/delivery/list?limit=50"), { token }).catch(
+            const res = await apiRequest<any>(join(`/admin/delivery/list?limit=50${reviewId ? "&reviewId="+reviewId : ""}`), { token }).catch(
               () =>
-                apiRequest<any>(join("/admin/deliveries?limit=50"), { token }).catch(() => null),
+                apiRequest<any>(join(`/admin/deliveries?limit=50${reviewId ? "&reviewId="+reviewId : ""}`), { token }).catch(() => null),
             );
             if (!res) {
               setNote("Deliveries endpoint returned no data for this role/scope.");
@@ -443,7 +480,7 @@ function ScopedActionList({
             break;
           }
           case "flagged": {
-            const res = await apiRequest<any>("/admin/users?limit=100", { token });
+            const res = await apiRequest<any>(join("/admin/users?limit=100"), { token });
             const all = Array.isArray(res) ? res : res.users ?? res.items ?? [];
             next = all.filter(
               (u: any) =>
@@ -544,7 +581,7 @@ function ScopedActionList({
               {
                 id: "sellers",
                 label: "SELLERS",
-                value: overview?.sellers ?? sellers.length ?? "—",
+                value: overview?.sellers ?? (sellersRes ? sellers.length : "—"),
               },
               {
                 id: "depots",
@@ -554,7 +591,7 @@ function ScopedActionList({
               {
                 id: "pending-depots",
                 label: "PENDING DEPOTS",
-                value: overview?.warehouses?.pending ?? pendingDepots.length ?? "—",
+                value: overview?.warehouses?.pending ?? (warehousesRes ? pendingDepots.length : "—"),
               },
               ...pendingDepots.slice(0, 30),
               ...sellers.slice(0, 40),
@@ -569,100 +606,104 @@ function ScopedActionList({
             break;
           }
           case "beauty": {
-            const [bizRes, overview, reports, categories, countries, identity] = await Promise.all([
+            const [bizRes, overview, reports, categories, countries, identity, services, appointments] = await Promise.all([
               apiRequest<any>(join("/beauty/admin/businesses?limit=50"), { token }).catch(() => missing("businesses")),
               apiRequest<any>(join("/beauty/admin/overview"), { token }).catch(() => missing("overview")),
               apiRequest<any>(join("/beauty/admin/reports?limit=20"), { token }).catch(() => missing("reports")),
               isSuperAdmin ? apiRequest<any>(join("/beauty/admin/categories"), { token }).catch(() => missing("categories")) : Promise.resolve(null),
               isSuperAdmin ? apiRequest<any>(join("/beauty/admin/countries"), { token }).catch(() => missing("countries")) : Promise.resolve(null),
               isSuperAdmin ? apiRequest<any>(join("/beauty/admin/identity/pending"), { token }).catch(() => missing("pending")) : Promise.resolve(null),
+              apiRequest<any>(join("/beauty/admin/services"), { token }).catch(() => missing("services")),
+              isSuperAdmin ? apiRequest<any>(join("/beauty/admin/appointments"), { token }).catch(() => missing("appointments")) : Promise.resolve(null),
             ]);
             const businessesRaw = Array.isArray(bizRes)
               ? bizRes
               : bizRes?.businesses ?? bizRes?.items ?? [];
-            const businesses = effectiveCountry
-              ? businessesRaw.filter((b: any) => {
-                  const country = String(b.country || "").toLowerCase();
-                  const code = String(b.countryCode || b.country_code || "").toUpperCase();
-                  return country === effectiveCountry.toLowerCase() || (effectiveCountry === "Haiti" && (country === "ht" || code === "HT"));
-                })
-              : businessesRaw;
+            const businesses = businessesRaw;
             const reportRows = Array.isArray(reports) ? reports : reports?.reports ?? [];
             const categoryRows = Array.isArray(categories) ? categories : categories?.categories ?? [];
-            const countryRows = Array.isArray(countries) ? countries : countries?.countries ?? [];
+            const countryRows = (Array.isArray(countries) ? countries : countries?.countries ?? []).filter((c:any) => c.enabled === true || c.status === "enabled" || c.status === "approved");
             const identityRows = Array.isArray(identity)
               ? identity
               : identity?.submissions ?? [];
-            extraData = { overview, reports: reportRows, categories: categoryRows, countries: countryRows, identity: identityRows };
+            extraData = { overview, reports: reportRows, categories: categoryRows, countries: countryRows, identity: identityRows, services: services?.services ?? [], appointments: appointments?.appointments ?? [] };
             next = [
               {
                 id: "businesses",
-                label: "BUSINESSES",
-                value: overview?.businesses?.total ?? overview?.businesses ?? businesses.length ?? "—",
+                label: overview?.businesses?.total > businesses.length ? "BUSINESSES · PARTIAL LIST" : "BUSINESSES",
+                value: overview?.businesses?.total ?? (bizRes ? businesses.length : "—"),
               },
               {
                 id: "pending",
                 label: "PENDING",
-                value: overview?.businesses?.submitted ?? overview?.pending ?? businesses.filter((b: any) => b.status === "submitted").length ?? "—",
+                value: overview?.businesses?.submitted ?? (bizRes ? businesses.filter((b: any) => ["submitted","under_review"].includes(b.status)).length : "—"),
               },
-              { id: "identity", label: "IDV QUEUE", value: identityRows.length || "—" },
-              { id: "reports", label: "REPORTS", value: reportRows.length || overview?.openReports || "—" },
-              { id: "categories", label: "CATEGORIES", value: categoryRows.length || "—" },
+              { id: "services", label: "SERVICES (LOADED)", value: services ? services.services?.length ?? 0 : "—" },
+              { id: "appointments", label: "APPOINTMENTS (LOADED)", value: appointments ? appointments.appointments?.length ?? 0 : "—" },
+              { id: "identity", label: "IDV QUEUE", value: identity ? identityRows.length : "—" },
+              { id: "reports", label: "REPORTS (LOADED)", value: reports ? reportRows.length : "—" },
+              { id: "categories", label: "CATEGORIES", value: categories ? categoryRows.length : "—" },
               {
                 id: "countries",
                 label: "COUNTRIES ON",
-                value: countryRows.filter((c: any) => c.enabled || c.status === "enabled" || c.status === "approved").length || countryRows.length || "—",
+                value: countries ? countryRows.length : "—",
               },
-              ...businesses.slice(0, 30),
+              ...businesses,
             ];
             break;
           }
           case "services": {
-            const [bizRes, overview, live, reports, categories, countries] = await Promise.all([
+            const [bizRes, overview, live, reports, categories, countries, offerings, bookings] = await Promise.all([
               apiRequest<any>(join("/services/admin/businesses?limit=50"), { token }).catch(() => missing("businesses")),
               apiRequest<any>(join("/services/admin/overview"), { token }).catch(() => missing("overview")),
               apiRequest<any>(join("/services/admin/live-monitoring"), { token }).catch(() => missing("live-monitoring")),
               apiRequest<any>(join("/services/admin/reports?limit=20"), { token }).catch(() => missing("reports")),
               apiRequest<any>(join("/services/admin/categories"), { token }).catch(() => missing("categories")),
               apiRequest<any>(join("/services/admin/countries"), { token }).catch(() => missing("countries")),
+              isSuperAdmin ? apiRequest<any>(join("/services/admin/offerings"), { token }).catch(() => missing("offerings")) : Promise.resolve(null),
+              isSuperAdmin ? apiRequest<any>(join("/services/admin/bookings"), { token }).catch(() => missing("bookings")) : Promise.resolve(null),
             ]);
             const businesses = Array.isArray(bizRes)
               ? bizRes
               : bizRes?.businesses ?? bizRes?.items ?? [];
-            const liveCounts = live?.counts || live?.summary || {};
             const reportRows = Array.isArray(reports) ? reports : reports?.reports ?? [];
             const categoryRows = Array.isArray(categories) ? categories : categories?.categories ?? [];
-            const countryRows = Array.isArray(countries) ? countries : countries?.countries ?? [];
-            extraData = { overview, live, reports: reportRows, categories: categoryRows, countries: countryRows };
+            const countryRows = (Array.isArray(countries) ? countries : countries?.countries ?? []).filter((c:any) => c.enabled === true || c.status === "enabled" || c.status === "approved");
+            extraData = { overview, live, reports: reportRows, categories: categoryRows, countries: countryRows, local: offerings?.offerings?.filter((r:any)=>r.serviceLocation!=="remote") ?? [], digital: offerings?.offerings?.filter((r:any)=>r.serviceLocation==="remote") ?? [], bookings: bookings?.bookings ?? [] };
             next = [
               {
                 id: "providers",
-                label: "PROVIDERS",
-                value: overview?.businesses ?? overview?.total ?? businesses.length ?? "—",
+                label: overview?.businesses?.total > businesses.length ? "PROVIDERS · PARTIAL LIST" : "PROVIDERS",
+                value: overview?.businesses?.total ?? (bizRes ? businesses.length : "—"),
               },
               {
                 id: "pending",
                 label: "PENDING",
-                value: overview?.pending ?? businesses.filter((b: any) => b.status === "pending").length ?? "—",
+                value: overview?.businesses?.submitted ?? (bizRes ? businesses.filter((b: any) => ["pending","submitted","under_review"].includes(b.status)).length : "—"),
               },
               {
                 id: "live",
-                label: "LIVE JOBS",
-                value: liveCounts.active ?? liveCounts.inProgress ?? (live?.bookings || []).length ?? "—",
+                label: "LIVE JOBS (LOADED)",
+                value: live ? (live.bookings ?? []).length : "—",
               },
               {
                 id: "alerts",
-                label: "SAFETY ALERTS",
-                value: liveCounts.safetyAlerts ?? (live?.alerts || []).length ?? "—",
+                label: "SAFETY ALERTS (LOADED)",
+                value: live ? (live.alerts ?? []).length : "—",
               },
-              { id: "reports", label: "REPORTS", value: reportRows.length || overview?.reports || "—" },
-              { id: "categories", label: "CATEGORIES", value: categoryRows.length || "—" },
+              { id: "reports", label: "REPORTS (LOADED)", value: reports ? reportRows.length : "—" },
+              { id: "categories", label: "CATEGORIES", value: categories ? categoryRows.length : "—" },
               {
                 id: "countries",
                 label: "COUNTRIES ON",
-                value: countryRows.filter((c: any) => c.enabled || c.status === "enabled").length || countryRows.length || "—",
+                value: countries ? countryRows.length : "—",
               },
-              ...businesses.slice(0, 30),
+              ...(isSuperAdmin ? [
+                { id: "local", label: "LOCAL SERVICES (LOADED)", value: offerings ? extraData.local.length : "—" },
+                { id: "digital", label: "DIGITAL SERVICES (LOADED)", value: offerings ? extraData.digital.length : "—" },
+                { id: "bookings", label: "BOOKINGS (LOADED)", value: bookings ? extraData.bookings.length : "—" },
+              ] : []),
+              ...businesses,
             ];
             break;
           }
@@ -692,34 +733,26 @@ function ScopedActionList({
             break;
           }
           case "autoparts": {
-            const [res, reports, audit] = await Promise.all([
-              apiRequest<any>(join("/autoparts/admin/stores?limit=50"), { token }).catch(
-                () => { missing("stores"); return apiRequest<any>(join("/autoparts/admin/metrics"), { token }); },
-              ),
-              apiRequest<any>(join("/autoparts/admin/reports"), { token }).catch(() => missing("reports")),
-              apiRequest<any>(join("/autoparts/admin/audit"), { token }).catch(() => missing("audit")),
+            const [res, metrics, catalog, reports, audit] = await Promise.all([
+              apiRequest<any>(join("/autoparts/admin/stores?limit=50"), { token }).catch(() => missing("stores")),
+              apiRequest<any>(join("/autoparts/admin/metrics"), { token }).catch(() => missing("metrics")),
+              apiRequest<any>(join("/autoparts/admin/catalog"), { token }).catch(() => missing("catalog")),
+              isSuperAdmin && !effectiveCountry ? apiRequest<any>("/autoparts/admin/reports", { token }).catch(() => missing("reports")) : Promise.resolve(null),
+              isSuperAdmin && !effectiveCountry ? apiRequest<any>("/autoparts/admin/audit", { token }).catch(() => missing("audit")) : Promise.resolve(null),
             ]);
-            if (Array.isArray(res)) next = res;
-            else if (Array.isArray(res?.stores)) next = res.stores;
-            else if (Array.isArray(res?.items)) next = res.items;
-            else {
-              extraData = res;
-              next = [
-                { id: "stores", label: "STORES", value: res?.stores ?? res?.storeCount ?? "—" },
-                { id: "catalog", label: "CATALOG", value: res?.catalog ?? res?.parts ?? "—" },
-                { id: "pending", label: "PENDING", value: res?.pending ?? "—" },
-                {
-                  id: "reports",
-                  label: "REPORTS QUEUE",
-                  value: Array.isArray(reports?.reports) ? reports.reports.length : "—",
-                },
-                {
-                  id: "audit",
-                  label: "AUDIT LOGS",
-                  value: Array.isArray(audit?.logs) ? audit.logs.length : "—",
-                },
-              ];
-            }
+            const stores = Array.isArray(res) ? res : res?.stores ?? res?.items ?? [];
+            const catalogRows = catalog?.products ?? [];
+            extraData = { catalog: catalogRows, reports: reports?.reports ?? [], audit: audit?.logs ?? [] };
+            next = [
+              { id: "stores", label: metrics?.stores?.total > stores.length ? "STORES · PARTIAL LIST" : "STORES", value: metrics?.stores?.total ?? (res ? stores.length : "—") },
+              { id: "pending", label: "PENDING", value: metrics?.stores?.submitted ?? (res ? stores.filter((r:any)=>["submitted","under_review"].includes(r.status)).length : "—") },
+              { id: "catalog", label: metrics?.catalog?.total > catalogRows.length ? "CATALOG · PARTIAL LIST" : "CATALOG", value: metrics?.catalog?.total ?? (catalog ? catalogRows.length : "—") },
+              ...(isSuperAdmin && !effectiveCountry ? [
+                { id: "reports", label: "REPORTS QUEUE", value: reports?.reports?.length ?? "—" },
+                { id: "audit", label: "AUDIT LOGS", value: audit?.logs?.length ?? "—" },
+              ] : []),
+              ...stores,
+            ];
             break;
           }
           case "system-health": {
@@ -792,13 +825,14 @@ function ScopedActionList({
         setRefreshing(false);
       }
     },
-    [token, kind, countryQs, effectiveCountry, isSuperAdmin, period, page, activityId, enabled],
+    [token, kind, filter, countryQs, effectiveCountry, isSuperAdmin, period, page, activityId, enabled, reviewId],
   );
 
   useEffect(() => {
     void load();
-    return () => { revision.current++; };
-  }, [load]);
+    const timer = kind === "deliveries" || kind === "delivery-live" ? setInterval(() => void load("poll"), 15000) : undefined;
+    return () => { if(timer) clearInterval(timer); revision.current++; };
+  }, [load, kind]);
 
   useEffect(() => {
     setImportHits([]);
@@ -815,15 +849,18 @@ function ScopedActionList({
   const listKinds = useMemo(() => new Set([
     "users", "listings", "moderation", "boosts", "support", "promo-videos", "deliveries",
     "driver-applications", "reports", "appeals", "flagged", "live-support", "security",
-    "audit-logs", "activity", "team", "vip", "delivery-live",
+    "audit-logs", "activity", "team", "vip", "delivery-live","orders","payments","stripe","refunds",
   ]), []);
   const filteredItems = useMemo(() => {
     if (!listKinds.has(kind)) return items;
     const q = listQuery.trim().toLowerCase();
-    if (!q) return items;
-    return items.filter((row) => JSON.stringify(row).toLowerCase().includes(q));
-  }, [items, kind, listKinds, listQuery]);
-  const pageSize = 25;
+    const matches=kind==="listings"&&filter!=="all"?items.filter(row=>row.moderationStatus===filter):
+      (kind==="boosts"||kind==="promo-videos")&&filter!=="all"?items.filter(row=>String(row.status||row.reviewStatus)==filter):items;
+    if(!q)return matches;
+    return matches.filter((row) => JSON.stringify(row).toLowerCase().includes(q));
+  }, [items, kind, filter, listKinds, listQuery]);
+  const amounts=["orders","payments","stripe","refunds"].includes(kind);
+  const pageSize = amounts?50:25;
   const visibleItems = useMemo(() => {
     if (!listKinds.has(kind)) return items;
     const start = (listPage - 1) * pageSize;
@@ -831,6 +868,11 @@ function ScopedActionList({
   }, [filteredItems, items, kind, listKinds, listPage]);
   const listPageCount = Math.max(1, Math.ceil(filteredItems.length / pageSize));
 
+  useEffect(()=>{if(listPage>listPageCount)setListPage(listPageCount)},[listPage,listPageCount]);
+  function changeFilter(next:string){
+    if(filter===next || busyId)return;
+    setSelected(null);setBulk(false);setItems([]);setExtra(null);setPage(1);setListPage(1);setFilter(next);
+  }
   const visibleIds = kind === "moderation" ? visibleListingIds(visibleItems) : [];
   const pages = Math.max(1, Math.ceil((extra?.total ?? 0) / pageSize));
   useEffect(() => {
@@ -865,6 +907,8 @@ function ScopedActionList({
             method: opts.method || "POST",
             body: opts.body,
           });
+          setSelected(null);
+          if (key.startsWith("user-moderation-")) setUserModeration(null);
           if (key.startsWith("payment-")) {
             setReview(null);
             setCode("");
@@ -894,6 +938,36 @@ function ScopedActionList({
     },
     [token, load],
   );
+
+  function deliveryReviewActions(d: any) {
+    const eligible = ["picked_up","on_the_way","arrived","buyer_absent"].includes(d.status);
+    const review = d.forceReview;
+    return <>
+      {(d.pickupPhotoUrl || d.dropoffPhotoUrl) && <View style={{ flexDirection:"row", gap:8, flexWrap:"wrap" }}>
+        {[d.pickupPhotoUrl,d.dropoffPhotoUrl].map((uri: string | null, i: number) => uri ?
+          <Image key={i} source={{uri}} accessibilityLabel={i === 0 ? "Pickup proof" : "Delivery proof"} resizeMode="contain"
+            style={{width:140,height:140,borderRadius:8,backgroundColor:surface.input}} /> : null)}
+      </View>}
+      {review && <View style={{gap:4,paddingVertical:8}}>
+        <Text style={styles.rowTitle}>{review.status === "requested" ? forceCopy[2] : review.status === "processing" ? forceCopy[3] : review.status === "closed" ? forceCopy[8] : forceCopy[4]}</Text>
+        {review.requestedBy ? <Text style={styles.meta}>{forceCopy[5]}: {review.requestedBy} · {formatWhen(review.requestedAt)}</Text> : null}
+        {review.reason ? <Text style={[styles.meta,{color:surface.text}]}>{review.reason}</Text> : null}
+        {review.claimedBy ? <Text style={styles.meta}>{forceCopy[6]}: {review.claimedBy} · {formatWhen(review.claimedAt)}</Text> : null}
+      </View>}
+      {isAdmin && eligible && !review && <View style={{gap:8}}>
+        <TextInput style={styles.input} value={forceNotes[d.id] || ""} onChangeText={value => setForceNotes(notes => ({...notes,[d.id]:value}))}
+          placeholder={forceCopy[1]} placeholderTextColor={surface.muted} maxLength={600} multiline accessibilityLabel={forceCopy[1]}/>
+        <ActionChip label={forceCopy[0]} tone="ok" disabled={(forceNotes[d.id] || "").trim().length < 5 || busyId === `del-${d.id}`}
+          onPress={() => void runAction(`del-${d.id}`, `/admin/deliveries/${d.id}/force-review`, {body:{reason:(forceNotes[d.id] || "").trim()}})} />
+      </View>}
+      {isSuperAdmin && <View style={styles.actions}>
+        {eligible && review?.status === "requested" && <ActionChip label={forceCopy[7]} tone="ok" disabled={busyId === `del-${d.id}`}
+          onPress={() => void runAction(`del-${d.id}`, `/admin/deliveries/${d.id}/force-complete`, {method:"POST",body:{},confirm:`${forceCopy[7]} #${d.id}?`})}/>}
+        {["waiting","driver_assigned"].includes(d.status) && <ActionChip label={lang==="ht"?"Anile":lang==="fr"?"Annuler":lang==="es"?"Cancelar":"Cancel"} tone="danger" disabled={busyId === `del-${d.id}`}
+          onPress={() => void runAction(`del-${d.id}`, `/admin/deliveries/${d.id}/cancel`, {method:"POST",body:{reason:"Cancelled from native Flexa Control"},confirm:`Cancel delivery #${d.id} and refund buyer?`})}/>}
+      </View>}
+    </>;
+  }
 
   const searchMusicImport = useCallback(
     async (provider: "jamendo" | "pixabay") => {
@@ -973,37 +1047,20 @@ function ScopedActionList({
     );
   }
 
+  const titleBar=<View style={styles.head}>
+    <Heading title={ui.tr(moduleKey,title)} icon={["listings","moderation","payments","orders","analytics"].includes(kind)?undefined:def?.icon}/>
+    {["ai","stripe","audit-logs"].includes(kind) ? <Text style={styles.scope}>{ui.tr("global")}</Text> :
+      !effectiveCountry && me?.scopeLevel && <Text style={styles.scope}>{me.scopeLevel}</Text>}
+  </View>;
   if (kind === "push-notifications") {
-    return (
-      <View style={styles.root} testID="admin-push-notifications-module">
-        <View style={styles.head}>
-          <Text style={styles.title}>{title}</Text>
-          {effectiveCountry ? (
-            <Text style={styles.scope}>Scope: {effectiveCountry}</Text>
-          ) : me ? (
-            <Text style={styles.scope}>
-              Scope: {me.scopeLevel || "All countries"}
-            </Text>
-          ) : null}
-        </View>
-        <AdminPushNotificationsPanel />
-      </View>
-    );
+    return <View style={styles.root} testID="admin-push-notifications-module">{titleBar}<AdminPushNotificationsPanel/></View>;
   }
-
   return (
     <View style={[styles.root, { backgroundColor: surface.bg }]}>
-      <View style={styles.head}>
-        <Text style={[styles.title, { color: surface.text }]}>{title}</Text>
-        {["ai","stripe","audit-logs"].includes(kind) ? <Text style={styles.scope}>Global</Text> : effectiveCountry ? (
-          <Text style={styles.scope}>Scope: {effectiveCountry}</Text>
-        ) : me ? (
-          <Text style={styles.scope}>
-            Scope: {me.scopeLevel || "All countries"}
-          </Text>
-        ) : null}
-      </View>
-
+      {titleBar}
+      {isAdmin && (kind === "wholesale" || kind === "beauty" || kind === "services" || kind === "autoparts" || kind === "restaurants") && (
+        <View style={{ paddingHorizontal: 14 }}><CatalogReviewButton module={kind === "restaurants" ? "restaurant" : kind} country={effectiveCountry} /></View>
+      )}
       {loading && !refreshing ? (
         <View style={styles.center}>
           <ActivityIndicator color={colors.flexaGreen} />
@@ -1035,32 +1092,34 @@ function ScopedActionList({
           {note ? <Text style={styles.note}>{note}</Text> : null}
           {listKinds.has(kind) ? (
             <View style={{ gap: 8, marginBottom: 10 }}>
-              <TextInput
-                value={listQuery}
-                onChangeText={(value) => { setListQuery(value); setListPage(1); }}
-                placeholder={serverList ? "Search this page" : "Search this list"}
-                placeholderTextColor={surface.faint}
-                style={[styles.input, { backgroundColor: surface.input, color: surface.text, borderColor: surface.border }]}
-                autoCapitalize="none"
-              />
+              <SearchField value={listQuery} onChange={value=>{setListQuery(value);setListPage(1);}}
+                placeholder={ui.tr(kind==="listings"?"findListing":serverList||amounts?"findPage":"find")}/>
+              {["listings","boosts","promo-videos"].includes(kind) && <View style={styles.grid}>
+                {["all",...Array.from(new Set(items.map(row=>String(kind==="listings"?row.moderationStatus:row.status||row.reviewStatus||"")).filter(Boolean))).slice(0,5)].map(status=><ModuleMetric key={status}
+                  label={`${ui.tr(status,status)} · ${ui.tr("onPage","loaded")}`}
+                  value={status==="all"?items.length:items.filter(row=>String(kind==="listings"?row.moderationStatus:row.status||row.reviewStatus||"")===status).length}
+                  onPress={()=>{setFilter(status);setListPage(1);setSelected(null);}}/> )}
+              </View>}
+              {kind==="listings"&&<Segments choices={["all","pending","approved","rejected"]} value={filter} change={changeFilter}/>}
+              {kind==="moderation"&&<Segments choices={["pending","approved","rejected"]} value={filter} change={changeFilter}/>}
+              {kind==="payments"&&<Segments choices={["all","pending","completed","refunded"]} value={filter} change={changeFilter}/>}
               <Text style={styles.meta}>
-                {filteredItems.length} record{filteredItems.length === 1 ? "" : "s"}
+                {filteredItems.length} · {ui.tr(moduleKey,title)}
                 {serverList && extra ? ` on this page · ${extra.total} total` : null}
                 {filteredItems.length > pageSize ? ` · page ${listPage} of ${listPageCount}` : ""}
               </Text>
             </View>
           ) : null}
 
-          {kind === "analytics" && <View style={styles.actions}>
-            {(["today","7d","30d","year"] as const).map(value =>
-              <ActionChip key={value} label={value} tone={period === value ? "ok" : "neutral"} onPress={() => setPeriod(value)} />)}
+          {kind === "analytics" && <View style={{marginBottom:14}}>
+            <Segments filled choices={["today","7d","30d","year"] as const} value={period} change={setPeriod}/>
           </View>}
           {kind === "analytics" && extra?.summary ? (
             <View style={styles.grid}>
               {Object.entries(extra.summary)
                 .map(([k, v]) => (
                   <View key={k} style={styles.stat}>
-                    <Text style={styles.statLabel}>{k}</Text>
+                    <Text style={styles.statLabel}>{k.replace(/([a-z])([A-Z])/g,"$1 $2").replace(/^./,x=>x.toUpperCase())}</Text>
                     <Text style={styles.statValue}>{String(v)}</Text>
                   </View>
                 ))}
@@ -1087,13 +1146,21 @@ function ScopedActionList({
                   <>
                     <View style={styles.grid}>
                       {stats.map((it) => (
-                        <View key={it.id} style={styles.stat} testID={`admin-wholesale-stat-${it.id}`}>
-                          <Text style={styles.statLabel}>{it.label}</Text>
-                          <Text style={styles.statValue}>{String(it.value)}</Text>
-                        </View>
+                        <ModuleMetric key={it.id} label={it.label} value={it.value} testID={`admin-wholesale-stat-${it.id}`}
+                          icon={it.id==="products"?"package":it.id==="sellers"?"users":it.id==="depots"?"box":"clock"} pending={it.id==="pending-depots"}
+                          onPress={isAdmin ? () => {
+                            const path = it.id==="products" ? "products" : it.id==="sellers" ? "sellers" : "warehouses";
+                            const params = new URLSearchParams(effectiveCountry ? {country: effectiveCountry} : {});
+                            if (it.id==="pending-depots") params.set("status","pending");
+                            else if (it.id==="depots") params.set("status","all");
+                            router.push(`/wholesale/admin/${path}?${params}` as any);
+                          } : undefined}/>
                       ))}
                     </View>
 
+                    {isAdmin && ["products","sellers","warehouses",...(isSuperAdmin && !effectiveCountry ? ["categories","countries"] : []),"reports","flags","chats"].map(path=><Pressable key={path} accessibilityRole="button" style={styles.row} onPress={()=>router.push(`/wholesale/admin/${path}${effectiveCountry ? "?country="+encodeURIComponent(effectiveCountry) : ""}` as any)}>
+                      <TileIcon name={path==="products"?"package":path==="sellers"?"users":"grid"}/><Text style={[styles.rowTitle,{flex:1}]}>{t(({products:"wholesale_titleAdminProducts",sellers:"wholesale_titleAdminSellers",warehouses:"wholesale_titleAdminDepots",categories:"wholesale_titleAdminCategories",countries:"wholesale_titleAdminCountries",reports:"wholesale_titleAdminReports",flags:"wholesale_titleAdminFlags",chats:"wholesale_titleAdminChats"} as Record<string,string>)[path]) || path}</Text><Feather name="chevron-right" size={18} color={ui.muted}/>
+                    </Pressable>)}
                     <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
                       <Text style={[styles.rowTitle, { color: surface.text }]}>{t("wholesale_subtitleAdminReports")}</Text>
                       <Text style={styles.meta}>
@@ -1184,18 +1251,34 @@ function ScopedActionList({
               })()
             : null}
 
-          {kind === "beauty" ||
-          kind === "services" ||
-          kind === "restaurants" ||
-          kind === "autoparts"
-            ? visibleItems.map((it, i) => {
-                if (it.label != null && it.value != null && !it.name && !it.businessName && !it.email) {
-                  return (
-                    <View key={it.id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-                      <Text style={styles.statLabel}>{it.label}</Text>
-                      <Text style={styles.statValue}>{String(it.value)}</Text>
-                    </View>
-                  );
+          {["beauty","services","autoparts"].includes(kind) && (() => {
+            const metrics = items.filter(it=>it.label!=null && it.value!=null && !it.name && !it.businessName && !it.email);
+            const details = moduleSection==="live" ? extra?.live?.bookings : moduleSection==="alerts" ? extra?.live?.alerts : extra?.[moduleSection ?? ""];
+            const hasBusinesses = !moduleSection || ["businesses","providers","stores","pending"].includes(moduleSection);
+            return <>
+              <View style={styles.grid}>{metrics.map(it=><ModuleMetric key={it.id} label={it.label} value={it.value}
+                pending={it.id==="pending" || it.id==="alerts"} icon={it.id==="pending"?"clock":it.id==="reports"?"flag":it.id==="catalog"?"package":"grid"}
+                onPress={it.value !== "—" ? ()=>{setModuleSection(it.id);setListQuery("");} : undefined}/>)}</View>
+              {!!moduleSection && <Pressable accessibilityRole="button" style={styles.row} onPress={()=>{setModuleSection(null);setListQuery("");}}>
+                <Feather name="arrow-left" size={18} color={ui.green}/><Text style={styles.rowTitle}>{ui.tr("all")}</Text><Text style={styles.meta}>{metrics.find(it=>it.id===moduleSection)?.label}</Text>
+              </Pressable>}
+              <SearchField value={listQuery} onChange={setListQuery} placeholder={ui.tr("find")}/>
+              {!hasBusinesses && (Array.isArray(details) ? details.filter((row:any)=>!listQuery||[row.id,row.name,row.title,row.businessName,row.serviceName,row.country,row.status,row.reason,row.type,row.canonicalName].filter(Boolean).join(" ").toLowerCase().includes(listQuery.toLowerCase())).map((row:any,i:number)=>
+                <View key={String(row.id??i)} style={styles.row}><TileIcon name="file-text"/><View style={{flex:1,minWidth:0}}>
+                  <Text style={styles.rowTitle}>{row.name||row.businessName||row.serviceName||row.bookingRef||row.title||row.canonicalName||row.label||row.reason||row.type||`#${row.id??i+1}`}</Text>
+                  <Text style={styles.meta}>{[row.country||row.countryCode,row.city,row.status||row.verificationStatus,row.createdAt?formatWhen(row.createdAt):null].filter(Boolean).join(" · ")}</Text>
+                </View></View>) : <Text style={styles.empty}>{ui.tr("unavailable","Unavailable")}</Text>)}
+            </>;
+          })()}
+
+          {kind === "beauty" || kind === "services" || kind === "autoparts" || kind === "restaurants"
+            ? items.filter(it=>kind==="restaurants" || (!(it.label!=null && it.value!=null && !it.name && !it.businessName && !it.email)
+              && (!moduleSection || ["businesses","providers","stores","pending"].includes(moduleSection))
+              && (moduleSection!=="pending" || ["pending","submitted","under_review","pending_review"].includes(String(it.status||it.applicationStatus||it.reviewStatus||"")))
+              && (!listQuery || JSON.stringify(it).toLowerCase().includes(listQuery.toLowerCase()))))
+              .map((it, i) => {
+                if (kind === "restaurants" && it.label != null && it.value != null && !it.name && !it.businessName && !it.email && !it.href) {
+                  return <ModuleMetric key={it.id??i} label={it.label} value={it.value}/>;
                 }
                 const title =
                   it.name ||
@@ -1231,9 +1314,11 @@ function ScopedActionList({
                 }
                 return (
                   <View key={it.id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-                    <Text style={[styles.rowTitle, { color: surface.text }]}>{title}</Text>
+                    <View style={styles.record}><TileIcon name={def?.icon??"shopping-bag"}/>
+                      <View style={{flex:1}}><Text style={styles.rowTitle}>{title}</Text><Status value={status}/></View>
+                    </View>
                     <Text style={styles.meta}>
-                      {status} · {it.country || it.city || "—"} · #{it.id ?? "—"}
+                      {it.country || it.city || "—"} · #{it.id ?? "—"}
                     </Text>
                     {decidePath && (kind === "beauty" ? isAdmin : isSuperAdmin) ? (
                       <View style={styles.actions}>
@@ -1288,11 +1373,12 @@ function ScopedActionList({
           {kind === "users"
             ? visibleItems.map((u) => (
                 <View key={u.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-                  <Text style={[styles.rowTitle, { color: surface.text }]}>{u.name || u.email}</Text>
+                  <View style={styles.record}><Avatar name={u.name||u.email||"?"} uri={u.avatar}/><Text style={styles.rowTitle}>{u.name || u.email}</Text></View>
                   <Text style={styles.meta}>
                     {u.email} · {u.country || "—"} · {u.role || "user"}
                     {u.isBanned ? " · banned" : ""}
                   </Text>
+                  <AccountModerationStatus user={u} />
                   <View style={styles.actions}>
                     {u.isBanned ? (
                       <ActionChip
@@ -1310,26 +1396,13 @@ function ScopedActionList({
                         label="Ban"
                         tone="danger"
                         disabled={busyId === `u-${u.id}` || !isAdmin}
-                        onPress={() =>
-                          void runAction(`u-${u.id}`, `/admin/users/${u.id}/ban`, {
-                            body: { reason: "Banned from native Flexa Control" },
-                            confirm: `Ban ${u.email || u.name}?`,
-                          })
-                        }
+                        onPress={() => openUserModeration(u, "ban")}
                       />
                     )}
                     <ActionChip
                       label={u.isRestricted ? "Unrestrict" : "Restrict"}
                       disabled={busyId === `u-${u.id}`}
-                      onPress={() =>
-                        void runAction(
-                          `u-${u.id}`,
-                          `/admin/users/${u.id}/${u.isRestricted ? "unrestrict" : "restrict"}`,
-                          u.isRestricted
-                            ? {}
-                            : { body: { reason: "Restricted from native Flexa Control" } },
-                        )
-                      }
+                      onPress={() => u.isRestricted ? void runAction(`u-${u.id}`, `/admin/users/${u.id}/unrestrict`) : openUserModeration(u, "restrict")}
                     />
                     <ActionChip
                       label={u.isVerified ? "Unverify" : "Verify"}
@@ -1348,19 +1421,22 @@ function ScopedActionList({
 
           {kind === "listings"
             ? visibleItems.map((l) => (
-                <View key={l.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]} testID={`admin-listings-card-${l.id}`}>
-                  <Text style={[styles.rowTitle, { color: surface.text }]}>{l.title || `Listing #${l.id}`}</Text>
+                <ListingRecord key={l.id} row={l} testID={`admin-listings-card-${l.id}`} open={selected===l.id}
+                   select={()=>setSelected(l.id)} close={()=>setSelected(null)}>
                   <Text style={styles.meta}>
-                    #{l.id} · {l.country || "—"} · {l.status || "—"} · {money(l.price)}
+                    #{l.id} · {l.country || "—"} · {ui.tr(l.status||"—")}
                     {l.isBoosted ? " · boosted" : ""}
                     {l.isFeatured ? " · featured" : ""}
                   </Text>
-                  <AdminListingPhotoGallery
-                    listingId={Number(l.id)}
-                    images={l.images}
-                    testID={`admin-listings-gallery-${l.id}`}
-                  />
+                  {isAdmin && <ListingDecisions
+                    id={Number(l.id)}
+                    title={l.title || "#" + l.id}
+                    rejected={l.moderationStatus === "rejected"}
+                    disabled={busyId != null}
+                    onComplete={()=>{setSelected(null);void load("refresh");}}
+                  />}
                   <View style={styles.actions}>
+                    {isAdmin && <>
                     <ActionChip
                       label={t("admin_listings_feature") || "Feature"}
                       tone="ok"
@@ -1394,6 +1470,7 @@ function ScopedActionList({
                         })
                       }
                     />
+                    </>}
                     <ActionChip
                       label={t("admin_listings_suspend") || "Suspend"}
                       tone="danger"
@@ -1418,18 +1495,25 @@ function ScopedActionList({
                     />
                     <ActionChip
                       label={t("admin_listings_open") || "Open"}
-                      onPress={() => router.push(`/listing/${l.id}`)}
+                      onPress={()=>{setSelected(null);router.push(`/listing/${l.id}`);}}
                     />
                   </View>
-                </View>
+                </ListingRecord>
               ))
             : null}
 
           {kind === "moderation" && items.length > 0 ? (
             <>
-              <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+              {filter==="pending"&&<Pressable style={[styles.row,{alignItems:"center"}]} accessibilityRole="button"
+                onPress={()=>setBulk(!bulk)} accessibilityState={{expanded:bulk}}>
+                <TileIcon name="check-square"/>
+                <Text style={[styles.rowTitle,{flex:1}]}>{ui.lang==="ht"?"Aksyon pou tout anons ki parèt yo":"Bulk review"} · {visibleIds.length}</Text>
+                <Feather name={bulk?"chevron-up":"chevron-down"} color={ui.green} size={18}/>
+              </Pressable>}
+              {bulk&&filter==="pending"&&<View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
                 <Text style={[styles.rowTitle, { color: surface.text }]}>Review visible listings · {visibleIds.length}</Text>
-                <View style={styles.actions}>
+                <TextInput accessibilityLabel="Rezon rejè a" style={[styles.input,{color:surface.text}]} multiline maxLength={450} placeholderTextColor={surface.muted} placeholder="Eksplike rezon rejè a ak sa machann nan dwe korije" value={rejectNotes["bulk"]??""} onChangeText={value=>setRejectNotes(prev=>({...prev,["bulk"]:value}))}/>
+                    <View style={styles.actions}>
                   <ActionChip
                     label="Approve all shown"
                     tone="ok"
@@ -1448,55 +1532,56 @@ function ScopedActionList({
                   <ActionChip
                     label="Reject all shown"
                     tone="danger"
-                    disabled={!!busyId || refreshing || !visibleIds.length}
+                    disabled={!rejectNotes["bulk"]?.trim() || !!busyId || refreshing || !visibleIds.length}
                     onPress={() =>
                       void runAction("bulk-mod", "/admin/moderation/bulk", {
                         method: "POST",
                         body: {
                           action: "reject",
                           ids: visibleIds,
-                          reason: "Bulk rejected from native Flexa Control",
+                          reason: rejectNotes["bulk"]?.trim(),
                         },
                         confirm: `Reject ${visibleIds.length} visible ${visibleIds.length === 1 ? "listing" : "listings"}?`,
                       })
                     }
                   />
                 </View>
-              </View>
+              </View>}
               {visibleItems.map((m, i) => {
                 const id = m.listingId ?? m.id;
                 return (
-                  <View key={m.id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-                    <Text style={[styles.rowTitle, { color: surface.text }]}>
-                      {m.title || m.reason || `Listing #${id}`}
-                    </Text>
+                  <ListingRecord key={m.id??i} row={m} open={selected===id} select={()=>setSelected(id)} close={()=>setSelected(null)}>
                     <Text style={styles.meta}>
-                      #{id} · {m.moderationStatus || m.status || "pending"} ·{" "}
+                      #{id} ·{" "}
                       {formatWhen(m.createdAt)}
                       {m.moderationReason || m.aiReason
                         ? ` · ${m.moderationReason || m.aiReason}`
                         : ""}
                     </Text>
-                    <View style={styles.actions}>
-                      <ActionChip
-                        label="Approve"
+                    {filter==="pending"&&<>
+                    <TextInput accessibilityLabel="Rezon rejè a" style={[styles.input,{color:surface.text}]} multiline maxLength={450} placeholderTextColor={surface.muted} placeholder="Eksplike rezon rejè a ak sa machann nan dwe korije" value={rejectNotes[String(id)]??""} onChangeText={value=>setRejectNotes(prev=>({...prev,[String(id)]:value}))}/>
+                    <View style={[styles.actions,{flexDirection:"row-reverse"}]}>
+                      <ActionChip wide
+                        label={ui.tr("approve")}
                         tone="ok"
-                        disabled={!id || busyId === `m-${id}`}
+                        disabled={!id || !!busyId || refreshing}
                         onPress={() => void runAction(`m-${id}`, `/admin/moderation/${id}/approve`)}
                       />
-                      <ActionChip
-                        label="Reject"
+                      <ActionChip wide
+                        label={ui.tr("reject")}
                         tone="danger"
-                        disabled={!id || busyId === `m-${id}`}
+                        disabled={!rejectNotes[String(id)]?.trim() || !id || !!busyId || refreshing}
                         onPress={() =>
                           void runAction(`m-${id}`, `/admin/moderation/${id}/reject`, {
-                            body: { reason: "Rejected from native Flexa Control" },
+                            body: { reason: rejectNotes[String(id)]?.trim() },
                             confirm: "Reject this listing?",
                           })
                         }
                       />
+                    </View></>}
+                    <View style={styles.actions}>
                       <ActionChip
-                        label="Suspend"
+                        label={t("admin_listings_suspend") || "Suspend"}
                         tone="danger"
                         disabled={!id || busyId === `m-sus-${id}`}
                         onPress={() =>
@@ -1507,8 +1592,8 @@ function ScopedActionList({
                           })
                         }
                       />
-                      <ActionChip
-                        label="Boost 7d"
+                      {isAdmin && <ActionChip
+                        label={t("admin_listings_boost7d") || "Boost 7d"}
                         tone="ok"
                         disabled={!id || !isAdmin || busyId === `m-boost-${id}`}
                         onPress={() =>
@@ -1517,30 +1602,43 @@ function ScopedActionList({
                             body: { days: 7 },
                           })
                         }
-                      />
+                      />}
                     </View>
-                  </View>
+                  </ListingRecord>
                 );
               })}
             </>
           ) : null}
 
           {kind === "orders" && visibleItems.map(order => (
-            <View key={order.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-              <Text style={[styles.rowTitle, { color: surface.text }]}>{order.orderRef} · {order.orderStatus}</Text>
-              <Text style={styles.meta}>{order.listingTitle || "Listing title unavailable"} · {order.listingCountry || "—"}</Text>
-              <Text style={styles.meta}>{order.paymentMethod} · {formatWhen(order.createdAt)}</Text>
+            <View key={order.id} style={[styles.card,{backgroundColor:surface.card,borderColor:surface.border}]}>
+              <View style={styles.record}>
+                <TileIcon name="box"/>
+                <View style={{flex:1}}>
+                  <Text style={styles.rowTitle}>{order.orderRef}</Text>
+                  <Status value={order.orderStatus||"—"}/>
+                </View>
+              </View>
+              <Text style={styles.rowTitle}>{order.listingTitle || "Listing title unavailable"}</Text>
+              <Text style={styles.meta}>{order.listingCountry || "—"} · {order.paymentMethod} · {formatWhen(order.createdAt)}</Text>
             </View>
           ))}
           {["payments","refunds","stripe"].includes(kind) && visibleItems.map(p => (
-            <View key={p.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-              <Text style={[styles.rowTitle, { color: surface.text }]}>{p.listingTitle || `Payment #${p.id}`} · {p.paymentStatus || p.status || "—"}</Text>
-              <Text style={styles.meta}>{p.currency || "USD"} {Number(kind === "stripe" ? p.amountCents / 100 : p.amount).toFixed(2)} · {p.paymentMethod || p.type || "—"} · {formatWhen(p.createdAt)}</Text>
-              {kind === "payments" && isAdmin && p.status === "pending" &&
+            <React.Fragment key={p.id}>
+              <MoneyRecord title={p.listingTitle || p.userName || ui.tr("payments")+" #"+p.id}
+                subtitle={"#"+p.id+" · "+(p.paymentMethod||p.type||"—")} name={p.userName}
+                status={p.paymentStatus||p.status||"—"}
+                amount={amountText(kind==="stripe"?p.amountCents/100:p.amount,p.currency||"USD")}
+                onPress={()=>setSelected(p.id)}/>
+              {selected===p.id&&<ControlSheet title={ui.tr("paymentDetail")} close={()=>{setSelected(null);setReview(null);setCode("");setReason("");setReference("");}}>
+              <Text style={styles.rowTitle}>{p.listingTitle || `Payment #${p.id}`} · {p.paymentStatus || p.status || "—"}</Text>
+              <Text style={styles.statValue}>{amountText(kind==="stripe"?p.amountCents/100:p.amount,p.currency||"USD")}</Text>
+              <Text style={styles.meta}>#{p.id} · {p.paymentMethod || p.type || "—"} · {formatWhen(p.createdAt)}</Text>
+              {kind === "payments" && finance && p.status === "pending" &&
                 <ActionChip label={p.stripeManaged ? "Check with Stripe" : "Review receipt"} onPress={() => reviewPayment(p.id,false)} />}
               {kind === "payments" && isSuperAdmin && p.status === "completed" && p.stripeManaged === false && Number(p.amount) > 0 &&
                 <ActionChip label="Record offline refund" tone="danger" onPress={() => reviewPayment(p.id,true)} />}
-              {kind === "payments" && review?.id === p.id && <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+              {kind === "payments" && finance && review?.id === p.id && <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
                 {review?.refund && <Text style={styles.meta}>Only record funds already returned. This action does not transfer money.</Text>}
                 {!p.stripeManaged && <>
                   <TextInput style={styles.input} placeholder="Receipt reference" value={reference} onChangeText={setReference} maxLength={100} />
@@ -1559,8 +1657,9 @@ function ScopedActionList({
                 </View>
               </View>}
               {kind === "payments" && isSuperAdmin && p.stripeManaged &&
-                <ActionChip label="Stripe transactions" onPress={() => router.push("/admin/stripe-transactions" as any)} />}
-            </View>
+                <ActionChip label="Stripe transactions" onPress={()=>{setSelected(null);router.push("/admin/stripe-transactions" as any);}} />}
+              </ControlSheet>}
+            </React.Fragment>
           ))}
           {["orders","stripe","payments","refunds"].includes(kind) && <View style={styles.actions}>
             <ActionChip label="Previous" disabled={page === 1} onPress={() => setPage(page - 1)} />
@@ -1619,6 +1718,7 @@ function ScopedActionList({
                   style={styles.row}
                   onPress={() => router.push(`/admin/support/${t.id}` as any)}
                 >
+                  <TileIcon name="message-square"/>
                   <View style={{ flex: 1 }}>
                     <Text style={[styles.rowTitle, { color: surface.text }]}>
                       #{t.ticketRef || t.id} · {t.subject}
@@ -1652,6 +1752,7 @@ function ScopedActionList({
                       boostId={Number(id)}
                       hasVideo={hasVideo}
                       posterUrl={poster}
+                        videoUrl={playUrl}
                       onWatch={() =>
                         setWatchingBoost({
                           id: Number(id),
@@ -1710,7 +1811,7 @@ function ScopedActionList({
           {kind === "team"
             ? visibleItems.map((u) => (
                 <View key={u.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-                  <Text style={[styles.rowTitle, { color: surface.text }]}>{u.name || u.email}</Text>
+                  <View style={styles.record}><Avatar name={u.name||u.email||"?"} uri={u.avatar}/><Text style={styles.rowTitle}>{u.name || u.email}</Text></View>
                   <Text style={styles.meta}>
                     {u.role || (u.isSuperAdmin ? "superadmin" : "admin")} ·{" "}
                     {u.adminScopeCountry || u.country || "global"}
@@ -1730,42 +1831,17 @@ function ScopedActionList({
               ))
             : null}
 
+{kind==="deliveries"?<AdminHandoffs/>:null}
+          {kind==="deliveries" && reviewId ? <ActionChip label={`#${reviewId} · ${ui.tr("deliveries")} ×`} onPress={()=>router.replace("/admin/deliveries" as any)}/> : null}
           {kind === "deliveries"
             ? visibleItems.map((d, i) => (
                 <View key={d.id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-                  <Text style={[styles.rowTitle, { color: surface.text }]}>
-                    Delivery #{d.id} · {d.status || "—"}
-                  </Text>
+                  <View style={styles.record}><TileIcon name="truck"/><Text style={styles.rowTitle}>{ui.tr("deliveries")} #{d.id}</Text><Status value={d.status||"—"}/></View>
                   <Text style={styles.meta}>
                     {d.driverName || d.driver?.name || "No driver"} ·{" "}
                     {d.country || "—"} · {formatWhen(d.createdAt)}
                   </Text>
-                  <View style={styles.actions}>
-                    <ActionChip
-                      label="Force complete"
-                      tone="ok"
-                      disabled={!isAdmin || busyId === `del-${d.id}`}
-                      onPress={() =>
-                        void runAction(`del-${d.id}`, `/admin/deliveries/${d.id}/force-complete`, {
-                          method: "POST",
-                          body: {},
-                          confirm: `Force-complete delivery #${d.id}?`,
-                        })
-                      }
-                    />
-                    <ActionChip
-                      label="Cancel"
-                      tone="danger"
-                      disabled={!isAdmin || busyId === `del-${d.id}`}
-                      onPress={() =>
-                        void runAction(`del-${d.id}`, `/admin/deliveries/${d.id}/cancel`, {
-                          method: "POST",
-                          body: { reason: "Cancelled from native Flexa Control" },
-                          confirm: `Cancel delivery #${d.id} and refund buyer?`,
-                        })
-                      }
-                    />
-                  </View>
+                  {deliveryReviewActions(d)}
                 </View>
               ))
             : null}
@@ -2754,12 +2830,17 @@ function ScopedActionList({
           {kind === "flagged"
             ? visibleItems.map((u) => (
                 <View key={u.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-                  <Text style={[styles.rowTitle, { color: surface.text }]}>{u.name || u.email}</Text>
+                  <View style={styles.record}><Avatar name={u.name||u.email||"?"} uri={u.avatar}/><Text style={styles.rowTitle}>{u.name || u.email}</Text></View>
                   <Text style={styles.meta}>
                     {u.email} · {u.isBanned ? "banned" : ""} {u.isRestricted ? "restricted" : ""}{" "}
                     {u.isFlagged || u.flagged ? "flagged" : ""}
                   </Text>
+                  <AccountModerationStatus user={u} />
                   <View style={styles.actions}>
+                    {!u.isBanned && !u.isRestricted && <>
+                      <ActionChip label="Ban" tone="danger" disabled={!!busyId || !isAdmin} onPress={() => openUserModeration(u, "ban")} />
+                      <ActionChip label="Restrict" disabled={!!busyId} onPress={() => openUserModeration(u, "restrict")} />
+                    </>}
                     {u.isBanned ? (
                       <ActionChip
                         label="Unban"
@@ -2930,7 +3011,12 @@ function ScopedActionList({
                             `/admin/global-search?q=${encodeURIComponent(searchQ.trim())}`,
                             { token: token! },
                           );
-                          setItems(res?.results ?? []);
+                          const results = Array.isArray(res?.results) ? res.results : [];
+                          setItems(results.flatMap((hit:{href?:string;bucket:string;id:number})=>{
+                            const href=hit.bucket==="orders"?"/admin/orders?orderId="+hit.id:String(hit.href??"");
+                            const target=href.split("?")[0];
+                            return adminPathAllowed(target,role,can) && (target!=="/admin/music" || enabled) ? [{...hit,href}]:[];
+                          }));
                           setNote(null);
                         } catch (e) {
                           Alert.alert("Search failed", e instanceof Error ? e.message : "Try again");
@@ -3057,32 +3143,7 @@ function ScopedActionList({
                     {[d.city, d.country].filter(Boolean).join(", ") || "—"}
                     {d.driverId ? ` · driver #${d.driverId}` : " · no driver"}
                   </Text>
-                  <View style={styles.actions}>
-                    <ActionChip
-                      label="Force complete"
-                      tone="ok"
-                      disabled={!isAdmin || busyId === `del-${d.id}`}
-                      onPress={() =>
-                        void runAction(`del-${d.id}`, `/admin/deliveries/${d.id}/force-complete`, {
-                          method: "POST",
-                          body: {},
-                          confirm: `Force-complete #${d.id}?`,
-                        })
-                      }
-                    />
-                    <ActionChip
-                      label="Cancel"
-                      tone="danger"
-                      disabled={!isAdmin || busyId === `del-${d.id}`}
-                      onPress={() =>
-                        void runAction(`del-${d.id}`, `/admin/deliveries/${d.id}/cancel`, {
-                          method: "POST",
-                          body: { reason: "Cancelled from live ops" },
-                          confirm: `Cancel #${d.id}?`,
-                        })
-                      }
-                    />
-                  </View>
+                  {deliveryReviewActions(d)}
                 </View>
               ))}
             </>
@@ -3107,10 +3168,10 @@ function ScopedActionList({
           kind !== "finance" &&
           kind !== "delivery-live" &&
           kind !== "generic" ? (
-            <Text style={styles.empty}>{emptyHint || "No records for this module."}</Text>
+            <Blank message={kind==="moderation"?ui.tr("none"):emptyHint||ui.tr("none")}/>
           ) : null}
           {listKinds.has(kind) && !!items.length && !filteredItems.length && (
-            <Text style={styles.empty}>No matches. Try a different search.</Text>
+            <Blank icon="search" message={ui.tr("none")}/>
           )}
           {serverList && extra && pages > 1 ? (
             <View style={styles.pager}>
@@ -3127,8 +3188,36 @@ function ScopedActionList({
           ) : null}
         </ScrollView>
       )}
+      {userModeration && <ControlSheet title={moderationUi[userModeration.action === "ban" ? 0 : 1]} close={() => { if (!busyId) setUserModeration(null); }}>
+        <Text style={styles.rowTitle}>{userModeration.name}</Text>
+        <Text style={styles.meta}>{moderationUi[2]}</Text>
+        <TextInput style={[styles.input, { color: surface.text }]} accessibilityLabel="Account moderation reason" placeholder={moderationUi[3]} placeholderTextColor={surface.muted} multiline maxLength={500} value={userModerationReason} onChangeText={setUserModerationReason} editable={!busyId} />
+        {userModeration.action === "restrict" && <>
+          <Text style={styles.meta}>{moderationUi[4]}</Text>
+          <TextInput style={[styles.input, { color: surface.text }]} accessibilityLabel="Suspension days" keyboardType="number-pad" maxLength={4} value={userModerationDays} onChangeText={setUserModerationDays} editable={!busyId} />
+        </>}
+        <View style={styles.actions}>
+          <ActionChip label={moderationUi[5]} disabled={!!busyId} onPress={() => setUserModeration(null)} />
+          <ActionChip label={moderationUi[userModeration.action === "ban" ? 6 : 7]} tone="danger" disabled={!!busyId || userModerationReason.trim().length < 10 || (userModeration.action === "restrict" && (!Number.isInteger(Number(userModerationDays)) || Number(userModerationDays) < 1 || Number(userModerationDays) > 3650))} onPress={() => void runAction(`user-moderation-${userModeration.id}`, `/admin/users/${userModeration.id}/${userModeration.action}`, { body: { reason: userModerationReason.trim(), ...(userModeration.action === "restrict" ? { durationDays: Number(userModerationDays) } : {}) } })} />
+        </View>
+      </ControlSheet>}
     </View>
   );
+}
+
+function AccountModerationStatus({ user }: { user: any }) {
+  const { lang } = useLanguage();
+  const { isDark } = useTheme();
+  const surface = adminSurface(isDark);
+  const words = lang === "fr" ? ["Bloqué", "Suspendu", "Signalé — à vérifier", "Aucun motif enregistré — à vérifier", "Jusqu’au"] : lang === "ht" ? ["Bloke", "Sispann", "Siyale — pou revize", "Pa gen rezon anrejistre — verifye", "Jiska"] : lang === "es" ? ["Bloqueado", "Suspendido", "Marcado — por revisar", "Sin motivo registrado — revisar", "Hasta"] : ["Blocked", "Suspended", "Flagged — review only", "No recorded reason — review required", "Until"];
+  if (!user.isBanned && !user.isRestricted && !user.isFlagged && !user.flagged) return null;
+  const label = words[user.isBanned ? 0 : user.isRestricted ? 1 : 2];
+  const reason = user.isRestricted && !user.isBanned ? user.restrictionReason : user.flagReason;
+  return <View style={{ gap: 4 }}>
+    <Text style={{ color: surface.text, fontWeight: "700" }}>{label}</Text>
+    <Text style={{ color: surface.muted }}>{reason || words[3]}</Text>
+    {user.isRestricted && user.restrictedUntil ? <Text style={{ color: surface.muted }}>{words[4]}: {formatWhen(user.restrictedUntil)}</Text> : null}
+  </View>;
 }
 
 function RatesCompose({
@@ -3270,10 +3359,11 @@ function BroadcastSmsCompose({
 
 const baseStyles = StyleSheet.create({
   root: { flex: 1 },
+  record: { flexDirection:"row",gap:12,alignItems:"center" },
   head: { width: "100%", maxWidth: 820, alignSelf: "center", paddingHorizontal: 16, paddingVertical: 12 },
   content: { width: "100%", maxWidth: 820, alignSelf: "center", paddingHorizontal: 16, paddingBottom: 40 },
   pager: { flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "space-between", alignItems: "center", marginVertical: 12 },
-  title: { fontSize: 20, fontWeight: "900", color: "#0F172A" },
+  title: { fontSize: 20, fontWeight: "800", color: "#0F172A" },
   scope: { color: "#64748B", fontSize: 12, marginTop: 2 },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
   banner: { backgroundColor: "#FEF2F2", padding: 10, borderRadius: 10, marginBottom: 10 },
@@ -3283,7 +3373,7 @@ const baseStyles = StyleSheet.create({
   sectionHeading: {
     marginTop: 8,
     marginBottom: 8,
-    fontSize: 13,
+    fontSize: 18,
     fontWeight: "800",
     color: "#0F172A",
     letterSpacing: 0.2,
@@ -3292,19 +3382,19 @@ const baseStyles = StyleSheet.create({
   stat: {
     width: "47%",
     backgroundColor: "#fff",
-    borderRadius: 12,
+    borderRadius: 15,
     borderWidth: 1,
     borderColor: "#E2E8F0",
     padding: 12,
   },
-  statLabel: { color: "#94A3B8", fontSize: 11, fontWeight: "800" },
-  statValue: { marginTop: 4, fontSize: 20, fontWeight: "900", color: "#0F172A" },
+  statLabel: { color: "#536071", fontSize: 13, fontWeight: "600" },
+  statValue: { marginTop: 4, fontSize: 20, fontWeight: "800", color: "#0F172A" },
   card: {
     backgroundColor: "#fff",
-    borderRadius: 12,
+    borderRadius: 15,
     borderWidth: 1,
     borderColor: "#E2E8F0",
-    padding: 15,
+    padding: 14,
     marginBottom: 12,
     gap: 8,
   },
@@ -3312,7 +3402,7 @@ const baseStyles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: "#fff",
-    borderRadius: 12,
+    borderRadius: 15,
     borderWidth: 1,
     borderColor: "#E2E8F0",
     padding: 12,
@@ -3320,14 +3410,16 @@ const baseStyles = StyleSheet.create({
   },
   rowTitle: { fontSize: 16, lineHeight: 22, flexShrink: 1, fontWeight: "700", color: "#0F172A" },
   meta: { color: "#64748B", fontSize: 13, lineHeight: 19, marginTop: 2 },
-  actions: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 4 },
-  chip: { minHeight: 44, minWidth: 44, maxWidth: "100%", justifyContent: "center", alignItems: "center", paddingHorizontal: 14, paddingVertical: 9, borderRadius: 12 },
+  actions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 6 },
+  chip: { minHeight: 44, minWidth: 44, maxWidth: "100%", justifyContent: "center", alignItems: "center", paddingHorizontal: 14, paddingVertical: 9, borderRadius: 11 },
   chipText: { textAlign: "center", fontSize: 13, fontWeight: "700" },
   input: {
     borderWidth: 1,
     borderColor: "#E2E8F0",
     borderRadius: 10,
     paddingHorizontal: 12,
+    minHeight: 46,
+    fontSize: 16,
     paddingVertical: 10,
     backgroundColor: "#fff",
     color: "#0F172A",

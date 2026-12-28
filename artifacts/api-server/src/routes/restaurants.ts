@@ -1,14 +1,27 @@
 import { canonicalizeMarketplaceCountry } from "../lib/marketplaceCountryEligibility";
 import { canMoveReservation } from "../lib/restaurantReservationFlow";
+import { reservationCharge } from "../lib/restaurantReservationPayment";
 /**
  * Flexa Restaurant API — free launch (no commission / no mandatory subscription).
  * Restaurant delivery is owner-managed — never Flexa Market drivers.
  */
 import { matchesRestaurantCheckout } from "../lib/restaurantCheckoutScope";
 import { restaurantCountryEqualsSql, sameRestaurantCountryValue } from "../lib/restaurantCountryMatch";
+import {
+  canonicalizeCuisineTags,
+  cuisineSearchLikePatterns,
+  dishMatchesCuisineQuery,
+  restaurantMatchesCuisineQuery,
+} from "../lib/restaurantCuisineMatch";
+import {
+  countryCuisineCatalog,
+  dishNameCategorySlug,
+  resolvePublicDishCategory,
+} from "../lib/restaurantCountryCuisines";
 import { shapeRestaurantOrderForViewer } from "../lib/restaurantOrderView";
 import { releaseRestaurantOrderStock } from "../lib/restaurantOrderStock";
 import { Router } from "express";
+import { limitModuleWrites } from "../lib/moduleWriteRateLimit";
 import { logAdminAction } from "../lib/auditLogger";
 import { and, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
 import {
@@ -29,6 +42,7 @@ import {
   restaurantReservationsTable,
   restaurantRatingsTable,
   restaurantDishCommentsTable,
+  restaurantDishLikesTable,
   restaurantReportsTable,
   restaurantModerationLogsTable,
   restaurantNotificationsTable,
@@ -131,6 +145,8 @@ import { validateMarketplaceCategoryForm } from "../lib/marketplaceFormSchemas";
 import { isOfficialRestaurantMenuCategory } from "../lib/restaurantMenuCategoriesCatalog";;
 import {
   createRestaurantPaymentIntent,
+  createRestaurantReservationPaymentIntent,
+  refundCancelledRestaurantReservation,
   refundRestaurantOrder,
 } from "../lib/restaurantStripe";
 import {
@@ -150,6 +166,7 @@ import {
 } from "../lib/restaurantChatCard";
 
 const router = Router();
+router.use(limitModuleWrites);
 
 const RESTAURANT_BLOCKED_MENU_PARENT_STATUSES = new Set([
   "under_review",
@@ -339,6 +356,29 @@ function normalizeBusinessType(raw: string | null | undefined) {
   return aliases[v] || v;
 }
 
+function cuisineBrowseSql(cuisine: string) {
+  const patterns = cuisineSearchLikePatterns(cuisine);
+  if (!patterns.length) return null;
+  const clauses = patterns.flatMap((like) => [
+    sql`EXISTS (
+      SELECT 1 FROM unnest(${restaurantsTable.cuisineTags}) AS tag
+      WHERE tag ILIKE ${like}
+    )`,
+    ilike(restaurantsTable.name, like),
+    ilike(restaurantsTable.description, like),
+    sql`EXISTS (
+      SELECT 1 FROM restaurant_daily_menu_items dmi
+      WHERE dmi.restaurant_id = ${restaurantsTable.id}
+        AND dmi.review_status = 'approved'
+        AND (
+          dmi.name ILIKE ${like}
+          OR coalesce(dmi.category, '') ILIKE ${like}
+        )
+    )`,
+  ]);
+  return clauses.length ? or(...clauses) : null;
+}
+
 type MenuPreviewShape = {
   id: number;
   name: string;
@@ -410,6 +450,8 @@ function shapePublicRestaurant(
     foodSafetyCompleted: row.foodSafetyCompleted,
     acceptsReservations: row.acceptsReservations,
     acceptsNextDayReservations: row.acceptsNextDayReservations,
+    reservationFee: Number(row.reservationFee) || 0,
+    reservationFeeMinor: Number(row.reservationFeeMinor) || 0,
     vacationMode: row.vacationMode,
     temporarilyClosed: row.temporarilyClosed,
     avgRating: row.avgRating,
@@ -502,7 +544,7 @@ function shapeMenuItem(
     photos: item.photos ?? [],
     price: item.price,
     currency: item.currency,
-    category: item.category,
+    category: resolvePublicDishCategory(item.category, item.name, restaurant.country),
     ingredients: item.ingredients,
     allergens: item.allergens,
     availablePortions: item.availablePortions,
@@ -512,6 +554,9 @@ function shapeMenuItem(
     availableFrom: item.availableFrom,
     availableUntil: item.availableUntil,
     recurringWeekdays: item.recurringWeekdays ?? [],
+    availableWeekdays: (item.recurringWeekdays && item.recurringWeekdays.length)
+      ? item.recurringWeekdays
+      : [],
     acceptsReservations: item.acceptsReservations,
     availability: label,
     orderableNow: dishIsOrderableNow(item, restaurant.timezone, menuDate),
@@ -524,6 +569,128 @@ function shapeMenuItem(
       rejectedBy: item.rejectedBy,
     }),
   };
+}
+
+function withRestaurantOpenDays<T extends { recurringWeekdays?: number[] | null; availableWeekdays?: number[] }>(
+  shaped: T,
+  hours: Array<{ weekday: number; isClosed: boolean }>,
+): T {
+  if (shaped.recurringWeekdays?.length) {
+    return { ...shaped, availableWeekdays: shaped.recurringWeekdays };
+  }
+  const open = hours.filter((row) => !row.isClosed).map((row) => row.weekday);
+  return { ...shaped, availableWeekdays: open.length ? open : [0, 1, 2, 3, 4, 5, 6] };
+}
+
+function dishLikeKey(item: { id: number; dishModelId: number | null }): string {
+  return item.dishModelId ? `model:${item.dishModelId}` : `item:${item.id}`;
+}
+
+async function dishLikeState(dishKey: string, userId?: number | null) {
+  const [{ count }] = await db.select({
+    count: sql<number>`count(*)::int`,
+  }).from(restaurantDishLikesTable).where(eq(restaurantDishLikesTable.dishKey, dishKey));
+  let liked = false;
+  if (userId) {
+    const [row] = await db.select({ id: restaurantDishLikesTable.id }).from(restaurantDishLikesTable)
+      .where(and(eq(restaurantDishLikesTable.userId, userId), eq(restaurantDishLikesTable.dishKey, dishKey)))
+      .limit(1);
+    liked = !!row;
+  }
+  return { likeCount: Number(count) || 0, liked };
+}
+
+async function loadVisibleMenuItem(
+  req: Parameters<typeof optionalAuth>[0],
+  res: Parameters<typeof optionalAuth>[1],
+  restaurantId: number,
+  itemId: number,
+) {
+  if (!Number.isFinite(restaurantId) || !Number.isFinite(itemId)) {
+    res.status(400).json({ error: "Invalid id" });
+    return null;
+  }
+  const [restaurant] = await db.select().from(restaurantsTable).where(eq(restaurantsTable.id, restaurantId)).limit(1);
+  if (!restaurant) {
+    res.status(404).json({ error: "Restaurant not found" });
+    return null;
+  }
+  const isOwner = Number(req.userId) === Number(restaurant.ownerId);
+  const publiclyListed = RESTAURANT_PUBLIC_LISTING_STATUSES.has(restaurant.status);
+  if (!publiclyListed && !isOwner && !isStaff(req.user)) {
+    res.status(404).json({ error: "Restaurant not found" });
+    return null;
+  }
+  if (!isOwner && !isStaff(req.user)) {
+    const profileCountry = String(req.user?.country || "").trim();
+    const queryCountry = String(req.query.country || "").trim();
+    const effective = profileCountry || queryCountry;
+    if (!effective) {
+      res.status(400).json({
+        code: "COUNTRY_REQUIRED",
+        error: req.userId
+          ? "Your account country is required to view this restaurant."
+          : "Select a marketplace country.",
+      });
+      return null;
+    }
+    if (profileCountry && queryCountry && !sameRestaurantCountry(profileCountry, queryCountry)) {
+      res.status(403).json({ error: "Cannot browse restaurants outside your selected country" });
+      return null;
+    }
+    if (restaurant.country && !sameRestaurantCountry(String(restaurant.country), effective)) {
+      res.status(404).json({ error: "Restaurant not found" });
+      return null;
+    }
+    const countryRow = await getRestaurantCountry(effective);
+    const gate = assertCountryAllowsPublicOps(countryRow);
+    if (!gate.ok) {
+      res.status(403).json({ error: gate.error, code: gate.code });
+      return null;
+    }
+  }
+  const date = localYmd(restaurant.timezone);
+  if (publiclyListed) {
+    await ensureTodayMenuFromAvailableDishes(restaurant, date);
+  }
+  const [item] = await db.select().from(restaurantDailyMenuItemsTable)
+    .where(and(eq(restaurantDailyMenuItemsTable.id, itemId), eq(restaurantDailyMenuItemsTable.restaurantId, restaurantId)))
+    .limit(1);
+  if (!item) {
+    res.status(404).json({ error: "Dish not found" });
+    return null;
+  }
+  const [menu] = await db.select().from(restaurantDailyMenusTable)
+    .where(eq(restaurantDailyMenusTable.id, item.dailyMenuId))
+    .limit(1);
+  if (!menu || menu.menuDate !== date) {
+    res.status(404).json({ error: "Dish not found" });
+    return null;
+  }
+  if (!isOwner && !isStaff(req.user)) {
+    if (!publicMayViewRestaurantMenuItem(restaurant, item)) {
+      res.status(404).json({ error: "Dish not found" });
+      return null;
+    }
+    const photos = item.photos ?? [];
+    if (!Array.isArray(photos) || photos.length < 1 || item.soldOut) {
+      res.status(404).json({ error: "Dish not found" });
+      return null;
+    }
+  }
+  const hours = await db.select().from(restaurantOpeningHoursTable)
+    .where(eq(restaurantOpeningHoursTable.restaurantId, restaurantId));
+  const shaped = withRestaurantOpenDays(shapeMenuItem(item, restaurant, date), hours);
+  if (!isOwner && !isStaff(req.user)) {
+    const visible = shaped.orderableNow
+      || shaped.availability === "available_later_today"
+      || (shaped.availability === "reserve_tomorrow" && shaped.acceptsReservations);
+    if (!visible) {
+      res.status(404).json({ error: "Dish not found" });
+      return null;
+    }
+  }
+  return { restaurant, item: shaped, menuDate: date };
 }
 
 /* ─── Launch / privacy ───────────────────────────────────────────────────── */
@@ -574,6 +741,100 @@ router.get("/restaurants/identity/privacy-notice", requireRestaurantAccess, (_re
 router.get("/restaurants/identity/document", requireAuth, serveRestaurantIdentityDocument);
 
 /* ─── Discover ───────────────────────────────────────────────────────────── */
+
+router.get("/restaurants/browse-categories", optionalAuth, requireRestaurantAccess, async (req, res): Promise<void> => {
+  try {
+    const queryCountry = String(req.query.country || "").trim();
+    const profileCountry = String(req.user?.country || "").trim();
+    const staff = isStaff(req.user);
+    const staffBrowse = staff || hasRole(req.user, "moderator");
+    const country = staffBrowse ? (queryCountry || profileCountry) : (profileCountry || queryCountry);
+    if (!country && !staffBrowse) {
+      res.json({ country: "", categories: countryCuisineCatalog("Haiti") });
+      return;
+    }
+
+    const catalog = countryCuisineCatalog(country || "Haiti");
+    const conds = [
+      sql`lower(${restaurantsTable.status}) IN ('published', 'approved')`,
+      sql`trim(${restaurantsTable.name}) !~* '^QA-ISO-[0-9]+([[:space:]]|$)'`,
+    ];
+    if (country) conds.push(restaurantCountryEqualsSql(restaurantsTable.country, country));
+    const restaurants = await db.select().from(restaurantsTable).where(and(...conds)).limit(80);
+    const restaurantIds = restaurants.map((row) => row.id);
+    const dishes = restaurantIds.length
+      ? await db.select().from(restaurantDailyMenuItemsTable)
+        .where(and(
+          inArray(restaurantDailyMenuItemsTable.restaurantId, restaurantIds),
+          eq(restaurantDailyMenuItemsTable.reviewStatus, "approved"),
+        ))
+        .limit(200)
+      : [];
+
+    const liveDishes = dishes
+      .filter((dish) => Array.isArray(dish.photos) && dish.photos.length > 0 && !dish.soldOut && !dish.paused)
+      .map((dish) => {
+        const restaurant = restaurants.find((row) => row.id === dish.restaurantId);
+        return {
+          name: dish.name,
+          category: resolvePublicDishCategory(dish.category, dish.name, restaurant?.country || country),
+          photo: dish.photos?.[0] || catalog[1]?.image || catalog[0].image,
+        };
+      });
+
+    const categories = catalog
+      .filter((category) => {
+        if (category.kind === "all" || category.kind === "cuisine") return true;
+        return restaurants.some((row) =>
+          restaurantMatchesCuisineQuery({
+            query: category.query,
+            cuisineTags: row.cuisineTags,
+            name: row.name,
+            description: row.description,
+            dishes: liveDishes,
+          }),
+        ) || liveDishes.some((dish) =>
+          restaurantMatchesCuisineQuery({
+            query: category.query,
+            dishes: [dish],
+          }),
+        );
+      })
+      .map((category) => ({
+        slug: category.slug,
+        query: category.query,
+        kind: category.kind,
+        labelEn: category.labelEn,
+        labelFr: category.labelFr,
+        labelHt: category.labelHt,
+        labelEs: category.labelEs,
+        image: category.image,
+      }));
+
+    const seenDishNames = new Set(categories.map((category) => category.labelFr.toLowerCase()));
+    for (const dish of liveDishes) {
+      const key = dish.name.trim().toLowerCase();
+      if (!key || seenDishNames.has(key)) continue;
+      seenDishNames.add(key);
+      categories.push({
+        slug: dishNameCategorySlug(dish.name),
+        query: dish.name,
+        kind: "dish",
+        labelEn: dish.name,
+        labelFr: dish.name,
+        labelHt: dish.name,
+        labelEs: dish.name,
+        image: dish.photo,
+      });
+    }
+
+    res.json({ country: country || "", categories });
+  } catch (err) {
+    req.log?.error?.({ err }, "GET /restaurants/browse-categories failed");
+    res.status(500).json({ error: "Unable to load restaurant categories.", categories: [] });
+  }
+});
+
 
 /**
  * Customer Accueil feed — unique nearby restaurants + unique daily dishes.
@@ -642,7 +903,10 @@ router.get("/restaurants/home-feed", optionalAuth, requireRestaurantAccess, asyn
       sql`coalesce(${restaurantsTable.vacationMode}, false) = false`,
     ];
     if (country) conds.push(restaurantCountryEqualsSql(restaurantsTable.country, country));
-    if (cuisine) conds.push(sql`${cuisine} = ANY(${restaurantsTable.cuisineTags})`);
+    if (cuisine) {
+      const cuisineMatch = cuisineBrowseSql(cuisine);
+      if (cuisineMatch) conds.push(cuisineMatch);
+    }
     if (q) {
       conds.push(or(
         ilike(restaurantsTable.name, `%${q}%`),
@@ -706,6 +970,42 @@ router.get("/restaurants/home-feed", optionalAuth, requireRestaurantAccess, asyn
         if (distanceKm != null && distanceKm > radiusKm) continue;
       }
 
+      const today = localYmd(row.timezone);
+      await ensureTodayMenuFromAvailableDishes(row, today);
+      const [menu] = await db.select().from(restaurantDailyMenusTable)
+        .where(and(eq(restaurantDailyMenusTable.restaurantId, row.id), eq(restaurantDailyMenusTable.menuDate, today)))
+        .limit(1);
+      const items = menu
+        ? await db.select().from(restaurantDailyMenuItemsTable)
+          .where(and(
+            eq(restaurantDailyMenuItemsTable.dailyMenuId, menu.id),
+            eq(restaurantDailyMenuItemsTable.reviewStatus, "approved"),
+          ))
+          .orderBy(desc(restaurantDailyMenuItemsTable.id))
+          .limit(24)
+        : [];
+
+      const restaurantCuisineHit = cuisine
+        ? restaurantMatchesCuisineQuery({
+            query: cuisine,
+            cuisineTags: row.cuisineTags,
+            name: row.name,
+            description: row.description,
+            dishes: [],
+          })
+        : true;
+      const cuisineMatched = !cuisine || restaurantMatchesCuisineQuery({
+        query: cuisine,
+        cuisineTags: row.cuisineTags,
+        name: row.name,
+        description: row.description,
+        dishes: items.map((item) => ({
+          name: item.name,
+          category: resolvePublicDishCategory(item.category, item.name, row.country),
+        })),
+      });
+      if (!cuisineMatched) continue;
+
       seenRestaurants.add(ridKey);
       if (restaurantOut.length < restaurantLimit) {
         restaurantOut.push(shapePublicRestaurant(row, {
@@ -717,20 +1017,7 @@ router.get("/restaurants/home-feed", optionalAuth, requireRestaurantAccess, asyn
         }));
       }
 
-      const today = localYmd(row.timezone);
-      await ensureTodayMenuFromAvailableDishes(row, today);
-      const [menu] = await db.select().from(restaurantDailyMenusTable)
-        .where(and(eq(restaurantDailyMenusTable.restaurantId, row.id), eq(restaurantDailyMenusTable.menuDate, today)))
-        .limit(1);
       if (!menu || dishOut.length >= dishLimit) continue;
-
-      const items = await db.select().from(restaurantDailyMenuItemsTable)
-        .where(and(
-          eq(restaurantDailyMenuItemsTable.dailyMenuId, menu.id),
-          eq(restaurantDailyMenuItemsTable.reviewStatus, "approved"),
-        ))
-        .orderBy(desc(restaurantDailyMenuItemsTable.id))
-        .limit(24);
 
       for (const item of items) {
         if (dishOut.length >= dishLimit) break;
@@ -738,7 +1025,8 @@ router.get("/restaurants/home-feed", optionalAuth, requireRestaurantAccess, asyn
         if (item.soldOut || item.paused) continue;
         const photos = item.photos ?? [];
         if (!Array.isArray(photos) || photos.length < 1) continue;
-        const shaped = shapeMenuItem(item, row, today);
+        const shaped = withRestaurantOpenDays(shapeMenuItem(item, row, today), hours);
+        if (cuisine && !dishMatchesCuisineQuery(shaped, cuisine, restaurantCuisineHit)) continue;
         if (
           !shaped.orderableNow
           && shaped.availability !== "available_later_today"
@@ -916,7 +1204,10 @@ router.get("/restaurants", optionalAuth, requireRestaurantAccess, async (req, re
         )`,
       )!);
     }
-    if (cuisine) conds.push(sql`${cuisine} = ANY(${restaurantsTable.cuisineTags})`);
+    if (cuisine) {
+      const cuisineMatch = cuisineBrowseSql(cuisine);
+      if (cuisineMatch) conds.push(cuisineMatch);
+    }
     if (topRatedOnly || featuredOnly) conds.push(sql`${restaurantsTable.avgRating} >= 4.5`);
 
     const rows = await db
@@ -1198,20 +1489,49 @@ router.patch("/restaurants/me/reservations/:reservationId", requireAuth, async (
     res.status(403).json({ error: "Forbidden" }); return;
   }
   const status = req.body?.status === "canceled" ? "cancelled" : String(req.body?.status || "");
-  if (!canMoveReservation(row.status, status, isOwner || isStaff(req.user))) {
+  if ((isOwner || isStaff(req.user)) && status === "confirmed" && !["paid", "not_required"].includes(String(row.paymentStatus || "not_required"))) {
+    res.status(409).json({ error: "Reservation payment is not complete", code: "RESERVATION_UNPAID" });
+    return;
+  }
+  const cancellation = status === "cancelled" || status === "rejected";
+  const replay = cancellation && row.status === status && ["paid", "partially_refunded", "refund_pending", "processing"].includes(row.paymentStatus) && (status !== "rejected" || isOwner || isStaff(req.user));
+  if (!replay && !canMoveReservation(row.status, status, isOwner || isStaff(req.user))) {
     res.status(409).json({ error: "Invalid reservation transition", code: "RESERVATION_STATE_CONFLICT" });
     return;
   }
-  const [updated] = await db.update(restaurantReservationsTable).set({ status, updatedAt: new Date() })
-    .where(and(eq(restaurantReservationsTable.id, reservationId), eq(restaurantReservationsTable.status, row.status))).returning();
+  // Claim the cancellation and persist the refund obligation in the same write.
+  // Compare payment status too, so a simultaneous Stripe webhook cannot be lost.
+  const [updated] = replay ? [row] : await db.update(restaurantReservationsTable).set({
+    status,
+    ...(cancellation && !["not_required", "refunded", "canceled"].includes(row.paymentStatus)
+      ? { paymentStatus: row.stripePaymentIntentId || ["paid", "partially_refunded", "refund_pending", "processing"].includes(row.paymentStatus) ? "refund_pending" : "canceled" } : {}),
+    updatedAt: new Date(),
+  }).where(and(
+    eq(restaurantReservationsTable.id, reservationId),
+    eq(restaurantReservationsTable.status, row.status),
+    eq(restaurantReservationsTable.paymentStatus, row.paymentStatus),
+  )).returning();
   if (!updated) { res.status(409).json({ error: "Reservation already updated" }); return; }
-  const notifyUser = isOwner || isStaff(req.user) ? row.customerId : restaurant!.ownerId;
-  await notify(notifyUser, {
-    restaurantId: row.restaurantId,
-    type: "reservation_status",
-    title: `Reservation #${reservationId} → ${status}`,
-    body: `${row.dishName} on ${row.reservationDate}`,
-  });
+  if (!replay) {
+    const notifyUser = isOwner || isStaff(req.user) ? row.customerId : restaurant?.ownerId;
+    if (notifyUser) await notify(notifyUser, {
+      restaurantId: row.restaurantId,
+      type: "reservation_status",
+      title: `Reservation #${reservationId} → ${status}`,
+      body: `${row.dishName} on ${row.reservationDate}`,
+    });
+  }
+  if (cancellation) {
+    try {
+      await refundCancelledRestaurantReservation(reservationId);
+    } catch (err) {
+      req.log?.error?.({ err, reservationId }, "Reservation refund will be retried");
+    }
+    const [fresh] = await db.select().from(restaurantReservationsTable)
+      .where(eq(restaurantReservationsTable.id, reservationId)).limit(1);
+    res.json({ reservation: fresh ?? updated });
+    return;
+  }
   res.json({ reservation: updated });
 });
 
@@ -1428,6 +1748,34 @@ router.get("/restaurants/:id/daily-menu", optionalAuth, requireRestaurantAccess,
   if (!publiclyListed && !isOwner && !isStaff(req.user)) {
     res.status(404).json({ error: "Restaurant not found" }); return;
   }
+  if (!isOwner && !isStaff(req.user)) {
+    const profileCountry = String(req.user?.country || "").trim();
+    const queryCountry = String(req.query.country || "").trim();
+    const effective = profileCountry || queryCountry;
+    if (!effective) {
+      res.status(400).json({
+        code: "COUNTRY_REQUIRED",
+        error: req.userId
+          ? "Your account country is required to view this restaurant."
+          : "Select a marketplace country.",
+      });
+      return;
+    }
+    if (profileCountry && queryCountry && !sameRestaurantCountry(profileCountry, queryCountry)) {
+      res.status(403).json({ error: "Cannot browse restaurants outside your selected country" });
+      return;
+    }
+    if (restaurant.country && !sameRestaurantCountry(String(restaurant.country), effective)) {
+      res.status(404).json({ error: "Restaurant not found" });
+      return;
+    }
+    const countryRow = await getRestaurantCountry(effective);
+    const gate = assertCountryAllowsPublicOps(countryRow);
+    if (!gate.ok) {
+      res.status(403).json({ error: gate.error, code: gate.code });
+      return;
+    }
+  }
   const date = String(req.query.date || localYmd(restaurant.timezone));
   if (publiclyListed) {
     await ensureTodayMenuFromAvailableDishes(restaurant, date);
@@ -1438,6 +1786,8 @@ router.get("/restaurants/:id/daily-menu", optionalAuth, requireRestaurantAccess,
   if (!menu) { res.json({ menuDate: date, items: [] }); return; }
   const items = await db.select().from(restaurantDailyMenuItemsTable)
     .where(eq(restaurantDailyMenuItemsTable.dailyMenuId, menu.id));
+  const hours = await db.select().from(restaurantOpeningHoursTable)
+    .where(eq(restaurantOpeningHoursTable.restaurantId, id));
   const shaped = uniqueByCanonicalId(
     items
       .filter((i: typeof restaurantDailyMenuItemsTable.$inferSelect) => {
@@ -1453,7 +1803,9 @@ router.get("/restaurants/:id/daily-menu", optionalAuth, requireRestaurantAccess,
         if (shapedItem.availability === "reserve_tomorrow" && shapedItem.acceptsReservations) return true;
         return false;
       })
-      .map((i: typeof restaurantDailyMenuItemsTable.$inferSelect) => shapeMenuItem(i, restaurant, date)),
+      .map((i: typeof restaurantDailyMenuItemsTable.$inferSelect) =>
+        withRestaurantOpenDays(shapeMenuItem(i, restaurant, date), hours),
+      ),
     dishCanonicalId,
   );
   res.json({
@@ -1463,6 +1815,54 @@ router.get("/restaurants/:id/daily-menu", optionalAuth, requireRestaurantAccess,
     serverTime: new Date().toISOString(),
     restaurantTimezone: restaurant.timezone,
   });
+});
+
+router.get("/restaurants/:id/menu-items/:itemId", optionalAuth, requireRestaurantAccess, async (req, res): Promise<void> => {
+  const loaded = await loadVisibleMenuItem(req, res, Number(req.params.id), Number(req.params.itemId));
+  if (!loaded) return;
+  const likes = await dishLikeState(dishLikeKey(loaded.item), req.userId);
+  res.json({
+    item: loaded.item,
+    menuDate: loaded.menuDate,
+    restaurant: {
+      id: loaded.restaurant.id,
+      name: loaded.restaurant.name,
+      ownerId: loaded.restaurant.ownerId,
+      status: loaded.restaurant.status,
+      temporarilyClosed: loaded.restaurant.temporarilyClosed,
+      openNow: undefined,
+      currency: loaded.item.currency,
+      acceptsReservations: loaded.restaurant.acceptsReservations,
+    },
+    likeCount: likes.likeCount,
+    liked: likes.liked,
+  });
+});
+
+router.post("/restaurants/:id/menu-items/:itemId/like", requireAuth, requireRestaurantAuthAccess, async (req, res): Promise<void> => {
+  const loaded = await loadVisibleMenuItem(req, res, Number(req.params.id), Number(req.params.itemId));
+  if (!loaded) return;
+  const dishKey = dishLikeKey(loaded.item);
+  const [existing] = await db.select().from(restaurantDishLikesTable)
+    .where(and(eq(restaurantDishLikesTable.userId, req.userId!), eq(restaurantDishLikesTable.dishKey, dishKey)))
+    .limit(1);
+  if (existing) {
+    await db.delete(restaurantDishLikesTable).where(eq(restaurantDishLikesTable.id, existing.id));
+  } else {
+    try {
+      await db.insert(restaurantDishLikesTable).values({
+        userId: req.userId!,
+        restaurantId: loaded.restaurant.id,
+        dishKey,
+        dishModelId: loaded.item.dishModelId,
+        dailyMenuItemId: loaded.item.id,
+      });
+    } catch {
+      // Unique race: another request already liked this dish.
+    }
+  }
+  const likes = await dishLikeState(dishKey, req.userId);
+  res.json(likes);
 });
 
 /* ─── Create / update restaurant ─────────────────────────────────────────── */
@@ -1485,7 +1885,7 @@ router.post("/restaurants", requireRestaurantAuthAccess, requireSellerModule, as
   const phone = body.phone != null ? String(body.phone).trim().slice(0, 40) : "";
   const description = String(body.description || "").trim().slice(0, 4000);
   const cuisineTags = Array.isArray(body.cuisineTags)
-    ? body.cuisineTags.map(String).map((s: string) => s.trim()).filter(Boolean).slice(0, 12)
+    ? canonicalizeCuisineTags(body.cuisineTags.map(String).map((s: string) => s.trim()).filter(Boolean))
     : [];
   const businessType = normalizeBusinessType(String(body.businessType || "traditional"));
   if (name.length < 2 || !country || !city) {
@@ -1651,7 +2051,9 @@ router.patch("/restaurants/:id", requireRestaurantAuthAccess, async (req, res): 
     }
     patch.whatsapp = wa ? normalizeDialablePhone(wa).slice(0, 40) : null;
   }
-  if (Array.isArray(body.cuisineTags)) patch.cuisineTags = body.cuisineTags.map(String).slice(0, 12);
+  if (Array.isArray(body.cuisineTags)) {
+    patch.cuisineTags = canonicalizeCuisineTags(body.cuisineTags.map(String).map((s: string) => s.trim()).filter(Boolean));
+  }
   if (typeof body.showPublicAddress === "boolean") {
     const nextType = normalizeBusinessType(String(body.businessType || row.businessType));
     patch.showPublicAddress = isHomeKitchenType(nextType) ? false : body.showPublicAddress;
@@ -1660,6 +2062,14 @@ router.patch("/restaurants/:id", requireRestaurantAuthAccess, async (req, res): 
   if (typeof body.temporarilyClosed === "boolean") patch.temporarilyClosed = body.temporarilyClosed;
   if (typeof body.acceptsReservations === "boolean") patch.acceptsReservations = body.acceptsReservations;
   if (typeof body.acceptsNextDayReservations === "boolean") patch.acceptsNextDayReservations = body.acceptsNextDayReservations;
+  if (body.reservationFee != null) {
+    const fee = Number(body.reservationFee);
+    if (!Number.isFinite(fee) || fee < 0) {
+      res.status(400).json({ error: "Reservation fee must be zero or more", code: "INVALID_RESERVATION_FEE" }); return;
+    }
+    patch.reservationFee = Math.round(fee * 100) / 100;
+    patch.reservationFeeMinor = toMinorUnits(patch.reservationFee, defaultCurrencyForCountry(row.country) || "USD");
+  }
   if (body.foodResponsibilityAccepted === true && !row.foodResponsibilityAcceptedAt) {
     patch.foodResponsibilityAcceptedAt = new Date();
   }
@@ -2765,6 +3175,7 @@ router.post("/restaurants/:id/daily-menu/items", requireAuth, requireSellerModul
     let ingredients = String(raw.ingredients || "");
     let allergens = String(raw.allergens || "");
     let category = raw.category ? String(raw.category) : null;
+    if (!category && name) category = resolvePublicDishCategory(null, name, restaurant.country);
     if (dishModelId) {
       const [model] = await db.select().from(restaurantDishModelsTable)
         .where(and(eq(restaurantDishModelsTable.id, dishModelId), eq(restaurantDishModelsTable.restaurantId, id))).limit(1);
@@ -2778,7 +3189,7 @@ router.post("/restaurants/:id/daily-menu/items", requireAuth, requireSellerModul
         if (!Number.isFinite(price)) price = model.price;
         ingredients = ingredients || model.ingredients;
         allergens = allergens || model.allergens;
-        category = category || model.category;
+        category = category || model.category || resolvePublicDishCategory(model.category, name || model.name, restaurant.country);
       }
       // Prevent duplicate active daily entries for the same template on this service date.
       // Existing historical duplicates are left untouched; we only block new inserts.
@@ -2800,6 +3211,7 @@ router.post("/restaurants/:id/daily-menu/items", requireAuth, requireSellerModul
         return;
       }
     }
+    if (!category) category = resolvePublicDishCategory(null, name, restaurant.country);
     if (!name) {
       res.status(400).json({ error: "Menu item name is required", code: "INVALID_NAME" }); return;
     }
@@ -3636,6 +4048,21 @@ router.post("/restaurants/:id/reservations", requireRestaurantAuthAccess, async 
       res.status(409).json({ error: "Reservation deadline has passed" }); return;
     }
   }
+  const [delivery] = await db.select().from(restaurantDeliverySettingsTable)
+    .where(eq(restaurantDeliverySettingsTable.restaurantId, id)).limit(1);
+  const currency = item.currency || defaultCurrencyForCountry(restaurant.country) || "USD";
+  const charge = reservationCharge({
+    fulfillment: body.fulfillment,
+    paymentMode: body.paymentMode,
+    dishTotalMinor: (item.priceMinor || toMinorUnits(Number(item.price) || 0, currency)) * qty,
+    reservationFeeMinor: restaurant.reservationFeeMinor || toMinorUnits(Number(restaurant.reservationFee) || 0, currency),
+    quantity: qty,
+    deliveryFeeMinor: delivery?.deliveryFeeMinor || toMinorUnits(Number(delivery?.deliveryFee) || 0, currency),
+  });
+  if (charge.fulfillment === "delivery" && !String(body.deliveryAddress || "").trim()) {
+    res.status(400).json({ error: "Delivery address required", code: "DELIVERY_ADDRESS_REQUIRED" }); return;
+  }
+  const needsPayment = charge.amountMinor > 0;
   const [created] = await db.insert(restaurantReservationsTable).values({
     restaurantId: id,
     customerId: req.userId!,
@@ -3644,10 +4071,30 @@ router.post("/restaurants/:id/reservations", requireRestaurantAuthAccess, async 
     quantity: qty,
     reservationDate,
     reservationTime: String(body.reservationTime || item.availableFrom),
-    fulfillment: String(body.fulfillment || "pickup"),
+    fulfillment: charge.fulfillment,
     specialInstructions: String(body.specialInstructions || "").slice(0, 1000),
+    deliveryAddress: charge.fulfillment === "delivery" ? String(body.deliveryAddress || "").trim().slice(0, 500) : "",
+    paymentMode: charge.paymentMode,
+    amountDue: fromMinorUnits(charge.amountMinor, currency),
+    amountDueMinor: charge.amountMinor,
+    currency,
+    paymentStatus: needsPayment ? "requires_payment" : "not_required",
     status: "pending",
   }).returning();
+  let payment: { clientSecret: string | null; paymentIntentId: string | null } | null = null;
+  if (needsPayment) {
+    payment = await createRestaurantReservationPaymentIntent({
+      reservationId: created.id,
+      totalMinor: charge.amountMinor,
+      currency,
+      customerId: req.userId!,
+      restaurantId: id,
+    });
+    if (!payment.clientSecret) {
+      res.status(502).json({ error: "Payment could not be started", code: "PAYMENT_UNAVAILABLE", reservation: created });
+      return;
+    }
+  }
   await notify(restaurant.ownerId, {
     restaurantId: id,
     type: "new_reservation",
@@ -3655,7 +4102,7 @@ router.post("/restaurants/:id/reservations", requireRestaurantAuthAccess, async 
     body: `${item.name} × ${qty} on ${reservationDate}`,
     href: "/restaurant/owner/reservations",
   });
-  res.status(201).json({ reservation: created });
+  res.status(201).json({ reservation: created, payment });
 });
 
 router.get("/restaurants/:id/reservations", requireAuth, async (req, res): Promise<void> => {
@@ -3707,44 +4154,138 @@ router.post("/restaurants/:id/ratings", requireAuth, async (req, res): Promise<v
   }
 });
 
-router.post("/restaurants/:id/dish-comments", requireAuth, async (req, res): Promise<void> => {
+router.post("/restaurants/:id/dish-comments", requireAuth, requireRestaurantAuthAccess, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
   const body = String(req.body?.body || "").trim();
-  const orderId = Number(req.body?.orderId);
+  const orderId = req.body?.orderId != null && req.body?.orderId !== "" ? Number(req.body.orderId) : null;
+  const dailyMenuItemId = req.body?.dailyMenuItemId != null ? Number(req.body.dailyMenuItemId) : null;
+  let dishModelId = req.body?.dishModelId != null ? Number(req.body.dishModelId) : null;
   if (body.length < 2) { res.status(400).json({ error: "Comment too short" }); return; }
-  const [order] = await db.select().from(restaurantOrdersTable).where(eq(restaurantOrdersTable.id, orderId)).limit(1);
-  if (!order || order.restaurantId !== id || Number(order.customerId) !== Number(req.userId) || !["completed", "delivered"].includes(order.status)) {
-    res.status(400).json({ error: "Completed order required for dish comments" }); return;
+  const [restaurant] = await db.select().from(restaurantsTable).where(eq(restaurantsTable.id, id)).limit(1);
+  if (!restaurant) { res.status(404).json({ error: "Restaurant not found" }); return; }
+  if (Number(restaurant.ownerId) === Number(req.userId)) {
+    res.status(400).json({ error: "Owners reply to comments instead of posting customer comments" }); return;
+  }
+  if (dailyMenuItemId) {
+    const loaded = await loadVisibleMenuItem(req, res, id, dailyMenuItemId);
+    if (!loaded) return;
+    dishModelId = loaded.item.dishModelId;
+  }
+  const completedOrders = await db.select({
+    id: restaurantOrdersTable.id,
+    status: restaurantOrdersTable.status,
+    restaurantId: restaurantOrdersTable.restaurantId,
+    customerId: restaurantOrdersTable.customerId,
+  }).from(restaurantOrdersTable).where(and(
+    eq(restaurantOrdersTable.restaurantId, id),
+    eq(restaurantOrdersTable.customerId, req.userId!),
+    inArray(restaurantOrdersTable.status, ["completed", "delivered"]),
+  ));
+  if (!completedOrders.length) {
+    res.status(403).json({ error: "Completed order required for dish comments" }); return;
+  }
+  let linkedOrderId = orderId;
+  if (orderId) {
+    const order = completedOrders.find((row) => row.id === orderId);
+    if (!order) {
+      res.status(400).json({ error: "Completed order required for dish comments" }); return;
+    }
+  } else {
+    linkedOrderId = completedOrders[0].id;
+  }
+  const resolvedDishModelId = Number.isFinite(dishModelId) ? dishModelId : null;
+  const resolvedDailyMenuItemId = Number.isFinite(dailyMenuItemId) ? dailyMenuItemId : null;
+  if (resolvedDishModelId || resolvedDailyMenuItemId) {
+    const orderIds = completedOrders.map((row) => row.id);
+    const purchased = await db.select({
+      dishModelId: restaurantOrderItemsTable.dishModelId,
+      dailyMenuItemId: restaurantOrderItemsTable.dailyMenuItemId,
+    }).from(restaurantOrderItemsTable).where(inArray(restaurantOrderItemsTable.orderId, orderIds));
+    const boughtDish = purchased.some((item) =>
+      (resolvedDishModelId != null && item.dishModelId === resolvedDishModelId)
+      || (resolvedDailyMenuItemId != null && item.dailyMenuItemId === resolvedDailyMenuItemId),
+    );
+    if (!boughtDish) {
+      res.status(403).json({ error: "Order this dish before commenting" }); return;
+    }
+  }
+  const priorComments = await db.select({
+    id: restaurantDishCommentsTable.id,
+    dishModelId: restaurantDishCommentsTable.dishModelId,
+    dailyMenuItemId: restaurantDishCommentsTable.dailyMenuItemId,
+  }).from(restaurantDishCommentsTable).where(and(
+    eq(restaurantDishCommentsTable.restaurantId, id),
+    eq(restaurantDishCommentsTable.customerId, req.userId!),
+    eq(restaurantDishCommentsTable.isHidden, false),
+  ));
+  const alreadyCommented = priorComments.some((row) =>
+    (resolvedDishModelId != null && row.dishModelId === resolvedDishModelId)
+    || (resolvedDailyMenuItemId != null && row.dailyMenuItemId === resolvedDailyMenuItemId)
+    || (resolvedDishModelId == null && resolvedDailyMenuItemId == null),
+  );
+  if (alreadyCommented) {
+    res.status(409).json({ error: "You already commented on this dish" }); return;
   }
   const [comment] = await db.insert(restaurantDishCommentsTable).values({
     restaurantId: id,
     customerId: req.userId!,
-    orderId,
-    dishModelId: req.body?.dishModelId != null ? Number(req.body.dishModelId) : null,
-    dailyMenuItemId: req.body?.dailyMenuItemId != null ? Number(req.body.dailyMenuItemId) : null,
+    orderId: linkedOrderId,
+    dishModelId: resolvedDishModelId,
+    dailyMenuItemId: resolvedDailyMenuItemId,
     body: body.slice(0, 2000),
   }).returning();
-  res.status(201).json({ comment });
+  const [author] = await db.select({ name: usersTable.name, avatar: usersTable.avatar }).from(usersTable)
+    .where(eq(usersTable.id, req.userId!)).limit(1);
+  res.status(201).json({
+    comment: {
+      ...comment,
+      customerName: publicDisplayName(author?.name),
+      customerAvatar: author?.avatar ?? null,
+    },
+  });
 });
 
-router.get("/restaurants/:id/dish-comments", async (req, res): Promise<void> => {
+router.get("/restaurants/:id/dish-comments", optionalAuth, requireRestaurantAccess, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
-  const rows = await db.select().from(restaurantDishCommentsTable)
+  const dailyMenuItemId = req.query.dailyMenuItemId != null ? Number(req.query.dailyMenuItemId) : null;
+  const dishModelId = req.query.dishModelId != null ? Number(req.query.dishModelId) : null;
+  const rows = await db.select({
+    id: restaurantDishCommentsTable.id,
+    restaurantId: restaurantDishCommentsTable.restaurantId,
+    customerId: restaurantDishCommentsTable.customerId,
+    orderId: restaurantDishCommentsTable.orderId,
+    dishModelId: restaurantDishCommentsTable.dishModelId,
+    dailyMenuItemId: restaurantDishCommentsTable.dailyMenuItemId,
+    body: restaurantDishCommentsTable.body,
+    ownerReply: restaurantDishCommentsTable.ownerReply,
+    ownerRepliedAt: restaurantDishCommentsTable.ownerRepliedAt,
+    createdAt: restaurantDishCommentsTable.createdAt,
+    customerName: usersTable.name,
+    customerAvatar: usersTable.avatar,
+  }).from(restaurantDishCommentsTable)
+    .leftJoin(usersTable, eq(usersTable.id, restaurantDishCommentsTable.customerId))
     .where(and(eq(restaurantDishCommentsTable.restaurantId, id), eq(restaurantDishCommentsTable.isHidden, false)))
     .orderBy(desc(restaurantDishCommentsTable.createdAt))
     .limit(100);
-  res.json({
-    comments: rows.map((row) => ({
-      id: row.id,
-      restaurantId: row.restaurantId,
-      dishModelId: row.dishModelId,
-      dailyMenuItemId: row.dailyMenuItemId,
-      body: row.body,
-      ownerReply: row.ownerReply,
-      ownerRepliedAt: row.ownerRepliedAt,
-      createdAt: row.createdAt,
-    })),
-  });
+  const comments = rows.filter((row) => {
+    if (Number.isFinite(dishModelId) && dishModelId) return row.dishModelId === dishModelId || row.dailyMenuItemId === dailyMenuItemId;
+    if (Number.isFinite(dailyMenuItemId) && dailyMenuItemId) return row.dailyMenuItemId === dailyMenuItemId;
+    return true;
+  }).map((row) => ({
+    id: row.id,
+    restaurantId: row.restaurantId,
+    customerId: row.customerId,
+    orderId: row.orderId,
+    dishModelId: row.dishModelId,
+    dailyMenuItemId: row.dailyMenuItemId,
+    body: row.body,
+    ownerReply: row.ownerReply,
+    ownerRepliedAt: row.ownerRepliedAt,
+    createdAt: row.createdAt,
+    customerName: publicDisplayName(row.customerName),
+    customerAvatar: row.customerAvatar,
+  }));
+  res.json({ comments });
 });
 
 router.post("/restaurants/:id/dish-comments/:commentId/reply", requireAuth, async (req, res): Promise<void> => {
@@ -3894,7 +4435,9 @@ router.get("/admin/restaurants/regulatory-audit", requireAuth, requireSuperAdmin
   res.json({ logs });
 });
 
-router.get("/admin/restaurants/dashboard", requireAuth, requireSuperAdmin, async (_req, res) => {
+router.get("/admin/restaurants/dashboard", requireAuth, requireSuperAdmin, async (req, res) => {
+  const country = String(req.query.country || "").trim();
+  const scope = country ? restaurantCountryEqualsSql(restaurantsTable.country, country) : undefined;
   const [counts] = await db.select({
     total: sql<number>`count(*)::int`,
     active: sql<number>`count(*) filter (where ${restaurantsTable.status} = 'published')::int`,
@@ -3903,13 +4446,14 @@ router.get("/admin/restaurants/dashboard", requireAuth, requireSuperAdmin, async
     pendingVerification: sql<number>`count(*) filter (where ${restaurantsTable.identityStatus} = 'pending_review')::int`,
     rejected: sql<number>`count(*) filter (where ${restaurantsTable.status} = 'rejected' OR ${restaurantsTable.identityStatus} = 'rejected')::int`,
     suspended: sql<number>`count(*) filter (where ${restaurantsTable.status} = 'suspended')::int`,
-  }).from(restaurantsTable);
+  }).from(restaurantsTable).where(scope);
   const [menuCounts] = await db.select({
     totalMenuItems: sql<number>`count(*)::int`,
-  }).from(restaurantDailyMenuItemsTable);
+  }).from(restaurantDailyMenuItemsTable).innerJoin(restaurantsTable,eq(restaurantDailyMenuItemsTable.restaurantId,restaurantsTable.id)).where(scope);
   const [reportCounts] = await db.select({
     totalReports: sql<number>`count(*)::int`,
-  }).from(restaurantReportsTable);
+  }).from(restaurantReportsTable).leftJoin(restaurantsTable,eq(restaurantReportsTable.restaurantId,restaurantsTable.id)).where(scope);
+  const [orders] = await db.select({total:sql<number>`count(*)::int`}).from(restaurantOrdersTable).innerJoin(restaurantsTable,eq(restaurantOrdersTable.restaurantId,restaurantsTable.id)).where(scope);
   res.json({
     dashboard: {
       totalRestaurants: counts?.total ?? 0,
@@ -3920,9 +4464,43 @@ router.get("/admin/restaurants/dashboard", requireAuth, requireSuperAdmin, async
       rejected: counts?.rejected ?? 0,
       suspended: counts?.suspended ?? 0,
       totalMenuItems: menuCounts?.totalMenuItems ?? 0,
+      totalOrders: orders?.total ?? 0,
       totalRestaurantReports: reportCounts?.totalReports ?? 0,
     },
   });
+});
+
+// Read-only drilldowns share the dashboard's exact country selection and role.
+router.get("/admin/restaurants/records/:kind", requireAuth, requireSuperAdmin, async (req, res) => {
+  const country = String(req.query.country || "").trim();
+  const q = String(req.query.q || "").trim().slice(0, 100);
+  const scope = country ? restaurantCountryEqualsSql(restaurantsTable.country, country) : undefined;
+  const limit = 30;
+  const page = Math.max(1, Math.min(10000, Number(req.query.page) || 1));
+  const offset = (page - 1) * limit;
+  const kind = req.params.kind;
+  const search = q ? ilike(restaurantsTable.name, '%' + q + '%') : undefined;
+  if (kind === "menu") {
+    const rows = await db.select({id:restaurantDailyMenuItemsTable.id,restaurantId:restaurantsTable.id,name:restaurantDailyMenuItemsTable.name,restaurant:restaurantsTable.name,country:restaurantsTable.country,price:restaurantDailyMenuItemsTable.price,currency:restaurantDailyMenuItemsTable.currency,status:restaurantDailyMenuItemsTable.reviewStatus,photos:restaurantDailyMenuItemsTable.photos})
+      .from(restaurantDailyMenuItemsTable).innerJoin(restaurantsTable,eq(restaurantDailyMenuItemsTable.restaurantId,restaurantsTable.id))
+      .where(and(scope,q?or(search,ilike(restaurantDailyMenuItemsTable.name,'%'+q+'%')):undefined))
+      .orderBy(desc(restaurantDailyMenuItemsTable.id)).offset(offset).limit(limit+1);
+    res.json({rows:rows.slice(0,limit),hasMore:rows.length>limit}); return;
+  }
+  if (kind === "orders") {
+    const rows=await db.select({id:restaurantOrdersTable.id,restaurantId:restaurantsTable.id,restaurant:restaurantsTable.name,country:restaurantsTable.country,price:restaurantOrdersTable.total,currency:restaurantOrdersTable.currency,status:restaurantOrdersTable.status})
+      .from(restaurantOrdersTable).innerJoin(restaurantsTable,eq(restaurantOrdersTable.restaurantId,restaurantsTable.id))
+      .where(and(scope,search)).orderBy(desc(restaurantOrdersTable.id)).offset(offset).limit(limit+1);
+    res.json({rows:rows.slice(0,limit),hasMore:rows.length>limit}); return;
+  }
+  if (kind === "reports") {
+    const rows=await db.select({id:restaurantReportsTable.id,restaurantId:restaurantsTable.id,restaurant:restaurantsTable.name,country:restaurantsTable.country,name:restaurantReportsTable.reason,status:restaurantReportsTable.status})
+      .from(restaurantReportsTable).leftJoin(restaurantsTable,eq(restaurantReportsTable.restaurantId,restaurantsTable.id))
+      .where(and(scope,q?or(search,ilike(restaurantReportsTable.reason,'%'+q+'%')):undefined))
+      .orderBy(desc(restaurantReportsTable.id)).offset(offset).limit(limit+1);
+    res.json({rows:rows.slice(0,limit),hasMore:rows.length>limit}); return;
+  }
+  res.status(400).json({error:"Unknown record type"});
 });
 
 router.get("/admin/restaurants", requireAuth, requireSuperAdmin, async (req, res) => {
@@ -3943,6 +4521,8 @@ router.get("/admin/restaurants", requireAuth, requireSuperAdmin, async (req, res
   }
   if (status) conds.push(sql`lower(${restaurantsTable.status}) = ${status}`);
   if (identityStatus) conds.push(eq(restaurantsTable.identityStatus, identityStatus));
+  if (req.query.recent === "1") conds.push(sql`${restaurantsTable.createdAt} > now() - interval '7 days'`);
+  if (req.query.rejected === "1") conds.push(or(eq(restaurantsTable.status,"rejected"),eq(restaurantsTable.identityStatus,"rejected"))!);
   if (country) conds.push(restaurantCountryEqualsSql(restaurantsTable.country, country));
   if (businessType && businessType !== "all") {
     conds.push(sql`lower(replace(${restaurantsTable.businessType}, '-', '_')) = ${businessType}`);
@@ -3982,9 +4562,11 @@ router.get("/admin/restaurants", requireAuth, requireSuperAdmin, async (req, res
   });
 });
 
-router.get("/admin/restaurants/identity/pending", requireAuth, requireSuperAdmin, async (_req, res) => {
+router.get("/admin/restaurants/identity/pending", requireAuth, requireSuperAdmin, async (req, res) => {
+  const country = String(req.query.country || "").trim();
+  const scope = country ? sql`exists (select 1 from ${restaurantsTable} where ${restaurantsTable.id} = ${restaurantIdentityVerificationsTable.restaurantId} and ${restaurantCountryEqualsSql(restaurantsTable.country,country)})` : undefined;
   const rows = await db.select().from(restaurantIdentityVerificationsTable)
-    .where(eq(restaurantIdentityVerificationsTable.status, "pending_review"))
+    .where(and(eq(restaurantIdentityVerificationsTable.status, "pending_review"),scope))
     .orderBy(desc(restaurantIdentityVerificationsTable.createdAt))
     .limit(100);
   const restaurantIds = [...new Set(rows.map((r: typeof restaurantIdentityVerificationsTable.$inferSelect) => r.restaurantId))];

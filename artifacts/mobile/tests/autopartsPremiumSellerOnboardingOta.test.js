@@ -115,3 +115,18 @@ test("OTA: no new native modules required for onboarding wizard", () => {
   assert.doesNotMatch(pkg, /react-native-maps/);
   assert.doesNotMatch(pkg, /react-native-document-picker/);
 });
+
+test("Store registration is discoverable from My Account; seller tools require approval", () => {
+  const home = read("app/autoparts/index.tsx");
+  const shell = read("components/autoparts/AutopartsShell.tsx");
+  const center = read("app/autoparts/center.tsx");
+  assert.doesNotMatch(home, /auto-index-d848e8cf/);
+  assert.match(shell, /key: "account".*href: "\/autoparts\/center"/);
+  const register = center.indexOf('testID="autoparts-center-register"');
+  assert.ok(register >= 0);
+  const cta = center.slice(register, center.indexOf("</Pressable>", register));
+  assert.match(cta, /accessibilityRole="button"/);
+  assert.ok(cta.includes('router.push("/autoparts/register" as any)'));
+  assert.match(center, /const approved = store\?\.status === "approved"/);
+  assert.match(center, /!approved \? \(/);
+});

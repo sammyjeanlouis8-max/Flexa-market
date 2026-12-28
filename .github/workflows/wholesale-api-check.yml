@@ -7,6 +7,8 @@ on:
       - "artifacts/api-server/src/routes/wholesale*"
       - "artifacts/api-server/src/tests/wholesale*"
       - "artifacts/marketplace/src/i18n/wholesaleLocales.ts"
+      - "artifacts/marketplace/src/lib/wholesaleApi.ts"
+      - "scripts/wholesale-web-search.test.ts"
       - "artifacts/marketplace/src/pages/wholesale/**"
       - "artifacts/marketplace/src/components/wholesale/**"
       - "artifacts/mobile/lib/wholesale*"
@@ -53,6 +55,8 @@ jobs:
             artifacts/api-server/src/lib/wholesaleB2bQuotationPayment.test.cjs \
             artifacts/api-server/src/lib/wholesalePaymentRules.runtime.test.cjs \
             artifacts/marketplace/src/lib/wholesaleOwnerEdit100.test.js
+      - name: Wholesale web search pagination
+        run: node --experimental-strip-types --test scripts/wholesale-web-search.test.ts
       - name: Wholesale TypeScript (api-server lib/routes only)
         run: |
           set +e

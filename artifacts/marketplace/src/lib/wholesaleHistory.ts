@@ -1,7 +1,14 @@
 import { useLayoutEffect, useMemo } from "react";
 import { wholesaleScrollOffset } from "./wholesaleNavContext";
 
-type Snapshot = { y?: number; qty?: number; slide?: number; tab?: string };
+type Snapshot = {
+  y?: number; qty?: number; slide?: number; tab?: string;
+  search?: {
+    q: string; submitted: string; selectedCountry: string; city: string;
+    category: string; supplier: string; warehouse: string; minPrice: string;
+    maxPrice: string; maxMoq: string; inStockOnly: boolean;
+  };
+};
 const entryKey = "flexaWholesaleEntry";
 const isBrowse = () => /^\/wholesale(?:\/|$)/.test(location.pathname);
 
@@ -22,6 +29,12 @@ export function hasWholesaleParent() {
 }
 
 export function useWholesaleVisit(scope: string, ready: boolean) {
+  const visit = useWholesaleVisitState(scope);
+  useWholesaleVisitScroll(visit, ready);
+  return visit;
+}
+
+export function useWholesaleVisitState(scope: string) {
   const id = history.state?.[entryKey]?.id;
   const visit = useMemo(() => {
     const key = "flexa:visit:" + id + ":" + scope;
@@ -35,9 +48,12 @@ export function useWholesaleVisit(scope: string, ready: boolean) {
         if (id) sessionStorage.setItem(key, JSON.stringify(saved));
       } catch { /* Remain usable without persistence. */ }
     }
-    return { saved, save };
+    return { saved, save, id };
   }, [scope, id]);
+  return visit;
+}
 
+export function useWholesaleVisitScroll(visit: ReturnType<typeof useWholesaleVisitState>, ready: boolean) {
   useLayoutEffect(() => {
     if (!ready) return;
     const panel = document.querySelector<HTMLElement>("[data-wholesale-scroll]");
@@ -60,5 +76,4 @@ export function useWholesaleVisit(scope: string, ready: boolean) {
       flush();
     };
   }, [visit, ready]);
-  return visit;
 }

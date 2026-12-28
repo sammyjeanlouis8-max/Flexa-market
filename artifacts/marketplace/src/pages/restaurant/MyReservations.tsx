@@ -64,6 +64,12 @@ export default function MyReservations() {
                 <p className="text-xs font-bold uppercase">
                   {t(`restaurant.${statusLabelKey("reservation", r.status)}`)}
                 </p>
+                {r.paymentStatus && ["refund_pending", "refunded", "canceled"].includes(r.paymentStatus) && (
+                  <p className="text-xs text-muted-foreground">
+                    {t(r.paymentStatus === "refund_pending" ? "restaurant.reservationPaymentPending" :
+                      r.paymentStatus === "refunded" ? "restaurant.reservationPaymentRefunded" : "restaurant.reservationPaymentCanceled")}
+                  </p>
+                )}
                 {r.status === "pending" && (
                   <button
                     type="button"

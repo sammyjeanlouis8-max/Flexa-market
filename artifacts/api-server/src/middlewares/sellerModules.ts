@@ -27,7 +27,11 @@ export const requireSellerModule: RequestHandler = async (req, res, next) => {
       })
       .from(usersTable)
       .where(eq(usersTable.id, uid));
-    const ent = resolveSellerEntitlement(u?.plan, u?.end);
+    if (!u) {
+      res.sendStatus(401);
+      return;
+    }
+    const ent = resolveSellerEntitlement(u.plan, u.end);
     if (!ent.professionalModules) {
       const lang = String(req.headers["accept-language"] || "en")
         .split(",")[0]

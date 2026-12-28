@@ -15,6 +15,7 @@ const control = "flex size-11 shrink-0 items-center justify-center rounded-full 
 
 function Pager({ photos, title, index, select, copy, open }: GalleryProps & { open?: () => void }) {
   const fullscreen = !open;
+  const pagerRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
   const [pan, setPan] = useState(origin);
   const [drag, setDrag] = useState(0);
@@ -77,7 +78,8 @@ function Pager({ photos, title, index, select, copy, open }: GalleryProps & { op
 
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
-      if (!fullscreen && document.querySelector("dialog[open]")) return;
+      if (!fullscreen && (document.querySelector("dialog[open]") ||
+        !(event.target instanceof Node) || !pagerRef.current?.contains(event.target))) return;
       if (event.target instanceof HTMLElement && event.target.closest("input, textarea, select, [contenteditable=true], [role=slider]")) return;
       if (event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
       if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
@@ -90,7 +92,7 @@ function Pager({ photos, title, index, select, copy, open }: GalleryProps & { op
   });
 
   return (
-    <div className={fullscreen ? "relative h-full" : "relative h-[clamp(10rem,27dvh,18rem)] overflow-hidden rounded-lg bg-slate-50 dark:bg-slate-900 lg:h-[min(55dvh,28rem)]"}>
+    <div ref={pagerRef} className={fullscreen ? "relative h-full" : "relative h-[clamp(10rem,27dvh,18rem)] overflow-hidden rounded-lg bg-slate-50 dark:bg-slate-900 lg:h-[min(55dvh,28rem)]"}>
       <button type="button" data-testid="wholesale-swipe" aria-label={copy(fullscreen ? (scale > 1 ? "shrink" : "magnify") : "zoom")}
         className="relative block h-full w-full select-none overflow-hidden"
         style={{ touchAction: fullscreen ? "none" : "pan-y pinch-zoom", cursor: scale > 1 ? "zoom-out" : "zoom-in" }}
@@ -133,19 +135,25 @@ function Pager({ photos, title, index, select, copy, open }: GalleryProps & { op
 }
 
 export function WholesaleGallery(props: GalleryProps) {
-  const { photos, title, copy, index, select } = props;
+  const { photos, title, copy, select } = props;
+  const index = Math.max(0, Math.min(props.index, photos.length - 1));
   const [full, setFull] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const strip = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    if (!photos.length && full) {
+      dialog.current?.close();
+      setFull(false);
+      return;
+    }
     if (full && !dialog.current?.open) dialog.current?.showModal();
     const thumb = strip.current?.children[index] as HTMLElement | undefined;
     if (thumb && strip.current) strip.current.scrollLeft = thumb.offsetLeft - (strip.current.clientWidth - thumb.offsetWidth) / 2;
-  }, [index, full]);
+  }, [index, full, photos.length]);
   return (
     <div className="min-w-0 overflow-hidden rounded-xl border border-border/80 bg-white p-2 dark:bg-slate-900"
       data-testid="wholesale-pdp-gallery">
-      {photos.length ? <Pager {...props} open={() => setFull(true)} /> : <div className="grid h-44 place-items-center"><Package /></div>}
+      {photos.length ? <Pager {...props} index={index} open={() => setFull(true)} /> : <div className="grid h-44 place-items-center"><Package /></div>}
       {photos.length > 1 && <div ref={strip} className="relative mt-2 flex gap-2 overflow-x-auto">
         {photos.map((src, i) => (
           <button type="button" key={i} aria-pressed={index === i} onClick={() => select(i)}
@@ -157,7 +165,7 @@ export function WholesaleGallery(props: GalleryProps) {
       <dialog ref={dialog} aria-label={title} onClose={() => setFull(false)}
         className="fixed inset-0 m-auto h-dvh max-h-none w-screen max-w-none overflow-hidden bg-black p-2 text-white backdrop:bg-black"
         style={{ paddingTop: "max(8px, env(safe-area-inset-top))", paddingBottom: "max(8px, env(safe-area-inset-bottom))" }}>
-        {full && <Pager {...props} />}
+        {full && photos.length > 0 && <Pager {...props} index={index} />}
         <button type="button" className="absolute right-4 flex min-h-11 items-center gap-1 rounded-full bg-white px-3 text-slate-900"
           style={{ top: "max(12px, env(safe-area-inset-top))" }} onClick={() => dialog.current?.close()}>
           <X size={18} /> {copy("close")}

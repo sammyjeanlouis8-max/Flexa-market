@@ -1,11 +1,13 @@
-import { Link } from "wouter";
+import { Link, useSearch } from "wouter";
+import { useAdminCountry } from "@/contexts/admin-country";
 import { updateWholesaleProduct } from "@/lib/wholesaleApi";
 import { catalogText } from "../../../../../lib/wholesale/catalog";
 import { useAuth } from "@/contexts/auth";
 import { isSuperAdminUser } from "@/lib/adminCountryAccess";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  approveDigitalCatalogItem,
   deleteAllModuleCatalogItems,
   deleteModuleCatalogItem,
   fetchModuleCatalogItems,
@@ -28,27 +30,40 @@ export default function AdminModuleModelsPanel({ module, itemLabel = "models" }:
   const { t, i18n } = useTranslation();
   const copy = catalogText(i18n.language);
   const isSa = isSuperAdminUser(useAuth().user);
+  const { effectiveCountry } = useAdminCountry();
+  const search = useSearch();
+  const scope = effectiveCountry || new URLSearchParams(search).get("country") || null;
+  const requestRevision = useRef(0);
   const [items, setItems] = useState<ModuleCatalogItem[]>([]);
   const [filter, setFilter] = useState("under_review");
+  const [catalog, setCatalog] = useState<"" | "local" | "digital">("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [loadedKey, setLoadedKey] = useState("");
+  const requestKey = JSON.stringify([module, filter, scope, catalog]);
+  const currentRequestKey = useRef(requestKey);
+  currentRequestKey.current = requestKey;
 
   const load = useCallback(async () => {
+    if (currentRequestKey.current !== requestKey) return;
+    const revision = ++requestRevision.current;
     setLoading(true);
     setError(null);
+    setItems([]);
     try {
-      const rows = await fetchModuleCatalogItems(module, filter || undefined);
-      setItems(rows);
+      const rows = await fetchModuleCatalogItems(module, filter || undefined, scope, catalog || undefined);
+      if (requestRevision.current === revision) { setItems(rows); setLoadedKey(requestKey); }
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Error");
+      if (requestRevision.current === revision) { setError(e instanceof Error ? e.message : "Error"); setLoadedKey(requestKey); }
     } finally {
-      setLoading(false);
+      if (requestRevision.current === revision) setLoading(false);
     }
-  }, [module, filter]);
+  }, [module, filter, scope, catalog, requestKey]);
 
   useEffect(() => {
     void load();
+    return () => { requestRevision.current += 1; };
   }, [load]);
 
   async function rejectOne(row: ModuleCatalogItem) {
@@ -56,7 +71,7 @@ export default function AdminModuleModelsPanel({ module, itemLabel = "models" }:
     if (!reason) return;
     setBusy(`reject-${row.entityTable}-${row.entityId}`);
     try {
-      await rejectModuleCatalogItem(module, row.entityTable, row.entityId, reason);
+      await rejectModuleCatalogItem(module, row.entityTable, row.entityId, reason, scope);
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error");
@@ -65,12 +80,21 @@ export default function AdminModuleModelsPanel({ module, itemLabel = "models" }:
     }
   }
 
+  async function approveOne(row: ModuleCatalogItem) {
+    const reason = window.prompt(t("admin.approvalReason", { defaultValue: "Approval reason (required):" }))?.trim();
+    if (!reason || !window.confirm(t("admin.confirmPublish", { defaultValue: "Publish this reviewed digital service again?" }))) return;
+    setBusy(`approve-${row.entityTable}-${row.entityId}`);
+    try { await approveDigitalCatalogItem(row.entityId, reason, scope); await load(); }
+    catch (e) { setError(e instanceof Error ? e.message : "Error"); }
+    finally { setBusy(null); }
+  }
+
   async function deleteOne(row: ModuleCatalogItem) {
     if (!window.confirm(`Delete ${itemLabel} #${row.entityId}?`)) return;
     const reason = window.prompt("Delete reason (optional):")?.trim() || "Deleted by admin";
     setBusy(`delete-${row.entityTable}-${row.entityId}`);
     try {
-      await deleteModuleCatalogItem(module, row.entityTable, row.entityId, reason);
+      await deleteModuleCatalogItem(module, row.entityTable, row.entityId, reason, scope);
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error");
@@ -114,7 +138,15 @@ export default function AdminModuleModelsPanel({ module, itemLabel = "models" }:
   return (
     <div className="space-y-3" data-testid={`admin-${module}-models`}>
       <div className="flex flex-wrap items-center gap-2">
+        {scope && <span className="text-xs font-semibold text-muted-foreground">{scope}</span>}
+        {module === "services" && <select value={catalog} data-testid="admin-services-catalog-kind" aria-label={t("services.digitalServices", { defaultValue: "Service type" })} onChange={e => { setCatalog(e.target.value as "" | "local" | "digital"); setFilter(""); }}
+          className="rounded-lg border border-border px-2 py-1.5 text-sm">
+          <option value="">{t("common.all", { defaultValue: "All" })}</option>
+          <option value="local">{t("services.localServices", { defaultValue: "Local Services" })}</option>
+          <option value="digital">{t("services.digitalServices", { defaultValue: "Digital Services" })}</option>
+        </select>}
         <select
+          data-testid="admin-catalog-status"
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
           className="rounded-lg border border-border px-2 py-1.5 text-sm"
@@ -124,7 +156,7 @@ export default function AdminModuleModelsPanel({ module, itemLabel = "models" }:
           <option value="approved">Approved</option>
           <option value="rejected">Rejected</option>
         </select>
-        {isSa && (
+        {isSa && !scope && (module !== "services" || catalog === "local") && (
           <>
             <button
               type="button"
@@ -148,7 +180,7 @@ export default function AdminModuleModelsPanel({ module, itemLabel = "models" }:
 
       {error ? <p className="text-sm font-semibold text-[hsl(0,55%,40%)]">{error}</p> : null}
 
-      {loading ? (
+      {loading || loadedKey !== requestKey ? (
         <p className="text-sm text-muted-foreground">{t("common.loading", { defaultValue: "Loading…" })}</p>
       ) : items.length === 0 ? (
         <p className="text-sm text-muted-foreground">No {itemLabel}.</p>
@@ -166,6 +198,8 @@ export default function AdminModuleModelsPanel({ module, itemLabel = "models" }:
               {row.status}
               {row.country ? ` · ${row.country}` : ""}
             </p>
+            {row.entityTable === "digital_service_listings" && row.coverImage && <img loading="lazy" src={row.coverImage} alt="" className="mt-2 h-28 max-w-full rounded-lg object-cover" onError={e=>{e.currentTarget.style.display="none";}} />}
+            {row.entityTable === "digital_service_listings" && row.description && <p className="mt-2 whitespace-pre-wrap break-words text-sm">{row.description}</p>}
             {row.rejectionReason ? (
               <p className="mt-1 text-[11px] text-[hsl(0,50%,40%)]">{row.rejectionReason}</p>
             ) : null}
@@ -198,18 +232,25 @@ export default function AdminModuleModelsPanel({ module, itemLabel = "models" }:
                   </button>
                 </>
               )}
+              {row.entityTable === "digital_service_listings" && row.status === "rejected" && (
+                <button type="button" disabled={!!busy} onClick={() => void approveOne(row)} data-testid={`admin-catalog-approve-${row.entityId}`} className="rounded-lg bg-emerald-700 px-2 py-1 text-[11px] font-bold text-white">
+                  {t("admin.approve", { defaultValue: "Approve" })}
+                </button>
+              )}
               <button
                 type="button"
-                disabled={busy === `reject-${row.entityTable}-${row.entityId}` || row.status === "rejected"}
+                disabled={!!busy || row.status === "rejected"}
                 onClick={() => void rejectOne(row)}
+                data-testid={`admin-catalog-reject-${row.entityId}`}
                 className="rounded-lg border border-[hsl(0,40%,80%)] px-2 py-1 text-[11px] font-semibold text-[hsl(0,50%,40%)] disabled:opacity-40"
               >
                 Reject
               </button>
               <button
                 type="button"
-                disabled={busy === `delete-${row.entityTable}-${row.entityId}`}
+                disabled={!!busy}
                 onClick={() => void deleteOne(row)}
+                data-testid={`admin-catalog-delete-${row.entityId}`}
                 className="rounded-lg bg-[hsl(0,55%,42%)] px-2 py-1 text-[11px] font-bold text-white disabled:opacity-40"
               >
                 Delete

@@ -310,6 +310,9 @@ export const wholesalePaymentRequestsTable = pgTable("wholesale_payment_requests
   /** Comma-separated allowed methods at creation: stripe,fm_card */
   allowedMethods: text("allowed_methods").notNull().default("stripe"),
   stripePaymentIntentId: text("stripe_payment_intent_id"),
+  refundId: text("refund_id"),
+  refundedAt: timestamp("refunded_at", { withTimezone: true }),
+  refundReason: text("refund_reason"),
   paymentMethodUsed: text("payment_method_used"),
   idempotencyKey: text("idempotency_key"),
   termsAcceptedAt: timestamp("terms_accepted_at", { withTimezone: true }),

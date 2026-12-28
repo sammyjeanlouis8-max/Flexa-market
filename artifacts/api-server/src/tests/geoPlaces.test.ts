@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   dedupeOverlappingPlaces,
   parseGeoPlacesFromInterests,
@@ -38,7 +38,10 @@ const ouest: GeoPlace = {
 };
 
 describe("geoPlaces", () => {
+  afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+
   it("finds Haiti communes and departments from local index", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
     const del = await searchGeoPlaces({ q: "Del", country: "Haiti", limit: 8 });
     expect(del.some((p) => /delmas/i.test(p.name))).toBe(true);
 
@@ -117,18 +120,20 @@ describe("geoPlaces", () => {
     if (result.ok) expect(result.audience.places).toHaveLength(1);
   });
 
-  it("searches Dominican Republic and USA via Photon when available", async () => {
+  it("filters mixed Photon results to the requested country", async () => {
+    vi.stubEnv("GOOGLE_PLACES_API_KEY", "");
+    vi.stubEnv("GOOGLE_MAPS_API_KEY", "");
+    const features = [
+      { properties: { name: "Santo Domingo", country: "Dominican Republic", countrycode: "DO" } },
+      { properties: { name: "Miami", country: "USA", countrycode: "US" } },
+      { properties: { name: "Delmas", country: "Haiti", countrycode: "HT" } },
+    ];
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ features })));
     const dr = await searchGeoPlaces({ q: "Santo", country: "Dominican Republic", limit: 5 });
-    // Soft assert: network may flake; when results exist they must stay in-market.
-    for (const p of dr) {
-      expect(p.country.toLowerCase()).toMatch(/dominican|haiti|republic/);
-    }
-
     const us = await searchGeoPlaces({ q: "Miami", country: "USA", limit: 5 });
-    for (const p of us) {
-      expect(p.country).toBe("USA");
-    }
-  }, 15_000);
+    expect(dr.map(p => [p.name, p.country])).toEqual([["Santo Domingo", "Dominican Republic"]]);
+    expect(us.map(p => [p.name, p.country])).toEqual([["Miami", "USA"]]);
+  });
 
   it("matches radius when viewer coordinates are present", () => {
     const near = viewerMatchesGeoPlaces(

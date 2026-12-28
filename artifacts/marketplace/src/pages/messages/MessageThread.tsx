@@ -1,6 +1,12 @@
+import { requireTrustedUploadPath } from "@workspace/object-storage-web";
+import { confirmAiSharing } from "@/lib/aiConsent";
 import { DigitalInvoice } from "@/pages/services/digital/DigitalInvoice";
+import { DigitalPaymentRequest } from "@/pages/services/digital/DigitalPaymentRequest";
+import { digitalPaymentCanPay, parseDigitalPaymentMessage } from "@/lib/digitalPaymentMessage";
+import { DigitalDevisChatCard } from "@/pages/messages/DigitalDevisChatCard";
 import React, { useState, useEffect, useRef, useCallback, type ReactNode } from "react";
 import { useRestriction } from "@/hooks/useRestriction";
+import { isRestrictionError } from "@/lib/restrictionNotice";
 import { RestrictionBanner } from "@/components/RestrictionBanner";
 import { AdminBlockButton } from "@/components/AdminBlockModal";
 import { useLocation } from "wouter";
@@ -204,7 +210,7 @@ function putViaXhr(
       signal.addEventListener("abort", onAbort, { once: true });
     }
 
-    xhr.open("PUT", uploadURL);
+    xhr.open("PUT", requireTrustedUploadPath(uploadURL));
     xhr.setRequestHeader("Content-Type", mime);
     xhr.setRequestHeader("Authorization", `Bearer ${token}`);
     xhr.responseType = "json";
@@ -1072,6 +1078,19 @@ function MsgBubble({
             </Link>
           </div>
         </div>
+      </div>
+    );
+  }
+
+  const digitalPayment = parseDigitalPaymentMessage(msgTypeRaw, msg.content);
+  if (digitalPayment) {
+    const canPay = digitalPayment.kind === "request" && digitalPaymentCanPay(digitalPayment.status) && !isMe;
+    return (
+      <div
+        className="msg-bubble-anim"
+        style={{ display: "flex", justifyContent: isMe ? "flex-end" : "flex-start", padding: "4px 8px", width: "100%" }}
+      >
+        <DigitalDevisChatCard payment={digitalPayment} canPay={canPay} />
       </div>
     );
   }
@@ -2105,7 +2124,9 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
   onToggleTheme: () => void;
   onBack?: () => void;
 }) {
-  const { user, token, isLoading: authLoading } = useAuth();
+  const { user, token, isLoading: authLoading, refreshUser } = useAuth();
+  const refreshRestrictionRef = useRef(refreshUser);
+  refreshRestrictionRef.current = refreshUser;
   const { isRestricted } = useRestriction();
   const queryClient = useQueryClient();
   const { t } = useTranslation();
@@ -2437,15 +2458,16 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
   }, [messages]);
 
   // ── Translation helpers ────────────────────────────────────────────────────
-  const translateMessage = useCallback(async (msgId: number) => {
+  const translateMessage = useCallback(async (msgId: number, cachedOnly = false) => {
     if (translatingIds.has(msgId) || translations.has(msgId)) return;
+    if (!cachedOnly && !confirmAiSharing(user?.preferredLanguage || document.documentElement.lang || "en", "translation")) return;
     setTranslatingIds(prev => { const n = new Set(prev); n.add(msgId); return n; });
     try {
       const tk = localStorage.getItem("flexamarket_token") ?? "";
       const res = await fetch(`/api/messages/${msgId}/translate`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${tk}` },
-        body: JSON.stringify({ targetLanguage: user?.preferredLanguage || "en" }),
+        body: JSON.stringify({ targetLanguage: user?.preferredLanguage || "en", aiConsent: cachedOnly ? undefined : "translation-v1" }),
       });
       if (res.ok) {
         const data = await res.json();
@@ -2477,13 +2499,14 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
         setTimeout(() => scrollToBottom(true), 100);
       },
       onError: (err: any) => {
+        if (isRestrictionError(err)) refreshRestrictionRef.current();
         opts?.onFail?.(err?.message ?? "Send failed");
       },
     });
   }, [convId, queryClient, sendChatMutation, socket, user]);
 
   const flushPendingTexts = useCallback(async () => {
-    if (!navigator.onLine) return;
+    if (!navigator.onLine || isRestricted) return;
     if (flushLockRef.current) return;
     flushLockRef.current = true;
     try {
@@ -2534,7 +2557,9 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
           setPendingTexts((cur) => cur.filter((p) => p.id !== item.id));
           queryClient.invalidateQueries({ queryKey: getGetMessagesQueryKey(convId) });
         } catch (e: any) {
-          const errMsg = e?.message ?? "Waiting for connection";
+          const restrictionDenied = isRestrictionError(e);
+          if (restrictionDenied) refreshRestrictionRef.current();
+          const errMsg = restrictionDenied ? "USER_RESTRICTED" : e?.message ?? "Waiting for connection";
           await updatePendingMessage(item.id, {
             status: "failed",
             lastError: errMsg,
@@ -2546,6 +2571,7 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
                 : p,
             ),
           );
+          if (restrictionDenied) break;
         } finally {
           inFlightSendIdsRef.current.delete(item.id);
         }
@@ -2553,7 +2579,7 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
     } finally {
       flushLockRef.current = false;
     }
-  }, [convId, queryClient, sendChatMutation]);
+  }, [convId, queryClient, sendChatMutation, isRestricted]);
 
   useEffect(() => {
     listPendingMessages(convId)
@@ -3172,7 +3198,7 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
     });
   }, [msgList]);
 
-  // Auto-translate all incoming text messages to match the user's app language
+  // Only read existing translations automatically. New AI requests need explicit consent.
   // eslint-disable-next-line react-hooks/rules-of-hooks
   useEffect(() => {
     if (!user?.preferredLanguage || !msgList.length) return;
@@ -3180,7 +3206,7 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
     for (const m of received) {
       if (!autoTranslatedRef.current.has(m.id) && !translations.has(m.id)) {
         autoTranslatedRef.current.add(m.id);
-        translateMessage(m.id);
+        translateMessage(m.id, true);
       }
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -3497,11 +3523,29 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
         </div>
       </div>
 
+      {String(conv?.conversationType) === "wholesale" && conv && "myRole" in conv && conv.myRole === "seller" && !isRestricted && (
+        <div className="shrink-0 px-3 py-2">
+          <button
+            type="button"
+            data-testid="wholesale-send-quote"
+            onClick={() => setLocation(`/wholesale/devis?conversationId=${convId}&buyerId=${conv.otherUserId}&client=${encodeURIComponent(conv.otherUserName || "")}`)}
+            className="rounded-full bg-emerald-800 px-4 py-2 text-sm font-semibold text-white"
+          >
+            Envoyer un devis
+          </button>
+        </div>
+      )}
       {String(conv?.conversationType) === "services_digital" && conv && "myRole" in conv && conv.myRole === "seller" && !isRestricted && (
-        <DigitalInvoice key={convId} conversationId={convId} onSent={() => {
-          void refetchMessages();
-          void queryClient.invalidateQueries({ queryKey: getGetConversationsQueryKey() });
-        }} />
+        <>
+          <DigitalPaymentRequest key={`quote-${convId}`} conversationId={convId} onSent={() => {
+            void refetchMessages();
+            void queryClient.invalidateQueries({ queryKey: getGetConversationsQueryKey() });
+          }} />
+          <DigitalInvoice key={convId} conversationId={convId} onSent={() => {
+            void refetchMessages();
+            void queryClient.invalidateQueries({ queryKey: getGetConversationsQueryKey() });
+          }} />
+        </>
       )}
       {/* Compact product / promo-video / services context */}
       {(conv?.listingId || conv?.servicesBusinessId || conv?.conversationType === "services") && (

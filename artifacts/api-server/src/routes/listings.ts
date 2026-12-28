@@ -1,3 +1,4 @@
+import { checkDelivery, handoffFields } from "../lib/handoffPolicy";
 import { verifiedListingPhotos } from "../lib/verifiedListingPhotos";
 import { marketLimitPayload } from "../lib/webPlans";
 import { contactOnlyError, hasContactOnlyListing } from "../lib/contactOnlyCheckout";
@@ -498,7 +499,7 @@ async function formatListing(
 
 router.get("/listings", optionalAuth, async (req, res): Promise<void> => {
   try {
-  const { q, category, subcategory, minPrice, maxPrice, condition, location, city, country: countryRaw, boosted, scope, hourKey, promaxDemotedIds, promaxDemotionsPinned, promaxFreshIds, promaxFreshIdsPinned, promaxResolvedScope, promaxDisabled, page = "1", limit = "20" } = req.query as Record<string, string>;
+  const { q, category, subcategory, minPrice, maxPrice, condition, location, city, country: countryRaw, boosted, scope, hourKey, promaxDemotedIds, promaxDemotionsPinned, promaxFreshIds, promaxFreshIdsPinned, promaxResolvedScope, promaxDisabled, catalogBrowse, page = "1", limit = "20" } = req.query as Record<string, string>;
   const country = canonicalizeMarketplaceCountry(countryRaw) ?? "";
   const pageNum = parseInt(page, 10) || 1;
   const limitNum = Math.min(parseInt(limit, 10) || 20, 50);
@@ -548,7 +549,7 @@ router.get("/listings", optionalAuth, async (req, res): Promise<void> => {
   const requestedHourKey = typeof hourKey === "string" && hourKey.trim() ? hourKey.trim() : undefined;
   const promaxResolution = await getPromaxOrderMetadataForHour(requestedHourKey);
   const promaxOrder = promaxResolution.order;
-  const promaxSnapshot = promaxDisabled === "1" || promaxDisabled === "true"
+  const promaxSnapshot = catalogBrowse === "1" || promaxDisabled === "1" || promaxDisabled === "true"
     ? null
     : promaxResolution.snapshot;
   if (!promaxSnapshot && requestedHourKey) {
@@ -744,7 +745,7 @@ router.get("/listings", optionalAuth, async (req, res): Promise<void> => {
     effectiveCountry || canonicalizeMarketplaceCountry(req.user?.country) || null;
   // Fresh discovery pins belong on the open Home feed only. A category, search,
   // or other browse filter must not pull in products from outside that filter.
-  const pinFreshDiscovery = !(
+  const pinFreshDiscovery = catalogBrowse !== "1" && !(
     q || category || subcategory || minPrice || maxPrice || condition || location || city || boosted === "true"
   );
 
@@ -1461,6 +1462,10 @@ router.post("/listings", requireAuth, requireListingPublicationAccess, async (re
     || verification.verificationDecision === "CORRECTION_REQUIRED"
     || verification.verificationDecision === "REJECTED"
   ) {
+    if (verification.verificationDecision === "REJECTED") {
+      await notifySellerListingModeration({ sellerId: req.userId!, listingId: null, listingTitle: trimListingText(parsed.data.title),
+        event:"rejected", code:eligibility.rejectionCode, reason:eligibility.reason, flags:eligibility.flags });
+    }
     res.status(400).json({
       error: eligibility.reason,
       code: eligibility.rejectionCode || verification.verificationDecision,
@@ -1471,7 +1476,9 @@ router.post("/listings", requireAuth, requireListingPublicationAccess, async (re
     return;
   }
 
-  const moderationStatus = eligibility.decision;
+  // Eligible new listings must pass the scheduled review before becoming public.
+  const scheduled = eligibility.decision==="approved" && eligibility.publishStatus==="available" && eligibility.lifecycleOnInsert==="published";
+  const moderationStatus = scheduled ? "pending" : eligibility.decision;
   const insertStatus = eligibility.publishStatus;
 
   // Derive state from city if not explicitly provided
@@ -1480,7 +1487,7 @@ router.post("/listings", requireAuth, requireListingPublicationAccess, async (re
   // Quota only when this insert would create an active Market listing.
   const lifecycle = String(eligibility.lifecycleOnInsert || "");
   const willBeActive =
-    moderationStatus === "approved" &&
+    eligibility.decision === "approved" &&
     insertStatus === "available" &&
     lifecycle !== "suspended" &&
     lifecycle !== "archived";
@@ -1543,7 +1550,7 @@ router.post("/listings", requireAuth, requireListingPublicationAccess, async (re
         moderatedAt: new Date(),
         autoApproveAt: aiReviewClock.autoApproveAt,
         eligibilityClass: eligibility.eligibilityClass.toLowerCase(),
-        lifecycleStatus: eligibility.lifecycleOnInsert,
+        lifecycleStatus: scheduled?"pending_review":eligibility.lifecycleOnInsert,
         rejectionCode: eligibility.rejectionCode,
       }).returning();
       return row;
@@ -1669,7 +1676,7 @@ router.post("/listings", requireAuth, requireListingPublicationAccess, async (re
       })));
     }
     // Seller: Message System + bell — under review / rejected (localized).
-    void notifySellerListingModeration({
+    await notifySellerListingModeration({
       sellerId: req.userId!,
       listingId: listing.id,
       listingTitle: listing.title,
@@ -1678,7 +1685,7 @@ router.post("/listings", requireAuth, requireListingPublicationAccess, async (re
     });
   } else {
     // Auto-approved on create — confirm in Message System too.
-    void notifySellerListingModeration({
+    await notifySellerListingModeration({
       sellerId: req.userId!,
       listingId: listing.id,
       listingTitle: listing.title,
@@ -1696,9 +1703,9 @@ router.post("/listings", requireAuth, requireListingPublicationAccess, async (re
   res.status(201).json({
     ...formatted,
     verification: {
-      decision: verification.verificationDecision,
+      decision: scheduled?"UNDER_REVIEW":verification.verificationDecision,
       suggestions: verification.suggestions,
-      allowsPublication: verification.allowsPublication,
+      allowsPublication: !scheduled&&verification.allowsPublication,
       mode: verification.mode,
       categoryRecommendationMandatory: false,
       challengeAllowed: true,
@@ -2243,75 +2250,37 @@ router.get("/listings/personalized", requireAuth, async (req, res): Promise<void
         categoryId: row.listings.categoryId,
       });
 
-      // Build a long mixed stream then slice by cursor offset.
+      // Pin within the recent pool only. Keep the same ordering on every
+      // cursor page so a pinned listing cannot reappear on the next page.
+      const recentCutoff = new Date(rankingNow.getTime() - 7 * 86_400_000);
+      const ownRecent = await selectPersonalized()
+        .where(and(
+          ...baseConditions,
+          eq(listingsTable.sellerId, uid),
+          gte(listingsTable.createdAt, recentCutoff),
+        ))
+        .orderBy(desc(listingsTable.createdAt), desc(listingsTable.id))
+        .limit(1);
+      const countryRecent = [...ownRecent, ...recent].map(wrap);
+      const matchPool = matches.map((m) => wrap(m.row));
+      const popularPool = popular.map(wrap);
+      // Diversify within sources before mixing. Reordering the combined
+      // stream across page boundaries can change quotas and duplicate IDs.
       ranked = mixHomePicks(
-        matches.map((m) => wrap(m.row)),
-        popular.map(wrap),
-        recent.map(wrap),
+        diversifyProducts(matchPool, matchPool.length),
+        diversifyProducts(popularPool, popularPool.length),
+        diversifyProducts(countryRecent, countryRecent.length),
         offset + limit + 20,
       );
     }
 
-    let pageSlice = diversifyProducts(
-      ranked.slice(offset),
-      limit,
-      ranked.slice(Math.max(0, offset - 5), offset),
-    );
-
-    // First page: surface both the seller's own newest listings AND recent
-    // country-wide listings (≤7 days) so every user in that country sees
-    // newly posted products in Pour toi — not only the listing owner.
-    // Then weave additional marketplace-fresh listings via injectFreshExploration.
-    if (offset === 0 && mode === "for_you") {
-      let pinCount = 0;
-      const recentCutoff = new Date(rankingNow.getTime() - 7 * 86_400_000);
-      const [ownRecent, countryRecent] = await Promise.all([
-        selectPersonalized()
-          .where(and(
-            ...baseConditions,
-            eq(listingsTable.sellerId, uid),
-            gte(listingsTable.createdAt, recentCutoff),
-          ))
-          .orderBy(desc(listingsTable.createdAt), desc(listingsTable.id))
-          .limit(3),
-        selectPersonalized()
-          .where(and(
-            ...baseConditions,
-            gte(listingsTable.createdAt, recentCutoff),
-          ))
-          .orderBy(desc(listingsTable.createdAt), desc(listingsTable.id))
-          .limit(12),
-      ]);
-      const freshCombined = [...ownRecent, ...countryRecent].map((row) => ({
-        id: row.listings.id,
-        row,
-        sellerId: row.listings.sellerId,
-        categoryId: row.listings.categoryId,
-      }));
-      const pinnedFresh = diversifyProducts(
-        freshCombined,
-        Math.min(8, Math.max(4, Math.floor(limit / 2))),
-      );
-      if (pinnedFresh.length) {
-        const pinnedIds = new Set(pinnedFresh.map((p) => p.id));
-        const rest = pageSlice.filter((item) => !pinnedIds.has(item.id));
-        pageSlice = [...pinnedFresh, ...rest].slice(0, limit);
-        pinCount = pinnedFresh.length;
-      }
-
-      const freshRows = await candidates("new", 12);
-      const fresh = freshRows.map((row) => ({
-        id: row.listings.id,
-        row,
-        sellerId: row.listings.sellerId,
-        categoryId: row.listings.categoryId,
-      }));
-      pageSlice = injectFreshExploration(pageSlice, fresh, {
-        maxFresh: 4,
-        limit,
-        pinCount,
-      });
-    }
+    const pageSlice = mode === "for_you"
+      ? ranked.slice(offset, offset + limit)
+      : diversifyProducts(
+          ranked.slice(offset),
+          limit,
+          ranked.slice(Math.max(0, offset - 5), offset),
+        );
 
     const nextOffset = offset + pageSlice.length;
     const hasMore = nextOffset < ranked.length && pageSlice.length > 0;
@@ -2726,6 +2695,10 @@ async function updateListingHandler(req: any, res: any): Promise<void> {
       || verification.verificationDecision === "CORRECTION_REQUIRED"
       || verification.verificationDecision === "REJECTED"
     ) {
+      if (verification.verificationDecision === "REJECTED") {
+        await notifySellerListingModeration({ sellerId: existing.sellerId, listingId: null, listingTitle: nextTitle,
+          event:"rejected", code:eligibility.rejectionCode, reason:eligibility.reason, flags:eligibility.flags });
+      }
       res.status(400).json({
         error: eligibility.reason,
         code: eligibility.rejectionCode || verification.verificationDecision,
@@ -2808,7 +2781,7 @@ async function updateListingHandler(req: any, res: any): Promise<void> {
             ? "approved"
             : null;
     if (event) {
-      void notifySellerListingModeration({
+      await notifySellerListingModeration({
         sellerId: listing.sellerId,
         listingId: listing.id,
         listingTitle: listing.title,
@@ -2908,6 +2881,10 @@ router.post("/listings/:id/resubmit", requireAuth, requireListingPublicationAcce
     || verification.verificationDecision === "REJECTED"
     || eligibility.rejectionCode === "VALIDATION_FAILED"
   ) {
+    if (verification.verificationDecision === "REJECTED") {
+      await notifySellerListingModeration({ sellerId: existing.sellerId, listingId: null, listingTitle: existing.title,
+        event:"rejected", code:eligibility.rejectionCode, reason:eligibility.reason, flags:eligibility.flags });
+    }
     res.status(400).json({
       error: eligibility.reason,
       code: eligibility.rejectionCode || verification.verificationDecision,
@@ -2952,21 +2929,21 @@ router.post("/listings/:id/resubmit", requireAuth, requireListingPublicationAcce
     throw updateErr;
   }
   if (eligibility.decision === "pending") {
-    void notifySellerListingModeration({
+    await notifySellerListingModeration({
       sellerId: listing.sellerId,
       listingId: listing.id,
       listingTitle: listing.title,
       event: "pending",
     });
   } else if (eligibility.decision === "approved") {
-    void notifySellerListingModeration({
+    await notifySellerListingModeration({
       sellerId: listing.sellerId,
       listingId: listing.id,
       listingTitle: listing.title,
       event: "approved",
     });
   } else if (eligibility.decision === "rejected") {
-    void notifySellerListingModeration({
+    await notifySellerListingModeration({
       sellerId: listing.sellerId,
       listingId: listing.id,
       listingTitle: listing.title,
@@ -3408,6 +3385,8 @@ router.post("/listings/:id/purchase", requireAuth, async (req, res): Promise<voi
   let safeDeliveryFee = rawDeliveryFee !== null && rawDeliveryFee > 0 && rawDeliveryFee < 500 ? rawDeliveryFee : 0;
   let deliveryMethodForTx = typeof req.body?.deliveryMethod === "string" ? req.body.deliveryMethod : null;
   try {
+    const personalFee = checkDelivery(listing,deliveryMethodForTx, req.body?.shippingCountry);
+    if(personalFee!==null) safeDeliveryFee=personalFee;
     const shipping = resolveDominicanCheckout(listing, deliveryMethodForTx);
     if (shipping) { safeDeliveryFee = shipping.fee; deliveryMethodForTx = shipping.method; }
   } catch (error) {
@@ -3531,6 +3510,7 @@ router.post("/listings/:id/purchase", requireAuth, async (req, res): Promise<voi
         buyerFeeAmount: commission.buyerFeeAmount,
         // Delivery fee — charged to buyer at checkout; paid to driver on delivery
         deliveryFeeUsd: safeDeliveryFee > 0 ? safeDeliveryFee : null,
+        ...handoffFields(deliveryMethodForTx,req.body),
         deliveryMethod: deliveryMethodForTx,
         deliveryPickupCity: deliveryPickupCityForTx,
         deliveryDestCity: shippingCity ?? null,
@@ -3628,12 +3608,6 @@ router.post("/listings/:id/purchase", requireAuth, async (req, res): Promise<voi
   const sellerPushBody = requiresManualVerification
     ? `New ${paymentMethod.toUpperCase()} order for "${listing.title}" — wait for payment verification before shipping.`
     : `You received a new order for "${listing.title}". Get the package ready!`;
-  void sendPushToUser(listing.sellerId, {
-    title: requiresManualVerification ? "Order pending payment verification" : "🛍️ New Order Received!",
-    body: sellerPushBody,
-    url: insertedTxId ? `/orders/${insertedTxId}` : "/sales",
-    tag: `new-order-${insertedTxId ?? Date.now()}`,
-  });
   void sendNewOrderAlertsForSeller(listing.sellerId, {
     title: requiresManualVerification ? "Order pending payment verification" : "🛍️ New Order Received!",
     body: sellerPushBody,

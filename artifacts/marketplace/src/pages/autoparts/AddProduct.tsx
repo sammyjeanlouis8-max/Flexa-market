@@ -98,6 +98,8 @@ export default function AutopartsAddProductPage() {
     return id ? Number(id) : null;
   }, [search]);
 
+  const [metaLoading, setMetaLoading] = useState(true);
+  const [metaError, setMetaError] = useState<string | null>(null);
   const [stores, setStores] = useState<AutopartsStore[]>([]);
   const [categories, setCategories] = useState<AutopartsCategory[]>([]);
   const [form, setForm] = useState<DraftForm>(emptyForm);
@@ -129,11 +131,12 @@ export default function AutopartsAddProductPage() {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([
-      fetchMyAutopartsStores().catch(() => [] as AutopartsStore[]),
-      fetchAutopartsCategories().catch(() => [] as AutopartsCategory[]),
-    ]).then(([storeRows, cats]) => {
+    setMetaLoading(true);
+    setMetaError(null);
+    setStores([]);
+    Promise.all([fetchMyAutopartsStores(), fetchAutopartsCategories()]).then(([rows, cats]) => {
       if (cancelled) return;
+      const storeRows = rows.filter((s) => s.status === "approved");
       setStores(storeRows);
       setCategories(cats);
       setForm((f) => {
@@ -150,7 +153,8 @@ export default function AutopartsAddProductPage() {
         }
         return next;
       });
-    });
+    }).catch((e) => { if (!cancelled) setMetaError(e?.message || "Could not load stores"); })
+      .finally(() => { if (!cancelled) setMetaLoading(false); });
     return () => {
       cancelled = true;
     };
@@ -467,7 +471,7 @@ export default function AutopartsAddProductPage() {
   }
 
   function validateForPublish(): string | null {
-    if (!form.storeId) return t("autoparts.missingStore", { defaultValue: "Store is required" });
+    if (!selectedStore || selectedStore.status !== "approved") return t("autoparts.missingStore", { defaultValue: "Store is required" });
     if (form.photos.length < 1) {
       return t("autoparts.photoRequired", {
         defaultValue: "At least one successfully uploaded product image is required.",
@@ -552,7 +556,7 @@ export default function AutopartsAddProductPage() {
   }
 
   async function saveDraftOnly() {
-    if (!form.storeId || !form.title.trim()) {
+    if (!selectedStore || selectedStore.status !== "approved" || !form.title.trim()) {
       setError(
         t("autoparts.draftNeedsTitleStore", {
           defaultValue: "Title and store are required to save a server draft.",
@@ -586,12 +590,29 @@ export default function AutopartsAddProductPage() {
         }),
       );
       clearDraft();
-      setLocation(`/autoparts/center?highlight=${listing.id}`);
+      setLocation(`/autoparts/merchant?highlight=${listing.id}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Error");
     } finally {
       setBusy(false);
     }
+  }
+
+  if (metaLoading || metaError || stores.length === 0) {
+    return (
+      <AutopartsPageGate requireAuth>
+        <AutopartsShell title={t("autoparts.addProduct", { defaultValue: "Add Product" })}>
+          {metaLoading ? <p role="status">{t("common.loading", { defaultValue: "Loading…" })}</p> : (
+            <div role="status" className="rounded-xl border bg-white p-4">
+              <p>{metaError || t("autoparts.approvedStoreRequired", { defaultValue: "An approved store is required to add products." })}</p>
+              <Link href="/autoparts/merchant" className="mt-3 inline-block font-bold text-[#287A55]">
+                {t("autoparts.merchantTitle", { defaultValue: "My Account" })}
+              </Link>
+            </div>
+          )}
+        </AutopartsShell>
+      </AutopartsPageGate>
+    );
   }
 
   return (

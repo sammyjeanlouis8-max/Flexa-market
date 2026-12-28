@@ -21,7 +21,7 @@ export async function quoteCart(
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
       body: JSON.stringify({
         listingId: item.listingId, quantity, shippingCity: city.trim(),
-        shippingCountry: country.trim(), deliveryMethod: "motorcycle",
+        shippingCountry: country.trim(), deliveryMethod: "auto",
       }),
       signal,
     });
@@ -29,14 +29,14 @@ export async function quoteCart(
     const data = await response.json();
     if (!response.ok) throw new Error(`${item.title} · ${data.error || response.statusText}`);
     if (data.paymentCurrency !== "USD" || data.listingId !== item.listingId ||
-        data.quantity !== quantity || data.deliveryMethod !== "motorcycle") {
+        data.quantity !== quantity || typeof data.deliveryMethod !== "string" || !data.deliveryMethod || data.deliveryMethod==="auto") {
       throw new Error("Invalid checkout quote");
     }
     // Match the three independently rounded Stripe line items.
     const product = cents(data.convertedSubtotal);
     const delivery = cents(data.deliveryFee);
     const fees = cents(data.buyerFees);
-    return { ...item, quantity, product, delivery, fees, total: product + delivery + fees };
+    return { ...item, deliveryMethod: String(data.deliveryMethod), quantity, product, delivery, fees, total: product + delivery + fees };
   }));
   return {
     lines,

@@ -510,6 +510,11 @@ router.post("/conversations/:id/messages", requireAuth, requireNotRestricted, as
     return;
   }
 
+  const blocked = await db.execute(sql`SELECT 1 FROM user_blocks WHERE
+    (blocker_id = ${conv.buyerId} AND blocked_id = ${conv.sellerId}) OR
+    (blocker_id = ${conv.sellerId} AND blocked_id = ${conv.buyerId}) LIMIT 1`);
+  if (blocked.rows.length) { res.status(403).json({ error: "Messaging unavailable" }); return; }
+
   // Buyer cannot message on home-service threads without approved identity.
   // Sellers / providers are never blocked by this customer gate.
   const isServicesConv = conv.conversationType === "services" || conv.servicesBusinessId != null;
@@ -845,9 +850,15 @@ router.delete("/conversations/:id/messages/:msgId", requireAuth, async (req, res
   if (msg.senderId !== req.userId) { res.status(403).json({ error: "You can only delete your own messages" }); return; }
   if (msg.isDeleted) { res.json({ ok: true }); return; }
 
-  await db.update(messagesTable)
-    .set({ isDeleted: true, deletedAt: new Date(), content: "" })
-    .where(eq(messagesTable.id, msgId));
+  await db.transaction(async tx => {
+    await tx.update(messagesTable)
+      .set({ isDeleted: true, deletedAt: new Date(), content: "", mediaUrl: null, imageUrl: null, mediaDuration: null })
+      .where(eq(messagesTable.id, msgId));
+    await tx.execute(sql`DELETE FROM message_translations WHERE message_id = ${msgId}`);
+    await tx.execute(sql`UPDATE conversations SET last_message = NULL WHERE id = ${convId}
+      AND (SELECT id FROM messages WHERE conversation_id = ${convId}
+           ORDER BY created_at DESC, id DESC LIMIT 1) = ${msgId}`);
+  });
   emitMsgDeleted(convId, msgId);
   res.json({ ok: true });
 });

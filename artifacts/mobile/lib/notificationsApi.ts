@@ -74,6 +74,9 @@ export async function markAllNotificationsRead(opts: AuthOpts): Promise<void> {
 export function notificationTitle(n: AppNotification): string {
   if (n.message?.trim()) return n.message.trim();
   switch (n.type) {
+    case "support":
+    case "support_assignment":
+      return n.message || "Support update";
     case "like":
       return `${n.actorName} liked your listing`;
     case "comment":
@@ -116,6 +119,8 @@ export function notificationTitle(n: AppNotification): string {
  * Message types preserve Kominike by routing to inbox/chat.
  */
 export function notificationNativeHref(n: AppNotification): string {
+  if (n.type === "support" || n.type === "support_assignment") return n.referenceId ? `/admin/support/${n.referenceId}` : "/admin";
+  if (n.type === "admin_delivery_force_review") return n.referenceId ? `/admin/deliveries?reviewId=${n.referenceId}` : "/admin/deliveries";
   const orderSeller = ["purchase", "new_order"].includes(n.type);
   const orderBuyer = [
     "order_confirmed",

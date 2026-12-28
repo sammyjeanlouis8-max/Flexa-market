@@ -1,0 +1,258 @@
+{
+  "generatedAt": "2026-12-07T20:01:25.650239+00:00",
+  "batch": "WEB_BATCH_07",
+  "counts": {
+    "PASS": 31
+  },
+  "total": 31,
+  "results": [
+    {
+      "path": "/",
+      "status": 200,
+      "ms": 130,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "notes": "<!DOCTYPE html>\n<html lang=\"en\" dir=\"ltr\">\n  <head>\n    <meta charset=\"UTF-8\" />"
+    },
+    {
+      "path": "/market",
+      "status": 200,
+      "ms": 70,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "notes": "<!DOCTYPE html>\n<html lang=\"en\" dir=\"ltr\">\n  <head>\n    <meta charset=\"UTF-8\" />"
+    },
+    {
+      "path": "/music",
+      "status": 200,
+      "ms": 59,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "notes": "<!DOCTYPE html>\n<html lang=\"en\" dir=\"ltr\">\n  <head>\n    <meta charset=\"UTF-8\" />"
+    },
+    {
+      "path": "/jobs",
+      "status": 200,
+      "ms": 73,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "notes": "<!DOCTYPE html>\n<html lang=\"en\" dir=\"ltr\">\n  <head>\n    <meta charset=\"UTF-8\" />"
+    },
+    {
+      "path": "/services",
+      "status": 200,
+      "ms": 100,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "notes": "<!DOCTYPE html>\n<html lang=\"en\" dir=\"ltr\">\n  <head>\n    <meta charset=\"UTF-8\" />"
+    },
+    {
+      "path": "/beauty",
+      "status": 200,
+      "ms": 52,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "notes": "<!DOCTYPE html>\n<html lang=\"en\" dir=\"ltr\">\n  <head>\n    <meta charset=\"UTF-8\" />"
+    },
+    {
+      "path": "/wholesale",
+      "status": 200,
+      "ms": 324,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "notes": "<!DOCTYPE html>\n<html lang=\"en\" dir=\"ltr\">\n  <head>\n    <meta charset=\"UTF-8\" />"
+    },
+    {
+      "path": "/restaurants",
+      "status": 200,
+      "ms": 69,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "notes": "<!DOCTYPE html>\n<html lang=\"en\" dir=\"ltr\">\n  <head>\n    <meta charset=\"UTF-8\" />"
+    },
+    {
+      "path": "/autoparts",
+      "status": 200,
+      "ms": 180,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "notes": "<!DOCTYPE html>\n<html lang=\"en\" dir=\"ltr\">\n  <head>\n    <meta charset=\"UTF-8\" />"
+    },
+    {
+      "path": "/livrezon",
+      "status": 200,
+      "ms": 71,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "notes": "<!DOCTYPE html>\n<html lang=\"en\" dir=\"ltr\">\n  <head>\n    <meta charset=\"UTF-8\" />"
+    },
+    {
+      "path": "/sell",
+      "status": 200,
+      "ms": 95,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "notes": "<!DOCTYPE html>\n<html lang=\"en\" dir=\"ltr\">\n  <head>\n    <meta charset=\"UTF-8\" />"
+    },
+    {
+      "path": "/messages",
+      "status": 200,
+      "ms": 60,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "notes": "<!DOCTYPE html>\n<html lang=\"en\" dir=\"ltr\">\n  <head>\n    <meta charset=\"UTF-8\" />"
+    },
+    {
+      "path": "/profile",
+      "status": 200,
+      "ms": 67,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "notes": "<!DOCTYPE html>\n<html lang=\"en\" dir=\"ltr\">\n  <head>\n    <meta charset=\"UTF-8\" />"
+    },
+    {
+      "path": "/wallet",
+      "status": 200,
+      "ms": 62,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "notes": "<!DOCTYPE html>\n<html lang=\"en\" dir=\"ltr\">\n  <head>\n    <meta charset=\"UTF-8\" />"
+    },
+    {
+      "path": "/login",
+      "status": 200,
+      "ms": 83,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "notes": "<!DOCTYPE html>\n<html lang=\"en\" dir=\"ltr\">\n  <head>\n    <meta charset=\"UTF-8\" />"
+    },
+    {
+      "path": "/help",
+      "status": 200,
+      "ms": 84,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "notes": "<!DOCTYPE html>\n<html lang=\"en\" dir=\"ltr\">\n  <head>\n    <meta charset=\"UTF-8\" />"
+    },
+    {
+      "path": "/privacy",
+      "status": 200,
+      "ms": 69,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "notes": "<!DOCTYPE html>\n<html lang=\"en\" dir=\"ltr\">\n  <head>\n    <meta charset=\"UTF-8\" />"
+    },
+    {
+      "path": "/terms",
+      "status": 200,
+      "ms": 60,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "notes": "<!DOCTYPE html>\n<html lang=\"en\" dir=\"ltr\">\n  <head>\n    <meta charset=\"UTF-8\" />"
+    },
+    {
+      "path": "/admin",
+      "status": 200,
+      "ms": 72,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "notes": "<!DOCTYPE html>\n<html lang=\"en\" dir=\"ltr\">\n  <head>\n    <meta charset=\"UTF-8\" />"
+    },
+    {
+      "path": "/tv",
+      "status": 200,
+      "ms": 80,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "notes": "<!DOCTYPE html>\n<html lang=\"en\" dir=\"ltr\">\n  <head>\n    <meta charset=\"UTF-8\" />"
+    },
+    {
+      "path": "/market/search",
+      "status": 200,
+      "ms": 72,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "notes": "<!DOCTYPE html>\n<html lang=\"en\" dir=\"ltr\">\n  <head>\n    <meta charset=\"UTF-8\" />"
+    },
+    {
+      "path": "/music/library",
+      "status": 200,
+      "ms": 76,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "notes": "<!DOCTYPE html>\n<html lang=\"en\" dir=\"ltr\">\n  <head>\n    <meta charset=\"UTF-8\" />"
+    },
+    {
+      "path": "/jobs/browse",
+      "status": 200,
+      "ms": 68,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "notes": "<!DOCTYPE html>\n<html lang=\"en\" dir=\"ltr\">\n  <head>\n    <meta charset=\"UTF-8\" />"
+    },
+    {
+      "path": "/services/browse",
+      "status": 200,
+      "ms": 54,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "notes": "<!DOCTYPE html>\n<html lang=\"en\" dir=\"ltr\">\n  <head>\n    <meta charset=\"UTF-8\" />"
+    },
+    {
+      "path": "/beauty/browse",
+      "status": 200,
+      "ms": 70,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "notes": "<!DOCTYPE html>\n<html lang=\"en\" dir=\"ltr\">\n  <head>\n    <meta charset=\"UTF-8\" />"
+    },
+    {
+      "path": "/wholesale/browse",
+      "status": 200,
+      "ms": 68,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "notes": "<!DOCTYPE html>\n<html lang=\"en\" dir=\"ltr\">\n  <head>\n    <meta charset=\"UTF-8\" />"
+    },
+    {
+      "path": "/restaurants/browse",
+      "status": 200,
+      "ms": 72,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "notes": "<!DOCTYPE html>\n<html lang=\"en\" dir=\"ltr\">\n  <head>\n    <meta charset=\"UTF-8\" />"
+    },
+    {
+      "path": "/autoparts/browse",
+      "status": 200,
+      "ms": 207,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "notes": "<!DOCTYPE html>\n<html lang=\"en\" dir=\"ltr\">\n  <head>\n    <meta charset=\"UTF-8\" />"
+    },
+    {
+      "path": "/booster",
+      "status": 200,
+      "ms": 191,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "notes": "<!DOCTYPE html>\n<html lang=\"en\" dir=\"ltr\">\n  <head>\n    <meta charset=\"UTF-8\" />"
+    },
+    {
+      "path": "/referral",
+      "status": 200,
+      "ms": 209,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "notes": "<!DOCTYPE html>\n<html lang=\"en\" dir=\"ltr\">\n  <head>\n    <meta charset=\"UTF-8\" />"
+    },
+    {
+      "path": "/support",
+      "status": 200,
+      "ms": 72,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "notes": "<!DOCTYPE html>\n<html lang=\"en\" dir=\"ltr\">\n  <head>\n    <meta charset=\"UTF-8\" />"
+    }
+  ]
+}

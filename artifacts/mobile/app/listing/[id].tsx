@@ -1,8 +1,5 @@
-import SafeWebView from "@/components/SafeWebView";
-import { useLocalSearchParams } from "expo-router";
-import React from "react";
+import PremiumListingDetail from "@/components/listing/PremiumListingDetail";
 
-export default function ListingScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
-  return <SafeWebView uri={`https://flexamarket.com/listing/${id}`} />;
+export default function ListingDetailScreen() {
+  return <PremiumListingDetail />;
 }

@@ -10,8 +10,17 @@ import { Router } from "express";
 import { db, driversTable, deliveriesTable, usersTable, promoWalletTable, walletTransactionsTable, notificationsTable } from "@workspace/db";
 import { eq, and, desc, gte, sql } from "drizzle-orm";
 import { requireAuth, requireAdmin, requireCardNotBlocked } from "../middlewares/auth";
+import { deductWalletHybrid } from "./wallet";
+import { logger } from "../lib/logger";
 
 const router = Router();
+
+/** drizzle `db.execute` may return RowList or a pg Result-like `{ rows }`. */
+function rowsOf(result: unknown): any[] {
+  if (Array.isArray(result)) return result as any[];
+  const rows = (result as { rows?: unknown } | null)?.rows;
+  return Array.isArray(rows) ? rows : [];
+}
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -69,6 +78,11 @@ router.post("/delivery/:id/tip", requireAuth, requireCardNotBlocked, async (req,
     res.status(403).json({ error: "Only the buyer or seller can tip the driver" });
     return;
   }
+  // Never allow minting wallet balance by tipping yourself (seller self-delivery).
+  if (userId === delivery.driverUserId) {
+    res.status(400).json({ error: "You cannot tip yourself", code: "SELF_TIP_FORBIDDEN" });
+    return;
+  }
 
   // Anti-fraud: one tip per user per delivery
   const [existingTip] = await db.execute(sql`
@@ -79,6 +93,23 @@ router.post("/delivery/:id/tip", requireAuth, requireCardNotBlocked, async (req,
   const existing = (existingTip as any[])?.[0];
   if (existing) {
     res.status(409).json({ error: "You have already tipped for this delivery", alreadyTipped: true });
+    return;
+  }
+
+  // Debit tipper first — tips must never mint free wallet balance.
+  const debit = await deductWalletHybrid(
+    userId,
+    amountNum,
+    `Tip for delivery FL-${deliveryId}`,
+    "tip_debit",
+    userId,
+  );
+  if (!debit.ok) {
+    const available = Math.round((((debit as any).promoBalance ?? 0) + ((debit as any).realBalance ?? 0)) * 100) / 100;
+    res.status(402).json({
+      error: `Insufficient wallet balance to tip $${amountNum.toFixed(2)}. Available: $${available.toFixed(2)}`,
+      code: "INSUFFICIENT_BALANCE",
+    });
     return;
   }
 
@@ -137,7 +168,6 @@ router.post("/delivery/:id/tip", requireAuth, requireCardNotBlocked, async (req,
     message: `Ou resevwa yon poubwa $${amountNum.toFixed(2)} pou livrezon FL-${deliveryId}${tipper?.name ? ` de ${tipper.name}` : ""}`,
     isRead: false,
   } as any).catch(() => {});
-
   res.json({ success: true, amountUsd: amountNum });
 });
 
@@ -215,56 +245,63 @@ router.get("/driver/tip-stats", requireAuth, async (req, res): Promise<void> => 
 // ── GET /api/admin/driver-tips ────────────────────────────────────────────────
 // Admin analytics: total tips, top tipped drivers, recent history.
 router.get("/admin/driver-tips", requireAdmin, async (req, res): Promise<void> => {
-  const isSuperAdmin = (req.user as any)?.isSuperAdmin ?? false;
-  const adminCountry = req.user?.country;
+  try {
+    const overallRows = rowsOf(await db.execute(sql`
+      SELECT
+        COALESCE(SUM(dt.amount_usd), 0) AS total_tips_usd,
+        COUNT(*) AS total_tip_count,
+        COALESCE(AVG(dt.amount_usd), 0) AS avg_tip_usd
+      FROM driver_tips dt
+      WHERE dt.status = 'completed'
+    `));
+    const overallStats = overallRows[0] ?? {};
 
-  // Overall stats
-  const [overall] = await db.execute(sql`
-    SELECT
-      COALESCE(SUM(dt.amount_usd), 0) AS total_tips_usd,
-      COUNT(*) AS total_tip_count,
-      COALESCE(AVG(dt.amount_usd), 0) AS avg_tip_usd
-    FROM driver_tips dt
-    WHERE dt.status = 'completed'
-  `) as any;
-  const overallStats = (overall as any[])?.[0] ?? {};
+    const topDrivers = rowsOf(await db.execute(sql`
+      SELECT
+        dt.driver_user_id,
+        u.name, u.avatar,
+        COUNT(*) AS tip_count,
+        SUM(dt.amount_usd) AS tips_total
+      FROM driver_tips dt
+      LEFT JOIN users u ON u.id = dt.driver_user_id
+      WHERE dt.status = 'completed'
+      GROUP BY dt.driver_user_id, u.name, u.avatar
+      ORDER BY tips_total DESC
+      LIMIT 20
+    `));
 
-  // Top tipped drivers (top 20)
-  const topDrivers = await db.execute(sql`
-    SELECT
-      dt.driver_user_id,
-      u.name, u.avatar,
-      COUNT(*) AS tip_count,
-      SUM(dt.amount_usd) AS tips_total
-    FROM driver_tips dt
-    LEFT JOIN users u ON u.id = dt.driver_user_id
-    WHERE dt.status = 'completed'
-    GROUP BY dt.driver_user_id, u.name, u.avatar
-    ORDER BY tips_total DESC
-    LIMIT 20
-  `) as any;
+    const recent = rowsOf(await db.execute(sql`
+      SELECT
+        dt.id, dt.delivery_id, dt.amount_usd, dt.message, dt.rating,
+        dt.from_user_type, dt.status, dt.created_at,
+        driver_u.name AS driver_name,
+        tipper_u.name AS tipper_name
+      FROM driver_tips dt
+      LEFT JOIN users driver_u ON driver_u.id = dt.driver_user_id
+      LEFT JOIN users tipper_u ON tipper_u.id = dt.from_user_id
+      ORDER BY dt.created_at DESC
+      LIMIT 100
+    `));
 
-  // Recent tips (last 100)
-  const recent = await db.execute(sql`
-    SELECT
-      dt.id, dt.delivery_id, dt.amount_usd, dt.message, dt.rating,
-      dt.from_user_type, dt.status, dt.created_at,
-      driver_u.name AS driver_name,
-      tipper_u.name AS tipper_name
-    FROM driver_tips dt
-    LEFT JOIN users driver_u ON driver_u.id = dt.driver_user_id
-    LEFT JOIN users tipper_u ON tipper_u.id = dt.from_user_id
-    ORDER BY dt.created_at DESC
-    LIMIT 100
-  `) as any;
-
-  res.json({
-    totalTipsUsd:  parseFloat(String(overallStats.total_tips_usd ?? 0)),
-    totalTipCount: parseInt(String(overallStats.total_tip_count ?? 0), 10),
-    avgTipUsd:     parseFloat(parseFloat(String(overallStats.avg_tip_usd ?? 0)).toFixed(2)),
-    topDrivers:    (topDrivers as any[]) ?? [],
-    recent:        (recent as any[]) ?? [],
-  });
+    res.json({
+      totalTipsUsd:  parseFloat(String(overallStats.total_tips_usd ?? 0)),
+      totalTipCount: parseInt(String(overallStats.total_tip_count ?? 0), 10),
+      avgTipUsd:     parseFloat(parseFloat(String(overallStats.avg_tip_usd ?? 0)).toFixed(2)),
+      topDrivers,
+      recent,
+    });
+  } catch (err: any) {
+    logger.error({ err: err?.message }, "GET /admin/driver-tips failed");
+    res.json({
+      totalTipsUsd: 0,
+      totalTipCount: 0,
+      avgTipUsd: 0,
+      topDrivers: [],
+      recent: [],
+      schemaPending: true,
+      error: String(err?.message || "query_failed").slice(0, 160),
+    });
+  }
 });
 
 export default router;

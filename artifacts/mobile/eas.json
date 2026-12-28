@@ -6,16 +6,46 @@
   "build": {
     "development": {
       "developmentClient": true,
-      "distribution": "internal"
+      "distribution": "internal",
+      "channel": "development",
+      "env": {
+        "EXPO_PUBLIC_DOMAIN": "flexamarket.com",
+        "EXPO_PUBLIC_OTA_CHANNEL": "development"
+      }
     },
     "preview": {
       "distribution": "internal",
+      "channel": "preview",
       "android": {
         "buildType": "apk"
       },
+      "ios": {
+        "credentialsSource": "remote"
+      },
       "env": {
         "NODE_ENV": "production",
-        "EXPO_PUBLIC_DOMAIN": "flexamarket.com"
+        "EXPO_PUBLIC_DOMAIN": "flexamarket.com",
+        "EXPO_PUBLIC_OTA_CHANNEL": "preview",
+        "EXPO_PUBLIC_SENTRY_DSN": "https://2856d4cf90237ab949185bc54e3fadd8@o4512642912944128.ingest.us.sentry.io/4512642947940352"
+      }
+    },
+    "preview-testflight": {
+      "extends": "preview",
+      "distribution": "store",
+      "channel": "preview",
+      "autoIncrement": true,
+      "ios": {
+        "credentialsSource": "remote"
+      },
+      "android": {
+        "buildType": "app-bundle",
+        "credentialsSource": "remote"
+      },
+      "env": {
+        "NODE_ENV": "production",
+        "EXPO_PUBLIC_DOMAIN": "flexamarket.com",
+        "EXPO_PUBLIC_OTA_CHANNEL": "preview",
+        "EXPO_PUBLIC_SENTRY_DSN": "https://2856d4cf90237ab949185bc54e3fadd8@o4512642912944128.ingest.us.sentry.io/4512642947940352"
       }
     },
     "production": {
@@ -30,12 +60,26 @@
       },
       "autoIncrement": true,
       "env": {
-        "EXPO_PUBLIC_DOMAIN": "flexamarket.com"
+        "EXPO_PUBLIC_DOMAIN": "flexamarket.com",
+        "EXPO_PUBLIC_OTA_CHANNEL": "production",
+        "EXPO_PUBLIC_SENTRY_DSN": "https://2856d4cf90237ab949185bc54e3fadd8@o4512642912944128.ingest.us.sentry.io/4512642947940352"
       }
     }
   },
   "submit": {
+    "preview-testflight": {
+      "ios": {
+        "ascAppId": "6754947270"
+      },
+      "android": {
+        "serviceAccountKeyPath": "./google-play-key.json",
+        "track": "internal"
+      }
+    },
     "production": {
+      "ios": {
+        "ascAppId": "6754947270"
+      },
       "android": {
         "serviceAccountKeyPath": "./google-play-key.json",
         "track": "internal"

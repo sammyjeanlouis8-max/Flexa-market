@@ -55,6 +55,10 @@ jobs:
       - name: Validate release configuration
         run: pnpm --filter @workspace/mobile run release:check
 
+      - name: Run the full mobile regression suite
+        working-directory: artifacts/mobile
+        run: node --experimental-strip-types --test --test-concurrency=4 tests/*.test.* lib/*.test.ts
+
       - name: Type-check mobile source
         run: pnpm --filter @workspace/mobile run typecheck
 

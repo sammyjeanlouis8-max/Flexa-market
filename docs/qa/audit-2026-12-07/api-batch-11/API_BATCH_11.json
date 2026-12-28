@@ -1,0 +1,410 @@
+{
+  "generatedAt": "2026-12-07T19:33:31.675025+00:00",
+  "batch": "API_BATCH_11",
+  "counts": {
+    "PASS": 50
+  },
+  "total": 50,
+  "results": [
+    {
+      "id": "/admin/chargebacks",
+      "path": "/admin/chargebacks",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 169,
+      "notes": "[]"
+    },
+    {
+      "id": "/admin/chat/unread-count",
+      "path": "/admin/chat/unread-count",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 129,
+      "notes": "{\"count\":1}"
+    },
+    {
+      "id": "/admin/commission/buyer-fee",
+      "path": "/admin/commission/buyer-fee",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 63,
+      "notes": "{\"buyerFeeRate\":0.025,\"buyerFeePercent\":2.5,\"default\":0}"
+    },
+    {
+      "id": "/admin/commission/settings",
+      "path": "/admin/commission/settings",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 55,
+      "notes": "{\"rate\":0.07,\"minRate\":0.05,\"maxRate\":0.5}"
+    },
+    {
+      "id": "/admin/commission/summary",
+      "path": "/admin/commission/summary",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 85,
+      "notes": "{\"totals\":{\"orderCount\":58,\"gmv\":10900.5498046875,\"platformEarnings\":759.020263671875,\"sellerEarnings\":10141.5263671875},\"perSeller\":[{\"sellerId\":9,\"sellerName\""
+    },
+    {
+      "id": "/admin/delivery/applications",
+      "path": "/admin/delivery/applications",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 211,
+      "notes": "{\"applications\":[{\"id\":4,\"userId\":3295,\"status\":\"approved\",\"firstName\":\"Audit84\",\"lastName\":\"Buyer\",\"city\":\"Port-au-Prince\",\"country\":\"Haiti\",\"vehicleType\":\"mot"
+    },
+    {
+      "id": "/admin/delivery/list",
+      "path": "/admin/delivery/list",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 73,
+      "notes": "{\"deliveries\":[{\"id\":29,\"status\":\"waiting\",\"deliveryMethod\":\"motorcycle\",\"country\":\"Haiti\",\"deliveryCity\":\"Port-au-Prince\",\"totalAmount\":null,\"currency\":\"USD\",\""
+    },
+    {
+      "id": "/admin/delivery/live",
+      "path": "/admin/delivery/live",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 87,
+      "notes": "{\"generatedAt\":\"2026-12-07T19:33:25.609Z\",\"counts\":{\"waiting\":6,\"inProgress\":0,\"shown\":6},\"deliveries\":[{\"id\":29,\"status\":\"waiting\",\"country\":\"Haiti\",\"city\":\"Po"
+    },
+    {
+      "id": "/admin/drivers/live",
+      "path": "/admin/drivers/live",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 68,
+      "notes": "{\"drivers\":[{\"id\":1,\"userId\":7,\"name\":\"Valens michel\",\"avatar\":\"https://res.cloudinary.com/dvkbgodbk/image/upload/v1779033584/flexa-market/wmib96xenhqtgcnlpbug."
+    },
+    {
+      "id": "/admin/emergency",
+      "path": "/admin/emergency",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 135,
+      "notes": "{\"flags\":{\"freezeBoosts\":false,\"freezePayouts\":false,\"freezeNewListings\":false,\"freezeLogins\":false,\"maintenanceMessage\":\"\",\"updatedAt\":null},\"keys\":[\"emergency"
+    },
+    {
+      "id": "/admin/emergency/status",
+      "path": "/admin/emergency/status",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 51,
+      "notes": "{\"freezeBoosts\":false,\"freezePayouts\":false,\"freezeNewListings\":false,\"freezeLogins\":false,\"maintenanceMessage\":\"\",\"anyActive\":false}"
+    },
+    {
+      "id": "/admin/employer-verifications",
+      "path": "/admin/employer-verifications",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 72,
+      "notes": "[]"
+    },
+    {
+      "id": "/admin/exchange-rate",
+      "path": "/admin/exchange-rate",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 183,
+      "notes": "{\"rate\":138,\"spread\":2,\"displayRate\":140,\"cashoutRate\":134,\"dopRate\":60,\"htg\":{\"rate\":138,\"spread\":2,\"displayRate\":140,\"cashoutRate\":134},\"dop\":{\"rate\":60}}"
+    },
+    {
+      "id": "/admin/flex-card",
+      "path": "/admin/flex-card",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 134,
+      "notes": "{\"items\":[],\"total\":0,\"totalOutstandingUsd\":0}"
+    },
+    {
+      "id": "/admin/fraud/alerts",
+      "path": "/admin/fraud/alerts",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 84,
+      "notes": "{\"alerts\":[],\"total\":0,\"page\":1,\"limit\":30}"
+    },
+    {
+      "id": "/admin/fraud/dashboard",
+      "path": "/admin/fraud/dashboard",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 94,
+      "notes": "{\"stats\":{\"open_alerts\":0,\"critical_alerts\":0,\"high_alerts\":0,\"critical_users\":0,\"high_users\":0,\"medium_users\":0,\"flagged_users\":4,\"banned_users\":0,\"events_24h\""
+    },
+    {
+      "id": "/admin/free-boost-quota",
+      "path": "/admin/free-boost-quota",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 67,
+      "notes": "{\"used\":0,\"limit\":null,\"isSuperAdmin\":true}"
+    },
+    {
+      "id": "/admin/global-search",
+      "path": "/admin/global-search",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 118,
+      "notes": "{\"error\":\"Query must be at least 2 characters\",\"results\":[]}"
+    },
+    {
+      "id": "/admin/jobs",
+      "path": "/admin/jobs",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 102,
+      "notes": "[]"
+    },
+    {
+      "id": "/admin/kyc",
+      "path": "/admin/kyc",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 78,
+      "notes": "{\"applications\":[],\"count\":0,\"documentsVisible\":true}"
+    },
+    {
+      "id": "/admin/me",
+      "path": "/admin/me",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 47,
+      "notes": "{\"id\":1,\"name\":\"Fanfan\",\"email\":\"[REDACTED_EMAIL]\",\"role\":\"superadmin\",\"scopeLevel\":\"Super Admin\",\"scopeCountry\":null,\"scopeCountries\":null,\"scopeDepart"
+    },
+    {
+      "id": "/admin/mfa/status",
+      "path": "/admin/mfa/status",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 137,
+      "notes": "{\"enrolled\":false,\"enabled\":false,\"enrolledAt\":null,\"migration\":\"soft\",\"note\":\"MFA is optional until enrolled. Once enabled, critical actions require X-Admin-Mf"
+    },
+    {
+      "id": "/admin/moderation/overview",
+      "path": "/admin/moderation/overview",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 172,
+      "notes": "{\"pendingReviews\":1,\"approvedToday\":0,\"rejectedToday\":0,\"userReports\":0,\"activeDisputes\":0,\"flaggedContent\":4,\"tabCounts\":{\"all\":9,\"products\":1,\"videos\":0,\"repo"
+    },
+    {
+      "id": "/admin/notifications/feed",
+      "path": "/admin/notifications/feed",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 215,
+      "notes": "{\"items\":[{\"id\":189,\"title\":\"audit_csv_export\",\"body\":\"days=30; rows=28\",\"createdAt\":\"2026-12-07T19:21:43.634Z\",\"href\":\"/admin/security\"},{\"id\":188,\"title\":\"fin"
+    },
+    {
+      "id": "/admin/orders-overview",
+      "path": "/admin/orders-overview",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 109,
+      "notes": "[{\"id\":73,\"orderRef\":\"BZH-000073\",\"orderStatus\":\"pending\",\"amount\":60,\"paymentMethod\":\"stripe\",\"listingCountry\":\"USA\",\"driverName\":null,\"driverPhone\":null,\"deli"
+    },
+    {
+      "id": "/admin/payment-providers",
+      "path": "/admin/payment-providers",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 150,
+      "notes": "{\"stripe\":{\"enabled\":false,\"mode\":\"test\",\"publishableKey\":\"\",\"secretKey\":\"\",\"secretKeySet\":false,\"webhookSecret\":\"\",\"webhookSecretSet\":false},\"moncash\":{\"enable"
+    },
+    {
+      "id": "/admin/platform-fees",
+      "path": "/admin/platform-fees",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 81,
+      "notes": "{\"transfer_fee_pct\":0.05,\"recharge_fee_pct\":0.02,\"music_platform_fee_pct\":0.2,\"delivery_platform_fee_pct\":0.2,\"sub_price_standard\":15,\"sub_price_premium\":30,\"su"
+    },
+    {
+      "id": "/admin/platform-revenue",
+      "path": "/admin/platform-revenue",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 96,
+      "notes": "{\"period\":\"all\",\"summary\":{\"totalRevenue\":2754.13,\"rechargeFees\":0.27,\"totalRechargeRevenue\":0.27,\"merchantCommission\":759.02,\"boostRevenue\":1184.47,\"subscripti"
+    },
+    {
+      "id": "/admin/platform-revenue/monthly",
+      "path": "/admin/platform-revenue/monthly",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 104,
+      "notes": "{\"year\":2026,\"grandTotal\":2752.23,\"months\":[{\"month\":\"2026-01\",\"totalRevenue\":0,\"boostRevenue\":0,\"merchantCommission\":0,\"rechargeFees\":0,\"subscriptionRevenue\":0"
+    },
+    {
+      "id": "/admin/product-verification-policy",
+      "path": "/admin/product-verification-policy",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 75,
+      "notes": "{\"policy\":{\"mode\":\"balanced\",\"substantialMismatchConfidence\":0.82,\"prohibitedAiConfidence\":0.9,\"fallbackAllowLowRisk\":true,\"fallbackQueueForLaterAnalysis\":true,"
+    },
+    {
+      "id": "/admin/referral/settings",
+      "path": "/admin/referral/settings",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 142,
+      "notes": "{\"referralOfNetPct\":0.05,\"minPayoutMinor\":500,\"validationDays\":14,\"payoutMethods\":\"stripe,fm_card\",\"countryAllowlist\":\"\",\"requirePayoutApproval\":false}"
+    },
+    {
+      "id": "/admin/referrals/stats",
+      "path": "/admin/referrals/stats",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 75,
+      "notes": "{\"total\":5,\"flagged\":1,\"totalPoints\":40}"
+    },
+    {
+      "id": "/admin/restaurants",
+      "path": "/admin/restaurants",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 52,
+      "notes": "{\"restaurants\":[{\"id\":2,\"ownerId\":3812,\"businessType\":\"traditional\",\"name\":\"QA-ISO-1796469102 Kitchen\",\"slug\":null,\"description\":\"Isolated QA restaurant \u2014 do no"
+    },
+    {
+      "id": "/admin/scope-options",
+      "path": "/admin/scope-options",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 48,
+      "notes": "[{\"country\":\"Haiti\",\"departments\":[\"Ouest\",\"Nord\",\"Nord-Est\",\"Nord-Ouest\",\"Artibonite\",\"Centre\",\"Sud\",\"Grand'Anse\",\"Sud-Est\",\"Nippes\"],\"citiesByDept\":{\"Ouest\":["
+    },
+    {
+      "id": "/admin/seller-identity/pending",
+      "path": "/admin/seller-identity/pending",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 76,
+      "notes": "{\"profiles\":[]}"
+    },
+    {
+      "id": "/admin/seller-payouts/stats",
+      "path": "/admin/seller-payouts/stats",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 73,
+      "notes": "{\"totalPending\":0,\"totalPaid\":0,\"pendingAmount\":0,\"paidAmount\":0,\"totalCommission\":0}"
+    },
+    {
+      "id": "/admin/stats/online",
+      "path": "/admin/stats/online",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 79,
+      "notes": "{\"onlineUsers\":1,\"definition\":\"Authenticated users with an active presence heartbeat (not anonymous visitors)\",\"refreshedAt\":\"2026-12-07T19:33:28.530Z\"}"
+    },
+    {
+      "id": "/admin/stripe-transactions",
+      "path": "/admin/stripe-transactions",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 884,
+      "notes": "{\"metrics\":{\"grossCents\":400,\"successfulCents\":400,\"refundedCents\":0,\"netCents\":400,\"totalCount\":14,\"sellerEarningsCents\":279,\"flexaRevenueCents\":23,\"awaitingSe"
+    },
+    {
+      "id": "/admin/system-health",
+      "path": "/admin/system-health",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 102,
+      "notes": "{\"status\":\"ok\",\"generatedAt\":\"2026-12-07T19:33:29.532Z\",\"latencyMs\":35,\"onlineUsers\":1,\"activeSockets\":0,\"queues\":{\"openReports\":0,\"pendingBoosts\":1,\"openAppeal"
+    },
+    {
+      "id": "/auth/detect-country",
+      "path": "/auth/detect-country",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 79,
+      "notes": "{\"country\":\"USA\",\"city\":\"Ashburn\",\"region\":\"Virginia\",\"detectedCountry\":\"United States\",\"detected\":true,\"isVpnOrProxy\":true}"
+    },
+    {
+      "id": "/autoparts/admin/control-center-module",
+      "path": "/autoparts/admin/control-center-module",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 65,
+      "notes": "{\"module\":\"autoparts\",\"title\":\"Flexa Auto Parts\",\"publicLaunch\":true,\"hrefs\":{\"stores\":\"/autoparts/admin/stores\",\"metrics\":\"/autoparts/admin/metrics\",\"catalog\":"
+    },
+    {
+      "id": "/autoparts/favorites",
+      "path": "/autoparts/favorites",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 79,
+      "notes": "{\"favorites\":[],\"stores\":[]}"
+    },
+    {
+      "id": "/autoparts/garage",
+      "path": "/autoparts/garage",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 59,
+      "notes": "{\"vehicles\":[]}"
+    },
+    {
+      "id": "/autoparts/launch",
+      "path": "/autoparts/launch",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 59,
+      "notes": "{\"publicLaunch\":true,\"module\":\"autoparts\",\"subscription\":{\"freeTrialDays\":30,\"paymentGraceDays\":7,\"freeTrialStartsOn\":\"first_eligible_listing_publish\",\"authoriz"
+    },
+    {
+      "id": "/autoparts/listings/me",
+      "path": "/autoparts/listings/me",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 145,
+      "notes": "{\"store\":null,\"listings\":[]}"
+    },
+    {
+      "id": "/autoparts/part-requests/me",
+      "path": "/autoparts/part-requests/me",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 77,
+      "notes": "{\"requests\":[]}"
+    },
+    {
+      "id": "/autoparts/stores",
+      "path": "/autoparts/stores",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 68,
+      "notes": "{\"stores\":[],\"code\":\"COUNTRY_REQUIRED\",\"message\":\"Select a country or city to browse nearby auto parts stores.\"}"
+    },
+    {
+      "id": "/autoparts/vehicles/makes",
+      "path": "/autoparts/vehicles/makes",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 1368,
+      "notes": "{\"makes\":[{\"id\":12948,\"name\":\"1955 CUSTOM BELAIR\"},{\"id\":13972,\"name\":\"A & O\"},{\"id\":1288,\"name\":\"AAS\"},{\"id\":771,\"name\":\"AC PROPULSION\"},{\"id\":11211,\"name\":\"AC"
+    },
+    {
+      "id": "/autoparts/vehicles/models",
+      "path": "/autoparts/vehicles/models",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 63,
+      "notes": "{\"error\":\"make is required\",\"models\":[]}"
+    },
+    {
+      "id": "/autoparts/vehicles/years",
+      "path": "/autoparts/vehicles/years",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 64,
+      "notes": "{\"years\":[2027,2026,2025,2024,2023,2022,2021,2020,2019,2018,2017,2016,2015,2014,2013,2012,2011,2010,2009,2008,2007,2006,2005,2004,2003,2002,2001,2000,1999,1998,"
+    }
+  ]
+}

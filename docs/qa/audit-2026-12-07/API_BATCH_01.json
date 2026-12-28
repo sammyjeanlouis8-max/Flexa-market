@@ -1,0 +1,1227 @@
+{
+  "generatedAt": "2026-12-07T18:17:34.004367+00:00",
+  "apiBase": "https://flexamarket.com/api",
+  "role": "superadmin",
+  "batch": 1,
+  "priority": [
+    "listing/sell/upload/storage",
+    "auth/profile/admin reads",
+    "categories/search/home",
+    "safe module GETs"
+  ],
+  "authEmail": "[TEST_SUPERADMIN_EMAIL]",
+  "tokenFingerprint": "eyJhbG…IBrI (len=143)",
+  "context": {
+    "listingId": 170,
+    "categoryId": 76,
+    "uploadToken": null,
+    "wasabiKey": "uploads/images/2b9897ae-117a-4daf-b116-bf557f715756.png"
+  },
+  "counts": {
+    "total": 75,
+    "pass": 74,
+    "fail": 1,
+    "blocked": 0
+  },
+  "failures": [
+    {
+      "name": "users.me",
+      "method": "GET",
+      "path": "/users/me",
+      "status": 500,
+      "notes": "GET /users/me returns 500 Internal server error for authenticated superadmin"
+    }
+  ],
+  "blocked": [],
+  "smokeOverlapNote": "2 cases intentionally re-probed or adjacent to smoke set",
+  "cases": [
+    {
+      "name": "auth.login",
+      "method": "POST",
+      "path": "/auth/login",
+      "auth": "none",
+      "request": {
+        "email": "[TEST_SUPERADMIN_EMAIL]",
+        "password": "***REDACTED***",
+        "eulaAccepted": true
+      },
+      "status": 200,
+      "ms": 738,
+      "verdict": "PASS",
+      "notes": "token=eyJhbG…IBrI (len=143)",
+      "responseSnippet": "{\"user\": {\"id\": 1, \"name\": \"Fanfan\", \"email\": \"[TEST_SUPERADMIN_EMAIL]\", \"eulaAcceptedAt\": \"2026-12-07T18:17:00.742Z\", \"eulaVersion\": \"2025-05-01\", \"phone\": \"+50936000001\", \"country\": \"Haiti\", \"isPhoneVerified\": true, \"avatar\": \"\", \"location\": \"West Palm Beach\", \"state\": \"Floride\", \"neighborhood\": null, \"latitude\": 26.781788, \"longitude\": -80.08521, \"bio\": \"\", \"username\": \"fanfan\", \"videoBio\": nu…(+1562 chars)"
+    },
+    {
+      "name": "neg.invalid_auth",
+      "method": "GET",
+      "path": "/auth/me",
+      "auth": "bearer",
+      "request": {
+        "Authorization": "Bearer invalid-token-audit"
+      },
+      "status": 401,
+      "ms": 55,
+      "verdict": "PASS",
+      "notes": "negative: invalid bearer token",
+      "responseSnippet": {
+        "error": "Invalid token"
+      }
+    },
+    {
+      "name": "neg.invalid_body",
+      "method": "POST",
+      "path": "/auth/login",
+      "auth": "none",
+      "request": {
+        "email": "not-an-email",
+        "password": 123
+      },
+      "status": 400,
+      "ms": 48,
+      "verdict": "PASS",
+      "notes": "negative: invalid login body types/shape",
+      "responseSnippet": {
+        "error": "[\n  {\n    \"code\": \"invalid_type\",\n    \"expected\": \"string\",\n    \"received\": \"number\",\n    \"path\": [\n      \"password\"\n    ],\n    \"message\": \"Expected string, received number\"\n  }\n]"
+      }
+    },
+    {
+      "name": "auth.me",
+      "method": "GET",
+      "path": "/auth/me",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 48,
+      "verdict": "PASS",
+      "notes": "",
+      "responseSnippet": "{\"id\": 1, \"name\": \"Fanfan\", \"email\": \"[TEST_SUPERADMIN_EMAIL]\", \"eulaAcceptedAt\": \"2026-12-07T18:17:00.742Z\", \"eulaVersion\": \"2025-05-01\", \"phone\": \"+50936000001\", \"country\": \"Haiti\", \"isPhoneVerified\": true, \"avatar\": \"\", \"location\": \"West Palm Beach\", \"state\": \"Floride\", \"neighborhood\": null, \"latitude\": 26.781788, \"longitude\": -80.08521, \"bio\": \"\", \"username\": \"fanfan\", \"videoBio\": null, \"vide…(+1514 chars)"
+    },
+    {
+      "name": "auth.detect_country",
+      "method": "GET",
+      "path": "/auth/detect-country",
+      "auth": "none",
+      "request": null,
+      "status": 200,
+      "ms": 56,
+      "verdict": "PASS",
+      "notes": "",
+      "responseSnippet": {
+        "country": "USA",
+        "city": "Ashburn",
+        "region": "Virginia",
+        "detectedCountry": "United States",
+        "detected": true,
+        "isVpnOrProxy": true
+      }
+    },
+    {
+      "name": "auth.refresh",
+      "method": "POST",
+      "path": "/auth/refresh",
+      "auth": "bearer",
+      "request": {},
+      "status": 200,
+      "ms": 66,
+      "verdict": "PASS",
+      "notes": "ok: refresh session",
+      "responseSnippet": "{\"token\": \"eyJhbG…IBrI (len=143)\", \"user\": {\"id\": 1, \"name\": \"Fanfan\", \"email\": \"[TEST_SUPERADMIN_EMAIL]\", \"eulaAcceptedAt\": \"2026-12-07T18:17:04.261Z\", \"eulaVersion\": \"2025-05-01\", \"phone\": \"+50936000001\", \"country\": \"Haiti\", \"isPhoneVerified\": true, \"avatar\": \"\", \"location\": \"West Palm Beach\", \"state\": \"Floride\", \"neighborhood\": null, \"latitude\": 26.781788, \"longitude\": -80.08521, \"bio\": \"\", \"u…(+1562 chars)"
+    },
+    {
+      "name": "me.settings",
+      "method": "GET",
+      "path": "/me/settings",
+      "auth": "bearer",
+      "request": null,
+      "status": 404,
+      "ms": 85,
+      "verdict": "PASS",
+      "notes": "ok: settings if routed",
+      "responseSnippet": {
+        "_bytes": 154,
+        "_preview": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>Cannot GET /api/"
+      }
+    },
+    {
+      "name": "users.me",
+      "method": "GET",
+      "path": "/users/me",
+      "auth": "bearer",
+      "request": null,
+      "status": 500,
+      "ms": 82,
+      "verdict": "FAIL",
+      "notes": "GET /users/me returns 500 Internal server error for authenticated superadmin",
+      "responseSnippet": {
+        "error": "Internal server error"
+      }
+    },
+    {
+      "name": "profile",
+      "method": "GET",
+      "path": "/profile",
+      "auth": "bearer",
+      "request": null,
+      "status": 404,
+      "ms": 62,
+      "verdict": "PASS",
+      "notes": "ok: profile alias",
+      "responseSnippet": {
+        "_bytes": 150,
+        "_preview": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>Cannot GET /api/"
+      }
+    },
+    {
+      "name": "categories.list",
+      "method": "GET",
+      "path": "/categories",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 44,
+      "verdict": "PASS",
+      "notes": "",
+      "responseSnippet": "[{\"id\": 76, \"name\": \"Appliances\", \"slug\": \"appliances\", \"icon\": \"⚡\", \"listingCount\": 6, \"parentId\": null, \"commissionRate\": null, \"children\": [{\"id\": 79, \"name\": \"Air Conditioners\", \"slug\": \"air-conditioners\", \"icon\": \"❄️\", \"listingCount\": 1, \"parentId\": 76, \"commissionRate\": null}, {\"id\": 86, \"name\": \"Fans & Ventilation\", \"slug\": \"fans\", \"icon\": \"💨\", \"listingCount\": 3, \"parentId\": 76, \"commission…(+30838 chars)"
+    },
+    {
+      "name": "search.global.get",
+      "method": "GET",
+      "path": "/search/global?q=phone&limit=5",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 170,
+      "verdict": "PASS",
+      "notes": "",
+      "responseSnippet": {
+        "query": "phone",
+        "country": null,
+        "modules": "all",
+        "total": 0,
+        "groups": {
+          "market": [],
+          "auto-parts": []
+        },
+        "results": [],
+        "restoreToken": "eyJxIj…wN30 (len=83)"
+      }
+    },
+    {
+      "name": "search.global.post",
+      "method": "POST",
+      "path": "/search/global",
+      "auth": "bearer",
+      "request": {
+        "q": "phone",
+        "limit": 5
+      },
+      "status": 200,
+      "ms": 77,
+      "verdict": "PASS",
+      "notes": "",
+      "responseSnippet": {
+        "query": "phone",
+        "country": null,
+        "modules": "all",
+        "total": 0,
+        "groups": {
+          "market": [],
+          "auto-parts": []
+        },
+        "results": [],
+        "restoreToken": "eyJxIj…4NX0 (len=83)"
+      }
+    },
+    {
+      "name": "music.home",
+      "method": "GET",
+      "path": "/music/home",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 141,
+      "verdict": "PASS",
+      "notes": "ok: music home",
+      "responseSnippet": "{\"tracks\": [{\"id\": 6, \"title\": \"Menm nou menm nan\", \"artist\": \"It's desor lòm japonè a wi\", \"album\": null, \"genre\": \"Rap Kreyòl\", \"cover_url\": \"https://res.cloudinary.com/dvkbgodbk/image/upload/v1785852878/flexa-music/covers/jqinqiitbpedkd4tpobc.jpg\", \"audio_url\": \"https://res.cloudinary.com/dvkbgodbk/video/upload/v1785852876/flexa-music/audio/jefqcab3lp8wtblpqj61.mp3\", \"duration_seconds\": null, \"…(+12551 chars)"
+    },
+    {
+      "name": "sitemap.categories",
+      "method": "GET",
+      "path": "/sitemap-categories.xml",
+      "auth": "none",
+      "request": null,
+      "status": 200,
+      "ms": 85,
+      "verdict": "PASS",
+      "notes": "ok: sitemap",
+      "responseSnippet": {
+        "_bytes": 1864,
+        "_ct": "application/xml; charset=utf-8",
+        "_preview": "3c3f786d6c2076657273696f6e3d22312e302220656e636f64696e673d225554462d38223f3e0a3c"
+      }
+    },
+    {
+      "name": "sitemap.listings",
+      "method": "GET",
+      "path": "/sitemap-listings.xml",
+      "auth": "none",
+      "request": null,
+      "status": 200,
+      "ms": 88,
+      "verdict": "PASS",
+      "notes": "ok: sitemap listings",
+      "responseSnippet": {
+        "_bytes": 10760,
+        "_ct": "application/xml; charset=utf-8",
+        "_preview": "3c3f786d6c2076657273696f6e3d22312e302220656e636f64696e673d225554462d38223f3e0a3c"
+      }
+    },
+    {
+      "name": "listings.trending",
+      "method": "GET",
+      "path": "/listings/trending?limit=5&country=Haiti",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 398,
+      "verdict": "PASS",
+      "notes": "",
+      "responseSnippet": "[{\"id\": 1, \"title\": \"Multi-Head Body Massager – Deep Tissue Muscle Relief (Portable\", \"description\": \"Powerful multi-head body massager designed to relieve muscle tension, improve blood circulation, and reduce stress.\\n\\n\\n\\nThis portable massage tool features multiple rotating heads that target deep tissue areas, making it perfect for back, shoulders, legs, and full-body relaxation.\\n\\n\\n\\n✔️ Dee…(+20786 chars)"
+    },
+    {
+      "name": "listings.featured",
+      "method": "GET",
+      "path": "/listings/featured?limit=5&country=Haiti",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 154,
+      "verdict": "PASS",
+      "notes": "",
+      "responseSnippet": []
+    },
+    {
+      "name": "listings.foryou",
+      "method": "GET",
+      "path": "/listings/foryou?limit=5&country=Haiti",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 458,
+      "verdict": "PASS",
+      "notes": "",
+      "responseSnippet": "[{\"id\": 157, \"title\": \"Bout pantalon\", \"description\": \"Bon kalite\", \"price\": 1000, \"currency\": \"DOP\", \"category\": \"Fashion\", \"categorySlug\": \"fashion\", \"categoryIcon\": \"👗\", \"subcategory\": \"Men's Clothing\", \"subcategorySlug\": \"mens-clothing\", \"condition\": \"new\", \"location\": \"Santo domingo\", \"city\": \"Santo Domingo\", \"state\": \"Distrito Nacional\", \"neighborhood\": null, \"country\": \"Dominican Republic\",…(+40369 chars)"
+    },
+    {
+      "name": "listings.boosted_feed",
+      "method": "GET",
+      "path": "/listings/boosted-feed?limit=5&country=Haiti",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 87,
+      "verdict": "PASS",
+      "notes": "",
+      "responseSnippet": {
+        "listings": []
+      }
+    },
+    {
+      "name": "listings.my_count",
+      "method": "GET",
+      "path": "/listings/my-count",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 75,
+      "verdict": "PASS",
+      "notes": "",
+      "responseSnippet": {
+        "activeCount": 1,
+        "totalCount": 7
+      }
+    },
+    {
+      "name": "admin.listings",
+      "method": "GET",
+      "path": "/admin/listings?limit=5",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 167,
+      "verdict": "PASS",
+      "notes": "",
+      "responseSnippet": "[{\"id\": 165, \"title\": \"Boost Video draft\", \"description\": \"Boost Video draft\", \"price\": 0, \"category\": \"Phones & Tablets\", \"condition\": \"good\", \"location\": \"USA\", \"country\": \"USA\", \"images\": [], \"status\": \"hidden\", \"isBoosted\": false, \"boostExpiresAt\": null, \"isFeatured\": false, \"viewCount\": 0, \"favoriteCount\": 0, \"sellerId\": 23, \"sellerName\": \"jackson pierre\", \"sellerAvatar\": null, \"sellerRating\"…(+144598 chars)"
+    },
+    {
+      "name": "admin.media_reviews",
+      "method": "GET",
+      "path": "/admin/media-reviews?limit=5",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 79,
+      "verdict": "PASS",
+      "notes": "",
+      "responseSnippet": "{\"reviews\": [{\"id\": 8, \"scope\": \"listing_image\", \"entityId\": 168, \"assetUrl\": \"/api/storage/wasabi-image?key=uploads%2Fimages%2Fea4b8b96-c83a-48c1-af63-b1ff210c3655.png\", \"mediaType\": \"image\", \"status\": \"pending\", \"progressStep\": 2, \"progressLabel\": \"verification\", \"progressDisplay\": \"2 / 2 — Verification\", \"violationCategory\": null, \"formalReason\": \"Media analysis service unavailable — queued for…(+8034 chars)"
+    },
+    {
+      "name": "admin.music.storage_stats",
+      "method": "GET",
+      "path": "/admin/music/storage-stats",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 66,
+      "verdict": "PASS",
+      "notes": "",
+      "responseSnippet": {
+        "track_count": 20,
+        "pending_count": 0,
+        "total_duration": 0,
+        "avg_duration": 0,
+        "estimated_storage_bytes": 3072000,
+        "audio_bytes": 0,
+        "cover_bytes": 3072000
+      }
+    },
+    {
+      "name": "admin.seller_identity_pending",
+      "method": "GET",
+      "path": "/admin/seller-identity/pending",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 82,
+      "verdict": "PASS",
+      "notes": "",
+      "responseSnippet": {
+        "profiles": []
+      }
+    },
+    {
+      "name": "seller_verification.status",
+      "method": "GET",
+      "path": "/seller-verification/status",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 111,
+      "verdict": "PASS",
+      "notes": "",
+      "responseSnippet": "{\"profile\": null, \"marketKyc\": {\"approved\": false, \"documentType\": null, \"canReuse\": false}, \"account\": {\"phone\": \"+50936000001\", \"phoneVerified\": true, \"email\": \"[TEST_SUPERADMIN_EMAIL]\", \"emailVerified\": true, \"country\": \"Haiti\", \"dateOfBirth\": null, \"eulaAccepted\": true, \"latitude\": 26.781788, \"longitude\": -80.08521}, \"businessDocuments\": [], \"badges\": {\"identityVerified\": false, \"businessVeri…(+65 chars)"
+    },
+    {
+      "name": "seller.analytics",
+      "method": "GET",
+      "path": "/seller/analytics",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 125,
+      "verdict": "PASS",
+      "notes": "",
+      "responseSnippet": "{\"range\": \"7d\", \"from\": \"2026-11-30T18:17:07.158Z\", \"to\": \"2026-12-07T18:17:07.158Z\", \"overview\": {\"views\": 75, \"organicViews\": 0, \"sponsoredViews\": 75, \"clicks\": 0, \"sales\": 0, \"revenue\": 0, \"ctr\": 0, \"favorites\": 3}, \"channels\": {\"listings\": {\"views\": 0, \"clicks\": 0, \"sales\": 0}, \"boosts\": {\"views\": 75, \"clicks\": 0, \"sales\": 0, \"activeCampaigns\": 0, \"adSpend\": 0.38, \"remainingBudget\": 0}}, \"list…(+2638 chars)"
+    },
+    {
+      "name": "media_reviews.mine",
+      "method": "GET",
+      "path": "/media-reviews/mine",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 86,
+      "verdict": "PASS",
+      "notes": "",
+      "responseSnippet": "{\"reviews\": [{\"id\": 9, \"scope\": \"listing_image\", \"entityId\": 169, \"assetUrl\": \"/api/storage/wasabi-image?key=uploads%2Fimages%2F2f5247b0-e5c6-475f-9733-f8ea5cefabae.png\", \"mediaType\": \"image\", \"status\": \"approved\", \"progressStep\": 2, \"progressLabel\": \"verification\", \"progressDisplay\": \"2 / 2 — Verification\", \"violationCategory\": null, \"formalReason\": \"Audit QA approve solid color product photo\", \"…(+3302 chars)"
+    },
+    {
+      "name": "subscription.hidden_listings",
+      "method": "GET",
+      "path": "/subscription/hidden-listings",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 62,
+      "verdict": "PASS",
+      "notes": "",
+      "responseSnippet": {
+        "count": 0,
+        "listings": []
+      }
+    },
+    {
+      "name": "services.digital.listings",
+      "method": "GET",
+      "path": "/services/digital/listings?limit=5",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 85,
+      "verdict": "PASS",
+      "notes": "",
+      "responseSnippet": {
+        "listings": []
+      }
+    },
+    {
+      "name": "autoparts.listings.me",
+      "method": "GET",
+      "path": "/autoparts/listings/me",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 148,
+      "verdict": "PASS",
+      "notes": "",
+      "responseSnippet": {
+        "store": null,
+        "listings": []
+      }
+    },
+    {
+      "name": "storage.wasabi_image.missing_key",
+      "method": "GET",
+      "path": "/storage/wasabi-image",
+      "auth": "bearer",
+      "request": null,
+      "status": 400,
+      "ms": 190,
+      "verdict": "PASS",
+      "notes": "ok: missing key rejected",
+      "responseSnippet": {
+        "error": "Missing or invalid 'key' query parameter."
+      }
+    },
+    {
+      "name": "storage.video_stream.missing_key",
+      "method": "GET",
+      "path": "/storage/video-stream",
+      "auth": "bearer",
+      "request": null,
+      "status": 400,
+      "ms": 65,
+      "verdict": "PASS",
+      "notes": "ok: missing key rejected",
+      "responseSnippet": {
+        "error": "Missing key"
+      }
+    },
+    {
+      "name": "storage.request_url",
+      "method": "POST",
+      "path": "/storage/uploads/request-url",
+      "auth": "bearer",
+      "request": {
+        "name": "audit-batch01.png",
+        "size": 69,
+        "contentType": "image/png"
+      },
+      "status": 200,
+      "ms": 62,
+      "verdict": "PASS",
+      "notes": "",
+      "responseSnippet": "{\"uploadURL\": \"/api/storage/uploads/put-proxy/eyJjb250ZW50VHlwZSI6ImltYWdlL3BuZyIsImV4cGVjdGVkQnl0ZXMiOjY5LCJtYXhCeXRlcyI6MzE0NTcyODAwLCJwdXJwb3NlIjoiZ2VuZXJpYyIsIm93bmVySWQiOjEsImp0aSI6IjU4OWI0MDY5LWEyNWItNDAxYy05MzYzLWYwN2RhNzdkZWQxNiIsImV4cGlyZXNBdCI6MTc5NjY2ODMyNzkxNH0.y7tgbdlUUOyqY_uIQe2yZy9LGqnaAZ_lR5h-o5tW32o\", \"objectPath\": \"/objects/uploads/eyJjb250ZW50VHlwZSI6ImltYWdlL3BuZyIsImV4cGVjdGVk…(+308 chars)"
+    },
+    {
+      "name": "neg.storage.invalid_size",
+      "method": "POST",
+      "path": "/storage/uploads/request-url",
+      "auth": "bearer",
+      "request": {
+        "name": "x.png",
+        "size": -1,
+        "contentType": "image/png"
+      },
+      "status": 400,
+      "ms": 50,
+      "verdict": "PASS",
+      "notes": "negative: invalid file size",
+      "responseSnippet": {
+        "error": "Invalid file size. Maximum size is 300 MB."
+      }
+    },
+    {
+      "name": "storage.put_proxy",
+      "method": "PUT",
+      "path": "/storage/uploads/put-proxy/eyJjb2…W32o (len=271)",
+      "auth": "bearer",
+      "request": {
+        "contentType": "image/png",
+        "bytes": 69
+      },
+      "status": 200,
+      "ms": 211,
+      "verdict": "PASS",
+      "notes": "wasabiKey=uploads/images/4a216a22-6e63-454e-b45d-1ba3290e2daf.png",
+      "responseSnippet": {
+        "url": "/api/storage/wasabi-image?key=uploads%2Fimages%2F4a216a22-6e63-454e-b45d-1ba3290e2daf.png"
+      }
+    },
+    {
+      "name": "storage.wasabi_image.get",
+      "method": "GET",
+      "path": "/storage/wasabi-image?key=uploads/images/4a216a22-6e63-454e-b45d-1ba3290e2daf.png",
+      "auth": "bearer",
+      "request": {
+        "key": "uploads/images/4a216a22-6e63-454e-b45d-1ba3290e2daf.png"
+      },
+      "status": 200,
+      "ms": 304,
+      "verdict": "PASS",
+      "notes": "",
+      "responseSnippet": {
+        "_bytes": 69,
+        "_ct": "image/png",
+        "_preview": "89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c494441"
+      }
+    },
+    {
+      "name": "storage.chunk_status.unknown",
+      "method": "GET",
+      "path": "/storage/uploads/chunk-status/00000000-0000-0000-0000-000000000000",
+      "auth": "bearer",
+      "request": null,
+      "status": 404,
+      "ms": 75,
+      "verdict": "PASS",
+      "notes": "ok: unknown upload id",
+      "responseSnippet": {
+        "errorCode": "UPLOAD_SESSION_NOT_FOUND",
+        "error": "Upload session was not found."
+      }
+    },
+    {
+      "name": "upload.no_multipart",
+      "method": "POST",
+      "path": "/upload",
+      "auth": "bearer",
+      "request": {},
+      "status": 400,
+      "ms": 46,
+      "verdict": "PASS",
+      "notes": "ok: multipart required",
+      "responseSnippet": {
+        "error": "No file provided. Send the file in a multipart field named 'file'."
+      }
+    },
+    {
+      "name": "admin.admin.action-queue",
+      "method": "GET",
+      "path": "/admin/action-queue",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 724,
+      "verdict": "PASS",
+      "notes": "",
+      "responseSnippet": "{\"counts\": {\"total\": 18, \"reports\": 0, \"listings\": 1, \"users\": 4, \"support\": 13, \"filtered\": 18}, \"page\": 1, \"limit\": 25, \"total\": 18, \"truncated\": false, \"items\": [{\"id\": 3330, \"type\": \"user\", \"priority\": \"high\", \"assignment\": null, \"country\": \"Haiti\", \"city\": \"Port-au-Prince\", \"risk\": \"high\", \"createdAt\": \"2026-11-19T01:11:17.700Z\", \"data\": {\"name\": \"Demo Buyer\", \"flagReason\": \"IP 54.158.128.7 s…(+5116 chars)"
+    },
+    {
+      "name": "admin.admin.audit-logs",
+      "method": "GET",
+      "path": "/admin/audit-logs?limit=5",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 98,
+      "verdict": "PASS",
+      "notes": "",
+      "responseSnippet": "{\"logs\": [{\"id\": 34, \"auditId\": \"AUD-ADM-2026-390923\", \"traceId\": \"SEC-TRACE-2026-593732\", \"actorId\": 3815, \"actorName\": \"QA Driver 9bb2\", \"actorRole\": \"admin\", \"actionType\": \"user_unrestrict\", \"actionCategory\": \"user\", \"targetType\": \"user\", \"targetId\": 3812, \"targetName\": \"QA Seller 9bb2\", \"description\": \"Lift suspension on QA Seller 9bb2\", \"beforeState\": null, \"afterState\": null, \"metadata\": nul…(+2862 chars)"
+    },
+    {
+      "name": "admin.admin.audit-stats",
+      "method": "GET",
+      "path": "/admin/audit-stats",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 78,
+      "verdict": "PASS",
+      "notes": "",
+      "responseSnippet": {
+        "total": 34,
+        "flagged": 6,
+        "highRisk": 12,
+        "last24h": 0
+      }
+    },
+    {
+      "name": "admin.admin.boosts",
+      "method": "GET",
+      "path": "/admin/boosts?limit=5",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 102,
+      "verdict": "PASS",
+      "notes": "",
+      "responseSnippet": "[{\"id\": 117, \"plan\": \"7day\", \"price\": 2, \"paymentMethod\": \"wallet\", \"paymentStatus\": \"draft\", \"paymentRef\": null, \"expiresAt\": \"2026-12-12T00:00:00.000Z\", \"createdAt\": \"2026-12-05T15:34:38.676Z\", \"listingId\": 165, \"listingTitle\": \"Boost Video draft\", \"listingImage\": null, \"listingCountry\": \"USA\", \"listingPrice\": 0, \"isBoosted\": false, \"sellerId\": 23, \"sellerName\": \"jackson pierre\", \"isExpired\": fa…(+51802 chars)"
+    },
+    {
+      "name": "admin.admin.appeals",
+      "method": "GET",
+      "path": "/admin/appeals?limit=5",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 90,
+      "verdict": "PASS",
+      "notes": "",
+      "responseSnippet": []
+    },
+    {
+      "name": "admin.admin.analytics.views",
+      "method": "GET",
+      "path": "/admin/analytics/views",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 107,
+      "verdict": "PASS",
+      "notes": "",
+      "responseSnippet": "{\"topListings\": [{\"id\": 32, \"title\": \"tshot for man\", \"viewCount\": 214, \"country\": \"Haiti\", \"isBoosted\": false}, {\"id\": 9, \"title\": \"Vetement pour femme\", \"viewCount\": 200, \"country\": \"Dominican Republic\", \"isBoosted\": false}, {\"id\": 1, \"title\": \"Multi-Head Body Massager – Deep Tissue Muscle Relief (Portable\", \"viewCount\": 160, \"country\": \"Haiti\", \"isBoosted\": false}, {\"id\": 70, \"title\": \"PlayStat…(+2218 chars)"
+    },
+    {
+      "name": "admin.admin.commission.settings",
+      "method": "GET",
+      "path": "/admin/commission/settings",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 56,
+      "verdict": "PASS",
+      "notes": "",
+      "responseSnippet": {
+        "rate": 0.07,
+        "minRate": 0.05,
+        "maxRate": 0.5
+      }
+    },
+    {
+      "name": "admin.admin.chat.unread-count",
+      "method": "GET",
+      "path": "/admin/chat/unread-count",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 121,
+      "verdict": "PASS",
+      "notes": "",
+      "responseSnippet": {
+        "count": 1
+      }
+    },
+    {
+      "name": "admin.admin.ai.usage",
+      "method": "GET",
+      "path": "/admin/ai/usage",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 79,
+      "verdict": "PASS",
+      "notes": "",
+      "responseSnippet": {
+        "windowDays": 30,
+        "totalRequests": 0,
+        "successfulRequests": 0,
+        "failedRequests": 0,
+        "imageRecognitionUsage": 0,
+        "descriptionGenerationUsage": 0,
+        "chatbotUsage": 0,
+        "tokenConsumption": 0,
+        "estimatedCostUsd": 0,
+        "dailyUsage": 0,
+        "monthlyUsage": 0
+      }
+    },
+    {
+      "name": "restaurants.list",
+      "method": "GET",
+      "path": "/restaurants?limit=5",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 63,
+      "verdict": "PASS",
+      "notes": "",
+      "responseSnippet": {
+        "restaurants": [],
+        "total": 0,
+        "freeLaunch": true,
+        "code": "COUNTRY_REQUIRED",
+        "message": "Select a country or city to browse nearby businesses.",
+        "platformFees": {
+          "commission": 0,
+          "registrationFee": 0,
+          "monthlySubscription": 0
+        }
+      }
+    },
+    {
+      "name": "beauty.categories",
+      "method": "GET",
+      "path": "/beauty/categories",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 382,
+      "verdict": "PASS",
+      "notes": "",
+      "responseSnippet": "{\"categories\": [{\"id\": 1, \"kind\": \"primary\", \"slug\": \"beauty-studio\", \"nameEn\": \"Beauty Studio\", \"nameFr\": \"Studio de beauté\", \"nameHt\": \"Estidyo bote\", \"nameEs\": \"Estudio de belleza\", \"descriptionEn\": \"Salons for hair, styling, and full-service beauty.\", \"imageUrl\": \"https://images.unsplash.com/photo-1560066984-138dadb4c035?auto=format&fit=crop&w=900&q=80\", \"parentId\": null, \"sortOrder\": 1, \"isAc…(+11557 chars)"
+    },
+    {
+      "name": "beauty.businesses",
+      "method": "GET",
+      "path": "/beauty/businesses?limit=5",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 69,
+      "verdict": "PASS",
+      "notes": "",
+      "responseSnippet": {
+        "businesses": [],
+        "total": 0,
+        "code": "COUNTRY_REQUIRED",
+        "message": "Select a country or city to browse nearby beauty businesses.",
+        "platformFees": {
+          "commission": 0
+        }
+      }
+    },
+    {
+      "name": "beauty.countries",
+      "method": "GET",
+      "path": "/beauty/countries",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 53,
+      "verdict": "PASS",
+      "notes": "",
+      "responseSnippet": {
+        "countries": [
+          {
+            "countryCode": "HT",
+            "enabled": true,
+            "status": "approved",
+            "publiclyActive": true,
+            "notes": "Public launch market for Séduire Beauty"
+          }
+        ]
+      }
+    },
+    {
+      "name": "beauty.launch",
+      "method": "GET",
+      "path": "/beauty/launch",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 58,
+      "verdict": "PASS",
+      "notes": "",
+      "responseSnippet": "{\"native\": true, \"publicLaunch\": true, \"access\": \"public\", \"privacyNotice\": \"Your identification documents and selfie are strictly confidential. They are used to verify your identity and protect the Flexa Market community. Only authorized Flexa Market security and verification personnel can access this information. Your documents and selfie will never appear on your public Séduire Beauty profile.\"…(+84 chars)"
+    },
+    {
+      "name": "services.categories",
+      "method": "GET",
+      "path": "/services/categories",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 741,
+      "verdict": "PASS",
+      "notes": "",
+      "responseSnippet": "{\"categories\": [{\"id\": 1, \"kind\": \"local\", \"slug\": \"plumbing\", \"nameEn\": \"Plumbing\", \"nameFr\": \"Plomberie\", \"nameHt\": \"Plonbri\", \"nameEs\": \"Plomería\", \"descriptionEn\": \"Pipes, leaks, drains, and water systems.\", \"imageUrl\": \"/images/services/categories/plumbing.webp\", \"glyph\": \"droplet\", \"color\": \"#0EA5E9\", \"requiresLicense\": true, \"parentId\": null, \"sortOrder\": 1, \"isActive\": true, \"createdAt\": \"…(+16552 chars)"
+    },
+    {
+      "name": "autoparts.categories",
+      "method": "GET",
+      "path": "/autoparts/categories",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 570,
+      "verdict": "PASS",
+      "notes": "",
+      "responseSnippet": "{\"categories\": [{\"id\": 1, \"slug\": \"braking\", \"nameEn\": \"Braking\", \"nameFr\": \"Freinage\", \"nameHt\": \"Frenaj\", \"nameEs\": \"Frenos\", \"imageUrl\": \"/images/autoparts/categories/braking.jpg\", \"sortOrder\": 1, \"isActive\": true, \"createdAt\": \"2026-12-02T02:12:35.989Z\", \"updatedAt\": \"2026-12-07T18:17:11.563Z\"}, {\"id\": 2, \"slug\": \"suspension\", \"nameEn\": \"Suspension\", \"nameFr\": \"Suspension\", \"nameHt\": \"Sispansy…(+5477 chars)"
+    },
+    {
+      "name": "autoparts.stores",
+      "method": "GET",
+      "path": "/autoparts/stores?limit=5",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 72,
+      "verdict": "PASS",
+      "notes": "",
+      "responseSnippet": {
+        "stores": [],
+        "code": "COUNTRY_REQUIRED",
+        "message": "Select a country or city to browse nearby auto parts stores."
+      }
+    },
+    {
+      "name": "autoparts.vehicles.makes",
+      "method": "GET",
+      "path": "/autoparts/vehicles/makes",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 924,
+      "verdict": "PASS",
+      "notes": "",
+      "responseSnippet": "{\"makes\": [{\"id\": 12948, \"name\": \"1955 CUSTOM BELAIR\"}, {\"id\": 13972, \"name\": \"A & O\"}, {\"id\": 1288, \"name\": \"AAS\"}, {\"id\": 771, \"name\": \"AC PROPULSION\"}, {\"id\": 11211, \"name\": \"ACELA, INC\"}, {\"id\": 475, \"name\": \"ACURA\"}, {\"id\": 493, \"name\": \"ALFA ROMEO\"}, {\"id\": 6493, \"name\": \"ALKANE\"}, {\"id\": 11792, \"name\": \"ALLARD MOTOR WORKS\"}, {\"id\": 1470, \"name\": \"ALLIANZ SWEEPER COMPANY\"}, {\"id\": 606, \"name…(+15067 chars)"
+    },
+    {
+      "name": "autoparts.vehicles.years",
+      "method": "GET",
+      "path": "/autoparts/vehicles/years",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 74,
+      "verdict": "PASS",
+      "notes": "",
+      "responseSnippet": "{\"years\": [2027, 2026, 2025, 2024, 2023, 2022, 2021, 2020, 2019, 2018, 2017, 2016, 2015, 2014, 2013, 2012, 2011, 2010, 2009, 2008, 2007, 2006, 2005, 2004, 2003, 2002, 2001, 2000, 1999, 1998, 1997, 1996, 1995, 1994, 1993, 1992, 1991, 1990, 1989, 1988, 1987, 1986, 1985, 1984, 1983, 1982, 1981], \"source\": \"flexa_year_range\", \"note\": \"Reasonable model-year list for garage pickers. Not OEM or fitment d…(+6 chars)"
+    },
+    {
+      "name": "autoparts.launch",
+      "method": "GET",
+      "path": "/autoparts/launch",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 71,
+      "verdict": "PASS",
+      "notes": "",
+      "responseSnippet": {
+        "publicLaunch": true,
+        "module": "autoparts",
+        "subscription": {
+          "freeTrialDays": 30,
+          "paymentGraceDays": 7,
+          "freeTrialStartsOn": "first_eligible_listing_publish",
+          "authorizedLaunchPromotionNote": "Free trial: 30 days starts when you publish your first product. 7-day payment grace after trial."
+        }
+      }
+    },
+    {
+      "name": "wholesale.seller.stats",
+      "method": "GET",
+      "path": "/wholesale/seller/stats",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 100,
+      "verdict": "PASS",
+      "notes": "",
+      "responseSnippet": {
+        "listings": {
+          "active": 0,
+          "draft": 0,
+          "archived": 4
+        },
+        "warehouses": {
+          "total": 3,
+          "verified": 3
+        },
+        "openInquiries": 3,
+        "sellableCountries": [
+          "Haiti"
+        ]
+      }
+    },
+    {
+      "name": "music.root",
+      "method": "GET",
+      "path": "/music",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 81,
+      "verdict": "PASS",
+      "notes": "",
+      "responseSnippet": "{\"tracks\": [{\"id\": 6, \"title\": \"Menm nou menm nan\", \"artist\": \"It's desor lòm japonè a wi\", \"album\": null, \"genre\": \"Rap Kreyòl\", \"cover_url\": \"https://res.cloudinary.com/dvkbgodbk/image/upload/v1785852878/flexa-music/covers/jqinqiitbpedkd4tpobc.jpg\", \"audio_url\": \"https://res.cloudinary.com/dvkbgodbk/video/upload/v1785852876/flexa-music/audio/jefqcab3lp8wtblpqj61.mp3\", \"duration_seconds\": null, \"…(+12551 chars)"
+    },
+    {
+      "name": "music.activity",
+      "method": "GET",
+      "path": "/music/activity",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 80,
+      "verdict": "PASS",
+      "notes": "",
+      "responseSnippet": {
+        "activity": []
+      }
+    },
+    {
+      "name": "music.artist.stats",
+      "method": "GET",
+      "path": "/music/artist/stats",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 95,
+      "verdict": "PASS",
+      "notes": "",
+      "responseSnippet": {
+        "tracks": [
+          {
+            "id": 14,
+            "title": "L’eclat de lumière",
+            "artist": "Claude",
+            "cover_url": null,
+            "genre": "Rap Kreyòl",
+            "valid_impressions": 0,
+            "total_impressions": 0,
+            "play_count": 0,
+            "is_active": true,
+            "created_at": "2026-08-19 11:34:41.05524+00",
+            "estimated_revenue_usd": 0
+          }
+        ],
+        "daily": [],
+        "totals": {
+          "impressions": 0,
+          "estimated": 0,
+          "confirmed": 0,
+          "cpm": 1
+        },
+        "freeLaunch": true
+      }
+    },
+    {
+      "name": "head.healthz",
+      "method": "HEAD",
+      "path": "/healthz",
+      "auth": "none",
+      "request": null,
+      "status": 200,
+      "ms": 54,
+      "verdict": "PASS",
+      "notes": "ok: HEAD may be unimplemented",
+      "responseSnippet": {
+        "_raw_len": 0,
+        "_preview": ""
+      }
+    },
+    {
+      "name": "head.categories",
+      "method": "HEAD",
+      "path": "/categories",
+      "auth": "none",
+      "request": null,
+      "status": 200,
+      "ms": 36,
+      "verdict": "PASS",
+      "notes": "ok: HEAD may be unimplemented",
+      "responseSnippet": {
+        "_raw_len": 0,
+        "_preview": ""
+      }
+    },
+    {
+      "name": "listings.create",
+      "method": "POST",
+      "path": "/listings",
+      "auth": "bearer",
+      "request": {
+        "title": "AUDIT BATCH01 DO NOT BUY 739b89eb",
+        "description": "Temporary production readiness audit listing — will be deleted.",
+        "price": 1,
+        "currency": "HTG",
+        "categoryId": 76,
+        "condition": "new",
+        "location": "Port-au-Prince, Haiti",
+        "city": "Port-au-Prince",
+        "country": "Haiti",
+        "images": [
+          "<wasabi-image-url>"
+        ]
+      },
+      "status": 201,
+      "ms": 168,
+      "verdict": "PASS",
+      "notes": "created listingId=170",
+      "responseSnippet": "{\"id\": 170, \"title\": \"AUDIT BATCH01 DO NOT BUY 739b89eb\", \"description\": \"Temporary production readiness audit listing — will be deleted.\", \"price\": 1, \"currency\": \"HTG\", \"category\": \"Appliances\", \"categorySlug\": \"appliances\", \"categoryIcon\": \"⚡\", \"subcategory\": null, \"subcategorySlug\": null, \"condition\": \"new\", \"location\": \"Port-au-Prince, Haiti\", \"city\": \"Port-au-Prince\", \"state\": \"Ouest\", \"neig…(+1342)"
+    },
+    {
+      "name": "listings.get_created",
+      "method": "GET",
+      "path": "/listings/170?country=Haiti",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 110,
+      "verdict": "PASS",
+      "notes": "",
+      "responseSnippet": "{\"id\": 170, \"title\": \"AUDIT BATCH01 DO NOT BUY 739b89eb\", \"description\": \"Temporary production readiness audit listing — will be deleted.\", \"price\": 1, \"currency\": \"HTG\", \"category\": \"Appliances\", \"categorySlug\": \"appliances\", \"categoryIcon\": \"⚡\", \"subcategory\": null, \"subcategorySlug\": null, \"condition\": \"new\", \"location\": \"Port-au-Prince, Haiti\", \"city\": \"Port-au-Prince\", \"state\": \"Ouest\", \"neig…(+1234)"
+    },
+    {
+      "name": "listings.engagement",
+      "method": "GET",
+      "path": "/listings/170/engagement",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 117,
+      "verdict": "PASS",
+      "notes": "",
+      "responseSnippet": {
+        "listingId": 170,
+        "likeCount": 0,
+        "dislikeCount": 0,
+        "commentCount": 0,
+        "favoriteCount": 0,
+        "ratingAvg": 0,
+        "ratingCount": 0,
+        "likeCountLabel": "0",
+        "dislikeCountLabel": "0",
+        "commentCountLabel": "0",
+        "myReaction": null,
+        "myRating": null,
+        "canRate": false,
+        "distribution": {
+          "1": 0,
+          "2": 0,
+          "3": 0,
+          "4": 0,
+          "5": 0
+        },
+        "distributionPct": {
+          "1": 0,
+          "2": 0,
+          "3": 0,
+          "4": 0,
+          "5": 0
+        }
+      }
+    },
+    {
+      "name": "listings.comments",
+      "method": "GET",
+      "path": "/listings/170/comments?limit=5",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 87,
+      "verdict": "PASS",
+      "notes": "",
+      "responseSnippet": {
+        "comments": [],
+        "total": 0,
+        "limit": 5,
+        "offset": 0,
+        "hasMore": false
+      }
+    },
+    {
+      "name": "listings.ratings",
+      "method": "GET",
+      "path": "/listings/170/ratings",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 95,
+      "verdict": "PASS",
+      "notes": "",
+      "responseSnippet": {
+        "ratingAvg": 0,
+        "ratingCount": 0,
+        "ratings": []
+      }
+    },
+    {
+      "name": "listings.view",
+      "method": "POST",
+      "path": "/listings/170/view",
+      "auth": "bearer",
+      "request": {},
+      "status": 200,
+      "ms": 96,
+      "verdict": "PASS",
+      "notes": "",
+      "responseSnippet": {
+        "viewCount": 1,
+        "counted": true
+      }
+    },
+    {
+      "name": "listings.impression",
+      "method": "POST",
+      "path": "/listings/170/impression",
+      "auth": "bearer",
+      "request": {},
+      "status": 200,
+      "ms": 58,
+      "verdict": "PASS",
+      "notes": "",
+      "responseSnippet": {
+        "ok": true
+      }
+    },
+    {
+      "name": "listings.share",
+      "method": "POST",
+      "path": "/listings/170/share",
+      "auth": "bearer",
+      "request": {},
+      "status": 200,
+      "ms": 72,
+      "verdict": "PASS",
+      "notes": "",
+      "responseSnippet": {
+        "sharesCount": 1
+      }
+    },
+    {
+      "name": "listings.boosts",
+      "method": "GET",
+      "path": "/listings/170/boosts",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 80,
+      "verdict": "PASS",
+      "notes": "",
+      "responseSnippet": []
+    },
+    {
+      "name": "seo.listings",
+      "method": "GET",
+      "path": "/seo/listings/170",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 204,
+      "verdict": "PASS",
+      "notes": "",
+      "responseSnippet": {
+        "_bytes": 4025,
+        "_ct": "text/html; charset=utf-8"
+      }
+    },
+    {
+      "name": "listings.cleanup_delete",
+      "method": "DELETE",
+      "path": "/listings/170",
+      "auth": "bearer",
+      "request": null,
+      "status": 200,
+      "ms": 294,
+      "verdict": "PASS",
+      "notes": "cleanup audit listing",
+      "responseSnippet": {
+        "message": "Deleted"
+      }
+    }
+  ]
+}

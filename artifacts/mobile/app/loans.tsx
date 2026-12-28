@@ -1,5 +1,6 @@
 import { Redirect } from "expo-router";
 
-export default function LoansScreen() {
-  return <Redirect href="/" />;
+/** Legacy route — fintech apply UI not shipped in consumer store binary. */
+export default function LoansRedirect() {
+  return <Redirect href="/orders" />;
 }

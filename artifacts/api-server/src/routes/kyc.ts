@@ -16,11 +16,15 @@ import { Router } from "express";
 import multer from "multer";
 import { db, usersTable } from "@workspace/db";
 import { eq, desc, sql } from "drizzle-orm";
-import { requireAuth, requireAdmin } from "../middlewares/auth";
+import { requireAuth, requireAdmin, requireSuperAdmin, getRole } from "../middlewares/auth";
 import { logger } from "../lib/logger";
 import { uploadToStorage } from "../lib/storage";
+import { extractWasabiKey } from "../lib/s3";
+import { getSignedStreamUrl, isConfigured as wasabiConfigured } from "../lib/wasabi";
 import { sendEmail } from "../lib/email";
 import { kycStatusEmail } from "../lib/emailTemplates";
+import { logAdminAction } from "../lib/auditLogger";
+import { userHasVerifiedIdentity } from "../lib/userIdentityEligibility";
 
 const router = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
@@ -41,12 +45,18 @@ router.get("/kyc/status", requireAuth, async (req, res): Promise<void> => {
 
   if (!user) { res.status(404).json({ error: "User not found" }); return; }
 
+  const prior = await userHasVerifiedIdentity(req.userId!);
+
   res.json({
     status:           user.kycStatus ?? "not_submitted",
     documentType:     user.kycDocumentType ?? null,
     rejectionReason:  user.kycRejectionReason ?? null,
     submittedAt:      user.kycSubmittedAt ?? null,
     reviewedAt:       user.kycReviewedAt ?? null,
+    // Cross-module: verified in any module ⇒ reusable for Restaurant / Beauty / Services / seller IDV.
+    identityEligible: prior.ok,
+    identitySource: prior.source,
+    canReuseAcrossModules: prior.ok,
   });
 });
 
@@ -146,7 +156,84 @@ router.get("/admin/kyc", requireAdmin, async (req, res): Promise<void> => {
     LIMIT 100
   `) as unknown as any[];
 
-  res.json({ applications: rows, count: rows.length });
+  const list = ((rows as any).rows ?? rows) as any[];
+  // Identity documents are restricted to Super Admin / security personnel.
+  // Ordinary admins see application metadata only — never raw document URLs.
+  const canViewDocuments = req.user?.isSuperAdmin === true || getRole(req.user) === "superadmin";
+  const signKycUrl = async (raw: string | null | undefined): Promise<string | null> => {
+    if (!raw) return null;
+    if (!wasabiConfigured()) return raw;
+    const key = extractWasabiKey(raw);
+    if (!key) return raw;
+    try {
+      return await getSignedStreamUrl(key, 60 * 15);
+    } catch {
+      return raw;
+    }
+  };
+  const applications = await Promise.all(list.map(async (row) => {
+    const hasDocument = !!row.kyc_document_url;
+    const hasSelfie = !!row.kyc_selfie_url;
+    if (canViewDocuments) {
+      return {
+        ...row,
+        kyc_document_url: await signKycUrl(row.kyc_document_url),
+        kyc_selfie_url: await signKycUrl(row.kyc_selfie_url),
+        hasDocument,
+        hasSelfie,
+      };
+    }
+    return {
+      ...row,
+      kyc_document_url: null,
+      kyc_selfie_url: null,
+      hasDocument,
+      hasSelfie,
+      documentsRestricted: true,
+    };
+  }));
+
+  res.json({ applications, count: applications.length, documentsVisible: canViewDocuments });
+});
+
+/** Explicit document access — Super Admin only, audited. */
+router.get("/admin/kyc/:userId/documents", requireSuperAdmin, async (req, res): Promise<void> => {
+  const userId = parseInt(String(req.params.userId), 10);
+  if (!userId) { res.status(400).json({ error: "Invalid userId" }); return; }
+  const result = await db.execute(sql`
+    SELECT id, name, kyc_status, kyc_document_type, kyc_document_url, kyc_selfie_url, kyc_submitted_at
+    FROM users WHERE id = ${userId} LIMIT 1
+  `);
+  const row = ((result as any).rows ?? result)?.[0];
+  if (!row) { res.status(404).json({ error: "User not found" }); return; }
+  await logAdminAction(req, {
+    actionType: "kyc_document_access",
+    actionCategory: "security",
+    description: `Accessed KYC documents for user ${userId}`,
+    targetType: "user",
+    targetId: userId,
+    targetName: row.name,
+    riskLevel: "critical",
+  });
+  const signKycUrl = async (raw: string | null | undefined): Promise<string | null> => {
+    if (!raw) return null;
+    if (!wasabiConfigured()) return raw;
+    const key = extractWasabiKey(raw);
+    if (!key) return raw;
+    try {
+      return await getSignedStreamUrl(key, 60 * 15);
+    } catch {
+      return raw;
+    }
+  };
+  res.json({
+    userId: row.id,
+    status: row.kyc_status,
+    documentType: row.kyc_document_type,
+    documentUrl: await signKycUrl(row.kyc_document_url),
+    selfieUrl: await signKycUrl(row.kyc_selfie_url),
+    submittedAt: row.kyc_submitted_at,
+  });
 });
 
 // ─── PATCH /api/admin/kyc/:userId/decide ─────────────────────────────────────
@@ -182,7 +269,8 @@ router.patch("/admin/kyc/:userId/decide", requireAdmin, async (req, res): Promis
     SET kyc_status           = ${newStatus},
         kyc_rejection_reason = ${reasonVal},
         kyc_reviewed_at      = NOW(),
-        kyc_reviewed_by      = ${req.userId!}
+        kyc_reviewed_by      = ${req.userId!},
+        is_verified          = ${decision === "approve"}
     WHERE id = ${userId}
   `);
 
@@ -194,7 +282,7 @@ router.patch("/admin/kyc/:userId/decide", requireAdmin, async (req, res): Promis
     await sendEmail({ to: user.email, ...tpl });
   })();
 
-  res.json({ ok: true, status: newStatus });
+  res.json({ ok: true, status: newStatus, isVerified: decision === "approve" });
 });
 
 export default router;

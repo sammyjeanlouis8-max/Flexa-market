@@ -1,0 +1,98 @@
+{
+  "generatedAt": "2026-12-05T09:49:38.579Z",
+  "results": [
+    {
+      "route": "/(tabs)",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/wave3/___tabs_.png",
+      "snippet": " Flexa Market     Deliver to 🇭🇹 Haiti   Sign in for a personalized feed in your country   Promotional Videos "
+    },
+    {
+      "route": "/(tabs)/cart",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/wave3/___tabs___cart.png",
+      "snippet": " Cart    Your cart  Your cart is empty Browse listings and tap Add to Cart. Continue shopping   Home   Categori"
+    },
+    {
+      "route": "/(tabs)/inbox",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/wave3/___tabs___inbox.png",
+      "snippet": "FLEXA MARKET 🇺🇸 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, drivers, and admins. W"
+    },
+    {
+      "route": "/(tabs)/music",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/wave3/___tabs___music.png",
+      "snippet": " Flexa Music   Featured Track Menm nou menm nan It's desor lòm japonè a wi  Play   Featured Track syans se mizik "
+    },
+    {
+      "route": "/(tabs)/profile",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/wave3/___tabs___profile.png",
+      "snippet": "My Account Welcome to Flexa Market Sign in to buy, sell, chat, and track orders in Haiti. Sign in Create an account SELL"
+    },
+    {
+      "route": "/(tabs)/search",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/wave3/___tabs___search.png",
+      "snippet": " Categories     All ⚡ Appliances 🎨 Art & Collectibles 🍼 Baby & Kids 💄 Beauty & Health 📚 Books & Education "
+    },
+    {
+      "route": "/(tabs)/sell",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/wave3/___tabs___sell.png",
+      "snippet": "FLEXA MARKET 🇺🇸 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, drivers, and admins. W"
+    },
+    {
+      "route": "/beauty/c/nails",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/wave3/__beauty__c__nails.png",
+      "snippet": " Séduire Beauty Beauty · Studio · Barbershop  Flexa Market Discover Discover Subtitle  Home  Appointments  Center "
+    },
+    {
+      "route": "/services/c/plumbing",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/wave3/__services__c__plumbing.png",
+      "snippet": " Flexa Services Local & Digital Professionals  Flexa Market Plumbing Discover Subtitle  Home  Bookings  Safety  Ce"
+    },
+    {
+      "route": "/restaurant/category/restaurant",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/wave3/__restaurant__category__restaurant.png",
+      "snippet": " Flexa Market Flexa Restaurant Restaurants restaurant_nearYouRestaurants  Discover  Discover  Cart  My Orders  Own"
+    },
+    {
+      "route": "/delivery/job/1",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/wave3/__delivery__job__1.png",
+      "snippet": "FLEXA MARKET 🇺🇸 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, drivers, and admins. W"
+    },
+    {
+      "route": "/sell-edit/1",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/wave3/__sell-edit__1.png",
+      "snippet": "FLEXA MARKET 🇺🇸 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, drivers, and admins. W"
+    },
+    {
+      "route": "/flex-card-repay",
+      "status": "PASS",
+      "problems": [],
+      "evidence": "/opt/cursor/artifacts/native-244-qa/wave3/__flex-card-repay.png",
+      "snippet": "FLEXA MARKET 🇺🇸 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, drivers, and admins. W"
+    }
+  ],
+  "pass": 13,
+  "fail": 0
+}

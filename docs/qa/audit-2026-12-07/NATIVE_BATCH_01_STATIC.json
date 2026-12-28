@@ -1,0 +1,191 @@
+{
+  "batch": "native-static-01",
+  "total": 20,
+  "pass": 20,
+  "fail": 0,
+  "deviceE2ECredit": 0,
+  "cases": [
+    {
+      "file": "app/music/profile.tsx",
+      "route_guess": "/music/profile",
+      "hasDefaultExport": true,
+      "hardwareApiReferenced": false,
+      "verdict": "PASS",
+      "deviceRequired": "UNKNOWN/maybe",
+      "note": "Static file presence only \u2014 NOT runtime E2E"
+    },
+    {
+      "file": "app/music/search.tsx",
+      "route_guess": "/music/search",
+      "hasDefaultExport": true,
+      "hardwareApiReferenced": false,
+      "verdict": "PASS",
+      "deviceRequired": "UNKNOWN/maybe",
+      "note": "Static file presence only \u2014 NOT runtime E2E"
+    },
+    {
+      "file": "app/settings/notifications.tsx",
+      "route_guess": "/settings/notifications",
+      "hasDefaultExport": true,
+      "hardwareApiReferenced": false,
+      "verdict": "PASS",
+      "deviceRequired": "UNKNOWN/maybe",
+      "note": "Static file presence only \u2014 NOT runtime E2E"
+    },
+    {
+      "file": "app/wholesale/seller/boost.tsx",
+      "route_guess": "/wholesale/seller/boost",
+      "hasDefaultExport": true,
+      "hardwareApiReferenced": false,
+      "verdict": "PASS",
+      "deviceRequired": "UNKNOWN/maybe",
+      "note": "Static file presence only \u2014 NOT runtime E2E"
+    },
+    {
+      "file": "app/wholesale/seller/products/[id]/edit.tsx",
+      "route_guess": "/wholesale/seller/products/[id]/edit",
+      "hasDefaultExport": true,
+      "hardwareApiReferenced": false,
+      "verdict": "PASS",
+      "deviceRequired": "UNKNOWN/maybe",
+      "note": "Static file presence only \u2014 NOT runtime E2E"
+    },
+    {
+      "file": "app/wholesale/seller/profile.tsx",
+      "route_guess": "/wholesale/seller/profile",
+      "hasDefaultExport": true,
+      "hardwareApiReferenced": false,
+      "verdict": "PASS",
+      "deviceRequired": "UNKNOWN/maybe",
+      "note": "Static file presence only \u2014 NOT runtime E2E"
+    },
+    {
+      "file": "app/wholesale/seller/settings.tsx",
+      "route_guess": "/wholesale/seller/settings",
+      "hasDefaultExport": true,
+      "hardwareApiReferenced": false,
+      "verdict": "PASS",
+      "deviceRequired": "UNKNOWN/maybe",
+      "note": "Static file presence only \u2014 NOT runtime E2E"
+    },
+    {
+      "file": "app/(tabs)/cart.tsx",
+      "route_guess": "//cart",
+      "hasDefaultExport": true,
+      "hardwareApiReferenced": false,
+      "verdict": "PASS",
+      "deviceRequired": "UNKNOWN/maybe",
+      "note": "Static file presence only \u2014 NOT runtime E2E"
+    },
+    {
+      "file": "app/(tabs)/music.tsx",
+      "route_guess": "//music",
+      "hasDefaultExport": true,
+      "hardwareApiReferenced": false,
+      "verdict": "PASS",
+      "deviceRequired": "UNKNOWN/maybe",
+      "note": "Static file presence only \u2014 NOT runtime E2E"
+    },
+    {
+      "file": "app/(tabs)/profile.tsx",
+      "route_guess": "//profile",
+      "hasDefaultExport": true,
+      "hardwareApiReferenced": false,
+      "verdict": "PASS",
+      "deviceRequired": "UNKNOWN/maybe",
+      "note": "Static file presence only \u2014 NOT runtime E2E"
+    },
+    {
+      "file": "app/(tabs)/search.tsx",
+      "route_guess": "//search",
+      "hasDefaultExport": true,
+      "hardwareApiReferenced": true,
+      "verdict": "PASS",
+      "deviceRequired": "YES",
+      "note": "Static file presence only \u2014 NOT runtime E2E"
+    },
+    {
+      "file": "app/(tabs)/sell.tsx",
+      "route_guess": "//sell",
+      "hasDefaultExport": true,
+      "hardwareApiReferenced": true,
+      "verdict": "PASS",
+      "deviceRequired": "YES",
+      "note": "Static file presence only \u2014 NOT runtime E2E"
+    },
+    {
+      "file": "app/admin/orders.tsx",
+      "route_guess": "/admin/orders",
+      "hasDefaultExport": true,
+      "hardwareApiReferenced": false,
+      "verdict": "PASS",
+      "deviceRequired": "UNKNOWN/maybe",
+      "note": "Static file presence only \u2014 NOT runtime E2E"
+    },
+    {
+      "file": "app/autoparts/add-product.tsx",
+      "route_guess": "/autoparts/add-product",
+      "hasDefaultExport": true,
+      "hardwareApiReferenced": true,
+      "verdict": "PASS",
+      "deviceRequired": "YES",
+      "note": "Static file presence only \u2014 NOT runtime E2E"
+    },
+    {
+      "file": "app/autoparts/orders.tsx",
+      "route_guess": "/autoparts/orders",
+      "hasDefaultExport": true,
+      "hardwareApiReferenced": false,
+      "verdict": "PASS",
+      "deviceRequired": "UNKNOWN/maybe",
+      "note": "Static file presence only \u2014 NOT runtime E2E"
+    },
+    {
+      "file": "app/autoparts/product/[id].tsx",
+      "route_guess": "/autoparts/product/[id]",
+      "hasDefaultExport": true,
+      "hardwareApiReferenced": false,
+      "verdict": "PASS",
+      "deviceRequired": "UNKNOWN/maybe",
+      "note": "Static file presence only \u2014 NOT runtime E2E"
+    },
+    {
+      "file": "app/beauty/center-settings.tsx",
+      "route_guess": "/beauty/center-settings",
+      "hasDefaultExport": true,
+      "hardwareApiReferenced": false,
+      "verdict": "PASS",
+      "deviceRequired": "UNKNOWN/maybe",
+      "note": "Static file presence only \u2014 NOT runtime E2E"
+    },
+    {
+      "file": "app/boost-analytics.tsx",
+      "route_guess": "/boost-analytics",
+      "hasDefaultExport": true,
+      "hardwareApiReferenced": false,
+      "verdict": "PASS",
+      "deviceRequired": "UNKNOWN/maybe",
+      "note": "Static file presence only \u2014 NOT runtime E2E"
+    },
+    {
+      "file": "app/boost-video.tsx",
+      "route_guess": "/boost-video",
+      "hasDefaultExport": true,
+      "hardwareApiReferenced": true,
+      "verdict": "PASS",
+      "deviceRequired": "YES",
+      "note": "Static file presence only \u2014 NOT runtime E2E"
+    },
+    {
+      "file": "app/boost.tsx",
+      "route_guess": "/boost",
+      "hasDefaultExport": true,
+      "hardwareApiReferenced": false,
+      "verdict": "PASS",
+      "deviceRequired": "UNKNOWN/maybe",
+      "note": "Static file presence only \u2014 NOT runtime E2E"
+    }
+  ],
+  "finishedAt": "2026-12-07T18:17:35Z",
+  "disclaimer": "Static analysis does not increase native device readiness %. Marked NOT_TESTED for device E2E."
+}

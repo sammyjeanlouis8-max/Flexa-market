@@ -3,6 +3,13 @@ import { extractToken, verifyToken } from "../lib/auth";
 import { db, usersTable, flexCardDebtsTable } from "@workspace/db";
 import { eq, and } from "drizzle-orm";
 
+// Authentication state can change on any replica. Only reuse an identity
+// already checked for this request, never a row from a previous request.
+export async function loadAuthUser(userId: number): Promise<typeof usersTable.$inferSelect | undefined> {
+  const [user] = await db.select().from(usersTable).where(eq(usersTable.id, userId));
+  return user;
+}
+
 // ─── Online presence (in-memory) ─────────────────────────────────────────────
 // Any authenticated request marks the user as "online" for the next 5 minutes.
 const lastSeen = new Map<number, number>();
@@ -40,9 +47,14 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
   if (!token) { res.status(401).json({ error: "Unauthorized" }); return; }
   const payload = verifyToken(token);
   if (!payload) { res.status(401).json({ error: "Invalid token" }); return; }
-  const [user] = await db.select().from(usersTable).where(eq(usersTable.id, payload.userId));
+  // Reuse user already loaded by profileCompletionGuard on this request.
+  let user = (req.user && req.userId === payload.userId) ? req.user : undefined;
+  if (!user) user = await loadAuthUser(payload.userId);
   if (!user) { res.status(401).json({ error: "Unauthorized" }); return; }
-  if (user.isBanned) { res.status(403).json({ error: "Your account has been suspended. Contact support for help.", suspended: true }); return; }
+  if (user.isBanned) {
+    res.status(403).json({ error: "Your account has been suspended. Contact support for help.", suspended: true });
+    return;
+  }
   if (user.tokenInvalidatedAt) {
     const invalidatedAtMs = new Date(user.tokenInvalidatedAt).getTime();
     const tokenIssuedAtMs = payload.iat * 1000;
@@ -64,7 +76,7 @@ export async function optionalAuth(req: Request, _res: Response, next: NextFunct
   if (token) {
     const payload = verifyToken(token);
     if (payload) {
-      const [user] = await db.select().from(usersTable).where(eq(usersTable.id, payload.userId));
+      const user = req.user && req.userId === payload.userId ? req.user : await loadAuthUser(payload.userId);
       if (user && !user.isBanned) {
         if (!user.tokenInvalidatedAt || payload.iat * 1000 >= new Date(user.tokenInvalidatedAt).getTime()) {
           req.userId = user.id;
@@ -97,7 +109,9 @@ export async function requireAdmin(req: Request, res: Response, next: NextFuncti
 
 export async function requireSuperAdmin(req: Request, res: Response, next: NextFunction): Promise<void> {
   await requireAuth(req, res, async () => {
-    if (!req.user?.isSuperAdmin) {
+    // Use canonical getRole so admin+isSuperAdmin elevates, but moderator/support
+    // with a stale isSuperAdmin flag cannot pass (see rbacGuards.test).
+    if (getRole(req.user) !== "superadmin") {
       res.status(403).json({ error: "Super Admin access required" });
       return;
     }
@@ -107,18 +121,22 @@ export async function requireSuperAdmin(req: Request, res: Response, next: NextF
 
 export type Role = "user" | "support" | "moderator" | "admin" | "superadmin";
 
-export function getRole(user: typeof usersTable.$inferSelect | undefined | null): Role {
+type RoleFlags = { role?: string | null; isSuperAdmin?: boolean; isAdmin?: boolean };
+export function getRole(user: RoleFlags | undefined | null): Role {
   if (!user) return "user";
   const r = (user.role || "user") as Role;
-  if (r === "superadmin" || r === "admin" || r === "moderator" || r === "support") return r;
-  if (user.isSuperAdmin) return "superadmin";
+  // Moderator/support stay pinned — never elevate via legacy flags.
+  if (r === "moderator" || r === "support") return r;
+  // Super Admin: explicit role or flag (also elevates stale role=admin + isSuperAdmin).
+  if (user.isSuperAdmin || r === "superadmin") return "superadmin";
+  if (r === "admin") return "admin";
   if (user.isAdmin) return "admin";
   return "user";
 }
 
 const ROLE_RANK: Record<Role, number> = { user: 0, support: 1, moderator: 2, admin: 3, superadmin: 4 };
 
-export function hasRole(user: typeof usersTable.$inferSelect | undefined | null, min: Role): boolean {
+export function hasRole(user: RoleFlags | undefined | null, min: Role): boolean {
   return ROLE_RANK[getRole(user)] >= ROLE_RANK[min];
 }
 
@@ -176,7 +194,12 @@ export async function requireNotRestricted(req: Request, res: Response, next: Ne
       next();
       return;
     }
-    res.status(403).json({ error: "USER_RESTRICTED", code: "USER_RESTRICTED" });
+    // This is the authenticated user's own moderation notice, never a public profile.
+    res.status(403).json({
+      error: "USER_RESTRICTED", code: "USER_RESTRICTED",
+      restrictionReason: user.restrictionReason?.trim().slice(0, 500) || null,
+      restrictedUntil: user.restrictedUntil?.toISOString() ?? null,
+    });
     return;
   }
   next();

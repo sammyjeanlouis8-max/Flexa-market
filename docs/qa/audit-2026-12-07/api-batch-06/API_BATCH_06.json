@@ -1,0 +1,628 @@
+{
+  "generatedAt": "2026-12-07T19:10:44.626634+00:00",
+  "batch": "API_BATCH_06",
+  "counts": {
+    "PASS": 65,
+    "FAIL": 3
+  },
+  "total": 68,
+  "stripeMode": "live",
+  "results": [
+    {
+      "id": "/admin/agents",
+      "method": "GET",
+      "path": "/admin/agents",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 99,
+      "notes": "{\"applications\": [{\"id\": 4, \"userId\": 5, \"status\": \"approved\", \"fullName\": \"Alexis chris\", \"address\": \"port-au-prince\", \"city\": \"port-au-prince\", \"country\": \"ht"
+    },
+    {
+      "id": "/admin/ai-guardian/decisions",
+      "method": "GET",
+      "path": "/admin/ai-guardian/decisions",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 158,
+      "notes": "{\"decisions\": [], \"total\": 0, \"limit\": 50, \"offset\": 0}"
+    },
+    {
+      "id": "/admin/ai/search-intelligence",
+      "method": "GET",
+      "path": "/admin/ai/search-intelligence",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 227,
+      "notes": "{\"windowDays\": 30, \"mostSearchedKeywords\": [{\"query\": \"brosse\", \"searches\": 4, \"total_results\": 8}, {\"query\": \"massage\", \"searches\": 2, \"total_results\": 2}, {\"q"
+    },
+    {
+      "id": "/admin/bnpl/analytics",
+      "method": "GET",
+      "path": "/admin/bnpl/analytics",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 242,
+      "notes": "{\"stats\": {\"total_count\": \"0\", \"total_volume\": null, \"paid_count\": \"0\", \"pending_count\": \"0\"}, \"transactions\": []}"
+    },
+    {
+      "id": "/admin/broadcast-recipients",
+      "method": "GET",
+      "path": "/admin/broadcast-recipients",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 152,
+      "notes": "{\"users\": [{\"id\": 33, \"name\": \"Albertiny Rood Gulit Attignol\", \"email\": \"[REDACTED_EMAIL]\", \"country\": \"Dominican Republic\"}, {\"id\": 3299, \"name\": \"Ale"
+    },
+    {
+      "id": "/admin/card-cancellations",
+      "method": "GET",
+      "path": "/admin/card-cancellations",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 76,
+      "notes": "[]"
+    },
+    {
+      "id": "/admin/chat/admins",
+      "method": "GET",
+      "path": "/admin/chat/admins",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 377,
+      "notes": "[{\"id\": 6, \"name\": \"Franklein Brown \", \"avatar\": \"https://res.cloudinary.com/dvkbgodbk/image/upload/v1779033582/flexa-market/glmdvkhujyjlter82igh.jpg\", \"isAdmin"
+    },
+    {
+      "id": "/admin/commission/method-rates",
+      "method": "GET",
+      "path": "/admin/commission/method-rates",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 65,
+      "notes": "{\"moncash\": 0.07, \"stripe\": 0.07, \"minRate\": 0.05, \"maxRate\": 0.5, \"defaults\": {\"moncash\": 0.07, \"stripe\": 0.07}}"
+    },
+    {
+      "id": "/admin/credit-scores",
+      "method": "GET",
+      "path": "/admin/credit-scores",
+      "status": 403,
+      "verdict": "PASS",
+      "ms": 80,
+      "notes": "{\"error\": \"Forbidden\"}"
+    },
+    {
+      "id": "/admin/driver-reviews",
+      "method": "GET",
+      "path": "/admin/driver-reviews",
+      "status": 500,
+      "verdict": "FAIL",
+      "ms": 101,
+      "notes": "{\"error\": \"Internal server error\"}"
+    },
+    {
+      "id": "/admin/driver-tips",
+      "method": "GET",
+      "path": "/admin/driver-tips",
+      "status": 500,
+      "verdict": "FAIL",
+      "ms": 92,
+      "notes": "{\"error\": \"Internal server error\"}"
+    },
+    {
+      "id": "/admin/finance/reconciliation",
+      "method": "GET",
+      "path": "/admin/finance/reconciliation",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 88,
+      "notes": "{\"days\": 30, \"since\": \"2026-11-07T19:10:37.711Z\", \"generatedAt\": \"2026-12-07T19:10:37.731Z\", \"note\": \"Sums are native recorded currency \\u2014 no FX conversion."
+    },
+    {
+      "id": "/admin/flex-card/users",
+      "method": "GET",
+      "path": "/admin/flex-card/users",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 107,
+      "notes": "{\"items\": [{\"id\": 3815, \"name\": \"QA Driver 9bb2\", \"email\": \"[REDACTED_EMAIL]\", \"phone\": null, \"avatar\": null, \"country\": \"Haiti\", \"flexCa"
+    },
+    {
+      "id": "/admin/fraud/events",
+      "method": "GET",
+      "path": "/admin/fraud/events",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 68,
+      "notes": "{\"events\": [], \"total\": 0, \"page\": 1, \"limit\": 40}"
+    },
+    {
+      "id": "/admin/fraud/rules",
+      "method": "GET",
+      "path": "/admin/fraud/rules",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 87,
+      "notes": "{\"rules\": [{\"id\": 6, \"country\": null, \"rule_key\": \"auto_suspend_threshold\", \"rule_value\": \"80\", \"description\": \"Risk score that triggers auto-suspension\", \"enab"
+    },
+    {
+      "id": "/admin/fraud/users",
+      "method": "GET",
+      "path": "/admin/fraud/users",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 215,
+      "notes": "{\"users\": [], \"total\": 0, \"page\": 1, \"limit\": 25}"
+    },
+    {
+      "id": "/admin/international-business-documents",
+      "method": "GET",
+      "path": "/admin/international-business-documents",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 448,
+      "notes": "{\"documents\": [{\"id\": 11, \"countryCode\": \"BR\", \"countryName\": \"Brazil\", \"documentKey\": \"cnpj\", \"officialName\": \"Comprovante de Inscri\\u00e7\\u00e3o e de Situa\\u0"
+    },
+    {
+      "id": "/admin/loans",
+      "method": "GET",
+      "path": "/admin/loans",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 149,
+      "notes": "{\"applications\": [], \"total\": 0, \"scopeCountries\": [\"All\"]}"
+    },
+    {
+      "id": "/admin/logs",
+      "method": "GET",
+      "path": "/admin/logs",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 170,
+      "notes": "[{\"id\": 187, \"adminId\": 3815, \"adminName\": \"QA Driver 9bb2\", \"adminAvatar\": null, \"action\": \"trust_user\", \"targetType\": \"user\", \"targetId\": 3815, \"details\": \"Ma"
+    },
+    {
+      "id": "/admin/music",
+      "method": "GET",
+      "path": "/admin/music",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 153,
+      "notes": "{\"tracks\": [{\"id\": 23, \"title\": \"All white\", \"artist\": \"Stanleyg ft benkelody\", \"album\": null, \"genre\": \"Rap Krey\\u00f2l\", \"audio_url\": null, \"cover_url\": null,"
+    },
+    {
+      "id": "/admin/music/artists",
+      "method": "GET",
+      "path": "/admin/music/artists",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 85,
+      "notes": "{\"artists\": [{\"name\": \"Desor feat Stanley-G\", \"user_id\": 49, \"user_name\": \"It's desor l\\u00f2m japon\\u00e8 a wi\", \"user_email\": \"[REDACTED_EMAIL]\", \"is_verified\""
+    },
+    {
+      "id": "/admin/music/playlists",
+      "method": "GET",
+      "path": "/admin/music/playlists",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 153,
+      "notes": "{\"playlists\": []}"
+    },
+    {
+      "id": "/admin/password-hash-stats",
+      "method": "GET",
+      "path": "/admin/password-hash-stats",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 234,
+      "notes": "{\"sha256\": 0, \"sha256NoPhone\": 0, \"bcrypt\": 112, \"phoneOnly\": 0, \"other\": 1, \"eligibleForNudge\": 0, \"total\": 113, \"lastNudgeSentAt\": null, \"nudgeCooldownEndsAt\""
+    },
+    {
+      "id": "/admin/promo/campaign",
+      "method": "GET",
+      "path": "/admin/promo/campaign",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 173,
+      "notes": "{\"enabled\": true, \"threshold\": 20, \"bonusAmount\": 1, \"campaignActive\": false, \"campaignMultiplier\": 2, \"campaignEndsAt\": \"\", \"campaignLabel\": \"B\\u00f2nus Espesy"
+    },
+    {
+      "id": "/admin/promo/codes",
+      "method": "GET",
+      "path": "/admin/promo/codes",
+      "status": 500,
+      "verdict": "FAIL",
+      "ms": 117,
+      "notes": "{\"error\": \"Internal server error\"}"
+    },
+    {
+      "id": "/admin/recharge-cards",
+      "method": "GET",
+      "path": "/admin/recharge-cards",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 96,
+      "notes": "{\"cards\": [{\"id\": 1, \"code\": \"FM-MRMW-NN6H\", \"amountUsd\": 5, \"status\": \"active\", \"batchId\": \"AGENT-2-1780186809430\", \"expiresAt\": null, \"createdAt\": \"2026-05-31"
+    },
+    {
+      "id": "/admin/referrals",
+      "method": "GET",
+      "path": "/admin/referrals",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 95,
+      "notes": "{\"referrals\": [{\"id\": 5, \"referrerId\": 6, \"referredUserId\": 2561, \"status\": \"verified\", \"pointsAwarded\": 10, \"isFlagged\": false, \"flagReason\": null, \"adminNote\""
+    },
+    {
+      "id": "/admin/restaurants/countries",
+      "method": "GET",
+      "path": "/admin/restaurants/countries",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 237,
+      "notes": "{\"defaultDeny\": true, \"legalDisclaimer\": \"Operational country flags do not eliminate legal responsibilities of Flexa Technology LLC or food businesses.\", \"count"
+    },
+    {
+      "id": "/admin/restaurants/identity/pending",
+      "method": "GET",
+      "path": "/admin/restaurants/identity/pending",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 74,
+      "notes": "{\"submissions\": []}"
+    },
+    {
+      "id": "/admin/restaurants/regulatory-audit",
+      "method": "GET",
+      "path": "/admin/restaurants/regulatory-audit",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 105,
+      "notes": "{\"logs\": []}"
+    },
+    {
+      "id": "/admin/returns",
+      "method": "GET",
+      "path": "/admin/returns",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 85,
+      "notes": "{\"returns\": [], \"total\": 0, \"page\": 1, \"limit\": 20}"
+    },
+    {
+      "id": "/admin/seller-payout-accounts",
+      "method": "GET",
+      "path": "/admin/seller-payout-accounts",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 81,
+      "notes": "[{\"id\": 27, \"userId\": 2580, \"moncashNumber\": \"50942292126\", \"moncashVerified\": false, \"moncashVerifiedAt\": null, \"moncashRejectedReason\": null, \"bankName\": null"
+    },
+    {
+      "id": "/admin/subscriptions",
+      "method": "GET",
+      "path": "/admin/subscriptions",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 85,
+      "notes": "[{\"sub\": {\"id\": 51, \"userId\": 2, \"plan\": \"premium\", \"status\": \"expired\", \"startedAt\": \"2026-10-01T22:23:04.550Z\", \"expiresAt\": \"2026-11-04T22:32:35.000Z\", \"grac"
+    },
+    {
+      "id": "/admin/support/analytics",
+      "method": "GET",
+      "path": "/admin/support/analytics",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 226,
+      "notes": "{\"total\": 13, \"open\": 13, \"newTickets\": 13, \"pendingFirstResponse\": 7, \"activeTickets\": 0, \"waitingForCustomer\": 0, \"closed\": 0, \"resolved\": 0, \"overdue\": 13, \""
+    },
+    {
+      "id": "/admin/transfers",
+      "method": "GET",
+      "path": "/admin/transfers",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 101,
+      "notes": "{\"transfers\": [{\"id\": 18, \"amountUsd\": 4, \"feeUsd\": 0.2, \"netAmountUsd\": 3.8, \"status\": \"completed\", \"isInternational\": false, \"isFlagged\": false, \"flagReason\":"
+    },
+    {
+      "id": "/admin/translation-settings",
+      "method": "GET",
+      "path": "/admin/translation-settings",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 88,
+      "notes": "{\"enabled\": true, \"stats\": {\"total\": 4, \"today\": 0, \"thisMonth\": 0}}"
+    },
+    {
+      "id": "/admin/tv/programs",
+      "method": "GET",
+      "path": "/admin/tv/programs",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 316,
+      "notes": "{\"programs\": [{\"id\": 450, \"title\": \"I Stopped Loving Him Eight Years Ago\", \"description\": \"\\ud83e\\udde1\\ud83c\\udf4f \\ud83d\\udd25 (2026) - FULL ENGSUB | Reelshor"
+    },
+    {
+      "id": "/admin/tv/series",
+      "method": "GET",
+      "path": "/admin/tv/series",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 87,
+      "notes": "{\"series\": [{\"id\": 17, \"title\": \"Ars\\u00e8ne Lupin\", \"description\": \"The adventures of the iconic gentleman-burglar, loosely adapted from Maurice Leblanc's page"
+    },
+    {
+      "id": "/admin/usdt-wallet",
+      "method": "GET",
+      "path": "/admin/usdt-wallet",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 71,
+      "notes": "{\"address\": \"\"}"
+    },
+    {
+      "id": "/admin/vehicle-images",
+      "method": "GET",
+      "path": "/admin/vehicle-images",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 95,
+      "notes": "{\"images\": []}"
+    },
+    {
+      "id": "/agents/cards",
+      "method": "GET",
+      "path": "/agents/cards",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 90,
+      "notes": "{\"cards\": []}"
+    },
+    {
+      "id": "/agents/my",
+      "method": "GET",
+      "path": "/agents/my",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 140,
+      "notes": "{\"application\": {\"id\": 2, \"userId\": 1, \"status\": \"approved\", \"fullName\": \"Pypo Jhonn\", \"address\": \"West Palm Beach\", \"country\": \"Haiti\", \"city\": \"West Palm Beac"
+    },
+    {
+      "id": "/agents/my-suspension",
+      "method": "GET",
+      "path": "/agents/my-suspension",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 75,
+      "notes": "{\"suspended\": false}"
+    },
+    {
+      "id": "/agents/public",
+      "method": "GET",
+      "path": "/agents/public",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 77,
+      "notes": "{\"agents\": [{\"id\": 2, \"userId\": 1, \"fullName\": \"Pypo Jhonn\", \"businessName\": \"speed cash\", \"businessLocation\": null, \"city\": \"West Palm Beach\", \"country\": \"Hait"
+    },
+    {
+      "id": "/admin/music/stats",
+      "method": "GET",
+      "path": "/admin/music/stats",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 89,
+      "notes": "{\"summary\": {\"total_tracks\": 20, \"total_valid_impressions\": 144, \"total_paid_out\": \"0\", \"total_estimated\": \"0\"}, \"daily\": [{\"date\": \"2026-11-24\", \"impressions\":"
+    },
+    {
+      "id": "/admin/music/storage-stats",
+      "method": "GET",
+      "path": "/admin/music/storage-stats",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 83,
+      "notes": "{\"track_count\": 20, \"pending_count\": 0, \"total_duration\": 0, \"avg_duration\": 0, \"estimated_storage_bytes\": 3072000, \"audio_bytes\": 0, \"cover_bytes\": 3072000}"
+    },
+    {
+      "id": "/admin/music/providers",
+      "method": "GET",
+      "path": "/admin/music/providers",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 60,
+      "notes": "{\"connected\": {\"pixabay\": true}}"
+    },
+    {
+      "id": "/admin/seller-payouts",
+      "method": "GET",
+      "path": "/admin/seller-payouts",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 82,
+      "notes": "[]"
+    },
+    {
+      "id": "/seller-payouts/me",
+      "method": "GET",
+      "path": "/seller-payouts/me",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 67,
+      "notes": "{\"_raw\": \"<!DOCTYPE html>\\n<html lang=\\\"en\\\">\\n<head>\\n<meta charset=\\\"utf-8\\\">\\n<title>Error</title>\\n</head>\\n<body>\\n<pre>Cannot GET /api/seller-payouts/me</"
+    },
+    {
+      "id": "/seller/payout-account",
+      "method": "GET",
+      "path": "/seller/payout-account",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 84,
+      "notes": "{\"id\": 5, \"userId\": 1, \"moncashNumber\": null, \"moncashVerified\": false, \"moncashVerifiedAt\": null, \"moncashVerifiedBy\": null, \"moncashRejectedReason\": null, \"ca"
+    },
+    {
+      "id": "/stripe/connect/dashboard-link",
+      "method": "GET",
+      "path": "/stripe/connect/dashboard-link",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 66,
+      "notes": "{\"_raw\": \"<!DOCTYPE html>\\n<html lang=\\\"en\\\">\\n<head>\\n<meta charset=\\\"utf-8\\\">\\n<title>Error</title>\\n</head>\\n<body>\\n<pre>Cannot GET /api/stripe/connect/dash"
+    },
+    {
+      "id": "/payments/stripe/config",
+      "method": "GET",
+      "path": "/payments/stripe/config",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 77,
+      "notes": "{\"_raw\": \"<!DOCTYPE html>\\n<html lang=\\\"en\\\">\\n<head>\\n<meta charset=\\\"utf-8\\\">\\n<title>Error</title>\\n</head>\\n<body>\\n<pre>Cannot GET /api/payments/stripe/con"
+    },
+    {
+      "id": "/transactions?limit=5",
+      "method": "GET",
+      "path": "/transactions?limit=5",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 73,
+      "notes": "{\"_raw\": \"<!DOCTYPE html>\\n<html lang=\\\"en\\\">\\n<head>\\n<meta charset=\\\"utf-8\\\">\\n<title>Error</title>\\n</head>\\n<body>\\n<pre>Cannot GET /api/transactions</pre>\\"
+    },
+    {
+      "id": "/orders?limit=5",
+      "method": "GET",
+      "path": "/orders?limit=5",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 68,
+      "notes": "{\"_raw\": \"<!DOCTYPE html>\\n<html lang=\\\"en\\\">\\n<head>\\n<meta charset=\\\"utf-8\\\">\\n<title>Error</title>\\n</head>\\n<body>\\n<pre>Cannot GET /api/orders</pre>\\n</bod"
+    },
+    {
+      "id": "/cart",
+      "method": "GET",
+      "path": "/cart",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 66,
+      "notes": "{\"_raw\": \"<!DOCTYPE html>\\n<html lang=\\\"en\\\">\\n<head>\\n<meta charset=\\\"utf-8\\\">\\n<title>Error</title>\\n</head>\\n<body>\\n<pre>Cannot GET /api/cart</pre>\\n</body>"
+    },
+    {
+      "id": "/wallet/balance",
+      "method": "GET",
+      "path": "/wallet/balance",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 124,
+      "notes": "{\"balanceUsd\": 9997556, \"availableUsd\": 9997554.5, \"minReservedUsd\": 1.5, \"securityBalance\": 0, \"firstRechargeDone\": true, \"balanceHtg\": 1399657840, \"balanceDop"
+    },
+    {
+      "id": "/referrals/me",
+      "method": "GET",
+      "path": "/referrals/me",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 198,
+      "notes": "{\"_raw\": \"<!DOCTYPE html>\\n<html lang=\\\"en\\\">\\n<head>\\n<meta charset=\\\"utf-8\\\">\\n<title>Error</title>\\n</head>\\n<body>\\n<pre>Cannot GET /api/referrals/me</pre>\\"
+    },
+    {
+      "id": "/promo/active",
+      "method": "GET",
+      "path": "/promo/active",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 142,
+      "notes": "{\"_raw\": \"<!DOCTYPE html>\\n<html lang=\\\"en\\\">\\n<head>\\n<meta charset=\\\"utf-8\\\">\\n<title>Error</title>\\n</head>\\n<body>\\n<pre>Cannot GET /api/promo/active</pre>\\"
+    },
+    {
+      "id": "/tv/programs?limit=5",
+      "method": "GET",
+      "path": "/tv/programs?limit=5",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 141,
+      "notes": "{\"programs\": [{\"id\": 68, \"title\": \"Lady Boss'S Revenge | New Movie 2026 Full Episode | CineLatino Drama\", \"description\": \"\\u2694\\ufe0f **Lady Boss'S Revenge | N"
+    },
+    {
+      "id": "/videos?limit=5",
+      "method": "GET",
+      "path": "/videos?limit=5",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 69,
+      "notes": "{\"_raw\": \"<!DOCTYPE html>\\n<html lang=\\\"en\\\">\\n<head>\\n<meta charset=\\\"utf-8\\\">\\n<title>Error</title>\\n</head>\\n<body>\\n<pre>Cannot GET /api/videos</pre>\\n</bod"
+    },
+    {
+      "id": "neg/admin/agents",
+      "method": "GET",
+      "path": "/admin/agents",
+      "status": 401,
+      "verdict": "PASS",
+      "ms": 56,
+      "notes": "unauth",
+      "auth": false
+    },
+    {
+      "id": "neg/admin/loans",
+      "method": "GET",
+      "path": "/admin/loans",
+      "status": 401,
+      "verdict": "PASS",
+      "ms": 50,
+      "notes": "unauth",
+      "auth": false
+    },
+    {
+      "id": "neg/admin/fraud/events",
+      "method": "GET",
+      "path": "/admin/fraud/events",
+      "status": 401,
+      "verdict": "PASS",
+      "ms": 54,
+      "notes": "unauth",
+      "auth": false
+    },
+    {
+      "id": "neg/admin/music",
+      "method": "GET",
+      "path": "/admin/music",
+      "status": 401,
+      "verdict": "PASS",
+      "ms": 86,
+      "notes": "unauth",
+      "auth": false
+    },
+    {
+      "id": "stripe.mode.detect",
+      "method": "GET",
+      "path": "/stripe/config",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 46,
+      "notes": "mode=live; keyPrefix=pk_live_\u2026 \u2014 checkout/refunds NOT executed (prod live keys)"
+    },
+    {
+      "id": "autoparts.guest.haiti",
+      "method": "GET",
+      "path": "/autoparts/products/search",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 563,
+      "notes": "guest public browse intentional"
+    },
+    {
+      "id": "jobs.list",
+      "method": "GET",
+      "path": "/jobs?limit=5",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 66,
+      "notes": "corrected inventory path"
+    },
+    {
+      "id": "music.artists.admin",
+      "method": "GET",
+      "path": "/admin/music/artists",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 67,
+      "notes": "corrected inventory path"
+    }
+  ]
+}

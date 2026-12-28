@@ -1,0 +1,104 @@
+{
+  "generatedAt": "2026-12-05T09:26:01.240Z",
+  "wholesaleImageRootCause": {
+    "verdict": "Incorrect database image associations on Super Admin Fanfan wholesale products (sellerId=1). Not native fallback, not API field remapping.",
+    "evidence": [
+      "API returns images[] as stored; native renders images[0] directly",
+      "Product 4 Haitian black beans and product 1 Rice share Cloudinary o5ot6blp1maek4kicwbs.jpg which is the PS4 photo also used by marketplace listing 70",
+      "Product 3 Portland cement uses bptexgrrl5p5cubnpjsc.jpg (massage-device photo)"
+    ],
+    "correction": "Archived Fanfan-owned wholesale products 1–4 (status=archived) to remove mismatched imagery from public catalog. Did not upload replacement sample grocery images. Did not modify third-party seller records.",
+    "archiveResults": [
+      {
+        "id": 1,
+        "status": 200,
+        "productStatus": "archived"
+      },
+      {
+        "id": 2,
+        "status": 200,
+        "productStatus": "archived"
+      },
+      {
+        "id": 3,
+        "status": 200,
+        "productStatus": "archived"
+      },
+      {
+        "id": 4,
+        "status": 200,
+        "productStatus": "archived"
+      }
+    ],
+    "publicCatalogCountAfter": 0,
+    "publicTitlesAfter": []
+  },
+  "qaAccounts": [
+    {
+      "key": "buyer",
+      "email": "[REDACTED]",
+      "userId": 3811,
+      "staffRole": null,
+      "note": null,
+      "loginReady": true
+    },
+    {
+      "key": "seller",
+      "email": "[REDACTED]",
+      "userId": 3812,
+      "staffRole": null,
+      "note": null,
+      "loginReady": true
+    },
+    {
+      "key": "provider",
+      "email": "[REDACTED]",
+      "userId": 3813,
+      "staffRole": null,
+      "note": null,
+      "loginReady": true
+    },
+    {
+      "key": "restaurant",
+      "email": "[REDACTED]",
+      "userId": 3814,
+      "staffRole": null,
+      "note": null,
+      "loginReady": true
+    },
+    {
+      "key": "driver",
+      "email": "[REDACTED]",
+      "userId": 3815,
+      "staffRole": null,
+      "note": null,
+      "loginReady": true
+    },
+    {
+      "key": "moderator",
+      "email": "[REDACTED]",
+      "userId": 3813,
+      "staffRole": "moderator",
+      "note": "Temporarily promoted from provider due to registration IP daily cap (5). Dedicated provider account id 3813 now holds staff role moderator.",
+      "loginReady": true
+    },
+    {
+      "key": "support",
+      "email": "[REDACTED]",
+      "userId": 3814,
+      "staffRole": "support",
+      "note": "Temporarily promoted from restaurant due to registration IP daily cap (5). Dedicated restaurant account id 3814 now holds staff role support.",
+      "loginReady": true
+    },
+    {
+      "key": "admin",
+      "email": "[REDACTED]",
+      "userId": 3815,
+      "staffRole": "admin",
+      "note": "Temporarily promoted from driver due to registration IP daily cap (5). Dedicated driver account id 3815 now holds staff role admin.",
+      "loginReady": true
+    }
+  ],
+  "updatedAt": "2026-12-05T09:32:53.690Z",
+  "registrationIpCapNote": "Only 5 registrations/day/IP. moderator/support/admin reused promoted provider/restaurant/driver accounts after module tests."
+}

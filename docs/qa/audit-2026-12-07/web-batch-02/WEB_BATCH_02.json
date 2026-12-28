@@ -1,0 +1,330 @@
+{
+ "date": "2026-12-07",
+ "base": "https://flexamarket.com",
+ "flows": [
+  {
+   "id": "1",
+   "name": "Login via UI",
+   "verdict": "PASS",
+   "steps": [
+    "filled form, accepted EULA, clicked Sign In"
+   ],
+   "screens": [
+    "screens/01a_login_filled.png",
+    "screens/01b_after_login_home.png"
+   ],
+   "notes": [
+    "url after login /, token stored=true"
+   ]
+  },
+  {
+   "id": "2",
+   "name": "Home \u2192 search \u2192 listing PDP",
+   "verdict": "PASS",
+   "steps": [
+    "home loaded",
+    "clicked a category link -> /search",
+    "typed \"brosse\" in header search -> /search?q=brosse",
+    "opened first result /listings/145 -> /listings/145"
+   ],
+   "screens": [
+    "screens/02a_category_results.png",
+    "screens/02b_search_results.png",
+    "screens/02c_pdp.png"
+   ],
+   "notes": [
+    "categoryClickUsed=true; PDP notFound=false; AddToCart visible=7>0"
+   ]
+  },
+  {
+   "id": "3",
+   "name": "Sell form fill (stop before publish)",
+   "verdict": "PASS",
+   "steps": [
+    "filled title",
+    "expanded \"Pricing & Inventory\" section",
+    "filled price 9.99"
+   ],
+   "screens": [
+    "screens/03a_sell_title.png",
+    "screens/03b_sell_category_sheet.png",
+    "screens/03c_sell_category_selected.png",
+    "screens/03d_sell_price.png",
+    "screens/03e_sell_state_before_publish_NOT_clicked.png"
+   ],
+   "notes": [
+    "category options sample: Close / \u26a1 Appliances / \ud83c\udfa8 Art & Collectibles / \ud83c\udf7c Baby & Kids / \ud83d\udc84 Beauty & Health / \ud83d\udcda Books & Education",
+    "category button text now: \u26a1 Appliances Air Conditioners",
+    "price field filled: 9.99",
+    "STOPPED before publish; nothing submitted, no listing created",
+    "Script post-check threw only because title input was inside collapsed accordion; screenshots 03d/03e confirm title+category+price 9.99 filled. Verdict corrected manually."
+   ]
+  },
+  {
+   "id": "4",
+   "name": "Settings: preferences visible",
+   "verdict": "PASS",
+   "steps": [
+    "clicked Preferences row -> /settings/preferences"
+   ],
+   "screens": [
+    "screens/04a_settings_home.png",
+    "screens/04b_settings_preferences.png"
+   ],
+   "notes": [
+    "settings links: /settings,/settings/country-region,/settings/videos,/settings/identity,/settings/security,/settings/addresses,/settings/payments,/settings/analytics,/settings/notifications,/settings/privacy,/settings/preferences,/settings/help",
+    "toggles/selects visible=3; text: Skip to content | FLEXA MARKET | Search | My Account | 34 | Quick jump | \u2318K | \ud83c\uddfa\ud83c\uddf8 | EN | F | Aktive notifikasyon sou na"
+   ]
+  },
+  {
+   "id": "5",
+   "name": "Admin sidebar raw i18n keys",
+   "verdict": "FAIL",
+   "steps": [
+    "clicked Users -> /admin/users",
+    "clicked appeals item -> /admin/appeals"
+   ],
+   "screens": [
+    "screens/05a_admin_dashboard.png",
+    "screens/05b_admin_users.png",
+    "screens/05c_admin_appeals.png"
+   ],
+   "notes": [
+    "raw i18n keys visible: admin.tabAppeals, adminNav.homeBanners, adminNav.restaurants, adminNav.services, adminNav.wholesale, adminNav.aiControl",
+    "admin/users loaded text: Skip to content | Flexa Control | Super Admin | Overview | Dashboard | Operations queue | admin.tabA"
+   ],
+   "rawKeys": [
+    "admin.tabAppeals",
+    "adminNav.homeBanners",
+    "adminNav.restaurants",
+    "adminNav.services",
+    "adminNav.wholesale",
+    "adminNav.aiControl"
+   ]
+  },
+  {
+   "id": "6",
+   "name": "Admin media reviews queue",
+   "verdict": "PARTIAL",
+   "steps": [],
+   "screens": [
+    "screens/06a_booster_media_reviews_page.png"
+   ],
+   "notes": [
+    "GET /api/admin/media-reviews -> 200 {\"reviews\":[{\"id\":8,\"scope\":\"listing_image\",\"entityId\":168,\"assetUrl\":\"/api/storage/wasabi-image?key",
+    "/booster/media final=/booster/media text: Skip to content | FLEXA MARKET | Search | My Account | 34 | Quick jump | \u2318K | \ud83c\uddfa\ud83c\uddf8 | EN | F | Aktive notifikasyon sou navigat\u00e8 a | Resevwa yon al\u00e8t imedyatman l",
+    "admin web UI link for media reviews present in sidebar: false"
+   ]
+  },
+  {
+   "id": "7a",
+   "name": "Cart",
+   "verdict": "PASS",
+   "steps": [],
+   "screens": [
+    "screens/07a_cart.png"
+   ],
+   "notes": [
+    "Skip to content | FLEXA MARKET | Search | My Account | 34 | Quick jump | \u2318K | \ud83c\uddfa\ud83c\uddf8 | EN | F | Aktive notifikasyon sou navigat\u00e8 a | Resevwa y"
+   ]
+  },
+  {
+   "id": "7b",
+   "name": "Orders",
+   "verdict": "PASS",
+   "steps": [],
+   "screens": [
+    "screens/07b_orders.png"
+   ],
+   "notes": [
+    "Skip to content | FLEXA MARKET | Search | My Account | 34 | Quick jump | \u2318K | \ud83c\uddfa\ud83c\uddf8 | EN | F | Aktive notifikasyon sou navigat\u00e8 a | Resevwa y",
+    "heading=My Orders; order cards=2"
+   ]
+  },
+  {
+   "id": "7c",
+   "name": "Messages open conversation",
+   "verdict": "PASS",
+   "steps": [
+    "clicked first conversation row"
+   ],
+   "screens": [
+    "screens/07c_messages.png",
+    "screens/07d_message_thread.png"
+   ],
+   "notes": [
+    "Skip to content | Flexa Market | Buy \u00b7 Sell \u00b7 Delivery | Search | My Account | 34 | Quick jump | \u2318K | \ud83c\uddfa\ud83c\uddf8 | EN | F | Aktive notifikasyon so"
+   ]
+  },
+  {
+   "id": "8",
+   "name": "Wholesale + Restaurant interactive nav",
+   "verdict": "PASS",
+   "steps": [
+    "wholesale: clicked Suppliers -> /wholesale/map",
+    "restaurant: clicked \"Popular Dishes\" -> /restaurant/discover?sort=popular"
+   ],
+   "screens": [
+    "screens/08a_wholesale_home.png",
+    "screens/08b_wholesale_catalog.png",
+    "screens/08c_restaurant_home.png",
+    "screens/08d_restaurant_nav_click.png"
+   ],
+   "notes": [
+    "wholesale catalog: Skip to content | Flexa Wholesale | B2B Marketplace \u00b7 Buy in Bulk | \ud83c\udded\ud83c\uddf9 | Haiti | EN | Messages | O",
+    "restaurant after nav: Skip to content | Flexa Restaurant | Order \u00b7 Discover \u00b7 List Your Restaurant | \ud83c\udded\ud83c\uddf9 | Haiti | EN | M"
+   ]
+  }
+ ],
+ "errors": [
+  {
+   "flow": "7c",
+   "type": "http",
+   "msg": "504 POST /api/messages/663/translate"
+  },
+  {
+   "flow": "7c",
+   "type": "http",
+   "msg": "504 POST /api/messages/665/translate"
+  }
+ ],
+ "missingTranslationKeysInConsole": [
+  "home.heroTechTitle",
+  "home.heroTechSubtitle",
+  "home.heroTechBody",
+  "home.heroFashionTitle",
+  "home.heroFashionSubtitle",
+  "home.heroFashionBody",
+  "home.heroHomeTitle",
+  "home.heroHomeSubtitle",
+  "home.heroHomeBody",
+  "home.heroDealsTitle",
+  "home.heroDealsSubtitle",
+  "home.heroDealsBody",
+  "home.heroSellTitle",
+  "home.heroSellSubtitle",
+  "home.heroSellBody",
+  "home.heroModulesTitle",
+  "home.heroModulesSubtitle",
+  "home.heroModulesBody",
+  "home.heroBeautyTitle",
+  "home.heroBeautySubtitle",
+  "home.heroBeautyBody",
+  "home.heroServicesTitle",
+  "home.heroServicesSubtitle",
+  "home.heroServicesBody",
+  "home.heroAutopartsTitle",
+  "home.heroAutopartsSubtitle",
+  "home.heroAutopartsBody",
+  "home.heroMusicTitle",
+  "home.heroMusicSubtitle",
+  "home.heroMusicBody",
+  "home.homepagePromotions",
+  "home.previousSlide",
+  "home.nextSlide",
+  "home.slide",
+  "home.pauseCarousel",
+  "search.discover",
+  "listing.trustSecure",
+  "listing.trustShip",
+  "listing.trustProtect",
+  "listing.shippingAtCheckout",
+  "listing.reportSeller",
+  "listing.officialStore",
+  "listing.seeMore",
+  "sell.listingChecklist",
+  "sell.atLeastOnePhoto",
+  "sell.deliveryInfo",
+  "sell.optional",
+  "sell.scanImage",
+  "sell.applySuggestions",
+  "sell.generateDescription",
+  "sell.skipAi",
+  "sell.draftSavedAt",
+  "categories.air-conditioners",
+  "categories.fans",
+  "categories.generators",
+  "categories.small-appliances",
+  "categories.refrigerators",
+  "categories.solar",
+  "categories.stoves-ovens",
+  "categories.washers-dryers",
+  "categories.water-dispensers",
+  "categories.water-pumps",
+  "settings.countryRegion",
+  "settings.countryRegionSub",
+  "checkout.savedAddresses",
+  "checkout.savedAddressesHint",
+  "accountCenter.ordersSub",
+  "accountCenter.favoritesSub",
+  "admin.tabAppeals",
+  "adminNav.homeBanners",
+  "adminNav.groupModules",
+  "adminNav.restaurants",
+  "adminNav.services",
+  "adminNav.wholesale",
+  "adminNav.aiControl",
+  "adminControl.commandCenter",
+  "adminNav.payments",
+  "adminNav.analytics",
+  "adminNav.more",
+  "adminControl.globalRegistered",
+  "adminControl.uniqueAccountsHint",
+  "adminControl.onlineNow",
+  "adminControl.openUsers",
+  "adminControl.onlineUsers",
+  "adminControl.activeUsers",
+  "adminControl.newToday",
+  "adminControl.newWeek",
+  "adminControl.newMonth",
+  "adminControl.buyers",
+  "adminControl.sellers",
+  "adminControl.verifiedUsers",
+  "adminControl.suspended",
+  "adminControl.anonVisitors",
+  "adminControl.orders",
+  "adminControl.gmv",
+  "adminControl.periodToday",
+  "adminControl.period7d",
+  "adminControl.period30d",
+  "adminControl.periodYear",
+  "adminControl.visitors",
+  "adminControl.activeNow",
+  "adminControl.revenue",
+  "adminControl.new7d",
+  "adminControl.visitorsOverview",
+  "adminControl.uniqueHint",
+  "adminControl.trafficBreakdown",
+  "adminControl.guests",
+  "adminControl.registered",
+  "adminControl.topCountries",
+  "adminControl.noCountryData",
+  "adminControl.sendPush",
+  "adminControl.sendPushSub",
+  "adminControl.modules",
+  "adminControl.usersByCountry",
+  "adminControl.usersByCountryHint",
+  "orderTracking.purchases",
+  "orderTracking.heroHint",
+  "orderTracking.kpiAll",
+  "common.user",
+  "messages.playbackSpeed",
+  "wholesale.brandLineDesktop",
+  "wholesale.searchPlaceholderDesktop",
+  "wholesale.heroWholesaleOnly",
+  "wholesale.heroVerified",
+  "wholesale.heroMultiWh",
+  "wholesale.sellCardTitle",
+  "wholesale.sellCardBody",
+  "wholesale.inStock",
+  "wholesale.outOfStock",
+  "restaurant.brandLineDesktop",
+  "restaurant.searchPlaceholderDesktop",
+  "restaurant.listCardTitle",
+  "restaurant.listCardBody",
+  "restaurant.emptyAreaTitle",
+  "restaurant.emptyAreaBody",
+  "restaurant.favorites",
+  "restaurant.discover"
+ ]
+}

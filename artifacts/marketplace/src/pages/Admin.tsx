@@ -3,6 +3,7 @@ import AdminOperationsQueue from "@/components/admin/AdminOperationsQueue";
 import AdminAppealsPanel from "@/components/admin/AdminAppealsPanel";
 import SupportAdminPanel from "@/components/SupportAdminPanel";
 import AdminDeliveryPanel from "@/components/AdminDeliveryPanel";
+import { useAdminCountry } from "@/contexts/admin-country";
 import AdminOrdersPanel from "@/components/AdminOrdersPanel";
 import AdminAuditPanel from "@/pages/AdminAuditPanel";
 import AdminReferralPanel from "@/pages/AdminReferralPanel";
@@ -15,6 +16,17 @@ import { useTranslation } from "react-i18next";
 import { useLocation, useSearch, Link } from "wouter";
 import { AndroidInlineRouteContext } from "@/contexts/android-inline-route";
 import AdminCardCancellations from "@/components/AdminCardCancellations";
+import AdminControlCenterDashboard from "@/components/admin/AdminControlCenterDashboard";
+import AdminModerationCenter from "@/components/admin/AdminModerationCenter";
+import AdminListingPhotoGallery from "@/components/admin/AdminListingPhotoGallery";
+import AdminPromoVideoWatch from "@/components/admin/AdminPromoVideoWatch";
+import {
+  dashboardSection,
+  adminPathToTab,
+  adminTabToPath,
+  ADMIN_PRIMARY_SECTIONS,
+  adminSectionTitleKey,
+} from "@/components/admin/adminSections";
 import {
   Shield, Users, Package, Flag, DollarSign, Ban, Trash2, AlertTriangle,
   CheckCircle2, UserX, RotateCcw, Zap, Star, Crown, Activity,
@@ -178,9 +190,11 @@ function BroadcastEmailPanel() {
       {htmlBody.trim() && (
         <div className="space-y-1.5">
           <Label className="text-sm font-semibold">Aperçu</Label>
-          <div
-            className="border border-border rounded-xl p-4 bg-white dark:bg-zinc-900 text-sm prose prose-sm dark:prose-invert max-w-none"
-            dangerouslySetInnerHTML={{ __html: htmlBody }}
+          <iframe
+            title="Broadcast email preview"
+            sandbox=""
+            srcDoc={htmlBody}
+            className="w-full min-h-[240px] border border-border rounded-xl bg-white"
           />
         </div>
       )}
@@ -263,10 +277,13 @@ function BroadcastEmailPanel() {
   );
 }
 
+/** Dense Seller-Central-style KPI cell (bordered metric, not a colorful card). */
 function StatCard({
-  icon: Icon, label, value, color, bg, alert = false, onClick,
+  icon: Icon, label, value, alert = false, onClick,
 }: {
-  icon: any; label: string; value: number | string; color: string; bg: string; alert?: boolean; onClick?: () => void;
+  icon: any; label: string; value: number | string; alert?: boolean; onClick?: () => void;
+  /** @deprecated kept optional for call-site compatibility */
+  color?: string; bg?: string;
 }) {
   const isAlert = alert && Number(value) > 0;
   return (
@@ -275,21 +292,32 @@ function StatCard({
       tabIndex={onClick ? 0 : undefined}
       onClick={onClick}
       onKeyDown={onClick ? e => e.key === "Enter" && onClick() : undefined}
-      className={`relative overflow-hidden rounded-2xl border p-4 transition-all select-none
-        ${isAlert ? "border-amber-400 bg-amber-50/60 dark:bg-amber-950/20" : `${bg} border-border/60`}
-        ${onClick ? "cursor-pointer hover:shadow-md hover:-translate-y-0.5 active:scale-[0.98]" : ""}
+      className={`relative flex flex-col justify-between min-h-[72px] border px-3 py-2.5 select-none bg-background
+        ${isAlert ? "border-amber-500/80 bg-amber-50/40 dark:bg-amber-950/15" : "border-border"}
+        ${onClick ? "cursor-pointer hover:bg-muted/40 active:bg-muted/60" : ""}
       `}
     >
-      <div className={`inline-flex h-10 w-10 items-center justify-center rounded-xl ${color} mb-3 shadow-sm`}>
-        <Icon className="h-5 w-5" />
+      <div className="flex items-center justify-between gap-1">
+        <p className="text-[10px] uppercase tracking-wide text-muted-foreground font-semibold leading-tight truncate">{label}</p>
+        <Icon className={`h-3.5 w-3.5 shrink-0 ${isAlert ? "text-amber-600" : "text-muted-foreground"}`} />
       </div>
-      <p className={`text-2xl font-black leading-none ${isAlert ? "text-amber-600 dark:text-amber-400" : "text-foreground"}`}>
-        {value}
+      <p className={`text-xl font-bold tabular-nums leading-none mt-1.5 ${isAlert ? "text-amber-700 dark:text-amber-400" : "text-foreground"}`}>
+        {typeof value === "number" ? value.toLocaleString() : value}
       </p>
-      <p className="text-[11px] text-muted-foreground mt-1 font-medium">{label}</p>
       {isAlert && (
-        <span className="absolute top-2 right-2 h-2 w-2 rounded-full bg-amber-500 animate-pulse" />
+        <span className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full bg-amber-500" />
       )}
+    </div>
+  );
+}
+
+function VisitStat({ label, value, emphasize = false }: { label: string; value: number; emphasize?: boolean }) {
+  return (
+    <div className={`flex flex-col gap-0.5 px-3 py-2.5 border-border ${emphasize ? "bg-primary/5" : "bg-background"}`}>
+      <p className="text-[10px] uppercase tracking-wide text-muted-foreground font-semibold">{label}</p>
+      <p className={`text-2xl font-bold tabular-nums leading-none ${emphasize ? "text-primary" : "text-foreground"}`}>
+        {value.toLocaleString()}
+      </p>
     </div>
   );
 }
@@ -347,8 +375,9 @@ const MODERATOR_TABS = new Set(["operations", "appeals", "users", "flagged", "re
 
 export default function Admin() {
   const { user, isLoading } = useAuth();
+  const { effectiveCountry: financeCountry } = useAdminCountry();
   const { t } = useTranslation();
-  const [, setLocation] = useLocation();
+  const [location, setLocation] = useLocation();
   const search = useSearch();
   const isAndroidInlineRoute = useContext(AndroidInlineRouteContext);
   const { toast } = useToast();
@@ -456,7 +485,8 @@ export default function Admin() {
   const [stripeCommission, setStripeCommission] = useState<number>(8);
   const [stripeCommissionInput, setStripeCommissionInput] = useState<string>("8");
   const [stripeLoading, setStripeLoading] = useState(false);
-  const [resetPwResult, setResetPwResult] = useState<{ name: string; tempPassword: string } | null>(null);
+  const [resetPwResult, setResetPwResult] = useState<{ name: string; message: string; expiresAt?: string; requestId?: string } | null>(null);
+  const [deleteReason, setDeleteReason] = useState("");
   const [refundTarget, setRefundTarget] = useState<any | null>(null);
   const [refundReason, setRefundReason] = useState("");
 
@@ -519,25 +549,40 @@ export default function Admin() {
   const [logsDateFrom, setLogsDateFrom] = useState(_initParams.get("dateFrom") || "");
   const [logsDateTo, setLogsDateTo] = useState(_initParams.get("dateTo") || "");
 
-  // Tab state is URL-driven so deep links like /admin?tab=support&thread=42
-  // (used by support push notifications) land users in the right place.
-  // We default to "operations" here (a safe value that is always available) and
-  // let an effect promote to "flagged" later once the user list has loaded —
-  // referencing `flaggedUsers` directly here would be a TDZ access since it
-  // is derived from `users` further down in this component.
+  // Section routing: prefer dedicated paths (/admin/operations, …). Legacy
+  // /admin?tab=… deep links still work and redirect to the path when mapped.
   const initialQuery = new URLSearchParams(search);
-  const initialTab = initialQuery.get("tab") || "operations";
+  const pathTab = adminPathToTab(location);
+  const dashboardTab = dashboardSection(initialQuery.get("tab"), {
+    superAdmin: isSuperAdmin, admin: isAdminOrSuperAdmin, payments: can("payments"),
+  });
+  const initialTab = pathTab === "dashboard" ? dashboardTab : pathTab || "operations";
   const initialDeepThread = initialQuery.get("thread");
   const [adminTab, setAdminTabState] = useState<string>(initialTab);
-  const [tabExplicitlySet, setTabExplicitlySet] = useState<boolean>(initialQuery.has("tab"));
+  const [tabExplicitlySet, setTabExplicitlySet] = useState<boolean>(
+    initialQuery.has("tab") || (!!pathTab && pathTab !== "dashboard"),
+  );
+  const isDashboardView = pathTab === "dashboard" && dashboardTab === "dashboard";
+  const isSecurityView = pathTab === "security";
+  const isDedicatedSection = !!pathTab && !isDashboardView;
+
   const setAdminTab = (next: string) => {
     setAdminTabState(next);
     setTabExplicitlySet(true);
-    if (!isAndroidInlineRoute && typeof window !== "undefined") {
+    if (isAndroidInlineRoute) return;
+    const dedicated = adminTabToPath(next);
+    if (dedicated) {
+      const thread = next === "support" ? new URLSearchParams(search).get("thread") : null;
+      setLocation(thread ? `${dedicated}?thread=${thread}` : dedicated);
+      return;
+    }
+    if (typeof window !== "undefined") {
       const url = new URL(window.location.href);
+      url.pathname = "/admin";
       url.searchParams.set("tab", next);
       if (next !== "support") url.searchParams.delete("thread");
       window.history.replaceState({}, "", url.toString());
+      setLocation(url.pathname + url.search);
     }
   };
   const goToTab = (next: string, extra?: () => void) => {
@@ -545,6 +590,39 @@ export default function Admin() {
     setAdminTab(next);
     setTimeout(() => tabsSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
   };
+
+  // Keep tab state synced when navigating via sidebar dedicated routes.
+  useEffect(() => {
+    const fromPath = adminPathToTab(location);
+    if (!fromPath) return;
+    if (fromPath === "dashboard") {
+      setAdminTabState(dashboardTab);
+      setTabExplicitlySet(dashboardTab !== "dashboard");
+      return;
+    }
+    if (fromPath === "security") {
+      // Security page shows password panel + moderation logs.
+      setAdminTabState("logs");
+      setTabExplicitlySet(true);
+      return;
+    }
+    setAdminTabState(fromPath);
+    setTabExplicitlySet(true);
+  }, [location, dashboardTab]);
+
+  // Redirect legacy /admin?tab=operations → /admin/operations (etc.)
+  useEffect(() => {
+    if (isAndroidInlineRoute) return;
+    const q = new URLSearchParams(search);
+    const legacyTab = q.get("tab");
+    if (!legacyTab) return;
+    const pathOnly = location.split("?")[0].replace(/\/$/, "") || "/";
+    if (pathOnly !== "/admin") return;
+    const dedicated = adminTabToPath(legacyTab);
+    if (!dedicated) return;
+    const thread = q.get("thread");
+    setLocation(thread && legacyTab === "support" ? `${dedicated}?thread=${thread}` : dedicated);
+  }, [location, search, isAndroidInlineRoute, setLocation]);
 
   useEffect(() => {
     // Updating the real URL inside Android's in-document menu makes older
@@ -605,10 +683,11 @@ export default function Admin() {
   });
 
   // Apply the global admin view country filter to all sub-filters at once.
+  // Listing/user country fields store full names ("Haiti"), not ISO codes.
   const applyAdminViewCountry = (c: "all" | "HT" | "DO") => {
     setAdminViewCountry(c);
     if (typeof window !== "undefined") localStorage.setItem("admin_view_country", c);
-    const v = c === "all" ? "all" : c;
+    const v = c === "all" ? "all" : c === "HT" ? "Haiti" : "Dominican Republic";
     setUserCountryFilter(v);
     setListingCountryFilter(v);
     setBoostCountryFilter(v);
@@ -769,7 +848,7 @@ export default function Admin() {
     }, [user, isLoading, hasAdminPanelAccess]);
 
   useEffect(() => {
-    if (isModerator && !MODERATOR_TABS.has(adminTab)) {
+    if (isModerator && adminTab !== "dashboard" && !MODERATOR_TABS.has(adminTab)) {
       setAdminTabState("operations");
     }
   }, [isModerator, adminTab]);
@@ -821,7 +900,10 @@ export default function Admin() {
         }
       } catch {}
       if ((user as any)?.isSuperAdmin) {
-        try { const opts = await adminFetch("/api/admin/scope-options", "GET"); setScopeOptions(opts); } catch {}
+        try {
+          const opts = await adminFetch("/api/admin/scope-options", "GET");
+          setScopeOptions(Array.isArray(opts) ? opts : []);
+        } catch {}
       }
     })();
   }, [user, hasAdminPanelAccess]);
@@ -1603,7 +1685,7 @@ export default function Admin() {
     try {
       const qs = status === "all" ? "" : `?status=${status}`;
       const data = await adminFetch(`/api/admin/moderation${qs}`, "GET");
-      setModerationQueue(data);
+      setModerationQueue(Array.isArray(data) ? data : (data?.items ?? []));
     } catch (e: any) {
       toast({ title: "Failed to load queue", description: e?.message ?? "", variant: "destructive" });
     }
@@ -1630,6 +1712,23 @@ export default function Admin() {
       invalidate();
     } catch (e: any) {
       toast({ title: "Failed to reject", description: e?.message ?? "", variant: "destructive" });
+    }
+  };
+
+  const handleModerationSuspend = async (id: number) => {
+    const reason = window.prompt(
+      t("modCenter.suspendPrompt", { defaultValue: "Reason for suspending this listing from discovery:" }),
+      t("modCenter.suspendDefault", { defaultValue: "Suspended by moderator" }),
+    );
+    if (reason === null || !reason.trim()) return;
+    if (!window.confirm(t("modCenter.suspendConfirm", { defaultValue: "Suspend this listing?" }))) return;
+    try {
+      await adminFetch(`/api/admin/moderation/${id}/suspend`, "POST", { reason: reason.trim() });
+      toast({ title: t("modCenter.suspended", { defaultValue: "Listing suspended" }) });
+      await loadModerationQueue();
+      invalidate();
+    } catch (e: any) {
+      toast({ title: "Failed to suspend", description: e?.message ?? "", variant: "destructive" });
     }
   };
 
@@ -1859,9 +1958,14 @@ export default function Admin() {
 
   const handleBan = (id: number) => {
     if (!confirm(t("admin.confirmBan"))) return;
+    const reason = window.prompt("Reason for blocking this account:")?.trim();
+    if (!reason || reason.length < 10 || reason.length > 500) {
+      toast({ title: "A clear explanation of 10-500 characters is required", variant: "destructive" });
+      return;
+    }
     act(`ban-${id}`, async () => {
-      await adminFetch(`/api/admin/users/${id}/ban`);
-      toast({ title: "🚫 Itilizatè a sipande avèk siksè." });
+      await adminFetch(`/api/admin/users/${id}/ban`, "POST", { reason });
+      toast({ title: "User blocked" });
     });
   };
 
@@ -1885,10 +1989,22 @@ export default function Admin() {
     if (!deleteTarget) return;
     const key = `del-${deleteTarget.id}`;
     const path = deleteTarget.type === "user" ? `/api/admin/users/${deleteTarget.id}` : undefined;
+    if (deleteTarget.type === "user") {
+      if (!deleteReason.trim() || deleteReason.trim().length < 5) {
+        toast({ title: "Deletion reason required", description: "Provide at least 5 characters.", variant: "destructive" });
+        return;
+      }
+      if (!confirm(`Confirm soft-delete for ${deleteTarget.name}? Personal data will be anonymized. Financial records are retained.`)) return;
+    }
+    const reason = deleteReason.trim();
     setDeleteTarget(null);
+    setDeleteReason("");
     await act(key, async () => {
-      if (deleteTarget.type === "user") await adminFetch(path!, "DELETE");
-      else await adminFetch(`/api/listings/${deleteTarget.id}`, "DELETE");
+      if (deleteTarget.type === "user") {
+        await adminFetch(path!, "DELETE", { confirm: true, reason });
+      } else {
+        await adminFetch(`/api/listings/${deleteTarget.id}`, "DELETE");
+      }
       toast({ title: t("admin.deleted", { type: deleteTarget.type === "user" ? t("admin.tabUsers") : t("admin.tabListings") }) });
     });
   };
@@ -1957,7 +2073,11 @@ export default function Admin() {
 
   const handleRestrictConfirm = async () => {
     if (!restrictTarget) return;
-    const durationDays = restrictDuration === "0" ? null : parseInt(restrictDuration, 10);
+    const durationDays = Number(restrictDuration);
+    if (restrictNotes.trim().length < 10 || restrictNotes.trim().length > 480 || !Number.isInteger(durationDays) || durationDays < 1 || durationDays > 3650) {
+      toast({ title: "Rezon klè ak dire 1–3650 jou obligatwa", variant: "destructive" });
+      return;
+    }
     await act(`restrict-${restrictTarget.id}`, async () => {
       await adminFetch(`/api/admin/users/${restrictTarget.id}/restrict`, "POST", {
         reason: restrictReason,
@@ -1978,18 +2098,23 @@ export default function Admin() {
     });
   };
 
-  const handleResetCountryLock = (id: number) => {
-    if (!confirm(t("admin.confirmResetCountryLock"))) return;
-    act(`reset-country-${id}`, async () => {
-      await adminFetch(`/api/admin/users/${id}/reset-country-lock`, "POST");
-      toast({ title: t("admin.countryLockReset") });
+  const handleResetCountryLock = (_id: number) => {
+    toast({
+      title: t("adminUsers.countryReadOnly", {
+        defaultValue: "Registered country is read-only and cannot be changed.",
+      }),
+      variant: "destructive",
     });
   };
 
-  const handleSetCountry = (id: number, country: string) => act(`set-country-${id}`, async () => {
-    await adminFetch(`/api/admin/users/${id}/set-country`, "POST", { country });
-    toast({ title: t("admin.countrySet", { country }) });
-  });
+  const handleSetCountry = (_id: number, _country: string) => {
+    toast({
+      title: t("adminUsers.countryReadOnly", {
+        defaultValue: "Registered country is read-only and cannot be changed.",
+      }),
+      variant: "destructive",
+    });
+  };
 
   const getUserRiskLevel = (u: any) => {
     if (u.isTrusted) return "trusted";
@@ -2060,20 +2185,36 @@ export default function Admin() {
   };
 
   const handleVerify = (id: number) => act(`verify-${id}`, async () => {
-    await adminFetch(`/api/admin/users/${id}/verify`, "POST", {});
-    toast({ title: "User identity verified" });
+    try {
+      await adminFetch(`/api/admin/users/${id}/verify`, "POST", { decision: "approve" });
+      toast({ title: "Identity verified via KYC review" });
+    } catch (e: any) {
+      toast({
+        title: "Verification blocked",
+        description: e?.message ?? "A pending KYC application with documents is required.",
+        variant: "destructive",
+      });
+      throw e;
+    }
   });
 
   const handleUnverify = (id: number) => act(`unverify-${id}`, async () => {
-    await adminFetch(`/api/admin/users/${id}/unverify`, "POST", {});
+    const reason = prompt("Reason for removing verification:");
+    if (!reason?.trim()) return;
+    await adminFetch(`/api/admin/users/${id}/unverify`, "POST", { reason: reason.trim() });
     toast({ title: "Verification removed" });
   });
 
   const handleResetPassword = async (u: any) => {
-    if (!confirm(`Reset password for ${u.name}? They will be notified and you'll receive a temporary password to share securely.`)) return;
+    if (!confirm(`Send a secure password reset link to ${u.name}? You will NOT receive a password. Their sessions will be signed out.`)) return;
     await act(`resetpw-${u.id}`, async () => {
       const r = await adminFetch(`/api/admin/users/${u.id}/reset-password`, "POST", {});
-      setResetPwResult({ name: u.name, tempPassword: r.tempPassword });
+      setResetPwResult({
+        name: u.name,
+        message: r.message ?? "Reset link sent to the user's verified email.",
+        expiresAt: r.expiresAt,
+        requestId: r.requestId,
+      });
     });
   };
 
@@ -2398,9 +2539,28 @@ export default function Admin() {
     }
   };
 
-  const loadPayments = async () => {
-    try { const data = await adminFetch("/api/admin/payments", "GET"); setPayments(data); }
-    catch (e: any) { toast({ title: "Failed to load payments", description: e?.message ?? "", variant: "destructive" }); }
+  const [paymentPage, setPaymentPage] = useState(0);
+  const [paymentsBusy, setPaymentsBusy] = useState(false);
+  const paymentRequest = useRef(0);
+  const loadPayments = async (page = paymentPage) => {
+    const version = ++paymentRequest.current;
+    setPaymentsBusy(true);
+    try {
+      const params = new URLSearchParams({limit: "50", offset: String(page * 50)});
+      if (financeCountry) params.set("country", financeCountry);
+      if (paymentsFilter !== "all" && paymentsFilter !== "suspicious") params.set("status", paymentsFilter);
+      const data = await adminFetch("/api/admin/payments?" + params, "GET");
+      if (version !== paymentRequest.current) return;
+      if (!Array.isArray(data)) throw new Error("Invalid payment response");
+      setPayments(data);
+      setPaymentPage(page);
+    } catch (e: any) {
+      if (version !== paymentRequest.current) return;
+      setPayments([]);
+      toast({ title: "Failed to load payments", description: e?.message ?? "", variant: "destructive" });
+    } finally {
+      if (version === paymentRequest.current) setPaymentsBusy(false);
+    }
   };
 
   const loadStripeData = async () => {
@@ -2439,19 +2599,56 @@ export default function Admin() {
   };
 
   const handleMarkVerified = (id: number) => act(`mverify-${id}`, async () => {
-    await adminFetch(`/api/admin/payments/${id}/mark-verified`, "POST", {});
-    toast({ title: "Payment marked verified" });
-    await loadPayments();
+    try {
+      const payment = payments.find((p: any) => p.id === id);
+      const method = String(payment?.paymentMethod ?? "").toLowerCase();
+      const looksStripe = payment?.stripeManaged || method.includes("stripe") || method.includes("card") || !!payment?.stripePaymentIntentId;
+      const body: Record<string, string> = {};
+      if (!looksStripe) {
+        const evidenceReason = prompt("Offline verification reason (required):") ?? "";
+        const evidenceRef = prompt("Evidence / receipt reference (required):") ?? "";
+        if (evidenceReason.trim().length < 10 || !evidenceRef.trim()) {
+          toast({ title: "Evidence required", description: "Offline payments need reason + reference.", variant: "destructive" });
+          return;
+        }
+        body.evidenceReason = evidenceReason.trim();
+        body.evidenceRef = evidenceRef.trim();
+      }
+      const mfaCode = prompt("MFA code if enrolled (leave blank otherwise)");
+      if (mfaCode === null) return;
+      if (mfaCode.trim()) body.mfaCode = mfaCode.trim();
+      await adminFetch(`/api/admin/payments/${id}/mark-verified`, "POST", body);
+      toast({ title: looksStripe ? "Payment reconciled with Stripe" : "Offline payment verified with evidence" });
+      await loadPayments();
+    } catch (e: any) {
+      toast({ title: "Verification failed", description: e?.message ?? "Payment was not marked completed.", variant: "destructive" });
+      throw e;
+    }
   });
 
+  useEffect(() => {
+    if (pathTab !== "dashboard" || !hasAdminPanelAccess) return;
+    switch (dashboardTab) {
+      case "views": void loadViewAnalytics(); break;
+      case "payments": setPayments([]); void loadPayments(0); break;
+      case "boosts": void loadBoostRecords(); break;
+      case "employer-apps": void loadEmployerApps(); break;
+      case "wallet": void loadWalletAdmin(); break;
+      case "fees": void loadPlatformFees(); break;
+      case "revenue": void loadPlatformRevenue(); break;
+    }
+  }, [dashboardTab, pathTab, hasAdminPanelAccess, paymentsFilter, financeCountry]);
+
+  const [refundMfa, setRefundMfa] = useState("");
   const handleRefund = async () => {
-    if (!refundTarget) return;
+    if (!isSuperAdmin || !refundTarget || !refundReason.trim() || actioning) return;
     const id = refundTarget.id;
     const reason = refundReason;
-    setRefundTarget(null); setRefundReason("");
+    setRefundMfa("");
     await act(`refund-${id}`, async () => {
-      await adminFetch(`/api/admin/payments/${id}/refund`, "POST", { reason });
-      toast({ title: "Refund issued" });
+      await adminFetch(`/api/admin/payments/${id}/refund`, "POST", { reason, mfaCode: refundMfa.trim() || undefined });
+      setRefundTarget(null); setRefundReason("");
+      toast({ title: "Offline refund recorded" });
       await loadPayments();
     });
   };
@@ -2557,54 +2754,95 @@ export default function Admin() {
     }
   };
 
+  const sectionHeading = isDashboardView
+    ? (isModerator ? t("adminDash.modTitle") : t("adminControl.title"))
+    : t(adminSectionTitleKey(pathTab || adminTab), {
+        defaultValue: (pathTab || adminTab).replace(/^\w/, (c) => c.toUpperCase()),
+      });
+
+  // Dedicated Moderation Control Center (visual redesign; real APIs).
+  if (pathTab === "moderation") {
+    return <AdminModerationCenter />;
+  }
+
   return (
-    <div className="max-w-7xl mx-auto px-3 py-5">
-      {/* Header */}
-      <div className="flex items-center gap-2 mb-5">
-        <div className={`h-9 w-9 rounded-xl flex items-center justify-center ${isSuperAdmin ? "bg-purple-600" : "bg-primary"}`}>
-          {isSuperAdmin ? <Crown className="h-5 w-5 text-white" /> : <Shield className="h-5 w-5 text-white" />}
-        </div>
+    <div className="mx-auto max-w-[1400px] px-3 py-4 md:px-5">
+      {/* Page title row (shell provides primary nav) */}
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="text-xl font-extrabold text-foreground leading-tight">{isModerator ? "Panel Modération" : "Admin Panel"}</h1>
-          <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
-            <p className="text-xs text-muted-foreground">
-              {isSuperAdmin ? "Super Admin — full access" : isModerator ? "Modérateur — accès limité" : "Admin — limited access"}
-            </p>
-            {me?.scopeLevel && !isSuperAdmin && (
-              <span className={`inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded-full
-                ${me.scopeCity ? "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300"
-                  : me.scopeDepartment ? "bg-teal-100 text-teal-700 dark:bg-teal-900/30 dark:text-teal-300"
-                  : me.scopeCountry ? "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300"
-                  : "bg-secondary text-secondary-foreground"}`}>
-                <MapPin className="h-2.5 w-2.5" />
-                {me.scopeCity ?? me.scopeDepartment ?? me.scopeCountry ?? "Global"}
-                {" · "}{me.scopeLevel}
-              </span>
-            )}
-          </div>
+          <h1 className="text-xl font-bold tracking-tight text-foreground">
+            {sectionHeading}
+          </h1>
+          <p className="text-xs text-muted-foreground">
+            {isSuperAdmin ? t("adminDash.roleSuper") : isModerator ? t("adminDash.roleMod") : t("adminDash.roleAdmin")}
+            {me?.scopeLevel && !isSuperAdmin ? ` · ${me.scopeCity ?? me.scopeDepartment ?? me.scopeCountry ?? "Global"}` : ""}
+          </p>
         </div>
-        {s?.flaggedUsers > 0 && <Badge variant="destructive" className="ml-auto animate-pulse">{s.flaggedUsers} Flagged</Badge>}
+        {s?.flaggedUsers > 0 && (
+          <Badge variant="destructive" className="shrink-0">
+            {s.flaggedUsers} {t("adminDash.flagged")}
+          </Badge>
+        )}
       </div>
 
-      {/* Stats Grid */}
-      {s && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 mb-4">
-          <StatCard icon={Users} label="Itilizatè" value={s.totalUsers} color="bg-blue-600 text-white shadow-blue-200 dark:shadow-blue-900" bg="bg-blue-50/60 dark:bg-blue-950/20" onClick={() => isModerator ? setAdminTab("users") : (loadWalletAdmin(), setShowUsersSheet(true))} />
-          <StatCard icon={Wifi} label="Online Kounye a" value={s.onlineUsers ?? 0} color="bg-green-600 text-white" bg="bg-green-50/60 dark:bg-green-950/20" />
-          <StatCard icon={Package} label="Anons Aktif" value={s.activeListings} color="bg-emerald-600 text-white" bg="bg-emerald-50/60 dark:bg-emerald-950/20" onClick={() => setAdminTab("listings")} />
-          {!isModerator && <StatCard icon={Zap} label="Boosté" value={s.boostedListings ?? 0} color="bg-amber-500 text-white" bg="bg-amber-50/60 dark:bg-amber-950/20" onClick={() => setAdminTab("boosts")} />}
-          {!isModerator && <StatCard icon={Star} label="Featured" value={s.featuredListings ?? 0} color="bg-yellow-500 text-white" bg="bg-yellow-50/60 dark:bg-yellow-950/20" onClick={() => setAdminTab("listings")} />}
-          <StatCard icon={AlertTriangle} label="Flagged" value={s.flaggedUsers ?? 0} color="bg-orange-600 text-white" bg="bg-orange-50/60 dark:bg-orange-950/20" alert onClick={() => setAdminTab("flagged")} />
-          <StatCard icon={Flag} label="Rapò" value={s.pendingReports} color="bg-red-600 text-white" bg="bg-red-50/60 dark:bg-red-950/20" alert onClick={() => setAdminTab("reports")} />
-          {!isModerator && <StatCard icon={Truck} label="Chofe Atant" value={driverApps.filter((a: any) => a.status === "pending").length} color="bg-orange-500 text-white" bg="bg-orange-50/60 dark:bg-orange-950/20" alert onClick={() => setLocation("/admin/driver-applications")} />}
-          {!isModerator && <StatCard icon={ShieldCheck} label="Anje Atant" value={kycAgentApps.filter((a: any) => a.status === "pending").length} color="bg-violet-600 text-white" bg="bg-violet-50/60 dark:bg-violet-950/20" alert onClick={() => setLocation("/admin/agent-applications")} />}
-          {!isModerator && <StatCard icon={Landmark} label="Prè Atant" value={loanAdminPending} color="bg-emerald-700 text-white" bg="bg-emerald-50/60 dark:bg-emerald-950/20" alert onClick={() => goToTab("loans")} />}
-          {!isModerator && <StatCard icon={Briefcase} label="Anplwayè Atant" value={employerApps.filter((a: any) => a.status === "pending").length} color="bg-teal-600 text-white" bg="bg-teal-50/60 dark:bg-teal-950/20" alert onClick={() => { loadEmployerApps(); setAdminTab("employer-apps"); }} />}
-          {!isModerator && <StatCard icon={Crown} label="Flexa VIP" value={s?.activeSubscriptions ?? 0} color="bg-purple-600 text-white" bg="bg-purple-50/60 dark:bg-purple-950/20" alert={(s?.graceSubscriptions ?? 0) > 0} onClick={() => { loadAdminSubscriptions(); setAdminTab("subscriptions"); }} />}
-        </div>
+      {/* Control Center overview — dashboard route only */}
+      {isDashboardView && !isModerator && <AdminControlCenterDashboard />}
+
+      {/* Primary section launcher on dashboard (replaces mega tab strip) */}
+      {isDashboardView && (
+        <section className="mb-5" data-testid="admin-section-launcher">
+          <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+            {t("adminNav.groupOverview", { defaultValue: "Overview" })}
+          </p>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+            {ADMIN_PRIMARY_SECTIONS.filter((s) => s.tab !== "dashboard").filter((s) => {
+              if (s.tab === "admins" && !isSuperAdmin) return false;
+              if (s.tab === "admins" && !isSuperAdmin) return false;
+              if (["users","security"].includes(s.tab) && isModerator) return false;
+              return true;
+            }).map((s) => (
+              <Link
+                key={s.path}
+                href={s.path}
+                className="flex items-center gap-2 rounded-xl border bg-card p-3 text-sm font-semibold shadow-sm transition-colors hover:border-[var(--flexa-green)]/40 hover:bg-[var(--flexa-green-soft)]"
+              >
+                <span className="truncate">{t(s.titleKey, { defaultValue: s.tab })}</span>
+              </Link>
+            ))}
+          </div>
+        </section>
       )}
 
-      {!isModerator && (
+      {/* Moderator-facing ops KPIs (admins use Control Center overview above) */}
+      {isDashboardView && s && isModerator && (
+        <section className="mb-4">
+          <div className="mb-1.5 flex items-center gap-2 px-0.5">
+            <BarChart3 className="h-3.5 w-3.5 text-muted-foreground" />
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{t("adminDash.opsTitle")}</p>
+          </div>
+          <div className="grid grid-cols-2 divide-x divide-y divide-border border border-border bg-background sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+            <StatCard icon={Users} label={t("adminDash.users")} value={s.totalUsers} onClick={() => setAdminTab("users")} />
+            <StatCard icon={Wifi} label={t("adminDash.onlineNow")} value={s.onlineUsers ?? 0} />
+            <StatCard icon={Package} label={t("adminDash.activeListings")} value={s.activeListings} onClick={() => setAdminTab("listings")} />
+            <StatCard icon={AlertTriangle} label={t("adminDash.flagged")} value={s.flaggedUsers ?? 0} alert onClick={() => setAdminTab("flagged")} />
+            <StatCard icon={Flag} label={t("adminDash.reports")} value={s.pendingReports} alert onClick={() => setAdminTab("reports")} />
+          </div>
+        </section>
+      )}
+
+      {/* Admin attention strip — real pending queues only */}
+      {isDashboardView && s && !isModerator && (
+        <section className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+          <StatCard icon={Zap} label={t("adminDash.boosted")} value={s.boostedListings ?? 0} onClick={() => setAdminTab("boosts")} />
+          <StatCard icon={Star} label={t("adminDash.featured")} value={s.featuredListings ?? 0} onClick={() => setAdminTab("listings")} />
+          <StatCard icon={Truck} label={t("adminDash.driversPending")} value={driverApps.filter((a: any) => a.status === "pending").length} alert onClick={() => setLocation("/admin/driver-applications")} />
+          <StatCard icon={ShieldCheck} label={t("adminDash.agentsPending")} value={kycAgentApps.filter((a: any) => a.status === "pending").length} alert onClick={() => setLocation("/admin/agent-applications")} />
+          <StatCard icon={Landmark} label={t("adminDash.loansPending")} value={loanAdminPending} alert onClick={() => goToTab("loans")} />
+          <StatCard icon={Briefcase} label={t("adminDash.employersPending")} value={employerApps.filter((a: any) => a.status === "pending").length} alert onClick={() => { loadEmployerApps(); setAdminTab("employer-apps"); }} />
+        </section>
+      )}
+
+      {isDashboardView && !isModerator && (
       <>
       {/* ── Pending Applications Urgent Banner ── */}
       {(driverApps.filter((a: any) => a.status === "pending").length > 0 || kycAgentApps.filter((a: any) => a.status === "pending").length > 0 || loanAdminPending > 0 || employerApps.filter((a: any) => a.status === "pending").length > 0) && (
@@ -2817,6 +3055,7 @@ export default function Admin() {
         </button>
 
         {/* Flexa Music */}
+        {isAdminOrSuperAdmin && (
         <button
           type="button"
           onClick={() => setLocation("/admin/music")}
@@ -2830,7 +3069,7 @@ export default function Admin() {
             <p className="text-xs text-fuchsia-600 dark:text-fuchsia-400 mt-0.5">{t("adminBanner.musicHubSubtitle")}</p>
           </div>
           <ArrowRight className="h-4 w-4 text-fuchsia-400 shrink-0 group-hover:translate-x-0.5 transition-transform" />
-        </button>
+        </button>)}
 
         {/* Taux (exchange rates) */}
         {isAdminOrSuperAdmin && (
@@ -3102,9 +3341,9 @@ export default function Admin() {
             {(() => {
               // Build switcher options: super admin sees all, multi-country admin sees their countries only
               const allOpts = [
-                { code: "all" as const, flag: "🌐", label: "Tout peyi" },
-                { code: "HT" as const,  flag: "🇭🇹", label: "Haïti" },
-                { code: "DO" as const,  flag: "🇩🇴", label: "Dominikani" },
+                { code: "all" as const, flag: "🌐", label: t("common.allCountries", { defaultValue: "All countries" }) },
+                { code: "HT" as const,  flag: "🇭🇹", label: "Haiti" },
+                { code: "DO" as const,  flag: "🇩🇴", label: "Dominican Republic" },
               ];
               const COUNTRY_TO_CODE: Record<string, "HT" | "DO"> = { Haiti: "HT", "Dominican Republic": "DO" };
               if (!isSuperAdmin && scopeCountriesLock) {
@@ -3140,7 +3379,7 @@ export default function Admin() {
       )}
 
       {/* Password upgrade status card */}
-      {!isModerator && pwHashStats !== null && (() => {
+      {(isDashboardView || isSecurityView) && !isModerator && pwHashStats !== null && (() => {
         const isInCooldown = pwHashStats.nudgeCooldownEndsAt != null && new Date(pwHashStats.nudgeCooldownEndsAt) > new Date();
         const cooldownEndsLabel = pwHashStats.nudgeCooldownEndsAt
           ? new Date(pwHashStats.nudgeCooldownEndsAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
@@ -3261,7 +3500,11 @@ export default function Admin() {
       })()}
 
       <div ref={tabsSectionRef} />
-      <Tabs value={adminTab} onValueChange={setAdminTab}>
+      {/* Dedicated section pages + legacy ?tab= use Tabs. Dashboard uses launcher above. */}
+      {!isDashboardView && (
+      <Tabs value={adminTab === "dashboard" ? "operations" : adminTab} onValueChange={setAdminTab}>
+        {/* Hide mega tab strip on dedicated routes — sidebar/drawer is primary nav */}
+        {!isDedicatedSection && (
         <div className="overflow-x-auto pb-1 mb-5">
           <TabsList className="flex w-max gap-1 h-auto p-1">
             {isModerator ? (
@@ -3316,7 +3559,7 @@ export default function Admin() {
             </TabsTrigger>
             <TabsTrigger value="boosts" className="text-xs" onClick={loadBoostRecords}><Zap className="h-3 w-3 mr-1" />{t("admin.tabBoosts")}</TabsTrigger>
             {can("payments") && (
-              <TabsTrigger value="payments" className="text-xs" onClick={loadPayments} data-testid="tab-payments"><CreditCard className="h-3 w-3 mr-1" />{t("admin.tabPayments")}</TabsTrigger>
+              <TabsTrigger value="payments" className="text-xs" onClick={() => void loadPayments(0)} data-testid="tab-payments"><CreditCard className="h-3 w-3 mr-1" />{t("admin.tabPayments")}</TabsTrigger>
             )}
             {can("payments") && (
               <TabsTrigger value="stripe" className="text-xs" onClick={loadStripeData} data-testid="tab-stripe"><CreditCard className="h-3 w-3 mr-1" />{t("admin.tabStripe")}</TabsTrigger>
@@ -3406,6 +3649,7 @@ export default function Admin() {
             )}
           </TabsList>
         </div>
+        )}
 
         {/* ── Operations Queue ── */}
         <TabsContent value="operations" className="mt-4">
@@ -3417,8 +3661,8 @@ export default function Admin() {
               if (ctx?.search && tab === "users") setUserSearch(ctx.search);
 
               if (ctx?.thread && tab === "support") {
-                setLocation(`/admin?tab=support&thread=${ctx.thread}`);
                 setAdminTab("support");
+                setLocation(`/admin/support?thread=${ctx.thread}`);
               } else {
                 setAdminTab(tab);
               }
@@ -3436,8 +3680,8 @@ export default function Admin() {
               if (ctx?.search && tab === "users") setUserSearch(ctx.search);
 
               if (ctx?.thread && tab === "support") {
-                setLocation(`/admin?tab=support&thread=${ctx.thread}`);
                 setAdminTab("support");
+                setLocation(`/admin/support?thread=${ctx.thread}`);
               } else {
                 setAdminTab(tab);
               }
@@ -3548,19 +3792,14 @@ export default function Admin() {
                     </td>
                     <td className="px-4 py-2.5">
                       <div className="flex items-center gap-1.5">
-                        <span className="text-xs text-muted-foreground">{u.country ?? "—"}</span>
+                        <span className="text-xs text-muted-foreground">{u.country?.trim() ? u.country : "Country not set"}</span>
                         {isLocked && (
                           <span title={`Country locked — ${countryLocked} day${countryLocked === 1 ? "" : "s"} remaining`} className="inline-flex items-center gap-0.5 text-[9px] bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400 px-1 py-0.5 rounded font-semibold">
                             <Lock className="h-2 w-2" /> {countryLocked}d
                           </span>
                         )}
                       </div>
-                      {!isModerator && <div className="relative mt-1">
-                        <select className="h-6 rounded border border-dashed border-input bg-background pl-1.5 pr-5 appearance-none cursor-pointer text-[10px] focus:outline-none focus:ring-1 focus:ring-ring disabled:opacity-50 disabled:cursor-not-allowed" style={{ fontSize: "16px", transform: "scale(0.65)", transformOrigin: "left center", width: "calc(8rem / 0.65)", marginLeft: 0 }} disabled={!!actioning} value="" onChange={e => { if (e.target.value) handleSetCountry(u.id, e.target.value); e.target.value = ""; }}>
-                          <option value="">Set country…</option>
-                          {SUPPORTED_COUNTRIES.map(c => <option key={c} value={c}>{COUNTRY_FLAGS[c]} {c}</option>)}
-                        </select>
-                      </div>}
+                      {/* Registered country is read-only — no Set country control */}
                     </td>
                     <td className="px-4 py-2.5">
                       <div className="flex flex-col gap-1">
@@ -3584,11 +3823,6 @@ export default function Admin() {
                         )}
                         {can("resetPasswords") && u.id !== user?.id && (
                           <Button variant="outline" size="sm" className="h-7 px-2 text-xs text-purple-600 border-purple-300" onClick={() => handleResetPassword(u)} disabled={actioning === `resetpw-${u.id}`} data-testid={`button-reset-password-${u.id}`} title="Reset password"><KeyRound className="h-3 w-3" /></Button>
-                        )}
-                        {!isModerator && isLocked && (
-                          <Button variant="outline" size="sm" className="h-7 px-2 text-xs text-orange-600 border-orange-300" onClick={() => handleResetCountryLock(u.id)} disabled={actioning === `reset-country-${u.id}`} title="Unlock country change">
-                            <Unlock className="h-3 w-3" />
-                          </Button>
                         )}
                         {!u.isAdmin && !u.isSuperAdmin && !u.isBanned && !u.isRestricted && (
                           <Button variant="outline" size="sm" className="h-7 px-2 text-xs text-amber-600 border-amber-300 dark:border-amber-700" onClick={() => setRestrictTarget({ id: u.id, name: u.name })} disabled={!!actioning} title="Restrict user"><ShieldAlert className="h-3 w-3" /></Button>
@@ -3795,15 +4029,14 @@ export default function Admin() {
                 {pagedListings.map((l: any) => (
                   <tr key={l.id} className="border-t border-border hover:bg-accent/50" data-testid={`admin-listing-${l.id}`}>
                     <td className="px-4 py-2.5">
-                      <div className="flex items-center gap-2">
-                        {l.images?.[0] && <img src={l.images[0]} className="h-8 w-8 rounded object-cover flex-shrink-0" alt="" />}
-                        <div>
-                          <Link href={`/listings/${l.id}`}><span className="font-medium text-foreground hover:text-primary truncate block max-w-36 text-sm">{l.title}</span></Link>
-                          <div className="flex gap-1 mt-0.5">
-                            {l.isBoosted && <span className="text-[9px] bg-amber-100 text-amber-700 px-1 rounded font-bold">⚡ Boosted</span>}
-                            {l.isFeatured && <span className="text-[9px] bg-yellow-100 text-yellow-700 px-1 rounded font-bold">★ Featured</span>}
-                          </div>
+                      <div className="min-w-[220px]">
+                        <Link href={`/listings/${l.id}`}><span className="font-medium text-foreground hover:text-primary truncate block max-w-56 text-sm">{l.title}</span></Link>
+                        <p className="text-[11px] text-muted-foreground">${l.price} · #{l.id}</p>
+                        <div className="mt-0.5 flex gap-1">
+                          {l.isBoosted && <span className="text-[9px] bg-amber-100 text-amber-700 px-1 rounded font-bold">⚡ Boosted</span>}
+                          {l.isFeatured && <span className="text-[9px] bg-yellow-100 text-yellow-700 px-1 rounded font-bold">★ Featured</span>}
                         </div>
+                        <AdminListingPhotoGallery listingId={l.id} images={l.images} />
                       </div>
                     </td>
                     <td className="px-4 py-2.5 text-xs text-muted-foreground">{l.sellerName}</td>
@@ -4073,6 +4306,14 @@ export default function Admin() {
                               Reject
                             </Button>
                           )}
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-7 text-xs text-amber-700 border-amber-300"
+                            onClick={() => handleModerationSuspend(item.id)}
+                          >
+                            Suspend
+                          </Button>
                         </div>
                       </div>
                     </div>
@@ -4169,9 +4410,18 @@ export default function Admin() {
                           <td className="px-4 py-2.5">
                             <div className="flex items-center gap-2">
                               {r.listingImage && <img src={r.listingImage} className="h-8 w-8 rounded object-cover flex-shrink-0" alt="" />}
-                              <div>
+                              <div className="min-w-0">
                                 <Link href={`/listings/${r.listingId}`}><p className="font-medium hover:text-primary truncate max-w-[140px]">{r.listingTitle}</p></Link>
-                                <p className="text-[10px] text-muted-foreground">{r.listingCountry} · ${r.listingPrice}</p>
+                                <p className="text-[10px] text-muted-foreground">{r.listingCountry} · ${r.listingPrice} · #{r.id}</p>
+                                <div className="mt-1">
+                                  <AdminPromoVideoWatch
+                                    boostId={r.id}
+                                    hasVideo={!!(r.hasVideo || r.boostVideoUrl)}
+                                    playUrl={r.boostVideoUrl}
+                                    posterUrl={r.posterUrl || r.listingImage}
+                                    title={r.listingTitle}
+                                  />
+                                </div>
                               </div>
                             </div>
                           </td>
@@ -4270,12 +4520,18 @@ export default function Admin() {
         {/* ── Reports ── */}
         {/* ── Payments ── */}
         <TabsContent value="payments">
+          <div className="flex flex-wrap gap-2 items-center mb-3">
+            <Button disabled={paymentsBusy || !paymentPage} onClick={() => void loadPayments(paymentPage-1)}>Anvan</Button>
+            <span>{paymentPage+1}</span>
+            <Button disabled={paymentsBusy || payments.length < 50} onClick={() => void loadPayments(paymentPage+1)}>Apre</Button>
+            <Button variant="outline" disabled={paymentsBusy} onClick={() => void loadPayments()}>Rechaje</Button>
+          </div>
           <div className="flex items-center gap-2 mb-3 flex-wrap">
             <CreditCard className="h-4 w-4 text-muted-foreground" />
             <div className="relative">
               <select className="h-8 rounded-md border border-input bg-background pl-2.5 pr-7 appearance-none cursor-pointer text-xs focus:outline-none focus:ring-2 focus:ring-ring" style={{ fontSize: "16px", minWidth: "11rem" }} value={paymentsFilter} onChange={e => setPaymentsFilter(e.target.value as any)}>
                 <option value="all">All payments</option>
-                <option value="suspicious">⚠ Suspicious only</option>
+                <option value="suspicious">⚠ Suspicious on this page</option>
                 <option value="pending">Pending</option>
                 <option value="failed">Failed</option>
                 <option value="refunded">Refunded</option>
@@ -4339,8 +4595,9 @@ export default function Admin() {
                           {p.status === "pending" && (
                             <Button variant="outline" size="sm" className="h-7 text-xs text-emerald-600 border-emerald-300" onClick={() => handleMarkVerified(p.id)} disabled={actioning === `mverify-${p.id}`} data-testid={`button-mark-verified-${p.id}`}><CheckCircle2 className="h-3 w-3 mr-1" />Verify</Button>
                           )}
-                          {can("refunds") && p.status === "completed" && (
-                            <Button variant="outline" size="sm" className="h-7 text-xs text-blue-600 border-blue-300" onClick={() => { setRefundTarget(p); setRefundReason(""); }} disabled={actioning === `refund-${p.id}`} data-testid={`button-refund-${p.id}`}><RotateCcw className="h-3 w-3 mr-1" />Refund</Button>
+                          {isSuperAdmin && p.status === "completed" && (p.stripeManaged ?
+                            <Button size="sm" variant="outline" onClick={() => setLocation("/admin/stripe-transactions")}>Stripe</Button> :
+                            <Button variant="outline" size="sm" className="h-7 text-xs text-blue-600 border-blue-300" onClick={() => { setRefundTarget(p); setRefundReason(""); setRefundMfa(""); }} disabled={actioning === `refund-${p.id}`} data-testid={`button-refund-${p.id}`}><RotateCcw className="h-3 w-3 mr-1" />Refund</Button>
                           )}
                         </div>
                       </td>
@@ -4479,7 +4736,7 @@ export default function Admin() {
             </div>
 
             {/* Totals */}
-            {commissionSummary && (
+            {commissionSummary?.totals && (
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                 <div className="bg-card border border-border rounded-xl p-4">
                   <div className="text-[11px] uppercase tracking-wide text-muted-foreground">Orders</div>
@@ -8877,10 +9134,10 @@ export default function Admin() {
           </TabsContent>
         )}
 
-        {/* ══ Orders Overview Tab (Super Admin) ══ */}
-        {isSuperAdmin && (
+        {/* Orders are read-only for regional admins. */}
+        {isAdminOrSuperAdmin && (
           <TabsContent value="orders">
-            <AdminOrdersPanel />
+            <AdminOrdersPanel key={financeCountry} country={financeCountry} allowCancel={isSuperAdmin} />
           </TabsContent>
         )}
 
@@ -8896,6 +9153,7 @@ export default function Admin() {
           </TabsContent>
         )}
       </Tabs>
+      )}
 
       {/* ── Security Dialog ── */}
       <Dialog open={!!securityUser} onOpenChange={v => !v && (setSecurityUser(null), setSecurityData(null))}>
@@ -9137,20 +9395,20 @@ export default function Admin() {
         </DialogContent>
       </Dialog>
 
-      {/* ── Delete Confirm Dialog ── */}
       {/* ── Reset Password Result ── */}
       <Dialog open={!!resetPwResult} onOpenChange={v => !v && setResetPwResult(null)}>
         <DialogContent className="max-w-sm">
-          <DialogHeader><DialogTitle className="flex items-center gap-2"><KeyRound className="h-5 w-5 text-purple-600" />Temporary Password</DialogTitle></DialogHeader>
-          <p className="text-sm text-muted-foreground">Share this password with <strong className="text-foreground">{resetPwResult?.name}</strong> through a secure channel. It will <strong>not be shown again</strong>.</p>
-          <div className="flex items-center gap-2 mt-2 p-3 rounded-lg bg-secondary border border-border">
-            <code className="flex-1 font-mono text-sm text-foreground break-all" data-testid="text-temp-password">{resetPwResult?.tempPassword}</code>
-            <Button
-              size="sm" variant="outline"
-              onClick={() => { if (resetPwResult) { navigator.clipboard.writeText(resetPwResult.tempPassword); toast({ title: "Copied to clipboard" }); } }}
-              data-testid="button-copy-temp-password"
-            ><Copy className="h-3 w-3" /></Button>
-          </div>
+          <DialogHeader><DialogTitle className="flex items-center gap-2"><KeyRound className="h-5 w-5 text-emerald-700" />Secure password reset</DialogTitle></DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            A single-use reset link was sent to <strong className="text-foreground">{resetPwResult?.name}</strong>. Administrators never receive user passwords.
+          </p>
+          <p className="text-sm text-foreground mt-2" data-testid="text-reset-password-result">{resetPwResult?.message}</p>
+          {resetPwResult?.expiresAt && (
+            <p className="text-xs text-muted-foreground mt-1">Expires: {new Date(resetPwResult.expiresAt).toLocaleString()}</p>
+          )}
+          {resetPwResult?.requestId && (
+            <p className="text-xs text-muted-foreground">Request ID: {resetPwResult.requestId}</p>
+          )}
           <DialogFooter className="mt-2">
             <Button onClick={() => setResetPwResult(null)} data-testid="button-close-temp-password">Done</Button>
           </DialogFooter>
@@ -9160,15 +9418,16 @@ export default function Admin() {
       {/* ── Refund Confirmation ── */}
       <Dialog open={!!refundTarget} onOpenChange={v => !v && setRefundTarget(null)}>
         <DialogContent className="max-w-sm">
-          <DialogHeader><DialogTitle className="flex items-center gap-2"><RotateCcw className="h-5 w-5 text-blue-600" />Issue Refund</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle className="flex items-center gap-2"><RotateCcw className="h-5 w-5 text-blue-600" />Record offline refund</DialogTitle></DialogHeader>
           <p className="text-sm text-muted-foreground">
-            Refund <strong className="text-foreground">{refundTarget?.currency} {refundTarget && Number(refundTarget.amount).toFixed(2)}</strong> to <strong className="text-foreground">{refundTarget?.user?.name ?? "user"}</strong>?
-            {refundTarget?.type === "boost" && refundTarget?.listingId && <span className="block mt-1 text-xs">The associated boost will be deactivated.</span>}
+            Confirm you already returned <strong className="text-foreground">{refundTarget?.currency} {refundTarget && Number(refundTarget.amount).toFixed(2)}</strong> to <strong className="text-foreground">{refundTarget?.user?.name ?? "user"}</strong>. This records the refund only.
+            {refundTarget?.type === "boost" && refundTarget?.listingId && <span className="block mt-1 text-xs">Other active boosts will be preserved.</span>}
           </p>
-          <Textarea placeholder="Reason (optional, included in audit log)" value={refundReason} onChange={e => setRefundReason(e.target.value)} className="text-sm mt-2" rows={3} data-testid="input-refund-reason" />
+          <Input value={refundMfa} onChange={e => setRefundMfa(e.target.value)} placeholder="MFA code if enrolled" autoComplete="one-time-code" inputMode="numeric" />
+          <Textarea maxLength={500} placeholder="Required reason and payment reference" value={refundReason} onChange={e => setRefundReason(e.target.value)} className="text-sm mt-2" rows={3} data-testid="input-refund-reason" />
           <DialogFooter className="gap-2 mt-2">
             <Button variant="outline" onClick={() => setRefundTarget(null)}>Cancel</Button>
-            <Button onClick={handleRefund} disabled={!!actioning} data-testid="button-confirm-refund"><RotateCcw className="h-4 w-4 mr-1" />Refund</Button>
+            <Button onClick={handleRefund} disabled={!!actioning || !refundReason.trim()} data-testid="button-confirm-refund"><RotateCcw className="h-4 w-4 mr-1" />Record refund</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -9191,31 +9450,43 @@ export default function Admin() {
             </div>
             <div>
               <label className="text-xs font-medium text-muted-foreground">Dire (jou) — 0 = pèmanan</label>
-              <Input type="number" min="0" max="365" value={restrictDuration} onChange={e => setRestrictDuration(e.target.value)} className="mt-1" />
+              <Input type="number" min="1" max="3650" value={restrictDuration} onChange={e => setRestrictDuration(e.target.value)} className="mt-1" />
             </div>
             <div>
               <label className="text-xs font-medium text-muted-foreground">Nòt entèn (opsyonèl)</label>
-              <Input value={restrictNotes} onChange={e => setRestrictNotes(e.target.value)} placeholder="Admin notes…" className="mt-1" />
+              <Input value={restrictNotes} onChange={e => setRestrictNotes(e.target.value)} maxLength={480} placeholder="Clear reason required (10–480 characters)" className="mt-1" />
             </div>
           </div>
           <DialogFooter className="gap-2 mt-2">
             <Button variant="outline" onClick={() => setRestrictTarget(null)}>Anile</Button>
-            <Button className="bg-amber-500 hover:bg-amber-600 text-white" onClick={handleRestrictConfirm} disabled={!!actioning}><ShieldAlert className="h-4 w-4 mr-1" />Konfime Restriksyon</Button>
+            <Button className="bg-amber-500 hover:bg-amber-600 text-white" onClick={handleRestrictConfirm} disabled={!!actioning || restrictNotes.trim().length < 10 || Number(restrictDuration) < 1 || Number(restrictDuration) > 3650 || !Number.isInteger(Number(restrictDuration))}><ShieldAlert className="h-4 w-4 mr-1" />Konfime Restriksyon</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      <Dialog open={!!deleteTarget} onOpenChange={v => !v && setDeleteTarget(null)}>
+      <Dialog open={!!deleteTarget} onOpenChange={v => { if (!v) { setDeleteTarget(null); setDeleteReason(""); } }}>
         <DialogContent className="max-w-sm">
-          <DialogHeader><DialogTitle className="text-destructive">Efase pou tout tan?</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle className="text-destructive">{deleteTarget?.type === "user" ? "Soft-delete account?" : "Efase pou tout tan?"}</DialogTitle></DialogHeader>
           <p className="text-sm text-muted-foreground">
             {deleteTarget?.type === "listing"
               ? <>Sa pral efase <strong className="text-foreground">{deleteTarget?.name}</strong> nèt nan sistèm nan. Aksyon sa a pa ka defèt.</>
-              : <>This will permanently delete <strong className="text-foreground">{deleteTarget?.name}</strong> and all their listings. This cannot be undone.</>}
+              : <>This will anonymize <strong className="text-foreground">{deleteTarget?.name}</strong>, remove listings, and revoke sessions. Financial records are retained. Unresolved orders block deletion.</>}
           </p>
+          {deleteTarget?.type === "user" && (
+            <div className="mt-2">
+              <label className="text-xs font-medium text-muted-foreground">Deletion reason (required)</label>
+              <Input
+                value={deleteReason}
+                onChange={e => setDeleteReason(e.target.value)}
+                placeholder="Legal / operational reason…"
+                className="mt-1"
+                data-testid="input-delete-reason"
+              />
+            </div>
+          )}
           <DialogFooter className="gap-2 mt-2">
-            <Button variant="outline" onClick={() => setDeleteTarget(null)}>Cancel</Button>
-            <Button variant="destructive" onClick={handleDelete} disabled={!!actioning} data-testid="button-confirm-delete"><Trash2 className="h-4 w-4 mr-1" />Efase</Button>
+            <Button variant="outline" onClick={() => { setDeleteTarget(null); setDeleteReason(""); }}>Cancel</Button>
+            <Button variant="destructive" onClick={handleDelete} disabled={!!actioning} data-testid="button-confirm-delete"><Trash2 className="h-4 w-4 mr-1" />{deleteTarget?.type === "user" ? "Confirm soft-delete" : "Efase"}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

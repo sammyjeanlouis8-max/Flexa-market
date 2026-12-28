@@ -26,7 +26,7 @@ with sync_playwright() as p:
                 "isVerified": True, "isBanned": False, "isRestricted": False, "profileCompleted": True}
         permissions = {k: admin for k in ("users", "bans", "orders", "deliveries", "payments", "boosts")}
         permissions.update({k: moderator for k in ("restrictions", "listings", "moderationReports", "globalSearch", "activityLogs", "mfa")})
-        permissions.update({k: superadmin for k in ("globalAudit", "adminTeam", "resetPasswords", "refunds")})
+        permissions.update({k: superadmin for k in ("globalAudit", "adminTeam", "resetPasswords", "refunds", "deliveryFinancialActions")})
         permissions.update({"staffAccess": True, "reports": True, "supportTickets": True, "finance": finance})
         profile = {"id": 123, "role": role, "scopeLevel": "Super Admin" if superadmin else "Country Admin",
                    "scopeCountry": None if superadmin else "Haiti", "scopeCountries": [] if superadmin else ["Haiti"],
@@ -71,6 +71,7 @@ with sync_playwright() as p:
         permission("Finance reconciliation", finance)
         permission("All staff audit logs", superadmin)
         permission("Ban accounts", admin)
+        permission("Force delivery changes", superadmin)
         expect(center.get_by_text("Super Admin" if superadmin else "Country Admin", exact=True).first).to_be_visible()
         expect(center.get_by_text("Manage admin team", exact=True)).to_have_count(1 if superadmin else 0)
         expect(center.get_by_text("Manage MFA", exact=True)).to_have_count(1 if moderator else 0)

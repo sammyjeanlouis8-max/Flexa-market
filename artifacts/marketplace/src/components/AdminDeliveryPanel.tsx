@@ -90,7 +90,9 @@ interface TipStats {
 }
 
 export default function AdminDeliveryPanel() {
-  const { token } = useAuth();
+  const { token, user } = useAuth();
+  const canAdjustDelivery = !!user && !["support", "moderator"].includes(user.role) &&
+    (user.role === "superadmin" || user.isSuperAdmin);
   const { t } = useTranslation();
   const { toast } = useToast();
   const [deliveries, setDeliveries] = useState<DeliveryRow[]>([]);
@@ -107,6 +109,7 @@ export default function AdminDeliveryPanel() {
 
   /** Admin force-cancel — refunds buyer automatically */
   const handleCancel = async (id: number) => {
+    if (!canAdjustDelivery) return;
     if (!confirm(t("adminDelivery.cancelConfirm"))) return;
     setCancellingId(id);
     try {
@@ -122,7 +125,12 @@ export default function AdminDeliveryPanel() {
         if (data.refundedAmount) {
           alert(t("adminDelivery.cancelRefundSuccess", { amount: Number(data.refundedAmount).toFixed(2) }));
         }
+      } else {
+        const err = await res.json().catch(() => ({}));
+        toast({ title: err.error ?? t("admin.loadError"), variant: "destructive" });
       }
+    } catch {
+      toast({ title: t("admin.loadError"), variant: "destructive" });
     } finally {
       setCancellingId(null);
     }
@@ -130,6 +138,7 @@ export default function AdminDeliveryPanel() {
 
   /** Admin force-complete — finishes delivery driver couldn't complete */
   const handleForceComplete = async (id: number) => {
+    if (!canAdjustDelivery) return;
     if (!confirm(t("adminDelivery.forceCompleteConfirm"))) return;
     setForceCompletingId(id);
     try {
@@ -708,7 +717,7 @@ export default function AdminDeliveryPanel() {
                       )}
 
                       <div className="flex items-center gap-2 flex-wrap pt-0.5">
-                        {(d.status === "waiting" || d.status === "driver_assigned") && (
+                        {canAdjustDelivery && (d.status === "waiting" || d.status === "driver_assigned") && (
                           <button
                             type="button"
                             onClick={() => handleCancel(d.id)}
@@ -720,7 +729,7 @@ export default function AdminDeliveryPanel() {
                               : <><Ban className="h-3.5 w-3.5" /> {t("adminDelivery.cancelBtn")}</>}
                           </button>
                         )}
-                        {(["picked_up", "on_the_way", "arrived", "buyer_absent"].includes(d.status)) && (
+                        {canAdjustDelivery && ["picked_up", "on_the_way", "arrived", "buyer_absent"].includes(d.status) && (
                           <button
                             type="button"
                             onClick={() => handleForceComplete(d.id)}

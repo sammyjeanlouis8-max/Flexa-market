@@ -8,7 +8,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useAdminControl } from "@/context/AdminControlContext";
 import { apiRequest } from "@/lib/request";
 
-const capabilities = ["users", "bans", "restrictions", "listings", "reports", "support", "orders", "deliveries", "payments", "finance", "refunds", "boosts", "globalSearch", "activityLogs", "globalAudit", "adminTeam", "resetPasswords"] as const;
+const capabilities = ["users", "bans", "restrictions", "listings", "reports", "support", "orders", "deliveries", "deliveryFinancialActions", "payments", "finance", "refunds", "boosts", "globalSearch", "activityLogs", "globalAudit", "adminTeam", "resetPasswords"] as const;
 export default function AdminAccessCenter() {
   return <FlexaControlShell activeTab="more"><AccessCenter /></FlexaControlShell>;
 }

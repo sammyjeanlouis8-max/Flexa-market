@@ -1803,11 +1803,11 @@ function ScopedActionList({
                     {d.driverName || d.driver?.name || "No driver"} ·{" "}
                     {d.country || "—"} · {formatWhen(d.createdAt)}
                   </Text>
-                  <View style={styles.actions}>
+                  {isSuperAdmin && <View style={styles.actions}>
                     <ActionChip
                       label="Force complete"
                       tone="ok"
-                      disabled={!isAdmin || busyId === `del-${d.id}`}
+                      disabled={!isSuperAdmin || busyId === `del-${d.id}`}
                       onPress={() =>
                         void runAction(`del-${d.id}`, `/admin/deliveries/${d.id}/force-complete`, {
                           method: "POST",
@@ -1819,7 +1819,7 @@ function ScopedActionList({
                     <ActionChip
                       label="Cancel"
                       tone="danger"
-                      disabled={!isAdmin || busyId === `del-${d.id}`}
+                      disabled={!isSuperAdmin || busyId === `del-${d.id}`}
                       onPress={() =>
                         void runAction(`del-${d.id}`, `/admin/deliveries/${d.id}/cancel`, {
                           method: "POST",
@@ -1828,7 +1828,7 @@ function ScopedActionList({
                         })
                       }
                     />
-                  </View>
+                  </View>}
                 </View>
               ))
             : null}
@@ -3130,11 +3130,11 @@ function ScopedActionList({
                     {[d.city, d.country].filter(Boolean).join(", ") || "—"}
                     {d.driverId ? ` · driver #${d.driverId}` : " · no driver"}
                   </Text>
-                  <View style={styles.actions}>
+                  {isSuperAdmin && <View style={styles.actions}>
                     <ActionChip
                       label="Force complete"
                       tone="ok"
-                      disabled={!isAdmin || busyId === `del-${d.id}`}
+                      disabled={!isSuperAdmin || busyId === `del-${d.id}`}
                       onPress={() =>
                         void runAction(`del-${d.id}`, `/admin/deliveries/${d.id}/force-complete`, {
                           method: "POST",
@@ -3146,7 +3146,7 @@ function ScopedActionList({
                     <ActionChip
                       label="Cancel"
                       tone="danger"
-                      disabled={!isAdmin || busyId === `del-${d.id}`}
+                      disabled={!isSuperAdmin || busyId === `del-${d.id}`}
                       onPress={() =>
                         void runAction(`del-${d.id}`, `/admin/deliveries/${d.id}/cancel`, {
                           method: "POST",
@@ -3155,7 +3155,7 @@ function ScopedActionList({
                         })
                       }
                     />
-                  </View>
+                  </View>}
                 </View>
               ))}
             </>

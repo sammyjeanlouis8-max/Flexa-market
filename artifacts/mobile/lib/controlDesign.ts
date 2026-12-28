@@ -70,6 +70,7 @@ const labels: Record<string, [string, string, string, string]> = {
   access_reports: ["Reports", "Siyalman", "Signalements", "Denuncias"],
   access_orders: ["Orders", "Kòmand", "Commandes", "Pedidos"],
   access_deliveries: ["Deliveries", "Livrezon", "Livraisons", "Entregas"],
+  access_deliveryFinancialActions: ["Force delivery changes", "Fòse anile/fini livrezon", "Forcer annulation/fin de livraison", "Forzar cancelación/finalización de entrega"],
   access_payments: ["View payments", "Wè peman", "Consulter les paiements", "Ver pagos"],
   access_finance: ["Finance reconciliation", "Rekonsilyasyon finans", "Rapprochement financier", "Conciliación financiera"],
   access_refunds: ["Refunds", "Ranbousman", "Remboursements", "Reembolsos"],

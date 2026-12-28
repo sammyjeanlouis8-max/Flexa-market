@@ -161,3 +161,9 @@ test("payment totals keep cents and refuse to mix currencies or assume missing a
   assert.equal(payoutSubtotal([pending(4), pending(1, "HTG")], "pending"), "—");
   assert.equal(payoutSubtotal([pending(null)], "pending"), "—");
 });
+
+test("financial delivery actions are reserved for Super Admin", () => {
+  for (const role of ["user", "support", "moderator", "admin", "superadmin"]) {
+    assert.equal(adminPermissions(role, true).deliveryFinancialActions, role === "superadmin");
+  }
+});

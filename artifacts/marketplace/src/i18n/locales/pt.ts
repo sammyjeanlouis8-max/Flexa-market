@@ -2975,6 +2975,7 @@ export default {
     reports: "Denúncias",
     orders: "Pedidos",
     deliveries: "Entregas",
+    deliveryFinancialActions: "Forçar cancelamento/conclusão da entrega",
     payments: "Ver pagamentos",
     finance: "Reconciliação financeira",
     refunds: "Reembolsos",

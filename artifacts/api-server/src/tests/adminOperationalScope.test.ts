@@ -5,6 +5,10 @@ import { db } from "@workspace/db";
 import { operationalScopeWhere, operationalTargetAllowed } from "../lib/adminOperationalScope";
 import adminRouter from "../routes/admin";
 import deliveryRouter from "../routes/delivery";
+import { requireAdmin, requireSuperAdmin } from "../middlewares/auth";
+import { adminPermissions } from "../lib/adminAccessPolicy";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 
 const admin = (fields: Record<string, unknown> = {}) => ({ role: "admin", country: "USA", ...fields }) as any;
 const query = (staff: any) => new PgDialect().sqlToQuery(operationalScopeWhere(staff, sql`country`, sql`city`));
@@ -15,6 +19,24 @@ const handler = (router: typeof adminRouter, path: string) =>
 afterEach(() => vi.restoreAllMocks());
 
 describe("assigned operations geography", () => {
+  it("reserves financial delivery adjustments for Super Admin on both API and clients", () => {
+    for (const role of ["user", "support", "moderator", "admin", "superadmin"] as const) {
+      expect(adminPermissions(role, true).deliveryFinancialActions).toBe(role === "superadmin");
+    }
+    for (const path of ["/admin/deliveries/:id/cancel", "/admin/deliveries/:id/force-complete"]) {
+      expect(deliveryRouter.stack.find(l => l.route?.path === path)!.route!.stack[0].handle).toBe(requireSuperAdmin);
+    }
+    for (const path of ["/admin/deliveries", "/admin/delivery/list"]) {
+      expect(deliveryRouter.stack.find(l => l.route?.path === path)!.route!.stack[0].handle).toBe(requireAdmin);
+    }
+    const web = readFileSync(resolve(__dirname, "../../../marketplace/src/components/AdminDeliveryPanel.tsx"), "utf8");
+    expect(web.match(/if \(!canAdjustDelivery\) return;/g)).toHaveLength(2);
+    expect(web).toContain('{canAdjustDelivery && (d.status === "waiting"');
+    expect(web).toContain('{canAdjustDelivery && ["picked_up"');
+    const native = readFileSync(resolve(__dirname, "../../../mobile/components/admin/AdminActionList.tsx"), "utf8");
+    const groups = native.match(/\{isSuperAdmin && <View style=\{styles.actions\}>[\s\S]*?<\/View>\}/g) ?? [];
+    expect(groups.filter(group => group.includes("/force-complete") && group.includes("/cancel"))).toHaveLength(2);
+  });
   it("preserves explicit global and superadmin scope, not personal profile country", () => {
     expect(query(admin()).sql).toBe("true");
     expect(query(admin({ role: "superadmin" })).sql).toBe("true");

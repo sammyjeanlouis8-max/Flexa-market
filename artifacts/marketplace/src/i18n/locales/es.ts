@@ -3907,6 +3907,7 @@ moduleReview: {
     reports: "Denuncias",
     orders: "Pedidos",
     deliveries: "Entregas",
+    deliveryFinancialActions: "Forzar cancelación/finalización de entrega",
     payments: "Ver pagos",
     finance: "Conciliación financiera",
     refunds: "Reembolsos",

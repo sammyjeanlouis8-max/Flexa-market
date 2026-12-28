@@ -9,7 +9,7 @@ import { releaseEscrow } from "./transactions";
 import { emitDriverLocation, emitAdminDriverUpdate, emitDeliveryStatus } from "../lib/socketServer";
 import { safeNotify } from "../lib/safeNotify";
 
-import { requireAuth, requireAdmin } from "../middlewares/auth";
+import { requireAuth, requireAdmin, requireSuperAdmin } from "../middlewares/auth";
 import { operationalScopeWhere, operationalTargetAllowed } from "../lib/adminOperationalScope";
 import { logAdminAction } from "../lib/auditLogger";
 import { sendSms } from "../lib/twilio";
@@ -3686,8 +3686,8 @@ router.get("/admin/deliveries", requireAdmin, async (req, res): Promise<void> =>
   res.json({ deliveries });
 });
 
-// POST /api/admin/deliveries/:id/cancel — admin force-cancels any delivery + refunds buyer
-router.post("/admin/deliveries/:id/cancel", requireAdmin, async (req, res): Promise<void> => {
+// POST /api/admin/deliveries/:id/cancel — only Super Admin may force-cancel and refund
+router.post("/admin/deliveries/:id/cancel", requireSuperAdmin, async (req, res): Promise<void> => {
   const deliveryId = Number(req.params.id);
   if (!deliveryId) { res.status(400).json({ error: "Invalid delivery id" }); return; }
 
@@ -3801,6 +3801,12 @@ router.post("/admin/deliveries/:id/cancel", requireAdmin, async (req, res): Prom
     }, req.log);
   }
 
+  await logAdminAction(req, {
+    actionType: "delivery_force_cancel", actionCategory: "delivery", riskLevel: "high",
+    description: `Super Admin force-cancelled delivery #${deliveryId}`,
+    targetType: "delivery", targetId: deliveryId,
+    afterState: { status: "cancelled", refundedAmount: cancellation.refundedAmount },
+  });
   req.log.info({
     deliveryId,
     adminId: req.userId,
@@ -3814,9 +3820,9 @@ router.post("/admin/deliveries/:id/cancel", requireAdmin, async (req, res): Prom
   });
 });
 
-// POST /api/admin/deliveries/:id/force-complete — admin completes a delivery the driver couldn't finish
+// POST /api/admin/deliveries/:id/force-complete — only Super Admin may force-complete
 // Releases escrow to seller + credits driver FM wallet exactly like the verify-code flow
-router.post("/admin/deliveries/:id/force-complete", requireAdmin, async (req, res): Promise<void> => {
+router.post("/admin/deliveries/:id/force-complete", requireSuperAdmin, async (req, res): Promise<void> => {
   const deliveryId = Number(req.params.id);
   if (!deliveryId) { res.status(400).json({ error: "Invalid delivery id" }); return; }
 
@@ -3922,6 +3928,12 @@ router.post("/admin/deliveries/:id/force-complete", requireAdmin, async (req, re
     }, req.log);
   }
 
+  await logAdminAction(req, {
+    actionType: "delivery_force_complete", actionCategory: "delivery", riskLevel: "high",
+    description: `Super Admin force-completed delivery #${deliveryId}`,
+    targetType: "delivery", targetId: deliveryId, beforeState: { status: delivery.status },
+    afterState: { status: "delivered" },
+  });
   req.log.info({ deliveryId, adminId: req.userId }, "Admin force-completed delivery");
   res.json({ success: true, deliveryId, status: "delivered" });
 });

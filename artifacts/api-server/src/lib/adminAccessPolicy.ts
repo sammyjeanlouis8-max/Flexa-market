@@ -14,7 +14,7 @@ export function adminPermissions(role: Role, financeAccess: boolean) {
     // Keep it compatible; new clients use explicit permissions for moderation/support.
     reports: role !== "user", moderationReports: moderator, supportTickets: role !== "user",
     setScope: superadmin, globalSearch: moderator,
-    mfa: moderator, staffAccess: role !== "user", deliveries: admin, orders: admin,
+    mfa: moderator, staffAccess: role !== "user", deliveries: admin, deliveryFinancialActions: superadmin, orders: admin,
   };
 }
 

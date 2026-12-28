@@ -5128,6 +5128,7 @@ moduleReview: {
     reports: "Reports",
     orders: "Orders",
     deliveries: "Deliveries",
+    deliveryFinancialActions: "Force delivery changes",
     payments: "View payments",
     finance: "Finance reconciliation",
     refunds: "Refunds",

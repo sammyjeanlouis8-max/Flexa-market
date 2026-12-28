@@ -4929,6 +4929,7 @@ moduleReview: {
     reports: "Signalements",
     orders: "Commandes",
     deliveries: "Livraisons",
+    deliveryFinancialActions: "Forcer annulation/fin de livraison",
     payments: "Consulter les paiements",
     finance: "Rapprochement financier",
     refunds: "Remboursements",

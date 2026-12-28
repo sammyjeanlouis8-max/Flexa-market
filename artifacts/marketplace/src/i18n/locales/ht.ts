@@ -5076,6 +5076,7 @@ moduleReview: {
     reports: "Siyalman",
     orders: "Kòmand",
     deliveries: "Livrezon",
+    deliveryFinancialActions: "Fòse anile/fini livrezon",
     payments: "Wè peman",
     finance: "Rekonsilyasyon finans",
     refunds: "Ranbousman",

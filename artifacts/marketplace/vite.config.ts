@@ -140,6 +140,18 @@ export default defineConfig({
       strict: true,
       deny: ["**/.*"],
     },
+    // Opt-in Cloud Agent / local QA proxy — points /api at production (or a staging API).
+    ...(process.env.VITE_API_PROXY_TARGET
+      ? {
+          proxy: {
+            "/api": {
+              target: process.env.VITE_API_PROXY_TARGET,
+              changeOrigin: true,
+              secure: true,
+            },
+          },
+        }
+      : {}),
   },
   preview: {
     port,

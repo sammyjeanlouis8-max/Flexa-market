@@ -14,13 +14,16 @@ const router = Router();
 
 // ── List decisions ─────────────────────────────────────────────────────────────
 router.get("/admin/ai-guardian/decisions", requireAdmin, async (req, res): Promise<void> => {
-  const limit  = Math.min(Number(req.query.limit  ?? 50), 200);
-  const offset = Number(req.query.offset ?? 0);
-  const action = req.query.action as string | undefined;
+  const parsedLimit = Number.parseInt(String(req.query.limit ?? "50"), 10);
+  const parsedOffset = Number.parseInt(String(req.query.offset ?? "0"), 10);
+  const limit = Math.max(1, Math.min(Number.isFinite(parsedLimit) ? parsedLimit : 50, 200));
+  const offset = Math.max(0, Number.isFinite(parsedOffset) ? parsedOffset : 0);
+  const action = typeof req.query.action === "string" ? req.query.action.trim() : "";
 
-  const where = action ? `WHERE d.action = '${action.replace(/'/g, "''")}'` : "";
+  const whereDecisions = action ? sql`WHERE d.action = ${action}` : sql``;
+  const whereCount = action ? sql`WHERE action = ${action}` : sql``;
 
-  const rows = await db.execute(sql.raw(`
+  const rows = await db.execute(sql`
     SELECT
       d.id,
       d.user_id,
@@ -36,18 +39,19 @@ router.get("/admin/ai-guardian/decisions", requireAdmin, async (req, res): Promi
       d.created_at
     FROM ai_guardian_decisions d
     JOIN users u ON u.id = d.user_id
-    ${where}
+    ${whereDecisions}
     ORDER BY d.created_at DESC
     LIMIT ${limit} OFFSET ${offset}
-  `));
+  `);
 
-  const [totalRow] = await db.execute(sql.raw(`
-    SELECT COUNT(*) AS total FROM ai_guardian_decisions ${where}
-  `));
+  const totalResult = await db.execute(sql`
+    SELECT COUNT(*) AS total FROM ai_guardian_decisions ${whereCount}
+  `);
+  const totalRows = totalResult.rows as Array<Record<string, unknown>>;
 
   res.json({
     decisions: rows.rows,
-    total:     Number((totalRow as any).rows?.[0]?.total ?? 0),
+    total:     Number(totalRows[0]?.total ?? 0),
     limit,
     offset,
   });
@@ -66,29 +70,35 @@ router.get("/admin/ai-guardian/stats", requireAdmin, async (req, res): Promise<v
     ORDER BY total DESC
   `));
 
-  const [flaggedUsers] = await db.execute(sql.raw(`
+  const flaggedUsersResult = await db.execute(sql.raw(`
     SELECT COUNT(*) AS c FROM users WHERE is_flagged = true AND is_banned = false
   `));
-  const [restrictedByAi] = await db.execute(sql.raw(`
+  const restrictedByAiResult = await db.execute(sql.raw(`
     SELECT COUNT(*) AS c FROM user_restrictions
     WHERE notes LIKE '%AI Guardian%' AND is_active = true
   `));
+  const flaggedRows = flaggedUsersResult.rows as Array<Record<string, unknown>>;
+  const restrictedRows = restrictedByAiResult.rows as Array<Record<string, unknown>>;
 
   res.json({
     byAction:        rows.rows,
-    totalFlagged:    Number((flaggedUsers as any).rows?.[0]?.c ?? 0),
-    restrictedByAi:  Number((restrictedByAi as any).rows?.[0]?.c ?? 0),
+    totalFlagged:    Number(flaggedRows[0]?.c ?? 0),
+    restrictedByAi:  Number(restrictedRows[0]?.c ?? 0),
   });
 });
 
 // ── Mark reviewed ──────────────────────────────────────────────────────────────
 router.patch("/admin/ai-guardian/decisions/:id/review", requireAdmin, async (req, res): Promise<void> => {
-  const id = Number(req.params.id);
-  await db.execute(sql.raw(`
+  const id = Number.parseInt(String(req.params.id), 10);
+  if (!Number.isInteger(id) || id <= 0) {
+    res.status(400).json({ error: "Invalid decision id" });
+    return;
+  }
+  await db.execute(sql`
     UPDATE ai_guardian_decisions
     SET admin_reviewed = true, admin_reviewed_at = NOW()
     WHERE id = ${id}
-  `));
+  `);
   res.json({ ok: true });
 });
 

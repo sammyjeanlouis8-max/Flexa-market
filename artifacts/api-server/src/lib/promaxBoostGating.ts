@@ -1,7 +1,13 @@
+import {
+  isBoostAudienceCountryCompatible,
+  isListingEligibleForMarketplaceCountry,
+} from "./marketplaceCountryEligibility";
+
 export const BOOST_IMPRESSIONS_PER_USD = 200;
 
 export type PromaxViewer = {
   country?: string | null;
+  state?: string | null;
   location?: string | null;
   gender?: string | null;
   dateOfBirth?: Date | string | null;
@@ -10,6 +16,7 @@ export type PromaxViewer = {
 export type PromaxBoostAudience = {
   listingCountry?: string | null;
   audienceCountry?: string | null;
+  audienceState?: string | null;
   audienceCity?: string | null;
   audienceCities?: string[] | null;
   audienceGender?: string | null;
@@ -31,10 +38,23 @@ export function matchesPromaxAudience(
   viewer: PromaxViewer | null | undefined,
 ): boolean {
   if (!viewer) return true;
-  const targetCountry = boost.audienceCountry || boost.listingCountry;
-  if (targetCountry && targetCountry !== "ALL" &&
-      viewer.country && targetCountry.toLowerCase() !== viewer.country.toLowerCase()) {
+  // Country eligibility ALWAYS comes first. Paid boost / audience ALL cannot
+  // surface a listing from another marketplace country.
+  if (viewer.country && !isListingEligibleForMarketplaceCountry({
+    listingCountry: boost.listingCountry,
+    boostAudienceCountry: boost.audienceCountry,
+    viewerCountry: viewer.country,
+  })) {
     return false;
+  }
+  if (viewer.country && !isBoostAudienceCountryCompatible(boost.audienceCountry, viewer.country)) {
+    return false;
+  }
+
+  const viewerState = (viewer.state ?? "").toLowerCase().trim();
+  if (viewerState && boost.audienceState) {
+    const states = boost.audienceState.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+    if (states.length > 0 && !states.includes(viewerState)) return false;
   }
 
   const location = (viewer.location ?? "").toLowerCase();

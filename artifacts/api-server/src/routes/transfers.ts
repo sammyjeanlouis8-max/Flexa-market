@@ -470,7 +470,7 @@ router.post("/friend-pay-request", requireAuth, async (req, res): Promise<void> 
 
   try {
     const [recipient] = await db
-      .select({ id: usersTable.id, name: usersTable.name, pushToken: usersTable.pushToken })
+      .select({ id: usersTable.id, name: usersTable.name })
       .from(usersTable)
       .where(eq(usersTable.id, Number(toUserId)))
       .limit(1);

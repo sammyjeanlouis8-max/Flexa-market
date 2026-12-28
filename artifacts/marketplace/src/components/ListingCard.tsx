@@ -1,10 +1,14 @@
+import { isContactOnlyListing } from "../../../../lib/marketplace-policy/contact-only.mjs";
 import { Link, useLocation } from "wouter";
-import { Heart, MapPin, Zap, BadgeCheck, Crown, Play, Eye, ImageIcon } from "lucide-react";
+import { Heart, MapPin, Zap, BadgeCheck, Crown, Play, Eye, ImageIcon, ShoppingCart, MessageCircle, Star } from "lucide-react";
 import { formatViewCount } from "@/hooks/useViewTracker";
 import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/auth";
+import { useCart } from "@/contexts/cart";
+import { useAuthRequired } from "@/components/auth/AuthRequiredModal";
+import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { useEffect, useState } from "react";
 import { useAddFavorite, useRemoveFavorite, getGetFavoritesQueryKey } from "@workspace/api-client-react";
@@ -35,6 +39,9 @@ type Listing = {
   isFavorited?: boolean;
   createdAt: string;
   categoryIcon?: string | null;
+  subcategorySlug?: string | null;
+  categorySlug?: string | null;
+  category?: string | null;
   subcategory?: string | null;
   sellerId?: number;
   distanceKm?: number | null;
@@ -111,6 +118,8 @@ export default function ListingCard({
   mosaicLayout = false,
   previewFallbackImage,
   priority = false,
+  showAddToCart = false,
+  priceOnly = false,
 }: {
   listing: Listing;
   compact?: boolean;
@@ -122,14 +131,21 @@ export default function ListingCard({
   previewFallbackImage?: string;
   /** Prefer early load for above-the-fold / LCP cards on desktop Home. */
   priority?: boolean;
+  /** Marketplace-style Add to Cart CTA (real cart only; no fake discounts). */
+  showAddToCart?: boolean;
+  priceOnly?: boolean;
 }) {
   const [, setLocation] = useLocation();
   const { user } = useAuth();
+  const { requireAuth } = useAuthRequired();
   const { t } = useTranslation();
+  const { toast } = useToast();
+  const { addItem, isInCart } = useCart();
   const queryClient = useQueryClient();
   const { isFavorited, markFavorited, markUnfavorited } = useFavorites();
   const validImages = listing.images?.filter((img) => img && img.trim().length > 0) || [];
   const img = validImages[0] ?? null;
+  const secondaryImg = validImages[1] ?? null;
   const flag = listing.country ? COUNTRY_FLAGS[listing.country] : null;
   const displayLocation = listing.city ?? listing.location;
   const isOwner = user && listing.sellerId ? user.id === listing.sellerId : false;
@@ -139,10 +155,12 @@ export default function ListingCard({
   const [likeCount, setLikeCount] = useState(listing.favoriteCount ?? 0);
   const [imgLoaded, setImgLoaded] = useState(false);
   const [imageFailed, setImageFailed] = useState(false);
+  const [activeSrc, setActiveSrc] = useState<string | null>(img);
 
   useEffect(() => {
     setImgLoaded(false);
     setImageFailed(false);
+    setActiveSrc(img);
   }, [img]);
 
   const addFav = useAddFavorite();
@@ -157,7 +175,14 @@ export default function ListingCard({
   const handleLike = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    if (!user) { setLocation("/auth/login"); return; }
+    if (!user) {
+      requireAuth({
+        action: "favorite",
+        next: `/listings/${listing.id}`,
+        listingId: listing.id,
+      });
+      return;
+    }
     if (isOwner) return;
     if (liked) {
       markUnfavorited(listing.id);
@@ -190,12 +215,13 @@ export default function ListingCard({
           listing.isBoosted
             ? "border-amber-400 shadow-[0_0_0_1px_rgba(251,191,36,0.4),0_4px_20px_rgba(251,191,36,0.35)] hover:shadow-[0_0_0_1px_rgba(251,191,36,0.6),0_6px_28px_rgba(251,191,36,0.5)]"
             : "border-border hover:shadow-md",
-          compact && "text-sm"
+          compact && "text-sm",
+          priceOnly && "!rounded-none !border-0 !shadow-none !translate-y-0"
         )}
         data-testid={`card-listing-${listing.id}`}
       >
-        {/* === IMAGE === */}
-        <div className={cn("listing-card-media relative overflow-hidden bg-muted", compact ? "aspect-square" : "aspect-[4/3]")}>
+        {/* === IMAGE — single primary photo by default; mosaic opt-in only === */}
+        <div className={cn("listing-card-media relative overflow-hidden bg-muted", priceOnly ? "aspect-[3/4]" : "aspect-square")}>
           {validImages.length > 0 && !imageFailed ? (
             mosaicLayout && validImages.length > 1 ? (
               <div
@@ -267,7 +293,7 @@ export default function ListingCard({
               </div>
             ) : (
               <img
-                src={img!}
+                src={activeSrc ?? img!}
                 alt={listing.title}
                 {...listingImageProps({ priority, variant: "card" })}
                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
@@ -278,6 +304,16 @@ export default function ListingCard({
                 }}
                 onLoad={() => setImgLoaded(true)}
                 onError={(event) => {
+                  // Prefer the second product photo when the primary URL is broken.
+                  if (
+                    secondaryImg &&
+                    activeSrc !== secondaryImg &&
+                    event.currentTarget.src !== new URL(secondaryImg, window.location.href).href
+                  ) {
+                    setActiveSrc(secondaryImg);
+                    event.currentTarget.src = secondaryImg;
+                    return;
+                  }
                   if (previewFallbackImage && event.currentTarget.src !== new URL(previewFallbackImage, window.location.href).href) {
                     event.currentTarget.src = previewFallbackImage;
                     return;
@@ -310,62 +346,82 @@ export default function ListingCard({
             </div>
           )}
 
-          {/* VIP seller badge */}
-          {listing.sellerSubscriptionPlan === "vip" && !listing.isBoosted && (
-            <div className="absolute top-2 left-2 bg-gradient-to-r from-amber-500 to-yellow-400 text-white text-xs font-bold px-1.5 py-0.5 rounded-full flex items-center gap-0.5 shadow-md"
-              style={{ textShadow: "0 1px 3px rgba(0,0,0,0.4)" }}>
-              <Crown className="h-2.5 w-2.5" /> VIP
-            </div>
-          )}
+          {/* Top-left badge stack (VIP / Sponsored / Near You) — flex-wrap prevents overlap on compact cards */}
+          {(!priceOnly && ((listing.sellerSubscriptionPlan === "vip" && !listing.isBoosted) || listing.isBoosted || listing.nearYou)) && (
+            <div className="absolute top-2 left-2 right-11 flex flex-wrap items-center gap-1 pointer-events-none">
+              {listing.sellerSubscriptionPlan === "vip" && !listing.isBoosted && (
+                <div className="bg-gradient-to-r from-amber-500 to-yellow-400 text-white text-xs font-bold px-1.5 py-0.5 rounded-full flex items-center gap-0.5 shadow-md"
+                  style={{ textShadow: "0 1px 3px rgba(0,0,0,0.4)" }}>
+                  <Crown className="h-2.5 w-2.5" /> VIP
+                </div>
+              )}
 
-          {/* Boosted badge */}
-          {listing.isBoosted && (
-            <div className="absolute top-2 left-2 bg-amber-500 text-white text-xs font-bold px-1.5 py-0.5 rounded-full flex items-center gap-0.5"
-              style={{ textShadow: "0 1px 3px rgba(0,0,0,0.5)" }}>
-              <Zap className="h-2.5 w-2.5" /> Featured
+              {listing.isBoosted && (
+                <div className="bg-amber-500 text-white text-xs font-bold px-1.5 py-0.5 rounded-full flex items-center gap-0.5 shadow-md"
+                  style={{ textShadow: "0 1px 3px rgba(0,0,0,0.5)" }}
+                  data-testid="listing-boost-badge"
+                >
+                  <Zap className="h-2.5 w-2.5" /> {t("listing.sponsored", { defaultValue: "Sponsored" })}
+                </div>
+              )}
+
+              {listing.nearYou && (
+                <div className="bg-emerald-500 text-white text-xs font-bold px-2 py-0.5 rounded-full flex items-center gap-1 shadow-md"
+                  style={{ textShadow: "0 1px 3px rgba(0,0,0,0.5)" }}
+                  data-testid="listing-near-you-badge"
+                >
+                  <span className="h-1.5 w-1.5 rounded-full bg-white" />
+                  {t("home.nearYou", { defaultValue: "Near You" })}
+                </div>
+              )}
             </div>
           )}
 
           {/* Country flag — stronger backdrop for readability */}
-          {flag && (
-            <div className="absolute top-2 right-2 bg-black/60 backdrop-blur-sm rounded-full px-1.5 py-0.5 text-sm leading-none">
+          {!priceOnly && flag && (
+            <div className={cn(
+              "absolute top-2 bg-black/60 backdrop-blur-sm rounded-full px-1.5 py-0.5 text-sm leading-none",
+              showAddToCart ? "bottom-2 left-2 top-auto" : "right-2",
+            )}>
               {flag}
             </div>
           )}
 
-          {/* Near You / distance badge */}
-          {listing.nearYou && (
-            <div className="absolute top-2 left-1/2 -translate-x-1/2 bg-emerald-500 text-white text-xs font-bold px-2 py-0.5 rounded-full flex items-center gap-1 shadow-md animate-pulse"
-              style={{ textShadow: "0 1px 3px rgba(0,0,0,0.5)" }}>
-              <span className="h-1.5 w-1.5 rounded-full bg-white" />
-              {t("home.nearYou", { defaultValue: "Near You" })}
-            </div>
-          )}
-
           {/* Category icon — stronger backdrop */}
-          {listing.categoryIcon && !compact && (
+          {!priceOnly && listing.categoryIcon && !compact && (
             <div className="absolute bottom-2 left-2 bg-black/60 backdrop-blur-sm rounded-full px-1.5 py-0.5 text-sm leading-none">
               {listing.categoryIcon}
             </div>
           )}
 
           {/* Low-stock badge — bottom-left, only shown when no category icon or on compact */}
-          {listing.status !== "sold" && listing.stockQuantity != null && listing.stockQuantity <= 5 && (compact || !listing.categoryIcon) && (
+          {!priceOnly && listing.status !== "sold" && listing.stockQuantity != null && listing.stockQuantity <= 5 && (compact || !listing.categoryIcon) && (
             <div className={cn(
               "absolute bottom-2 left-2 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full shadow-md",
               listing.stockQuantity <= 2 ? "bg-red-500" : "bg-orange-500"
             )}>
-              {listing.stockQuantity <= 2 ? `⚠️ ${listing.stockQuantity} rete` : `📦 ${listing.stockQuantity} rete`}
+              {listing.stockQuantity <= 2
+                ? `⚠️ ${t("listing.stockLeft", { count: listing.stockQuantity, defaultValue: "{{count}} left" })}`
+                : `📦 ${t("listing.stockLeft", { count: listing.stockQuantity, defaultValue: "{{count}} left" })}`}
             </div>
           )}
 
-          {/* Favorite/Like button — always visible, with count badge */}
-          {!preview && !isOwner && (
+          {/* Photo count when multi-image listing (replaces busy mosaic collage) */}
+          {!priceOnly && !mosaicLayout && validImages.length > 1 && (
+            <div className="absolute bottom-2 left-2 bg-black/65 backdrop-blur-sm text-white text-[10px] font-bold px-1.5 py-0.5 rounded-md tabular-nums">
+              1/{validImages.length}
+            </div>
+          )}
+
+          {/* Favorite/Like button — top-right for marketplace cards */}
+          {!priceOnly && !preview && !isOwner && (
             <button
+              type="button"
               onClick={handleLike}
               className={cn(
-                "absolute bottom-2 right-2 rounded-full shadow-md transition-all duration-200 active:scale-90",
-                "flex items-center gap-1 px-2 py-1",
+                "absolute rounded-full shadow-md transition-all duration-200 active:scale-90",
+                "flex items-center justify-center gap-1 min-h-9 min-w-9 px-2",
+                showAddToCart ? "top-2 right-2" : "bottom-2 right-2",
                 liked
                   ? "bg-red-500 text-white"
                   : "bg-black/60 backdrop-blur-sm text-white hover:bg-red-500"
@@ -374,32 +430,50 @@ export default function ListingCard({
               aria-label={liked ? "Unlike" : "Like"}
             >
               <Heart className={cn("h-3.5 w-3.5 transition-transform", liked && "fill-white scale-110")} />
-              {likeCount > 0 && (
-                <span className="text-xs font-bold leading-none">{likeCount}</span>
+              {!showAddToCart && likeCount > 0 && (
+                <span className="text-[11px] font-bold leading-none">{likeCount}</span>
               )}
             </button>
           )}
         </div>
 
         {/* === INFO === */}
-        <div className={cn("listing-card-info p-2.5", compact && "p-2")}>
-          <p className={cn("font-bold text-foreground", compact ? "text-sm" : "text-base")}>
+        {priceOnly ? (
+          <div className="px-1.5 py-1 text-[15px] font-bold text-foreground tabular-nums break-words">
+            {formatPrice(listing.price, listing.country, listing.currency)}
+          </div>
+        ) : (
+        <div className={cn("listing-card-info p-2.5", compact && "p-1.5")}>
+          <p className={cn("listing-card-title text-foreground font-semibold line-clamp-2 leading-snug", compact ? "text-[11px] text-[#333]" : "text-xs sm:text-[13px]")}>
+            {listing.title}
+          </p>
+          {/* Real seller rating only — never invent review counts */}
+          {listing.sellerRating > 0 && !compact && (
+            <div className="mt-1 flex items-center gap-1 text-[11px] text-amber-600 dark:text-amber-400">
+              <Star className="h-3 w-3 fill-current" />
+              <span className="font-semibold tabular-nums">{listing.sellerRating.toFixed(1)}</span>
+            </div>
+          )}
+          {/* Alibaba-style price: bold black, primary signal under title — CTA lives on PDP */}
+          <p
+            className={cn(
+              "listing-card-price font-extrabold tabular-nums leading-none text-[#222]",
+              compact ? "mt-1 text-[14px]" : "mt-1.5 text-sm text-foreground font-bold",
+            )}
+          >
             {formatPrice(listing.price, listing.country, listing.currency)}
           </p>
-          {usdEquivalent !== null && (
-            <p className="text-xs text-muted-foreground font-medium -mt-0.5">
+          {usdEquivalent !== null && !compact && (
+            <p className="text-[10px] text-muted-foreground font-medium mt-0.5">
               ≈ ${usdEquivalent!.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USD
             </p>
           )}
-          <p className={cn("listing-card-title text-foreground font-semibold mt-0.5 line-clamp-2 leading-tight", compact ? "text-xs" : "text-sm")}>
-            {listing.title}
-          </p>
-          <div className="flex items-center gap-1 mt-1 text-muted-foreground">
-            <MapPin className="h-3 w-3 flex-shrink-0" />
-            <span className="text-xs font-medium truncate">{displayLocation}</span>
-            {formatDistance(listing.distanceKm) && (
+          <div className={cn("flex items-center gap-1 text-muted-foreground min-w-0", compact ? "mt-0.5" : "mt-1")}>
+            <MapPin className={cn("flex-shrink-0", compact ? "h-2.5 w-2.5" : "h-3 w-3")} />
+            <span className={cn("font-medium truncate", compact ? "text-[9px] text-[#8C8C8C]" : "text-[11px]")}>{displayLocation}</span>
+            {!compact && formatDistance(listing.distanceKm) && (
               <span className={cn(
-                "text-xs font-bold ml-auto px-1.5 py-0.5 rounded-full flex-shrink-0",
+                "text-[10px] font-bold ml-auto px-1.5 py-0.5 rounded-full flex-shrink-0",
                 listing.nearYou ? "bg-emerald-900/40 text-emerald-400" : "bg-muted text-muted-foreground"
               )}>
                 {formatDistance(listing.distanceKm)}
@@ -407,10 +481,10 @@ export default function ListingCard({
             )}
           </div>
 
-          {/* Stock quantity row — visible for multi-stock listings that aren't sold */}
-          {listing.status !== "sold" && listing.stockQuantity != null && (
+          {/* Stock — hide on compact home tiles (Alibaba density); keep on search/full cards */}
+          {listing.status !== "sold" && listing.stockQuantity != null && !compact && (
             <div className={cn(
-              "flex items-center gap-1 mt-1 text-xs font-bold rounded-full px-1.5 py-0.5 w-fit",
+              "flex items-center gap-1 mt-1 text-[10px] font-bold rounded-md px-1.5 py-0.5 w-fit",
               listing.stockQuantity === 0
                 ? "bg-red-100 dark:bg-red-950/40 text-red-500"
                 : listing.stockQuantity <= 2
@@ -419,34 +493,32 @@ export default function ListingCard({
                 ? "bg-orange-100 dark:bg-orange-950/30 text-orange-500"
                 : "bg-muted text-muted-foreground"
             )}>
-              {listing.stockQuantity <= 2 ? "⚠️" : "📦"} {listing.stockQuantity} disponib
+              {listing.stockQuantity} {t("search.available", { defaultValue: "available" })}
             </div>
           )}
 
           {!compact && (
-            <div className="flex items-center justify-between mt-2 gap-1">
-              <div className="flex items-center gap-1 min-w-0 flex-wrap">
-                <Badge variant="secondary" className="text-xs capitalize truncate max-w-[70%] rounded-full flex-shrink-0 font-semibold">
+            <div className="flex items-center justify-between mt-1.5 gap-1">
+              <div className="flex items-center gap-1 min-w-0">
+                <Badge variant="secondary" className="text-[10px] capitalize truncate max-w-[7.5rem] rounded-md flex-shrink-0 font-semibold px-1.5 py-0">
                   {listing.subcategory ?? listing.condition.replace("_", " ")}
                 </Badge>
                 {listing.sellerIsVerified && (
-                  <span className="inline-flex items-center gap-0.5 rounded-full bg-blue-100 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300 px-1.5 py-0.5 text-xs font-bold flex-shrink-0">
+                  <span className="inline-flex items-center gap-0.5 rounded-md bg-blue-100 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300 px-1 py-0.5 text-[10px] font-bold flex-shrink-0" title={t("profile.verified")}>
                     <BadgeCheck className="h-3 w-3 fill-blue-500 text-white dark:text-blue-950" />
-                    {t("profile.verified")}
+                    <span className="sr-only sm:not-sr-only sm:inline">{t("profile.verified")}</span>
                   </span>
                 )}
               </div>
               <div className="flex items-center gap-2 ml-auto flex-shrink-0">
-                {/* View count — always visible when > 0 */}
                 {(listing.viewCount ?? 0) > 0 && (
-                  <span className="flex items-center gap-0.5 text-xs text-muted-foreground">
+                  <span className="flex items-center gap-0.5 text-[10px] text-muted-foreground tabular-nums">
                     <Eye className="h-3 w-3" />
                     {formatViewCount(listing.viewCount ?? 0)}
                   </span>
                 )}
-                {/* Like count shown when owner (no floating button) */}
                 {isOwner && likeCount > 0 && (
-                  <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                  <span className="flex items-center gap-1 text-[10px] text-muted-foreground tabular-nums">
                     <Heart className="h-3 w-3 fill-red-400 text-red-400" />
                     {likeCount}
                   </span>
@@ -456,7 +528,7 @@ export default function ListingCard({
           )}
 
           {/* === WATCH VIDEO BUTTON (shown when listing has a video) === */}
-          {!preview && listing.listingVideoUrl && !isOwner && (
+          {!compact && !preview && listing.listingVideoUrl && !isOwner && (
             <Button
               size="sm"
               variant="outline"
@@ -470,7 +542,7 @@ export default function ListingCard({
           )}
 
           {/* === BOOST BUTTON (only shown to the listing owner) === */}
-          {!preview && isOwner && listing.status !== "sold" && (!isAndroidApp() || listing.isBoosted) && (
+          {!compact && !preview && isOwner && listing.status !== "sold" && (!isAndroidApp() || listing.isBoosted) && (
             <Button
               size="sm"
               variant="outline"
@@ -485,7 +557,53 @@ export default function ListingCard({
               <span className="min-w-0">{listing.isBoosted ? t("buttons.boosted", { defaultValue: "Boosted ✓" }) : t("buttons.boost", { defaultValue: "Boost listing" })}</span>
             </Button>
           )}
+
+          {/* Marketplace Add to Cart — uses real cart; disabled when sold/owner */}
+          {showAddToCart && !preview && !isOwner && listing.status !== "sold" && isContactOnlyListing(listing) && (
+            <Button size="sm" className="w-full mt-2.5" onClick={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              if (!user) {
+                requireAuth({ action: "contactSeller", listingId: listing.id, next: `/listings/${listing.id}?contact=1` });
+                return;
+              }
+              setLocation(`/listings/${listing.id}?contact=1`);
+            }}>
+              <MessageCircle className="mr-1 h-4 w-4" />
+              {t("buttons.messageSeller")}
+            </Button>
+          )}
+          {showAddToCart && !isContactOnlyListing(listing) && !preview && !isOwner && listing.status !== "sold" && (
+            <Button
+              size="sm"
+              className="w-full mt-2.5 h-9 text-xs font-bold rounded-lg bg-[#F5A623] hover:bg-[#e09410] text-slate-900 gap-1.5 shadow-sm"
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (!listing.sellerId) return;
+                // Guests may add eligible items; login is required only at checkout.
+                addItem({
+                  listingId: listing.id,
+                  title: listing.title,
+                  price: listing.price,
+                  currency: listing.currency ?? null,
+                  image: listing.images?.[0] ?? null,
+                  country: listing.country ?? null,
+                  sellerId: listing.sellerId,
+                  quantity: 1,
+                });
+                toast({ title: t("cart.added", { defaultValue: "Added to cart" }) });
+              }}
+              data-testid={`button-add-cart-${listing.id}`}
+            >
+              <ShoppingCart className="h-3.5 w-3.5" />
+              {isInCart(listing.id)
+                ? t("cart.inCart", { defaultValue: "In cart" })
+                : t("cart.addToCart", { defaultValue: "Add to Cart" })}
+            </Button>
+          )}
         </div>
+        )}
       </div>
   );
 
@@ -493,5 +611,5 @@ export default function ListingCard({
     return <div>{cardInner}</div>;
   }
 
-  return <Link href={`/listings/${listing.id}`}>{cardInner}</Link>;
+  return <Link href={`/listings/${listing.id}`} aria-label={listing.title}>{cardInner}</Link>;
 }

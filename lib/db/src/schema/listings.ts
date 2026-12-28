@@ -38,6 +38,10 @@ export const listingsTable = pgTable("listings", {
   // an overlay ad after a visitor browses for ~10s. Stored as a relative
   // object-storage path (e.g. /objects/...); served via /api/storage/objects/*.
   boostVideoUrl: text("boost_video_url"),
+  /** Optional image creative for Booster Pro image ads (served in overlay). */
+  boostImageUrl: text("boost_image_url"),
+  /** "video" | "image" — which creative the overlay prefers. */
+  boostAdFormat: text("boost_ad_format"),
   boostAudienceAgeMin: integer("boost_audience_age_min"),
   boostAudienceAgeMax: integer("boost_audience_age_max"),
   boostAudienceGender: text("boost_audience_gender"),
@@ -59,6 +63,24 @@ export const listingsTable = pgTable("listings", {
   moderationSource: text("moderation_source"),
   moderatedAt: timestamp("moderated_at", { withTimezone: true }),
   moderatedBy: integer("moderated_by"),
+  /**
+   * When set on a pending listing, the AI rapid-review sweep may auto-approve
+   * (or reject clear high-risk) once this timestamp is due (5–10 min window).
+   */
+  autoApproveAt: timestamp("auto_approve_at", { withTimezone: true }),
+  /** allowed | requires_review | prohibited — durable eligibility class */
+  eligibilityClass: text("eligibility_class").notNull().default("allowed"),
+  /**
+   * Additive lifecycle: draft | pending_review | approved | published |
+   * rejected | suspended | sold | archived. Coexists with status/moderationStatus.
+   */
+  lifecycleStatus: text("lifecycle_status").notNull().default("published"),
+  rejectionCode: text("rejection_code"),
+  appealStatus: text("appeal_status"),
+  appealNote: text("appeal_note"),
+  appealAt: timestamp("appeal_at", { withTimezone: true }),
+  appealResolvedAt: timestamp("appeal_resolved_at", { withTimezone: true }),
+  appealResolvedBy: integer("appeal_resolved_by"),
   // Optional listing video for Standard/Premium/VIP subscribers
   listingVideoUrl: text("listing_video_url"),
   // Package weight & dimensions (used for carrier rate calculation)
@@ -75,8 +97,23 @@ export const listingsTable = pgTable("listings", {
   itemSize: text("item_size"),
   viewCount: integer("view_count").notNull().default(0),
   favoriteCount: integer("favorite_count").notNull().default(0),
+  /**
+   * Social engagement aggregates live in Postgres (`like_count`, etc.) and are
+   * maintained by engagement routes via raw SQL.
+   *
+   * IMPORTANT: do NOT map those columns on this Drizzle table until production
+   * migrations have definitely applied them. Selecting missing columns via
+   * `listings: listingsTable` takes down GET /listings with 500s (2026-12-05).
+   */
   sharesCount: integer("shares_count").notNull().default(0),
+  /** When set, this promo video is pinned at the top of the creator's Videos grid. */
+  videoPinnedAt: timestamp("video_pinned_at", { withTimezone: true }),
   sellerId: integer("seller_id").notNull().references(() => usersTable.id),
+  /**
+   * Client-supplied publish key. Retries with the same key return the original
+   * listing instead of creating duplicates when the network flakes.
+   */
+  publishIdempotencyKey: text("publish_idempotency_key"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
 }, (t) => ({
@@ -84,11 +121,15 @@ export const listingsTable = pgTable("listings", {
   // sorts by createdAt, so a partial index on (country, createdAt desc) where
   // status='available' covers the vast majority of marketplace traffic.
   listingsSellerIdx: index("listings_seller_id_idx").on(t.sellerId),
+  listingsPublishIdempotencyIdx: uniqueIndex("listings_seller_publish_idempotency_uidx")
+    .on(t.sellerId, t.publishIdempotencyKey)
+    .where(sql`${t.publishIdempotencyKey} IS NOT NULL`),
   listingsCategoryIdx: index("listings_category_id_idx").on(t.categoryId),
   listingsStatusIdx: index("listings_status_idx").on(t.status),
   listingsCountryIdx: index("listings_country_idx").on(t.country),
   listingsCreatedIdx: index("listings_created_at_idx").on(t.createdAt),
   listingsModerationIdx: index("listings_moderation_status_idx").on(t.moderationStatus),
+  listingsAutoApproveIdx: index("listings_auto_approve_at_idx").on(t.autoApproveAt),
   listingsBoostedIdx: index("listings_is_boosted_idx").on(t.isBoosted),
   // Composite index for the Video Promotions feed:
   //   WHERE is_boosted=true AND boost_expires_at > NOW() AND country=$X
@@ -153,6 +194,16 @@ export const boostsTable = pgTable("boosts", {
   paymentRef: text("payment_ref"),
   impressions: integer("impressions").notNull().default(0),
   clicks: integer("clicks").notNull().default(0),
+  skips: integer("skips").notNull().default(0),
+  videoViews: integer("video_views").notNull().default(0),
+  /** draft | pending | active | completed | cancelled — Booster Pro lifecycle */
+  campaignStatus: text("campaign_status").notNull().default("pending"),
+  adFormat: text("ad_format").default("video"),
+  adTitle: text("ad_title"),
+  adDescription: text("ad_description"),
+  /** Per-campaign promo video (Wasabi canonical). Prefer over listing.boost_video_url. */
+  videoUrl: text("video_url"),
+  startsAt: timestamp("starts_at", { withTimezone: true }),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({

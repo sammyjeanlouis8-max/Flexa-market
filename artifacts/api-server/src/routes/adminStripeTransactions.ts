@@ -26,6 +26,7 @@ import Stripe from "stripe";
 import { requireSuperAdmin } from "../middlewares/auth";
 import { getStripeClient } from "../lib/stripeClient";
 import { logAdminAction } from "../lib/auditLogger";
+import { logger } from "../lib/logger";
 import {
   monotonicProviderStatus,
   shouldDeferSettlementMutation,
@@ -208,7 +209,40 @@ export async function reconcileStripeRefund(refund: Stripe.Refund): Promise<void
   if (!result.ledger || result.deferred) return;
   if (result.ledger.providerStatus === "succeeded") {
     const [tx] = await db.select().from(transactionsTable).where(eq(transactionsTable.id, result.ledger.transactionId));
-    if (tx) await setAggregatePaymentStatus(tx.id, originalLocalCents(tx));
+    if (tx) {
+      await setAggregatePaymentStatus(tx.id, originalLocalCents(tx));
+      // Reverse or scale referral commissions after provider-confirmed refunds.
+      try {
+        const originalCents = originalLocalCents(tx);
+        const refunded = await db
+          .select({
+            total: sql<number>`COALESCE(SUM(${stripeRefundLedgerTable.amountCents}), 0)`,
+          })
+          .from(stripeRefundLedgerTable)
+          .where(
+            and(
+              eq(stripeRefundLedgerTable.transactionId, tx.id),
+              eq(stripeRefundLedgerTable.providerStatus, "succeeded"),
+            ),
+          );
+        const refundedCents = Number(refunded[0]?.total ?? 0);
+        const { reverseReferralCommissionForTransaction, recalculateReferralCommissionAfterPartialRefund } =
+          await import("../lib/referralCommissions");
+        if (refundedCents >= originalCents) {
+          await reverseReferralCommissionForTransaction(tx.id);
+        } else if (refundedCents > 0) {
+          const remainingRatio = Math.max(0, 1 - refundedCents / Math.max(1, originalCents));
+          const remainingPlatform =
+            (Number(tx.commissionAmount) || 0) * remainingRatio;
+          await recalculateReferralCommissionAfterPartialRefund({
+            transactionId: tx.id,
+            remainingPlatformRevenue: remainingPlatform,
+          });
+        }
+      } catch (err) {
+        logger.error({ err, transactionId: tx.id }, "referral commission refund reconcile failed");
+      }
+    }
   }
 }
 

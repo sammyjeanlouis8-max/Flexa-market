@@ -1,0 +1,88 @@
+{
+  "generatedAt": "2026-12-07T19:57:00Z",
+  "mainTip": "26360d849",
+  "deployRun": 47904693125,
+  "results": [
+    {
+      "method": "GET",
+      "path": "/healthz",
+      "status": 200,
+      "ms": 55,
+      "json": true,
+      "via_html": false,
+      "snippet": "{\"status\":\"ok\"}"
+    },
+    {
+      "method": "GET",
+      "path": "/users/me",
+      "status": 200,
+      "ms": 99,
+      "json": true,
+      "via_html": false,
+      "snippet": "{\"id\":1,\"name\":\"Fanfan\",\"avatar\":\"\",\"bio\":\"\",\"country\":\"Haiti\",\"location\":\"West Palm Beach\",\"state\":\"Floride\",\"neighborhood\":null,\"rating\":0"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/wallet-monitor?limit=2",
+      "status": 200,
+      "ms": 164,
+      "json": true,
+      "via_html": false,
+      "snippet": "{\"summary\":{\"totalAccounts\":25,\"totalBalance\":19997063.81,\"totalIn\":36794.9,\"totalOut\":-26406.85,\"flaggedCount\":14,\"integrityIssues\":14,\"hig"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/promo/codes",
+      "status": 200,
+      "ms": 83,
+      "json": true,
+      "via_html": false,
+      "snippet": "[]"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/driver-reviews",
+      "status": 200,
+      "ms": 99,
+      "json": true,
+      "via_html": false,
+      "snippet": "{\"totalReviews\":0,\"avgRating\":0,\"lowCount\":0,\"flaggedCount\":0,\"flaggedDrivers\":[],\"topDrivers\":[],\"recent\":[]}"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/driver-tips",
+      "status": 200,
+      "ms": 77,
+      "json": true,
+      "via_html": false,
+      "snippet": "{\"totalTipsUsd\":0,\"totalTipCount\":0,\"avgTipUsd\":0,\"topDrivers\":[],\"recent\":[]}"
+    },
+    {
+      "method": "POST",
+      "path": "/messages/not-a-number/translate",
+      "status": 400,
+      "ms": 73,
+      "json": true,
+      "via_html": false,
+      "snippet": "{\"error\":\"Invalid message ID\"}"
+    },
+    {
+      "method": "POST",
+      "path": "/messages/1/translate",
+      "status": 504,
+      "ms": 309,
+      "json": false,
+      "via_html": false,
+      "snippet": "      <!DOCTYPE html>\n      <html>\n      <head>\n          <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n          <me"
+    },
+    {
+      "method": "POST",
+      "path": "/flexa-ai/translate",
+      "status": 504,
+      "ms": 210,
+      "json": false,
+      "via_html": false,
+      "snippet": "      <!DOCTYPE html>\n      <html>\n      <head>\n          <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n          <me"
+    }
+  ]
+}

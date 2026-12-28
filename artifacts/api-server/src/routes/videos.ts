@@ -1,15 +1,36 @@
 import { Router } from "express";
-import { db, listingsTable, usersTable, commentsTable, followsTable } from "@workspace/db";
+import {
+  db,
+  listingsTable,
+  usersTable,
+  commentsTable,
+  followsTable,
+  promoVideoSavesTable,
+  boostAnalyticsEventsTable,
+} from "@workspace/db";
 import { eq, and, sql, desc, inArray } from "drizzle-orm";
 import { getRole, hasRole, optionalAuth } from "../middlewares/auth";
 import { extractWasabiKey } from "../lib/s3";
-import { getAdminScopeCities, getAdminScopeCountries, SCOPE_OPTIONS } from "../lib/adminScope";
+import { wasabiVideoPosterPath } from "../lib/videoPoster";
+import {
+  getAdminScopeCities,
+  getAdminScopeCountries,
+  hasGlobalCountryAdminScope,
+  SCOPE_OPTIONS,
+} from "../lib/adminScope";
+import {
+  MAX_AUTO_IMPRESSIONS_PER_VIEWER_24H,
+  MIN_AUTO_IMPRESSION_INTERVAL_MS,
+  IMPRESSIONS_PER_USD,
+} from "../lib/boostAnalytics";
 
 const router = Router();
 
 type VideoViewerScope = {
   isSuperAdmin: boolean;
   isAdmin: boolean;
+  /** Regular admin with all-country assignment — not Super Admin. */
+  isGlobalCountryAdmin: boolean;
   visibleCountries: string[];
   globalCountryAccess: boolean;
   scopeCities: string[];
@@ -31,16 +52,54 @@ function canonicalCountries(countries: string[]): string[] {
   }, []);
 }
 
+/** Marketplace countries guests may browse for promo video eligibility. */
+const GUEST_BROWSABLE_COUNTRIES = [
+  "Haiti", "Dominican Republic", "USA", "Canada", "France",
+  "United Kingdom", "Mexico", "Brazil", "Chile", "Germany",
+  "Spain", "Italy", "Jamaica", "Puerto Rico", "Cuba",
+  "Martinique", "Guadeloupe", "French Guiana", "Trinidad and Tobago",
+];
+
+import {
+  canonicalizeMarketplaceCountry,
+  getMarketplaceCountryAliases,
+} from "../lib/marketplaceCountryEligibility";
+
+function matchGuestBrowsableCountry(requested: string): string | null {
+  const canonical = canonicalizeMarketplaceCountry(requested);
+  if (canonical) {
+    const matched = GUEST_BROWSABLE_COUNTRIES.find(
+      (c) => c.toLowerCase() === canonical.toLowerCase(),
+    );
+    if (matched) return matched;
+  }
+  const q = requested.trim().toLowerCase();
+  if (!q) return null;
+  return GUEST_BROWSABLE_COUNTRIES.find(c => c.toLowerCase() === q) ?? null;
+}
+
 /**
- * Resolve the same role and geographic scope for feed and analytics. In
- * particular, a legacy admin without explicit assignments is limited to the
- * profile country; it is never treated as global.
+ * Resolve the same role and geographic scope for feed and analytics.
+ *
+ * - Super Admin + All Countries (no ?country= / forceAllCountries) → worldwide.
+ * - Super Admin + specific ?country= → that country only (does NOT change
+ *   the admin's registered account country).
+ * - Global-country Admin → same geographic rules as Super Admin.
+ * - Multi/scoped Admin → assigned countries only (1…N); specific country
+ *   must be authorized or visibility is denied.
+ * - Regular authenticated user → profile country (requestedCountry ignored).
+ * - Guest → selected browsing country when known, else CF / Haiti.
  */
-export function resolveViewerScope(req: Parameters<typeof optionalAuth>[0], requestedCountry = ""): VideoViewerScope {
+export function resolveViewerScope(
+  req: Parameters<typeof optionalAuth>[0],
+  requestedCountry = "",
+  options: { forceAllCountries?: boolean } = {},
+): VideoViewerScope {
   const user = req.user;
   const role = getRole(user);
   const isSuperAdmin = role === "superadmin";
   const isAdmin = hasRole(user, "admin") && !isSuperAdmin;
+  const isGlobalCountryAdmin = isAdmin && !!user && hasGlobalCountryAdminScope(user);
   const cfCountry: Record<string, string> = {
     HT: "Haiti", DO: "Dominican Republic", US: "USA", FR: "France", CA: "Canada",
     MX: "Mexico", BR: "Brazil", CL: "Chile", GB: "United Kingdom", DE: "Germany",
@@ -48,32 +107,66 @@ export function resolveViewerScope(req: Parameters<typeof optionalAuth>[0], requ
     GF: "French Guiana", CU: "Cuba", JM: "Jamaica", PR: "Puerto Rico",
     TT: "Trinidad and Tobago",
   };
+  // CF-IPCountry is a last-resort fallback ONLY when the viewer has no selected
+  // marketplace country. It must never override users.country.
   const fallbackCountry = cfCountry[String(req.headers["cf-ipcountry"] ?? "").trim().toUpperCase()] ?? "Haiti";
-  const assignedCountries = isAdmin
-    ? canonicalCountries([
-        ...getAdminScopeCountries(user!),
-        ...(!getAdminScopeCountries(user!).length && user?.country ? [user.country] : []),
-      ])
+  const normalizedRequested = matchGuestBrowsableCountry(requestedCountry)
+    ?? canonicalizeMarketplaceCountry(requestedCountry)
+    ?? "";
+  const assignedCountries = isAdmin && !isGlobalCountryAdmin
+    ? canonicalCountries(getAdminScopeCountries(user!))
     : [];
-  const selectedCountry = requestedCountry
-    ? assignedCountries.find(country => country.toLowerCase() === requestedCountry.toLowerCase()) ?? null
+  const selectedAssignedCountry = normalizedRequested
+    ? assignedCountries.find(country => country.toLowerCase() === normalizedRequested.toLowerCase()) ?? null
     : null;
-  const visibleCountries = isSuperAdmin
-    ? (requestedCountry ? [requestedCountry] : [])
-    : isAdmin
-      ? (requestedCountry
-        ? (selectedCountry ? [selectedCountry] : ["__denied__"])
-        : (assignedCountries.length > 0 ? assignedCountries : ["__denied__"]))
-      : canonicalCountries([user?.country ?? fallbackCountry]);
+
+  // Explicit All Countries override for SA / global-country admins only.
+  // When set, ignore a stale ?country= so Discover "All" never shrinks.
+  const forceAllCountries = !!options.forceAllCountries
+    && (isSuperAdmin || isGlobalCountryAdmin);
+
+  let visibleCountries: string[];
+  let globalCountryAccess: boolean;
+
+  if (isSuperAdmin || isGlobalCountryAdmin) {
+    if (forceAllCountries || !normalizedRequested) {
+      // All Countries — every supported marketplace country.
+      visibleCountries = [];
+      globalCountryAccess = true;
+    } else {
+      // Specific country preview — filter feed to that country only.
+      visibleCountries = [normalizedRequested];
+      globalCountryAccess = false;
+    }
+  } else if (isAdmin) {
+    if (normalizedRequested) {
+      visibleCountries = selectedAssignedCountry ? [selectedAssignedCountry] : ["__denied__"];
+    } else {
+      visibleCountries = assignedCountries.length > 0 ? assignedCountries : ["__denied__"];
+    }
+    globalCountryAccess = false;
+  } else if (user) {
+    // Authenticated shoppers: honor explicitly selected valid single storefront country;
+    // never grant worldwide/All-Countries access, fallback to registration country.
+    const explicitUserCountry = matchGuestBrowsableCountry(requestedCountry);
+    visibleCountries = canonicalCountries([explicitUserCountry ?? user.country ?? fallbackCountry]);
+    globalCountryAccess = false;
+  } else {
+    // Guests: honor selected browsing country when known; else CF / Haiti.
+    // Never grants Super Admin / All Countries access.
+    const matched = matchGuestBrowsableCountry(requestedCountry) ?? fallbackCountry;
+    visibleCountries = canonicalCountries([matched]);
+    globalCountryAccess = false;
+  }
 
   let scopeCities: string[] = [];
-  const hasCityScope = isAdmin && !!(user?.adminScopeCity || user?.adminScopeDepartment);
-  if (isAdmin && user) {
+  const hasCityScope = isAdmin && !isGlobalCountryAdmin && !!(user?.adminScopeCity || user?.adminScopeDepartment);
+  if (isAdmin && !isGlobalCountryAdmin && user) {
     if (user.adminScopeCity) {
       scopeCities = [user.adminScopeCity];
     } else if (user.adminScopeDepartment) {
       // getAdminScopeCities remains the source of truth for explicit scope
-      // assignments; SCOPE_OPTIONS supplies the profile-country legacy case.
+      // assignments; SCOPE_OPTIONS supplies the assigned-country case.
       scopeCities = getAdminScopeCities(user);
       if (scopeCities.length === 0) {
         scopeCities = assignedCountries.flatMap(country => {
@@ -89,8 +182,9 @@ export function resolveViewerScope(req: Parameters<typeof optionalAuth>[0], requ
   return {
     isSuperAdmin,
     isAdmin,
+    isGlobalCountryAdmin,
     visibleCountries,
-    globalCountryAccess: isSuperAdmin && !requestedCountry,
+    globalCountryAccess,
     scopeCities: canonicalCountries(scopeCities),
     hasCityScope,
     state: user?.state ?? null,
@@ -98,16 +192,82 @@ export function resolveViewerScope(req: Parameters<typeof optionalAuth>[0], requ
   };
 }
 
+/**
+ * Pure country gate for promo videos (mirrors SQL in buildVideoListingEligibility).
+ * - Super / global-country admin → all countries.
+ * - Scoped admin / regular user → listing.country must be in visibleCountries.
+ * - Audience `ALL` / null means unrestricted cities within that listing country.
+ * - Comma/pipe-separated audience lists match when any entry is visible.
+ */
+export function isVideoVisibleForCountries(
+  listingCountry: string | null | undefined,
+  boostAudienceCountry: string | null | undefined,
+  visibleCountries: string[],
+  globalCountryAccess: boolean,
+): boolean {
+  if (globalCountryAccess) return true;
+  if (visibleCountries.length === 0 || visibleCountries.includes("__denied__")) return false;
+  const allowed = new Set(visibleCountries.map(c => c.trim().toLowerCase()).filter(Boolean));
+  const audienceRaw = (boostAudienceCountry ?? "").trim();
+  const audience = audienceRaw.toLowerCase();
+  const audienceParts = audienceRaw
+    ? audienceRaw.split(/[,|]/).map(p => p.trim().toLowerCase()).filter(Boolean)
+    : [];
+  const listing = (listingCountry ?? "").trim().toLowerCase();
+  // Prefer listing.country; fall back to a concrete audience country when listing
+  // country was never persisted (legacy video-only boost rows).
+  const effectiveListing = listing
+    || (audience && audience !== "all" && audienceParts.length === 1 ? audienceParts[0] : "");
+  if (!effectiveListing || !allowed.has(effectiveListing)) return false;
+  if (!audienceRaw || audience === "all") return true;
+  if (allowed.has(audience)) return true;
+  return audienceParts.some(part => part === "all" || allowed.has(part));
+}
+
 function buildVideoListingEligibility(alias: string, scope: VideoViewerScope): ReturnType<typeof sql> {
   const l = (column: string) => sql.raw(`${alias}.${column}`);
+  // Listing marketplace country is the primary gate. Audience ALL / multi-target
+  // lists only refine within eligible listing countries — never cross-border.
   const countryCondition = scope.globalCountryAccess
     ? sql`true`
     : scope.visibleCountries.length === 0 || scope.visibleCountries.includes("__denied__")
       ? sql`false`
-      : sql`lower(coalesce(${l("boost_audience_country")}, ${l("country")}, '')) in (${sql.join(
-          scope.visibleCountries.map(country => sql`${country.toLowerCase()}`),
-          sql`,`,
-        )})`;
+      : sql`(
+          lower(coalesce(
+            nullif(btrim(${l("country")}), ''),
+            CASE
+              WHEN ${l("boost_audience_country")} IS NULL
+                OR btrim(${l("boost_audience_country")}) = ''
+                OR upper(btrim(${l("boost_audience_country")})) = 'ALL'
+                OR position(',' in ${l("boost_audience_country")}) > 0
+                OR position('|' in ${l("boost_audience_country")}) > 0
+              THEN NULL
+              ELSE btrim(${l("boost_audience_country")})
+            END,
+            ''
+          )) in (${sql.join(
+            scope.visibleCountries.map(country => sql`${country.toLowerCase()}`),
+            sql`,`,
+          )})
+          AND (
+            ${l("boost_audience_country")} IS NULL
+            OR btrim(${l("boost_audience_country")}) = ''
+            OR upper(btrim(${l("boost_audience_country")})) = 'ALL'
+            OR lower(btrim(${l("boost_audience_country")})) in (${sql.join(
+              scope.visibleCountries.map(country => sql`${country.toLowerCase()}`),
+              sql`,`,
+            )})
+            OR EXISTS (
+              SELECT 1
+              FROM unnest(regexp_split_to_array(${l("boost_audience_country")}, '[,|]')) AS audience_part
+              WHERE lower(btrim(audience_part)) = 'all'
+                 OR lower(btrim(audience_part)) in (${sql.join(
+                   scope.visibleCountries.map(country => sql`${country.toLowerCase()}`),
+                   sql`,`,
+                 )})
+            )
+          )
+        )`;
   const adminCityCondition = scope.isAdmin && !scope.isSuperAdmin && scope.hasCityScope
     ? scope.scopeCities.length > 0
       ? sql`(
@@ -142,8 +302,17 @@ function buildVideoListingEligibility(alias: string, scope: VideoViewerScope): R
         )`
       : sql`false`
     : sql`true`;
+  // Multi-department: boost_audience_state may be comma-separated ("Ouest,Nord").
   const regularStateCondition = !scope.isAdmin && !scope.isSuperAdmin && scope.state
-    ? sql`(${l("boost_audience_state")} IS NULL OR lower(${l("boost_audience_state")}) = ${scope.state.toLowerCase()})`
+    ? sql`(
+        ${l("boost_audience_state")} IS NULL
+        OR lower(btrim(${l("boost_audience_state")})) = ${scope.state.toLowerCase()}
+        OR EXISTS (
+          SELECT 1
+          FROM unnest(string_to_array(${l("boost_audience_state")}, ',')) AS s(val)
+          WHERE lower(btrim(s.val)) = ${scope.state.toLowerCase()}
+        )
+      )`
     : sql`true`;
   const regularCityCondition = !scope.isAdmin && !scope.isSuperAdmin && scope.city
     ? sql`(
@@ -157,8 +326,20 @@ function buildVideoListingEligibility(alias: string, scope: VideoViewerScope): R
       )`
     : sql`true`;
 
+  // Hidden "ghost" promo listings come from two creators:
+  //   1. Legacy /boost/video-only → description = 'Video promotion boost'
+  //   2. Booster Pro /booster/campaigns → description = ad title/body
+  // Require price=0 + promo video (already gated below) so we never leak
+  // unrelated hidden inventory. Do NOT require the legacy description string
+  // or Booster Pro campaigns stay Active in /booster/campaigns but All (0)
+  // in Discover.
   return sql`(
     ${l("moderation_status")} = 'approved'
+    AND coalesce(${l("lifecycle_status")}, 'published') NOT IN ('draft', 'suspended', 'archived', 'rejected')
+    AND NOT EXISTS (
+      SELECT 1 FROM media_reviews mr
+      WHERE mr.asset_url = ${l("boost_video_url")} AND mr.status = 'rejected'
+    )
     AND (
       (
         ${l("status")} = 'available'
@@ -167,7 +348,6 @@ function buildVideoListingEligibility(alias: string, scope: VideoViewerScope): R
       OR (
         ${l("status")} = 'hidden'
         AND ${l("price")} = 0
-        AND ${l("description")} = 'Video promotion boost'
       )
     )
     AND ${l("is_boosted")} = true
@@ -181,6 +361,36 @@ function buildVideoListingEligibility(alias: string, scope: VideoViewerScope): R
   )`;
 }
 
+/**
+ * Pure listing-shape gate mirroring buildVideoListingEligibility (sans geo).
+ * Used by unit tests so Booster Pro ghost ads cannot regress to All (0).
+ */
+export function isEligiblePromoVideoListing(listing: {
+  moderationStatus?: string | null;
+  status?: string | null;
+  stockQuantity?: number | null;
+  price?: number | null;
+  isBoosted?: boolean | null;
+  boostVideoUrl?: string | null;
+  boostExpiresAt?: Date | string | null;
+  boostStartAt?: Date | string | null;
+}, now = new Date()): boolean {
+  if ((listing.moderationStatus ?? "") !== "approved") return false;
+  if (!listing.isBoosted) return false;
+  if (!listing.boostVideoUrl) return false;
+  const expiresAt = listing.boostExpiresAt ? new Date(listing.boostExpiresAt) : null;
+  if (!expiresAt || !(expiresAt.getTime() > now.getTime())) return false;
+  const startAt = listing.boostStartAt ? new Date(listing.boostStartAt) : null;
+  if (startAt && startAt.getTime() > now.getTime()) return false;
+  if (listing.status === "available") {
+    return listing.stockQuantity == null || listing.stockQuantity > 0;
+  }
+  if (listing.status === "hidden") {
+    return Number(listing.price ?? 0) === 0;
+  }
+  return false;
+}
+
 function buildActivePaidBoostEligibility(
   listingAlias: string,
   boostAlias: string,
@@ -192,6 +402,8 @@ function buildActivePaidBoostEligibility(
     ${b("listing_id")} = ${l("id")}
     AND ${b("payment_status")} = 'paid'
     AND ${b("expires_at")} > NOW()
+    AND (${b("starts_at")} IS NULL OR ${b("starts_at")} <= NOW())
+    AND coalesce(${b("campaign_status")}, 'pending') NOT IN ('paused', 'cancelled', 'completed', 'draft')
     AND ${buildVideoListingEligibility(listingAlias, scope)}
   )`;
 }
@@ -263,7 +475,9 @@ function toStreamingVideoUrl(url: string): string {
  *
  * Country scoping (always enforced, req #5):
  *   • super_admin → sees every active boosted video regardless of country
- *   • admin / user → sees only videos where listing.country = user.country
+ *   • global-country admin → same geographic visibility, without superadmin powers
+ *   • scoped admin → videos in assigned countries only
+ *   • regular user → profile / detected country
  *   • no country set (or unauthenticated) → { noCountry: true }
  *
  * Sorting:
@@ -285,7 +499,12 @@ router.get("/videos/feed", optionalAuth, async (req, res): Promise<void> => {
     const requestedCountry = typeof req.query.country === "string"
       ? req.query.country.trim()
       : "";
-    const viewerScope = resolveViewerScope(req, requestedCountry);
+    // allCountries=1 → SA / global-country admin "All Countries" (overrides a
+    // stale ?country=). Specific ?country= alone filters to that country.
+    const forceAllCountries = ["1", "true", "yes"].includes(
+      String(req.query.allCountries ?? "").trim().toLowerCase(),
+    );
+    const viewerScope = resolveViewerScope(req, requestedCountry, { forceAllCountries });
     const { isSuperAdmin, isAdmin, visibleCountries } = viewerScope;
 
     // ── Pagination ──────────────────────────────────────────────────────────
@@ -304,21 +523,166 @@ router.get("/videos/feed", optionalAuth, async (req, res): Promise<void> => {
     // different ordering for videos with similar engagement scores.
     const seed = Math.abs(parseInt(String(req.query.seed ?? "0"), 10)) || 0;
     const selectedId = Math.max(0, parseInt(String(req.query.selected ?? "0"), 10) || 0);
+    // Discovery filters: all (default ranking) | trending | new | mine
+    const sortRaw = String(req.query.sort ?? "all").trim().toLowerCase();
+    const sort = (["all", "trending", "new", "mine"].includes(sortRaw) ? sortRaw : "all") as
+      "all" | "trending" | "new" | "mine";
+    const searchQ = String(req.query.q ?? "").trim().slice(0, 80);
+    // Creator profile watch handoff: prefer that creator's publicly eligible videos
+    // (approved + not suspended/removed). Does not require an active paid boost so
+    // grid taps from /videos/profile/:id still play.
+    const creatorId = Math.max(0, parseInt(String(req.query.creator ?? "0"), 10) || 0);
+
+    const homePlacement =
+      req.query.placement === "home" &&
+      sort === "all" &&
+      creatorId === 0;
+
+    const guestKey =
+      typeof req.query.viewerKey === "string"
+        ? req.query.viewerKey.trim().slice(0, 80)
+        : "";
+
+    const viewerIdentity = req.userId
+      ? `user:${req.userId}`
+      : `guest:${guestKey || seed}`;
+
+    const rotationWindow = Math.floor(
+      Date.now() / MIN_AUTO_IMPRESSION_INTERVAL_MS,
+    );
+
+    const rotationKey = `${viewerIdentity}:${rotationWindow}`;
+
+    const rotationScore = sql`
+      md5(
+        ${listingsTable.id}::text
+        || ':'
+        || ${rotationKey}
+      )
+    `;
+
+    const eventViewerFilter = req.userId
+      ? sql`
+          ${boostAnalyticsEventsTable.viewerUserId}
+          = ${req.userId}
+        `
+      : sql`
+          ${boostAnalyticsEventsTable.viewerKey}
+          = ${guestKey}
+        `;
+
+    const recentViewerImpressions = sql`
+      SELECT COUNT(*)
+      FROM ${boostAnalyticsEventsTable}
+      WHERE
+        ${boostAnalyticsEventsTable.listingId}
+          = ${listingsTable.id}
+        AND
+        ${boostAnalyticsEventsTable.eventType}
+          = 'impression'
+        AND ${eventViewerFilter}
+        AND
+        ${boostAnalyticsEventsTable.createdAt}
+          >= NOW() - INTERVAL '24 hours'
+    `;
+
+    const lastViewerImpression = sql`
+      SELECT MAX(
+        ${boostAnalyticsEventsTable.createdAt}
+      )
+      FROM ${boostAnalyticsEventsTable}
+      WHERE
+        ${boostAnalyticsEventsTable.listingId}
+          = ${listingsTable.id}
+        AND
+        ${boostAnalyticsEventsTable.eventType}
+          = 'impression'
+        AND ${eventViewerFilter}
+    `;
 
     // ── Mandatory boost conditions (cannot be bypassed) ─────────────────────
-    // Requirement §2: isBoosted, within [boostStartAt, boostExpiresAt], video present.
-    // Requirement §6: Boost status is irrelevant to boost audience; non-boosted
-    //                 videos MUST NOT appear.
-    const conditions: Parameters<typeof and>[0][] = [
-      // The complete paid/approved/visibility/audience contract is shared by
-      // the feed and the atomic analytics updates below.
-      buildVideoListingEligibility("listings", viewerScope) as ReturnType<typeof eq>,
-      sql`EXISTS (
-        SELECT 1
-        FROM boosts active_boost
-        WHERE ${buildActivePaidBoostEligibility("listings", "active_boost", viewerScope)}
-      )` as ReturnType<typeof eq>,
-    ];
+    // Public Discover (all/trending/new): active paid boost only — expired
+    // campaigns stop automatic promotional playback.
+    // My Videos (sort=mine): owner's promo library including expired so they
+    // can preview and re-boost the same video without re-uploading. Super Admin
+    // uses the same library rules for their own uploads; country scope still
+    // applies when an admin country filter is selected.
+    const conditions: Parameters<typeof and>[0][] = [];
+
+    if (creatorId > 0) {
+      const { publicVideoListingSql } = await import("../lib/videoProfile");
+      conditions.push(
+        eq(listingsTable.sellerId, creatorId) as ReturnType<typeof eq>,
+        publicVideoListingSql() as ReturnType<typeof eq>,
+      );
+    } else if (sort === "mine") {
+      if (!req.userId) {
+        res.json({
+          noCountry: false,
+          videos: [],
+          hasMore: false,
+          nextPage: null,
+          viewingCountry: null,
+          sort,
+        });
+        return;
+      }
+      const l = (column: string) => sql.raw(`listings.${column}`);
+      const countryCondition = viewerScope.globalCountryAccess
+        ? sql`true`
+        : viewerScope.visibleCountries.length === 0 || viewerScope.visibleCountries.includes("__denied__")
+          ? sql`false`
+          : sql`lower(coalesce(nullif(btrim(${l("country")}), ''), '')) in (${sql.join(
+              viewerScope.visibleCountries.map(country => sql`${country.toLowerCase()}`),
+              sql`,`,
+            )})`;
+      conditions.push(
+        eq(listingsTable.sellerId, req.userId) as ReturnType<typeof eq>,
+        sql`${listingsTable.moderationStatus} = 'approved'` as ReturnType<typeof eq>,
+        sql`${listingsTable.boostVideoUrl} IS NOT NULL` as ReturnType<typeof eq>,
+        sql`(
+          (
+            ${listingsTable.status} = 'available'
+            AND (${listingsTable.stockQuantity} IS NULL OR ${listingsTable.stockQuantity} > 0)
+          )
+          OR (
+            ${listingsTable.status} = 'hidden'
+            AND ${listingsTable.price} = 0
+          )
+        )` as ReturnType<typeof eq>,
+        countryCondition as ReturnType<typeof eq>,
+      );
+    } else {
+      // Requirement §2: isBoosted, within [boostStartAt, boostExpiresAt], video present.
+      // Requirement §6: non-boosted videos MUST NOT appear in public promo playback.
+      conditions.push(
+        buildVideoListingEligibility("listings", viewerScope) as ReturnType<typeof eq>,
+        sql`EXISTS (
+          SELECT 1
+          FROM boosts active_boost
+          WHERE ${buildActivePaidBoostEligibility("listings", "active_boost", viewerScope)}
+        )` as ReturnType<typeof eq>,
+      );
+    }
+
+    if (req.userId && (creatorId > 0 || sort !== "mine")) {
+      conditions.push(sql`NOT EXISTS (
+        SELECT 1 FROM user_blocks ub
+        WHERE (ub.blocker_id = ${req.userId} AND ub.blocked_id = ${listingsTable.sellerId})
+           OR (ub.blocked_id = ${req.userId} AND ub.blocker_id = ${listingsTable.sellerId})
+      )` as ReturnType<typeof eq>);
+    }
+
+    if (searchQ) {
+      const like = `%${searchQ.replace(/[%_]/g, "")}%`;
+      conditions.push(
+        sql`(
+          ${listingsTable.title} ILIKE ${like}
+          OR COALESCE(${listingsTable.description}, '') ILIKE ${like}
+          OR COALESCE(${usersTable.name}, '') ILIKE ${like}
+        )` as ReturnType<typeof eq>,
+      );
+    }
 
     // ── Exclude already-seen videos ─────────────────────────────────────────
     if (excludeIds.length > 0) {
@@ -326,6 +690,139 @@ router.get("/videos/feed", optionalAuth, async (req, res): Promise<void> => {
         sql`${listingsTable.id} NOT IN (${sql.join(excludeIds.map(id => sql`${id}`), sql`,`)})` as ReturnType<typeof eq>,
       );
     }
+
+    if (homePlacement) {
+      conditions.push(
+        sql`
+          ${listingsTable.boostVideoUrl}
+            NOT LIKE '/objects/%'
+          AND
+          ${listingsTable.boostVideoUrl}
+            NOT LIKE '/api/storage/objects/%'
+        ` as ReturnType<typeof eq>,
+      );
+      // Impression pacing is a SOFT ranking signal below — never hard-hide the
+      // only eligible promo video after one homepage view (small markets).
+      // Hard caps still apply when recording impressions (boostAnalytics).
+    }
+
+    const pinSelected = sql<number>`CASE WHEN ${selectedId > 0} AND ${listingsTable.id} = ${selectedId} THEN 0 ELSE 1 END`;
+    const engagementScore = sql`(
+      ${listingsTable.viewCount}
+      + ${listingsTable.favoriteCount} * 3
+      + ${listingsTable.sharesCount} * 2
+      + (
+          SELECT COUNT(*)::int FROM comments
+          WHERE comments.listing_id = ${listingsTable.id}
+            AND comments.is_deleted = false
+        ) * 2
+      + CASE
+          WHEN ${listingsTable.boostStartAt} > NOW() - INTERVAL '24 hours' THEN 200
+          WHEN ${listingsTable.boostStartAt} > NOW() - INTERVAL '72 hours' THEN 80
+          WHEN ${listingsTable.createdAt}    > NOW() - INTERVAL '7 days'   THEN 30
+          ELSE 0
+        END
+      + CASE
+          WHEN ${seed} = 0 THEN (RANDOM() * 50)::int
+          ELSE (ABS(SIN(${listingsTable.id}::float * ${seed}::float)) * 50)::int
+        END
+    )`;
+    const trendingScore = sql`(
+      ${listingsTable.viewCount}
+      + ${listingsTable.favoriteCount} * 5
+      + ${listingsTable.sharesCount} * 4
+      + (
+          SELECT COUNT(*)::int FROM comments
+          WHERE comments.listing_id = ${listingsTable.id}
+            AND comments.is_deleted = false
+        ) * 3
+      + CASE
+          WHEN ${listingsTable.boostStartAt} > NOW() - INTERVAL '48 hours' THEN 100
+          ELSE 0
+        END
+    )`;
+
+    // Budget-aware remaining capacity (~200 impressions per $1) so a $5 campaign
+    // does not compete for the same delivery target as a $100 campaign.
+    const campaignRemainingCapacity = sql`
+      COALESCE(
+        (
+          SELECT SUM(
+            GREATEST(
+              0,
+              (
+                COALESCE(active_boost.budget, active_boost.price, 0)
+                * ${IMPRESSIONS_PER_USD}
+              )
+              - COALESCE(active_boost.impressions, 0)
+            )
+          )
+          FROM boosts active_boost
+          WHERE
+            active_boost.listing_id
+              = ${listingsTable.id}
+            AND active_boost.payment_status = 'paid'
+            AND active_boost.expires_at > NOW()
+        ),
+        0
+      )
+    `;
+
+    // Soft demote recently / frequently seen videos for this viewer without
+    // removing them from the strip (so a single live campaign stays visible).
+    const viewerRecencyPenalty = (req.userId || guestKey)
+      ? sql`
+          CASE
+            WHEN (${recentViewerImpressions}) >= ${MAX_AUTO_IMPRESSIONS_PER_VIEWER_24H}
+              THEN 2.5
+            WHEN COALESCE((${lastViewerImpression}), '1970-01-01'::timestamp)
+              > NOW() - (${MIN_AUTO_IMPRESSION_INTERVAL_MS} * INTERVAL '1 millisecond')
+              THEN 1.25
+            ELSE 0
+          END
+        `
+      : sql`0`;
+
+    const homeDeliveryScore = sql`
+      (
+        LN(1 + ${campaignRemainingCapacity}) * 0.35
+        +
+        (
+          (
+            'x' || SUBSTRING(
+              ${rotationScore}, 1, 8
+            )
+          )::bit(32)::bigint
+          / 4294967296.0
+        )
+        - ${viewerRecencyPenalty}
+      )
+    `;
+
+    const orderBy = homePlacement
+      ? [
+          sql`${homeDeliveryScore} DESC`,
+          rotationScore,
+          listingsTable.id,
+        ]
+      : sort === "new" || sort === "mine"
+        ? [
+            pinSelected,
+            desc(listingsTable.boostStartAt),
+            desc(listingsTable.createdAt),
+          ]
+        : sort === "trending"
+          ? [
+              pinSelected,
+              sql`${trendingScore} DESC`,
+              desc(listingsTable.boostStartAt),
+            ]
+          : [
+              pinSelected,
+              sql`${engagementScore} DESC`,
+              desc(listingsTable.boostStartAt),
+              desc(listingsTable.createdAt),
+            ];
 
     // ── Query ────────────────────────────────────────────────────────────────
     const rows = await db
@@ -339,6 +836,7 @@ router.get("/videos/feed", optionalAuth, async (req, res): Promise<void> => {
         status:           listingsTable.status,
         images:           listingsTable.images,
         boostVideoUrl:    listingsTable.boostVideoUrl,
+        boostImageUrl:    listingsTable.boostImageUrl,
         boostStartAt:     listingsTable.boostStartAt,
         boostExpiresAt:   listingsTable.boostExpiresAt,
         viewCount:        listingsTable.viewCount,
@@ -361,76 +859,53 @@ router.get("/videos/feed", optionalAuth, async (req, res): Promise<void> => {
       .from(listingsTable)
       .leftJoin(usersTable, eq(listingsTable.sellerId, usersTable.id))
       .where(and(...conditions as Parameters<typeof and>))
-      .orderBy(
-        sql<number>`CASE WHEN ${selectedId > 0} AND ${listingsTable.id} = ${selectedId} THEN 0 ELSE 1 END`,
-        // ── AI Ranking Formula ───────────────────────────────────────────
-        //
-        // Score = engagement_base + freshness_bonus + diversity_noise
-        //
-        // engagement_base:
-        //   views + likes×3 + shares×2 + comments×1.5
-        //   (comments added — meaningful social signal)
-        //
-        // freshness_bonus:
-        //   +200 if boost started in last 24h    (new boosts get a push)
-        //   +80  if boost started in last 72h
-        //   +30  if listing created in last 7 days
-        //
-        // diversity_noise:
-        //   setseed(seed/1e9) is called via WITH clause — but since Drizzle
-        //   does not support CTEs in SELECT here, we approximate with
-        //   sin(id × seed) mapped to [0,50] so each session sees a
-        //   different ordering among videos with similar scores.
-        //   When seed=0 (anonymous / no session seed), RANDOM() is used
-        //   to give a light shuffle on every page-1 load.
-        //
-        sql`(
-          /* engagement base */
-          ${listingsTable.viewCount}
-          + ${listingsTable.favoriteCount} * 3
-          + ${listingsTable.sharesCount} * 2
-          + (
-              SELECT COUNT(*)::int FROM comments
-              WHERE comments.listing_id = ${listingsTable.id}
-                AND comments.is_deleted = false
-            ) * 2
-          /* freshness bonus */
-          + CASE
-              WHEN ${listingsTable.boostStartAt} > NOW() - INTERVAL '24 hours' THEN 200
-              WHEN ${listingsTable.boostStartAt} > NOW() - INTERVAL '72 hours' THEN 80
-              WHEN ${listingsTable.createdAt}    > NOW() - INTERVAL '7 days'   THEN 30
-              ELSE 0
-            END
-          /* diversity noise — varies by session seed so order differs each visit */
-          + CASE
-              WHEN ${seed} = 0 THEN (RANDOM() * 50)::int
-              ELSE (ABS(SIN(${listingsTable.id}::float * ${seed}::float)) * 50)::int
-            END
-        ) DESC`,
-        // Tiebreak: newest boost first
-        desc(listingsTable.boostStartAt),
-        desc(listingsTable.createdAt),
-      )
-      .limit(limit + 1)
-      .offset(offset);
+      .orderBy(...orderBy)
+      .limit(homePlacement ? 3 : limit + 1)
+      .offset(homePlacement ? 0 : offset);
 
-    const hasMore = rows.length > limit;
-    const items   = rows.slice(0, limit);
+    const hasMore = !homePlacement && rows.length > limit;
+    const items = rows.slice(0, homePlacement ? 3 : limit);
 
     // Resolve which sellers the viewing user already follows (one batch query)
     const followedSellerIds = new Set<number>();
-    if (req.userId && items.length > 0) {
-      const sellerIds = [...new Set(items.map(r => r.sellerId).filter(Boolean))] as number[];
-      const followRows = await db
-        .select({ followingId: followsTable.followingId })
-        .from(followsTable)
-        .where(
-          and(
-            eq(followsTable.followerId, req.userId),
-            inArray(followsTable.followingId, sellerIds),
-          ),
-        );
-      followRows.forEach(f => followedSellerIds.add(f.followingId));
+    const savedListingIds = new Set<number>();
+    const saveCountByListing = new Map<number, number>();
+    if (items.length > 0) {
+      const listingIds = items.map(r => r.id);
+      if (req.userId) {
+        const sellerIds = [...new Set(items.map(r => r.sellerId).filter(Boolean))] as number[];
+        const followRows = await db
+          .select({ followingId: followsTable.followingId })
+          .from(followsTable)
+          .where(
+            and(
+              eq(followsTable.followerId, req.userId),
+              inArray(followsTable.followingId, sellerIds),
+            ),
+          );
+        followRows.forEach(f => followedSellerIds.add(f.followingId));
+
+        const saveRows = await db
+          .select({ listingId: promoVideoSavesTable.listingId })
+          .from(promoVideoSavesTable)
+          .where(
+            and(
+              eq(promoVideoSavesTable.userId, req.userId),
+              inArray(promoVideoSavesTable.listingId, listingIds),
+            ),
+          );
+        saveRows.forEach(s => savedListingIds.add(s.listingId));
+      }
+
+      const saveCounts = await db
+        .select({
+          listingId: promoVideoSavesTable.listingId,
+          count: sql<number>`count(*)::int`,
+        })
+        .from(promoVideoSavesTable)
+        .where(inArray(promoVideoSavesTable.listingId, listingIds))
+        .groupBy(promoVideoSavesTable.listingId);
+      saveCounts.forEach(c => saveCountByListing.set(c.listingId, c.count));
     }
 
     const videos = items.flatMap(r => {
@@ -440,15 +915,23 @@ router.get("/videos/feed", optionalAuth, async (req, res): Promise<void> => {
         id:               r.id,
         videoUrl,
         thumbnailUrl:     (() => {
-          if (r.images?.[0]) return r.images[0];
-          // Generate thumbnail from Cloudinary video URL when no listing images exist
-          if (r.boostVideoUrl?.includes('res.cloudinary.com') && r.boostVideoUrl.includes('/video/upload/')) {
+          // Prefer dedicated boost poster, then listing gallery, then Cloudinary still.
+          // Wasabi-only videos often have empty images[] — boostImageUrl is the still.
+          const boostPoster = typeof r.boostImageUrl === "string" ? r.boostImageUrl.trim() : "";
+          if (boostPoster) return boostPoster;
+          const gallery = Array.isArray(r.images)
+            ? r.images.find((u): u is string => typeof u === "string" && u.trim().length > 0)
+            : null;
+          if (gallery) return gallery;
+          if (r.boostVideoUrl?.includes("res.cloudinary.com") && r.boostVideoUrl.includes("/video/upload/")) {
             return r.boostVideoUrl
-              .replace('/video/upload/', '/video/upload/so_0,w_360,h_640,c_fill,q_70/')
-              .replace(/\.(mp4|webm|mov|avi|mkv)(\?.*)?$/i, '.jpg');
+              .replace("/video/upload/", "/video/upload/so_0,w_360,h_640,c_fill,q_70/")
+              .replace(/\.(mp4|webm|mov|avi|mkv)(\?.*)?$/i, ".jpg");
           }
-          return null;
+          // Wasabi / proxy videos: cached first-frame JPEG so home always has a still.
+          return wasabiVideoPosterPath(r.boostVideoUrl);
         })(),
+        boostImageUrl:    r.boostImageUrl ?? null,
         title:            r.title,
         description:      r.description ?? "",
         price:            r.price,
@@ -461,10 +944,12 @@ router.get("/videos/feed", optionalAuth, async (req, res): Promise<void> => {
         sellerAvatar:     r.sellerAvatar ?? null,
         sellerIsVerified: r.sellerIsVerified ?? false,
         sellerWhatsapp:   r.boostWhatsappNumber ?? null,
-        sellerPhone:      r.sellerPhone ?? null,
+        sellerPhone:      null,
         sellerIsFollowing: r.sellerId ? followedSellerIds.has(r.sellerId) : false,
         viewCount:        r.viewCount,
         likeCount:        r.favoriteCount,
+        saveCount:        saveCountByListing.get(r.id) ?? 0,
+        isSaved:          savedListingIds.has(r.id),
         sharesCount:      r.sharesCount,
         commentCount:     r.commentCount ?? 0,
         isBoosted:        true,                     // always true by construction
@@ -481,6 +966,7 @@ router.get("/videos/feed", optionalAuth, async (req, res): Promise<void> => {
       videos,
       hasMore,
       nextPage:      hasMore ? page + 1 : null,
+      sort,
       // Return the canonical assigned spelling for scoped admins (rather than
       // echoing a differently-cased query parameter).
       viewingCountry: visibleCountries.length === 1 && visibleCountries[0] !== "__denied__"
@@ -508,29 +994,53 @@ router.post("/videos/:id/impression", optionalAuth, async (req, res): Promise<vo
   try {
     const requestedCountry = typeof req.query.country === "string"
       ? req.query.country.trim()
-      : "";
+      : String(req.body?.country ?? "").trim();
     const viewerScope = resolveViewerScope(req, requestedCountry);
-    // Validation and increment are one statement: the candidate boost is
-    // selected only when its joined listing still satisfies feed eligibility.
-    const updated = await db.execute(
-      sql`UPDATE boosts AS target
-          SET impressions = target.impressions + 1
-          WHERE target.id = (
-            SELECT candidate.id
-            FROM boosts AS candidate
-            JOIN listings AS listing ON listing.id = candidate.listing_id
-            WHERE candidate.listing_id = ${listingId}
-              AND ${buildActivePaidBoostEligibility("listing", "candidate", viewerScope)}
-            ORDER BY candidate.created_at DESC
-            LIMIT 1
-          )
-          RETURNING target.id`,
-    ) as unknown as { rowCount?: number; rows?: unknown[] };
-    const updatedCount = updated.rowCount ?? updated.rows?.length ?? 0;
-    if (updatedCount < 1) { res.status(404).json({ error: "Not found" }); return; }
+    // Select eligible boost without incrementing yet — recordBoostEvent bumps counters + daily ledger.
+    const selected = await db.execute(
+      sql`SELECT candidate.id AS id
+          FROM boosts AS candidate
+          JOIN listings AS listing ON listing.id = candidate.listing_id
+          WHERE candidate.listing_id = ${listingId}
+            AND ${buildActivePaidBoostEligibility("listing", "candidate", viewerScope)}
+          ORDER BY candidate.created_at DESC
+          LIMIT 1`,
+    ) as unknown as { rows?: Array<{ id: number }> };
+    const boostId = Number(selected.rows?.[0]?.id ?? 0);
+    if (!boostId) { res.status(404).json({ error: "Not found" }); return; }
 
-    req.log?.info?.({ listingId, viewerId: req.userId ?? null }, "video:impression");
-    res.json({ ok: true });
+    const { recordBoostEvent, normalizeTrafficSource } = await import("../lib/boostAnalytics");
+    const source = normalizeTrafficSource(req.body?.source ?? req.query.source ?? "promo_feed");
+    const viewerKey = typeof req.body?.viewerKey === "string" ? req.body.viewerKey : null;
+    // Dedupe bucket per 30-minute window (aligned with min automatic impression interval).
+    const slot = Math.floor(Date.now() / (30 * 60 * 1000));
+    const viewerToken = req.userId ? `u:${req.userId}` : viewerKey;
+    const dedupeKey = viewerToken ? `imp:${boostId}:${viewerToken}:${slot}` : null;
+
+    const { inserted, blocked, reason } = await recordBoostEvent({
+      boostId,
+      listingId,
+      eventType: "impression",
+      source,
+      viewerKey,
+      viewerUserId: req.userId ?? null,
+      country: typeof req.body?.country === "string" ? req.body.country : null,
+      device: typeof req.body?.device === "string" ? req.body.device : null,
+      dedupeKey,
+      bumpCounters: true,
+    });
+
+    if (inserted && req.body?.played === "true") {
+      await recordBoostEvent({
+        boostId, listingId, eventType: "video_view", source,
+        viewerKey, viewerUserId: req.userId ?? null,
+        dedupeKey: dedupeKey ? "play:" + dedupeKey : null,
+        bumpCounters: true,
+      });
+    }
+
+    req.log?.info?.({ listingId, viewerId: req.userId ?? null, counted: inserted, blocked, reason }, "video:impression");
+    res.json({ ok: true, counted: inserted, blocked: Boolean(blocked), reason: reason ?? null });
   } catch (err) {
     req.log?.error?.({ err, listingId }, "Failed to record video impression");
     res.status(500).json({ error: "Failed to record video impression" });
@@ -552,25 +1062,33 @@ router.post("/videos/:id/buy-click", optionalAuth, async (req, res): Promise<voi
       ? req.query.country.trim()
       : "";
     const viewerScope = resolveViewerScope(req, requestedCountry);
-    const updated = await db.execute(
-      sql`UPDATE boosts AS target
-          SET clicks = target.clicks + 1
-          WHERE target.id = (
-            SELECT candidate.id
-            FROM boosts AS candidate
-            JOIN listings AS listing ON listing.id = candidate.listing_id
-            WHERE candidate.listing_id = ${listingId}
-              AND ${buildActivePaidBoostEligibility("listing", "candidate", viewerScope)}
-            ORDER BY candidate.created_at DESC
-            LIMIT 1
-          )
-          RETURNING target.id`,
-    ) as unknown as { rowCount?: number; rows?: unknown[] };
-    const updatedCount = updated.rowCount ?? updated.rows?.length ?? 0;
-    if (updatedCount < 1) { res.status(404).json({ error: "Not found" }); return; }
+    const selected = await db.execute(
+      sql`SELECT candidate.id AS id
+          FROM boosts AS candidate
+          JOIN listings AS listing ON listing.id = candidate.listing_id
+          WHERE candidate.listing_id = ${listingId}
+            AND ${buildActivePaidBoostEligibility("listing", "candidate", viewerScope)}
+          ORDER BY candidate.created_at DESC
+          LIMIT 1`,
+    ) as unknown as { rows?: Array<{ id: number }> };
+    const boostId = Number(selected.rows?.[0]?.id ?? 0);
+    if (!boostId) { res.status(404).json({ error: "Not found" }); return; }
 
-    req.log?.info?.({ listingId, viewerId: req.userId ?? null }, "video:buy-click");
-    res.json({ ok: true });
+    const { recordBoostEvent, normalizeTrafficSource } = await import("../lib/boostAnalytics");
+    const { inserted } = await recordBoostEvent({
+      boostId,
+      listingId,
+      eventType: "product_click",
+      source: normalizeTrafficSource(req.body?.source ?? req.query.source ?? "promo_feed"),
+      viewerKey: typeof req.body?.viewerKey === "string" ? req.body.viewerKey : null,
+      viewerUserId: req.userId ?? null,
+      country: typeof req.body?.country === "string" ? req.body.country : null,
+      device: typeof req.body?.device === "string" ? req.body.device : null,
+      bumpCounters: true,
+    });
+
+    req.log?.info?.({ listingId, viewerId: req.userId ?? null, counted: inserted }, "video:buy-click");
+    res.json({ ok: true, counted: inserted });
   } catch (err) {
     req.log?.error?.({ err, listingId }, "Failed to record video buy click");
     res.status(500).json({ error: "Failed to record video buy click" });

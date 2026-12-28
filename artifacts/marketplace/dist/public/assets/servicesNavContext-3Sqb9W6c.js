@@ -1,0 +1,1 @@
+const e="flexa_services_chat_return";function s(t){try{sessionStorage.setItem(e,JSON.stringify(t))}catch{}}function n(){try{const t=sessionStorage.getItem(e);if(!t)return null;const r=JSON.parse(t);return r?.href?r:null}catch{return null}}function a(){const t=n();try{sessionStorage.removeItem(e)}catch{}return t}export{a as c,s};

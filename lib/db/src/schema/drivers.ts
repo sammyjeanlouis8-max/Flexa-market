@@ -34,6 +34,11 @@ export const driverApplicationsTable = pgTable("driver_applications", {
   photoSide: text("photo_side"),
   photoBody: text("photo_body"),
   photoIdSelfie: text("photo_id_selfie"),
+  /** National ID / CIN / passport scan (distinct from selfie-with-ID). */
+  photoNationalId: text("photo_national_id"),
+  /** When legacy uploads mixed ID into selfie slots — admin must verify labels. */
+  docsNeedReview: boolean("docs_need_review").notNull().default(false),
+  residentialDepartment: text("residential_department"),
   // New dedicated document photo fields (added migration 202-208)
   photoVehicleRegistration: text("photo_vehicle_registration"),
   photoVehicleInsurance: text("photo_vehicle_insurance"),
@@ -62,6 +67,7 @@ export const driverApplicationsTable = pgTable("driver_applications", {
   workHours: text("work_hours"),
   maxDeliveryKm: integer("max_delivery_km"),
   adminNote: text("admin_note"),
+  changesRequestedReason: text("changes_requested_reason"),
   allowEdit: boolean("allow_edit").notNull().default(false),
   reviewedById: integer("reviewed_by_id").references(() => usersTable.id),
   reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
@@ -102,6 +108,8 @@ export const driversTable = pgTable("drivers", {
   commune: text("commune"),
   department: text("department"),
   zone: text("zone"),
+  /** JSON string array of selected working communes within `department`. */
+  workZones: text("work_zones"),
   isOnline: boolean("is_online").notNull().default(false),
   lastLocationAt: timestamp("last_location_at", { withTimezone: true }),
   // Suspension details
@@ -119,6 +127,10 @@ export const deliveriesTable = pgTable("deliveries", {
   id: serial("id").primaryKey(),
   transactionId: integer("transaction_id").references(() => transactionsTable.id),
   listingId: integer("listing_id").references(() => listingsTable.id),
+  /** Autoparts Pro Max Livrezon (Haiti) — no marketplace transaction. */
+  autopartsOrderId: integer("autoparts_order_id"),
+  /** Wholesale Pro Max Livrezon (Haiti) — no marketplace transaction. */
+  wholesaleOrderId: integer("wholesale_order_id"),
   sellerId: integer("seller_id").notNull().references(() => usersTable.id),
   buyerId: integer("buyer_id").notNull().references(() => usersTable.id),
   driverId: integer("driver_id").references(() => driversTable.id),
@@ -133,6 +145,11 @@ export const deliveriesTable = pgTable("deliveries", {
   trackingNumber: text("tracking_number"),
   verificationCode: text("verification_code"),
   codeVerifiedAt: timestamp("code_verified_at", { withTimezone: true }),
+  /** Buyer PIN expiry (rotated on accept / reschedule). */
+  verificationCodeExpiresAt: timestamp("verification_code_expires_at", { withTimezone: true }),
+  /** Failed buyer-PIN attempts by the assigned driver (or seller self-delivery). */
+  pinAttemptCount: integer("pin_attempt_count").notNull().default(0),
+  pinLockedUntil: timestamp("pin_locked_until", { withTimezone: true }),
   distanceMiles: real("distance_miles"),
   pricePerMile: real("price_per_mile"),
   totalAmount: real("total_amount"),
@@ -156,6 +173,8 @@ export const deliveriesTable = pgTable("deliveries", {
   holdReleasedAt: timestamp("hold_released_at", { withTimezone: true }),
   returnCode: text("return_code"),
   returnConfirmedAt: timestamp("return_confirmed_at", { withTimezone: true }),
+  returnCodeAttemptCount: integer("return_code_attempt_count").notNull().default(0),
+  returnCodeLockedUntil: timestamp("return_code_locked_until", { withTimezone: true }),
   failedPickupAt: timestamp("failed_pickup_at", { withTimezone: true }),
   returnFeeUsd: real("return_fee_usd"),
   arrivedAt: timestamp("arrived_at", { withTimezone: true }),
@@ -165,6 +184,10 @@ export const deliveriesTable = pgTable("deliveries", {
   // Store-manager package-ready flag: set by the local manager before driver pickup
   packageReady: boolean("package_ready").notNull().default(false),
   packageReadyAt: timestamp("package_ready_at", { withTimezone: true }),
+  /** Driver-captured pickup proof photo (Wasabi/S3 URL). */
+  pickupPhotoUrl: text("pickup_photo_url"),
+  /** Driver-captured dropoff / handoff proof photo shown to the buyer after delivery. */
+  dropoffPhotoUrl: text("dropoff_photo_url"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({
@@ -172,6 +195,8 @@ export const deliveriesTable = pgTable("deliveries", {
   byDriver: index("deliveries_driver_user_id_idx").on(t.driverUserId),
   byStatus: index("deliveries_status_idx").on(t.status),
   byTransaction: index("deliveries_transaction_id_idx").on(t.transactionId),
+  byAutopartsOrder: index("deliveries_autoparts_order_id_idx").on(t.autopartsOrderId),
+  byWholesaleOrder: index("deliveries_wholesale_order_id_idx").on(t.wholesaleOrderId),
 }));
 
 export type DriverApplication = typeof driverApplicationsTable.$inferSelect;

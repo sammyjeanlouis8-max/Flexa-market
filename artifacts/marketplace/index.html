@@ -1,45 +1,59 @@
 <!DOCTYPE html>
-<html lang="fr" dir="ltr">
+<html lang="en" dir="ltr">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
+    <!-- Apex-only: www currently has a broken TLS cert at the edge. Prefer apex. -->
+    <script>
+      (function () {
+        try {
+          var h = location.hostname || "";
+          if (h === "www.flexamarket.com") {
+            location.replace("https://flexamarket.com" + location.pathname + location.search + location.hash);
+          }
+        } catch (e) {}
+      })();
+    </script>
 
     <!-- ═══════════════════════ SEO CORE ═══════════════════════ -->
-    <title>FLEXA MARKET — Achte &amp; Vann ann Ayiti | Marketplace #1</title>
+    <title>Flexa Market — Buy &amp; sell online | flexamarket.com</title>
     <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
-    <meta name="description" content="FlexaMarket — premye marketplace achte &amp; vann ann Ayiti. Jwenn bon pri sou elektwonik, rad, machin, meuble ak plis. Livrezon rapid, peman sekirize, lokal." />
-    <meta name="keywords" content="marketplace Haiti, achte vann Haiti, FlexaMarket, petites annonces Haiti, marche en ligne Haiti, annonces Haïti, marketplace ayisyen" />
-    <meta name="author" content="FLEXA MARKET" />
-    <meta name="copyright" content="FLEXA MARKET" />
+    <meta name="description" content="Flexa Market (FlexaMarket) is the official marketplace at flexamarket.com. Buy and sell online across Haiti and other supported markets with secure checkout." />
+    <meta name="author" content="Flexa Market" />
+    <meta name="copyright" content="Flexa Market" />
     <link rel="canonical" href="https://flexamarket.com/" />
 
     <!-- ═══════════════════════ HREFLANG ═══════════════════════ -->
+    <!-- One URL; UI language is client-side (en default, ht/fr via i18n). -->
     <link rel="alternate" hreflang="x-default" href="https://flexamarket.com/" />
+    <link rel="alternate" hreflang="en" href="https://flexamarket.com/" />
+    <link rel="alternate" hreflang="ht" href="https://flexamarket.com/" />
+    <link rel="alternate" hreflang="fr" href="https://flexamarket.com/" />
 
     <!-- ═══════════════════════ OPEN GRAPH ═══════════════════════ -->
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="FLEXA MARKET" />
-    <meta property="og:title" content="FLEXA MARKET — Achte &amp; Vann ann Ayiti | Marketplace #1" />
-    <meta property="og:description" content="Premye marketplace achte &amp; vann ann Ayiti. Jwenn bon pri sou elektwonik, rad, machin ak plis. Livrezon rapid, peman sekirize." />
+    <meta property="og:site_name" content="Flexa Market" />
+    <meta property="og:title" content="Flexa Market — Buy &amp; sell online | flexamarket.com" />
+    <meta property="og:description" content="Flexa Market is the official marketplace at flexamarket.com. Buy and sell online across Haiti and other supported markets." />
     <meta property="og:url" content="https://flexamarket.com/" />
     <meta property="og:image" content="https://flexamarket.com/opengraph.jpg" />
     <meta property="og:image:secure_url" content="https://flexamarket.com/opengraph.jpg" />
     <meta property="og:image:type" content="image/jpeg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="FLEXA MARKET — Marketplace ayisyen" />
-    <meta property="og:locale" content="fr_HT" />
+    <meta property="og:image:alt" content="Flexa Market — Buy and sell online" />
+    <meta property="og:locale" content="en_US" />
     <meta property="og:locale:alternate" content="ht_HT" />
-    <meta property="og:locale:alternate" content="en_US" />
+    <meta property="og:locale:alternate" content="fr_HT" />
 
     <!-- ═══════════════════════ TWITTER CARD ═══════════════════════ -->
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:site" content="@flexamarket" />
-    <meta name="twitter:title" content="FLEXA MARKET — Achte &amp; Vann ann Ayiti" />
-    <meta name="twitter:description" content="Premye marketplace achte &amp; vann ann Ayiti. Jwenn bon pri sou elektwonik, rad, machin ak plis." />
+    <meta name="twitter:title" content="Flexa Market — Buy &amp; sell online | flexamarket.com" />
+    <meta name="twitter:description" content="Flexa Market is the official marketplace at flexamarket.com. Buy and sell online across Haiti and other supported markets." />
     <meta name="twitter:creator" content="@flexamarket" />
     <meta name="twitter:image" content="https://flexamarket.com/opengraph.jpg" />
-    <meta name="twitter:image:alt" content="FLEXA MARKET marketplace" />
+    <meta name="twitter:image:alt" content="Flexa Market marketplace" />
 
     <!-- ═══════════════════════ MOBILE / PWA ═══════════════════════ -->
     <meta name="theme-color" content="#f97316" media="(prefers-color-scheme: light)" />
@@ -76,9 +90,10 @@
           "@type": "WebSite",
           "@id": "https://flexamarket.com/#website",
           "url": "https://flexamarket.com/",
-          "name": "FLEXA MARKET",
-          "description": "Premye marketplace achte & vann ann Ayiti",
-          "inLanguage": ["fr", "ht", "en"],
+          "name": "Flexa Market",
+          "alternateName": ["FlexaMarket", "FLEXA MARKET"],
+          "description": "Flexa Market is the official marketplace at flexamarket.com. Buy and sell online across Haiti and other supported markets.",
+          "inLanguage": ["en", "ht", "fr"],
           "potentialAction": {
             "@type": "SearchAction",
             "target": {
@@ -91,7 +106,8 @@
         {
           "@type": "Organization",
           "@id": "https://flexamarket.com/#organization",
-          "name": "FLEXA MARKET",
+          "name": "Flexa Market",
+          "alternateName": ["FlexaMarket", "FLEXA MARKET"],
           "url": "https://flexamarket.com/",
           "logo": {
             "@type": "ImageObject",
@@ -99,17 +115,19 @@
             "width": 512,
             "height": 512
           },
-          "description": "Premye marketplace achte & vann ann Ayiti — elektwonik, rad, machin, meuble ak plis.",
+          "description": "Flexa Market — buy and sell online across Haiti and other supported markets.",
           "areaServed": [
             { "@type": "Country", "name": "Haiti" },
-            { "@type": "Country", "name": "Dominican Republic" }
+            { "@type": "Country", "name": "Dominican Republic" },
+            { "@type": "Country", "name": "United States" }
           ],
           "foundingLocation": { "@type": "Country", "name": "Haiti" }
         },
         {
           "@type": "WebApplication",
           "@id": "https://flexamarket.com/#app",
-          "name": "FLEXA MARKET",
+          "name": "Flexa Market",
+          "alternateName": ["FlexaMarket", "FLEXA MARKET"],
           "url": "https://flexamarket.com/",
           "applicationCategory": "ShoppingApplication",
           "operatingSystem": "Any",
@@ -120,7 +138,7 @@
           },
           "featureList": [
             "Buy and sell marketplace",
-            "Local delivery Haiti",
+            "Local delivery",
             "Secure payments",
             "Real-time messaging",
             "Video listings"
@@ -276,37 +294,97 @@
          ═══════════════════════════════════════════════════════════════════════ -->
     <script>
       (function () {
-        // Priority 1: native React Native WebView injects window.__flexaNativeSafeTop
-        // before this script runs (injectedJavaScriptBeforeContentLoaded).
-        // If it's already set we trust it unconditionally.
+        // --sat is a FALLBACK only when CSS env(safe-area-inset-top) is 0
+        // (React Native / FlexaMarket WKWebView). Safari/Chrome with
+        // viewport-fit=cover already expose a correct env() value — forcing
+        // a heuristic 59px there was stacking with env() and producing a
+        // ~120px empty green gap above the nav row on iPhone.
+        var root = document.documentElement;
+        var isAndroid = /Android/i.test(navigator.userAgent);
+
+        function setSat(px) {
+          root.style.setProperty('--sat', Math.max(0, Math.round(px)) + 'px');
+        }
+
+        // Priority 1: native bridge injects the real inset before content loads.
         if (typeof window.__flexaNativeSafeTop === 'number' && window.__flexaNativeSafeTop > 0) {
-          document.documentElement.style.setProperty('--sat', window.__flexaNativeSafeTop + 'px');
-          return;
+          setSat(window.__flexaNativeSafeTop);
+        } else if (/FlexaMarket/i.test(navigator.userAgent)) {
+          // Priority 2: FlexaMarket WebView UA — env() is unreliable; heuristic.
+          setSat(window.screen.height >= 812 ? 59 : 20);
+        } else {
+          // Priority 3: Safari / Chrome / PWA — trust env(); keep --sat at 0.
+          setSat(0);
         }
-        // Priority 2: standard iOS Safari / Chrome UA detection
-        var isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) && !window.MSStream;
-        // Priority 3: FlexaMarket native WebView uses a custom UA — detect by
-        // the app name OR by the absence of "Chrome" / "Safari" (pure WKWebView).
-        var isFlexaWebView = /FlexaMarket/i.test(navigator.userAgent);
-        var sat = 0;
-        if (isIOS || isFlexaWebView) {
-          // screen.height in logical px (always portrait-native value)
-          // >= 812 → iPhone X and all later models (notch or Dynamic Island)
-          // Dynamic Island (iPhone 14 Pro+): ~59 px
-          // Notch (iPhone X–14 regular): ~47 px
-          // We use 59 for all modern iPhones — slightly generous but safe.
-          sat = window.screen.height >= 812 ? 59 : 20;
+
+        // After first paint, if env() is non-zero clear any heuristic so we
+        // never double-apply. If env() is still 0 inside a native shell, keep
+        // the heuristic. Cap at 59px (Dynamic Island) to prevent runaway values.
+        function reconcileSat() {
+          try {
+            var probe = document.createElement('div');
+            probe.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;padding-top:env(safe-area-inset-top,0px);';
+            document.documentElement.appendChild(probe);
+            var envTop = parseFloat(getComputedStyle(probe).paddingTop) || 0;
+            probe.remove();
+            if (envTop > 0) {
+              setSat(0);
+            } else if ((parseFloat(getComputedStyle(root).getPropertyValue('--sat')) || 0) > 59) {
+              setSat(59);
+            }
+          } catch (e) { /* ignore */ }
         }
-        document.documentElement.style.setProperty('--sat', sat + 'px');
+        if (document.readyState === 'loading') {
+          document.addEventListener('DOMContentLoaded', reconcileSat, { once: true });
+        } else {
+          reconcileSat();
+        }
+        window.addEventListener('resize', reconcileSat, { passive: true });
 
         // Android WebView/standalone shells can draw behind the system
         // navigation bar while still reporting safe-area-inset-bottom as 0.
-        // Keep the app's bottom navigation controls above the OS buttons.
-        var isAndroid = /Android/i.test(navigator.userAgent);
-        document.documentElement.style.setProperty(
-          '--flexa-android-bottom',
-          isAndroid ? '32px' : '0px'
-        );
+        root.style.setProperty('--flexa-android-bottom', isAndroid ? '32px' : '0px');
+
+        // --sab (safe-area-bottom) mirrors --sat for the home indicator.
+        // FlexaMarket / RN WebViews often report env(safe-area-inset-bottom)=0
+        // while still drawing under the iOS home indicator — that clips Sell
+        // action buttons in half. Heuristic only when env() is unavailable.
+        function setSab(px) {
+          // Cap at 48px — home indicator ~34, Android gesture/nav ≤48.
+          // Mixing --sat (59 Dynamic Island) into --sab previously created a
+          // tall black band that covered Promotional Videos tab buttons.
+          root.style.setProperty('--sab', Math.max(0, Math.min(48, Math.round(px))) + 'px');
+        }
+        var isAppleMobile = !isAndroid && /iPhone|iPad|iPod/i.test(navigator.userAgent);
+        if (typeof window.__flexaNativeSafeBottom === 'number' && window.__flexaNativeSafeBottom > 0) {
+          setSab(window.__flexaNativeSafeBottom);
+        } else if (isAppleMobile) {
+          // Heuristic until env() / native inject is known. reconcileSab() clears
+          // this when env(safe-area-inset-bottom) is non-zero so we never double-pad.
+          setSab(34);
+        } else {
+          setSab(0);
+        }
+        function reconcileSab() {
+          try {
+            var probeB = document.createElement('div');
+            probeB.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;padding-bottom:env(safe-area-inset-bottom,0px);';
+            document.documentElement.appendChild(probeB);
+            var envBottom = parseFloat(getComputedStyle(probeB).paddingBottom) || 0;
+            probeB.remove();
+            if (envBottom > 0) {
+              setSab(0);
+            } else if (isAppleMobile) {
+              setSab(34);
+            }
+          } catch (e) { /* ignore */ }
+        }
+        if (document.readyState === 'loading') {
+          document.addEventListener('DOMContentLoaded', reconcileSab, { once: true });
+        } else {
+          reconcileSab();
+        }
+        window.addEventListener('resize', reconcileSab, { passive: true });
       })();
     </script>
     <!-- Keep fixed mobile controls inside Safari's visual viewport. Safari can
@@ -361,20 +439,21 @@
     <!-- Static content for search engine crawlers (hidden from users by CSS) -->
     <noscript>
       <div style="font-family:Inter,sans-serif;max-width:800px;margin:0 auto;padding:20px">
-        <h1>FLEXA MARKET — Premye Marketplace ann Ayiti</h1>
-        <p>FlexaMarket se platfòm #1 achte &amp; vann ann Ayiti. Jwenn bon pri sou elektwonik, rad, machin, meuble ak plis. Livrezon rapid, peman sekirize, lokal.</p>
-        <p>Kreye yon kont gratis oswa konekte: <a href="/auth/login">Konekte</a> | <a href="/auth/register">Enskri</a></p>
+        <h1>Flexa Market</h1>
+        <p>Flexa Market (FlexaMarket) is the official marketplace at flexamarket.com. Buy and sell online across Haiti and other supported markets with secure checkout.</p>
+        <p>Create a free account or sign in: <a href="/auth/login">Sign in</a> | <a href="/auth/register">Register</a></p>
         <nav>
           <ul>
-            <li><a href="/">Akèy</a></li>
-            <li><a href="/search">Chèche Annons</a></li>
-            <li><a href="/videos">Videyo Promo</a></li>
-            <li><a href="/jobs">Djòb ann Ayiti</a></li>
-            <li><a href="/about">Sou Nou</a></li>
-            <li><a href="/contact">Kontakte Nou</a></li>
+            <li><a href="/">Home</a></li>
+            <li><a href="/search">Search listings</a></li>
+            <li><a href="/categories/electronics">Electronics &amp; phones</a></li>
+            <li><a href="/categories/fashion">Fashion</a></li>
+            <li><a href="/videos">Promo videos</a></li>
+            <li><a href="/about">About</a></li>
+            <li><a href="/contact">Contact</a></li>
           </ul>
         </nav>
-        <p>Pou itilize tout fonksyon aplikasyon an, tanpri aktive JavaScript nan navigatè w.</p>
+        <p>Enable JavaScript to use the full Flexa Market app.</p>
       </div>
     </noscript>
 

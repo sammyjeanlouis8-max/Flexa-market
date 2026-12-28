@@ -1,36 +1,413 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700;800&family=Outfit:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap');
 @import "tailwindcss";
 @import "tw-animate-css";
 @plugin "@tailwindcss/typography";
 
+/* Scoped page styles — imported here so @tailwindcss/vite includes them in
+   the production CSS bundle (component-level CSS imports are dropped). */
+@import "./pages/boost-listing.css";
+@import "./pages/flexa-boost.css";
+@import "./pages/booster/booster.css";
+@import "./pages/commissionPromo.css";
+
 @custom-variant dark (&:is(.dark *));
 
-/* Home-only mobile density: two products per row on typical phones.
-   Keep search, seller pages, carousels and desktop card sizing unchanged. */
-@media (max-width: 767px) {
-  .home-product-grid .listing-card-media {
+/* Home Alibaba-density: three products per row on phones.
+   Keep search/seller/carousel pages and non-home card sizing unchanged. */
+:root {
+  --fm-home-gap: 6px;
+  --fm-home-pad-x: 10px;
+}
+
+/* Home promo strip: one row, 3 equal cells (videos + product fillers) */
+.fm-promo-single-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+  width: 100%;
+  align-items: stretch;
+  margin: 0;
+  padding: 0;
+}
+
+.fm-promo-single-row > * {
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* Desktop: keep full row width (no empty right gutter) but shorten tiles
+   so 3× portrait cells do not become billboard-tall. */
+@media (min-width: 768px) {
+  .fm-promo-single-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    width: 100%;
+  }
+
+  .fm-promo-single-row a,
+  .fm-promo-single-row .fm-home-card {
+    border-radius: 10px;
+  }
+
+  /* Override Tailwind aspect-[3/4] on promo video links */
+  .fm-promo-single-row [data-home-promo-video-card="true"] {
+    aspect-ratio: 1 / 1 !important;
+    max-height: 260px;
+  }
+
+  .fm-promo-single-row .fm-home-image {
+    aspect-ratio: 1 / 1;
+    max-height: 260px;
+  }
+}
+
+@media (min-width: 1200px) {
+  .fm-promo-single-row {
+    gap: 12px;
+  }
+
+  .fm-promo-single-row [data-home-promo-video-card="true"],
+  .fm-promo-single-row .fm-home-image {
+    max-height: 280px;
+  }
+}
+
+@media (min-width: 1024px) {
+  [data-testid="todays-deals-section"] {
+    padding: 0;
+    margin-inline: -1px;
+  }
+
+  .fm-home-amazon,
+  .fm-home-alibaba {
+    --fm-home-columns: 4;
+    --fm-home-grid-gap: 16px;
+    --fm-home-grid-padding: 8px;
+    --fm-home-media-ratio: 1 / 1;
+    --fm-home-media-radius: 0px;
+    --fm-home-media-max-height: 240px;
+  }
+
+  .fm-promo-single-row,
+  .fm-home-unified-promo-grid {
+    display: grid;
+    grid-template-columns: repeat(var(--fm-home-columns), minmax(0, 1fr));
+    gap: var(--fm-home-grid-gap);
+    padding: var(--fm-home-grid-padding);
+    width: 100%;
+    box-sizing: border-box;
+    align-items: start;
+  }
+
+  .fm-promo-single-row > *,
+  .fm-home-unified-promo-grid > * {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+  }
+
+  .fm-promo-single-row [data-home-promo-video-card="true"],
+  .fm-promo-single-row .fm-home-image,
+  .fm-home-unified-promo-grid .fm-home-image,
+  .fm-home-unified-promo-media {
+    position: relative;
+    width: 100%;
+    aspect-ratio: var(--fm-home-media-ratio);
+    max-height: var(--fm-home-media-max-height);
+    overflow: hidden;
+    box-sizing: border-box;
+    border-radius: var(--fm-home-media-radius);
+  }
+
+  .fm-promo-single-row [data-home-promo-video-card="true"] img,
+  .fm-promo-single-row [data-home-promo-video-card="true"] video,
+  .fm-promo-single-row .fm-home-image img,
+  .fm-home-unified-promo-grid .fm-home-image img,
+  .fm-home-unified-promo-media img,
+  .fm-home-unified-promo-media video {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center;
+  }
+}
+
+@media (min-width: 1280px) {
+  .fm-home-amazon,
+  .fm-home-alibaba {
+    --fm-home-columns: 5;
+  }
+}
+
+@media (min-width: 1440px) {
+  .fm-home-amazon,
+  .fm-home-alibaba {
+    --fm-home-columns: 6;
+  }
+}
+
+/* Premium home product grid — image + price only (Alibaba density) */
+.fm-home-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+  padding: 3px;
+  width: 100%;
+  box-sizing: border-box;
+  background: #eeeeee;
+}
+
+.fm-home-card {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: #ffffff;
+  box-shadow: none;
+  overflow: hidden;
+  cursor: pointer;
+  text-align: start;
+}
+
+.fm-home-image {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  background: #f7f7f7;
+}
+
+.fm-home-image img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.fm-home-image video.fm-home-video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  position: relative;
+  z-index: 1;
+  background: transparent;
+  pointer-events: none;
+}
+
+/* Poster sits under the looping muted grid video until the first frame paints. */
+.fm-home-image .fm-home-video-poster {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+
+.fm-home-video-mute {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.55);
+  color: #fff;
+  pointer-events: auto;
+}
+
+.fm-home-image-fallback {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+}
+
+@media (min-width: 1024px) {
+  .fm-home-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px;
+    padding: 8px;
+  }
+  .fm-home-image {
+    aspect-ratio: 1 / 1;
+    max-height: 240px;
+  }
+}
+
+@media (min-width: 1280px) {
+  .fm-home-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1440px) {
+  .fm-home-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 16px;
+  }
+}
+
+.fm-home-price {
+  padding: 7px 5px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 20px;
+  color: #111111;
+  overflow-wrap: anywhere;
+}
+
+.fm-home-sponsored {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(249, 115, 22, 0.92);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 12px;
+  pointer-events: none;
+}
+
+.fm-home-card:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+
+@media (max-width: 340px) {
+  .fm-home-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 768px) {
+  .fm-home-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    padding: 6px;
+    background: transparent;
+  }
+
+  .fm-home-card {
+    border-radius: 10px;
+  }
+
+  .fm-home-image {
+    /* Keep portrait feel without towering over the desktop viewport */
     aspect-ratio: 1 / 1;
   }
-  .home-product-grid .listing-card-info {
-    padding: 10px;
-  }
-  .home-product-grid .listing-card-title {
+
+  .fm-home-price {
     font-size: 14px;
     line-height: 18px;
-    min-height: 36px;
+    padding: 8px 8px 10px;
   }
-  .home-product-grid .listing-card-boost {
+}
+
+@media (min-width: 1024px) {
+  .fm-home-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px;
+    padding: 8px;
+  }
+}
+
+@media (min-width: 1280px) {
+  .fm-home-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1440px) {
+  .fm-home-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 16px;
+  }
+}
+
+/* Wholesale product grids — match Flexa Market `.fm-home-grid` density/size */
+.fw-product-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  width: 100%;
+  container-type: inline-size;
+}
+.fw-product-grid > * { min-width: 0; }
+.fw-store-grid { justify-items: stretch; direction: ltr; }
+.fw-store-grid p { overflow-wrap: anywhere; }
+@media (min-width: 768px) {
+  .fw-product-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (min-width: 1024px) {
+  .fw-product-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (min-width: 1280px) {
+  .fw-product-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+@media (min-width: 1440px) {
+  .fw-product-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 767px) {
+  .fm-home-alibaba {
+    --fm-home-gap: 3px;
+    --fm-home-pad-x: 10px;
+  }
+
+  /* Legacy home-product-grid helpers (promo + any remaining tiles) */
+  .home-product-grid {
+    gap: 3px !important;
+  }
+
+  .home-product-grid .listing-card-media {
+    aspect-ratio: 3 / 4;
+  }
+  .home-product-grid .listing-card-info {
+    padding: 6px;
+  }
+  .home-product-grid .listing-card-title {
     font-size: 11px;
     line-height: 14px;
-    padding: 6px 8px;
-    gap: 4px;
-    height: auto;
-    min-height: 32px;
+    min-height: 28px;
+    color: #333;
+    font-weight: 500;
   }
-  .home-product-grid .listing-card-boost svg {
-    width: 12px;
-    height: 12px;
-    flex-shrink: 0;
+  /* Alibaba-style price: primary, bold, clear — no Add to Cart on tiles */
+  .home-product-grid .listing-card-price {
+    font-size: 14px;
+    line-height: 18px;
+    font-weight: 800;
+    color: #222;
+    margin-top: 4px;
+  }
+  .home-product-grid .listing-card-boost {
+    display: none !important;
+  }
+
+  /* Promo video tiles stay square; product tiles use 3:4 above. */
+  .home-promo-video-grid {
+    gap: 3px !important;
+  }
+  .home-promo-video-grid [data-home-promo-video-card="true"] {
+    aspect-ratio: 1 / 1 !important;
+    max-height: none !important;
+    min-height: 0 !important;
+    border-radius: 10px !important;
   }
 }
 
@@ -139,6 +516,36 @@ body {
   max-width: 100%;
 }
 
+/* Promo video watch feed — keep every shell surface black edge-to-edge */
+html.video-feed-immersive,
+html.video-feed-immersive body,
+html.video-feed-immersive #root {
+  background-color: #000 !important;
+}
+
+/*
+ * Promotional Videos bottom nav (iPhone WebView).
+ * Watch feed: transparent overlay so video stays edge-to-edge behind icons
+ * (TikTok / mockup). Discover/Favorites keep a solid black bar.
+ * Never force background-color #000 with !important on the watch path —
+ * that recreates the thick "ba nwa" cutting the video.
+ */
+.promo-videos-bottom-nav {
+  box-sizing: border-box;
+  box-shadow: none !important;
+  z-index: 70;
+  /* Paint through the home-indicator zone so a white page strip cannot show
+     under the tab row when padding-bottom uses the 34px safe-area floor. */
+  background-clip: border-box;
+}
+.promo-videos-bottom-nav[data-watch-transparent="false"] {
+  background-color: #000 !important;
+  background-image: none !important;
+}
+.promo-videos-bottom-nav[data-watch-transparent="true"] {
+  background-color: transparent !important;
+}
+
 main {
   flex: 1;
   width: 100%;
@@ -185,12 +592,17 @@ main {
   .mobile-bottom-nav {
     left: 50%;
     right: auto;
+    /* Lift only for an on-screen keyboard (--flexa-vv-bottom). Do NOT also
+       bake that inset into height/padding or the home-indicator gap doubles. */
     bottom: max(var(--flexa-vv-bottom, 0px), 0px);
     width: 100%;
     max-width: 100%;
     transform: translateX(-50%);
     padding-left: env(safe-area-inset-left, 0px);
     padding-right: env(safe-area-inset-right, 0px);
+    /* Single bottom inset — content row stays ~56px above this. */
+    padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--flexa-android-bottom, 0px));
+    padding-top: 0;
     min-width: 0;
     overflow: hidden;
     overscroll-behavior: none;
@@ -208,16 +620,25 @@ main {
   }
 
   .mobile-bottom-nav-row {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
     width: 100%;
     margin-inline: 0;
+    /* Compact e-commerce tab strip (~56px). Safe-area lives on the parent. */
+    height: 56px;
+    min-height: 56px;
+    max-height: 56px;
+    padding: 0 !important;
+    align-items: stretch;
   }
 
   .mobile-bottom-nav-row > a,
   .mobile-bottom-nav-row > button {
     display: flex;
     width: 100%;
+    height: 100%;
+    min-height: 0;
+    max-height: 100%;
     justify-content: center;
+    align-items: center;
   }
 
   .mobile-bottom-nav-row button {
@@ -236,6 +657,18 @@ main {
     overscroll-behavior-y: contain;
   }
 
+  /* Messages inbox density — hide horizontal scrollbar on filter chips */
+  .messages-inbox-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  @media (min-width: 768px) {
+    /* Desktop has no fixed bottom nav — don't reserve mobile nav padding */
+    .messages-inbox-list {
+      padding-bottom: 8px !important;
+    }
+  }
+
   .mobile-app-header {
     flex: 0 0 auto;
     width: 100%;
@@ -243,20 +676,35 @@ main {
     min-width: 0;
     overflow: hidden;
     box-sizing: border-box;
-    /* Safari with viewport-fit=auto often reports env(safe-area-inset-top)
-       as 0 even though the page still sits beneath the Dynamic Island/status
-       area. The synchronous --sat bootstrap is the reliable fallback. */
-    padding-top: max(env(safe-area-inset-top, 0px), var(--sat, 0px), 8px) !important;
+    /* Single safe-area source: env() when available, --sat only as WebView
+       fallback (see index.html bootstrap). Never add a third floor (the old
+       8px min stacked with a heuristic --sat and inflated the green header). */
+    padding-top: max(env(safe-area-inset-top, 0px), var(--sat, 0px)) !important;
+    transition: background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+  }
+
+  /* Home chrome is a single opaque, non-shrinking surface. */
+  .mobile-app-header[data-testid="home-sticky-chrome"] {
+    flex: 0 0 auto;
+    margin: 0;
+    isolation: isolate;
+    transition: none;
   }
 
   .mobile-app-header-row {
     width: 100%;
     max-width: 100%;
     min-width: 0;
+    /* Compact e-commerce nav row (~56px), excluding safe-area padding above. */
     height: 56px !important;
+    min-height: 56px !important;
+    max-height: 56px !important;
     gap: 4px !important;
     padding-left: 8px !important;
     padding-right: 8px !important;
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+    margin: 0 !important;
     box-sizing: border-box;
   }
 
@@ -317,6 +765,17 @@ main {
 
 .mobile-menu-sheet .grid > * {
   max-width: 100%;
+}
+
+/* Premium side menu: keep drawer panels from overflowing on narrow phones */
+.premium-side-menu {
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .premium-side-menu {
+    transition: none !important;
+  }
 }
 
 /* ── Mobile-first full-screen chat ─────────────────────────────────────────
@@ -388,7 +847,44 @@ main {
    * the JS-detected fallback (React Native WebView where env() = 0).
    */
   .chat-header-safe {
+    /* Single safe-area source — never add a JS heuristic on top of env() */
     padding-top: max(env(safe-area-inset-top, 0px), var(--sat, 0px));
+  }
+
+  .chat-thread-header-row {
+    height: 56px;
+    min-height: 56px;
+    max-height: 56px;
+    display: flex;
+    align-items: center;
+    box-sizing: border-box;
+  }
+
+  /* Admin console sticky header — keep controls below iPhone status bar / notch */
+  .admin-console-header {
+    padding-top: max(env(safe-area-inset-top, 0px), var(--sat, 0px), 8px);
+    box-sizing: border-box;
+  }
+
+  .admin-console-shell {
+    max-width: 100%;
+    overflow-x: hidden;
+    /* Flexa Market control-center identity (scoped — does not rewrite global marketplace theme) */
+    /* Align with marketplace chrome / chat brand: hsl(152,65%,18%) */
+    --flexa-green: hsl(152, 65%, 18%);
+    --flexa-green-deep: hsl(152, 65%, 14%);
+    --flexa-green-soft: color-mix(in srgb, hsl(152, 65%, 28%) 12%, white);
+    --flexa-orange: #f97316;
+    --flexa-orange-deep: #ea6a0c;
+  }
+
+  .dark .admin-console-shell {
+    --flexa-green-soft: color-mix(in srgb, var(--flexa-green) 22%, transparent);
+  }
+
+  .admin-console-shell [data-sidebar="sidebar"] {
+    --sidebar-primary: 152 65% 22%;
+    --sidebar-primary-foreground: 0 0% 100%;
   }
 
   /* Message scroll area — fills remaining space between header and input */
@@ -775,10 +1271,12 @@ main {
   input[type="search"]::-webkit-search-cancel-button { @apply hidden; }
 
   /* Bottom padding that clears the mobile nav + iPhone home indicator.
-     Nav is 64 px tall; safe-area-inset-bottom covers the home bar (≈34 px
-     on iPhone X/11/12/13/14/15 series, 0 on older models). */
+     Nav content row is 56px; safe-area-inset-bottom covers the home bar
+     (≈34px on modern iPhones, 0 on older models / Android without gesture bar).
+     Do not also add --flexa-vv-bottom here — that value lifts the fixed nav
+     for the keyboard and would double-count as empty page padding. */
   .pb-safe-nav {
-    padding-bottom: calc(64px + max(env(safe-area-inset-bottom, 0px), var(--flexa-vv-bottom, 0px), var(--flexa-android-bottom, 0px)));
+    padding-bottom: calc(56px + max(env(safe-area-inset-bottom, 0px), var(--flexa-android-bottom, 0px)));
   }
   @media (min-width: 768px) {
     .pb-safe-nav { padding-bottom: 0; }
@@ -817,110 +1315,123 @@ main {
   }
 }
 
-/* Flexa Music — a warmer, editorial listening room layered over the marketplace shell. */
+/* Flexa Music — Pro Max 2027 (premium dark + Flexa green). */
 .flexa-music-shell {
-  --music-ink: #f8f4ed;
-  --music-muted: rgba(248,244,237,.56);
-  --music-line: rgba(248,244,237,.12);
-  --music-plum: #5b1f4f;
-  --music-coral: #ff795f;
-  --music-gold: #f5bd62;
+  --music-ink: #FFFFFF;
+  --music-muted: #A1A1AA;
+  --music-line: #2A2A30;
+  --music-orange: #1ED760; /* accent alias → Flexa green (legacy class names) */
+  --music-orange-hot: #159A68;
+  --music-forest: #0F241A;
+  --music-forest-soft: #131316;
+  --music-charcoal: #0B0B0F;
+  --music-elevated: #18181F;
+  --music-emerald: #159A68;
+  --music-green: #159A68;
+  --music-green-bright: #1ED760;
+  /* Legacy aliases → Pro Max 2027 green palette */
+  --music-cyan: #1ED760;
+  --music-purple: #159A68;
+  --music-magenta: #1ED760;
+  --music-navy: #0B0B0F;
   font-family: 'DM Sans', sans-serif;
   background:
-    radial-gradient(ellipse 70% 36% at 15% 0%, rgba(100,31,88,.42), transparent 68%),
-    radial-gradient(ellipse 55% 28% at 92% 6%, rgba(255,121,95,.13), transparent 70%),
-    #100d16 !important;
+    radial-gradient(ellipse 70% 42% at 12% -4%, rgba(21,154,104,.18), transparent 62%),
+    radial-gradient(ellipse 48% 30% at 92% 8%, rgba(30,215,96,.08), transparent 68%),
+    var(--music-charcoal) !important;
   color: var(--music-ink) !important;
+  min-height: 100vh;
+  height: 100%;
 }
 .flexa-music-shell h1,.flexa-music-shell h2,.flexa-music-shell h3,
 .flexa-music-shell .font-black { font-family: 'Space Grotesk', sans-serif; letter-spacing: -.035em; }
-.flexa-music-shell input::placeholder { color: rgba(248,244,237,.35); }
+.flexa-music-shell input::placeholder { color: rgba(163,163,163,.7); }
 .flexa-music-shell button { transition: transform .18s ease, opacity .18s ease, background-color .18s ease; }
 .flexa-music-shell button:active { transform: scale(.965); }
-.flexa-music-shell .sticky { background: rgba(16,13,22,.78) !important; backdrop-filter: blur(18px); border-bottom: 1px solid var(--music-line); }
+.flexa-music-shell .sticky { background: rgba(18,18,18,.88) !important; backdrop-filter: blur(18px); border-bottom: 1px solid var(--music-line); }
 .flexa-music-shell .rounded-xl[style*="#1a1a1a"],
 .flexa-music-shell .rounded-2xl[style*="#1a1a1a"],
-.flexa-music-shell .rounded-full[style*="#1a1a1a"] { background: rgba(255,255,255,.065) !important; border-color: var(--music-line) !important; }
+.flexa-music-shell .rounded-full[style*="#1a1a1a"] { background: var(--music-elevated) !important; border-color: var(--music-line) !important; }
 .flexa-music-shell [style*="linear-gradient(135deg,#7c3aed,#c026d3)"] {
-  background: linear-gradient(135deg, var(--music-coral), #cf3f78) !important;
-  box-shadow: 0 10px 24px rgba(255,92,105,.22) !important;
+  background: var(--music-green-bright) !important;
+  box-shadow: 0 10px 24px rgba(30,215,96,.28) !important;
 }
 .flexa-music-shell .text-violet-400,.flexa-music-shell .text-violet-300,
-.flexa-music-shell .text-purple-400 { color: var(--music-coral) !important; }
-.flexa-music-shell .bg-violet-600 { background: #b94771 !important; }
-.flexa-music-shell img { filter: saturate(1.08); }
+.flexa-music-shell .text-purple-400 { color: var(--music-green-bright) !important; }
+.flexa-music-shell .bg-violet-600 { background: var(--music-green) !important; }
+.flexa-music-shell img { filter: saturate(1.05); }
 .flexa-music-shell [style*="rgba(255,255,255,0.07)"],
 .flexa-music-shell [style*="rgba(255,255,255,0.08)"] { border-color: var(--music-line) !important; }
 .flexa-music-shell .music-hero {
-  position: relative; overflow: hidden; border-radius: 28px;
-  background: linear-gradient(115deg, #29152e 0%, #4c1e45 48%, #a2464f 100%);
-  box-shadow: 0 20px 45px rgba(0,0,0,.22);
+  position: relative; overflow: hidden; border-radius: 16px;
+  background: linear-gradient(115deg, #0F241A 0%, #0B0B0F 55%, #18181F 100%);
+  box-shadow: 0 20px 45px rgba(0,0,0,.42);
 }
-.flexa-music-shell .music-hero:after {
-  content:""; position:absolute; width:260px; height:260px; right:-80px; top:-100px;
-  border: 1px solid rgba(255,244,220,.25); border-radius: 50%;
-  box-shadow: 0 0 0 28px rgba(255,244,220,.06), 0 0 0 58px rgba(255,244,220,.04);
-  transform: rotate(18deg);
-  pointer-events: none;
-}
+.flexa-music-shell .music-hero:after { display: none; }
 .flexa-music-shell .music-hero > * { position: relative; z-index: 1; }
 .flexa-music-shell .music-view-root {
   background:
-    radial-gradient(ellipse 75% 30% at 12% 0%, rgba(100,31,88,.3), transparent 70%),
-    #100d16 !important;
+    radial-gradient(ellipse 70% 34% at 10% -6%, rgba(21,154,104,.14), transparent 64%),
+    var(--music-charcoal) !important;
   color: var(--music-ink) !important;
 }
 .flexa-music-shell .music-section-label { letter-spacing:.14em; text-transform:uppercase; font-size:10px; color:var(--music-muted); font-weight:800; }
-.flexa-music-shell .music-track-row { border:1px solid transparent; border-radius:16px; }
+.flexa-music-shell .music-track-row { border:1px solid transparent; border-radius:12px; }
 .flexa-music-shell .music-track-row:hover { background:rgba(255,255,255,.055); border-color:var(--music-line); }
-.flexa-music-shell .music-cover { box-shadow: 0 10px 22px rgba(0,0,0,.26); }
-.flexa-music-shell .music-topbar { background: rgba(16,13,22,.86); backdrop-filter: blur(20px); border-bottom: 1px solid rgba(255,255,255,.08); }
+.flexa-music-shell .music-cover { box-shadow: 0 10px 22px rgba(0,0,0,.26); border-radius: 12px; }
+.flexa-music-shell .music-topbar { background: rgba(18,18,18,.92); backdrop-filter: blur(20px); border-bottom: 1px solid rgba(255,255,255,.06); }
 .flexa-music-shell .music-topbar-title { letter-spacing: -.02em; }
 .flexa-music-shell .music-topbar-pill,
-.flexa-music-shell .music-icon-button { color: rgba(255,255,255,.82); background: rgba(255,255,255,.065); border: 1px solid rgba(255,255,255,.09); }
+.flexa-music-shell .music-icon-button { color: rgba(255,255,255,.9); background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.08); }
 .flexa-music-shell .music-icon-button:hover,
 .flexa-music-shell .music-topbar-pill:hover { background: rgba(255,255,255,.12); }
 .flexa-music-shell .music-discovery-hero {
   position: relative; isolation: isolate;
   background:
-    radial-gradient(circle at 88% 15%, rgba(215,35,255,.4), transparent 34%),
-    linear-gradient(135deg, #20122d 0%, #331544 52%, #101019 100%);
-  box-shadow: 0 22px 48px rgba(0,0,0,.24);
+    linear-gradient(180deg, rgba(0,0,0,.15) 0%, rgba(0,0,0,.72) 100%),
+    var(--music-forest);
+  box-shadow: 0 16px 40px rgba(0,0,0,.35);
+  border-radius: 0;
 }
-.flexa-music-shell .music-discovery-hero:before {
-  content:""; position:absolute; inset:-40% -15% auto auto; width:280px; height:280px;
-  border:1px solid rgba(255,255,255,.12); border-radius:50%;
-  box-shadow:0 0 0 22px rgba(255,255,255,.035),0 0 0 46px rgba(255,255,255,.025);
-  transform:rotate(22deg); pointer-events:none;
+.flexa-music-shell .music-discovery-hero:before { display: none; }
+.flexa-music-shell .music-kicker { color: #fff; font-size: 10px; font-weight: 800; letter-spacing: .16em; opacity: .9; }
+.flexa-music-shell .music-hero-play {
+  color:#111; background: var(--music-green-bright);
+  box-shadow: 0 8px 22px rgba(30,215,96,.35);
+  border-radius: 999px;
 }
-.flexa-music-shell .music-kicker { color: #f06cff; font-size: 10px; font-weight: 900; letter-spacing: .18em; }
-.flexa-music-shell .music-hero-play { color:#fff; background:linear-gradient(135deg,#8b21ff,#d319ff); box-shadow:0 0 24px rgba(211,25,255,.5); }
-.flexa-music-shell .music-feature-tile { aspect-ratio:1; background:rgba(255,255,255,.08); }
+.flexa-music-shell .music-feature-tile { aspect-ratio:1; background:rgba(255,255,255,.08); border-radius: 12px; overflow: hidden; }
 .flexa-music-shell .music-feature-tile .music-cover { width:100% !important; height:100% !important; border-radius:0 !important; box-shadow:none; }
-.flexa-music-shell .music-section-title { color:#fff; font-size:19px; line-height:1.2; font-weight:800; letter-spacing:-.03em; }
-.flexa-music-shell .music-see-all { color:#f06cff; font-size:12px; font-weight:800; }
+.flexa-music-shell .music-section-title { color:#fff; font-size:18px; line-height:1.2; font-weight:800; letter-spacing:-.03em; }
+.flexa-music-shell .music-see-all { color:var(--music-orange); font-size:12px; font-weight:800; }
 .flexa-music-shell .music-bottom-nav {
   position:fixed; z-index:45; left:0; right:0; bottom:0;
   display:flex; align-items:center; justify-content:space-around;
   height:calc(4rem + env(safe-area-inset-bottom, 0px));
   padding:0 8px env(safe-area-inset-bottom, 0px);
-  background:rgba(12,10,17,.94); backdrop-filter:blur(20px);
-  border-top:1px solid rgba(255,255,255,.1);
+  background:#000; backdrop-filter:blur(20px);
+  border-top:1px solid rgba(255,255,255,.08);
 }
 .flexa-music-shell .music-bottom-nav-item {
   display:flex; flex:1; height:100%; flex-direction:column; align-items:center; justify-content:center;
-  gap:4px; color:rgba(255,255,255,.42); font-size:10px; font-weight:700;
+  gap:4px; color:rgba(163,163,163,.85); font-size:10px; font-weight:700;
 }
-.flexa-music-shell .music-bottom-nav-item.active { color:#fff; }
+.flexa-music-shell .music-bottom-nav-item.active { color:var(--music-orange); }
 .flexa-music-shell .music-upload-fab {
   display:flex; width:52px; height:52px; margin:0 10px; align-items:center; justify-content:center;
-  color:#fff; border:4px solid #100d16; border-radius:50%;
-  background:linear-gradient(135deg,#ff6b4a,#d319ff); box-shadow:0 8px 22px rgba(211,25,255,.35);
+  color:#111; border:4px solid #000; border-radius:50%;
+  background:var(--music-green-bright); box-shadow:0 8px 22px rgba(30,215,96,.32);
 }
+.flexa-music-shell .music-glass-tile {
+  background: rgba(24,24,31,.78);
+  border: 1px solid rgba(255,255,255,.1);
+  backdrop-filter: blur(12px);
+}
+.flexa-music-shell .music-player-art-stage { min-height: min(72vw, 300px); align-items: center; }
 .flexa-music-shell .music-vinyl-stage { min-height:min(66vw, 330px); align-items:center; }
 .flexa-music-shell .music-vinyl {
   width:min(76vw,330px); height:min(76vw,330px); padding:5px; border-radius:50%;
-  box-shadow:0 0 28px rgba(211,25,255,.45), 0 26px 70px rgba(0,0,0,.72);
+  box-shadow:0 0 28px rgba(30,215,96,.18), 0 26px 70px rgba(0,0,0,.72);
 }
 .flexa-music-shell .music-vinyl-disc {
   width:100%; height:100%; display:flex; align-items:center; justify-content:center;
@@ -930,13 +1441,43 @@ main {
 }
 .flexa-music-shell .music-vinyl-label {
   width:48%; height:48%; display:flex; align-items:center; justify-content:center; overflow:hidden;
-  border:8px solid #0b0c11; border-radius:50%; background:#16131d;
+  border:8px solid #0b0c11; border-radius:12%; background:#16131d;
   box-shadow:0 0 0 1px rgba(255,255,255,.12), 0 5px 18px rgba(0,0,0,.7);
 }
-.flexa-music-shell .music-vinyl-label img { width:100%; height:100%; object-fit:cover; border-radius:50%; filter:saturate(1.15); }
+.flexa-music-shell .music-vinyl-label img { width:100%; height:100%; object-fit:cover; border-radius:8%; filter:saturate(1.08); }
 .flexa-music-shell .music-player-seek { height:24px; }
 .flexa-music-shell .music-volume-control { background:rgba(255,255,255,.055); border:1px solid rgba(255,255,255,.12); }
-.flexa-music-shell .music-volume-range { height:4px; accent-color:#d319ff; }
+.flexa-music-shell .music-volume-range { height:4px; accent-color:var(--music-orange); }
+.flexa-music-shell .music-mini-player {
+  background: linear-gradient(135deg, rgba(24,24,31,0.98), rgba(11,11,15,0.98)) !important;
+  border: 1px solid rgba(30,215,96,0.28) !important;
+  box-shadow: 0 8px 28px rgba(0,0,0,0.55) !important;
+}
+.flexa-music-shell .music-brand-mark {
+  display:inline-flex; align-items:center; gap:8px; font-weight:800; letter-spacing:-.02em;
+}
+.flexa-music-shell .music-brand-mark .eq {
+  display:inline-flex; align-items:flex-end; gap:2px; height:16px;
+}
+.flexa-music-shell .music-brand-mark .eq span {
+  width:3px; border-radius:1px; background:var(--music-orange);
+}
+.flexa-music-shell .music-brand-mark .eq span:nth-child(1){height:7px}
+.flexa-music-shell .music-brand-mark .eq span:nth-child(2){height:12px}
+.flexa-music-shell .music-brand-mark .eq span:nth-child(3){height:16px}
+.flexa-music-shell .music-brand-mark .eq span:nth-child(4){height:10px}
+.flexa-music-shell .music-brand-mark .name-music { color: var(--music-orange); }
+.flexa-music-shell .music-full-player-backdrop {
+  position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none;
+}
+.flexa-music-shell .music-full-player-backdrop img {
+  width: 140%; height: 140%; object-fit: cover; filter: blur(48px) saturate(1.2);
+  transform: translate(-14%, -12%) scale(1.08); opacity: .45;
+}
+.flexa-music-shell .music-full-player-scrim {
+  position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  background: linear-gradient(180deg, rgba(11,11,15,.55) 0%, #0B0B0F 48%, #0B0B0F 100%);
+}
 @media (max-width: 380px) {
   .flexa-music-shell .music-vinyl-stage { min-height:240px; }
   .flexa-music-shell .music-vinyl { width:240px; height:240px; }
@@ -944,6 +1485,275 @@ main {
   .flexa-music-shell .music-upload-fab { width:48px; height:48px; margin:0 4px; }
 }
 @media (min-width: 768px) {
-  body:has(.flexa-music-shell) { background: #100d16 !important; }
+  body:has(.flexa-music-shell) { background: var(--music-navy) !important; }
   .flexa-music-shell { width: 100%; max-width: none; min-height: 100dvh; border-left:1px solid rgba(255,255,255,.04); border-right:1px solid rgba(255,255,255,.04); }
+}
+
+/* ── Auth shell — matches Flexa Market login/signup reference ──────────────── */
+.auth-shell {
+  --auth-bg: #ffffff;
+  --auth-panel: #ffffff;
+  --auth-fg: #0f1b33;
+  --auth-muted: #6b7280;
+  --auth-border: #e5e7eb;
+  --auth-accent: #f97316;
+  --auth-accent-hover: #ea6c0f;
+  --auth-input-bg: #ffffff;
+  font-family: "Outfit", "DM Sans", system-ui, sans-serif;
+  color-scheme: light;
+}
+.auth-shell .auth-form-title,
+.auth-shell .auth-brand-title,
+.auth-shell .auth-wordmark {
+  font-family: "Space Grotesk", "Outfit", sans-serif;
+  letter-spacing: -0.02em;
+}
+.auth-shell .auth-wordmark { letter-spacing: 0.14em; }
+.auth-brand-panel {
+  /* Clean navy brand panel — no cyan/orange halo behind the globe */
+  background:
+    radial-gradient(1.5px 1.5px at 12% 28%, rgba(125, 211, 252, 0.14) 0%, transparent 100%),
+    radial-gradient(1.5px 1.5px at 28% 62%, rgba(125, 211, 252, 0.1) 0%, transparent 100%),
+    radial-gradient(1.5px 1.5px at 48% 18%, rgba(125, 211, 252, 0.12) 0%, transparent 100%),
+    radial-gradient(1.5px 1.5px at 66% 54%, rgba(125, 211, 252, 0.08) 0%, transparent 100%),
+    linear-gradient(165deg, #071428 0%, #0c1c38 42%, #081225 100%);
+  color: #fff;
+}
+.auth-brand-atmosphere {
+  /* Kept as layout hook; no animated glow around the globe */
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  background: none;
+}
+.auth-globe-wrap {
+  /* No drop-shadow / halo — globe sits clean on navy */
+  filter: none;
+  isolation: isolate;
+  background: transparent;
+}
+.auth-globe-canvas {
+  display: block;
+  overflow: visible;
+  background: transparent;
+}
+.auth-globe-canvas canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+}
+/* Mobile: white form card overlaps navy hero like the mockup */
+@media (max-width: 1023px) {
+  .auth-shell main {
+    position: relative;
+    z-index: 2;
+    margin-top: -1.35rem;
+    border-top-left-radius: 1.75rem;
+    border-top-right-radius: 1.75rem;
+    box-shadow: 0 -10px 28px -18px rgba(7, 20, 40, 0.45);
+  }
+  .auth-globe-wrap {
+    width: 7.75rem;
+    height: 7.75rem;
+  }
+}
+.auth-form-surface input,
+.auth-form-surface select,
+.auth-form-surface textarea {
+  min-height: 48px;
+  border-radius: 12px !important;
+  border-color: var(--auth-border) !important;
+  background: var(--auth-input-bg) !important;
+  font-size: 16px !important; /* prevent iOS zoom */
+  color: var(--auth-fg);
+}
+.auth-form-surface input:focus-visible,
+.auth-form-surface select:focus-visible {
+  border-color: color-mix(in srgb, var(--auth-accent) 50%, var(--auth-border)) !important;
+  box-shadow: 0 0 0 3px rgba(249, 115, 22, 0.16);
+}
+/* Circular EULA control to match reference */
+.auth-form-surface button[role="checkbox"] {
+  margin-top: 2px;
+  border-radius: 9999px !important;
+}
+@media (max-width: 359px) {
+  .auth-shell .auth-brand-title { font-size: 1.35rem !important; }
+  .auth-shell .auth-form-title { font-size: 1.4rem; }
+  .auth-globe-wrap,
+  .auth-globe-wrap .auth-globe-canvas {
+    width: 5.75rem !important;
+    height: 5.75rem !important;
+  }
+}
+/* Keep intended light auth chrome even under dark OS preference */
+@media (prefers-color-scheme: dark) {
+  .auth-shell {
+    background: #ffffff;
+    color: #0f1b33;
+  }
+  .auth-shell main {
+    background: #ffffff !important;
+  }
+}
+
+/* ── Flexa Market dark glass checkout (Buy Now wizard) ───────────────────── */
+.fm-checkout-dark {
+  --background: 222 55% 6%;
+  --foreground: 214 100% 97%;
+  --card: 222 40% 12%;
+  --card-foreground: 214 100% 97%;
+  --card-border: 217 60% 30%;
+  --popover: 222 40% 10%;
+  --popover-foreground: 214 100% 97%;
+  --primary: 221 100% 59%;
+  --primary-foreground: 0 0% 100%;
+  --muted: 222 35% 14%;
+  --muted-foreground: 215 20% 65%;
+  --accent: 221 60% 18%;
+  --accent-foreground: 214 100% 97%;
+  --border: 217 40% 22%;
+  --input: 217 40% 18%;
+  --ring: 221 100% 59%;
+  --destructive: 0 72% 51%;
+  color: #f4f7ff;
+  background:
+    radial-gradient(ellipse 80% 50% at 10% 0%, rgba(47, 107, 255, 0.28), transparent 55%),
+    radial-gradient(ellipse 70% 45% at 95% 15%, rgba(168, 85, 247, 0.22), transparent 50%),
+    radial-gradient(ellipse 60% 40% at 50% 100%, rgba(47, 107, 255, 0.12), transparent 55%),
+    #060b1a !important;
+  border: 1px solid rgba(120, 160, 255, 0.16) !important;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(47, 107, 255, 0.08) inset;
+}
+.fm-checkout-dark [data-slot="dialog-close"],
+.fm-checkout-dark > button.absolute {
+  color: #8b9bb8 !important;
+  opacity: 1 !important;
+}
+.fm-checkout-dark > button.absolute:hover {
+  color: #fff !important;
+  background: rgba(255, 255, 255, 0.08) !important;
+}
+.fm-checkout-dark input,
+.fm-checkout-dark textarea {
+  color: #f4f7ff !important;
+  caret-color: #4c8dff;
+}
+.fm-checkout-dark input::placeholder,
+.fm-checkout-dark textarea::placeholder {
+  color: #6b7c99 !important;
+}
+@keyframes fm-checkout-glow {
+  0%, 100% { opacity: 0.55; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.04); }
+}
+.fm-checkout-glow {
+  animation: fm-checkout-glow 2.8s ease-in-out infinite;
+}
+@keyframes fm-checkout-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-testid="checkout-product-backdrop"] [style*="fm-checkout-float"] {
+    animation: none !important;
+  }
+}
+
+/*
+ * Sell — Save Draft / Publish (portaled fixed bar).
+ * iOS WKWebView often reports env(safe-area-inset-bottom)=0 and may not have
+ * --sab yet. Use a 34px floor on small screens so buttons clear the home
+ * indicator / white system strip. Same idea as .fm-pdp-purchase-bar.
+ */
+.sell-action-footer {
+  box-sizing: border-box;
+  max-width: 100%;
+  pointer-events: none;
+}
+.sell-action-footer-row {
+  pointer-events: auto;
+  box-sizing: border-box;
+  /* Desktop / large: modest pad only */
+  padding-bottom: 0.5rem;
+}
+@media (max-width: 767px) {
+  .sell-action-footer-row {
+    padding-bottom: calc(
+      0.5rem + max(
+        34px,
+        env(safe-area-inset-bottom, 0px),
+        var(--sab, 0px),
+        var(--flexa-android-bottom, 0px)
+      )
+    );
+  }
+}
+.sell-action-footer-spacer {
+  width: 100%;
+  flex-shrink: 0;
+  height: calc(3.25rem + 0.5rem);
+  pointer-events: none;
+}
+@media (max-width: 767px) {
+  .sell-action-footer-spacer {
+    height: calc(
+      3.25rem + 0.5rem + max(
+        34px,
+        env(safe-area-inset-bottom, 0px),
+        var(--sab, 0px),
+        var(--flexa-android-bottom, 0px)
+      )
+    );
+  }
+}
+
+/* Product details — compact sticky purchase bar (mobile) */
+.fm-pdp-purchase-bar {
+  max-width: 100vw;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+.fm-pdp-amazon {
+  overflow-x: hidden;
+  max-width: 100%;
+}
+@media (max-width: 380px) {
+  .fm-pdp-purchase-bar [data-testid="button-add-to-cart"] span,
+  .fm-pdp-purchase-bar [data-testid="button-buy-now"] span:first-child {
+    font-size: 11px;
+  }
+}
+
+/* Keep the listing owner's two touch rows below the desktop breakpoint. */
+@media (min-width: 64rem) {
+  .fm-pdp-amazon [data-testid="listing-owner-panel"] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    width: fit-content;
+    max-width: calc(100% - 2rem);
+  }
+
+  .fm-pdp-amazon [data-testid="listing-owner-panel"] > * {
+    margin-block: 0;
+  }
+
+  /* Let individual actions wrap without splitting their labels. */
+  .fm-pdp-amazon [data-testid="listing-owner-panel"] > div:has(> button) {
+    display: contents;
+  }
+
+  .fm-pdp-amazon [data-testid="listing-owner-panel"] > div > button,
+  .fm-pdp-amazon [data-testid="listing-owner-panel"] > [data-testid="button-restock"] {
+    flex: none;
+    width: auto;
+    max-width: 100%;
+    height: 2.25rem;
+    min-height: 2.25rem;
+    padding: 0 0.75rem;
+    gap: 0.375rem;
+  }
 }

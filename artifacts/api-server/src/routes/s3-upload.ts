@@ -46,9 +46,21 @@ router.post("/upload", requireAuth, upload.single("file"), async (req: Request, 
 
   try {
     validateMimeType(mimetype);
-    const { url, backend } = await uploadToStorage(buffer, mimetype);
+    const { url, backend } = await uploadToStorage(buffer, mimetype, mimetype.startsWith("image/") ? `uploads/images/${req.user!.id}` : undefined);
     req.log.info({ mimetype, url, backend }, "Multipart upload complete");
-    res.status(201).json({ url });
+    const isVideo = mimetype.startsWith("video/");
+    const isImage = mimetype.startsWith("image/");
+    if (isVideo || isImage) {
+      void import("../lib/mediaReviewService").then(({ enqueueMediaReview }) =>
+        enqueueMediaReview({
+          ownerId: req.userId!,
+          scope: isVideo ? "listing_video" : "listing_image",
+          assetUrl: url,
+          mediaType: isVideo ? "video" : "image",
+        }),
+      ).catch(() => {});
+    }
+    res.status(201).json({ url, mediaReviewStatus: (isVideo || isImage) ? "pending" : undefined });
   } catch (err: any) {
     req.log.error({ err }, "Object storage multipart upload failed");
     const msg: string = err?.message ?? "Upload failed";
@@ -70,7 +82,7 @@ router.post(
     const { buffer, mimetype } = req.file;
     try {
       validateMimeType(mimetype);
-      const { url, backend } = await uploadToStorage(buffer, mimetype);
+      const { url, backend } = await uploadToStorage(buffer, mimetype, mimetype.startsWith("image/") ? `uploads/images/${req.user!.id}` : undefined);
       req.log.info({ mimetype, url, backend }, "Image fallback upload complete");
       res.status(201).json({ url });
     } catch (err: any) {

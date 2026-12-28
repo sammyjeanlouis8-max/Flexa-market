@@ -1,0 +1,60 @@
+{
+  "generatedAt": "2026-12-07T19:41:00Z",
+  "results": [
+    {
+      "case": "unauth /admin/stats",
+      "status": 401,
+      "expect": "401/403",
+      "pass": true
+    },
+    {
+      "case": "unauth /admin/wallet-monitor",
+      "status": 401,
+      "expect": "401/403",
+      "pass": true
+    },
+    {
+      "case": "unauth /users/me",
+      "status": 401,
+      "expect": "401/403",
+      "pass": true
+    },
+    {
+      "case": "auth/me",
+      "status": 200,
+      "pass": true
+    },
+    {
+      "case": "users/me",
+      "status": 200,
+      "pass": true
+    },
+    {
+      "case": "/listings/personalized?country=HT",
+      "status": 200,
+      "pass": true
+    },
+    {
+      "case": "/listings/personalized?country=US",
+      "status": 200,
+      "pass": true
+    },
+    {
+      "case": "/autoparts/products/search?q=filter&country=HT",
+      "status": 200,
+      "pass": true
+    },
+    {
+      "case": "/restaurants/launch",
+      "status": 200,
+      "pass": true
+    },
+    {
+      "case": "wallet native UA",
+      "status": 403,
+      "pass": true
+    }
+  ],
+  "pass": 10,
+  "total": 10
+}

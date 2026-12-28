@@ -1,0 +1,29 @@
+{
+  "generatedAt": "2026-12-07T20:58:27.116209+00:00",
+  "unit": "HTTP_METHOD + route path",
+  "inventoryUniqueMethodPath": 1222,
+  "PASS": 1221,
+  "FAIL": 1,
+  "BLOCKED_endpoints": 0,
+  "NOT_TESTED": 0,
+  "TESTED": 1222,
+  "identityCheck": 1222,
+  "failKeys": [
+    "PUT /admin/restaurants/countries/:countryCode"
+  ],
+  "reclassifiedPassPost550": [
+    "GET /tv/movies \u2192 403 UNAUTHORIZED_SOURCE_DISABLED",
+    "GET /admin/tv/import/yts \u2192 403",
+    "GET /admin/tv/import/anime \u2192 403",
+    "PUT /services/digital/profile \u2192 200 saved skills",
+    "POST /calculator/ask \u2192 500 JSON CALCULATOR_NOT_CONFIGURED (no HTML)",
+    "GET /users/me/listings \u2192 200",
+    "GET /offers/stream \u2192 SSE hold"
+  ],
+  "BLOCKED": {
+    "multi_role": "BLOCKED",
+    "stripe_test": "BLOCKED",
+    "native_e2e": "BLOCKED"
+  },
+  "openFix": "restaurant country upsert select+update (post-550 hotfix)"
+}

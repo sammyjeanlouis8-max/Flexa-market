@@ -94,7 +94,7 @@ export default function FlexaMusicEarnings() {
     if (!silent) setLoading(true); else setRefreshing(true);
     try {
       const token = localStorage.getItem("flexamarket_token");
-      const authHdr = token ? { Authorization: `Bearer ${token}` } : {};
+      const authHdr: HeadersInit = token ? { Authorization: `Bearer ${token}` } : {};
       const [statsRes, earningsRes] = await Promise.all([
         fetch("/api/music/artist/stats",    { headers: authHdr }),
         fetch("/api/music/artist/earnings", { headers: authHdr }),
@@ -260,7 +260,7 @@ export default function FlexaMusicEarnings() {
                 <div className="h-2 rounded-full transition-all"
                   style={{
                     width: `${Math.min(100, (followerCount / FOLLOWER_GOAL) * 100)}%`,
-                    background: "linear-gradient(90deg,#7c3aed,#c026d3)",
+                    background: "linear-gradient(90deg,#FF7900,#FF9A3D)",
                   }} />
               </div>
               <p className="text-xs leading-relaxed" style={{ color: "rgba(255,255,255,0.5)" }}>

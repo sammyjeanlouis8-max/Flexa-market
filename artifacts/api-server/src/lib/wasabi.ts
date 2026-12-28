@@ -1,3 +1,4 @@
+import { isMusicKey, musicEnabled } from "./musicFeature";
 /**
  * Wasabi Cloud Storage — Flexa Music
  *
@@ -134,6 +135,7 @@ function getClient(): S3Client {
  * Format: https://s3.us-east-1.wasabisys.com/flexa-music/{key}
  */
 export function getPublicUrl(key: string): string {
+  if (!musicEnabled() && isMusicKey(key)) throw new Error("MUSIC_TEMPORARILY_DISABLED");
   return `${WASABI_ENDPOINT}/${WASABI_BUCKET}/${key}`;
 }
 
@@ -145,6 +147,10 @@ export async function getSignedStreamUrl(
   key: string,
   expiresIn = SIGNED_URL_TTL,
 ): Promise<string> {
+  if (!musicEnabled() && (isMusicKey(key) || /^uploads\/audio\//i.test(key))) {
+    const { restrictedMusicObject } = await import("./musicMedia");
+    if (await restrictedMusicObject(key)) throw new Error("MUSIC_TEMPORARILY_DISABLED");
+  }
   const client  = getClient();
   const command = new GetObjectCommand({ Bucket: WASABI_BUCKET, Key: key });
   return getSignedUrl(client, command, { expiresIn });
@@ -156,6 +162,10 @@ export async function getSignedStreamUrl(
  *   - Private bucket → fresh signed URL (1-hour expiry, client handles Range natively)
  */
 export async function getStreamUrl(key: string): Promise<string> {
+  if (!musicEnabled() && (isMusicKey(key) || /^uploads\/audio\//i.test(key))) {
+    const { restrictedMusicObject } = await import("./musicMedia");
+    if (await restrictedMusicObject(key)) throw new Error("MUSIC_TEMPORARILY_DISABLED");
+  }
   const pub = await isBucketPublic();
   return pub ? getPublicUrl(key) : getSignedStreamUrl(key);
 }

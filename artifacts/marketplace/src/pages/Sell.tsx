@@ -1,3 +1,4 @@
+import { reviewNotice } from "@/lib/reviewNotice";
 import { useForm, type FieldErrors } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -6,31 +7,50 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
-import { useCreateListing, useUpdateListing, useGetListing, useGetCategories, getGetListingsQueryKey, getGetListingQueryKey, getGetUserListingsQueryKey } from "@workspace/api-client-react";
+import { useCreateListing, useUpdateListing, useGetListing, useGetCategories, getGetListingsQueryKey, getGetListingQueryKey, getGetUserListingsQueryKey, type Category } from "@workspace/api-client-react";
 import { useUpload } from "@workspace/object-storage-web";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/auth";
 import { useRestriction } from "@/hooks/useRestriction";
 import { Children, type ReactNode, useEffect, useRef, useState, useMemo, useCallback } from "react";
-import { X, Globe, Loader2, ChevronRight, ArrowLeft, Check, Images, ImagePlus, Video, AlertTriangle } from "lucide-react";
+import { X, Globe, Loader2, ChevronRight, ArrowLeft, Check, Images, ImagePlus, Video, AlertTriangle, Package, Tag, Truck, Eye, Sparkles, FileText, Send, CircleAlert, Lock } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { COUNTRY_FLAGS, SUPPORTED_COUNTRIES, citiesFor, stateForCity, statesFor } from "@/lib/countries";
-import { MULTI_CURRENCY_COUNTRIES, getCurrencySymbolByCode } from "@/lib/currency";
+import {
+  defaultCurrencyForCountry,
+  getCurrencySymbolByCode,
+  multiCurrencyOptionsForCountry,
+} from "@/lib/currency";
 import { cn } from "@/lib/utils";
 import { STRIPE_SUPPORTED_COUNTRIES, MONCASH_COUNTRIES, isStripeOnlySale } from "@/lib/paymentCountries";
 import ListingCard from "@/components/ListingCard";
 import { VideoUploadChooser } from "@/components/VideoUploadCenter";
 import { apiFetch } from "@/lib/api";
-import { isAndroidApp } from "@/lib/androidPurchasePolicy";
+import { areNativeDigitalPurchasesDisabled } from "@/lib/androidPurchasePolicy";
 import { startVideoUpload } from "@/lib/videoUploadQueue";
 import { probeVideoDuration } from "@/lib/probeVideoDuration";
 import sellPreviewCar from "@/assets/sell-preview-car.webp";
 import { listingCarriersForCountry } from "@/lib/listingCarriers";
+import { createUserAddress, fetchUserAddresses, updateUserAddress } from "@/lib/userAddressesApi";
+import SellerCenterShell, { SellAccordionSection, SELL_STEPS } from "@/components/seller/SellerCenterShell";
+import {
+  SELL_VALIDATION_EN,
+  collectExtraPublishErrors,
+  countErrorsBySection,
+  defaultSellValidationMessages,
+  firstSectionWithErrors,
+  formatSectionMissingLabel,
+  sectionForField,
+  type SellSectionId,
+  type SellValidationMessages,
+} from "@/lib/sellValidation";
+import { cleanListingImageUrls } from "@/lib/listingImages";
 
 const MAX_IMAGES = 5;
-const MIN_IMAGES = 2;
+/** Align with OpenAPI CreateListingBody (minItems: 1) and product UX. */
+const MIN_IMAGES = 1;
 const OTHER_CITY = "__other__";
 const DRAFT_KEY = "flexa_sell_draft_v2";
 const LOCAL_DELIVERY_COUNTRIES = new Set(["Haiti"]);
@@ -44,32 +64,74 @@ function PayoutMethodCards({ stripeFirst, children }: { stripeFirst: boolean; ch
   );
 }
 
-// Small required-field status dot: red when empty, green once filled.
+// Small required-field status: red asterisk when empty, green check once filled.
 function ReqDot({ filled }: { filled: boolean }) {
   return (
     <span
       aria-hidden="true"
       className={cn(
         "inline-block h-2 w-2 rounded-full ml-1.5 align-middle shrink-0 transition-colors",
-        filled ? "bg-green-500" : "bg-red-500"
+        filled ? "bg-emerald-500" : "bg-red-500",
       )}
     />
   );
 }
 
-const schema = z.object({
-  title: z.string().min(3, "Title must be at least 3 characters"),
-  description: z.string().min(10, "Description too short"),
-  price: z.coerce.number().min(0, "Price must be 0 or more"),
-  categoryId: z.coerce.number().positive("Select a category"),
-  subcategoryId: z.coerce.number().optional().nullable(),
-  condition: z.enum(["new", "like_new", "good", "fair", "poor"]),
-  country: z.string().min(1, "Select a country"),
-  city: z.string().min(1, "Enter a city"),
-  state: z.string().optional(),
-  location: z.string().min(2, "Enter a location"),
-  stockQuantity: z.coerce.number().int().positive().optional().nullable(),
-});
+function FieldErrorIcon({ show }: { show: boolean }) {
+  if (!show) return null;
+  return (
+    <CircleAlert
+      className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-red-500 pointer-events-none"
+      aria-hidden
+      data-testid="field-error-icon"
+    />
+  );
+}
+
+function buildSellSchema(messages: SellValidationMessages) {
+  return z.object({
+    title: z
+      .string()
+      .trim()
+      .min(1, messages.titleRequired)
+      .min(3, messages.titleTooShort),
+    description: z
+      .string()
+      .trim()
+      .max(5000)
+      .default(""),
+    price: z.preprocess(
+      (val) => {
+        if (val === "" || val === null || val === undefined) return undefined;
+        const n = typeof val === "number" ? val : Number(val);
+        return Number.isFinite(n) ? n : undefined;
+      },
+      z
+        .number({
+          required_error: messages.priceInvalid,
+          invalid_type_error: messages.priceInvalid,
+        })
+        .positive(messages.pricePositive),
+    ),
+    categoryId: z.coerce.number().positive(messages.categoryRequired),
+    subcategoryId: z.coerce.number().optional().nullable(),
+    condition: z.enum(["new", "like_new", "good", "fair", "poor"]),
+    country: z.string().min(1, messages.countryRequired),
+    city: z.string().min(1, messages.cityRequired),
+    state: z.string().optional(),
+    location: z.string().trim().min(2, messages.locationRequired),
+    stockQuantity: z.preprocess(
+      (val) => {
+        if (val === "" || val === null || val === undefined) return null;
+        const n = typeof val === "number" ? val : Number(val);
+        return Number.isFinite(n) ? n : undefined;
+      },
+      z.number().int(messages.quantityInvalid).positive(messages.quantityInvalid).optional().nullable(),
+    ),
+  });
+}
+
+type SellFormValues = z.infer<ReturnType<typeof buildSellSchema>>;
 
 interface UploadedImage {
   objectPath: string;
@@ -78,20 +140,23 @@ interface UploadedImage {
 }
 
 function getStorageUrl(objectPath: string): string {
+  const raw = (objectPath ?? "").trim();
+  if (!raw) return "";
   // Public CDN URLs and same-origin Wasabi proxy URLs are already displayable.
   if (
-    objectPath.startsWith("http://") ||
-    objectPath.startsWith("https://") ||
-    objectPath.startsWith("/api/")
-  ) return objectPath;
-  const trimmed = objectPath.startsWith("/objects/")
-    ? objectPath.slice("/objects/".length)
-    : objectPath;
+    raw.startsWith("http://") ||
+    raw.startsWith("https://") ||
+    raw.startsWith("/api/")
+  ) return raw;
+  const trimmed = raw.startsWith("/objects/")
+    ? raw.slice("/objects/".length)
+    : raw;
+  if (!trimmed) return "";
   return `/api/storage/objects/${trimmed}`;
 }
 
 export default function Sell() {
-  const purchasesDisabled = isAndroidApp();
+  const purchasesDisabled = areNativeDigitalPurchasesDisabled();
   const { user, token, isLoading: authLoading } = useAuth();
   const { isRestricted, showRestrictionToast } = useRestriction();
   const userRole = (user as any)?.role;
@@ -102,8 +167,22 @@ export default function Sell() {
     !!(user as any)?.isSuperAdmin;
   const [, setLocation] = useLocation();
   const { toast } = useToast();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
+  const [aiDescLoading, setAiDescLoading] = useState(false);
+  type AssistSuggestion = {
+    type?: string;
+    message: string;
+    recommendedCategorySlug?: string;
+    recommendedCategoryName?: string;
+    optional?: boolean;
+  };
+  const [assistSuggestions, setAssistSuggestions] = useState<AssistSuggestion[]>([]);
+  const [assistLoading, setAssistLoading] = useState(false);
+  const [assistDismissed, setAssistDismissed] = useState(false);
+  const [categoryChallengePending, setCategoryChallengePending] = useState(false);
+  const categoryChallengeAckRef = useRef(false);
+  const assistAbortRef = useRef(0);
 
   // ── Edit mode detection ────────────────────────────────────────────────────
   const editId = (() => {
@@ -113,7 +192,7 @@ export default function Sell() {
   })();
   const isEditMode = editId !== null;
 
-  const [currency, setCurrency] = useState<"USD" | "HTG" | "DOP">("USD");
+  const [currency, setCurrency] = useState<string>(defaultCurrencyForCountry("Haiti"));
   const [uploadedImages, setUploadedImages] = useState<UploadedImage[]>([]);
   const [uploadingSlot, setUploadingSlot] = useState<number | null>(null);
   const [uploadingSource, setUploadingSource] = useState<"gallery" | null>(null);
@@ -128,9 +207,10 @@ export default function Sell() {
   const createListing = useCreateListing();
   const updateListing = useUpdateListing();
   const [adminUpdatePending, setAdminUpdatePending] = useState(false);
+  const [createPublishPending, setCreatePublishPending] = useState(false);
   const isPending = isEditMode
     ? (isAdmin ? adminUpdatePending : updateListing.isPending)
-    : createListing.isPending;
+    : createPublishPending || createListing.isPending;
 
   // Fetch existing listing when editing
   // editId ?? 0: when null, id=0 → enabled:!!0=false → query skipped automatically
@@ -138,7 +218,7 @@ export default function Sell() {
   const [editPrefilled, setEditPrefilled] = useState(false);
 
   const { uploadFile } = useUpload({
-    onError: (error) => setUploadErrorMessage(error.message),
+    onError: (error: Error) => setUploadErrorMessage(error.message),
     throwOnError: true,
   });
 
@@ -161,14 +241,43 @@ export default function Sell() {
   const [pkgLength, setPkgLength] = useState<string>("");
   const [pkgWidth,  setPkgWidth]  = useState<string>("");
   const [pkgHeight, setPkgHeight] = useState<string>("");
-  const [myListingCount, setMyListingCount] = useState<{ totalCount: number; activeCount: number } | null>(null);
+  const { data: sellerAccess, isError: accessFailed, refetch: retryAccess } = useQuery<{
+    activeMarketListings: number;
+    entitlement: { marketListingLimit: number | null; videoEnabled: boolean };
+  }>({
+    queryKey: ["/api/subscription/native/entitlement", user?.id],
+    enabled: !!token && !!user && !isAdmin,
+    staleTime: 0,
+    queryFn: async ({ signal }) => {
+      const response = await fetch("/api/subscription/native/entitlement", {
+        headers: { Authorization: `Bearer ${token}` }, signal,
+      });
+      if (!response.ok) throw new Error("Seller access unavailable");
+      return response.json();
+    },
+  });
+  const [showValidationBanner, setShowValidationBanner] = useState(false);
+  const [sectionErrorCounts, setSectionErrorCounts] = useState<Record<SellSectionId, number>>({
+    info: 0,
+    media: 0,
+    pricing: 0,
+    delivery: 0,
+    review: 0,
+  });
+  const validationBannerRef = useRef<HTMLDivElement | null>(null);
 
-  const form = useForm({
-    resolver: zodResolver(schema),
+  const validationMessages = useMemo(
+    () => defaultSellValidationMessages((key, opts) => String(t(key, opts as any))),
+    [t, i18n.language],
+  );
+  const sellSchema = useMemo(() => buildSellSchema(validationMessages), [validationMessages]);
+
+  const form = useForm<SellFormValues>({
+    resolver: zodResolver(sellSchema) as any,
     defaultValues: {
       title: "",
       description: "",
-      price: 0,
+      price: undefined as unknown as number,
       categoryId: 0,
       subcategoryId: null as number | null,
       condition: "good" as const,
@@ -178,6 +287,8 @@ export default function Sell() {
       location: user?.location ?? "",
       stockQuantity: null as number | null,
     },
+    mode: "onSubmit",
+    reValidateMode: "onChange",
   });
 
   const selectedCountry = form.watch("country") ?? "";
@@ -187,14 +298,28 @@ export default function Sell() {
     if (!authLoading && !user) setLocation("/auth/login");
   }, [user, authLoading]);
 
+  // Suggest seller shipping origin from saved ship_from address (never buyer delivery addresses).
   useEffect(() => {
     const tk = localStorage.getItem("flexamarket_token") ?? "";
-    if (!tk) return;
-    fetch("/api/listings/my-count", { headers: { Authorization: `Bearer ${tk}` } })
-      .then(r => r.ok ? r.json() : null)
-      .then(d => { if (d) setMyListingCount(d); })
+    if (!tk || editId) return;
+    fetch("/api/me/addresses?kind=ship_from", { headers: { Authorization: `Bearer ${tk}` } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        const origin = d?.defaultAddress || d?.addresses?.[0];
+        if (!origin) return;
+        if (origin.city && !form.getValues("city")) {
+          form.setValue("city", origin.city);
+          setCityDisplayValue(origin.city);
+        }
+        if (origin.region && !form.getValues("state")) form.setValue("state", origin.region);
+        if ((origin.street || origin.city) && !form.getValues("location")) {
+          form.setValue("location", origin.street || origin.city);
+        }
+        // Never overwrite registered account country from browsing/shipping origin.
+      })
       .catch(() => null);
-  }, []);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editId]);
 
   // Payment method validation
   useEffect(() => {
@@ -319,25 +444,50 @@ export default function Sell() {
   const draftTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const draftRestoreAttemptedRef = useRef(false);
   const draftDataRef = useRef({
-    currency: "USD" as "USD" | "HTG" | "DOP", uploadedImages: [] as UploadedImage[], listingVideoUrl: null as string | null,
+    currency: "USD", uploadedImages: [] as UploadedImage[], listingVideoUrl: null as string | null,
     dominicanDeliveryChoice, sellerDeliveryMethod, intlShippingCost, intlCarriers,
     weightLbs, pkgLength, pkgWidth, pkgHeight,
   });
 
-  const saveDraft = useCallback(() => {
+  const draftUiRef = useRef({
+    openSection: "info" as SellSectionId,
+    sellerStep: 0,
+    mediaTab: "photos" as "photos" | "videos",
+  });
+
+  const persistDraftNow = useCallback(() => {
+    if (isEditMode || !draftRestoreAttemptedRef.current) return false;
+    try {
+      const images = draftDataRef.current.uploadedImages;
+      localStorage.setItem(DRAFT_KEY, JSON.stringify({
+        form: form.getValues(),
+        ...draftDataRef.current,
+        // Dual-write: older restores looked for `images` while saves wrote `uploadedImages`.
+        images,
+        uploadedImages: images,
+        openSection: draftUiRef.current.openSection,
+        sellerStep: draftUiRef.current.sellerStep,
+        mediaTab: draftUiRef.current.mediaTab,
+        savedAt: new Date().toISOString(),
+      }));
+      setDraftSavedAt(new Date());
+      return true;
+    } catch {
+      return false;
+    }
+  }, [form, isEditMode]);
+
+  const saveDraft = useCallback((immediate = false) => {
     if (isEditMode || !draftRestoreAttemptedRef.current) return;
     if (draftTimerRef.current) clearTimeout(draftTimerRef.current);
+    if (immediate) {
+      persistDraftNow();
+      return;
+    }
     draftTimerRef.current = setTimeout(() => {
-      try {
-        localStorage.setItem(DRAFT_KEY, JSON.stringify({
-          form: form.getValues(),
-          ...draftDataRef.current,
-          savedAt: new Date().toISOString(),
-        }));
-        setDraftSavedAt(new Date());
-      } catch { /* storage quota */ }
+      persistDraftNow();
     }, 1200);
-  }, [form, isEditMode]);
+  }, [isEditMode, persistDraftNow]);
 
   const clearDraft = useCallback(() => {
     if (draftTimerRef.current) clearTimeout(draftTimerRef.current);
@@ -347,10 +497,65 @@ export default function Sell() {
   }, []);
 
   const validateFile = (file: File): string | null => {
-    if (!file.type.startsWith("image/")) return "Please select image files only.";
+    if (!file.type.startsWith("image/")) return validationMessages.photoUnsupported;
     if (file.size > 10 * 1024 * 1024) return "Each image must be under 10MB.";
     return null;
   };
+
+  const runProductAssist = useCallback(async (opts?: { imageCount?: number }) => {
+    if (!token) return;
+    const title = (form.getValues("title") || "").trim();
+    const description = (form.getValues("description") || "").trim();
+    const cat = categories?.find((c: Category) => c.id === selectedCategoryId)
+      ?? categories?.flatMap((c: any) => c.children ?? []).find((c: any) => c.id === selectedCategoryId);
+    const requestId = ++assistAbortRef.current;
+    setAssistLoading(true);
+    try {
+      const data = await apiFetch<{
+        suggestions?: AssistSuggestion[];
+        substantialMismatch?: { suggestion?: AssistSuggestion } | null;
+      }>("/api/flexa-ai/product-assist", {
+        method: "POST",
+        body: JSON.stringify({
+          title,
+          description,
+          categorySlug: (cat as any)?.slug,
+          categoryName: (cat as any)?.name,
+          imageCount: opts?.imageCount ?? uploadedImages.length,
+        }),
+      });
+      if (requestId !== assistAbortRef.current) return;
+      const next = [
+        ...(data?.substantialMismatch?.suggestion ? [data.substantialMismatch.suggestion] : []),
+        ...(Array.isArray(data?.suggestions) ? data.suggestions : []),
+      ].filter((s) => s?.message);
+      setAssistSuggestions(next);
+      setAssistDismissed(false);
+    } catch {
+      /* Assist is optional — never block the sell form. */
+    } finally {
+      if (requestId === assistAbortRef.current) setAssistLoading(false);
+    }
+  }, [token, categories, selectedCategoryId, uploadedImages.length, form, t]);
+
+  const acceptRecommendedCategory = useCallback((slug?: string, name?: string) => {
+    if (!slug || !categories?.length) return;
+    const parent = categories.find((c: any) => c.slug === slug || String(c.name).toLowerCase() === String(name || "").toLowerCase());
+    const child = categories.flatMap((c: any) => (c.children ?? []).map((s: any) => ({ ...s, parent: c }))).find(
+      (s: any) => s.slug === slug || String(s.name).toLowerCase() === String(name || "").toLowerCase(),
+    );
+    if (child?.parent) {
+      form.setValue("categoryId", child.parent.id, { shouldDirty: true, shouldValidate: true });
+      form.setValue("subcategoryId", child.id, { shouldDirty: true });
+      setSelectedCategoryId(child.parent.id);
+    } else if (parent) {
+      form.setValue("categoryId", parent.id, { shouldDirty: true, shouldValidate: true });
+      form.setValue("subcategoryId", null);
+      setSelectedCategoryId(parent.id);
+    }
+    setAssistSuggestions((prev) => prev.filter((s) => s.recommendedCategorySlug !== slug));
+    toast({ title: t("sell.moderation.acceptCategory", { name: name || slug }) });
+  }, [categories, form, t, toast]);
 
   const handleFiles = async (files: FileList | File[]) => {
     setUploadErrorMessage(null);
@@ -358,6 +563,7 @@ export default function Sell() {
     const currentCount = uploadedImages.length;
     const remaining = MAX_IMAGES - currentCount;
     const toUpload = fileArray.slice(0, remaining);
+    let uploadedAny = false;
 
     for (let i = 0; i < toUpload.length; i++) {
       const file = toUpload[i];
@@ -383,6 +589,7 @@ export default function Sell() {
         };
         setUploadedImages(prev => prev.length < MAX_IMAGES ? [...prev, newImage] : prev);
         setUploadErrorMessage(null);
+        uploadedAny = true;
       } catch (error) {
         const message = error instanceof Error ? error.message : "Could not upload the image.";
         setUploadErrorMessage(message);
@@ -392,13 +599,32 @@ export default function Sell() {
         setUploadingSource(null);
       }
     }
+    // Start assist analysis automatically after upload — seller can keep editing.
+    if (uploadedAny) {
+      void runProductAssist({ imageCount: Math.min(MAX_IMAGES, currentCount + toUpload.length) });
+    }
   };
 
   const removeImage = (index: number) => {
     setUploadedImages(prev => prev.filter((_, i) => i !== index));
   };
 
-  const onSubmit = (values: z.infer<typeof schema>) => {
+  const moveImage = (index: number, direction: -1 | 1) => {
+    setUploadedImages((prev) => {
+      const next = [...prev];
+      const target = index + direction;
+      if (target < 0 || target >= next.length) return prev;
+      const tmp = next[index];
+      next[index] = next[target];
+      next[target] = tmp;
+      return next;
+    });
+  };
+
+  const publishInFlightRef = useRef(false);
+  const publishIdempotencyKeyRef = useRef<string | null>(null);
+
+  const onSubmit = (values: SellFormValues) => {
     // Kat FM eligibility grants a publication-only exception, not an account unlock.
     if (isRestricted && (isEditMode || isStripeOnlySeller)) {
       setSubmitRestricted(true);
@@ -406,6 +632,7 @@ export default function Sell() {
       showRestrictionToast();
       return;
     }
+    if (publishInFlightRef.current || isPending) return;
     setSubmitRestricted(false);
     setSubmitError(null);
     if (uploadingSlot !== null || videoUploading || savingPayoutMethod) {
@@ -419,31 +646,93 @@ export default function Sell() {
       return;
     }
     const minPhotos = isEditMode ? 1 : MIN_IMAGES;
-    if (uploadedImages.length < minPhotos) {
-      const msg = isEditMode
-        ? t("tr.minOnePhoto")
-        : t("tr.minPhotos", { count: MIN_IMAGES });
-      setSubmitError(msg);
-      toast({ title: t("tr.photoRequired"), description: msg, variant: "destructive" });
-      photoSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-      return;
-    }
-    // Payment setup is informational here, not a prerequisite for publishing.
-    const imageUrls = uploadedImages.map(img => getStorageUrl(img.objectPath));
     const isLocalDelivery = LOCAL_DELIVERY_COUNTRIES.has(values.country ?? "");
-    const isDominicanSelfDelivery = values.country === "Dominican Republic" && dominicanDeliveryChoice === "self_delivery";
+    const isDominicanSelfDelivery = !isLocalDelivery && dominicanDeliveryChoice === "self_delivery";
     const shippingCarriers = values.country === "Dominican Republic"
       ? intlCarriers.filter(carrier => listingCarriersForCountry(values.country).includes(carrier))
       : intlCarriers;
-    if (values.country === "Dominican Republic" && !isDominicanSelfDelivery &&
-        shippingCarriers.length === 0) {
-      setSubmitError(t("sell.selectDeliveryCompany"));
+    // Payment setup is informational here, not a prerequisite for publishing.
+    const imageUrls = cleanListingImageUrls(
+      uploadedImages.map((img) => getStorageUrl(img.objectPath)),
+    );
+    const extraErrors = collectExtraPublishErrors(
+      {
+        photoCount: imageUrls.length,
+        imageUrls,
+        minPhotos,
+        country: values.country ?? "",
+        dominicanDeliveryChoice: !isLocalDelivery ? dominicanDeliveryChoice : null,
+        intlCarriers: shippingCarriers,
+        sellerDeliveryMethod,
+        isLocalDeliveryCountry: isLocalDelivery,
+      },
+      validationMessages,
+    );
+    if (Object.keys(extraErrors).length > 0) {
+      applyPublishErrors(extraErrors);
       return;
     }
-    const payload = { ...values, currency, images: imageUrls, subcategoryId: values.subcategoryId ?? undefined, stockQuantity: values.stockQuantity ?? undefined, itemSize: itemSize || undefined, listingVideoUrl: listingVideoUrl ?? undefined, shippingCost: !isLocalDelivery ? Number(intlShippingCost || 0) : null, shippingCarriers: !isLocalDelivery && !isDominicanSelfDelivery ? shippingCarriers : [], deliveryMethod: isLocalDelivery ? sellerDeliveryMethod : isDominicanSelfDelivery ? "self_delivery" : null, weightLbs: weightLbs ? Number(weightLbs) : undefined, packageLengthIn: pkgLength ? Number(pkgLength) : undefined, packageWidthIn: pkgWidth ? Number(pkgWidth) : undefined, packageHeightIn: pkgHeight ? Number(pkgHeight) : undefined };
+    const payload = {
+      ...values,
+      description: values.description ?? "",
+      currency,
+      images: imageUrls,
+      subcategoryId: values.subcategoryId ?? undefined,
+      stockQuantity: values.stockQuantity ?? undefined,
+      itemSize: itemSize || undefined,
+      listingVideoUrl: listingVideoUrl ?? undefined,
+      shippingCost: !isLocalDelivery ? Number(intlShippingCost || 0) : null,
+      shippingCarriers: !isLocalDelivery && !isDominicanSelfDelivery ? shippingCarriers : [],
+      deliveryMethod: isLocalDelivery ? sellerDeliveryMethod : isDominicanSelfDelivery ? "self_delivery" : null,
+      weightLbs: weightLbs ? Number(weightLbs) : undefined,
+      packageLengthIn: pkgLength ? Number(pkgLength) : undefined,
+      packageWidthIn: pkgWidth ? Number(pkgWidth) : undefined,
+      packageHeightIn: pkgHeight ? Number(pkgHeight) : undefined,
+      ...(categoryChallengeAckRef.current ? { categoryChallengeAcknowledged: true } : {}),
+    };
+
+    const persistSellerShipFrom = () => {
+      const tk = localStorage.getItem("flexamarket_token") ?? "";
+      const phoneDigits = String(user?.phone || "").replace(/\D/g, "");
+      if (!tk || !user?.name || phoneDigits.length < 6) return;
+      const street = String(values.location || "").trim();
+      const city = String(values.city || "").trim();
+      const region = String(values.state || city || "").trim();
+      const country = String(values.country || user.country || "").trim();
+      if (street.length < 3 || city.length < 2 || !country) return;
+      const payload = {
+        kind: "ship_from" as const,
+        label: "Warehouse",
+        fullName: user.name,
+        phone: String(user.phone),
+        street,
+        city,
+        region,
+        country,
+        isDefault: true,
+      };
+      void fetchUserAddresses(tk, "ship_from")
+        .then(({ defaultAddress }) => {
+          if (defaultAddress) return updateUserAddress(tk, defaultAddress.id, payload);
+          return createUserAddress(tk, payload);
+        })
+        .catch(() => null);
+    };
 
     const handleSuccess = (_listing: any) => {
+      publishInFlightRef.current = false;
+      publishIdempotencyKeyRef.current = null;
+      categoryChallengeAckRef.current = false;
+      setCategoryChallengePending(false);
       const l = _listing as any;
+      const softTips = Array.isArray(l?.verification?.suggestions)
+        ? l.verification.suggestions.filter((s: AssistSuggestion) => s?.optional !== false && s?.message)
+        : [];
+      if (softTips.length && (l?.verification?.decision === "APPROVED_WITH_SUGGESTIONS" || l?.verification?.decision === "APPROVED")) {
+        setAssistSuggestions(softTips);
+      }
+      // Persist seller shipping origin separately from buyer delivery addresses.
+      persistSellerShipFrom();
       if (isEditMode && editId) {
         // Edit mode: invalidate ALL home-page feed caches so price/currency
         // changes appear immediately in the VIP section, boosted feed, and
@@ -458,16 +747,16 @@ export default function Sell() {
         setLocation(`/listings/${editId}`);
         return;
       }
-      // Create mode
+      // Create mode — only leave the page after confirmed persistence.
       clearDraft();
       queryClient.invalidateQueries({ queryKey: ["/api/stats/home"] });
       if (l.moderationStatus === "rejected") {
         toast({ title: t("sell.moderation.rejectedTitle"), description: t("sell.moderation.rejectedDesc"), variant: "destructive" });
-        setLocation("/profile");
+        setLocation(user?.id ? `/profile/${user.id}` : "/settings");
       } else if (l.moderationStatus === "pending") {
-        toast({ title: t("sell.moderation.pendingTitle"), description: t("sell.moderation.pendingDesc") });
+        toast(reviewNotice(i18n.language));
         queryClient.invalidateQueries({ queryKey: getGetListingsQueryKey() });
-        setLocation("/profile");
+        setLocation(user?.id ? `/profile/${user.id}` : "/settings");
       } else {
         toast({ title: t("sell.moderation.approvedTitle"), description: t("sell.moderation.approvedDesc") });
         queryClient.invalidateQueries({ queryKey: getGetListingsQueryKey() });
@@ -476,8 +765,21 @@ export default function Sell() {
     };
 
     const handleError = (e: any) => {
-      const raw: unknown = e?.data?.error;
-      if (e?.data?.code === "USER_RESTRICTED" || raw === "USER_RESTRICTED") {
+      publishInFlightRef.current = false;
+      // Keep the same idempotency key so a retry cannot create a duplicate.
+      const raw: unknown = e?.data?.error ?? e?.message;
+      const status: number = e?.status ?? e?.data?.status ?? 0;
+      const code: unknown = e?.data?.code ?? e?.code;
+      const verificationDecision = e?.data?.verificationDecision as string | undefined;
+      const serverSuggestions = Array.isArray(e?.data?.suggestions) ? e.data.suggestions as AssistSuggestion[] : [];
+      if (serverSuggestions.length) {
+        setAssistSuggestions(serverSuggestions);
+        setAssistDismissed(false);
+      }
+      if (verificationDecision === "CORRECTION_REQUIRED") {
+        setCategoryChallengePending(true);
+      }
+      if (code === "USER_RESTRICTED" || raw === "USER_RESTRICTED") {
         setSubmitRestricted(true);
         setSubmitError(t("sell.accountRestricted"));
         showRestrictionToast();
@@ -486,13 +788,38 @@ export default function Sell() {
       const isRawJson =
         typeof raw === "string" &&
         (raw.trimStart().startsWith("[") || raw.trimStart().startsWith("{\"code\""));
-      const description = !raw || isRawJson
-        ? t("sell.createError", "Something went wrong. Please check all fields and try again.")
-        : String(raw);
+      const isNetwork =
+        e?.message === "Failed to fetch" ||
+        e?.name === "TypeError" ||
+        status === 0 ||
+        typeof navigator !== "undefined" && !navigator.onLine;
+      const isAuth =
+        status === 401 ||
+        status === 403 ||
+        raw === "Unauthorized" ||
+        (typeof raw === "string" && /auth|sign.?in|token/i.test(raw));
+      // Never bounce sellers to "/" on publish failure — stay on /sell with data intact.
+      const description = isNetwork
+        ? validationMessages.networkError
+        : isAuth
+          ? validationMessages.authError
+          : !raw || isRawJson
+            ? validationMessages.serverError
+            : String(raw);
       setSubmitError(description);
-      toast({ title: t("errors.submitFailed", "Submission failed"), description, variant: "destructive" });
+      persistDraftNow();
+      toast({
+        title: verificationDecision === "CORRECTION_REQUIRED" || verificationDecision === "REJECTED"
+          ? t("sell.moderation.correctionTitle")
+          : t("errors.submitFailed", { defaultValue: "Submission failed" }),
+        description: verificationDecision === "CORRECTION_REQUIRED"
+          ? t("sell.moderation.correctionKeepData")
+          : description,
+        variant: "destructive",
+      });
     };
 
+    publishInFlightRef.current = true;
     if (isEditMode && editId && isAdmin) {
       setAdminUpdatePending(true);
       apiFetch<any>(`/api/admin/listings/${editId}`, {
@@ -508,38 +835,103 @@ export default function Sell() {
         { onSuccess: handleSuccess, onError: handleError },
       );
     } else {
-      createListing.mutate(
-        { data: payload as any },
-        { onSuccess: handleSuccess, onError: handleError },
-      );
+      if (!publishIdempotencyKeyRef.current) {
+        publishIdempotencyKeyRef.current =
+          typeof crypto !== "undefined" && "randomUUID" in crypto
+            ? crypto.randomUUID().replace(/-/g, "")
+            : `pub_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+      }
+      const idempotencyKey = publishIdempotencyKeyRef.current;
+      setCreatePublishPending(true);
+      apiFetch<any>("/api/listings", {
+        method: "POST",
+        headers: { "Idempotency-Key": idempotencyKey },
+        body: JSON.stringify({ ...payload, idempotencyKey }),
+      })
+        .then(handleSuccess)
+        .catch(handleError)
+        .finally(() => setCreatePublishPending(false));
     }
   };
 
-  const onInvalidSubmit = (errors: FieldErrors<z.infer<typeof schema>>) => {
-    const firstInvalidField = Object.keys(errors)[0];
-    const fieldMessage = firstInvalidField
-      ? errors[firstInvalidField as keyof typeof errors]?.message
-      : null;
-    const message = typeof fieldMessage === "string"
-      ? fieldMessage
-      : "Ranpli chan obligatwa ki make an wouj yo anvan ou pibliye.";
+  const applyPublishErrors = useCallback((
+    fieldErrors: Record<string, string>,
+    rhfErrors?: FieldErrors<SellFormValues>,
+  ) => {
+    const merged: Record<string, string> = { ...fieldErrors };
+    if (rhfErrors) {
+      for (const [key, err] of Object.entries(rhfErrors)) {
+        const msg = (err as { message?: string } | undefined)?.message;
+        if (typeof msg === "string" && msg) merged[key] = msg;
+      }
+    }
 
-    setSubmitError(message);
-    toast({
-      title: "Gen enfòmasyon ki manke",
-      description: message,
-      variant: "destructive",
-    });
+    for (const [key, message] of Object.entries(fieldErrors)) {
+      if (key === "photos" || key === "deliveryMethod" || key === "shippingCarriers") continue;
+      form.setError(key as keyof SellFormValues, { type: "manual", message });
+    }
 
-    if (firstInvalidField) {
-      window.requestAnimationFrame(() => {
+    const counts = countErrorsBySection(Object.keys(merged));
+    setSectionErrorCounts(counts);
+    setShowValidationBanner(true);
+    setSubmitError(validationMessages.bannerTitle);
+
+    const firstSection = firstSectionWithErrors(counts);
+    if (firstSection) {
+      const stepIndex = SELL_STEPS.findIndex((s) => s.id === firstSection);
+      setOpenSection(firstSection);
+      setSellerStep(stepIndex >= 0 ? stepIndex : 0);
+    }
+
+    const firstField = Object.keys(merged)[0];
+    window.requestAnimationFrame(() => {
+      validationBannerRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      window.setTimeout(() => {
+        if (!firstField || firstField === "photos") {
+          photoSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+          return;
+        }
         const field =
-          document.querySelector<HTMLElement>(`[name="${firstInvalidField}"]`) ??
-          document.querySelector<HTMLElement>(`[data-form-field="${firstInvalidField}"]`);
+          document.querySelector<HTMLElement>(`[name="${firstField}"]`) ??
+          document.querySelector<HTMLElement>(`[data-form-field="${firstField}"]`) ??
+          document.querySelector<HTMLElement>(`[data-testid="input-${firstField}"]`) ??
+          document.querySelector<HTMLElement>(`[data-testid="select-${firstField.replace("Id", "")}"]`);
         field?.scrollIntoView({ behavior: "smooth", block: "center" });
         field?.focus({ preventScroll: true });
-      });
-    }
+      }, 80);
+    });
+  }, [form, validationMessages.bannerTitle]);
+
+  const onInvalidSubmit = (errors: FieldErrors<SellFormValues>) => {
+    const minPhotos = isEditMode ? 1 : MIN_IMAGES;
+    const country = form.getValues("country") ?? "";
+    const isLocalDelivery = LOCAL_DELIVERY_COUNTRIES.has(country);
+    const shippingCarriers = country === "Dominican Republic"
+      ? intlCarriers.filter((carrier) => listingCarriersForCountry(country).includes(carrier))
+      : intlCarriers;
+    const imageUrls = cleanListingImageUrls(
+      uploadedImages.map((img) => getStorageUrl(img.objectPath)),
+    );
+    const extras = collectExtraPublishErrors(
+      {
+        photoCount: imageUrls.length,
+        imageUrls,
+        minPhotos,
+        country,
+        dominicanDeliveryChoice: !isLocalDelivery ? dominicanDeliveryChoice : null,
+        intlCarriers: shippingCarriers,
+        sellerDeliveryMethod,
+        isLocalDeliveryCountry: isLocalDelivery,
+      },
+      validationMessages,
+    );
+    applyPublishErrors(extras, errors);
+  };
+
+  const handlePublishClick = () => {
+    setShowValidationBanner(false);
+    setSectionErrorCounts({ info: 0, media: 0, pricing: 0, delivery: 0, review: 0 });
+    void form.handleSubmit(onSubmit, onInvalidSubmit)();
   };
 
   // Country is watched from the form so it reacts to user selection
@@ -548,16 +940,13 @@ export default function Sell() {
   const cityOptions = useMemo(() => citiesFor(selectedCountry), [selectedCountry]);
   const stateOptions = useMemo(() => statesFor(selectedCountry), [selectedCountry]);
 
-  // Reset currency to USD whenever country changes (unless the selected currency
-  // is still valid for the new country).
+  // Publication country drives currency options. Default to local ISO currency
+  // (never GPS / device locale). Do not auto-convert the price amount.
   useEffect(() => {
-    const options = MULTI_CURRENCY_COUNTRIES[selectedCountry];
-    if (!options) {
-      // Country has no local currency option — always USD
-      setCurrency("USD");
-    } else {
-      const valid = options.some(o => o.code === currency);
-      if (!valid) setCurrency("USD");
+    const options = multiCurrencyOptionsForCountry(selectedCountry);
+    const valid = options.some((o) => o.code === currency);
+    if (!valid) {
+      setCurrency(defaultCurrencyForCountry(selectedCountry));
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedCountry]);
@@ -575,16 +964,68 @@ export default function Sell() {
   // ── Video upload ──────────────────────────────────────────────────────────
   const [listingVideoUrl, setListingVideoUrl] = useState<string | null>(null);
   const [videoUploading, setVideoUploading] = useState(false);
-  const videoFileInputRef = useRef<HTMLInputElement | null>(null);
-  const MAX_VIDEO_SECONDS = 300;
-  const MAX_VIDEO_BYTES   = 300 * 1024 * 1024; // 300 MB — matches server cap
+  const [openSection, setOpenSection] = useState<"info" | "media" | "pricing" | "delivery" | "review">("info");
+  const [sellerStep, setSellerStep] = useState(0);
+  const [mediaTab, setMediaTab] = useState<"photos" | "videos">("photos");
 
-  // Subscription plan check — user.subscriptionPlan comes from the API (all DB fields returned)
-  const userPlan = (user as any)?.subscriptionPlan as string | null | undefined;
-  const planExpiry = (user as any)?.subscriptionExpiresAt as string | null | undefined;
-  const planExpired = planExpiry ? new Date(planExpiry) < new Date() : false;
-  const hasVideoPlan = !!userPlan && userPlan !== "basic" && !planExpired;
-  const hasActivePlan = !!userPlan && !planExpired;
+  draftUiRef.current = { openSection, sellerStep, mediaTab };
+
+  const goSection = (id: typeof openSection, step: number) => {
+    setOpenSection(id);
+    setSellerStep(step);
+  };
+
+  // Keep accordion error badges in sync after the user corrects fields.
+  useEffect(() => {
+    if (!showValidationBanner) return;
+    const rhfKeys = Object.keys(form.formState.errors);
+    const minPhotos = isEditMode ? 1 : MIN_IMAGES;
+    const country = form.getValues("country") ?? "";
+    const isLocalDelivery = LOCAL_DELIVERY_COUNTRIES.has(country);
+    const shippingCarriers = country === "Dominican Republic"
+      ? intlCarriers.filter((carrier) => listingCarriersForCountry(country).includes(carrier))
+      : intlCarriers;
+    const imageUrls = cleanListingImageUrls(
+      uploadedImages.map((img) => getStorageUrl(img.objectPath)),
+    );
+    const extras = collectExtraPublishErrors(
+      {
+        photoCount: imageUrls.length,
+        imageUrls,
+        minPhotos,
+        country,
+        dominicanDeliveryChoice: !isLocalDelivery ? dominicanDeliveryChoice : null,
+        intlCarriers: shippingCarriers,
+        sellerDeliveryMethod,
+        isLocalDeliveryCountry: isLocalDelivery,
+      },
+      validationMessages,
+    );
+    const allKeys = new Set([...rhfKeys, ...Object.keys(extras)]);
+    const counts = countErrorsBySection(allKeys);
+    setSectionErrorCounts(counts);
+    if (allKeys.size === 0) {
+      setShowValidationBanner(false);
+      setSubmitError(null);
+    }
+  }, [
+    showValidationBanner,
+    form.formState.errors,
+    uploadedImages.length,
+    isEditMode,
+    intlCarriers,
+    dominicanDeliveryChoice,
+    sellerDeliveryMethod,
+    validationMessages,
+    form,
+  ]);
+  const videoFileInputRef = useRef<HTMLInputElement | null>(null);
+  const MIN_VIDEO_SECONDS = 9;
+  const MAX_VIDEO_SECONDS = 120;
+  const MAX_VIDEO_BYTES   = 100 * 1024 * 1024; // 100 MB — product video (not Boost)
+
+  const hasVideoPlan = isAdmin || sellerAccess?.entitlement.videoEnabled;
+  const cap = isAdmin ? null : sellerAccess?.entitlement.marketListingLimit;
 
   const handleVideoSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -597,21 +1038,32 @@ export default function Sell() {
     setVideoUploading(true);
     try {
       if (!user) {
-        toast({ title: t("sell.videoUploadFailed"), variant: "destructive" });
+        toast({ title: validationMessages.videoUploadFailed, variant: "destructive" });
         return;
       }
       const seconds = await probeVideoDuration(file);
-      if (Number.isFinite(seconds) && seconds > MAX_VIDEO_SECONDS + 0.5) {
-        toast({ title: t("sell.videoTooLong"), variant: "destructive" });
+      if (Number.isFinite(seconds) && seconds < MIN_VIDEO_SECONDS - 0.5) {
+        toast({
+          title: t("sell.videoTooShort", {
+            defaultValue: `Minimum video duration is ${MIN_VIDEO_SECONDS} seconds.`,
+          }),
+          variant: "destructive",
+        });
         return;
       }
+      if (Number.isFinite(seconds) && seconds > MAX_VIDEO_SECONDS + 0.5) {
+        toast({ title: validationMessages.videoTooLong, variant: "destructive" });
+        return;
+      }
+      // Queue runs in VideoUploadCenter; do not block the Sell form on ffmpeg.
       const uploadedUrl = await startVideoUpload(file, token, {
         ownerId: user.id,
         purpose: "listing",
+        returnPath: typeof window !== "undefined" ? `${window.location.pathname}${window.location.search}` : undefined,
       });
       setListingVideoUrl(uploadedUrl);
     } catch {
-      toast({ title: t("sell.videoUploadFailed"), variant: "destructive" });
+      toast({ title: validationMessages.videoUploadFailed, variant: "destructive" });
     } finally {
       setVideoUploading(false);
     }
@@ -654,8 +1106,20 @@ export default function Sell() {
       if (canRestoreDraftLocation && f.location) form.setValue("location", f.location);
       if (f.stockQuantity != null) form.setValue("stockQuantity", f.stockQuantity);
       if (draft.currency)    setCurrency(draft.currency);
-      if (Array.isArray(draft.images) && draft.images.length > 0) setUploadedImages(draft.images);
+      const restoredImages = Array.isArray(draft.uploadedImages) && draft.uploadedImages.length > 0
+        ? draft.uploadedImages
+        : Array.isArray(draft.images) && draft.images.length > 0
+          ? draft.images
+          : null;
+      if (restoredImages) setUploadedImages(restoredImages);
       if (draft.listingVideoUrl) setListingVideoUrl(draft.listingVideoUrl);
+      if (draft.openSection === "info" || draft.openSection === "media" || draft.openSection === "pricing" || draft.openSection === "delivery" || draft.openSection === "review") {
+        setOpenSection(draft.openSection);
+      }
+      if (typeof draft.sellerStep === "number" && draft.sellerStep >= 0 && draft.sellerStep <= 4) {
+        setSellerStep(draft.sellerStep);
+      }
+      if (draft.mediaTab === "photos" || draft.mediaTab === "videos") setMediaTab(draft.mediaTab);
       if (draft.dominicanDeliveryChoice === "self_delivery" || draft.dominicanDeliveryChoice === "carrier") setDominicanDeliveryChoice(draft.dominicanDeliveryChoice);
       if (["motorcycle", "car", "bus", "self_delivery"].includes(draft.sellerDeliveryMethod)) setSellerDeliveryMethod(draft.sellerDeliveryMethod);
       if (typeof draft.intlShippingCost === "string") setIntlShippingCost(draft.intlShippingCost);
@@ -676,45 +1140,209 @@ export default function Sell() {
 
   // ── Auto-save on non-form state changes ──────────────────────────────────
   useEffect(() => { saveDraft(); }, [currency, uploadedImages, listingVideoUrl, saveDraft]);
+  useEffect(() => { saveDraft(); }, [openSection, sellerStep, mediaTab, saveDraft]);
+
+  // Flush draft when the tab backgrounds / unloads so Back and OS navigation never drop work.
+  useEffect(() => {
+    const flush = () => { persistDraftNow(); };
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") flush();
+    };
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      document.removeEventListener("visibilitychange", onVisibility);
+      flush();
+    };
+  }, [persistDraftNow]);
 
   const canAddMore = uploadedImages.length < MAX_IMAGES;
   const requiredPhotoCount = isEditMode ? 1 : MIN_IMAGES;
   const isPublishBusy =
     isPending || uploadingSlot !== null || videoUploading || savingPayoutMethod;
+  const publishDisabled = isPublishBusy || uploadedImages.length < 1 || uploadedImages.length > 5 ||
+    cleanListingImageUrls(uploadedImages.map(img => getStorageUrl(img.objectPath))).length !== uploadedImages.length;
   const publishBusyLabel = uploadingSlot !== null
-    ? "Foto ap monte…"
+    ? t("sell.photosUploading", { defaultValue: "Photos are uploading" })
     : videoUploading
-      ? "Videyo ap monte…"
+      ? t("sell.videoUploading", { defaultValue: "Uploading video…" })
       : savingPayoutMethod
-        ? "N ap anrejistre peman…"
+        ? t("sell.waitForPaymentSave", { defaultValue: "Wait for the payment method to finish saving before publishing." })
         : null;
 
-  return (
-    <div className="max-w-xl mx-auto px-4 py-8">
-      <h1 className="text-2xl font-extrabold text-foreground mb-2">
-        {isEditMode ? t("sell.editTitle") : t("sell.pageTitle")}
-      </h1>
-      {isEditMode && !editPrefilled && (
-        <p className="text-sm text-muted-foreground mb-4">{t("sell.loadingEdit")}</p>
-      )}
+  const watchedVals = form.watch();
+  const checklist = {
+    title: (watchedVals.title ?? "").trim().length >= 3,
+    category: Number(watchedVals.categoryId) > 0,
+    description: true, // optional — AI or manual; empty description may publish
+    photos: uploadedImages.length >= requiredPhotoCount,
+    price: Number(watchedVals.price) > 0,
+    stock: true, // optional
+    delivery: !!(watchedVals.city && watchedVals.location && watchedVals.country),
+  };
 
-      {myListingCount !== null && myListingCount.activeCount >= 3 && myListingCount.activeCount < 4 && !hasActivePlan && (
-        <div className="mb-4 flex items-start gap-3 rounded-xl border border-amber-400/40 bg-amber-50 dark:bg-amber-950/40 px-4 py-3">
-          <span className="text-2xl leading-none mt-0.5">⚠️</span>
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-bold text-amber-700 dark:text-amber-300">{t("sell.lastFreeSlot")}</p>
-            <p className="text-xs text-amber-600 dark:text-amber-400 mt-0.5">{t("sell.lastFreeSlotDesc")}</p>
+  const handleSaveDraftClick = () => {
+    if (isEditMode) {
+      toast({ title: t("sell.draftEditSkip", { defaultValue: "Drafts are for new listings only" }) });
+      return;
+    }
+    saveDraft(true);
+    toast({ title: t("sell.draftSaved", { defaultValue: "Draft saved" }) });
+  };
+
+  const handleSilentBack = () => {
+    if (!isEditMode) {
+      persistDraftNow();
+    }
+    if (window.history.length > 1) {
+      window.history.back();
+    } else {
+      setLocation("/sales");
+    }
+  };
+
+  const actionFooter = (
+    <>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        onClick={handleSaveDraftClick}
+        className="flex-1 h-8 min-h-8 max-h-8 px-2 text-[12px] leading-none border-[hsl(152,65%,28%)] text-[hsl(152,65%,28%)] font-semibold rounded-full gap-1"
+        data-testid="button-save-draft-mobile"
+      >
+        <FileText className="h-3.5 w-3.5 shrink-0" aria-hidden />
+        <span className="truncate">{t("sell.saveDraft", { defaultValue: "Save Draft" })}</span>
+      </Button>
+      <Button
+        type="button"
+        size="sm"
+        onClick={handlePublishClick}
+        disabled={publishDisabled}
+        className="flex-[1.15] h-8 min-h-8 max-h-8 px-2 text-[12px] leading-none bg-gradient-to-r from-[#F97316] to-[#FBBF24] hover:from-[#ea6a0c] hover:to-[#f59e0b] text-white font-semibold rounded-full gap-1 shadow-sm"
+        data-testid="button-publish-mobile"
+      >
+        {isPublishBusy ? (
+          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden />
+        ) : (
+          <Send className="h-3.5 w-3.5 shrink-0" aria-hidden />
+        )}
+        <span className="truncate">
+          {isPublishBusy
+            ? (publishBusyLabel || t("sell.publishing", { defaultValue: "Publishing..." }))
+            : isEditMode
+              ? t("sell.saveChanges")
+              : t("sell.publishProduct", { defaultValue: "Publish Product" })}
+        </span>
+      </Button>
+    </>
+  );
+
+  return (
+    <SellerCenterShell
+      onBack={handleSilentBack}
+      heroTitle={isEditMode ? t("sell.editTitle") : t("sell.addNewProduct", { defaultValue: "Add New Product" })}
+      heroSubtitle={t("sell.addNewProductDesc", { defaultValue: "Create a new product listing for your store." })}
+      footer={actionFooter}
+    >
+      <div className="px-3 md:px-6 py-3 md:py-5 pb-4">
+        {/* Compact page title for desktop / screen readers — mobile hero lives in the shell */}
+        <div className="mb-3 md:mb-4">
+          <h1 className="sr-only md:not-sr-only text-[22px] md:text-[26px] font-extrabold text-slate-900 tracking-tight">
+            {isEditMode ? t("sell.editTitle") : t("sell.addNewProduct", { defaultValue: "Add New Product" })}
+          </h1>
+          {isEditMode && !editPrefilled && (
+            <p className="text-sm text-muted-foreground mt-1">{t("sell.loadingEdit")}</p>
+          )}
+        </div>
+
+        {/* Progress stepper — green = complete, red = errors, grey = pending */}
+        <div className="mb-4 overflow-x-auto scrollbar-none" data-testid="sell-stepper">
+          <div className="flex items-center gap-0 min-w-[520px] md:min-w-0">
+            {SELL_STEPS.map((step, i) => {
+              const sectionId = step.id as SellSectionId;
+              const errors = sectionErrorCounts[sectionId] ?? 0;
+              const sectionComplete =
+                (sectionId === "info" && checklist.title && checklist.category && checklist.description) ||
+                (sectionId === "media" && checklist.photos) ||
+                (sectionId === "pricing" && checklist.price) ||
+                (sectionId === "delivery" && checklist.delivery) ||
+                (sectionId === "review" && sellerStep >= 4 && Object.values(sectionErrorCounts).every((n) => n === 0) && checklist.title && checklist.photos && checklist.price && checklist.delivery);
+              const active = sellerStep === i || openSection === sectionId;
+              const isError = errors > 0;
+              const isDone = !isError && sectionComplete;
+              return (
+                <button
+                  key={step.id}
+                  type="button"
+                  onClick={() => goSection(sectionId, i)}
+                  className="flex items-center flex-1 min-w-0"
+                >
+                  <div className="flex flex-col items-center gap-1 min-w-0 flex-1">
+                    <span
+                      className={cn(
+                        "w-7 h-7 rounded-full flex items-center justify-center text-[12px] font-bold border-2",
+                        isError
+                          ? "bg-red-500 border-red-500 text-white"
+                          : isDone
+                            ? "bg-emerald-500 border-emerald-500 text-white"
+                            : active
+                              ? "bg-[hsl(152,65%,22%)] border-[hsl(152,65%,22%)] text-white"
+                              : "bg-slate-200 border-slate-200 text-slate-500",
+                      )}
+                    >
+                      {isDone ? <Check className="h-3.5 w-3.5" /> : i + 1}
+                    </span>
+                    <span
+                      className={cn(
+                        "text-[10px] md:text-[11px] font-semibold text-center leading-tight px-0.5 truncate w-full",
+                        isError ? "text-red-600" : isDone ? "text-emerald-700" : active ? "text-slate-800" : "text-muted-foreground",
+                      )}
+                    >
+                      {t(step.labelKey, { defaultValue: step.defaultLabel })}
+                    </span>
+                  </div>
+                  {i < SELL_STEPS.length - 1 && (
+                    <div
+                      className={cn(
+                        "h-0.5 w-4 md:w-8 shrink-0 mb-4",
+                        isDone || (sectionErrorCounts[SELL_STEPS[i + 1].id as SellSectionId] === 0 && sellerStep > i)
+                          ? "bg-emerald-400"
+                          : "bg-slate-200",
+                      )}
+                    />
+                  )}
+                </button>
+              );
+            })}
           </div>
         </div>
-      )}
-      {myListingCount !== null && myListingCount.activeCount >= 4 && !hasActivePlan && (
-        <div className="mb-4 flex items-start gap-3 rounded-xl border border-orange-400/40 bg-orange-50 dark:bg-orange-950/40 px-4 py-3">
+
+        {showValidationBanner && (
+          <div
+            ref={validationBannerRef}
+            role="alert"
+            aria-live="assertive"
+            className="mb-4 rounded-xl bg-gradient-to-r from-red-600 to-red-500 text-white px-4 py-3.5 flex items-start gap-3 shadow-sm"
+            data-testid="sell-validation-banner"
+          >
+            <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/15">
+              <AlertTriangle className="h-4 w-4" aria-hidden />
+            </span>
+            <div className="min-w-0">
+              <p className="text-[14px] font-bold leading-snug">{validationMessages.bannerTitle}</p>
+              <p className="text-[12px] text-white/90 mt-0.5 leading-snug">{validationMessages.bannerSubtitle}</p>
+            </div>
+          </div>
+        )}
+
+      {sellerAccess && cap != null && sellerAccess.activeMarketListings >= cap && !editId && (
+        <div className="mb-4 flex items-start gap-3 rounded-xl border border-orange-400/40 bg-orange-50 px-4 py-3">
           <span className="text-2xl leading-none mt-0.5">🚫</span>
           <div className="flex-1 min-w-0">
-            <p className="text-sm font-bold text-orange-700 dark:text-orange-300">{t("sell.freeLimit", { count: myListingCount.activeCount, max: 4 })}</p>
-            <p className="text-xs text-orange-600 dark:text-orange-400 mt-0.5">
-              {purchasesDisabled ? t("androidPurchasePolicy.unavailable") : t("sell.freeLimitDesc")}
-            </p>
+            <p className="text-sm font-bold text-orange-700">Flexa Market · {sellerAccess.activeMarketListings} / {cap}</p>
+            {purchasesDisabled && <p className="text-xs text-orange-600 mt-0.5">{t("androidPurchasePolicy.unavailable")}</p>}
             {!purchasesDisabled && <button
               type="button"
               onClick={() => setLocation("/subscription")}
@@ -726,8 +1354,9 @@ export default function Sell() {
         </div>
       )}
 
+      <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_320px] gap-6 items-start">
       <Form {...form}>
-        <form onSubmit={form.handleSubmit(onSubmit, onInvalidSubmit)} className="space-y-5" noValidate>
+        <form onSubmit={form.handleSubmit(onSubmit, onInvalidSubmit)} className="space-y-3 md:space-y-4" noValidate>
 
           {/* ── Draft restored banner ─────────────────────────────────── */}
           {draftRestored && (
@@ -744,7 +1373,7 @@ export default function Sell() {
                 </p>
                 <p style={{ margin: 0, fontSize: 11, color: currency === "HTG" ? "#EA580C" : "#3B82F6" }}>
                   {currency === "HTG"
-                    ? "Monè brouyon an: G HTG (Goud). Verifye si se sa w vle."
+                    ? t("sell.draftRestoredHtg", { defaultValue: "Draft currency: G HTG (Gourde). Confirm this is what you want." })
                     : t("sell.draftRestoredDesc")}
                 </p>
               </div>
@@ -755,7 +1384,7 @@ export default function Sell() {
                   form.reset();
                   setUploadedImages([]);
                   setListingVideoUrl(null);
-                  setCurrency("USD");
+                  setCurrency(defaultCurrencyForCountry(selectedCountry));
                 }}
                 style={{ fontSize: 11, color: "#93C5FD", background: "none", border: "none", cursor: "pointer", padding: "4px 8px", borderRadius: 6, whiteSpace: "nowrap" }}
               >
@@ -764,200 +1393,45 @@ export default function Sell() {
             </div>
           )}
 
-          {/* Image upload section */}
-          <div
-            ref={photoSectionRef}
-            role="group"
-            aria-labelledby="sell-photos-label"
-            aria-describedby={`sell-photo-requirement${uploadErrorMessage ? " sell-photo-error" : ""}`}
-            aria-invalid={uploadedImages.length < requiredPhotoCount}
-            aria-busy={uploadingSlot !== null}
+          <SellAccordionSection
+            id="info"
+            title={t("sell.productInformation", { defaultValue: "Product Information" })}
+            icon={Package}
+            open={openSection === "info"}
+            onToggle={() => goSection("info", 0)}
+            complete={checklist.title && checklist.category && checklist.description && sectionErrorCounts.info === 0}
+            errorCount={sectionErrorCounts.info}
+            missingLabel={formatSectionMissingLabel(sectionErrorCounts.info, validationMessages)}
+            completedLabel={validationMessages.completed}
           >
-            <div id="sell-photos-label" className="text-sm font-medium text-foreground flex items-center mb-2">
-              {t("sell.photos")}
-              <ReqDot filled={uploadedImages.length >= requiredPhotoCount} />
-              <span className="text-muted-foreground font-normal ml-1.5">({uploadedImages.length}/{MAX_IMAGES})</span>
-            </div>
-            <div className="grid grid-cols-3 gap-2">
-              {uploadedImages.map((img, i) => (
-                <div
-                  key={img.objectPath}
-                  className="relative aspect-square rounded-lg border border-border overflow-hidden bg-muted group"
-                >
-                  <img
-                    src={img.previewUrl}
-                    alt={img.fileName}
-                    className="w-full h-full object-cover"
-                    onError={(e) => {
-                      (e.target as HTMLImageElement).src = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='100'%3E%3Crect width='100' height='100' fill='%23f3f4f6'/%3E%3C/svg%3E";
-                    }}
-                  />
-                  {i === 0 && (
-                    <span className="absolute bottom-1 left-1 bg-black/70 text-white text-xs px-2 py-0.5 rounded font-medium">{t("sell.coverPhoto")}</span>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => removeImage(i)}
-                    aria-label={`Retire foto ${i + 1}`}
-                    className="absolute top-1 right-1 bg-black/60 hover:bg-black/80 text-white rounded-full p-0.5 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity"
-                    data-testid={`button-remove-image-${i}`}
-                  >
-                    <X className="h-3 w-3" />
-                  </button>
-                </div>
-              ))}
-              {canAddMore && (
-                <label
-                  className={cn(
-                    "relative aspect-square rounded-lg border-2 border-dashed border-border hover:border-primary/50 transition-colors bg-muted/30 flex flex-col items-center justify-center gap-1 overflow-hidden",
-                    uploadingSlot !== null ? "cursor-wait opacity-70" : "cursor-pointer",
-                  )}
-                  data-testid="button-add-image"
-                  aria-label={uploadingSource === "gallery" ? t("sell.photosUploading") : t("sell.chooseCameraOrGallery")}
-                >
-                  {uploadingSource === "gallery" ? (
-                    <span role="status" aria-live="polite" className="flex flex-col items-center gap-1">
-                      <Loader2 className="h-6 w-6 text-muted-foreground animate-spin pointer-events-none" />
-                      <span className="text-xs text-muted-foreground pointer-events-none">Foto ap monte…</span>
-                    </span>
-                  ) : (
-                    <>
-                      <ImagePlus className="h-6 w-6 text-muted-foreground pointer-events-none" />
-                      <span className="text-xs text-muted-foreground pointer-events-none">{t("sell.gallery")}</span>
-                    </>
-                  )}
-                  <input
-                    type="file"
-                    accept="image/*"
-                    multiple
-                    className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0 disabled:cursor-wait"
-                    data-testid={`input-image-${uploadedImages.length}`}
-                    onChange={e => {
-                      if (e.target.files && e.target.files.length > 0) void handleFiles(e.target.files);
-                      e.target.value = "";
-                    }}
-                    disabled={uploadingSlot !== null}
-                  />
-                </label>
-              )}
-            </div>
-            {uploadedImages.length === 0 && (
-              <p className="text-xs text-muted-foreground mt-1">{t("sell.addPhotosHint")}</p>
-            )}
-            <p id="sell-photo-requirement" className={cn("text-xs mt-1 font-medium", uploadedImages.length < requiredPhotoCount ? "text-red-500" : "text-green-600")}>
-              {uploadedImages.length < requiredPhotoCount
-                ? t("sell.photoRequirement", { min: requiredPhotoCount, max: MAX_IMAGES })
-                : t("sell.photosReady", { max: MAX_IMAGES })}
-            </p>
-            {uploadErrorMessage && (
-              <div id="sell-photo-error" className="mt-2 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-700" role="alert">
-                <p className="font-semibold">{t("sell.uploadFailedHeading")}</p>
-                <p>{uploadErrorMessage}</p>
-                <p className="mt-1">{t("sell.uploadRetryHint")}</p>
-              </div>
-            )}
-
-            {/* ── Professional photo tips card ── */}
-            <div className="mt-3 rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 px-4 py-3">
-              <p className="text-xs font-semibold text-amber-800 dark:text-amber-300 mb-2">
-                {t("sell.photoTipsTitle")}
-              </p>
-              <ul className="space-y-1">
-                {([
-                  t("sell.photoTip1"),
-                  t("sell.photoTip2"),
-                  t("sell.photoTip3"),
-                  t("sell.photoTip4"),
-                ] as string[]).map((tip, i) => (
-                  <li key={i} className="flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-400">
-                    <span className="mt-0.5 shrink-0 text-amber-500">✓</span>
-                    {tip}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
-
-          <FormField control={form.control} name="title" render={({ field }) => (
+          <FormField control={form.control} name="title" render={({ field, fieldState }) => (
             <FormItem>
-              <FormLabel>{t("sell.listingTitle")}<ReqDot filled={(field.value ?? "").trim().length >= 3} /></FormLabel>
-              <FormControl><Input placeholder={t("sell.titlePlaceholder")} {...field} data-testid="input-title" /></FormControl>
-              <FormMessage />
-            </FormItem>
-          )} />
-
-          <FormField control={form.control} name="description" render={({ field }) => (
-            <FormItem>
-              <FormLabel>{t("sell.description")}<ReqDot filled={(field.value ?? "").trim().length >= 10} /></FormLabel>
-              <FormControl><Textarea placeholder={t("sell.descriptionPlaceholder")} rows={4} {...field} data-testid="input-description" /></FormControl>
-              <FormMessage />
-            </FormItem>
-          )} />
-
-          <FormField control={form.control} name="price" render={({ field }) => (
-            <FormItem>
-              <div className="flex items-center justify-between mb-1.5">
-                <FormLabel className="mb-0">{t("sell.price")}<ReqDot filled={Number(field.value) > 0} /></FormLabel>
-                {/* Country-aware currency selector */}
-                {(() => {
-                  const options = MULTI_CURRENCY_COUNTRIES[selectedCountry] ?? [{ code: "USD", symbol: "$", label: "$ USD" }];
-                  if (options.length <= 1) return null;
-                  return (
-                    <div className="flex items-center gap-0 border border-border rounded-lg overflow-hidden">
-                      {options.map(opt => (
-                        <button
-                          key={opt.code}
-                          type="button"
-                          onClick={() => setCurrency(opt.code as "USD" | "HTG" | "DOP")}
-                          className={cn(
-                            "px-3 py-1 text-xs font-bold transition-colors",
-                            currency === opt.code
-                              ? "bg-primary text-white"
-                              : "bg-background text-muted-foreground hover:bg-muted"
-                          )}
-                        >
-                          {opt.label}
-                        </button>
-                      ))}
-                    </div>
-                  );
-                })()}
-              </div>
+              <FormLabel className={cn(fieldState.error && "text-red-600")}>
+                {t("sell.productTitle", { defaultValue: "Product Title" })} *
+                <ReqDot filled={(field.value ?? "").trim().length >= 3} />
+              </FormLabel>
               <FormControl>
                 <div className="relative">
-                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground font-bold text-sm pointer-events-none">
-                    {getCurrencySymbolByCode(currency).trim()}
-                  </span>
                   <Input
-                    type="number"
-                    min="0"
-                    step={currency === "USD" ? "0.01" : "1"}
-                    placeholder={currency === "USD" ? "0.00" : "0"}
-                    className="pl-7"
+                    placeholder={t("sell.titlePlaceholder", { defaultValue: "Enter a product title" })}
                     {...field}
-                    data-testid="input-price"
+                    aria-invalid={!!fieldState.error}
+                    className={cn(
+                      fieldState.error && "border-red-500 bg-red-50/60 focus-visible:ring-red-500 pr-10",
+                    )}
+                    data-testid="input-title"
                   />
+                  <FieldErrorIcon show={!!fieldState.error} />
                 </div>
               </FormControl>
-              {currency === "HTG" && (
-                <p className="text-xs text-muted-foreground mt-1">
-                  Goud Ayisyen (HTG) — Prix la pral afiche kòm G{field.value ? Math.round(Number(field.value)).toLocaleString() : "0"}
-                </p>
-              )}
-              {currency === "DOP" && (
-                <p className="text-xs text-muted-foreground mt-1">
-                  Peso Dominikèn (DOP) — Prix la pral afiche kòm{" "}
-                  <strong>RD {field.value ? Math.round(Number(field.value)).toLocaleString() : "0"}</strong>
-                </p>
-              )}
-              <FormMessage />
+              <FormMessage className="text-red-600 font-medium" />
             </FormItem>
           )} />
 
           {/* Category picker — sheet-based, Facebook Marketplace style */}
           <FormField control={form.control} name="categoryId" render={({ field }) => {
             const selectedSubId = form.watch("subcategoryId");
-            const selectedCat = categories?.find(c => c.id === field.value);
+            const selectedCat = categories?.find((c: Category) => c.id === field.value);
             const selectedSub = selectedCat
               ? (selectedCat as any).children?.find((s: any) => s.id === selectedSubId)
               : null;
@@ -993,18 +1467,25 @@ export default function Sell() {
 
             return (
               <FormItem data-form-field="categoryId">
-                <FormLabel>{t("sell.category")}<ReqDot filled={Number(field.value) > 0} /></FormLabel>
+                <FormLabel className={cn(form.formState.errors.categoryId && "text-red-600")}>
+                  {t("sell.category")} *
+                  <ReqDot filled={Number(field.value) > 0} />
+                </FormLabel>
 
                 {/* Trigger row */}
                 <FormControl>
+                  <div className="relative">
                   <button
                     type="button"
                     name="categoryId"
                     onClick={openSheet}
                     data-testid="select-category"
+                    aria-invalid={!!form.formState.errors.categoryId}
                     className={cn(
                       "w-full flex items-center gap-3 px-4 py-3.5 rounded-xl border text-left transition-colors",
-                      selectedCat
+                      form.formState.errors.categoryId
+                        ? "border-red-500 bg-red-50/60 text-foreground"
+                        : selectedCat
                         ? "border-primary/40 bg-primary/5 text-foreground"
                         : "border-border bg-background text-muted-foreground hover:bg-muted/50"
                     )}
@@ -1018,7 +1499,7 @@ export default function Sell() {
                           </div>
                           {selectedSub && (
                             <div className="text-xs text-muted-foreground truncate mt-0.5">
-                              {selectedSub.name}
+                              {t(`categories.${selectedSub.slug}`, { defaultValue: selectedSub.name as string })}
                             </div>
                           )}
                         </div>
@@ -1032,9 +1513,11 @@ export default function Sell() {
                       </>
                     )}
                   </button>
+                  <FieldErrorIcon show={!!form.formState.errors.categoryId} />
+                  </div>
                 </FormControl>
 
-                <FormMessage />
+                <FormMessage className="text-red-600 font-medium" />
 
                 {/* Sheet */}
                 <Sheet open={catSheetOpen} onOpenChange={(open) => {
@@ -1069,7 +1552,7 @@ export default function Sell() {
                     <div className="flex-1 overflow-y-auto overscroll-contain">
                       {sheetStep === "parents" && (
                         <ul className="divide-y divide-border">
-                          {(categories ?? []).map(cat => {
+                          {(categories ?? []).map((cat: Category) => {
                             const isSelected = field.value === cat.id;
                             return (
                               <li key={cat.id}>
@@ -1120,7 +1603,7 @@ export default function Sell() {
                                   {sub.icon && (
                                     <span className="text-xl w-8 text-center shrink-0">{sub.icon}</span>
                                   )}
-                                  <span className="flex-1 text-sm font-medium">{sub.name}</span>
+                                  <span className="flex-1 text-sm font-medium">{t(`categories.${sub.slug}`, { defaultValue: sub.name as string })}</span>
                                   {isSelected && <Check className="h-4 w-4 text-primary shrink-0" />}
                                 </button>
                               </li>
@@ -1134,6 +1617,633 @@ export default function Sell() {
               </FormItem>
             );
           }} />
+
+          <FormField control={form.control} name="description" render={({ field, fieldState }) => (
+            <FormItem>
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <FormLabel className={cn("mb-0", fieldState.error && "text-red-600")}>
+                  {t("sell.description")}
+                  <span className="ml-1 text-xs font-normal text-muted-foreground">
+                    ({t("sell.optional", { defaultValue: "optional" })})
+                  </span>
+                </FormLabel>
+                <div className="flex flex-wrap gap-1.5">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-8 text-xs"
+                  disabled={aiDescLoading || !token || uploadedImages.length < 1}
+                  data-testid="button-ai-scan-image"
+                  onClick={async () => {
+                    if (!token || !uploadedImages[0]) {
+                      toast({
+                        title: t("sell.aiScanNeedPhoto", { defaultValue: "Add a photo first" }),
+                        variant: "destructive",
+                      });
+                      return;
+                    }
+                    setAiDescLoading(true);
+                    try {
+                      // Fetch first image blob and send to Gemini scan (suggestions only)
+                      const imgUrl = uploadedImages[0].previewUrl;
+                      const blobRes = await fetch(imgUrl);
+                      const blob = await blobRes.blob();
+                      const formData = new FormData();
+                      formData.append("image", blob, uploadedImages[0].fileName || "product.jpg");
+                      formData.append("language", (i18n.language || "en").slice(0, 2));
+                      formData.append("module", "market");
+                      formData.append("title", form.getValues("title") || "");
+                      formData.append("description", field.value || "");
+                      const res = await fetch("/api/flexa-ai/scan-product", {
+                        method: "POST",
+                        headers: { Authorization: `Bearer ${token}` },
+                        body: formData,
+                      });
+                      const data = await res.json();
+                      if (!res.ok) throw new Error(data.error || "Scan failed");
+                      (window as any).__flexaAiSuggestion = data.suggestion;
+                      toast({
+                        title: t("sell.aiScanReady", { defaultValue: "Suggestions ready — review then Apply" }),
+                        description: data.suggestion?.title || data.suggestion?.description || undefined,
+                      });
+                      setAssistSuggestions((prev) => [
+                        {
+                          type: "general",
+                          message: t("sell.aiScanHint", { defaultValue: "AI suggestions ready. Use Apply Suggestions to fill fields." }),
+                          optional: true,
+                        },
+                        ...prev,
+                      ]);
+                    } catch (err: any) {
+                      toast({
+                        title: t("sell.aiScanFailed", { defaultValue: "Scan unavailable — continue manually" }),
+                        description: err?.message,
+                        variant: "destructive",
+                      });
+                    } finally {
+                      setAiDescLoading(false);
+                    }
+                  }}
+                >
+                  {aiDescLoading ? <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" /> : <Sparkles className="h-3.5 w-3.5 mr-1" />}
+                  {t("sell.scanImage", { defaultValue: "Scan Image" })}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-8 text-xs"
+                  disabled={aiDescLoading || !token}
+                  data-testid="button-ai-apply-suggestions"
+                  onClick={() => {
+                    const suggestion = (window as any).__flexaAiSuggestion;
+                    if (!suggestion) {
+                      toast({ title: t("sell.aiNoSuggestion", { defaultValue: "No suggestions yet — Scan Image first" }) });
+                      return;
+                    }
+                    if (suggestion.title && !(form.getValues("title") || "").trim()) {
+                      form.setValue("title", String(suggestion.title).trim(), { shouldDirty: true, shouldValidate: true });
+                    }
+                    if (suggestion.description) {
+                      form.setValue("description", String(suggestion.description).trim(), { shouldDirty: true, shouldValidate: true });
+                    }
+                    toast({ title: t("sell.aiApplied", { defaultValue: "Suggestions applied — review before publishing" }) });
+                  }}
+                >
+                  {t("sell.applySuggestions", { defaultValue: "Apply Suggestions" })}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-8 text-xs"
+                  disabled={aiDescLoading || !token || !(form.getValues("title") || "").trim()}
+                  data-testid="button-ai-description"
+                  onClick={async () => {
+                    const title = (form.getValues("title") || "").trim();
+                    if (!title || !token) {
+                      toast({
+                        title: t("sell.aiDescriptionNeedTitle", { defaultValue: "Add a title first" }),
+                        variant: "destructive",
+                      });
+                      return;
+                    }
+                    setAiDescLoading(true);
+                    try {
+                      const catName = categories?.find((c: any) => c.id === selectedCategoryId)?.name
+                        ?? categories?.flatMap((c: any) => c.children ?? []).find((c: any) => c.id === selectedCategoryId)?.name
+                        ?? "";
+                      const data = await apiFetch<{ content?: string }>("/api/flexa-ai/product-description", {
+                        method: "POST",
+                        body: JSON.stringify({
+                          title,
+                          category: catName,
+                          condition: form.getValues("condition") || undefined,
+                          price: form.getValues("price") || undefined,
+                          language: (i18n.language || "en").slice(0, 2),
+                          details: field.value || undefined,
+                        }),
+                      });
+                      if (!data?.content) {
+                        throw new Error(t("sell.aiDescriptionFailed", { defaultValue: "Could not generate description" }));
+                      }
+                      // Generate Description — stage only; seller confirms via Apply if they want
+                      (window as any).__flexaAiSuggestion = {
+                        ...((window as any).__flexaAiSuggestion || {}),
+                        description: String(data.content).trim(),
+                      };
+                      form.setValue("description", String(data.content).trim(), { shouldDirty: true, shouldValidate: true });
+                      toast({ title: t("sell.aiDescriptionDone", { defaultValue: "Description drafted with Flexa AI" }) });
+                    } catch (err: any) {
+                      toast({
+                        title: t("sell.aiDescriptionFailed", { defaultValue: "Could not generate description" }),
+                        description: err?.message,
+                        variant: "destructive",
+                      });
+                    } finally {
+                      setAiDescLoading(false);
+                    }
+                  }}
+                >
+                  {aiDescLoading
+                    ? <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />
+                    : <Sparkles className="h-3.5 w-3.5 mr-1" />}
+                  {t("sell.generateDescription", { defaultValue: "Generate Description" })}
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-8 text-xs"
+                  data-testid="button-ai-skip"
+                  onClick={() => {
+                    (window as any).__flexaAiSuggestion = null;
+                    setAssistSuggestions([]);
+                    toast({ title: t("sell.continueManually", { defaultValue: "Continuing manually" }) });
+                  }}
+                >
+                  {t("sell.skipAi", { defaultValue: "Skip" })}
+                </Button>
+                </div>
+              </div>
+              <FormControl>
+                <Textarea
+                  placeholder={t("sell.descriptionPlaceholder")}
+                  rows={4}
+                  {...field}
+                  aria-invalid={!!fieldState.error}
+                  className={cn(fieldState.error && "border-red-500 bg-red-50/60 focus-visible:ring-red-500")}
+                  data-testid="input-description"
+                />
+              </FormControl>
+              <FormMessage className="text-red-600 font-medium" />
+            </FormItem>
+          )} />
+
+          </SellAccordionSection>
+
+          <SellAccordionSection
+            id="media"
+            title={t("sell.photosVideos", { defaultValue: "Photos & Videos" })}
+            icon={Images}
+            open={openSection === "media"}
+            onToggle={() => goSection("media", 1)}
+            complete={checklist.photos && sectionErrorCounts.media === 0}
+            errorCount={sectionErrorCounts.media}
+            missingLabel={formatSectionMissingLabel(sectionErrorCounts.media, validationMessages)}
+            completedLabel={validationMessages.completed}
+          >
+          <div className="flex gap-2 mb-3" role="tablist" aria-label={t("sell.photosVideos", { defaultValue: "Photos & Videos" })}>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mediaTab === "photos"}
+              onClick={() => setMediaTab("photos")}
+              className={cn(
+                "flex-1 h-9 rounded-full text-[12px] font-bold transition-colors",
+                mediaTab === "photos"
+                  ? "bg-[hsl(152,45%,90%)] text-[hsl(152,65%,22%)]"
+                  : "bg-slate-100 text-slate-500",
+              )}
+              data-testid="sell-media-tab-photos"
+            >
+              {t("sell.photos")} ({uploadedImages.length}/{MAX_IMAGES})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mediaTab === "videos"}
+              onClick={() => setMediaTab("videos")}
+              className={cn(
+                "flex-1 h-9 rounded-full text-[12px] font-bold transition-colors",
+                mediaTab === "videos"
+                  ? "bg-[hsl(152,45%,90%)] text-[hsl(152,65%,22%)]"
+                  : "bg-slate-100 text-slate-500",
+              )}
+              data-testid="sell-media-tab-videos"
+            >
+              {t("sell.productVideo", { defaultValue: "Product Video (Optional)" })} ({listingVideoUrl ? 1 : 0}/1)
+            </button>
+          </div>
+
+          {mediaTab === "photos" && (
+          <div
+            ref={photoSectionRef}
+            role="group"
+            aria-labelledby="sell-photos-label"
+            aria-describedby={`sell-photo-requirement${uploadErrorMessage ? " sell-photo-error" : ""}`}
+            aria-invalid={uploadedImages.length < requiredPhotoCount}
+            aria-busy={uploadingSlot !== null}
+          >
+            <div id="sell-photos-label" className="sr-only">{t("sell.photos")}</div>
+            {uploadedImages.length === 0 ? (
+              <label
+                className={cn(
+                  "relative flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-[hsl(152,40%,70%)] bg-[hsl(152,40%,97%)] px-4 py-8 text-center overflow-hidden",
+                  uploadingSlot !== null ? "cursor-wait opacity-70" : "cursor-pointer",
+                )}
+                data-testid="button-add-image"
+              >
+                {uploadingSource === "gallery" ? (
+                  <Loader2 className="h-8 w-8 text-[hsl(152,65%,28%)] animate-spin pointer-events-none" />
+                ) : (
+                  <ImagePlus className="h-8 w-8 text-[hsl(152,65%,28%)] pointer-events-none" />
+                )}
+                <p className="text-[14px] font-bold text-slate-800 pointer-events-none">{t("sell.uploadPhotos", { defaultValue: "Upload Photos" })}</p>
+                <p className="text-[12px] text-muted-foreground pointer-events-none">{t("sell.tapToChooseImages", { defaultValue: "Tap to choose images from your device." })}</p>
+                <span className="mt-1 inline-flex items-center gap-1.5 h-10 px-4 rounded-full bg-[hsl(152,65%,22%)] text-white text-[13px] font-bold pointer-events-none">
+                  <Images className="h-4 w-4" />
+                  {t("sell.selectPhotos", { defaultValue: "Select Photos" })}
+                </span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0 disabled:cursor-wait"
+                  data-testid={`input-image-${uploadedImages.length}`}
+                  onChange={e => {
+                    if (e.target.files && e.target.files.length > 0) void handleFiles(e.target.files);
+                    e.target.value = "";
+                  }}
+                  disabled={uploadingSlot !== null}
+                />
+              </label>
+            ) : (
+              <div className="grid grid-cols-3 gap-2">
+                {uploadedImages.map((img, i) => (
+                  <div
+                    key={img.objectPath}
+                    className="relative aspect-square rounded-lg border border-border overflow-hidden bg-muted group"
+                  >
+                    <img
+                      src={img.previewUrl}
+                      alt={img.fileName}
+                      className="w-full h-full object-cover"
+                      onError={(e) => {
+                        (e.target as HTMLImageElement).src = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='100'%3E%3Crect width='100' height='100' fill='%23f3f4f6'/%3E%3C/svg%3E";
+                      }}
+                    />
+                    {i === 0 && (
+                      <span className="absolute bottom-1 left-1 bg-black/70 text-white text-xs px-2 py-0.5 rounded font-medium">{t("sell.coverPhoto")}</span>
+                    )}
+                    <div className="absolute top-1 left-1 flex gap-0.5">
+                      {i > 0 && (
+                        <button type="button" onClick={() => moveImage(i, -1)} className="bg-black/60 text-white rounded-full p-0.5" aria-label="Move left" data-testid={`button-move-image-left-${i}`}>
+                          <ArrowLeft className="h-3 w-3" />
+                        </button>
+                      )}
+                      {i < uploadedImages.length - 1 && (
+                        <button type="button" onClick={() => moveImage(i, 1)} className="bg-black/60 text-white rounded-full p-0.5 rotate-180" aria-label="Move right" data-testid={`button-move-image-right-${i}`}>
+                          <ArrowLeft className="h-3 w-3" />
+                        </button>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => removeImage(i)}
+                      aria-label={`Retire foto ${i + 1}`}
+                      className="absolute top-1 right-1 bg-black/60 hover:bg-black/80 text-white rounded-full p-0.5"
+                      data-testid={`button-remove-image-${i}`}
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
+                ))}
+                {canAddMore && (
+                  <label
+                    className={cn(
+                      "relative aspect-square rounded-lg border-2 border-dashed border-border hover:border-primary/50 transition-colors bg-muted/30 flex flex-col items-center justify-center gap-1 overflow-hidden",
+                      uploadingSlot !== null ? "cursor-wait opacity-70" : "cursor-pointer",
+                    )}
+                    data-testid="button-add-image"
+                  >
+                    {uploadingSource === "gallery" ? (
+                      <Loader2 className="h-6 w-6 text-muted-foreground animate-spin" />
+                    ) : (
+                      <ImagePlus className="h-6 w-6 text-muted-foreground" />
+                    )}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0 disabled:cursor-wait"
+                      data-testid={`input-image-${uploadedImages.length}`}
+                      onChange={e => {
+                        if (e.target.files && e.target.files.length > 0) void handleFiles(e.target.files);
+                        e.target.value = "";
+                      }}
+                      disabled={uploadingSlot !== null}
+                    />
+                  </label>
+                )}
+              </div>
+            )}
+            <p className="text-xs text-muted-foreground mt-2">{t("sell.addPhotosHint")}</p>
+            <p
+              id="sell-photo-requirement"
+              className={cn(
+                "text-xs mt-1 font-medium",
+                uploadedImages.length < requiredPhotoCount || sectionErrorCounts.media > 0
+                  ? "text-red-600"
+                  : "text-emerald-600",
+              )}
+              data-form-field="photos"
+            >
+              {uploadedImages.length < requiredPhotoCount || sectionErrorCounts.media > 0
+                ? validationMessages.photoRequired
+                : t("sell.photosReady", { max: MAX_IMAGES })}
+            </p>
+            {uploadErrorMessage && (
+              <div id="sell-photo-error" className="mt-2 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-700" role="alert">
+                <p className="font-semibold">{validationMessages.photoUploadFailed}</p>
+                <p>{uploadErrorMessage}</p>
+                <p className="mt-1">{t("sell.uploadRetryHint")}</p>
+              </div>
+            )}
+            {(assistLoading || (assistSuggestions.length > 0 && !assistDismissed) || categoryChallengePending) && (
+              <div
+                className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50/80 px-3 py-2.5 text-sm text-emerald-950"
+                data-testid="sell-assist-suggestions"
+                role="status"
+              >
+                {assistLoading ? (
+                  <p className="flex items-center gap-2 text-xs font-medium text-emerald-800">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    {t("sell.moderation.analyzing")}
+                  </p>
+                ) : (
+                  <>
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="font-semibold text-emerald-900">{t("sell.moderation.suggestionsTitle")}</p>
+                        <p className="text-xs text-emerald-800/90 mt-0.5">{t("sell.moderation.suggestionsHint")}</p>
+                      </div>
+                      <button
+                        type="button"
+                        className="text-xs text-emerald-800/80 underline shrink-0"
+                        onClick={() => {
+                          setAssistDismissed(true);
+                          setCategoryChallengePending(false);
+                        }}
+                      >
+                        {t("sell.moderation.keepCategory")}
+                      </button>
+                    </div>
+                    <ul className="mt-2 space-y-2">
+                      {assistSuggestions.slice(0, 4).map((s, idx) => (
+                        <li key={`${s.message}-${idx}`} className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between">
+                          <span className="text-xs leading-snug">{s.message}</span>
+                          {s.recommendedCategorySlug && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              className="h-7 text-xs shrink-0 border-emerald-300"
+                              onClick={() => acceptRecommendedCategory(s.recommendedCategorySlug, s.recommendedCategoryName)}
+                            >
+                              {t("sell.moderation.acceptCategory", {
+                                name: s.recommendedCategoryName || s.recommendedCategorySlug,
+                              })}
+                            </Button>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                    {categoryChallengePending && (
+                      <div className="mt-3 flex flex-col gap-2 border-t border-emerald-200/80 pt-2">
+                        <p className="text-xs text-emerald-900">
+                          {t("sell.moderation.challengeHint")}
+                        </p>
+                        <Button
+                          type="button"
+                          size="sm"
+                          className="h-8 text-xs self-start"
+                          data-testid="sell-challenge-category"
+                          onClick={() => {
+                            categoryChallengeAckRef.current = true;
+                            setCategoryChallengePending(false);
+                            toast({ title: t("sell.moderation.challengeConfirmToast") });
+                            void form.handleSubmit(onSubmit, onInvalidSubmit)();
+                          }}
+                        >
+                          {t("sell.moderation.challengeConfirm")}
+                        </Button>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+
+            <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
+              <p className="text-xs font-semibold text-amber-800 mb-2 flex items-center gap-1.5">
+                <span aria-hidden>📷</span>
+                {t("sell.photoTipsTitle")}
+              </p>
+              <ul className="space-y-1">
+                {([
+                  t("sell.photoTip1"),
+                  t("sell.photoTip2"),
+                  t("sell.photoTip3"),
+                  t("sell.photoTip4"),
+                ] as string[]).map((tip, i) => (
+                  <li key={i} className="flex items-start gap-1.5 text-xs text-amber-700">
+                    <span className="mt-0.5 shrink-0 text-emerald-600">✓</span>
+                    {tip}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+          )}
+
+          {mediaTab === "videos" && (
+            <div className="space-y-3" data-testid="sell-video-panel">
+              {hasVideoPlan == null && accessFailed ? (
+                <Button type="button" variant="outline" onClick={() => void retryAccess()}>
+                  {t("subscription.loadFailed")} · {t("subscription.retry")}
+                </Button>
+              ) : hasVideoPlan == null ? (
+                <p role="status">{t("subscription.loadingPlans")}</p>
+              ) : hasVideoPlan ? (
+                <>
+                  <p className="text-xs text-muted-foreground">{t("sell.videoHint")}</p>
+                  <input
+                    ref={videoFileInputRef}
+                    type="file"
+                    accept="video/mp4,video/webm,video/quicktime"
+                    className="hidden"
+                    data-testid="input-video-file"
+                    onChange={handleVideoSelected}
+                  />
+                  {listingVideoUrl ? (
+                    <div className="flex items-center gap-2 px-3 py-2.5 rounded-xl border border-green-500/40 bg-green-50">
+                      <Video className="h-4 w-4 text-green-600 flex-shrink-0" />
+                      <span className="text-sm font-medium text-green-800 truncate" data-testid="text-video-attached">
+                        {t("sell.videoAttached")}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setListingVideoUrl(null)}
+                        className="ml-auto text-muted-foreground hover:text-destructive p-0.5 rounded"
+                        data-testid="button-video-remove"
+                        aria-label={t("sell.videoRemove")}
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="w-full h-11 rounded-full gap-2 border-[hsl(152,65%,28%)] text-[hsl(152,65%,28%)]"
+                      onClick={() => videoFileInputRef.current?.click()}
+                      disabled={videoUploading}
+                      data-testid="button-video-pick"
+                    >
+                      {videoUploading ? (
+                        <><Loader2 className="h-4 w-4 animate-spin" />{t("sell.videoUploading")}</>
+                      ) : (
+                        <><Video className="h-4 w-4" />{t("sell.videoPick")}</>
+                      )}
+                    </Button>
+                  )}
+                  <VideoUploadChooser purpose="listing" onUse={setListingVideoUrl} />
+                </>
+              ) : (
+                <div className="flex items-start gap-3 px-3 py-3 rounded-xl border border-amber-300/60 bg-amber-50">
+                  <Video className="h-5 w-5 text-amber-500 flex-shrink-0 mt-0.5" />
+                  <div className="flex-1 min-w-0">
+                    {!purchasesDisabled && <p className="text-sm font-semibold text-amber-800">{t("sell.videoUpgradeTitle")}</p>}
+                    <p className="text-xs text-amber-700 mt-0.5">
+                      {purchasesDisabled ? t("androidPurchasePolicy.unavailable") : t("sell.videoUpgradeMsg")}
+                    </p>
+                  </div>
+                  {!purchasesDisabled && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="flex-shrink-0 border-amber-400 text-amber-800"
+                      onClick={() => setLocation("/subscription")}
+                      data-testid="button-video-upgrade"
+                    >
+                      {t("sell.videoUpgradeBtn")}
+                    </Button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          </SellAccordionSection>
+
+          <SellAccordionSection
+            id="pricing"
+            title={t("sell.pricingInventory", { defaultValue: "Pricing & Inventory" })}
+            icon={Tag}
+            open={openSection === "pricing"}
+            onToggle={() => goSection("pricing", 2)}
+            complete={checklist.price && sectionErrorCounts.pricing === 0}
+            errorCount={sectionErrorCounts.pricing}
+            missingLabel={formatSectionMissingLabel(sectionErrorCounts.pricing, validationMessages)}
+            completedLabel={validationMessages.completed}
+          >
+          <FormField control={form.control} name="price" render={({ field, fieldState }) => (
+            <FormItem>
+              <div className="flex items-center justify-between mb-1.5">
+                <FormLabel className={cn("mb-0", fieldState.error && "text-red-600")}>
+                  {t("sell.price")} *
+                  <ReqDot filled={Number(field.value) > 0} />
+                </FormLabel>
+                {/* Country-aware currency selector */}
+                {(() => {
+                  const options = multiCurrencyOptionsForCountry(selectedCountry);
+                  if (options.length <= 1) return null;
+                  return (
+                    <div className="flex items-center gap-0 border border-border rounded-lg overflow-hidden" data-testid="currency-selector">
+                      {options.map(opt => (
+                        <button
+                          key={opt.code}
+                          type="button"
+                          onClick={() => setCurrency(opt.code)}
+                          className={cn(
+                            "px-2.5 py-1 text-[11px] font-bold tracking-wide transition-colors",
+                            currency === opt.code
+                              ? "bg-primary text-white"
+                              : "bg-background text-muted-foreground hover:bg-muted"
+                          )}
+                        >
+                          {opt.code}
+                        </button>
+                      ))}
+                    </div>
+                  );
+                })()}
+              </div>
+              <FormControl>
+                <div className="relative">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground font-bold text-sm pointer-events-none">
+                    {getCurrencySymbolByCode(currency).trim()}
+                  </span>
+                  <Input
+                    type="number"
+                    min="0"
+                    step={currency === "USD" ? "0.01" : "1"}
+                    placeholder={currency === "USD" ? "0.00" : "0"}
+                    className={cn(
+                      "pl-7",
+                      fieldState.error && "border-red-500 bg-red-50/60 focus-visible:ring-red-500 pr-10",
+                    )}
+                    aria-invalid={!!fieldState.error}
+                    {...field}
+                    value={field.value ?? ""}
+                    data-testid="input-price"
+                  />
+                  <FieldErrorIcon show={!!fieldState.error} />
+                </div>
+              </FormControl>
+              {currency === "HTG" && (
+                <p className="text-xs text-muted-foreground mt-1">
+                  {t("sell.htgPriceHint", {
+                    defaultValue: "Haitian Gourde (HTG) — displayed as G{{amount}}",
+                    amount: field.value ? Math.round(Number(field.value)).toLocaleString() : "0",
+                  })}
+                </p>
+              )}
+              {currency === "DOP" && (
+                <p className="text-xs text-muted-foreground mt-1">
+                  {t("sell.dopPriceHint", {
+                    defaultValue: "Dominican Peso (DOP) — displayed as RD {{amount}}",
+                    amount: field.value ? Math.round(Number(field.value)).toLocaleString() : "0",
+                  })}
+                </p>
+              )}
+              <FormMessage className="text-red-600 font-medium" />
+            </FormItem>
+          )} />
+
 
           <FormField control={form.control} name="stockQuantity" render={({ field }) => (
             <FormItem data-form-field="country">
@@ -1153,80 +2263,6 @@ export default function Sell() {
               <FormMessage />
             </FormItem>
           )} />
-
-          {/* ── Video upload section ─────────────────────────────────────────── */}
-          <div className="space-y-2">
-            <p className="text-sm font-medium flex items-center gap-1.5">
-              <Video className="h-4 w-4 text-muted-foreground" />
-              {t("sell.videoLabel")}
-            </p>
-            {hasVideoPlan ? (
-              <>
-                <p className="text-xs text-muted-foreground">{t("sell.videoHint")}</p>
-                <input
-                  ref={videoFileInputRef}
-                  type="file"
-                  accept="video/mp4,video/webm,video/quicktime"
-                  className="hidden"
-                  data-testid="input-video-file"
-                  onChange={handleVideoSelected}
-                />
-                {listingVideoUrl ? (
-                  <div className="flex items-center gap-2 px-3 py-2.5 rounded-xl border border-green-500/40 bg-green-50 dark:bg-green-950/20">
-                    <Video className="h-4 w-4 text-green-600 flex-shrink-0" />
-                    <span className="text-sm font-medium text-green-800 dark:text-green-300 truncate" data-testid="text-video-attached">
-                      {t("sell.videoAttached")}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setListingVideoUrl(null)}
-                      className="ml-auto text-muted-foreground hover:text-destructive p-0.5 rounded"
-                      data-testid="button-video-remove"
-                      aria-label={t("sell.videoRemove")}
-                    >
-                      <X className="h-4 w-4" />
-                    </button>
-                  </div>
-                ) : (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="w-full"
-                    onClick={() => videoFileInputRef.current?.click()}
-                    disabled={videoUploading}
-                    data-testid="button-video-pick"
-                  >
-                    {videoUploading ? (
-                      <><Loader2 className="h-4 w-4 mr-2 animate-spin" />{t("sell.videoUploading")}</>
-                    ) : (
-                      <><Video className="h-4 w-4 mr-2" />{t("sell.videoPick")}</>
-                    )}
-                  </Button>
-                )}
-                <VideoUploadChooser purpose="listing" onUse={setListingVideoUrl} />
-              </>
-            ) : (
-              <div className="flex items-start gap-3 px-3 py-3 rounded-xl border border-amber-300/60 bg-amber-50 dark:bg-amber-950/20">
-                <Video className="h-5 w-5 text-amber-500 flex-shrink-0 mt-0.5" />
-                <div className="flex-1 min-w-0">
-                  {!purchasesDisabled && <p className="text-sm font-semibold text-amber-800 dark:text-amber-300">{t("sell.videoUpgradeTitle")}</p>}
-                  <p className="text-xs text-amber-700 dark:text-amber-400 mt-0.5">
-                    {purchasesDisabled ? t("androidPurchasePolicy.unavailable") : t("sell.videoUpgradeMsg")}
-                  </p>
-                </div>
-                {!purchasesDisabled && <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  className="flex-shrink-0 border-amber-400 text-amber-800 hover:bg-amber-100 dark:text-amber-300 dark:border-amber-600 dark:hover:bg-amber-900/30"
-                  onClick={() => setLocation("/subscription")}
-                  data-testid="button-video-upgrade"
-                >
-                  {t("sell.videoUpgradeBtn")}
-                </Button>}
-              </div>
-            )}
-          </div>
 
           <FormField control={form.control} name="condition" render={({ field }) => (
             <FormItem>
@@ -1278,7 +2314,19 @@ export default function Sell() {
             </div>
           )}
 
-          {/* Country — editable for admins, read-only for regular users */}
+          </SellAccordionSection>
+
+          <SellAccordionSection
+            id="delivery"
+            title={t("sell.deliveryLocation", { defaultValue: "Delivery & Location" })}
+            icon={Truck}
+            open={openSection === "delivery"}
+            onToggle={() => goSection("delivery", 3)}
+            complete={checklist.delivery && sectionErrorCounts.delivery === 0}
+            errorCount={sectionErrorCounts.delivery}
+            missingLabel={formatSectionMissingLabel(sectionErrorCounts.delivery, validationMessages)}
+            completedLabel={validationMessages.completed}
+          >
           <FormField control={form.control} name="country" render={({ field }) => (
             <FormItem>
               <FormLabel className="flex items-center gap-1">
@@ -1361,10 +2409,10 @@ export default function Sell() {
           )} />
 
           <div className="grid grid-cols-2 gap-4">
-            <FormField control={form.control} name="city" render={({ field }) => (
+            <FormField control={form.control} name="city" render={({ field, fieldState }) => (
               <FormItem data-form-field="city">
-                <FormLabel>
-                  {t("sell.city")}
+                <FormLabel className={cn(fieldState.error && "text-red-600")}>
+                  {t("sell.city")} *
                   <ReqDot filled={!!(field.value ?? "").trim()} />
                   {countryFlag && (
                     <span className="text-xs text-muted-foreground ml-1 font-normal">
@@ -1375,34 +2423,41 @@ export default function Sell() {
                 {cityOptions.length > 0 ? (
                   <>
                     <FormControl>
-                      <select
-                        name={field.name}
-                        ref={field.ref}
-                        value={useOtherCity ? OTHER_CITY : cityDisplayValue}
-                        onBlur={field.onBlur}
-                        onChange={(e) => {
-                          const v = e.target.value;
-                          if (v === OTHER_CITY) {
-                            setUseOtherCity(true);
-                            setCityDisplayValue(OTHER_CITY);
-                            field.onChange("");
-                          } else {
-                            setUseOtherCity(false);
-                            setCityDisplayValue(v);
-                            field.onChange(v);
-                            autoFillState(v);
-                          }
-                        }}
-                        data-testid="select-city"
-                        className="h-9 w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-ring"
-                        style={{ fontSize: "16px" }}
-                      >
-                        <option value="" disabled>{t("sell.cityPlaceholder")}</option>
-                        {cityOptions.map((c) => (
-                          <option key={c} value={c} data-testid={`city-option-${c}`}>{c}</option>
-                        ))}
-                        <option value={OTHER_CITY} data-testid="city-option-other">Lòt vil…</option>
-                      </select>
+                      <div className="relative">
+                        <select
+                          name={field.name}
+                          ref={field.ref}
+                          value={useOtherCity ? OTHER_CITY : cityDisplayValue}
+                          onBlur={field.onBlur}
+                          onChange={(e) => {
+                            const v = e.target.value;
+                            if (v === OTHER_CITY) {
+                              setUseOtherCity(true);
+                              setCityDisplayValue(OTHER_CITY);
+                              field.onChange("");
+                            } else {
+                              setUseOtherCity(false);
+                              setCityDisplayValue(v);
+                              field.onChange(v);
+                              autoFillState(v);
+                            }
+                          }}
+                          data-testid="select-city"
+                          aria-invalid={!!fieldState.error}
+                          className={cn(
+                            "h-9 w-full rounded-md border bg-background px-3 py-2 text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-ring",
+                            fieldState.error ? "border-red-500 bg-red-50/60 focus:ring-red-500" : "border-input",
+                          )}
+                          style={{ fontSize: "16px" }}
+                        >
+                          <option value="" disabled>{t("sell.cityPlaceholder")}</option>
+                          {cityOptions.map((c) => (
+                            <option key={c} value={c} data-testid={`city-option-${c}`}>{c}</option>
+                          ))}
+                          <option value={OTHER_CITY} data-testid="city-option-other">{t("sell.otherCity", { defaultValue: "Other city…" })}</option>
+                        </select>
+                        <FieldErrorIcon show={!!fieldState.error} />
+                      </div>
                     </FormControl>
                     {useOtherCity && (
                       <FormControl>
@@ -1411,33 +2466,65 @@ export default function Sell() {
                           value={field.value}
                           onChange={(e) => field.onChange(e.target.value)}
                           data-testid="input-city-other"
-                          className="mt-2"
+                          className={cn("mt-2", fieldState.error && "border-red-500 bg-red-50/60")}
                         />
                       </FormControl>
                     )}
                   </>
                 ) : (
                   <FormControl>
-                    <Input
-                      placeholder={selectedCountry ? t("sell.cityPlaceholder") : t("sell.selectCountryFirst", "Select a country first")}
-                      {...field}
-                      disabled={!selectedCountry}
-                      data-testid="input-city"
-                    />
+                    <div className="relative">
+                      <Input
+                        placeholder={selectedCountry ? t("sell.cityPlaceholder") : t("sell.selectCountryFirst", { defaultValue: "Select a country first" })}
+                        {...field}
+                        disabled={!selectedCountry}
+                        aria-invalid={!!fieldState.error}
+                        className={cn(fieldState.error && "border-red-500 bg-red-50/60 pr-10")}
+                        data-testid="input-city"
+                      />
+                      <FieldErrorIcon show={!!fieldState.error} />
+                    </div>
                   </FormControl>
                 )}
-                <FormMessage />
+                <FormMessage className="text-red-600 font-medium" />
               </FormItem>
             )} />
 
-            <FormField control={form.control} name="location" render={({ field }) => (
-              <FormItem>
-                <FormLabel>{t("sell.location")}<ReqDot filled={(field.value ?? "").trim().length >= 2} /></FormLabel>
-                <FormControl><Input placeholder={t("sell.locationPlaceholder")} {...field} data-testid="input-location" /></FormControl>
-                <FormMessage />
+            <FormField control={form.control} name="location" render={({ field, fieldState }) => (
+              <FormItem data-form-field="location">
+                <FormLabel className={cn(fieldState.error && "text-red-600")}>
+                  {t("sell.location")} *
+                  <ReqDot filled={(field.value ?? "").trim().length >= 2} />
+                </FormLabel>
+                <FormControl>
+                  <div className="relative">
+                    <Input
+                      placeholder={t("sell.locationPlaceholder")}
+                      {...field}
+                      aria-invalid={!!fieldState.error}
+                      className={cn(fieldState.error && "border-red-500 bg-red-50/60 pr-10")}
+                      data-testid="input-location"
+                    />
+                    <FieldErrorIcon show={!!fieldState.error} />
+                  </div>
+                </FormControl>
+                <FormMessage className="text-red-600 font-medium" />
               </FormItem>
             )} />
           </div>
+
+          <p
+            className="flex items-start gap-1.5 text-[11px] leading-snug text-muted-foreground"
+            data-testid="sell-location-privacy-notice"
+          >
+            <Lock className="h-3 w-3 mt-0.5 shrink-0 text-muted-foreground" aria-hidden />
+            <span>
+              {t("sell.locationPrivacyNotice", {
+                defaultValue:
+                  "Your exact address is private and will not be visible to buyers. Only your city, state, and country may be displayed.",
+              })}
+            </span>
+          </p>
 
           {/* ── Package weight & dimensions ───────────────────────────────────── */}
           {selectedCountry && (
@@ -1574,7 +2661,7 @@ export default function Sell() {
             </div>
           )}
 
-          {selectedCountry === "Dominican Republic" && (
+          {selectedCountry && !isLocalDeliveryCountry && (
             <div className="rounded-xl border border-border bg-muted/30 p-4 space-y-3">
               <p className="text-sm font-semibold">{t("sell.deliveryMethodTitle")}</p>
               <div className="grid grid-cols-2 gap-2">
@@ -1600,8 +2687,8 @@ export default function Sell() {
           {selectedCountry && !isLocalDeliveryCountry && (
             <div className="rounded-xl border border-border bg-muted/30 p-4 space-y-3">
               <div>
-                <p className="text-sm font-semibold">{t(selectedCountry === "Dominican Republic" && dominicanDeliveryChoice === "self_delivery" ? "sell.deliverySelf" : "sell.shippingOptionsTitle")}</p>
-                <p className="text-xs text-muted-foreground mt-0.5">{t(selectedCountry === "Dominican Republic" && dominicanDeliveryChoice === "self_delivery" ? "sell.deliverySelfDescription" : "sell.shippingOptionsDescription")}</p>
+                <p className="text-sm font-semibold">{t(!isLocalDeliveryCountry && dominicanDeliveryChoice === "self_delivery" ? "sell.deliverySelf" : "sell.shippingOptionsTitle")}</p>
+                <p className="text-xs text-muted-foreground mt-0.5">{t(!isLocalDeliveryCountry && dominicanDeliveryChoice === "self_delivery" ? "sell.deliverySelfDescription" : "sell.shippingOptionsDescription")}</p>
               </div>
               <div>
                 <label className="text-xs font-medium text-muted-foreground uppercase tracking-wide block mb-1.5">{t("sell.shippingCostLabel")}</label>
@@ -1619,7 +2706,7 @@ export default function Sell() {
                   />
                 </div>
               </div>
-              {!(selectedCountry === "Dominican Republic" && dominicanDeliveryChoice === "self_delivery") && <div>
+              {!(!isLocalDeliveryCountry && dominicanDeliveryChoice === "self_delivery") && <div>
                 <label className="text-xs font-medium text-muted-foreground uppercase tracking-wide block mb-1.5">{t("sell.acceptedCarriersLabel")}</label>
                 <div className="flex flex-wrap gap-2">
                   {listingCarriersForCountry(selectedCountry).map(carrier => {
@@ -1645,10 +2732,23 @@ export default function Sell() {
             </div>
           )}
 
+          </SellAccordionSection>
+
+          <SellAccordionSection
+            id="review"
+            title={t("sell.reviewPublish", { defaultValue: "Review & Publish" })}
+            icon={Eye}
+            open={openSection === "review"}
+            onToggle={() => goSection("review", 3)}
+            complete={checklist.title && checklist.photos && checklist.price && checklist.delivery && sectionErrorCounts.review === 0}
+            errorCount={sectionErrorCounts.review}
+            missingLabel={formatSectionMissingLabel(sectionErrorCounts.review, validationMessages)}
+            completedLabel={validationMessages.completed}
+          >
           {/* ── Live listing preview ─────────────────────────────────────────── */}
           {(() => {
             const vals = form.watch();
-            const selCat = categories?.find(c => c.id === vals.categoryId);
+            const selCat = categories?.find((c: Category) => c.id === vals.categoryId);
             const selSub = selCat
               ? (selCat as any).children?.find((s: any) => s.id === vals.subcategoryId)
               : null;
@@ -1686,7 +2786,7 @@ export default function Sell() {
             return (
               <div className="space-y-2 pt-2">
                 <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                  {t("sell.preview", "Aperçu — how buyers will see your listing")}
+                  {t("sell.preview", { defaultValue: "Preview — how buyers will see your listing" })}
                 </p>
                 <div className="max-w-[220px]">
                   <ListingCard listing={previewListing} preview previewFallbackImage={sellPreviewCar} />
@@ -1697,33 +2797,29 @@ export default function Sell() {
 
           {/* ── Draft saved indicator ────────────────────────────────── */}
           {draftSavedAt && !createListing.isPending && !isEditMode && (
-            <p style={{ margin: 0, fontSize: 11, color: "#94A3B8", textAlign: "center" }}>
-              💾 Brouyon sovgade — {draftSavedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+            <p className="text-[11px] text-slate-400 text-center m-0" data-testid="sell-draft-saved-at">
+              💾 {t("sell.draftSavedAt", { defaultValue: "Draft saved" })} — {draftSavedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
             </p>
           )}
 
           {/* ── Submit error with retry ───────────────────────────────── */}
-          {submitError && !createListing.isPending && (
-            <div style={{ padding: "12px 14px", borderRadius: 12, background: "#FEF2F2", border: "1px solid #FECACA" }}>
-              <p style={{ margin: "0 0 4px", fontSize: 13, fontWeight: 700, color: "#DC2626" }}>
-                {submitRestricted ? t("restriction.title") : "Erè piblikasyon"}
+          {submitError && !createListing.isPending && !showValidationBanner && (
+            <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-3" role="alert">
+              <p className="m-0 mb-1 text-[13px] font-bold text-red-600">
+                {submitRestricted
+                  ? t("restriction.title")
+                  : t("sell.publishErrorTitle", { defaultValue: "Publication error" })}
               </p>
-              <p style={{ margin: "0 0 10px", fontSize: 12, color: "#B91C1C", lineHeight: 1.4 }}>
+              <p className="m-0 mb-2.5 text-[12px] text-red-700 leading-snug">
                 {submitError}
               </p>
               <button
                 type="button"
-                onClick={() => submitRestricted ? setLocation("/support") : form.handleSubmit(onSubmit, onInvalidSubmit)()}
-                disabled={isPublishBusy}
-                style={{
-                  fontSize: 13, fontWeight: 600, color: "#ffffff",
-                  background: "#DC2626", border: "none", borderRadius: 8,
-                  padding: "7px 16px", cursor: isPublishBusy ? "wait" : "pointer",
-                  opacity: isPublishBusy ? 0.65 : 1,
-                  display: "inline-flex", alignItems: "center", gap: 6,
-                }}
+                onClick={() => submitRestricted ? setLocation("/support") : handlePublishClick()}
+                disabled={publishDisabled}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-4 py-1.5 text-[13px] font-semibold text-white disabled:opacity-65"
               >
-                {submitRestricted ? t("restriction.contactSupport") : "🔄 Try again"}
+                {submitRestricted ? t("restriction.contactSupport") : t("common.tryAgain", { defaultValue: "Try again" })}
               </button>
             </div>
           )}
@@ -1851,21 +2947,84 @@ export default function Sell() {
             </div>
           )}
 
-          <Button
-            type="submit"
-            className="w-full font-bold"
-            disabled={isPublishBusy}
-            aria-busy={isPublishBusy}
-            data-testid="button-submit-listing"
-          >
-            {publishBusyLabel
-              ? publishBusyLabel
-              : isPending
-                ? (isEditMode ? t("sell.savingChanges") : t("sell.publishing"))
-                : (isEditMode ? t("sell.saveChanges") : t("sell.publishListing"))}
-          </Button>
+          {/* Publish CTA lives only in the sticky bottom action bar to avoid duplicates. */}
+          </SellAccordionSection>
         </form>
       </Form>
-    </div>
+
+      {/* Desktop right column — preview + checklist */}
+      <aside className="hidden lg:block space-y-4 sticky top-20 self-start" data-testid="sell-preview-column">
+        <div className="rounded-xl border border-border bg-white shadow-sm p-4">
+          <p className="text-[12px] font-bold uppercase tracking-wide text-muted-foreground mb-3">
+            {t("sell.preview", { defaultValue: "Product Preview" })}
+          </p>
+          {(() => {
+            const vals = watchedVals;
+            const selCat = categories?.find((c: Category) => c.id === vals.categoryId);
+            const selSub = selCat ? (selCat as any).children?.find((s: any) => s.id === vals.subcategoryId) : null;
+            const imgs = uploadedImages.map(img => img.previewUrl);
+            const usingSample = imgs.length === 0;
+            const previewImages = usingSample ? [sellPreviewCar] : imgs;
+            const previewListing = {
+              id: -1,
+              title: vals.title?.trim() || t("sell.titlePlaceholder", "Your listing title"),
+              price: Number(vals.price) || 0,
+              currency,
+              images: previewImages,
+              location: vals.location || vals.city || "",
+              city: vals.city || null,
+              country: vals.country || null,
+              condition: vals.condition || "good",
+              isBoosted: false,
+              status: "active",
+              sellerName: user?.name ?? "",
+              sellerRating: 0,
+              sellerIsVerified: (user as any)?.isVerified ?? false,
+              favoriteCount: 0,
+              isFavorited: false,
+              createdAt: new Date().toISOString(),
+              categoryIcon: selCat?.icon ?? null,
+              subcategory: selSub?.name ?? null,
+              sellerId: undefined,
+            };
+            return (
+              <div className="max-w-[240px] mx-auto relative">
+                <ListingCard listing={previewListing} preview previewFallbackImage={sellPreviewCar} />
+              </div>
+            );
+          })()}
+        </div>
+
+        <div className="rounded-xl border border-border bg-white shadow-sm p-4">
+          <div className="flex items-center gap-2 mb-3">
+            <span className="w-7 h-7 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center">
+              <Check className="h-4 w-4" />
+            </span>
+            <p className="font-bold text-[14px]">{t("sell.listingChecklist", { defaultValue: "Listing Checklist" })}</p>
+          </div>
+          <ul className="space-y-2.5 text-[13px]">
+            {[
+              { ok: checklist.title, label: t("sell.listingTitle") },
+              { ok: checklist.category, label: t("sell.category") },
+              { ok: checklist.description, label: t("sell.description") },
+              { ok: checklist.photos, label: t("sell.atLeastOnePhoto", { defaultValue: "At least 1 product photo" }) },
+              { ok: checklist.price, label: t("sell.price") },
+              { ok: !!watchedVals.stockQuantity, label: t("sell.stockQuantity", { defaultValue: "Quantity (inventory)" }) },
+              { ok: checklist.delivery, label: t("sell.deliveryInfo", { defaultValue: "Delivery information" }) },
+            ].map((row) => (
+              <li key={row.label} className="flex items-center gap-2">
+                <span className={row.ok ? "text-emerald-600" : "text-muted-foreground/40"}>
+                  {row.ok ? <Check className="h-4 w-4" /> : <span className="inline-block w-4 h-4 rounded border border-border" />}
+                </span>
+                <span className={row.ok ? "text-foreground font-medium" : "text-muted-foreground"}>{row.label}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </aside>
+      </div>
+
+      </div>
+    </SellerCenterShell>
   );
 }

@@ -3,6 +3,7 @@ import { requireAuth, requireAdmin, requireRole } from "../middlewares/auth";
 import { getVapidPublicKey, upsertSubscription, deleteSubscription, isAllowedPushEndpoint } from "../lib/push";
 import { upsertExpoPushToken, deleteExpoPushToken, sendExpoPushToUser } from "../lib/expo-push";
 import { isApnsToken } from "../lib/expo-push";
+import { PUSH_CHANNELS } from "../lib/pushChannels";
 import { sendApnsNotification, getApnsConfig } from "../lib/apns";
 import { db, expoPushTokensTable, notificationsTable, usersTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
@@ -27,7 +28,7 @@ router.get("/push/vapid-public-key", async (_req, res): Promise<void> => {
     const publicKey = await getVapidPublicKey();
     res.json({ publicKey });
   } catch (err: any) {
-    res.status(500).json({ error: "Failed to load VAPID key", detail: err?.message });
+    res.status(500).json({ error: "Failed to load VAPID key" });
   }
 });
 
@@ -123,17 +124,30 @@ router.post("/push/expo-token", requireAuth, async (req, res): Promise<void> => 
 
 /**
  * DELETE /api/push/expo-token  (auth)
- * Body: { token }
- * Unregisters an Expo push token (e.g. on logout).
+ * Body: { token?, deviceId? }
+ * Unregisters Expo/APNs push token(s) owned by the authenticated user only.
+ * Ownership is enforced — another user's token is never deleted.
  */
 router.delete("/push/expo-token", requireAuth, async (req, res): Promise<void> => {
-  const { token } = req.body ?? {};
-  if (typeof token !== "string") {
-    res.status(400).json({ error: "token required" });
+  const { token, tokens, deviceId } = req.body ?? {};
+  const tokenList = [
+    ...(typeof token === "string" && token.length > 0 ? [token] : []),
+    ...(Array.isArray(tokens) ? tokens.filter((value: unknown): value is string => typeof value === "string" && value.length > 0) : []),
+  ];
+  const uniqueTokens = Array.from(new Set(tokenList)).slice(0, 4);
+  const hasDevice = typeof deviceId === "string" && deviceId.length >= 8;
+  if (uniqueTokens.length === 0 && !hasDevice) {
+    res.status(400).json({ error: "token or deviceId required" });
     return;
   }
-  await deleteExpoPushToken(req.userId!, token);
-  res.json({ ok: true });
+  let deleted = 0;
+  for (const value of uniqueTokens) {
+    deleted += await deleteExpoPushToken(req.userId!, value, null);
+  }
+  if (hasDevice) {
+    deleted += await deleteExpoPushToken(req.userId!, null, deviceId);
+  }
+  res.json({ ok: true, deleted });
 });
 
 /**
@@ -298,7 +312,7 @@ router.post("/push/manual-send", requireRole("superadmin"), async (req, res): Pr
     res.status(400).json({ error: "A valid country is required" });
     return;
   }
-  if (audience === "countries" && (countries.length < 2 || countries.length > 50 || countries.some((value) => value.length > 100))) {
+  if (audience === "countries" && (countries.length < 2 || countries.length > 50 || countries.some((value: string) => value.length > 100))) {
     res.status(400).json({ error: "At least two valid countries are required" });
     return;
   }
@@ -357,14 +371,14 @@ router.post("/push/manual-send", requireRole("superadmin"), async (req, res): Pr
   let skippedUsers = 0;
   for (let i = 0; i < targetUserIds.length; i += 10) {
     const batch = targetUserIds.slice(i, i + 10);
-    const results = await Promise.all(batch.map((userId) =>
+    const results = await Promise.all(batch.map((userId: number) =>
       sendExpoPushToUser(userId, {
         title,
         body: message,
         sound: "default",
         priority: "high",
-        channelId: "admin-broadcast",
-        data: { url, type: "admin_broadcast" },
+        channelId: PUSH_CHANNELS.ADMIN,
+        data: { url, type: "admin_broadcast", screen: "notifications", intendedUserId: userId },
       }),
     ));
     acceptedUsers += results.filter((result) => result.acceptedDevices > 0).length;
@@ -428,9 +442,9 @@ router.post("/push/test-expo", requireAdmin, async (req, res): Promise<void> => 
     title: "🔔 Test Flexa Push",
     body: "Si ou wè sa — Android push fonksyone!",
     sound: "default",
-    channelId: "default",
+    channelId: PUSH_CHANNELS.SYSTEM,
     priority: "high",
-    data: { url: "/" },
+    data: { url: "/notifications", screen: "notifications", type: "system" },
   });
   res.json({ ok: true, message: "Push sent — check server logs for errors" });
 });

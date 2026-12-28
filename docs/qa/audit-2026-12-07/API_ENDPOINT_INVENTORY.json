@@ -1,0 +1,6117 @@
+{
+  "generatedAt": "2026-12-07",
+  "gitRef": "main@05dd79525787386d3b58ce05d0bc0d6a03f636ae",
+  "count": 1222,
+  "endpoints": [
+    {
+      "method": "POST",
+      "path": "/admin/:kind/bulk",
+      "file": "artifacts/api-server/src/routes/adminOperations.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/action-queue",
+      "file": "artifacts/api-server/src/routes/adminOperations.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/admins",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/agent-user-search",
+      "file": "artifacts/api-server/src/routes/agents.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/agents",
+      "file": "artifacts/api-server/src/routes/agents.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/agents/:id/approve",
+      "file": "artifacts/api-server/src/routes/agents.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/agents/:id/reject",
+      "file": "artifacts/api-server/src/routes/agents.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/agents/:id/request-changes",
+      "file": "artifacts/api-server/src/routes/agents.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/agents/:id/suspend",
+      "file": "artifacts/api-server/src/routes/agents.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/agents/:id/unsuspend",
+      "file": "artifacts/api-server/src/routes/agents.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/agents/add-manual",
+      "file": "artifacts/api-server/src/routes/agents.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/ai-guardian/decisions",
+      "file": "artifacts/api-server/src/routes/ai-guardian.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/ai-guardian/decisions/:id/review",
+      "file": "artifacts/api-server/src/routes/ai-guardian.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/ai-guardian/run",
+      "file": "artifacts/api-server/src/routes/ai-guardian.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/ai-guardian/stats",
+      "file": "artifacts/api-server/src/routes/ai-guardian.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/ai/control",
+      "file": "artifacts/api-server/src/routes/adminAiControl.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/ai/control",
+      "file": "artifacts/api-server/src/routes/adminAiControl.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/ai/ping",
+      "file": "artifacts/api-server/src/routes/adminAiControl.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/ai/search-intelligence",
+      "file": "artifacts/api-server/src/routes/adminAiControl.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/ai/usage",
+      "file": "artifacts/api-server/src/routes/adminAiControl.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/analytics/traffic",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/analytics/views",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/appeals",
+      "file": "artifacts/api-server/src/routes/adminOperations.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/appeals",
+      "file": "artifacts/api-server/src/routes/adminOperations.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/appeals/:id",
+      "file": "artifacts/api-server/src/routes/adminOperations.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/appeals/:id/decision",
+      "file": "artifacts/api-server/src/routes/adminOperations.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/audit-logs",
+      "file": "artifacts/api-server/src/routes/audit.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/audit-logs/:auditId",
+      "file": "artifacts/api-server/src/routes/audit.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/audit-logs/:id/flag",
+      "file": "artifacts/api-server/src/routes/audit.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/audit-stats",
+      "file": "artifacts/api-server/src/routes/audit.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/bnpl/analytics",
+      "file": "artifacts/api-server/src/routes/bnpl.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/bnpl/settings",
+      "file": "artifacts/api-server/src/routes/bnpl.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/boosts",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/boosts/:boostId/approve",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/boosts/:boostId/reject",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/broadcast-email",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/broadcast-recipients",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/broadcast-sms",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/broadcast-sms-recipients",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/card-cancellations",
+      "file": "artifacts/api-server/src/routes/cardCancellation.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/chargebacks",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/chargebacks/:id/resolve",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/chat/admins",
+      "file": "artifacts/api-server/src/routes/support.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/chat/messages/:adminId",
+      "file": "artifacts/api-server/src/routes/support.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/chat/messages/:adminId",
+      "file": "artifacts/api-server/src/routes/support.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/chat/unread-count",
+      "file": "artifacts/api-server/src/routes/support.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/commission/buyer-fee",
+      "file": "artifacts/api-server/src/routes/transactions.ts"
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/commission/buyer-fee",
+      "file": "artifacts/api-server/src/routes/transactions.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/commission/method-rates",
+      "file": "artifacts/api-server/src/routes/transactions.ts"
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/commission/method-rates",
+      "file": "artifacts/api-server/src/routes/transactions.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/commission/settings",
+      "file": "artifacts/api-server/src/routes/transactions.ts"
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/commission/settings",
+      "file": "artifacts/api-server/src/routes/transactions.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/commission/summary",
+      "file": "artifacts/api-server/src/routes/transactions.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/credit-scores",
+      "file": "artifacts/api-server/src/routes/credit-score.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/cross-app/reconcile",
+      "file": "artifacts/api-server/src/routes/transfers.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/deliveries",
+      "file": "artifacts/api-server/src/routes/delivery.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/deliveries/:id/cancel",
+      "file": "artifacts/api-server/src/routes/delivery.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/deliveries/:id/force-complete",
+      "file": "artifacts/api-server/src/routes/delivery.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/delivery/applications",
+      "file": "artifacts/api-server/src/routes/delivery.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/delivery/applications/:id/approve",
+      "file": "artifacts/api-server/src/routes/delivery.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/delivery/applications/:id/reactivate",
+      "file": "artifacts/api-server/src/routes/delivery.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/delivery/applications/:id/reject",
+      "file": "artifacts/api-server/src/routes/delivery.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/delivery/applications/:id/request-changes",
+      "file": "artifacts/api-server/src/routes/delivery.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/delivery/applications/:id/suspend",
+      "file": "artifacts/api-server/src/routes/delivery.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/delivery/applications/:id/unsuspend",
+      "file": "artifacts/api-server/src/routes/delivery.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/delivery/list",
+      "file": "artifacts/api-server/src/routes/delivery.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/delivery/live",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/driver-reviews",
+      "file": "artifacts/api-server/src/routes/ratings.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/driver-reviews/:id/flag",
+      "file": "artifacts/api-server/src/routes/ratings.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/driver-tips",
+      "file": "artifacts/api-server/src/routes/tips.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/drivers/:id/unflag",
+      "file": "artifacts/api-server/src/routes/ratings.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/drivers/live",
+      "file": "artifacts/api-server/src/routes/delivery.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/emergency",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/emergency",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/emergency/status",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/employer-verifications",
+      "file": "artifacts/api-server/src/routes/jobs.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/employer-verifications/:id",
+      "file": "artifacts/api-server/src/routes/jobs.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/exchange-rate",
+      "file": "artifacts/api-server/src/routes/transactions.ts"
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/exchange-rate",
+      "file": "artifacts/api-server/src/routes/transactions.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/finance/export.csv",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/finance/reconciliation",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/flex-card",
+      "file": "artifacts/api-server/src/routes/flex-card.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/flex-card/:userId",
+      "file": "artifacts/api-server/src/routes/flex-card.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/flex-card/adjust",
+      "file": "artifacts/api-server/src/routes/flex-card.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/flex-card/block",
+      "file": "artifacts/api-server/src/routes/flex-card.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/flex-card/record-repayment",
+      "file": "artifacts/api-server/src/routes/flex-card.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/flex-card/unblock",
+      "file": "artifacts/api-server/src/routes/flex-card.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/flex-card/users",
+      "file": "artifacts/api-server/src/routes/flex-card.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/fraud/alerts",
+      "file": "artifacts/api-server/src/routes/fraud.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/fraud/alerts/:id/resolve",
+      "file": "artifacts/api-server/src/routes/fraud.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/fraud/dashboard",
+      "file": "artifacts/api-server/src/routes/fraud.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/fraud/events",
+      "file": "artifacts/api-server/src/routes/fraud.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/fraud/rules",
+      "file": "artifacts/api-server/src/routes/fraud.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/fraud/rules",
+      "file": "artifacts/api-server/src/routes/fraud.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/fraud/user/:id",
+      "file": "artifacts/api-server/src/routes/fraud.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/fraud/user/:id/action",
+      "file": "artifacts/api-server/src/routes/fraud.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/fraud/users",
+      "file": "artifacts/api-server/src/routes/fraud.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/free-boost-quota",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/global-search",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/home-banners",
+      "file": "artifacts/api-server/src/routes/homeBanners.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/home-banners",
+      "file": "artifacts/api-server/src/routes/homeBanners.ts"
+    },
+    {
+      "method": "DELETE",
+      "path": "/admin/home-banners/:id",
+      "file": "artifacts/api-server/src/routes/homeBanners.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/home-banners/:id",
+      "file": "artifacts/api-server/src/routes/homeBanners.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/home-banners/evaluate-listing/:id",
+      "file": "artifacts/api-server/src/routes/homeBanners.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/home-banners/reorder",
+      "file": "artifacts/api-server/src/routes/homeBanners.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/international-business-documents",
+      "file": "artifacts/api-server/src/routes/sellerVerification.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/international-business-documents",
+      "file": "artifacts/api-server/src/routes/sellerVerification.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/international-business-documents/:id",
+      "file": "artifacts/api-server/src/routes/sellerVerification.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/invalidate-sha256-passwords",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/jobs",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "DELETE",
+      "path": "/admin/jobs/:id",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/jobs/:id",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/kyc",
+      "file": "artifacts/api-server/src/routes/kyc.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/kyc/:userId/decide",
+      "file": "artifacts/api-server/src/routes/kyc.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/kyc/:userId/documents",
+      "file": "artifacts/api-server/src/routes/kyc.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/listings",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/listings/:id",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "DELETE",
+      "path": "/admin/listings/:id/boost",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/listings/:id/boost",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/listings/:id/boost/extend",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/listings/:id/feature",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/listings/:id/remove",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/loans",
+      "file": "artifacts/api-server/src/routes/loans.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/loans/:id",
+      "file": "artifacts/api-server/src/routes/loans.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/loans/:id/installments",
+      "file": "artifacts/api-server/src/routes/loans.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/loans/:id/installments/:instId/retry",
+      "file": "artifacts/api-server/src/routes/loans.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/logs",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/logs/export.csv",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/me",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/media-reviews",
+      "file": "artifacts/api-server/src/routes/mediaReviews.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/media-reviews/:id/appeal-decision",
+      "file": "artifacts/api-server/src/routes/mediaReviews.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/media-reviews/:id/decide",
+      "file": "artifacts/api-server/src/routes/mediaReviews.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/media-reviews/sweep",
+      "file": "artifacts/api-server/src/routes/mediaReviews.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/mfa/confirm",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/mfa/enroll",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/mfa/status",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/moderation",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/moderation/:id/approve",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/moderation/:id/reject",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/moderation/:id/suspend",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/moderation/bulk",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/moderation/overview",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/music",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/music",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "DELETE",
+      "path": "/admin/music/:id",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/music/:id",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/music/:id/copyright",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/music/:id/monetization",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/music/artists",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/music/artists/verify",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/music/bulk-action",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/music/import",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/music/jamendo/bulk",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/music/jamendo/search",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/music/pixabay/search",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/music/playlists",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/music/playlists",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "DELETE",
+      "path": "/admin/music/playlists/:id",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/music/playlists/:id",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/music/providers",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/music/providers/connect",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/music/providers/disconnect",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/music/providers/test",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/music/stats",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/music/storage-stats",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/notifications/feed",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/notify-legacy-password-users",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/nudge-cooldown-settings",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/orders-overview",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/orders/:id/cancel",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/password-hash-stats",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/payment-providers",
+      "file": "artifacts/api-server/src/routes/payment-providers.ts"
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/payment-providers/:provider",
+      "file": "artifacts/api-server/src/routes/payment-providers.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/payments",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/payments/:id/mark-verified",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/payments/:id/refund",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/platform-fees",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/platform-fees",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/platform-revenue",
+      "file": "artifacts/api-server/src/routes/transactions.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/platform-revenue/monthly",
+      "file": "artifacts/api-server/src/routes/transactions.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/product-verification-policy",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/product-verification-policy",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/promo/campaign",
+      "file": "artifacts/api-server/src/routes/promo.ts"
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/promo/campaign",
+      "file": "artifacts/api-server/src/routes/promo.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/promo/codes",
+      "file": "artifacts/api-server/src/routes/promo.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/promo/codes",
+      "file": "artifacts/api-server/src/routes/promo.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/promo/codes/:id",
+      "file": "artifacts/api-server/src/routes/promo.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/recharge-cards",
+      "file": "artifacts/api-server/src/routes/wallet.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/recharge-cards/generate",
+      "file": "artifacts/api-server/src/routes/wallet.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/referral/settings",
+      "file": "artifacts/api-server/src/routes/referralDashboard.ts"
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/referral/settings",
+      "file": "artifacts/api-server/src/routes/referralDashboard.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/referrals",
+      "file": "artifacts/api-server/src/routes/referrals.ts"
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/referrals/:id/adjust",
+      "file": "artifacts/api-server/src/routes/referrals.ts"
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/referrals/:id/flag",
+      "file": "artifacts/api-server/src/routes/referrals.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/referrals/stats",
+      "file": "artifacts/api-server/src/routes/referrals.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/reports",
+      "file": "artifacts/api-server/src/routes/reports.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/reports/:id",
+      "file": "artifacts/api-server/src/routes/reports.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/reports/:id/assign",
+      "file": "artifacts/api-server/src/routes/adminOperations.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/reports/:id/decision",
+      "file": "artifacts/api-server/src/routes/adminOperations.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/reset-nudge-cooldown",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/restaurants",
+      "file": "artifacts/api-server/src/routes/restaurants.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/restaurants/:id/application",
+      "file": "artifacts/api-server/src/routes/restaurants.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/restaurants/:id/suspend",
+      "file": "artifacts/api-server/src/routes/restaurants.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/restaurants/countries",
+      "file": "artifacts/api-server/src/routes/restaurants.ts"
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/restaurants/countries/:countryCode",
+      "file": "artifacts/api-server/src/routes/restaurants.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/restaurants/countries/:countryCode/jurisdictions",
+      "file": "artifacts/api-server/src/routes/restaurants.ts"
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/restaurants/countries/:countryCode/jurisdictions",
+      "file": "artifacts/api-server/src/routes/restaurants.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/restaurants/countries/:countryCode/requirements",
+      "file": "artifacts/api-server/src/routes/restaurants.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/restaurants/countries/:countryCode/requirements",
+      "file": "artifacts/api-server/src/routes/restaurants.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/restaurants/identity/:idvId/decide",
+      "file": "artifacts/api-server/src/routes/restaurants.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/restaurants/identity/pending",
+      "file": "artifacts/api-server/src/routes/restaurants.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/restaurants/regulatory-audit",
+      "file": "artifacts/api-server/src/routes/restaurants.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/returns",
+      "file": "artifacts/api-server/src/routes/returns.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/returns/:returnId/decide",
+      "file": "artifacts/api-server/src/routes/returns.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/scope-options",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/seller-business-documents/:id/decide",
+      "file": "artifacts/api-server/src/routes/sellerVerification.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/seller-identity/:id/decide",
+      "file": "artifacts/api-server/src/routes/sellerVerification.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/seller-identity/pending",
+      "file": "artifacts/api-server/src/routes/sellerVerification.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/seller-payout-accounts",
+      "file": "artifacts/api-server/src/routes/seller-payouts.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/seller-payout-accounts/:id/reject",
+      "file": "artifacts/api-server/src/routes/seller-payouts.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/seller-payout-accounts/:id/reject-bank",
+      "file": "artifacts/api-server/src/routes/seller-payouts.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/seller-payout-accounts/:id/verify",
+      "file": "artifacts/api-server/src/routes/seller-payouts.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/seller-payout-accounts/:id/verify-bank",
+      "file": "artifacts/api-server/src/routes/seller-payouts.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/seller-payouts",
+      "file": "artifacts/api-server/src/routes/seller-payouts.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/seller-payouts/:id/mark-paid",
+      "file": "artifacts/api-server/src/routes/seller-payouts.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/seller-payouts/stats",
+      "file": "artifacts/api-server/src/routes/seller-payouts.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/stats",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/stats/online",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/stripe-transactions",
+      "file": "artifacts/api-server/src/routes/adminStripeTransactions.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/stripe-transactions/:id",
+      "file": "artifacts/api-server/src/routes/adminStripeTransactions.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/stripe-transactions/:id/refunds",
+      "file": "artifacts/api-server/src/routes/adminStripeTransactions.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/stripe-transactions/:id/refunds/:refundId/approve",
+      "file": "artifacts/api-server/src/routes/adminStripeTransactions.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/stripe-transactions/:id/refunds/offline",
+      "file": "artifacts/api-server/src/routes/adminStripeTransactions.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/stripe/commission",
+      "file": "artifacts/api-server/src/routes/stripeCheckout.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/stripe/commission",
+      "file": "artifacts/api-server/src/routes/stripeCheckout.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/stripe/transactions",
+      "file": "artifacts/api-server/src/routes/stripeCheckout.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/stripe/vendors",
+      "file": "artifacts/api-server/src/routes/stripeConnect.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/subscriptions",
+      "file": "artifacts/api-server/src/routes/subscription.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/subscriptions/activate",
+      "file": "artifacts/api-server/src/routes/subscription.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/subscriptions/grant",
+      "file": "artifacts/api-server/src/routes/subscription.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/subscriptions/revoke",
+      "file": "artifacts/api-server/src/routes/subscription.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/support/analytics",
+      "file": "artifacts/api-server/src/routes/support.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/support/threads/:id/export",
+      "file": "artifacts/api-server/src/routes/support.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/system-health",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/transactions",
+      "file": "artifacts/api-server/src/routes/transactions.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/transfers",
+      "file": "artifacts/api-server/src/routes/transfers.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/translation-settings",
+      "file": "artifacts/api-server/src/routes/translation.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/translation-settings",
+      "file": "artifacts/api-server/src/routes/translation.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/tv/broadcast/pause",
+      "file": "artifacts/api-server/src/routes/tv.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/tv/broadcast/play",
+      "file": "artifacts/api-server/src/routes/tv.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/tv/broadcast/stop",
+      "file": "artifacts/api-server/src/routes/tv.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/tv/broadcast/viewers",
+      "file": "artifacts/api-server/src/routes/tv.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/tv/import/anime",
+      "file": "artifacts/api-server/src/routes/tv.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/tv/import/archive",
+      "file": "artifacts/api-server/src/routes/tv.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/tv/import/archivefr",
+      "file": "artifacts/api-server/src/routes/tv.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/tv/import/cinemafr",
+      "file": "artifacts/api-server/src/routes/tv.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/tv/import/dailymotion",
+      "file": "artifacts/api-server/src/routes/tv.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/tv/import/seriesen",
+      "file": "artifacts/api-server/src/routes/tv.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/tv/import/seriesepisodes",
+      "file": "artifacts/api-server/src/routes/tv.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/tv/import/seriesfr",
+      "file": "artifacts/api-server/src/routes/tv.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/tv/import/tvarchi",
+      "file": "artifacts/api-server/src/routes/tv.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/tv/import/tvmaze",
+      "file": "artifacts/api-server/src/routes/tv.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/tv/import/yts",
+      "file": "artifacts/api-server/src/routes/tv.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/tv/programs",
+      "file": "artifacts/api-server/src/routes/tv.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/tv/programs",
+      "file": "artifacts/api-server/src/routes/tv.ts"
+    },
+    {
+      "method": "DELETE",
+      "path": "/admin/tv/programs/:id",
+      "file": "artifacts/api-server/src/routes/tv.ts"
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/tv/programs/:id",
+      "file": "artifacts/api-server/src/routes/tv.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/tv/series",
+      "file": "artifacts/api-server/src/routes/tv.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/tv/series",
+      "file": "artifacts/api-server/src/routes/tv.ts"
+    },
+    {
+      "method": "DELETE",
+      "path": "/admin/tv/series/:id",
+      "file": "artifacts/api-server/src/routes/tv.ts"
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/tv/series/:id",
+      "file": "artifacts/api-server/src/routes/tv.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/tv/upload-video",
+      "file": "artifacts/api-server/src/routes/tv.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/usdt-wallet",
+      "file": "artifacts/api-server/src/routes/payment-providers.ts"
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/usdt-wallet",
+      "file": "artifacts/api-server/src/routes/payment-providers.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/users",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "DELETE",
+      "path": "/admin/users/:id",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/users/:id",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/users/:id/activity",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/users/:id/admin-audit",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/users/:id/admin-suspend",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/users/:id/admin-unsuspend",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/users/:id/ban",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/users/:id/devices",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/users/:id/internal-note",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/users/:id/loan-status",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/users/:id/phone",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/users/:id/reset-country-lock",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/users/:id/reset-password",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/users/:id/restrict",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/users/:id/security",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/users/:id/set-country",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/users/:id/set-role",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/users/:id/set-scope",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/users/:id/sign-out-all",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/users/:id/trust",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/users/:id/unban",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/users/:id/unflag",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/users/:id/unrestrict",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/users/:id/untrust",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/users/:id/unverify",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/users/:id/verify",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/users/add-admin-by-email",
+      "file": "artifacts/api-server/src/routes/admin.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/vehicle-images",
+      "file": "artifacts/api-server/src/routes/vehicle-images.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/vehicle-images",
+      "file": "artifacts/api-server/src/routes/vehicle-images.ts"
+    },
+    {
+      "method": "DELETE",
+      "path": "/admin/vehicle-images/:id",
+      "file": "artifacts/api-server/src/routes/vehicle-images.ts"
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/vehicle-images/:id",
+      "file": "artifacts/api-server/src/routes/vehicle-images.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/videos/:id/delete",
+      "file": "artifacts/api-server/src/routes/adminVideos.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/videos/:id/reject",
+      "file": "artifacts/api-server/src/routes/adminVideos.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/wallet-monitor",
+      "file": "artifacts/api-server/src/routes/walletMonitor.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/wallet-monitor/:userId/analyze",
+      "file": "artifacts/api-server/src/routes/walletMonitor.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/wallet-monitor/:userId/transactions",
+      "file": "artifacts/api-server/src/routes/walletMonitor.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/agents/:userId/start-chat",
+      "file": "artifacts/api-server/src/routes/agents.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/agents/apply",
+      "file": "artifacts/api-server/src/routes/agents.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/agents/cards",
+      "file": "artifacts/api-server/src/routes/agents.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/agents/cards/purchase",
+      "file": "artifacts/api-server/src/routes/agents.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/agents/my",
+      "file": "artifacts/api-server/src/routes/agents.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/agents/my-suspension",
+      "file": "artifacts/api-server/src/routes/agents.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/agents/my/profile",
+      "file": "artifacts/api-server/src/routes/agents.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/agents/public",
+      "file": "artifacts/api-server/src/routes/agents.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/agents/set-online",
+      "file": "artifacts/api-server/src/routes/agents.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/analytics/site-visit",
+      "file": "artifacts/api-server/src/routes/analytics.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/change-country",
+      "file": "artifacts/api-server/src/routes/auth.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/change-email",
+      "file": "artifacts/api-server/src/routes/auth.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/change-password",
+      "file": "artifacts/api-server/src/routes/auth.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/auth/detect-country",
+      "file": "artifacts/api-server/src/routes/auth.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/forgot-password",
+      "file": "artifacts/api-server/src/routes/auth.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/auth/language",
+      "file": "artifacts/api-server/src/routes/auth.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/login",
+      "file": "artifacts/api-server/src/routes/auth.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/login-phone",
+      "file": "artifacts/api-server/src/routes/auth.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/login-temp",
+      "file": "artifacts/api-server/src/routes/auth.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/logout",
+      "file": "artifacts/api-server/src/routes/auth.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/auth/me",
+      "file": "artifacts/api-server/src/routes/auth.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/refresh",
+      "file": "artifacts/api-server/src/routes/auth.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/register",
+      "file": "artifacts/api-server/src/routes/auth.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/send-otp",
+      "file": "artifacts/api-server/src/routes/auth.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/set-new-password",
+      "file": "artifacts/api-server/src/routes/auth.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/setup",
+      "file": "artifacts/api-server/src/routes/auth.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/auth/theme",
+      "file": "artifacts/api-server/src/routes/auth.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/auth/translate-preference",
+      "file": "artifacts/api-server/src/routes/translation.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/verify-otp",
+      "file": "artifacts/api-server/src/routes/auth.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/autoparts/admin/audit",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/autoparts/admin/catalog",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/autoparts/admin/catalog/:id/moderate",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/autoparts/admin/control-center-module",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/autoparts/admin/metrics",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/autoparts/admin/reports",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/autoparts/admin/reports/:id/decide",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/autoparts/admin/seed-categories",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/autoparts/admin/stores",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/autoparts/admin/stores/:id/review",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/autoparts/admin/stores/:id/suspend",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/autoparts/categories",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/autoparts/center/:storeId/revenue",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/autoparts/conversations",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/autoparts/favorites",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "DELETE",
+      "path": "/autoparts/favorites/stores/:id",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/autoparts/favorites/stores/:id",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "DELETE",
+      "path": "/autoparts/fitment/:id",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/autoparts/fitment/:id",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/autoparts/fitment/vehicles",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/autoparts/garage",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/autoparts/garage",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "DELETE",
+      "path": "/autoparts/garage/:id",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/autoparts/garage/:id",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/autoparts/launch",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/autoparts/listings/:id",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/autoparts/listings/:id/fitment",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/autoparts/listings/:id/publish",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/autoparts/listings/me",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/autoparts/listings/me",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/autoparts/listings/me/:id",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/autoparts/listings/me/:id/fitment",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/autoparts/orders",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/autoparts/orders/:id",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/autoparts/orders/:id/confirm-delivered",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/autoparts/orders/:id/pay",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/autoparts/orders/:id/review",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/autoparts/orders/:id/ship",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/autoparts/orders/:id/verify-payment",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/autoparts/orders/me",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/autoparts/orders/store",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/autoparts/part-offers/:id/accept",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/autoparts/part-offers/:id/decline",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/autoparts/part-requests",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/autoparts/part-requests",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/autoparts/part-requests/:id/offers",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/autoparts/part-requests/:id/offers",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/autoparts/part-requests/me",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/autoparts/products/search",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/autoparts/reports",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/autoparts/reviews/:id/reply",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/autoparts/stores",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/autoparts/stores/:id/reviews",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/autoparts/stores/:id/submit",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/autoparts/stores/:idOrSlug",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/autoparts/stores/me",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/autoparts/stores/me",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/autoparts/stores/me",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/autoparts/vehicles/decode-vin",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/autoparts/vehicles/makes",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/autoparts/vehicles/models",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/autoparts/vehicles/trims",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/autoparts/vehicles/vin/:vin",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/autoparts/vehicles/years",
+      "file": "artifacts/api-server/src/routes/autoparts.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/bazik/return",
+      "file": "artifacts/api-server/src/routes/moncash-pay.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/bazik/webhook",
+      "file": "artifacts/api-server/src/routes/moncash-pay.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/beauty/admin/audit",
+      "file": "artifacts/api-server/src/routes/beauty.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/beauty/admin/businesses",
+      "file": "artifacts/api-server/src/routes/beauty.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/beauty/admin/businesses/:id/decide",
+      "file": "artifacts/api-server/src/routes/beauty.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/beauty/admin/categories",
+      "file": "artifacts/api-server/src/routes/beauty.ts"
+    },
+    {
+      "method": "PUT",
+      "path": "/beauty/admin/categories",
+      "file": "artifacts/api-server/src/routes/beauty.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/beauty/admin/countries",
+      "file": "artifacts/api-server/src/routes/beauty.ts"
+    },
+    {
+      "method": "PUT",
+      "path": "/beauty/admin/countries",
+      "file": "artifacts/api-server/src/routes/beauty.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/beauty/admin/identity/:idvId/decide",
+      "file": "artifacts/api-server/src/routes/beauty.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/beauty/admin/identity/pending",
+      "file": "artifacts/api-server/src/routes/beauty.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/beauty/admin/overview",
+      "file": "artifacts/api-server/src/routes/beauty.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/beauty/admin/reports",
+      "file": "artifacts/api-server/src/routes/beauty.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/beauty/appointments",
+      "file": "artifacts/api-server/src/routes/beauty.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/beauty/appointments/:id",
+      "file": "artifacts/api-server/src/routes/beauty.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/beauty/appointments/:id/cancel",
+      "file": "artifacts/api-server/src/routes/beauty.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/beauty/appointments/:id/pay",
+      "file": "artifacts/api-server/src/routes/beauty.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/beauty/appointments/:id/reschedule",
+      "file": "artifacts/api-server/src/routes/beauty.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/beauty/appointments/:id/review",
+      "file": "artifacts/api-server/src/routes/beauty.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/beauty/appointments/:id/status",
+      "file": "artifacts/api-server/src/routes/beauty.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/beauty/appointments/:id/verify-payment",
+      "file": "artifacts/api-server/src/routes/beauty.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/beauty/appointments/expire-abandoned",
+      "file": "artifacts/api-server/src/routes/beauty.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/beauty/availability",
+      "file": "artifacts/api-server/src/routes/beauty.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/beauty/businesses",
+      "file": "artifacts/api-server/src/routes/beauty.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/beauty/businesses",
+      "file": "artifacts/api-server/src/routes/beauty.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/beauty/businesses/:id",
+      "file": "artifacts/api-server/src/routes/beauty.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/beauty/businesses/:id/portfolio",
+      "file": "artifacts/api-server/src/routes/beauty.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/beauty/businesses/:id/reviews",
+      "file": "artifacts/api-server/src/routes/beauty.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/beauty/categories",
+      "file": "artifacts/api-server/src/routes/beauty.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/beauty/center/:businessId/appointments",
+      "file": "artifacts/api-server/src/routes/beauty.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/beauty/center/:businessId/appointments/manual",
+      "file": "artifacts/api-server/src/routes/beauty.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/beauty/center/:businessId/blocks",
+      "file": "artifacts/api-server/src/routes/beauty.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/beauty/center/:businessId/calendar",
+      "file": "artifacts/api-server/src/routes/beauty.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/beauty/center/:businessId/overview",
+      "file": "artifacts/api-server/src/routes/beauty.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/beauty/center/:businessId/revenue",
+      "file": "artifacts/api-server/src/routes/beauty.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/beauty/conversations",
+      "file": "artifacts/api-server/src/routes/beauty.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/beauty/countries",
+      "file": "artifacts/api-server/src/routes/beauty.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/beauty/favorites",
+      "file": "artifacts/api-server/src/routes/beauty.ts"
+    },
+    {
+      "method": "DELETE",
+      "path": "/beauty/favorites/businesses/:id",
+      "file": "artifacts/api-server/src/routes/beauty.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/beauty/favorites/businesses/:id",
+      "file": "artifacts/api-server/src/routes/beauty.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/beauty/identity/document",
+      "file": "artifacts/api-server/src/routes/beauty.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/beauty/identity/privacy-notice",
+      "file": "artifacts/api-server/src/routes/beauty.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/beauty/launch",
+      "file": "artifacts/api-server/src/routes/beauty.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/beauty/my-appointments",
+      "file": "artifacts/api-server/src/routes/beauty.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/beauty/my-businesses",
+      "file": "artifacts/api-server/src/routes/beauty.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/beauty/my-businesses/:id",
+      "file": "artifacts/api-server/src/routes/beauty.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/beauty/my-businesses/:id",
+      "file": "artifacts/api-server/src/routes/beauty.ts"
+    },
+    {
+      "method": "PUT",
+      "path": "/beauty/my-businesses/:id/hours",
+      "file": "artifacts/api-server/src/routes/beauty.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/beauty/my-businesses/:id/identity",
+      "file": "artifacts/api-server/src/routes/beauty.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/beauty/my-businesses/:id/identity",
+      "file": "artifacts/api-server/src/routes/beauty.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/beauty/my-businesses/:id/portfolio",
+      "file": "artifacts/api-server/src/routes/beauty.ts"
+    },
+    {
+      "method": "DELETE",
+      "path": "/beauty/my-businesses/:id/portfolio/:itemId",
+      "file": "artifacts/api-server/src/routes/beauty.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/beauty/my-businesses/:id/professionals",
+      "file": "artifacts/api-server/src/routes/beauty.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/beauty/my-businesses/:id/professionals/:proId",
+      "file": "artifacts/api-server/src/routes/beauty.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/beauty/my-businesses/:id/services",
+      "file": "artifacts/api-server/src/routes/beauty.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/beauty/my-businesses/:id/services/:serviceId",
+      "file": "artifacts/api-server/src/routes/beauty.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/beauty/professionals/:id",
+      "file": "artifacts/api-server/src/routes/beauty.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/beauty/recently-viewed",
+      "file": "artifacts/api-server/src/routes/beauty.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/beauty/recently-viewed/:businessId",
+      "file": "artifacts/api-server/src/routes/beauty.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/beauty/reports",
+      "file": "artifacts/api-server/src/routes/beauty.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/beauty/reviews/:id/reply",
+      "file": "artifacts/api-server/src/routes/beauty.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/beauty/services/:id",
+      "file": "artifacts/api-server/src/routes/beauty.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/bnpl/checkout",
+      "file": "artifacts/api-server/src/routes/bnpl.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/bnpl/eligibility",
+      "file": "artifacts/api-server/src/routes/bnpl.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/bnpl/settings",
+      "file": "artifacts/api-server/src/routes/bnpl.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/boost-analytics",
+      "file": "artifacts/api-server/src/routes/boostAnalytics.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/boost-analytics/:boostId",
+      "file": "artifacts/api-server/src/routes/boostAnalytics.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/boost-analytics/events",
+      "file": "artifacts/api-server/src/routes/boostAnalytics.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/boost/:boostId/cancel",
+      "file": "artifacts/api-server/src/routes/boost.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/boost/:boostId/video",
+      "file": "artifacts/api-server/src/routes/boost.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/boost/estimate",
+      "file": "artifacts/api-server/src/routes/boost.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/boost/methods",
+      "file": "artifacts/api-server/src/routes/boost.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/boost/my-active",
+      "file": "artifacts/api-server/src/routes/boost.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/boost/native-video/quote",
+      "file": "artifacts/api-server/src/routes/boost.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/boost/random-video",
+      "file": "artifacts/api-server/src/routes/boost.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/boost/verify-stripe-payment",
+      "file": "artifacts/api-server/src/routes/boost.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/boost/video-only",
+      "file": "artifacts/api-server/src/routes/boost.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/booster/analytics",
+      "file": "artifacts/api-server/src/routes/boosterPro.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/booster/audiences",
+      "file": "artifacts/api-server/src/routes/boosterPro.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/booster/audiences",
+      "file": "artifacts/api-server/src/routes/boosterPro.ts"
+    },
+    {
+      "method": "DELETE",
+      "path": "/booster/audiences/:id",
+      "file": "artifacts/api-server/src/routes/boosterPro.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/booster/campaigns",
+      "file": "artifacts/api-server/src/routes/boosterPro.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/booster/campaigns",
+      "file": "artifacts/api-server/src/routes/boosterPro.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/booster/campaigns/:id/pause",
+      "file": "artifacts/api-server/src/routes/boosterPro.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/booster/campaigns/:id/resume",
+      "file": "artifacts/api-server/src/routes/boosterPro.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/booster/events",
+      "file": "artifacts/api-server/src/routes/boosterPro.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/booster/meta",
+      "file": "artifacts/api-server/src/routes/boosterPro.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/bridge/v1/users/search",
+      "file": "artifacts/api-server/src/routes/bridge.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/bridge/v1/wallet/credits",
+      "file": "artifacts/api-server/src/routes/bridge.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/calculator/ask",
+      "file": "artifacts/api-server/src/routes/calculator.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/cart/checkout",
+      "file": "artifacts/api-server/src/routes/transactions.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/cashout/admin/agent/toggle",
+      "file": "artifacts/api-server/src/routes/cashout.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/cashout/admin/agents",
+      "file": "artifacts/api-server/src/routes/cashout.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/cashout/admin/all",
+      "file": "artifacts/api-server/src/routes/cashout.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/cashout/admin/moncash/:requestId/reconcile",
+      "file": "artifacts/api-server/src/routes/cashout.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/cashout/admin/review",
+      "file": "artifacts/api-server/src/routes/cashout.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/cashout/agent-transfer/:id/complete",
+      "file": "artifacts/api-server/src/routes/cashout.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/cashout/agent-transfer/pending",
+      "file": "artifacts/api-server/src/routes/cashout.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/cashout/agent/pending",
+      "file": "artifacts/api-server/src/routes/cashout.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/cashout/agent/verify",
+      "file": "artifacts/api-server/src/routes/cashout.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/cashout/my",
+      "file": "artifacts/api-server/src/routes/cashout.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/cashout/request",
+      "file": "artifacts/api-server/src/routes/cashout.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/cashout/stripe",
+      "file": "artifacts/api-server/src/routes/cashout.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/categories",
+      "file": "artifacts/api-server/src/routes/categories.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/chatbot/message",
+      "file": "artifacts/api-server/src/routes/chatbot.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/chatbot/status",
+      "file": "artifacts/api-server/src/routes/chatbot.ts"
+    },
+    {
+      "method": "DELETE",
+      "path": "/comments/:id",
+      "file": "artifacts/api-server/src/routes/comments.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/comments/:id",
+      "file": "artifacts/api-server/src/routes/comments.ts"
+    },
+    {
+      "method": "DELETE",
+      "path": "/comments/:id/like",
+      "file": "artifacts/api-server/src/routes/comments.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/comments/:id/like",
+      "file": "artifacts/api-server/src/routes/comments.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/comments/:id/reactions",
+      "file": "artifacts/api-server/src/routes/comments.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/commission/quote",
+      "file": "artifacts/api-server/src/routes/transactions.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/conversations",
+      "file": "artifacts/api-server/src/routes/messages.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/conversations",
+      "file": "artifacts/api-server/src/routes/messages.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/conversations/:id/messages",
+      "file": "artifacts/api-server/src/routes/messages.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/conversations/:id/messages",
+      "file": "artifacts/api-server/src/routes/messages.ts"
+    },
+    {
+      "method": "DELETE",
+      "path": "/conversations/:id/messages/:msgId",
+      "file": "artifacts/api-server/src/routes/messages.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/conversations/:id/messages/:msgId/listened",
+      "file": "artifacts/api-server/src/routes/messages.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/conversations/unread-count",
+      "file": "artifacts/api-server/src/routes/messages.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/credit-score/my",
+      "file": "artifacts/api-server/src/routes/credit-score.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/credit-score/user/:id",
+      "file": "artifacts/api-server/src/routes/credit-score.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/delivery",
+      "file": "artifacts/api-server/src/routes/delivery.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/delivery/:id/accept",
+      "file": "artifacts/api-server/src/routes/delivery.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/delivery/:id/confirm-buyer-return",
+      "file": "artifacts/api-server/src/routes/delivery.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/delivery/:id/confirm-return",
+      "file": "artifacts/api-server/src/routes/delivery.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/delivery/:id/contact-driver",
+      "file": "artifacts/api-server/src/routes/delivery.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/delivery/:id/decline",
+      "file": "artifacts/api-server/src/routes/delivery.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/delivery/:id/driver-cancel",
+      "file": "artifacts/api-server/src/routes/delivery.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/delivery/:id/driver-return",
+      "file": "artifacts/api-server/src/routes/delivery.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/delivery/:id/driver-view",
+      "file": "artifacts/api-server/src/routes/delivery.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/delivery/:id/photos",
+      "file": "artifacts/api-server/src/routes/ratings.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/delivery/:id/rate-driver",
+      "file": "artifacts/api-server/src/routes/ratings.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/delivery/:id/rating-status",
+      "file": "artifacts/api-server/src/routes/ratings.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/delivery/:id/report-buyer-absent",
+      "file": "artifacts/api-server/src/routes/delivery.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/delivery/:id/report-failed",
+      "file": "artifacts/api-server/src/routes/delivery.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/delivery/:id/reschedule",
+      "file": "artifacts/api-server/src/routes/delivery.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/delivery/:id/seller-accept",
+      "file": "artifacts/api-server/src/routes/delivery.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/delivery/:id/seller-closed",
+      "file": "artifacts/api-server/src/routes/delivery.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/delivery/:id/seller-status",
+      "file": "artifacts/api-server/src/routes/delivery.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/delivery/:id/seller-verify-code",
+      "file": "artifacts/api-server/src/routes/delivery.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/delivery/:id/status",
+      "file": "artifacts/api-server/src/routes/delivery.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/delivery/:id/tip",
+      "file": "artifacts/api-server/src/routes/delivery.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/delivery/:id/tip",
+      "file": "artifacts/api-server/src/routes/tips.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/delivery/:id/tip-status",
+      "file": "artifacts/api-server/src/routes/tips.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/delivery/:id/verify-code",
+      "file": "artifacts/api-server/src/routes/delivery.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/delivery/application",
+      "file": "artifacts/api-server/src/routes/delivery.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/delivery/application/document",
+      "file": "artifacts/api-server/src/routes/delivery.ts"
+    },
+    {
+      "method": "PUT",
+      "path": "/delivery/application/draft",
+      "file": "artifacts/api-server/src/routes/delivery.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/delivery/application/upload",
+      "file": "artifacts/api-server/src/routes/delivery.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/delivery/apply",
+      "file": "artifacts/api-server/src/routes/delivery.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/delivery/available",
+      "file": "artifacts/api-server/src/routes/delivery.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/delivery/browse",
+      "file": "artifacts/api-server/src/routes/delivery.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/delivery/buyer/active",
+      "file": "artifacts/api-server/src/routes/delivery.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/delivery/calculate-price",
+      "file": "artifacts/api-server/src/routes/delivery.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/delivery/cities",
+      "file": "artifacts/api-server/src/routes/delivery.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/delivery/countries",
+      "file": "artifacts/api-server/src/routes/shipping.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/delivery/driver/location",
+      "file": "artifacts/api-server/src/routes/delivery.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/delivery/driver/stats",
+      "file": "artifacts/api-server/src/routes/delivery.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/delivery/driver/zones",
+      "file": "artifacts/api-server/src/routes/delivery.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/delivery/local-quote",
+      "file": "artifacts/api-server/src/routes/shipping.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/delivery/my",
+      "file": "artifacts/api-server/src/routes/delivery.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/delivery/my-suspension",
+      "file": "artifacts/api-server/src/routes/delivery.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/delivery/seller-self",
+      "file": "artifacts/api-server/src/routes/delivery.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/delivery/tracking/:id",
+      "file": "artifacts/api-server/src/routes/delivery.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/driver/delivery-history",
+      "file": "artifacts/api-server/src/routes/delivery.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/driver/my-application",
+      "file": "artifacts/api-server/src/routes/delivery.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/driver/my-reviews",
+      "file": "artifacts/api-server/src/routes/ratings.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/driver/selfie-session",
+      "file": "artifacts/api-server/src/routes/driverSelfie.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/driver/selfie-session/:id",
+      "file": "artifacts/api-server/src/routes/driverSelfie.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/driver/selfie-session/:id/complete",
+      "file": "artifacts/api-server/src/routes/driverSelfie.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/driver/tip-stats",
+      "file": "artifacts/api-server/src/routes/tips.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/driver/verify-vehicle-photo",
+      "file": "artifacts/api-server/src/routes/vehicle-verify.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/exchange-rate",
+      "file": "artifacts/api-server/src/routes/transactions.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/favorites",
+      "file": "artifacts/api-server/src/routes/favorites.ts"
+    },
+    {
+      "method": "DELETE",
+      "path": "/favorites/:listingId",
+      "file": "artifacts/api-server/src/routes/favorites.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/favorites/:listingId",
+      "file": "artifacts/api-server/src/routes/favorites.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/fintech/admin/orders",
+      "file": "artifacts/api-server/src/routes/fintech.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/fintech/admin/payouts",
+      "file": "artifacts/api-server/src/routes/fintech.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/fintech/admin/stats",
+      "file": "artifacts/api-server/src/routes/fintech.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/fintech/admin/vendors",
+      "file": "artifacts/api-server/src/routes/fintech.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/fintech/admin/vendors/:id/pay",
+      "file": "artifacts/api-server/src/routes/fintech.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/fintech/orders",
+      "file": "artifacts/api-server/src/routes/fintech.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/fintech/orders",
+      "file": "artifacts/api-server/src/routes/fintech.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/fintech/orders/:id/complete",
+      "file": "artifacts/api-server/src/routes/fintech.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/fintech/vendor/me",
+      "file": "artifacts/api-server/src/routes/fintech.ts"
+    },
+    {
+      "method": "PUT",
+      "path": "/fintech/vendor/me",
+      "file": "artifacts/api-server/src/routes/fintech.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/fintech/vendor/orders",
+      "file": "artifacts/api-server/src/routes/fintech.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/fintech/vendor/payouts",
+      "file": "artifacts/api-server/src/routes/fintech.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/fintech/vendor/stats",
+      "file": "artifacts/api-server/src/routes/fintech.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/fintech/vendors",
+      "file": "artifacts/api-server/src/routes/fintech.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/flex-card/me",
+      "file": "artifacts/api-server/src/routes/flex-card.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/flex-card/repay",
+      "file": "artifacts/api-server/src/routes/flex-card.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/flexa-ai/admin-assist",
+      "file": "artifacts/api-server/src/routes/flexaAi.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/flexa-ai/autoparts-scan",
+      "file": "artifacts/api-server/src/routes/flexaAi.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/flexa-ai/boost-recommend",
+      "file": "artifacts/api-server/src/routes/flexaAi.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/flexa-ai/product-assist",
+      "file": "artifacts/api-server/src/routes/flexaAi.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/flexa-ai/product-description",
+      "file": "artifacts/api-server/src/routes/flexaAi.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/flexa-ai/restaurant-assist",
+      "file": "artifacts/api-server/src/routes/flexaAi.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/flexa-ai/scan-product",
+      "file": "artifacts/api-server/src/routes/flexaAi.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/flexa-ai/seller-insights",
+      "file": "artifacts/api-server/src/routes/flexaAi.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/flexa-ai/status",
+      "file": "artifacts/api-server/src/routes/flexaAi.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/flexa-ai/support",
+      "file": "artifacts/api-server/src/routes/flexaAi.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/flexa-ai/translate",
+      "file": "artifacts/api-server/src/routes/flexaAi.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/fraud/fingerprint",
+      "file": "artifacts/api-server/src/routes/fraud.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/friend-pay-request",
+      "file": "artifacts/api-server/src/routes/transfers.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/healthz",
+      "file": "artifacts/api-server/src/routes/health.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/home/banners",
+      "file": "artifacts/api-server/src/routes/homeBanners.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/jobs",
+      "file": "artifacts/api-server/src/routes/jobs.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/jobs",
+      "file": "artifacts/api-server/src/routes/jobs.ts"
+    },
+    {
+      "method": "DELETE",
+      "path": "/jobs/:id",
+      "file": "artifacts/api-server/src/routes/jobs.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/jobs/:id",
+      "file": "artifacts/api-server/src/routes/jobs.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/jobs/:id/applications",
+      "file": "artifacts/api-server/src/routes/jobs.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/jobs/:id/applications/:appId",
+      "file": "artifacts/api-server/src/routes/jobs.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/jobs/:id/apply",
+      "file": "artifacts/api-server/src/routes/jobs.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/jobs/:id/claim",
+      "file": "artifacts/api-server/src/routes/jobs.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/jobs/:id/pay",
+      "file": "artifacts/api-server/src/routes/jobs.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/jobs/employer-apply",
+      "file": "artifacts/api-server/src/routes/jobs.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/jobs/employer-status",
+      "file": "artifacts/api-server/src/routes/jobs.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/jobs/me",
+      "file": "artifacts/api-server/src/routes/jobs.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/jobs/my-applications",
+      "file": "artifacts/api-server/src/routes/jobs.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/kyc/status",
+      "file": "artifacts/api-server/src/routes/kyc.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/kyc/submit",
+      "file": "artifacts/api-server/src/routes/kyc.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/listings",
+      "file": "artifacts/api-server/src/routes/listings.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/listings",
+      "file": "artifacts/api-server/src/routes/listings.ts"
+    },
+    {
+      "method": "DELETE",
+      "path": "/listings/:id",
+      "file": "artifacts/api-server/src/routes/listings.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/listings/:id",
+      "file": "artifacts/api-server/src/routes/listings.ts"
+    },
+    {
+      "method": "PUT",
+      "path": "/listings/:id",
+      "file": "artifacts/api-server/src/routes/listings.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/listings/:id/appeal",
+      "file": "artifacts/api-server/src/routes/listings.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/listings/:id/boost",
+      "file": "artifacts/api-server/src/routes/listings.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/listings/:id/boost/confirm",
+      "file": "artifacts/api-server/src/routes/boost.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/listings/:id/boost/initiate",
+      "file": "artifacts/api-server/src/routes/boost.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/listings/:id/boost/stripe-checkout",
+      "file": "artifacts/api-server/src/routes/boost.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/listings/:id/boosts",
+      "file": "artifacts/api-server/src/routes/boost.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/listings/:id/comments",
+      "file": "artifacts/api-server/src/routes/comments.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/listings/:id/comments",
+      "file": "artifacts/api-server/src/routes/comments.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/listings/:id/engagement",
+      "file": "artifacts/api-server/src/routes/engagement.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/listings/:id/impression",
+      "file": "artifacts/api-server/src/routes/listings.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/listings/:id/mark-sold",
+      "file": "artifacts/api-server/src/routes/listings.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/listings/:id/purchase",
+      "file": "artifacts/api-server/src/routes/listings.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/listings/:id/ratings",
+      "file": "artifacts/api-server/src/routes/engagement.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/listings/:id/ratings",
+      "file": "artifacts/api-server/src/routes/engagement.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/listings/:id/reactions",
+      "file": "artifacts/api-server/src/routes/engagement.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/listings/:id/restock",
+      "file": "artifacts/api-server/src/routes/listings.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/listings/:id/resubmit",
+      "file": "artifacts/api-server/src/routes/listings.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/listings/:id/share",
+      "file": "artifacts/api-server/src/routes/listings.ts"
+    },
+    {
+      "method": "DELETE",
+      "path": "/listings/:id/video",
+      "file": "artifacts/api-server/src/routes/listings.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/listings/:id/view",
+      "file": "artifacts/api-server/src/routes/listings.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/listings/boosted-feed",
+      "file": "artifacts/api-server/src/routes/listings.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/listings/featured",
+      "file": "artifacts/api-server/src/routes/listings.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/listings/foryou",
+      "file": "artifacts/api-server/src/routes/listings.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/listings/my-count",
+      "file": "artifacts/api-server/src/routes/listings.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/listings/personalized",
+      "file": "artifacts/api-server/src/routes/listings.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/listings/search-history",
+      "file": "artifacts/api-server/src/routes/listings.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/listings/search-history",
+      "file": "artifacts/api-server/src/routes/listings.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/listings/trending",
+      "file": "artifacts/api-server/src/routes/listings.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/listings/visual-search",
+      "file": "artifacts/api-server/src/routes/visual-search.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/loans/:id/retry-payment",
+      "file": "artifacts/api-server/src/routes/loans.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/loans/apply",
+      "file": "artifacts/api-server/src/routes/loans.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/loans/eligibility",
+      "file": "artifacts/api-server/src/routes/loans.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/loans/my",
+      "file": "artifacts/api-server/src/routes/loans.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/loans/my/installments",
+      "file": "artifacts/api-server/src/routes/loans.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/locations/autocomplete",
+      "file": "artifacts/api-server/src/routes/locations.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/manager/me",
+      "file": "artifacts/api-server/src/routes/storeManager.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/manager/orders",
+      "file": "artifacts/api-server/src/routes/storeManager.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/manager/orders/:id/ready",
+      "file": "artifacts/api-server/src/routes/storeManager.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/me/addresses",
+      "file": "artifacts/api-server/src/routes/userAddresses.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/me/addresses",
+      "file": "artifacts/api-server/src/routes/userAddresses.ts"
+    },
+    {
+      "method": "DELETE",
+      "path": "/me/addresses/:id",
+      "file": "artifacts/api-server/src/routes/userAddresses.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/me/addresses/:id",
+      "file": "artifacts/api-server/src/routes/userAddresses.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/me/addresses/:id/default",
+      "file": "artifacts/api-server/src/routes/userAddresses.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/me/country",
+      "file": "artifacts/api-server/src/routes/users.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/me/location",
+      "file": "artifacts/api-server/src/routes/users.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/me/phone-change-confirm",
+      "file": "artifacts/api-server/src/routes/users.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/me/phone-change-request",
+      "file": "artifacts/api-server/src/routes/users.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/me/phone-verify-confirm",
+      "file": "artifacts/api-server/src/routes/users.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/me/phone-verify-request",
+      "file": "artifacts/api-server/src/routes/users.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/media-reviews/:id",
+      "file": "artifacts/api-server/src/routes/mediaReviews.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/media-reviews/:id/appeal",
+      "file": "artifacts/api-server/src/routes/mediaReviews.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/media-reviews/:id/replace",
+      "file": "artifacts/api-server/src/routes/mediaReviews.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/media-reviews/mine",
+      "file": "artifacts/api-server/src/routes/mediaReviews.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/messages/:id/translate",
+      "file": "artifacts/api-server/src/routes/translation.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/moncash/otp/send",
+      "file": "artifacts/api-server/src/routes/moncash-otp.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/moncash/otp/verify",
+      "file": "artifacts/api-server/src/routes/moncash-otp.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/moncash/pay",
+      "file": "artifacts/api-server/src/routes/moncash-pay.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/moncash/return",
+      "file": "artifacts/api-server/src/routes/moncash-pay.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/music",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "DELETE",
+      "path": "/music/:id",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/music/:id",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "PUT",
+      "path": "/music/:id",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/music/:id/buy",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/music/:id/buy/wallet",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/music/:id/comments",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/music/:id/comments",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/music/:id/dislike",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/music/:id/download",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/music/:id/engagement",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/music/:id/like",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/music/:id/likes",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/music/:id/play-progress",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/music/activity",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/music/artist/earnings",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/music/artist/plan",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/music/artist/stats",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/music/artist/subscribe",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/music/artist/subscribe/wallet",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/music/artist/withdraw",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/music/cleanup-orphan",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "DELETE",
+      "path": "/music/comments/:commentId",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/music/comments/:commentId/reactions",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/music/diagnose",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/music/home",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/music/impression",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/music/library",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/music/me/history",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/music/me/playlists",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/music/me/playlists",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "DELETE",
+      "path": "/music/me/playlists/:id",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/music/me/playlists/:id",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "PUT",
+      "path": "/music/me/playlists/:id/reorder",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/music/me/playlists/:id/tracks",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "DELETE",
+      "path": "/music/me/playlists/:id/tracks/:trackId",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/music/personalized",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/music/playlists",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/music/playlists/:id",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/music/purchased",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/music/register",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/music/sponsored-ad",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/music/stream-url/:trackId",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/music/stream/*key",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/music/tracks",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/music/upload",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/music/upload-signature",
+      "file": "artifacts/api-server/src/routes/music.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/notifications",
+      "file": "artifacts/api-server/src/routes/notifications.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/notifications/:id",
+      "file": "artifacts/api-server/src/routes/notifications.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/notifications/:id/read",
+      "file": "artifacts/api-server/src/routes/notifications.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/notifications/read-all",
+      "file": "artifacts/api-server/src/routes/notifications.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/notifications/unread-count",
+      "file": "artifacts/api-server/src/routes/notifications.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/notifications/video-ready",
+      "file": "artifacts/api-server/src/routes/notifications.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/offers",
+      "file": "artifacts/api-server/src/routes/offers.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/offers",
+      "file": "artifacts/api-server/src/routes/offers.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/offers/:id/accept",
+      "file": "artifacts/api-server/src/routes/offers.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/offers/:id/accept-counter",
+      "file": "artifacts/api-server/src/routes/offers.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/offers/:id/counter",
+      "file": "artifacts/api-server/src/routes/offers.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/offers/:id/reject",
+      "file": "artifacts/api-server/src/routes/offers.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/offers/stream",
+      "file": "artifacts/api-server/src/routes/offers.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/og/:id",
+      "file": "artifacts/api-server/src/routes/og.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/og/music/:id",
+      "file": "artifacts/api-server/src/routes/og.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/orders/:id",
+      "file": "artifacts/api-server/src/routes/transactions.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/orders/:id/card-cancellation",
+      "file": "artifacts/api-server/src/routes/cardCancellation.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/orders/:id/confirm-delivery",
+      "file": "artifacts/api-server/src/routes/transactions.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/orders/:id/deliver",
+      "file": "artifacts/api-server/src/routes/transactions.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/orders/:id/label",
+      "file": "artifacts/api-server/src/routes/transactions.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/orders/:id/pickup-update",
+      "file": "artifacts/api-server/src/routes/transactions.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/orders/:id/return",
+      "file": "artifacts/api-server/src/routes/returns.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/orders/:id/return",
+      "file": "artifacts/api-server/src/routes/returns.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/orders/:id/seller-confirm-bus-code",
+      "file": "artifacts/api-server/src/routes/transactions.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/orders/:id/seller-reject",
+      "file": "artifacts/api-server/src/routes/transactions.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/orders/:id/ship",
+      "file": "artifacts/api-server/src/routes/transactions.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/orders/:id/shipping-address",
+      "file": "artifacts/api-server/src/routes/transactions.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/orders/:id/simulate-tracking",
+      "file": "artifacts/api-server/src/routes/transactions.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/orders/:id/tracking",
+      "file": "artifacts/api-server/src/routes/shipping.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/orders/:id/tracking",
+      "file": "artifacts/api-server/src/routes/shipping.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/orders/:id/tracking",
+      "file": "artifacts/api-server/src/routes/trackingCenter.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/orders/carriers",
+      "file": "artifacts/api-server/src/routes/transactions.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/orders/purchases",
+      "file": "artifacts/api-server/src/routes/transactions.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/orders/sales",
+      "file": "artifacts/api-server/src/routes/transactions.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/otp/send",
+      "file": "artifacts/api-server/src/routes/phone-otp.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/otp/verify",
+      "file": "artifacts/api-server/src/routes/phone-otp.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/payment-providers/enabled",
+      "file": "artifacts/api-server/src/routes/payment-providers.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/payment-providers/numbers",
+      "file": "artifacts/api-server/src/routes/payment-providers.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/payment-providers/usdt-wallet",
+      "file": "artifacts/api-server/src/routes/payment-providers.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/presence/ping",
+      "file": "artifacts/api-server/src/routes/presence.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/promo-purchase-commissions/my",
+      "file": "artifacts/api-server/src/routes/promoPurchaseCommissions.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/promo-purchase-commissions/regenerate-code",
+      "file": "artifacts/api-server/src/routes/promoPurchaseCommissions.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/promo-purchase-commissions/withdraw",
+      "file": "artifacts/api-server/src/routes/promoPurchaseCommissions.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/promo/campaign",
+      "file": "artifacts/api-server/src/routes/promo.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/promo/progress",
+      "file": "artifacts/api-server/src/routes/promo.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/promo/validate",
+      "file": "artifacts/api-server/src/routes/promo.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/push/apns-debug",
+      "file": "artifacts/api-server/src/routes/push.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/push/apns-debug",
+      "file": "artifacts/api-server/src/routes/push.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/push/apns-status",
+      "file": "artifacts/api-server/src/routes/push.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/push/apns-token",
+      "file": "artifacts/api-server/src/routes/push.ts"
+    },
+    {
+      "method": "DELETE",
+      "path": "/push/expo-token",
+      "file": "artifacts/api-server/src/routes/push.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/push/expo-token",
+      "file": "artifacts/api-server/src/routes/push.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/push/manual-recipients",
+      "file": "artifacts/api-server/src/routes/push.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/push/manual-send",
+      "file": "artifacts/api-server/src/routes/push.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/push/subscribe",
+      "file": "artifacts/api-server/src/routes/push.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/push/test-apns",
+      "file": "artifacts/api-server/src/routes/push.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/push/test-expo",
+      "file": "artifacts/api-server/src/routes/push.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/push/test-ios-latest",
+      "file": "artifacts/api-server/src/routes/push.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/push/tokens",
+      "file": "artifacts/api-server/src/routes/push.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/push/tokens/detail",
+      "file": "artifacts/api-server/src/routes/push.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/push/unsubscribe",
+      "file": "artifacts/api-server/src/routes/push.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/push/vapid-public-key",
+      "file": "artifacts/api-server/src/routes/push.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/recovery/get-questions",
+      "file": "artifacts/api-server/src/routes/recovery.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/recovery/has-questions",
+      "file": "artifacts/api-server/src/routes/recovery.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/recovery/my-questions",
+      "file": "artifacts/api-server/src/routes/recovery.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/recovery/questions-list",
+      "file": "artifacts/api-server/src/routes/recovery.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/recovery/resend-otp",
+      "file": "artifacts/api-server/src/routes/recovery.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/recovery/reset-password",
+      "file": "artifacts/api-server/src/routes/recovery.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/recovery/setup-questions",
+      "file": "artifacts/api-server/src/routes/recovery.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/recovery/start",
+      "file": "artifacts/api-server/src/routes/recovery.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/recovery/verify-otp",
+      "file": "artifacts/api-server/src/routes/recovery.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/recovery/verify-security",
+      "file": "artifacts/api-server/src/routes/recovery.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/referral/history",
+      "file": "artifacts/api-server/src/routes/referralDashboard.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/referral/me",
+      "file": "artifacts/api-server/src/routes/referralDashboard.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/referral/payout",
+      "file": "artifacts/api-server/src/routes/referralDashboard.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/referral/top",
+      "file": "artifacts/api-server/src/routes/referralDashboard.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/referrals/leaderboard",
+      "file": "artifacts/api-server/src/routes/referrals.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/referrals/my-stats",
+      "file": "artifacts/api-server/src/routes/referrals.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/reports",
+      "file": "artifacts/api-server/src/routes/reports.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/restaurants",
+      "file": "artifacts/api-server/src/routes/restaurants.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/restaurants",
+      "file": "artifacts/api-server/src/routes/restaurants.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/restaurants/:id",
+      "file": "artifacts/api-server/src/routes/restaurants.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/restaurants/:id",
+      "file": "artifacts/api-server/src/routes/restaurants.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/restaurants/:id/conversations",
+      "file": "artifacts/api-server/src/routes/restaurants.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/restaurants/:id/daily-menu",
+      "file": "artifacts/api-server/src/routes/restaurants.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/restaurants/:id/daily-menu/items",
+      "file": "artifacts/api-server/src/routes/restaurants.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/restaurants/:id/daily-menu/items/:itemId",
+      "file": "artifacts/api-server/src/routes/restaurants.ts"
+    },
+    {
+      "method": "PUT",
+      "path": "/restaurants/:id/delivery",
+      "file": "artifacts/api-server/src/routes/restaurants.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/restaurants/:id/delivery-quote",
+      "file": "artifacts/api-server/src/routes/restaurants.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/restaurants/:id/delivery-staff",
+      "file": "artifacts/api-server/src/routes/restaurants.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/restaurants/:id/delivery-staff",
+      "file": "artifacts/api-server/src/routes/restaurants.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/restaurants/:id/delivery-staff/:staffId",
+      "file": "artifacts/api-server/src/routes/restaurants.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/restaurants/:id/dish-comments",
+      "file": "artifacts/api-server/src/routes/restaurants.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/restaurants/:id/dish-comments",
+      "file": "artifacts/api-server/src/routes/restaurants.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/restaurants/:id/dish-comments/:commentId/reply",
+      "file": "artifacts/api-server/src/routes/restaurants.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/restaurants/:id/dish-models",
+      "file": "artifacts/api-server/src/routes/restaurants.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/restaurants/:id/dish-models",
+      "file": "artifacts/api-server/src/routes/restaurants.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/restaurants/:id/dish-models/:dishId",
+      "file": "artifacts/api-server/src/routes/restaurants.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/restaurants/:id/dish-models/:dishId/option-groups",
+      "file": "artifacts/api-server/src/routes/restaurants.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/restaurants/:id/dish-models/:dishId/options",
+      "file": "artifacts/api-server/src/routes/restaurants.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/restaurants/:id/food-safety",
+      "file": "artifacts/api-server/src/routes/restaurants.ts"
+    },
+    {
+      "method": "PUT",
+      "path": "/restaurants/:id/hours",
+      "file": "artifacts/api-server/src/routes/restaurants.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/restaurants/:id/identity",
+      "file": "artifacts/api-server/src/routes/restaurants.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/restaurants/:id/operating-location",
+      "file": "artifacts/api-server/src/routes/restaurants.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/restaurants/:id/option-groups/:groupId/options",
+      "file": "artifacts/api-server/src/routes/restaurants.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/restaurants/:id/orders",
+      "file": "artifacts/api-server/src/routes/restaurants.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/restaurants/:id/orders",
+      "file": "artifacts/api-server/src/routes/restaurants.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/restaurants/:id/owner-stats",
+      "file": "artifacts/api-server/src/routes/restaurants.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/restaurants/:id/ratings",
+      "file": "artifacts/api-server/src/routes/restaurants.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/restaurants/:id/reports",
+      "file": "artifacts/api-server/src/routes/restaurants.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/restaurants/:id/reservations",
+      "file": "artifacts/api-server/src/routes/restaurants.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/restaurants/:id/reservations",
+      "file": "artifacts/api-server/src/routes/restaurants.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/restaurants/:id/stats",
+      "file": "artifacts/api-server/src/routes/restaurants.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/restaurants/food-safety/quiz",
+      "file": "artifacts/api-server/src/routes/restaurants.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/restaurants/identity/document",
+      "file": "artifacts/api-server/src/routes/restaurants.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/restaurants/identity/privacy-notice",
+      "file": "artifacts/api-server/src/routes/restaurants.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/restaurants/launch",
+      "file": "artifacts/api-server/src/routes/restaurants.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/restaurants/me/notifications",
+      "file": "artifacts/api-server/src/routes/restaurants.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/restaurants/me/orders",
+      "file": "artifacts/api-server/src/routes/restaurants.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/restaurants/me/orders/:orderId",
+      "file": "artifacts/api-server/src/routes/restaurants.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/restaurants/me/orders/:orderId/assign-staff",
+      "file": "artifacts/api-server/src/routes/restaurants.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/restaurants/me/orders/:orderId/confirm-pin",
+      "file": "artifacts/api-server/src/routes/restaurants.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/restaurants/me/orders/:orderId/failed-delivery",
+      "file": "artifacts/api-server/src/routes/restaurants.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/restaurants/me/orders/:orderId/refund",
+      "file": "artifacts/api-server/src/routes/restaurants.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/restaurants/me/reservations",
+      "file": "artifacts/api-server/src/routes/restaurants.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/restaurants/me/reservations/:reservationId",
+      "file": "artifacts/api-server/src/routes/restaurants.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/restaurants/mine",
+      "file": "artifacts/api-server/src/routes/restaurants.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/returns/:returnId/buyer-ship",
+      "file": "artifacts/api-server/src/routes/returns.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/returns/:returnId/seller-respond",
+      "file": "artifacts/api-server/src/routes/returns.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/reviews",
+      "file": "artifacts/api-server/src/routes/reviews.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/sales/dashboard",
+      "file": "artifacts/api-server/src/routes/transactions.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/sales/summary",
+      "file": "artifacts/api-server/src/routes/transactions.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/search/global",
+      "file": "artifacts/api-server/src/routes/global-search.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/search/global",
+      "file": "artifacts/api-server/src/routes/global-search.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/seller-verification/business-docs",
+      "file": "artifacts/api-server/src/routes/sellerVerification.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/seller-verification/business-docs/skip",
+      "file": "artifacts/api-server/src/routes/sellerVerification.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/seller-verification/documents/file",
+      "file": "artifacts/api-server/src/routes/sellerVerification.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/seller-verification/status",
+      "file": "artifacts/api-server/src/routes/sellerVerification.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/seller-verification/submit",
+      "file": "artifacts/api-server/src/routes/sellerVerification.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/seller/analytics",
+      "file": "artifacts/api-server/src/routes/sellerAnalytics.ts"
+    },
+    {
+      "method": "DELETE",
+      "path": "/seller/manager",
+      "file": "artifacts/api-server/src/routes/storeManager.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/seller/manager",
+      "file": "artifacts/api-server/src/routes/storeManager.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/seller/manager/invite",
+      "file": "artifacts/api-server/src/routes/storeManager.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/seller/payout-account",
+      "file": "artifacts/api-server/src/routes/seller-payouts.ts"
+    },
+    {
+      "method": "PUT",
+      "path": "/seller/payout-account",
+      "file": "artifacts/api-server/src/routes/seller-payouts.ts"
+    },
+    {
+      "method": "PUT",
+      "path": "/seller/payout-account/bank",
+      "file": "artifacts/api-server/src/routes/seller-payouts.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/seller/payout-account/card-method",
+      "file": "artifacts/api-server/src/routes/seller-payouts.ts"
+    },
+    {
+      "method": "PUT",
+      "path": "/seller/payout-account/moncash",
+      "file": "artifacts/api-server/src/routes/seller-payouts.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/seo/categories/:slug",
+      "file": "artifacts/api-server/src/routes/seo.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/seo/listings/:id",
+      "file": "artifacts/api-server/src/routes/seo.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/services/admin/audit",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/services/admin/bookings/:id/pin-recovery-issue",
+      "file": "artifacts/api-server/src/routes/servicesSafety.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/services/admin/businesses",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/services/admin/businesses/:id/decide",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/services/admin/categories",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "PUT",
+      "path": "/services/admin/categories",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/services/admin/control-center-module",
+      "file": "artifacts/api-server/src/routes/servicesSafety.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/services/admin/countries",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "PUT",
+      "path": "/services/admin/countries",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/services/admin/identity/:id/decide",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/services/admin/live-monitoring",
+      "file": "artifacts/api-server/src/routes/servicesSafety.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/services/admin/live-monitoring/:bookingId",
+      "file": "artifacts/api-server/src/routes/servicesSafety.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/services/admin/overview",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/services/admin/reports",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/services/admin/safety-alerts/:id",
+      "file": "artifacts/api-server/src/routes/servicesSafety.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/services/availability",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/services/bookings",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/services/bookings/:id",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/services/bookings/:id/cancel",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "DELETE",
+      "path": "/services/bookings/:id/live-location",
+      "file": "artifacts/api-server/src/routes/servicesSafety.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/services/bookings/:id/live-location",
+      "file": "artifacts/api-server/src/routes/servicesSafety.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/services/bookings/:id/pay",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/services/bookings/:id/pin-recovery",
+      "file": "artifacts/api-server/src/routes/servicesSafety.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/services/bookings/:id/reschedule",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/services/bookings/:id/review",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/services/bookings/:id/status",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/services/bookings/:id/verify-end-pin",
+      "file": "artifacts/api-server/src/routes/servicesSafety.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/services/bookings/:id/verify-start-pin",
+      "file": "artifacts/api-server/src/routes/servicesSafety.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/services/businesses",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/services/businesses",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/services/businesses/:id",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/services/businesses/:id/portfolio",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/services/businesses/:id/reviews",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/services/categories",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/services/center/:businessId/blocks",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/services/center/:businessId/bookings",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/services/center/:businessId/bookings/manual",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/services/center/:businessId/calendar",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/services/center/:businessId/overview",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/services/center/:businessId/quotes",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/services/center/:businessId/revenue",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/services/conversations",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/services/countries",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/services/digital/ai/listing-assist",
+      "file": "artifacts/api-server/src/routes/digitalServices.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/services/digital/checkout",
+      "file": "artifacts/api-server/src/routes/digitalServices.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/services/digital/custom-offers",
+      "file": "artifacts/api-server/src/routes/digitalServices.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/services/digital/custom-offers",
+      "file": "artifacts/api-server/src/routes/digitalServices.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/services/digital/custom-offers/:id",
+      "file": "artifacts/api-server/src/routes/digitalServices.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/services/digital/listings",
+      "file": "artifacts/api-server/src/routes/digitalServices.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/services/digital/listings",
+      "file": "artifacts/api-server/src/routes/digitalServices.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/services/digital/listings/:id",
+      "file": "artifacts/api-server/src/routes/digitalServices.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/services/digital/listings/:id",
+      "file": "artifacts/api-server/src/routes/digitalServices.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/services/digital/listings/:id/checkout",
+      "file": "artifacts/api-server/src/routes/digitalServices.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/services/digital/listings/:id/packages",
+      "file": "artifacts/api-server/src/routes/digitalServices.ts"
+    },
+    {
+      "method": "PUT",
+      "path": "/services/digital/listings/:id/packages",
+      "file": "artifacts/api-server/src/routes/digitalServices.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/services/digital/listings/:id/reviews",
+      "file": "artifacts/api-server/src/routes/digitalServices.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/services/digital/orders",
+      "file": "artifacts/api-server/src/routes/digitalServices.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/services/digital/orders",
+      "file": "artifacts/api-server/src/routes/digitalServices.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/services/digital/orders/:id",
+      "file": "artifacts/api-server/src/routes/digitalServices.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/services/digital/orders/:id",
+      "file": "artifacts/api-server/src/routes/digitalServices.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/services/digital/orders/:id/checkout",
+      "file": "artifacts/api-server/src/routes/digitalServices.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/services/digital/orders/:id/disputes",
+      "file": "artifacts/api-server/src/routes/digitalServices.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/services/digital/orders/:id/files",
+      "file": "artifacts/api-server/src/routes/digitalServices.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/services/digital/orders/:id/files",
+      "file": "artifacts/api-server/src/routes/digitalServices.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/services/digital/orders/:id/pay",
+      "file": "artifacts/api-server/src/routes/digitalServices.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/services/digital/orders/:id/reviews",
+      "file": "artifacts/api-server/src/routes/digitalServices.ts"
+    },
+    {
+      "method": "PUT",
+      "path": "/services/digital/profile",
+      "file": "artifacts/api-server/src/routes/digitalServices.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/services/digital/profile/me",
+      "file": "artifacts/api-server/src/routes/digitalServices.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/services/digital/profiles/:userId",
+      "file": "artifacts/api-server/src/routes/digitalServices.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/services/favorites",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "DELETE",
+      "path": "/services/favorites/businesses/:id",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/services/favorites/businesses/:id",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/services/hub",
+      "file": "artifacts/api-server/src/routes/digitalServices.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/services/identity/document",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/services/incidents",
+      "file": "artifacts/api-server/src/routes/servicesSafety.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/services/launch",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/services/my-bookings",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/services/my-businesses",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/services/my-businesses/:id",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/services/my-businesses/:id",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "PUT",
+      "path": "/services/my-businesses/:id/hours",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/services/my-businesses/:id/identity",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/services/my-businesses/:id/identity",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/services/my-businesses/:id/licenses",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/services/my-businesses/:id/licenses",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/services/my-businesses/:id/licenses/:licenseId",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/services/my-businesses/:id/offerings",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/services/my-businesses/:id/offerings/:offeringId",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/services/my-businesses/:id/portfolio",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "DELETE",
+      "path": "/services/my-businesses/:id/portfolio/:itemId",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/services/my-businesses/:id/professionals",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/services/my-businesses/:id/professionals/:proId",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/services/my-businesses/:id/services",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/services/my-businesses/:id/services/:serviceId",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/services/my-businesses/:id/staff",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/services/my-businesses/:id/staff/:staffId",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/services/my-notifications",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/services/my-quotes",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/services/offerings/:id",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/services/professionals/:id",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/services/quotes",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/services/quotes/:id/accept",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/services/quotes/:id/convert-to-booking",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/services/quotes/:id/reject",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/services/quotes/:id/respond",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/services/recently-viewed",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/services/recently-viewed/:businessId",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/services/reports",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/services/reservations",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "DELETE",
+      "path": "/services/reservations/:id",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/services/reviews/:id/reply",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/services/safety/eligibility",
+      "file": "artifacts/api-server/src/routes/servicesSafety.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/services/safety/emergency",
+      "file": "artifacts/api-server/src/routes/servicesSafety.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/services/safety/trusted-contacts",
+      "file": "artifacts/api-server/src/routes/servicesSafety.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/services/safety/trusted-contacts",
+      "file": "artifacts/api-server/src/routes/servicesSafety.ts"
+    },
+    {
+      "method": "DELETE",
+      "path": "/services/safety/trusted-contacts/:id",
+      "file": "artifacts/api-server/src/routes/servicesSafety.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/services/safety/trusted-contacts/:id",
+      "file": "artifacts/api-server/src/routes/servicesSafety.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/services/services/:id",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/services/staff/:id",
+      "file": "artifacts/api-server/src/routes/services.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/shipments/:trackingId",
+      "file": "artifacts/api-server/src/routes/trackingCenter.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/shipping/carriers",
+      "file": "artifacts/api-server/src/routes/shipping.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/shipping/countries",
+      "file": "artifacts/api-server/src/routes/shipping.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/shipping/quote",
+      "file": "artifacts/api-server/src/routes/shipping.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/shipping/return-policy",
+      "file": "artifacts/api-server/src/routes/shipping.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/sitemap-categories.xml",
+      "file": "artifacts/api-server/src/routes/sitemap.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/sitemap-listings.xml",
+      "file": "artifacts/api-server/src/routes/sitemap.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/smart-scan/barcode",
+      "file": "artifacts/api-server/src/routes/smartScan.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/smart-scan/history",
+      "file": "artifacts/api-server/src/routes/smartScan.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/smart-scan/manual",
+      "file": "artifacts/api-server/src/routes/smartScan.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/smart-scan/photo",
+      "file": "artifacts/api-server/src/routes/smartScan.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/smart-scan/qr",
+      "file": "artifacts/api-server/src/routes/smartScan.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/smart-scan/qr/generate",
+      "file": "artifacts/api-server/src/routes/smartScan.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/stats/home",
+      "file": "artifacts/api-server/src/routes/stats.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/storage/uploads/chunk-finalize/:uploadId",
+      "file": "artifacts/api-server/src/routes/storage.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/storage/uploads/chunk-init",
+      "file": "artifacts/api-server/src/routes/storage.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/storage/uploads/chunk-status/:uploadId",
+      "file": "artifacts/api-server/src/routes/storage.ts"
+    },
+    {
+      "method": "PUT",
+      "path": "/storage/uploads/chunk/:uploadId/:index",
+      "file": "artifacts/api-server/src/routes/storage.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/storage/uploads/image-fallback",
+      "file": "artifacts/api-server/src/routes/s3-upload.ts"
+    },
+    {
+      "method": "PUT",
+      "path": "/storage/uploads/put-proxy/:token",
+      "file": "artifacts/api-server/src/routes/storage.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/storage/uploads/request-url",
+      "file": "artifacts/api-server/src/routes/storage.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/storage/video-stream",
+      "file": "artifacts/api-server/src/routes/storage.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/storage/wasabi-image",
+      "file": "artifacts/api-server/src/routes/storage.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/stripe/checkout",
+      "file": "artifacts/api-server/src/routes/stripeCheckout.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/stripe/checkout/activate",
+      "file": "artifacts/api-server/src/routes/stripeCheckout.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/stripe/checkout/complete-redirect",
+      "file": "artifacts/api-server/src/routes/stripeCheckout.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/stripe/checkout/session",
+      "file": "artifacts/api-server/src/routes/stripeCheckout.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/stripe/config",
+      "file": "artifacts/api-server/src/routes/stripeCheckout.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/stripe/connect/dashboard",
+      "file": "artifacts/api-server/src/routes/stripeConnect.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/stripe/connect/onboard",
+      "file": "artifacts/api-server/src/routes/stripeConnect.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/stripe/connect/refresh",
+      "file": "artifacts/api-server/src/routes/stripeConnect.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/stripe/connect/status",
+      "file": "artifacts/api-server/src/routes/stripeConnect.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/stripe/payment-intent",
+      "file": "artifacts/api-server/src/routes/stripeCheckout.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/stripe/payment-methods",
+      "file": "artifacts/api-server/src/routes/stripeCheckout.ts"
+    },
+    {
+      "method": "DELETE",
+      "path": "/stripe/payment-methods/:id",
+      "file": "artifacts/api-server/src/routes/stripeCheckout.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/subscription/android/purchase-status",
+      "file": "artifacts/api-server/src/routes/subscription.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/subscription/android/status",
+      "file": "artifacts/api-server/src/routes/subscription.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/subscription/cancel",
+      "file": "artifacts/api-server/src/routes/subscription.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/subscription/checkout",
+      "file": "artifacts/api-server/src/routes/subscription.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/subscription/checkout/verify",
+      "file": "artifacts/api-server/src/routes/subscription.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/subscription/hidden-listings",
+      "file": "artifacts/api-server/src/routes/subscription.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/subscription/my",
+      "file": "artifacts/api-server/src/routes/subscription.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/subscription/plans",
+      "file": "artifacts/api-server/src/routes/subscription.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/subscription/portal",
+      "file": "artifacts/api-server/src/routes/subscription.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/subscription/revenuecat/android/webhook",
+      "file": "artifacts/api-server/src/routes/subscription.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/subscription/revenuecat/webhook",
+      "file": "artifacts/api-server/src/routes/subscription.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/subscription/uncancel",
+      "file": "artifacts/api-server/src/routes/subscription.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/subscription/wallet-pay",
+      "file": "artifacts/api-server/src/routes/subscription.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/subscription/wallet-retry",
+      "file": "artifacts/api-server/src/routes/subscription.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/support/availability",
+      "file": "artifacts/api-server/src/routes/support.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/support/availability",
+      "file": "artifacts/api-server/src/routes/support.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/support/copilot",
+      "file": "artifacts/api-server/src/routes/support.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/support/knowledge",
+      "file": "artifacts/api-server/src/routes/support.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/support/knowledge",
+      "file": "artifacts/api-server/src/routes/support.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/support/orders/:orderId",
+      "file": "artifacts/api-server/src/routes/support.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/support/threads",
+      "file": "artifacts/api-server/src/routes/support.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/support/threads",
+      "file": "artifacts/api-server/src/routes/support.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/support/threads/:id",
+      "file": "artifacts/api-server/src/routes/support.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/support/threads/:id/assign",
+      "file": "artifacts/api-server/src/routes/support.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/support/threads/:id/claim",
+      "file": "artifacts/api-server/src/routes/support.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/support/threads/:id/close",
+      "file": "artifacts/api-server/src/routes/support.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/support/threads/:id/customer",
+      "file": "artifacts/api-server/src/routes/support.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/support/threads/:id/messages",
+      "file": "artifacts/api-server/src/routes/support.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/support/threads/:id/priority",
+      "file": "artifacts/api-server/src/routes/support.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/support/threads/:id/rate",
+      "file": "artifacts/api-server/src/routes/support.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/support/threads/:id/release",
+      "file": "artifacts/api-server/src/routes/support.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/support/threads/:id/reopen",
+      "file": "artifacts/api-server/src/routes/support.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/support/tickets/by-ref/:ref",
+      "file": "artifacts/api-server/src/routes/support.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/support/unread-count",
+      "file": "artifacts/api-server/src/routes/support.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/track/:trackingNumber",
+      "file": "artifacts/api-server/src/routes/delivery.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/transactions/:id/cancel",
+      "file": "artifacts/api-server/src/routes/transactions.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/transactions/me",
+      "file": "artifacts/api-server/src/routes/transactions.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/tv/broadcast",
+      "file": "artifacts/api-server/src/routes/tv.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/tv/broadcast/heartbeat",
+      "file": "artifacts/api-server/src/routes/tv.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/tv/movies",
+      "file": "artifacts/api-server/src/routes/tv.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/tv/now-playing",
+      "file": "artifacts/api-server/src/routes/tv.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/tv/programs",
+      "file": "artifacts/api-server/src/routes/tv.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/tv/programs/:id/view",
+      "file": "artifacts/api-server/src/routes/tv.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/tv/schedule",
+      "file": "artifacts/api-server/src/routes/tv.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/tv/series",
+      "file": "artifacts/api-server/src/routes/tv.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/upload",
+      "file": "artifacts/api-server/src/routes/s3-upload.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/users/:id",
+      "file": "artifacts/api-server/src/routes/users.ts"
+    },
+    {
+      "method": "PUT",
+      "path": "/users/:id",
+      "file": "artifacts/api-server/src/routes/users.ts"
+    },
+    {
+      "method": "DELETE",
+      "path": "/users/:id/block",
+      "file": "artifacts/api-server/src/routes/blocks.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/users/:id/block",
+      "file": "artifacts/api-server/src/routes/blocks.ts"
+    },
+    {
+      "method": "DELETE",
+      "path": "/users/:id/follow",
+      "file": "artifacts/api-server/src/routes/users.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/users/:id/follow",
+      "file": "artifacts/api-server/src/routes/users.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/users/:id/listings",
+      "file": "artifacts/api-server/src/routes/users.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/users/:id/presence",
+      "file": "artifacts/api-server/src/routes/presence.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/users/:id/reviews",
+      "file": "artifacts/api-server/src/routes/users.ts"
+    },
+    {
+      "method": "DELETE",
+      "path": "/users/me",
+      "file": "artifacts/api-server/src/routes/users.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/users/me/blocks",
+      "file": "artifacts/api-server/src/routes/blocks.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/users/me/phone-change-confirm",
+      "file": "artifacts/api-server/src/routes/users.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/users/me/phone-change-request",
+      "file": "artifacts/api-server/src/routes/users.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/users/me/phone-verify-confirm",
+      "file": "artifacts/api-server/src/routes/users.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/users/me/phone-verify-request",
+      "file": "artifacts/api-server/src/routes/users.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/users/me/pickup-schedule",
+      "file": "artifacts/api-server/src/routes/users.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/users/me/preferences",
+      "file": "artifacts/api-server/src/routes/users.ts"
+    },
+    {
+      "method": "PUT",
+      "path": "/users/me/preferences",
+      "file": "artifacts/api-server/src/routes/users.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/vehicle-images",
+      "file": "artifacts/api-server/src/routes/vehicle-images.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/video-saves",
+      "file": "artifacts/api-server/src/routes/videoSaves.ts"
+    },
+    {
+      "method": "DELETE",
+      "path": "/video-saves/:listingId",
+      "file": "artifacts/api-server/src/routes/videoSaves.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/video-saves/:listingId",
+      "file": "artifacts/api-server/src/routes/videoSaves.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/video-saves/ids",
+      "file": "artifacts/api-server/src/routes/videoSaves.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/videos/:id/buy-click",
+      "file": "artifacts/api-server/src/routes/videos.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/videos/:id/impression",
+      "file": "artifacts/api-server/src/routes/videos.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/videos/feed",
+      "file": "artifacts/api-server/src/routes/videos.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/videos/profile/:userId",
+      "file": "artifacts/api-server/src/routes/videoProfile.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/videos/profile/:userId/liked",
+      "file": "artifacts/api-server/src/routes/videoProfile.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/videos/profile/:userId/saved",
+      "file": "artifacts/api-server/src/routes/videoProfile.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/videos/profile/:userId/videos",
+      "file": "artifacts/api-server/src/routes/videoProfile.ts"
+    },
+    {
+      "method": "PUT",
+      "path": "/videos/profile/me",
+      "file": "artifacts/api-server/src/routes/videoProfile.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/wallet/admin/all",
+      "file": "artifacts/api-server/src/routes/wallet.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/wallet/admin/credit",
+      "file": "artifacts/api-server/src/routes/wallet.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/wallet/admin/settings",
+      "file": "artifacts/api-server/src/routes/wallet.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/wallet/admin/settings",
+      "file": "artifacts/api-server/src/routes/wallet.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/wallet/admin/stripe-retry",
+      "file": "artifacts/api-server/src/routes/wallet.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/wallet/admin/transactions",
+      "file": "artifacts/api-server/src/routes/wallet.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/wallet/admin/user/:id",
+      "file": "artifacts/api-server/src/routes/wallet.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/wallet/balance",
+      "file": "artifacts/api-server/src/routes/wallet.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/wallet/cross-app",
+      "file": "artifacts/api-server/src/routes/transfers.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/wallet/cross-app/preview",
+      "file": "artifacts/api-server/src/routes/transfers.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/wallet/cross-app/search",
+      "file": "artifacts/api-server/src/routes/transfers.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/wallet/haiti/admin/reconcile-transaction/:transactionId",
+      "file": "artifacts/api-server/src/routes/haiti-money.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/wallet/haiti/admin/reconcile/:userId",
+      "file": "artifacts/api-server/src/routes/haiti-money.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/wallet/haiti/admin/transactions",
+      "file": "artifacts/api-server/src/routes/haiti-money.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/wallet/haiti/initiate",
+      "file": "artifacts/api-server/src/routes/haiti-money.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/wallet/haiti/providers",
+      "file": "artifacts/api-server/src/routes/haiti-money.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/wallet/haiti/quote",
+      "file": "artifacts/api-server/src/routes/haiti-money.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/wallet/haiti/reconcile",
+      "file": "artifacts/api-server/src/routes/haiti-money.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/wallet/history",
+      "file": "artifacts/api-server/src/routes/wallet.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/wallet/lookup/:accountNumber",
+      "file": "artifacts/api-server/src/routes/wallet.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/wallet/p2p",
+      "file": "artifacts/api-server/src/routes/transfers.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/wallet/p2p/history",
+      "file": "artifacts/api-server/src/routes/transfers.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/wallet/p2p/preview",
+      "file": "artifacts/api-server/src/routes/transfers.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/wallet/p2p/search",
+      "file": "artifacts/api-server/src/routes/transfers.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/wallet/promo/convert",
+      "file": "artifacts/api-server/src/routes/wallet.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/wallet/promo/status",
+      "file": "artifacts/api-server/src/routes/wallet.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/wallet/promo/unlock",
+      "file": "artifacts/api-server/src/routes/wallet.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/wallet/redeem-card",
+      "file": "artifacts/api-server/src/routes/wallet.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/wallet/referral",
+      "file": "artifacts/api-server/src/routes/wallet.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/wallet/settings",
+      "file": "artifacts/api-server/src/routes/wallet.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/wallet/stripe/auto-retry",
+      "file": "artifacts/api-server/src/routes/wallet.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/wallet/topup/card/session",
+      "file": "artifacts/api-server/src/routes/wallet.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/wallet/topup/confirm",
+      "file": "artifacts/api-server/src/routes/wallet.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/wallet/topup/initiate",
+      "file": "artifacts/api-server/src/routes/wallet.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/wallet/topup/submit-proof",
+      "file": "artifacts/api-server/src/routes/wallet.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/wallet/transfer",
+      "file": "artifacts/api-server/src/routes/wallet.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/wholesale/admin/categories",
+      "file": "artifacts/api-server/src/routes/wholesale.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/wholesale/admin/chats",
+      "file": "artifacts/api-server/src/routes/wholesale.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/wholesale/admin/commerce",
+      "file": "artifacts/api-server/src/routes/wholesaleQuotes.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/wholesale/admin/countries",
+      "file": "artifacts/api-server/src/routes/wholesale.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/wholesale/admin/flags",
+      "file": "artifacts/api-server/src/routes/wholesale.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/wholesale/admin/overview",
+      "file": "artifacts/api-server/src/routes/wholesale.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/wholesale/admin/reports",
+      "file": "artifacts/api-server/src/routes/wholesale.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/wholesale/admin/sellers",
+      "file": "artifacts/api-server/src/routes/wholesale.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/wholesale/blocks",
+      "file": "artifacts/api-server/src/routes/wholesale.ts"
+    },
+    {
+      "method": "DELETE",
+      "path": "/wholesale/blocks/:blockedId",
+      "file": "artifacts/api-server/src/routes/wholesale.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/wholesale/compare",
+      "file": "artifacts/api-server/src/routes/wholesale.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/wholesale/compare",
+      "file": "artifacts/api-server/src/routes/wholesale.ts"
+    },
+    {
+      "method": "DELETE",
+      "path": "/wholesale/compare/:productId",
+      "file": "artifacts/api-server/src/routes/wholesale.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/wholesale/conversations",
+      "file": "artifacts/api-server/src/routes/wholesale.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/wholesale/disputes",
+      "file": "artifacts/api-server/src/routes/wholesale.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/wholesale/disputes",
+      "file": "artifacts/api-server/src/routes/wholesale.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/wholesale/favorites",
+      "file": "artifacts/api-server/src/routes/wholesale.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/wholesale/favorites",
+      "file": "artifacts/api-server/src/routes/wholesale.ts"
+    },
+    {
+      "method": "DELETE",
+      "path": "/wholesale/favorites/:productId",
+      "file": "artifacts/api-server/src/routes/wholesale.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/wholesale/inquiries",
+      "file": "artifacts/api-server/src/routes/wholesale.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/wholesale/inquiries",
+      "file": "artifacts/api-server/src/routes/wholesale.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/wholesale/inquiries/:id",
+      "file": "artifacts/api-server/src/routes/wholesale.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/wholesale/inquiries/:id",
+      "file": "artifacts/api-server/src/routes/wholesale.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/wholesale/inventory",
+      "file": "artifacts/api-server/src/routes/wholesale.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/wholesale/inventory/:id",
+      "file": "artifacts/api-server/src/routes/wholesale.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/wholesale/launch",
+      "file": "artifacts/api-server/src/routes/wholesale.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/wholesale/notifications",
+      "file": "artifacts/api-server/src/routes/wholesale.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/wholesale/notifications/read",
+      "file": "artifacts/api-server/src/routes/wholesale.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/wholesale/orders",
+      "file": "artifacts/api-server/src/routes/wholesaleQuotes.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/wholesale/orders/:id",
+      "file": "artifacts/api-server/src/routes/wholesaleQuotes.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/wholesale/orders/:id/confirm-delivered",
+      "file": "artifacts/api-server/src/routes/wholesaleQuotes.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/wholesale/orders/:id/disputes",
+      "file": "artifacts/api-server/src/routes/wholesaleQuotes.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/wholesale/orders/:id/review",
+      "file": "artifacts/api-server/src/routes/wholesaleQuotes.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/wholesale/orders/:id/ship",
+      "file": "artifacts/api-server/src/routes/wholesaleQuotes.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/wholesale/orders/:id/status",
+      "file": "artifacts/api-server/src/routes/wholesaleQuotes.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/wholesale/payment-methods",
+      "file": "artifacts/api-server/src/routes/wholesaleQuotes.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/wholesale/payment-requests/:id",
+      "file": "artifacts/api-server/src/routes/wholesaleQuotes.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/wholesale/payment-requests/:id/checkout",
+      "file": "artifacts/api-server/src/routes/wholesaleQuotes.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/wholesale/products",
+      "file": "artifacts/api-server/src/routes/wholesale.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/wholesale/products",
+      "file": "artifacts/api-server/src/routes/wholesale.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/wholesale/products/:id",
+      "file": "artifacts/api-server/src/routes/wholesale.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/wholesale/products/:id",
+      "file": "artifacts/api-server/src/routes/wholesale.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/wholesale/quotations",
+      "file": "artifacts/api-server/src/routes/wholesaleQuotes.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/wholesale/quotations",
+      "file": "artifacts/api-server/src/routes/wholesaleQuotes.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/wholesale/quotations/:id",
+      "file": "artifacts/api-server/src/routes/wholesaleQuotes.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/wholesale/quotations/:id",
+      "file": "artifacts/api-server/src/routes/wholesaleQuotes.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/wholesale/quotations/:id/duplicate",
+      "file": "artifacts/api-server/src/routes/wholesaleQuotes.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/wholesale/quotations/:id/payment-request",
+      "file": "artifacts/api-server/src/routes/wholesaleQuotes.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/wholesale/quotations/:id/respond",
+      "file": "artifacts/api-server/src/routes/wholesaleQuotes.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/wholesale/quote-requests",
+      "file": "artifacts/api-server/src/routes/wholesaleQuotes.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/wholesale/reviews/:id/reply",
+      "file": "artifacts/api-server/src/routes/wholesaleQuotes.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/wholesale/seller/analytics",
+      "file": "artifacts/api-server/src/routes/wholesale.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/wholesale/seller/customers",
+      "file": "artifacts/api-server/src/routes/wholesale.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/wholesale/seller/documents",
+      "file": "artifacts/api-server/src/routes/wholesale.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/wholesale/seller/documents",
+      "file": "artifacts/api-server/src/routes/wholesale.ts"
+    },
+    {
+      "method": "DELETE",
+      "path": "/wholesale/seller/documents/:id",
+      "file": "artifacts/api-server/src/routes/wholesale.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/wholesale/seller/earnings",
+      "file": "artifacts/api-server/src/routes/wholesale.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/wholesale/seller/media",
+      "file": "artifacts/api-server/src/routes/wholesale.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/wholesale/seller/reviews",
+      "file": "artifacts/api-server/src/routes/wholesaleQuotes.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/wholesale/seller/settings",
+      "file": "artifacts/api-server/src/routes/wholesale.ts"
+    },
+    {
+      "method": "PUT",
+      "path": "/wholesale/seller/settings",
+      "file": "artifacts/api-server/src/routes/wholesale.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/wholesale/seller/stats",
+      "file": "artifacts/api-server/src/routes/wholesale.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/wholesale/seller/team",
+      "file": "artifacts/api-server/src/routes/wholesale.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/wholesale/seller/team",
+      "file": "artifacts/api-server/src/routes/wholesale.ts"
+    },
+    {
+      "method": "DELETE",
+      "path": "/wholesale/seller/team/:id",
+      "file": "artifacts/api-server/src/routes/wholesale.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/wholesale/stores/:sellerId",
+      "file": "artifacts/api-server/src/routes/wholesale.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/wholesale/warehouses",
+      "file": "artifacts/api-server/src/routes/wholesale.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/wholesale/warehouses",
+      "file": "artifacts/api-server/src/routes/wholesale.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/wholesale/warehouses/:id",
+      "file": "artifacts/api-server/src/routes/wholesale.ts"
+    }
+  ]
+}

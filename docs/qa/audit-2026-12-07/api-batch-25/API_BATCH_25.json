@@ -1,0 +1,871 @@
+{
+  "generatedAt": "2026-12-07T20:08:06.405578+00:00",
+  "batch": "API_BATCH_25",
+  "counts": {
+    "PASS": 85,
+    "FAIL": 1
+  },
+  "total": 86,
+  "results": [
+    {
+      "id": "PATCH /admin/agents/:id/suspend",
+      "method": "PATCH",
+      "path": "/admin/agents/:id/suspend",
+      "probedPath": "/admin/agents/1/suspend",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 193,
+      "notes": "{\"success\":true}"
+    },
+    {
+      "id": "PATCH /admin/agents/:id/unsuspend",
+      "method": "PATCH",
+      "path": "/admin/agents/:id/unsuspend",
+      "probedPath": "/admin/agents/1/unsuspend",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 90,
+      "notes": "{\"success\":true}"
+    },
+    {
+      "id": "POST /admin/chargebacks/:id/resolve",
+      "method": "POST",
+      "path": "/admin/chargebacks/:id/resolve",
+      "probedPath": "/admin/chargebacks/1/resolve",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 54,
+      "notes": "{\"error\":\"Chargeback not found\"}"
+    },
+    {
+      "id": "PATCH /admin/delivery/applications/:id/suspend",
+      "method": "PATCH",
+      "path": "/admin/delivery/applications/:id/suspend",
+      "probedPath": "/admin/delivery/applications/1/suspend",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 85,
+      "notes": "{\"success\":true}"
+    },
+    {
+      "id": "PATCH /admin/delivery/applications/:id/unsuspend",
+      "method": "PATCH",
+      "path": "/admin/delivery/applications/:id/unsuspend",
+      "probedPath": "/admin/delivery/applications/1/unsuspend",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 84,
+      "notes": "{\"success\":true}"
+    },
+    {
+      "id": "POST /admin/home-banners",
+      "method": "POST",
+      "path": "/admin/home-banners",
+      "probedPath": "/admin/home-banners",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 58,
+      "notes": "{\"error\":\"countryCode, imageUrl, and title are required\"}"
+    },
+    {
+      "id": "DELETE /admin/home-banners/:id",
+      "method": "DELETE",
+      "path": "/admin/home-banners/:id",
+      "probedPath": "/admin/home-banners/1",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 47,
+      "notes": "{\"ok\":true}"
+    },
+    {
+      "id": "PATCH /admin/home-banners/:id",
+      "method": "PATCH",
+      "path": "/admin/home-banners/:id",
+      "probedPath": "/admin/home-banners/1",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 81,
+      "notes": "{}"
+    },
+    {
+      "id": "POST /admin/home-banners/evaluate-listing/:id",
+      "method": "POST",
+      "path": "/admin/home-banners/evaluate-listing/:id",
+      "probedPath": "/admin/home-banners/evaluate-listing/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 56,
+      "notes": "{\"error\":\"Listing image not found\"}"
+    },
+    {
+      "id": "POST /admin/home-banners/reorder",
+      "method": "POST",
+      "path": "/admin/home-banners/reorder",
+      "probedPath": "/admin/home-banners/reorder",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 47,
+      "notes": "{\"ok\":true}"
+    },
+    {
+      "id": "POST /admin/invalidate-sha256-passwords",
+      "method": "POST",
+      "path": "/admin/invalidate-sha256-passwords",
+      "probedPath": "/admin/invalidate-sha256-passwords",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 72,
+      "notes": "{\"message\":\"0 SHA-256 password hash(es) invalidated. Affected users must reset their password via phone OTP.\",\"affected\":0,\"skipped\":0}"
+    },
+    {
+      "id": "POST /admin/moderation/:id/suspend",
+      "method": "POST",
+      "path": "/admin/moderation/:id/suspend",
+      "probedPath": "/admin/moderation/1/suspend",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 56,
+      "notes": "{\"error\":\"Listing not found\"}"
+    },
+    {
+      "id": "POST /admin/music/import",
+      "method": "POST",
+      "path": "/admin/music/import",
+      "probedPath": "/admin/music/import",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 37,
+      "notes": "{\"error\":\"title required\"}"
+    },
+    {
+      "id": "POST /admin/notify-legacy-password-users",
+      "method": "POST",
+      "path": "/admin/notify-legacy-password-users",
+      "probedPath": "/admin/notify-legacy-password-users",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 143,
+      "notes": "{\"sent\":0,\"total\":0,\"message\":\"No users with legacy SHA-256 passwords found.\"}"
+    },
+    {
+      "id": "POST /admin/payments/:id/refund",
+      "method": "POST",
+      "path": "/admin/payments/:id/refund",
+      "probedPath": "/admin/payments/1/refund",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 91,
+      "notes": "{\"ok\":true}"
+    },
+    {
+      "id": "POST /admin/recharge-cards/generate",
+      "method": "POST",
+      "path": "/admin/recharge-cards/generate",
+      "probedPath": "/admin/recharge-cards/generate",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 50,
+      "notes": "{\"error\":\"amountUsd obligatwa\"}"
+    },
+    {
+      "id": "POST /admin/reset-nudge-cooldown",
+      "method": "POST",
+      "path": "/admin/reset-nudge-cooldown",
+      "probedPath": "/admin/reset-nudge-cooldown",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 61,
+      "notes": "{\"message\":\"Cooldown reset \u2014 blast can be sent immediately.\"}"
+    },
+    {
+      "id": "PATCH /admin/restaurants/:id/suspend",
+      "method": "PATCH",
+      "path": "/admin/restaurants/:id/suspend",
+      "probedPath": "/admin/restaurants/1/suspend",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 92,
+      "notes": "{\"restaurant\":{\"id\":1,\"ownerId\":3812,\"businessType\":\"traditional\",\"name\":\"QA-ISO-1796467867 Kitchen\",\"slug\":null,\"description\":\"Isolated QA "
+    },
+    {
+      "id": "POST /admin/seller-payout-accounts/:id/reject",
+      "method": "POST",
+      "path": "/admin/seller-payout-accounts/:id/reject",
+      "probedPath": "/admin/seller-payout-accounts/1/reject",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 104,
+      "notes": "{\"id\":1,\"userId\":9,\"moncashNumber\":null,\"moncashVerified\":false,\"moncashVerifiedAt\":null,\"moncashVerifiedBy\":null,\"moncashRejectedReason\":\"R"
+    },
+    {
+      "id": "POST /admin/seller-payout-accounts/:id/reject-bank",
+      "method": "POST",
+      "path": "/admin/seller-payout-accounts/:id/reject-bank",
+      "probedPath": "/admin/seller-payout-accounts/1/reject-bank",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 68,
+      "notes": "{\"id\":1,\"userId\":9,\"moncashNumber\":null,\"moncashVerified\":false,\"moncashVerifiedAt\":null,\"moncashVerifiedBy\":null,\"moncashRejectedReason\":\"R"
+    },
+    {
+      "id": "POST /admin/seller-payout-accounts/:id/verify",
+      "method": "POST",
+      "path": "/admin/seller-payout-accounts/:id/verify",
+      "probedPath": "/admin/seller-payout-accounts/1/verify",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 57,
+      "notes": "{\"id\":1,\"userId\":9,\"moncashNumber\":null,\"moncashVerified\":true,\"moncashVerifiedAt\":\"2026-12-07T20:07:43.557Z\",\"moncashVerifiedBy\":1,\"moncash"
+    },
+    {
+      "id": "POST /admin/seller-payout-accounts/:id/verify-bank",
+      "method": "POST",
+      "path": "/admin/seller-payout-accounts/:id/verify-bank",
+      "probedPath": "/admin/seller-payout-accounts/1/verify-bank",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 48,
+      "notes": "{\"error\":\"Vend\u00e8 sa a pa gen kont labank\"}"
+    },
+    {
+      "id": "POST /admin/seller-payouts/:id/mark-paid",
+      "method": "POST",
+      "path": "/admin/seller-payouts/:id/mark-paid",
+      "probedPath": "/admin/seller-payouts/1/mark-paid",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 63,
+      "notes": "{\"error\":\"Peman pa jwenn\"}"
+    },
+    {
+      "id": "POST /admin/stripe-transactions/:id/refunds",
+      "method": "POST",
+      "path": "/admin/stripe-transactions/:id/refunds",
+      "probedPath": "/admin/stripe-transactions/1/refunds",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 64,
+      "notes": "{\"error\":\"reason is required and must be at most 1000 characters\"}"
+    },
+    {
+      "id": "POST /admin/stripe-transactions/:id/refunds/:refundId/approve",
+      "method": "POST",
+      "path": "/admin/stripe-transactions/:id/refunds/:refundId/approve",
+      "probedPath": "/admin/stripe-transactions/1/refunds/1/approve",
+      "status": 409,
+      "verdict": "PASS",
+      "ms": 80,
+      "notes": "{\"error\":\"Refund request not found\"}"
+    },
+    {
+      "id": "POST /admin/stripe-transactions/:id/refunds/offline",
+      "method": "POST",
+      "path": "/admin/stripe-transactions/:id/refunds/offline",
+      "probedPath": "/admin/stripe-transactions/1/refunds/offline",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 49,
+      "notes": "{\"error\":\"amountCents must be a positive integer\"}"
+    },
+    {
+      "id": "GET /admin/tv/import/archive",
+      "method": "GET",
+      "path": "/admin/tv/import/archive",
+      "probedPath": "/admin/tv/import/archive",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 732,
+      "notes": "{\"numFound\":23781,\"start\":0,\"results\":[{\"identifier\":\"sex_madness\",\"title\":\"Sex Madness\",\"description\":\"This is a typical sex exploitation f"
+    },
+    {
+      "id": "GET /admin/tv/import/archivefr",
+      "method": "GET",
+      "path": "/admin/tv/import/archivefr",
+      "probedPath": "/admin/tv/import/archivefr",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 656,
+      "notes": "{\"numFound\":39605,\"results\":[{\"identifier\":\"archivefr-LaLiberationdeParis1944\",\"title\":\"La Liberation de Paris\",\"description\":\"La Lib\u00e9ration"
+    },
+    {
+      "id": "GET /admin/tv/import/cinemafr",
+      "method": "GET",
+      "path": "/admin/tv/import/cinemafr",
+      "probedPath": "/admin/tv/import/cinemafr",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 799,
+      "notes": "{\"numFound\":1000,\"results\":[{\"identifier\":\"dmfr-xc3cx6e\",\"title\":\"Au-dessus des nuages, il me choisit | Film Complet en Fran\u00e7ais\",\"descripti"
+    },
+    {
+      "id": "GET /admin/tv/import/dailymotion",
+      "method": "GET",
+      "path": "/admin/tv/import/dailymotion",
+      "probedPath": "/admin/tv/import/dailymotion",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 802,
+      "notes": "{\"numFound\":1000,\"results\":[{\"identifier\":\"dm-xc3d0fi\",\"title\":\"Goodbye My Wasted Devotion (Full Movie)\",\"description\":\"Goodbye My Wasted De"
+    },
+    {
+      "id": "GET /admin/tv/import/seriesen",
+      "method": "GET",
+      "path": "/admin/tv/import/seriesen",
+      "probedPath": "/admin/tv/import/seriesen",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 926,
+      "notes": "{\"results\":[{\"identifier\":\"tvmaze-161\",\"title\":\"Dexter\",\"description\":\"He's smart, he's good looking, and he's got a great sense of humor. H"
+    },
+    {
+      "id": "GET /admin/tv/import/seriesepisodes",
+      "method": "GET",
+      "path": "/admin/tv/import/seriesepisodes",
+      "probedPath": "/admin/tv/import/seriesepisodes",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 65,
+      "notes": "{\"error\":\"title required\"}"
+    },
+    {
+      "id": "GET /admin/tv/import/seriesfr",
+      "method": "GET",
+      "path": "/admin/tv/import/seriesfr",
+      "probedPath": "/admin/tv/import/seriesfr",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 525,
+      "notes": "{\"results\":[{\"identifier\":\"tvmaze-37821\",\"title\":\"Paris\",\"description\":\"During one 24-hour period, the lives of \\ndiverse characters from a "
+    },
+    {
+      "id": "GET /admin/tv/import/tvarchi",
+      "method": "GET",
+      "path": "/admin/tv/import/tvarchi",
+      "probedPath": "/admin/tv/import/tvarchi",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 1774,
+      "notes": "{\"numFound\":2278335,\"results\":[{\"identifier\":\"tvarchi-WRC_20010911_110000_Today\",\"title\":\"Today : WRC : September 11, 2001 7:00am-9:59am EDT"
+    },
+    {
+      "id": "GET /admin/tv/import/tvmaze",
+      "method": "GET",
+      "path": "/admin/tv/import/tvmaze",
+      "probedPath": "/admin/tv/import/tvmaze",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 192,
+      "notes": "{\"results\":[{\"identifier\":\"tvmaze-5998\",\"title\":\"Popular\",\"description\":\"When cheerleader Brooke and unpopular journalist Sam, girls on the "
+    },
+    {
+      "id": "POST /admin/users/:id/admin-suspend",
+      "method": "POST",
+      "path": "/admin/users/:id/admin-suspend",
+      "probedPath": "/admin/users/1/admin-suspend",
+      "status": 403,
+      "verdict": "PASS",
+      "ms": 59,
+      "notes": "{\"error\":\"Cannot suspend a Super Admin\"}"
+    },
+    {
+      "id": "POST /admin/users/:id/admin-unsuspend",
+      "method": "POST",
+      "path": "/admin/users/:id/admin-unsuspend",
+      "probedPath": "/admin/users/1/admin-unsuspend",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 81,
+      "notes": "{\"success\":true}"
+    },
+    {
+      "id": "POST /admin/users/:id/ban",
+      "method": "POST",
+      "path": "/admin/users/:id/ban",
+      "probedPath": "/admin/users/1/ban",
+      "status": 403,
+      "verdict": "PASS",
+      "ms": 49,
+      "notes": "{\"error\":\"Cannot ban a Super Admin\"}"
+    },
+    {
+      "id": "POST /admin/users/:id/reset-country-lock",
+      "method": "POST",
+      "path": "/admin/users/:id/reset-country-lock",
+      "probedPath": "/admin/users/1/reset-country-lock",
+      "status": 403,
+      "verdict": "PASS",
+      "ms": 80,
+      "notes": "{\"error\":\"Registered country is read-only. Administrators cannot change or clear a user\u2019s country.\",\"code\":\"COUNTRY_READ_ONLY\"}"
+    },
+    {
+      "id": "POST /admin/users/:id/reset-password",
+      "method": "POST",
+      "path": "/admin/users/:id/reset-password",
+      "probedPath": "/admin/users/1/reset-password",
+      "status": 403,
+      "verdict": "PASS",
+      "ms": 80,
+      "notes": "{\"error\":\"Cannot reset your own password this way\"}"
+    },
+    {
+      "id": "POST /admin/users/:id/unban",
+      "method": "POST",
+      "path": "/admin/users/:id/unban",
+      "probedPath": "/admin/users/1/unban",
+      "status": 409,
+      "verdict": "PASS",
+      "ms": 61,
+      "notes": "{\"error\":\"User is not blocked\"}"
+    },
+    {
+      "id": "POST /admin/videos/:id/delete",
+      "method": "POST",
+      "path": "/admin/videos/:id/delete",
+      "probedPath": "/admin/videos/1/delete",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 59,
+      "notes": "{\"success\":true,\"alreadyMissing\":true}"
+    },
+    {
+      "id": "POST /auth/change-password",
+      "method": "POST",
+      "path": "/auth/change-password",
+      "probedPath": "/auth/change-password",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 58,
+      "notes": "{\"error\":\"currentPassword and newPassword are required\"}"
+    },
+    {
+      "id": "POST /auth/forgot-password",
+      "method": "POST",
+      "path": "/auth/forgot-password",
+      "probedPath": "/auth/forgot-password",
+      "status": 410,
+      "verdict": "PASS",
+      "ms": 48,
+      "notes": "{\"error\":\"This password reset method is no longer available. Use account recovery instead.\",\"code\":\"USE_ACCOUNT_RECOVERY\",\"recoveryPath\":\"/a"
+    },
+    {
+      "id": "POST /auth/set-new-password",
+      "method": "POST",
+      "path": "/auth/set-new-password",
+      "probedPath": "/auth/set-new-password",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 45,
+      "notes": "{\"error\":\"newPassword is required\"}"
+    },
+    {
+      "id": "POST /autoparts/admin/seed-categories",
+      "method": "POST",
+      "path": "/autoparts/admin/seed-categories",
+      "probedPath": "/autoparts/admin/seed-categories",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 464,
+      "notes": "{\"categories\":[{\"id\":1,\"slug\":\"braking\",\"nameEn\":\"Braking\",\"nameFr\":\"Freinage\",\"nameHt\":\"Frenaj\",\"nameEs\":\"Frenos\",\"imageUrl\":\"/images/autop"
+    },
+    {
+      "id": "POST /autoparts/admin/stores/:id/suspend",
+      "method": "POST",
+      "path": "/autoparts/admin/stores/:id/suspend",
+      "probedPath": "/autoparts/admin/stores/1/suspend",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 113,
+      "notes": "{\"store\":{\"id\":1,\"ownerId\":3812,\"name\":\"QA-ISO-1796467899 Auto\",\"slug\":\"qa-iso-1796467899-auto\",\"description\":\"\",\"businessType\":\"parts_shop\""
+    },
+    {
+      "id": "POST /bazik/webhook",
+      "method": "POST",
+      "path": "/bazik/webhook",
+      "probedPath": "/bazik/webhook",
+      "status": 401,
+      "verdict": "PASS",
+      "ms": 59,
+      "notes": "{\"error\":\"Invalid webhook signature\"}"
+    },
+    {
+      "id": "POST /beauty/appointments/expire-abandoned",
+      "method": "POST",
+      "path": "/beauty/appointments/expire-abandoned",
+      "probedPath": "/beauty/appointments/expire-abandoned",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 61,
+      "notes": "{\"expired\":0}"
+    },
+    {
+      "id": "POST /bnpl/checkout",
+      "method": "POST",
+      "path": "/bnpl/checkout",
+      "probedPath": "/bnpl/checkout",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 60,
+      "notes": "{\"error\":\"listingId requi\"}"
+    },
+    {
+      "id": "POST /cart/checkout",
+      "method": "POST",
+      "path": "/cart/checkout",
+      "probedPath": "/cart/checkout",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 44,
+      "notes": "{\"error\":\"Panye a vid\"}"
+    },
+    {
+      "id": "POST /cashout/admin/agent/toggle",
+      "method": "POST",
+      "path": "/cashout/admin/agent/toggle",
+      "probedPath": "/cashout/admin/agent/toggle",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 42,
+      "notes": "{\"error\":\"userId obligatwa\"}"
+    },
+    {
+      "id": "GET /cashout/admin/agents",
+      "method": "GET",
+      "path": "/cashout/admin/agents",
+      "probedPath": "/cashout/admin/agents",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 66,
+      "notes": "[]"
+    },
+    {
+      "id": "GET /cashout/admin/all",
+      "method": "GET",
+      "path": "/cashout/admin/all",
+      "probedPath": "/cashout/admin/all",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 76,
+      "notes": "[{\"id\":11,\"amountUsd\":0.98,\"method\":\"moncash\",\"phone\":\"+50949290848\",\"agentLocation\":null,\"status\":\"paid\",\"otpCode\":null,\"otpUsed\":false,\"ad"
+    },
+    {
+      "id": "POST /cashout/admin/moncash/:requestId/reconcile",
+      "method": "POST",
+      "path": "/cashout/admin/moncash/:requestId/reconcile",
+      "probedPath": "/cashout/admin/moncash/1/reconcile",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 57,
+      "notes": "{\"error\":\"Automatic MonCash cash-out la pa jwenn\"}"
+    },
+    {
+      "id": "POST /cashout/admin/review",
+      "method": "POST",
+      "path": "/cashout/admin/review",
+      "probedPath": "/cashout/admin/review",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 50,
+      "notes": "{\"error\":\"requestId ak action obligatwa\"}"
+    },
+    {
+      "id": "PATCH /cashout/agent-transfer/:id/complete",
+      "method": "PATCH",
+      "path": "/cashout/agent-transfer/:id/complete",
+      "probedPath": "/cashout/agent-transfer/1/complete",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 96,
+      "notes": "{\"ok\":true}"
+    },
+    {
+      "id": "GET /cashout/agent-transfer/pending",
+      "method": "GET",
+      "path": "/cashout/agent-transfer/pending",
+      "probedPath": "/cashout/agent-transfer/pending",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 82,
+      "notes": "[{\"id\":2,\"amountUsd\":49,\"method\":\"agent_transfer\",\"status\":\"pending\",\"screenshotUrl\":null,\"userNote\":null,\"createdAt\":\"2026-08-23T04:45:42.2"
+    },
+    {
+      "id": "GET /cashout/agent/pending",
+      "method": "GET",
+      "path": "/cashout/agent/pending",
+      "probedPath": "/cashout/agent/pending",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 79,
+      "notes": "[]"
+    },
+    {
+      "id": "POST /cashout/agent/verify",
+      "method": "POST",
+      "path": "/cashout/agent/verify",
+      "probedPath": "/cashout/agent/verify",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 44,
+      "notes": "{\"error\":\"requestId ak k\u00f2d sekr\u00e8 obligatwa\"}"
+    },
+    {
+      "id": "GET /cashout/my",
+      "method": "GET",
+      "path": "/cashout/my",
+      "probedPath": "/cashout/my",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 72,
+      "notes": "[]"
+    },
+    {
+      "id": "POST /cashout/request",
+      "method": "POST",
+      "path": "/cashout/request",
+      "probedPath": "/cashout/request",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 65,
+      "notes": "{\"error\":\"Montan an invalide\"}"
+    },
+    {
+      "id": "POST /cashout/stripe",
+      "method": "POST",
+      "path": "/cashout/stripe",
+      "probedPath": "/cashout/stripe",
+      "status": 410,
+      "verdict": "PASS",
+      "ms": 45,
+      "notes": "{\"error\":\"Retr\u00e8 Stripe many\u00e8l pa disponib. Peman lavant vand\u00e8 yo pa afekte.\"}"
+    },
+    {
+      "id": "POST /listings/:id/boost/stripe-checkout",
+      "method": "POST",
+      "path": "/listings/:id/boost/stripe-checkout",
+      "probedPath": "/listings/1/boost/stripe-checkout",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 45,
+      "notes": "{\"error\":\"boostId required\"}"
+    },
+    {
+      "id": "GET /offers/stream",
+      "method": "GET",
+      "path": "/offers/stream",
+      "probedPath": "/offers/stream",
+      "status": 0,
+      "verdict": "FAIL",
+      "ms": 12029,
+      "notes": "The read operation timed out"
+    },
+    {
+      "id": "POST /recovery/reset-password",
+      "method": "POST",
+      "path": "/recovery/reset-password",
+      "probedPath": "/recovery/reset-password",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 55,
+      "notes": "{\"error\":\"sessionToken (or adminResetToken) ak nouvo modpas obligatwa\"}"
+    },
+    {
+      "id": "POST /referral/payout",
+      "method": "POST",
+      "path": "/referral/payout",
+      "probedPath": "/referral/payout",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 58,
+      "notes": "{\"error\":\"method must be stripe or fm_card\",\"code\":\"REFERRAL_METHOD_REQUIRED\"}"
+    },
+    {
+      "id": "POST /restaurants/me/orders/:orderId/refund",
+      "method": "POST",
+      "path": "/restaurants/me/orders/:orderId/refund",
+      "probedPath": "/restaurants/me/orders/1/refund",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 51,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "PUT /seller/payout-account",
+      "method": "PUT",
+      "path": "/seller/payout-account",
+      "probedPath": "/seller/payout-account",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 92,
+      "notes": "{\"error\":\"Nimewo MonCash la dwe k\u00f2manse pa 509 epi gen 11 chif (egzanp: 50937001234)\"}"
+    },
+    {
+      "id": "PUT /seller/payout-account/bank",
+      "method": "PUT",
+      "path": "/seller/payout-account/bank",
+      "probedPath": "/seller/payout-account/bank",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 73,
+      "notes": "{\"error\":\"Non bank lan obligatwa\"}"
+    },
+    {
+      "id": "PATCH /seller/payout-account/card-method",
+      "method": "PATCH",
+      "path": "/seller/payout-account/card-method",
+      "probedPath": "/seller/payout-account/card-method",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 52,
+      "notes": "{\"error\":\"Met\u00f2d pa valab. Chwazi 'fm_wallet' oswa 'stripe'.\"}"
+    },
+    {
+      "id": "PUT /seller/payout-account/moncash",
+      "method": "PUT",
+      "path": "/seller/payout-account/moncash",
+      "probedPath": "/seller/payout-account/moncash",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 171,
+      "notes": "{\"error\":\"Nimewo MonCash la dwe k\u00f2manse pa 509 epi gen 11 chif (egzanp: 50937001234)\"}"
+    },
+    {
+      "id": "POST /services/digital/checkout",
+      "method": "POST",
+      "path": "/services/digital/checkout",
+      "probedPath": "/services/digital/checkout",
+      "status": 403,
+      "verdict": "PASS",
+      "ms": 46,
+      "notes": "{\"error\":\"Digital service checkout is disabled\",\"code\":\"DIGITAL_CHECKOUT_DISABLED\"}"
+    },
+    {
+      "id": "POST /services/digital/listings/:id/checkout",
+      "method": "POST",
+      "path": "/services/digital/listings/:id/checkout",
+      "probedPath": "/services/digital/listings/1/checkout",
+      "status": 403,
+      "verdict": "PASS",
+      "ms": 53,
+      "notes": "{\"error\":\"Digital service checkout is disabled\",\"code\":\"DIGITAL_CHECKOUT_DISABLED\"}"
+    },
+    {
+      "id": "POST /services/digital/orders/:id/checkout",
+      "method": "POST",
+      "path": "/services/digital/orders/:id/checkout",
+      "probedPath": "/services/digital/orders/1/checkout",
+      "status": 403,
+      "verdict": "PASS",
+      "ms": 50,
+      "notes": "{\"error\":\"Digital service checkout is disabled\",\"code\":\"DIGITAL_CHECKOUT_DISABLED\"}"
+    },
+    {
+      "id": "GET /storage/video-stream",
+      "method": "GET",
+      "path": "/storage/video-stream",
+      "probedPath": "/storage/video-stream",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 57,
+      "notes": "{\"error\":\"Missing key\"}"
+    },
+    {
+      "id": "POST /stripe/checkout",
+      "method": "POST",
+      "path": "/stripe/checkout",
+      "probedPath": "/stripe/checkout",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 52,
+      "notes": "{\"error\":\"listingId is required\"}"
+    },
+    {
+      "id": "GET /stripe/checkout/activate",
+      "method": "GET",
+      "path": "/stripe/checkout/activate",
+      "probedPath": "/stripe/checkout/activate",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 134,
+      "notes": "{\"error\":\"session_id required\"}"
+    },
+    {
+      "id": "GET /stripe/checkout/complete-redirect",
+      "method": "GET",
+      "path": "/stripe/checkout/complete-redirect",
+      "probedPath": "/stripe/checkout/complete-redirect",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 148,
+      "notes": "<!DOCTYPE html> <html lang=\"en\" dir=\"ltr\">   <head>     <meta charset=\"UTF-8\" />     <meta name=\"viewport\" content=\"width=device-width, init"
+    },
+    {
+      "id": "GET /stripe/checkout/session",
+      "method": "GET",
+      "path": "/stripe/checkout/session",
+      "probedPath": "/stripe/checkout/session",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 328,
+      "notes": "{\"error\":\"session_id required\"}"
+    },
+    {
+      "id": "POST /subscription/checkout",
+      "method": "POST",
+      "path": "/subscription/checkout",
+      "probedPath": "/subscription/checkout",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 60,
+      "notes": "{\"error\":\"Invalid plan\"}"
+    },
+    {
+      "id": "POST /subscription/checkout/verify",
+      "method": "POST",
+      "path": "/subscription/checkout/verify",
+      "probedPath": "/subscription/checkout/verify",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 46,
+      "notes": "{\"error\":\"sessionId required\"}"
+    },
+    {
+      "id": "POST /subscription/revenuecat/android/webhook",
+      "method": "POST",
+      "path": "/subscription/revenuecat/android/webhook",
+      "probedPath": "/subscription/revenuecat/android/webhook",
+      "status": 401,
+      "verdict": "PASS",
+      "ms": 60,
+      "notes": "{\"error\":\"Unauthorized\"}"
+    },
+    {
+      "id": "POST /subscription/revenuecat/webhook",
+      "method": "POST",
+      "path": "/subscription/revenuecat/webhook",
+      "probedPath": "/subscription/revenuecat/webhook",
+      "status": 401,
+      "verdict": "PASS",
+      "ms": 53,
+      "notes": "{\"error\":\"Unauthorized\"}"
+    },
+    {
+      "id": "POST /wallet/transfer",
+      "method": "POST",
+      "path": "/wallet/transfer",
+      "probedPath": "/wallet/transfer",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 51,
+      "notes": "{\"error\":\"Nimewo kont destinat\u00e8 obligatwa\"}"
+    },
+    {
+      "id": "POST /wholesale/payment-requests/:id/checkout",
+      "method": "POST",
+      "path": "/wholesale/payment-requests/:id/checkout",
+      "probedPath": "/wholesale/payment-requests/1/checkout",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 58,
+      "notes": "{\"error\":\"Payment request not found\"}"
+    }
+  ]
+}

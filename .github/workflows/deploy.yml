@@ -1,18 +1,342 @@
+# fe-deploy: native-checkout-payment-integrity #357 20261204T145412Z
+# fe-deploy: autoparts-store-registration-fix #353 20261202T044122Z
 name: Deploy to DigitalOcean
+# fe-deploy: undeployed-good-agent-work #257 20261119T213547Z
+# fe-deploy: undeployed-good-agent-work #256,#255,#222,#213,#207,#204,#192,#167,#166,#144,#165
+# fe-deploy: native-chat-voice-attach #254 20261118T170712Z
+# fe-deploy: fix-chat-attach-voice #253 20261118T165623Z
+# fe-deploy: music-sponsored-ads #247 20261118T113507Z
+# fe-deploy: flexa-music-redesign #246 20261118T104800Z
+# fe-deploy: calculator-fit-no-scroll #218 20261111T002500Z
+# fe-deploy: video-profile-experience-219 20261110T234331Z
+# fe-deploy: boost-message-cta-english e95fecc1
+# fe-deploy: interstitial-merchant-country 02e82ebf
+# fe-deploy: home-two-promo-cards 02683d71
 
+# Automatic production deploy: push/merge to main → App Platform redeploy.
+# Manual runs support dry-run secret validation without deploying.
+#
+# Existing App Platform application (DO NOT create a new app):
+#   4a94f9b4-6ede-453e-9e8c-f1439d3ade6d
+# Optional override: repository variable DO_APP_ID (Settings → Variables).
+# Required secret: DO_API_TOKEN (Settings → Secrets → Actions).
 on:
   push:
     branches:
       - main
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Validate secrets only — do NOT create a DigitalOcean deployment"
+        type: boolean
+        default: true
+      force_build:
+        description: "Force DigitalOcean rebuild when deploying"
+        type: boolean
+        default: true
+
+# Tip deploys must win over stale queued runs. Rapid sequential merges previously
+# left forever-queued jobs (0 runners) + startup_failure with cancel-in-progress:false,
+# so main tip never reached DigitalOcean while /healthz stayed on an older SHA.
+concurrency:
+  group: digitalocean-deploy-v2-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      # Prefer repo variable when set; otherwise the known existing Flexa Market app.
+      DO_APP_ID: ${{ vars.DO_APP_ID || '4a94f9b4-6ede-453e-9e8c-f1439d3ade6d' }}
     steps:
-      - name: Trigger DigitalOcean deployment
+      - name: Verify required GitHub Actions secrets
+        env:
+          DO_API_TOKEN: ${{ secrets.DO_API_TOKEN }}
         run: |
-          curl -s -X POST \
-            "https://api.digitalocean.com/v2/apps/4a94f9b4-6ede-453e-9e8c-f1439d3ade6d/deployments" \
-            -H "Authorization: Bearer ${{ secrets.DO_API_TOKEN }}" \
+          set -euo pipefail
+          missing=0
+          if [ -z "${DO_API_TOKEN}" ]; then
+            echo "::error::Missing repository secret DO_API_TOKEN"
+            echo "Add it at: Settings → Secrets and variables → Actions → New repository secret"
+            missing=1
+          else
+            echo "DO_API_TOKEN is present (value redacted)"
+          fi
+          if [ -z "${DO_APP_ID}" ]; then
+            echo "::error::DO_APP_ID is empty"
+            missing=1
+          else
+            # Print only the UUID used for deploy targeting — not a secret.
+            echo "DO_APP_ID target: ${DO_APP_ID}"
+          fi
+          # Built-in Actions GITHUB_TOKEN is automatic; do not create a custom
+          # repository secret with that reserved name.
+          if [ -n "${GITHUB_TOKEN:-}" ]; then
+            echo "Built-in Actions GITHUB_TOKEN is available (value redacted)"
+          fi
+          exit "$missing"
+
+      - name: Dry-run — validate DO token against existing app (no deploy)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+        env:
+          DO_API_TOKEN: ${{ secrets.DO_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          # Read-only GET — confirms auth + existing app id. Does NOT create a deployment.
+          response="$(curl -sS -w "\n%{http_code}" -X GET \
+            "https://api.digitalocean.com/v2/apps/${DO_APP_ID}" \
+            -H "Authorization: Bearer ${DO_API_TOKEN}" \
+            -H "Content-Type: application/json")"
+          body="$(printf '%s\n' "$response" | sed '$d')"
+          code="$(printf '%s\n' "$response" | tail -n1)"
+          echo "DigitalOcean GET /apps/{id} HTTP status: ${code}"
+          if command -v jq >/dev/null 2>&1; then
+            printf '%s' "$body" | jq -r '
+              "app.id: " + ((.app.id // .id // "n/a") | tostring),
+              "app.name: " + ((.app.spec.name // .app.default_ingress // "n/a") | tostring),
+              if .message then "DO message: " + (.message | tostring) else empty end
+            ' 2>/dev/null || echo "DO response: (non-JSON or truncated)"
+          fi
+          if [ "$code" -lt 200 ] || [ "$code" -ge 300 ]; then
+            echo "::error::Dry-run auth/app validation failed with HTTP ${code}"
+            echo "Check DO_API_TOKEN and that DO_APP_ID matches the existing Flexa Market app."
+            exit 1
+          fi
+          echo "Dry run OK: token authenticates and existing app is reachable."
+          echo "No DigitalOcean deployment was triggered."
+
+      - name: Trigger DigitalOcean deployment
+        if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && !inputs.dry_run) }}
+        env:
+          DO_API_TOKEN: ${{ secrets.DO_API_TOKEN }}
+          FORCE_BUILD: ${{ github.event_name == 'push' && 'true' || (inputs.force_build && 'true' || 'false') }}
+        run: |
+          set -euo pipefail
+          # Never echo DO_API_TOKEN. Fail on non-2xx so unauthorized tokens cannot look green.
+          response="$(curl -sS -w "\n%{http_code}" -X POST \
+            "https://api.digitalocean.com/v2/apps/${DO_APP_ID}/deployments" \
+            -H "Authorization: Bearer ${DO_API_TOKEN}" \
             -H "Content-Type: application/json" \
-            -d '{"force_build": true}'
+            -d "{\"force_build\": ${FORCE_BUILD}}")"
+          body="$(printf '%s\n' "$response" | sed '$d')"
+          code="$(printf '%s\n' "$response" | tail -n1)"
+          echo "DigitalOcean HTTP status: ${code}"
+          DEPLOY_ID=""
+          if command -v jq >/dev/null 2>&1; then
+            DEPLOY_ID="$(printf '%s' "$body" | jq -r '.deployment.id // .id // empty' 2>/dev/null || true)"
+            printf '%s' "$body" | jq -r '
+              "DO response id: " + ((.id // .deployment.id // "n/a") | tostring),
+              if .message then "DO message: " + (.message | tostring) else empty end
+            ' 2>/dev/null || echo "DO response: (non-JSON or truncated)"
+          fi
+          if [ "$code" -lt 200 ] || [ "$code" -ge 300 ]; then
+            echo "::error::DigitalOcean deploy request failed with HTTP ${code}"
+            exit 1
+          fi
+          echo "DigitalOcean deployment request accepted for app ${DO_APP_ID}."
+          if [ -n "${DEPLOY_ID}" ]; then
+            echo "DEPLOY_ID=${DEPLOY_ID}" >> "$GITHUB_ENV"
+          fi
+
+      - name: Wait for DigitalOcean deployment + public healthz
+        if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && !inputs.dry_run) }}
+        env:
+          DO_API_TOKEN: ${{ secrets.DO_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          # Poll deployment phase (no secrets in logs). Then confirm public /api/healthz.
+          # Auth outages during App Platform cutovers map to client status 0 / 5xx.
+          DEPLOY_ID="${DEPLOY_ID:-}"
+          if [ -z "${DEPLOY_ID}" ]; then
+            echo "No DEPLOY_ID captured; skipping DO phase poll, checking public healthz only."
+          else
+            echo "Waiting for deployment ${DEPLOY_ID} to become ACTIVE..."
+            deadline=$((SECONDS + 1200))
+            phase="UNKNOWN"
+            while [ "$SECONDS" -lt "$deadline" ]; do
+              resp="$(curl -sS -w "\n%{http_code}" -X GET \
+                "https://api.digitalocean.com/v2/apps/${DO_APP_ID}/deployments/${DEPLOY_ID}" \
+                -H "Authorization: Bearer ${DO_API_TOKEN}" \
+                -H "Content-Type: application/json" || true)"
+              body="$(printf '%s\n' "$resp" | sed '$d')"
+              code="$(printf '%s\n' "$resp" | tail -n1)"
+              if [ "$code" = "200" ] && command -v jq >/dev/null 2>&1; then
+                phase="$(printf '%s' "$body" | jq -r '.deployment.phase // .phase // "UNKNOWN"' 2>/dev/null || echo UNKNOWN)"
+                echo "Deployment phase: ${phase}"
+                case "$phase" in
+                  ACTIVE) break ;;
+                  ERROR|CANCELED|SUPERSEDED)
+                    echo "::error::DigitalOcean deployment ended in phase ${phase}"
+                    exit 1
+                    ;;
+                esac
+              else
+                echo "Deployment poll HTTP ${code} (retrying)"
+              fi
+              sleep 20
+            done
+            if [ "$phase" != "ACTIVE" ]; then
+              echo "::error::Timed out waiting for DigitalOcean deployment ACTIVE (last phase=${phase})"
+              exit 1
+            fi
+          fi
+
+          echo "Probing https://flexamarket.com/api/healthz ..."
+          ok=0
+          for i in $(seq 1 30); do
+            hz="$(curl -sS -o /tmp/hz.json -w "%{http_code}" --max-time 15 \
+              https://flexamarket.com/api/healthz || echo ERR)"
+            echo "healthz attempt ${i}: HTTP ${hz}"
+            if [ "$hz" = "200" ]; then
+              # Body is only {status}; never log secrets.
+              if command -v jq >/dev/null 2>&1; then
+                st="$(jq -r '.status // empty' /tmp/hz.json 2>/dev/null || true)"
+                echo "healthz status field: ${st:-n/a}"
+              fi
+              ok=1
+              break
+            fi
+            sleep 10
+          done
+          if [ "$ok" != "1" ]; then
+            echo "::error::Public /api/healthz did not return 200 after deploy"
+            exit 1
+          fi
+          echo "Deploy health gate passed."
+
+# Trigger redeploy after DO_API_TOKEN rotation (no logic change).
+
+# Redeploy trigger after DO_API_TOKEN update (no logic change).
+
+# Redeploy after owner asked to retry DO token (no logic change).
+
+# Owner requested deploy now.
+
+# Owner requested deploy of Account Center + Flexa AI + Eligibility + FlexaBot (2026-11-05).
+
+# Owner requested deploy: Haiti POD restriction (2026-11-05).
+
+# Owner requested deploy of PRs #81–#87 (orders, Haiti driver/PIN, videos, country filter, deals) (2026-11-05).
+
+# Owner requested deploy of Wallet UI + Sales analytics + bottom-nav safe-area (#88–#90) (2026-11-05).
+# deploy-trigger: premium-side-menu-9bdb
+# deploy-trigger: boosted-listing-exact-card-9bdb
+
+# deploy-trigger: smart-support-platform-bc3f
+
+# deploy-trigger: support-customer-redesign-bc3f
+
+# Owner requested fe deploy: My Drafts (#133) + Boost Analytics (#134) (2026-11-08).
+
+# Owner requested fe deploy: video-ready bell-only (#135) + TikTok fullscreen feed (#138) (2026-11-08).
+
+# Owner requested fe deploy: compact PDP redesign (#137) (2026-11-08).
+
+# Owner requested fe deploy on DigitalOcean for compact PDP (#137) — retry (2026-11-08).
+
+# Owner requested deploy: product publish + promo video upload reliability (#139) (2026-11-08).
+
+# Owner requested deploy: Sell Back button match (#140) (2026-11-08).
+
+# Owner requested redeploy retry for Sell Back button (#140) (2026-11-08).
+
+# Owner requested deploy: Android Sell action bar placement/size (#141) (2026-11-08).
+
+# Owner requested deploy: Sell action footer safe-area (#142) (2026-11-08).
+
+# Owner requested deploy: remove Sell footer white bar (#143) (2026-11-08).
+
+# Owner requested deploy: Sell iOS WebView footer lift (#145) (2026-11-08).
+
+# Owner requested deploy: Android Boost unlock (#145) (2026-11-08).
+
+# Owner requested redeploy retry: Android Boost unlock (#145) (2026-11-08).
+
+# Owner requested deploy: TikTok-style Promotional Videos nav (#147) (2026-11-09).
+
+# Owner requested deploy: All Videos + promo nav black-bar/(+) fix (#149–#150) (2026-11-09).
+
+# Owner requested fe deploy retry: All Videos + promo nav fix on DigitalOcean (2026-11-09).
+
+# Owner requested fe deploy: seal black gap under promo nav buttons (2026-11-09).
+
+# Owner requested fe deploy: remove black bar under promo nav buttons (2026-11-09).
+
+# Owner requested fe deploy: Super Admin All Videos all-countries fix (2026-11-09).
+
+# Owner requested deploy retry: Super Admin All Videos + promo nav (2026-11-09).
+
+# Owner requested fe deploy: iOS WebView remove black bar over promo nav (2026-11-09).
+
+# Owner requested deploy retry: iOS WebView promo nav clear (2026-11-09).
+
+# Owner requested fe deploy: fully remove iOS promo black bar (2026-11-09).
+
+# Owner requested test+deploy: promo nav black bar verified then DO deploy (2026-11-09).
+
+# Owner requested fe deploy: Vant Mwen sales dashboard overview bind fix (#153) (2026-11-09).
+
+# Owner requested fe deploy ALL: auth 3D globe (#154) + promo nav black-bar fix (#155) (2026-11-09).
+
+# Owner requested fe deploy: transparent promo nav (no ba nwa) (#156) (2026-11-09).
+
+# Owner requested fe deploy: clean auth flag globe 12s no pin/rings (#157) (2026-11-09).
+
+# Owner requested fe deploy: multi-country admin promo + marketplace scope (#158) (2026-11-09).
+
+# Owner requested fe deploy retry: multi-country admin + promo scope (#158) (2026-11-09).
+
+# Owner requested fe deploy: Advanced Calculator four modes (#184) (2026-11-10).
+
+# Owner requested fe deploy retry: Advanced Calculator four modes (#184) (2026-11-10).
+
+# Owner requested fe deploy: Scientific Classic + Pro (#186) (2026-11-10).
+
+# Owner requested fe deploy after lockfile fix so calculator Classic/Pro goes live (2026-11-10).
+
+# Owner requested fe deploy retry after calculator lockfile fix went live (2026-11-10).
+
+# Owner requested fe deploy: promo ad Message/Skip in-player + Home 2-card strip (#202) (2026-11-10).
+
+# Owner requested fe deploy: merchant ad delivery + admin country preview (#203) (2026-11-10).
+
+# force_build_20261110160802
+
+# Owner requested fe deploy ALL: promo auto-rotation + country scope (#208) (2026-11-10).
+
+# force_build_20261110172234_promo_rotation
+
+# Owner requested fe deploy: Flexa Control Users redesign (#210) (2026-11-10).
+
+# force_build_20261110173707_users_redesign
+# Owner requested fe deploy: SEO Phase 1 public products + categories (#214) (2026-11-10).
+# force_build_20261110_seo_phase1
+
+# Owner requested fe deploy: SEO catalog + Flexa Market brand/intent (#215) (2026-11-10).
+# force_build_20261110_seo_catalog_brand
+
+# Owner requested fe deploy: SEO noindex empty categories (#216) (2026-11-10).
+# force_build_20261110_seo_noindex_empty_cats
+# Owner requested fe deploy: fix automatic boost 500 (#217) (2026-11-10).
+# force_build_20261110_boost_random_video_500
+
+# Owner requested fe deploy: i18n wallet + boost Message CTA (#220) (2026-11-10).
+# force_build_20261110T225431Z_i18n_wallet_boost_message
+
+# Owner requested fe deploy: Video Profile experience (#219) (2026-11-10).
+# force_build_20261110T234331Z_video_profile_experience
+
+# Owner authorized deploy: tout denye chanjman yo — #346 production finalization + #350 Smart Search (2026-12-02).
+# force_build_20261202T0433Z_global_production_smart_search
+
+# Owner requested deploy: Flexa Wholesale premium UI redesign (#360) (2026-12-04).
+# fe-deploy: flexa-wholesale-premium-ui-e9ed #360 20261204T1705Z
+# force_build_20261204T1705Z_wholesale_premium_ui
+
+# Owner requested redeploy: Flexa Wholesale premium UI (#360) (2026-12-04).
+# fe-deploy: flexa-wholesale-premium-ui-redeploy #360 20261204T1734Z
+# force_build_20261204T1734Z_wholesale_premium_ui_redeploy
+
+# Owner requested deploy 2026-12-04T18:40:09Z (P0 native listing country + App Platform redeploy)

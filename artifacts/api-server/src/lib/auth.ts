@@ -9,6 +9,40 @@ if (!process.env.SESSION_SECRET) {
 const JWT_SECRET = process.env.SESSION_SECRET;
 const BCRYPT_WORK_FACTOR = 12;
 
+/** Minimum length for new passwords (register, reset, change). Keep in sync with clients. */
+export const MIN_PASSWORD_LENGTH = 8;
+
+/**
+ * Map a Zod issue from RegisterBody into a user-facing error.
+ * Prefer Zod's specific message (e.g. password min length) over a generic
+ * "required or invalid" string that hides the real fix.
+ */
+export function formatRegisterValidationError(
+  issue: { message?: string; path?: (string | number)[] } | undefined,
+): { error: string; field?: string } {
+  const field = issue?.path?.[0] as string | undefined;
+  const zodMessage = typeof issue?.message === "string" ? issue.message.trim() : "";
+  const looksGeneric =
+    !zodMessage ||
+    /^required$/i.test(zodMessage) ||
+    /^invalid/i.test(zodMessage) ||
+    /received\s+undefined/i.test(zodMessage);
+  const FIELD_LABELS: Record<string, string> = {
+    name: "Full name",
+    email: "Email",
+    password: "Password",
+    phone: "Phone number",
+    country: "Country",
+  };
+  const label = field ? (FIELD_LABELS[field] ?? field) : null;
+  const error = !looksGeneric
+    ? zodMessage
+    : label
+      ? `${label} is required or invalid`
+      : (zodMessage || "Invalid request");
+  return { error, field };
+}
+
 const SHA256_HEX_RE = /^[0-9a-f]{64}$/i;
 
 function isSha256Hash(hash: string): boolean {
@@ -37,8 +71,14 @@ export function isLegacySha256Hash(hash: string): boolean {
   return isSha256Hash(hash);
 }
 
+/** Access-token TTL. Override with JWT_EXPIRES_IN (e.g. 7d, 14d, 24h). Default 7d (CORE-011). */
+export function getJwtExpiresIn(): string {
+  const raw = String(process.env.JWT_EXPIRES_IN || "7d").trim();
+  return /^\d+[smhd]$/i.test(raw) ? raw : "7d";
+}
+
 export function generateToken(userId: number): string {
-  return jwt.sign({ userId }, JWT_SECRET, { expiresIn: "365d" });
+  return jwt.sign({ userId }, JWT_SECRET, { expiresIn: getJwtExpiresIn() as jwt.SignOptions["expiresIn"] });
 }
 
 export function verifyToken(token: string): { userId: number; iat: number } | null {
@@ -72,5 +112,5 @@ export function verifyPhoneToken(token: string): { phone: string; country: strin
 }
 
 export function generateOtp(): string {
-  return String(Math.floor(100000 + Math.random() * 900000));
+  return String(crypto.randomInt(100000, 1000000));
 }

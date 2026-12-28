@@ -1,0 +1,82 @@
+name: Isolated device QA - real web and API
+on:
+  push:
+    branches: [qa/device-review-907-20261228]
+    paths:
+      - '.github/workflows/device-qa-web.yml'
+      - 'scripts/qa/web-delivery-real-api-smoke.py'
+      - 'artifacts/api-server/src/qaDeviceServer.ts'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  isolated-web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: flexa_qa_device
+          POSTGRES_PASSWORD: local-ci-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d flexa_qa_device"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      DATABASE_URL: postgresql://postgres:local-ci-only@127.0.0.1:5432/flexa_qa_device
+      SESSION_SECRET: ci-temporary-qa-only-not-production-20261228
+      QA_PASSWORD: ci-temporary-fixtures-only-20261228
+      FLEXA_DEVICE_QA: "1"
+      QA_SCREENSHOTS: ${{ runner.temp }}/flexa-real-web
+      NODE_ENV: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pnpm install --frozen-lockfile --prod=false
+      - run: pnpm --filter @workspace/db exec drizzle-kit push --force
+      - run: BASE_PATH=/ pnpm --filter @workspace/marketplace run build
+      - run: FLEXA_QA_BUILD=1 pnpm --filter @workspace/api-server run build
+      - name: Install Playwright
+        run: |
+          python -m pip install playwright==1.52.0
+          python -m playwright install --with-deps chromium
+      - name: Start real isolated API, test actual browser, verify one ledger entry
+        shell: bash
+        run: |
+          set -euo pipefail
+          export QA_EXPIRES_AT="$(date -u -d '+1 hour' +%Y-%m-%dT%H:%M:%SZ)"
+          mkdir -p "$QA_SCREENSHOTS"
+          (cd artifacts/api-server && exec node --enable-source-maps dist/qaDeviceServer.mjs) > "$QA_SCREENSHOTS/server.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 120); do
+            if curl -fsS http://127.0.0.1:8080/qa-health; then break; fi
+            kill -0 "$pid" || { tail -100 "$QA_SCREENSHOTS/server.log"; exit 1; }
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:8080/qa-health
+          python scripts/qa/web-delivery-real-api-smoke.py
+          id="$(cat "$QA_SCREENSHOTS/completed-delivery.txt")"
+          [[ "$id" =~ ^[0-9]+$ ]]
+          # No live financial integration is configured; only synthetic wallet rows.
+          test "$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM wallet_transactions WHERE payment_ref='delivery-force-$id' AND amount_usd=5")" = "1"
+          test "$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM promo_wallets w JOIN users u ON u.id=w.user_id WHERE u.email='qa-driver@example.invalid' AND w.balance_usd=15")" = "1"
+          test "$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM delivery_force_review_events WHERE delivery_id=$id")" = "9"
+          echo "PASS exactly one test wallet credit with nine durable staff notices"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: isolated-real-web-results
+          path: ${{ runner.temp }}/flexa-real-web
+          if-no-files-found: warn

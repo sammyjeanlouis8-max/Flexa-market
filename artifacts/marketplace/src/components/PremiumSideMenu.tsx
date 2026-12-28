@@ -23,7 +23,6 @@ import { isNativeMobileApp } from "@/lib/nativeMobileApp";
 import { cn } from "@/lib/utils";
 import { canAccessWholesale } from "@/lib/wholesaleAccess";
 import { canAccessRestaurant } from "@/lib/restaurantAccess";
-import { useShoppingLocation } from "@/contexts/shopping-location";
 import { canAccessBeauty } from "@/lib/beautyAccess";
 import { canAccessServices } from "@/lib/servicesAccess";
 import { canAccessAutoparts } from "@/lib/autopartsAccess";
@@ -219,7 +218,6 @@ export type PremiumSideMenuProps = {
 export default function PremiumSideMenu({ open, onClose, onNavigate, showDelivery }: PremiumSideMenuProps) {
   const showMusic = useMusicEnabled();
   const { user, logout, token } = useAuth();
-  const { country: shoppingCountry } = useShoppingLocation();
   const queryClient = useQueryClient();
   const { t, i18n } = useTranslation();
   const [location] = useLocation();
@@ -264,7 +262,7 @@ export default function PremiumSideMenu({ open, onClose, onNavigate, showDeliver
   const isApprovedDriver = driverStatus === "approved";
   const canSeeSellerTools = !!user;
   const canSeeWholesale = canAccessWholesale(user);
-  const canSeeRestaurant = canAccessRestaurant(user) && (shoppingCountry === "Haiti" || shoppingCountry === "HT");
+  const canSeeRestaurant = canAccessRestaurant(user);
   const canSeeBeauty = canAccessBeauty(user);
   const canSeeServices = canAccessServices(user);
   const canSeeAutoparts = canAccessAutoparts(user);

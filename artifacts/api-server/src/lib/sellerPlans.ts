@@ -27,7 +27,7 @@ export type SellerEntitlement = {
   displayName: string;
   /** Target USD cents (catalog). Store localized prices come from the store. */
   targetCents: number;
-  /** Active Market listing cap. null = unlimited (legacy paid). */
+  /** Active Market listing cap. null = unlimited. */
   marketListingLimit: number | null;
   /** Seller write access to Restaurant / Beauty / Wholesale / Services / Auto Parts. */
   professionalModules: boolean;
@@ -181,11 +181,34 @@ export function planRank(rawPlan: string): number {
   return BY_RAW[rawPlan]?.rank ?? 0;
 }
 
+/** Opt in only after launch. Never infer billing from date or client input. */
+export function sellerSubscriptionsEnabled(): boolean {
+  return process.env.FLEXA_SELLER_SUBSCRIPTIONS === "1";
+}
+
+export const freeSellerLaunch = {
+  sellerSubscriptionsEnabled: false,
+  remindersEnabled: false,
+  listingRestrictedAfterGraceIfUnpaid: false,
+  authorizedLaunchPromotionActive: true,
+} as const;
+
+/** Keep billing identity and expiry intact even when access is free. */
+export function resolveSellerEntitlement(
+  rawPlan: string | null | undefined,
+  expiresAt: Date | string | null | undefined,
+  now = Date.now(),
+): SellerEntitlement {
+  const plan = resolveBillingPlan(rawPlan, expiresAt, now);
+  if (sellerSubscriptionsEnabled()) return plan;
+  return { ...plan, marketListingLimit: null, professionalModules: true, videoEnabled: true };
+}
+
 /**
  * Resolve effective seller entitlements from verified server state.
  * Expired / missing end dates fall back to Free.
  */
-export function resolveSellerEntitlement(
+function resolveBillingPlan(
   rawPlan: string | null | undefined,
   expiresAt: Date | string | null | undefined,
   now = Date.now(),
@@ -270,7 +293,10 @@ export function moduleRequiredPayload(lang?: string | null) {
 
 /** Public native plans payload (no secrets). */
 export function nativePlansPublic() {
-  return NATIVE_SELLER_CATALOG.map((p) => ({
+  const plans = sellerSubscriptionsEnabled()
+    ? NATIVE_SELLER_CATALOG
+    : [resolveSellerEntitlement("free", null)];
+  return plans.map((p) => ({
     id: p.planId === "free" ? "free" : p.planId,
     name: p.displayName,
     targetPriceUsd: p.targetCents / 100,

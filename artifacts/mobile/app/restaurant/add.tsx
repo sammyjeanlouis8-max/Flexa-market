@@ -26,6 +26,7 @@ import {
 } from "@/lib/restaurantApi";
 import { isRestaurantCountryHardDisabled, restaurantRegistrationCountries } from "@/lib/restaurantCountryPolicy";
 import { restaurantTheme as T } from "@/lib/restaurantTheme";
+import { browseCategoryLabel, fallbackBrowseCategories } from "@/lib/restaurantCountryCuisines";
 
 const TYPES = [
   { id: "traditional", label: "Restaurant" },
@@ -103,7 +104,7 @@ function defaultHours(): DayHours[] {
 }
 
 export default function RestaurantAddScreen() {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const { token, user } = useAuth();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -402,6 +403,31 @@ export default function RestaurantAddScreen() {
           </View>
           <Input label="Business name *" value={form.name} onChange={(v) => setForm((f) => ({ ...f, name: v }))} error={showErr && form.name.trim().length < 2} />
           <Input label="Cuisine type *" value={form.cuisineTags} onChange={(v) => setForm((f) => ({ ...f, cuisineTags: v }))} error={showErr && !form.cuisineTags.trim()} />
+          <View style={styles.row}>
+            {fallbackBrowseCategories(form.country)
+              .filter((c) => c.slug !== "all")
+              .map((c) => {
+                const label = browseCategoryLabel(c, lang);
+                const selected = form.cuisineTags.toLowerCase().includes(c.query.toLowerCase())
+                  || form.cuisineTags.toLowerCase().includes(label.toLowerCase());
+                return (
+                  <Pressable
+                    key={c.slug}
+                    style={[styles.chip, selected && styles.chipOn]}
+                    onPress={() =>
+                      setForm((f) => ({
+                        ...f,
+                        cuisineTags: selected
+                          ? f.cuisineTags
+                          : [f.cuisineTags, label].filter(Boolean).join(", "),
+                      }))
+                    }
+                  >
+                    <Text style={[styles.chipText, selected && styles.chipTextOn]}>{label}</Text>
+                  </Pressable>
+                );
+              })}
+          </View>
           <Input label="Description *" value={form.description} onChange={(v) => setForm((f) => ({ ...f, description: v }))} multiline error={showErr && !form.description.trim()} />
           <Input label="Business phone *" value={form.phone} onChange={(v) => setForm((f) => ({ ...f, phone: v }))} error={showErr && !form.phone.trim()} />
           <Input label="Business email (optional)" value={form.email} onChange={(v) => setForm((f) => ({ ...f, email: v }))} />

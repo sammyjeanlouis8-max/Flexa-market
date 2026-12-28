@@ -1,3 +1,6 @@
+import { Alert } from "react-native";
+import * as Browser from "expo-web-browser";
+import { createStripeConnectDashboardLink } from "@/lib/stripeConnectApi";
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
@@ -36,6 +39,8 @@ const TONE_BG = {
 } as const;
 
 const LINKS: Link[] = [
+  { section:"tabSell", label:"market_openStripeDashboard", href:"/settings/payments#stripe", icon:"external-link",tone:"violet" },
+  { section:"tabSell", label:"product_salesTab", href:"/sales",icon:"trending-up",tone:"emerald" },
   { section: "tabSell", label: "uiAdd", href: "/sell", icon: "plus-square", tone: "emerald" },
   { section: "tabSell", label: "uiVideos", href: "/my-videos", icon: "video", tone: "violet" },
   { section: "tabSell", label: "uiBoosts", href: "/my-boosts", icon: "zap", tone: "orange" },
@@ -93,9 +98,28 @@ export default function ProfileTab() {
   const sections = ["tabSell", "sAccount", "sSupport"] as const;
   const countryFlag = user?.country ? (COUNTRY_FLAGS[user.country] ?? "🌍") : (COUNTRY_FLAGS[country] ?? "🌍");
 
-  const openLink = (href: string) => {
+  const allowStripe = !!user?.country && !/^(ht|ha[iï]ti|ayiti)$/i.test(user.country.trim());
+  const stripeBusy = React.useRef(false);
+  const liveToken = React.useRef(token);
+  liveToken.current = token;
+  const openLink = async (href: string) => {
     if (!token && href !== "/settings" && !href.startsWith("/settings/help")) {
       router.push("/auth/login");
+      return;
+    }
+    if (href === "/settings/payments#stripe" && token) {
+      if(!allowStripe || stripeBusy.current) return;
+      stripeBusy.current=true;
+      try {
+        const {url}=await createStripeConnectDashboardLink({token});
+        if(liveToken.current !== token) return;
+        if(new URL(url).origin !== "https://connect.stripe.com") throw Error();
+        await Browser.openBrowserAsync(url);
+      } catch {
+        if(liveToken.current===token) Alert.alert(t("market_connectFailed"),t("market_openStripeDashboard"),[
+          {text:t("common_retry"),onPress:()=>router.push("/settings/payments")}, {text:"OK",style:"cancel"}
+        ]);
+      } finally {stripeBusy.current=false}
       return;
     }
     router.push(href as any);
@@ -223,7 +247,7 @@ export default function ProfileTab() {
 
         {sections.map((section) => {
           const items = LINKS.filter((l) =>
-            l.section === section && !(user && token && quickActions.some((action) => action.href === l.href))
+            l.section === section && (allowStripe || l.href !== "/settings/payments#stripe") && !(user && token && quickActions.some((action) => action.href === l.href))
           );
           return (
             <View key={section} style={styles.block}>

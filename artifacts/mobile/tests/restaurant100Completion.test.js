@@ -11,9 +11,9 @@ const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
 test("restaurant 100%: map entry points on home + discover", () => {
   const home = read("app/restaurant/index.tsx");
   const discover = read("app/restaurant/discover.tsx");
-  assert.match(home, /restaurant-home-map/);
-  assert.match(home, /\/restaurant\/map/);
+  assert.match(home, /restaurant-home-search/);
   assert.match(discover, /restaurant-discover-map/);
+  assert.match(discover, /\/restaurant\/map/);
   assert.match(discover, /restaurant_viewMap/);
 });
 

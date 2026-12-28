@@ -52,10 +52,11 @@ describe("restaurant hero carousel", () => {
     assert.ok(other.some((s) => s.id === "discover" || s.id === "list"));
   });
 
-  it("home page mounts RestaurantHeroCarousel with country", () => {
+  it("home page uses the customer catalog without the promo carousel", () => {
     const home = read("pages/FlexaRestaurant.tsx");
-    assert.match(home, /RestaurantHeroCarousel/);
-    assert.match(home, /buildRestaurantHeroSlides/);
-    assert.match(home, /<HeroCarousel country=\{country\}/);
+    assert.match(home, /restaurant-cuisine-grid/);
+    assert.match(home, /restaurant-nearby-rail/);
+    assert.match(home, /restaurant-daily-menu-rail/);
+    assert.doesNotMatch(home, /<HeroCarousel country=\{country\}/);
   });
 });

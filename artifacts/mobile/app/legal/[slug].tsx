@@ -3,10 +3,10 @@
  */
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { AppHeader } from "@/components/shell/AppHeader";
 import colors from "@/constants/colors";
-import { resolveLegalSlug } from "@/constants/legalContent";
+import { APPLE_STANDARD_EULA, LEGAL_DOCS, resolveLegalSlug } from "@/constants/legalContent";
 
 export default function LegalSlugScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
@@ -35,6 +35,18 @@ export default function LegalSlugScreen() {
       <AppHeader title={doc.title} showBack showCart={false} showBell={false} />
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.effective}>Effective {doc.effectiveDate}</Text>
+        {Platform.OS === "ios" && (doc === LEGAL_DOCS.eula || doc === LEGAL_DOCS.terms) && (
+          <Pressable
+            testID="apple-standard-eula"
+            accessibilityRole="link"
+            style={styles.section}
+            onPress={() => void Linking.openURL(APPLE_STANDARD_EULA).catch(() =>
+              Alert.alert("Apple Standard EULA", APPLE_STANDARD_EULA)
+            )}
+          >
+            <Text style={styles.linkText}>Apple Standard EULA</Text>
+          </Pressable>
+        )}
         {doc.sections.map((s) => (
           <View key={s.heading} style={styles.section}>
             <Text style={styles.heading}>{s.heading}</Text>

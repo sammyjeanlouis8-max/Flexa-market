@@ -102,6 +102,12 @@ export default function MyReservationsScreen() {
                 <Text style={styles.title}>#{r.id}</Text>
                 <Text style={styles.badge}>{reservationStatus(String(r.status ?? ""))}</Text>
               </View>
+              {["refund_pending", "refunded", "canceled"].includes(r.paymentStatus) && (
+                <Text style={styles.muted} accessibilityRole="text">
+                  {t(r.paymentStatus === "refund_pending" ? "restaurant_reservationPaymentPending" :
+                    r.paymentStatus === "refunded" ? "restaurant_reservationPaymentRefunded" : "restaurant_reservationPaymentCanceled")}
+                </Text>
+              )}
               <Text style={styles.muted}>{r.restaurantName || `Restaurant #${r.restaurantId}`}</Text>
               <Text style={styles.title}>
                 {r.quantity} × {r.dishName}

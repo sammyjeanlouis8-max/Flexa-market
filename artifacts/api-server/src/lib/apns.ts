@@ -88,7 +88,10 @@ export async function sendApnsNotification(
     };
     if (payload.badge !== undefined) aps.badge = payload.badge;
 
-    const body = JSON.stringify({ aps, ...(payload.data ?? {}) });
+    // Expo reads remote notification data from userInfo.body. Keep the same
+    // keys at the top level so the native iOS shell can still open `url`.
+    const custom = payload.data ?? {};
+    const body = JSON.stringify({ aps, body: custom, ...custom });
     const jwt  = makeJwt(config.keyId, config.teamId, config.p8Key);
 
     const headers: Record<string, string | number> = {
@@ -136,6 +139,7 @@ export interface ApnsBatchResult {
   accepted: number;
   failed: number;
   dead: string[];
+  acceptedTokens: string[];
 }
 
 export async function sendApnsToTokensWithResults(
@@ -145,10 +149,11 @@ export async function sendApnsToTokensWithResults(
   const config = getApnsConfig();
   if (!config) {
     logger.warn("[apns] Not configured — set APNS_KEY_ID + APNS_KEY_P8 in Secrets");
-    return { attempted: tokens.length, accepted: 0, failed: tokens.length, dead: [] };
+    return { attempted: tokens.length, accepted: 0, failed: tokens.length, dead: [], acceptedTokens: [] };
   }
 
   const dead: string[] = [];
+  const acceptedTokens: string[] = [];
   let accepted = 0;
   let failed = 0;
   await Promise.all(
@@ -156,12 +161,15 @@ export async function sendApnsToTokensWithResults(
       const result = await sendApnsNotification(token, payload, config);
       if (result.ok) {
         accepted += 1;
+        acceptedTokens.push(token);
       } else {
         failed += 1;
-        logger.warn({ token: token.slice(0, 16) + "…", error: result.error }, "[apns] send failed");
-        if (result.gone) dead.push(token);
+        logger.warn({ error: result.error ?? "unknown" }, "[apns] send failed");
+        if (result.gone || /BadDeviceToken|DeviceTokenNotForTopic|Unregistered/i.test(result.error ?? "")) {
+          dead.push(token);
+        }
       }
     }),
   );
-  return { attempted: tokens.length, accepted, failed, dead };
+  return { attempted: tokens.length, accepted, failed, dead, acceptedTokens };
 }

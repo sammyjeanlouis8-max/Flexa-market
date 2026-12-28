@@ -65,7 +65,7 @@ export default function AutopartsCompatibilityPage() {
   }, [listingId, vehicleId, retry]);
 
   return (
-    <AutopartsPageGate>
+    <AutopartsPageGate requireAuth>
       <AutopartsShell
         title={t("autoparts.compatibility", { defaultValue: "Compatibilité" })}
         subtitle={t("autoparts.compatibilitySub", {

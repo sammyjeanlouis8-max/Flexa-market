@@ -1,3 +1,4 @@
+import {HandoffInbox} from "@/components/Handoff";
 import { Platform } from "react-native";
 import { Fragment } from "react";
 import { useMusicConfiguration, useMusicStatus } from "@/lib/musicFeature";
@@ -163,6 +164,7 @@ export default function RootLayout() {
                     <Stack.Screen name="website" />
                     <Stack.Screen name="+not-found" />
                   </Stack>
+                  <HandoffInbox/>
                   <AppDrawer />
                   {enabled ? <MusicChrome /> : null}
                 </NavigationProvider>

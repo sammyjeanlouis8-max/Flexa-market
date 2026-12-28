@@ -1,3 +1,4 @@
+import { reviewNotice } from "@/lib/reviewNotice";
 import { useForm, type FieldErrors } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -8,7 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { useCreateListing, useUpdateListing, useGetListing, useGetCategories, getGetListingsQueryKey, getGetListingQueryKey, getGetUserListingsQueryKey, type Category } from "@workspace/api-client-react";
 import { useUpload } from "@workspace/object-storage-web";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/auth";
 import { useRestriction } from "@/hooks/useRestriction";
@@ -240,7 +241,21 @@ export default function Sell() {
   const [pkgLength, setPkgLength] = useState<string>("");
   const [pkgWidth,  setPkgWidth]  = useState<string>("");
   const [pkgHeight, setPkgHeight] = useState<string>("");
-  const [myListingCount, setMyListingCount] = useState<{ totalCount: number; activeCount: number } | null>(null);
+  const { data: sellerAccess, isError: accessFailed, refetch: retryAccess } = useQuery<{
+    activeMarketListings: number;
+    entitlement: { marketListingLimit: number | null; videoEnabled: boolean };
+  }>({
+    queryKey: ["/api/subscription/native/entitlement", user?.id],
+    enabled: !!token && !!user && !isAdmin,
+    staleTime: 0,
+    queryFn: async ({ signal }) => {
+      const response = await fetch("/api/subscription/native/entitlement", {
+        headers: { Authorization: `Bearer ${token}` }, signal,
+      });
+      if (!response.ok) throw new Error("Seller access unavailable");
+      return response.json();
+    },
+  });
   const [showValidationBanner, setShowValidationBanner] = useState(false);
   const [sectionErrorCounts, setSectionErrorCounts] = useState<Record<SellSectionId, number>>({
     info: 0,
@@ -305,15 +320,6 @@ export default function Sell() {
       .catch(() => null);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editId]);
-
-  useEffect(() => {
-    const tk = localStorage.getItem("flexamarket_token") ?? "";
-    if (!tk) return;
-    fetch("/api/listings/my-count", { headers: { Authorization: `Bearer ${tk}` } })
-      .then(r => r.ok ? r.json() : null)
-      .then(d => { if (d) setMyListingCount(d); })
-      .catch(() => null);
-  }, []);
 
   // Payment method validation
   useEffect(() => {
@@ -641,7 +647,7 @@ export default function Sell() {
     }
     const minPhotos = isEditMode ? 1 : MIN_IMAGES;
     const isLocalDelivery = LOCAL_DELIVERY_COUNTRIES.has(values.country ?? "");
-    const isDominicanSelfDelivery = values.country === "Dominican Republic" && dominicanDeliveryChoice === "self_delivery";
+    const isDominicanSelfDelivery = !isLocalDelivery && dominicanDeliveryChoice === "self_delivery";
     const shippingCarriers = values.country === "Dominican Republic"
       ? intlCarriers.filter(carrier => listingCarriersForCountry(values.country).includes(carrier))
       : intlCarriers;
@@ -655,7 +661,7 @@ export default function Sell() {
         imageUrls,
         minPhotos,
         country: values.country ?? "",
-        dominicanDeliveryChoice: values.country === "Dominican Republic" ? dominicanDeliveryChoice : null,
+        dominicanDeliveryChoice: !isLocalDelivery ? dominicanDeliveryChoice : null,
         intlCarriers: shippingCarriers,
         sellerDeliveryMethod,
         isLocalDeliveryCountry: isLocalDelivery,
@@ -748,7 +754,7 @@ export default function Sell() {
         toast({ title: t("sell.moderation.rejectedTitle"), description: t("sell.moderation.rejectedDesc"), variant: "destructive" });
         setLocation(user?.id ? `/profile/${user.id}` : "/settings");
       } else if (l.moderationStatus === "pending") {
-        toast({ title: t("sell.moderation.pendingTitle"), description: t("sell.moderation.pendingDesc") });
+        toast(reviewNotice(i18n.language));
         queryClient.invalidateQueries({ queryKey: getGetListingsQueryKey() });
         setLocation(user?.id ? `/profile/${user.id}` : "/settings");
       } else {
@@ -912,7 +918,7 @@ export default function Sell() {
         imageUrls,
         minPhotos,
         country,
-        dominicanDeliveryChoice: country === "Dominican Republic" ? dominicanDeliveryChoice : null,
+        dominicanDeliveryChoice: !isLocalDelivery ? dominicanDeliveryChoice : null,
         intlCarriers: shippingCarriers,
         sellerDeliveryMethod,
         isLocalDeliveryCountry: isLocalDelivery,
@@ -988,7 +994,7 @@ export default function Sell() {
         imageUrls,
         minPhotos,
         country,
-        dominicanDeliveryChoice: country === "Dominican Republic" ? dominicanDeliveryChoice : null,
+        dominicanDeliveryChoice: !isLocalDelivery ? dominicanDeliveryChoice : null,
         intlCarriers: shippingCarriers,
         sellerDeliveryMethod,
         isLocalDeliveryCountry: isLocalDelivery,
@@ -1018,14 +1024,8 @@ export default function Sell() {
   const MAX_VIDEO_SECONDS = 120;
   const MAX_VIDEO_BYTES   = 100 * 1024 * 1024; // 100 MB — product video (not Boost)
 
-  // Subscription plan check — user.subscriptionPlan comes from the API (all DB fields returned)
-  const userPlan = (user as any)?.subscriptionPlan as string | null | undefined;
-  const planExpiry = (user as any)?.subscriptionExpiresAt as string | null | undefined;
-  const planExpired = planExpiry ? new Date(planExpiry) < new Date() : false;
-  const hasVideoPlan = !!userPlan && userPlan !== "basic" && !planExpired;
-  const webPlans = !purchasesDisabled && import.meta.env.VITE_FLEXA_WEB_PLANS === "1";
-  const hasActivePlan = !!userPlan && !planExpired;
-  const cap = webPlans ? (!hasActivePlan ? 3 : userPlan === "web_professional" ? 100 : userPlan === "web_basic" ? 15 : ["standard","premium","vip"].includes(userPlan ?? "") ? Infinity : 3) : 4;
+  const hasVideoPlan = isAdmin || sellerAccess?.entitlement.videoEnabled;
+  const cap = isAdmin ? null : sellerAccess?.entitlement.marketListingLimit;
 
   const handleVideoSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -1337,23 +1337,12 @@ export default function Sell() {
           </div>
         )}
 
-      {myListingCount !== null && !webPlans && myListingCount.activeCount >= 3 && myListingCount.activeCount < 4 && !hasActivePlan && (
-        <div className="mb-4 flex items-start gap-3 rounded-xl border border-amber-400/40 bg-amber-50 px-4 py-3">
-          <span className="text-2xl leading-none mt-0.5">⚠️</span>
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-bold text-amber-700">{t("sell.lastFreeSlot")}</p>
-            <p className="text-xs text-amber-600 mt-0.5">{t("sell.lastFreeSlotDesc")}</p>
-          </div>
-        </div>
-      )}
-      {myListingCount !== null && myListingCount.activeCount >= cap && (webPlans || !hasActivePlan) && (
+      {sellerAccess && cap != null && sellerAccess.activeMarketListings >= cap && !editId && (
         <div className="mb-4 flex items-start gap-3 rounded-xl border border-orange-400/40 bg-orange-50 px-4 py-3">
           <span className="text-2xl leading-none mt-0.5">🚫</span>
           <div className="flex-1 min-w-0">
-            <p className="text-sm font-bold text-orange-700">{webPlans ? `Flexa Market · ${myListingCount.activeCount} / ${cap}` : t("sell.freeLimit", { count: myListingCount.activeCount, max: 4 })}</p>
-            <p className="text-xs text-orange-600 mt-0.5">
-              {purchasesDisabled ? t("androidPurchasePolicy.unavailable") : webPlans ? null : t("sell.freeLimitDesc")}
-            </p>
+            <p className="text-sm font-bold text-orange-700">Flexa Market · {sellerAccess.activeMarketListings} / {cap}</p>
+            {purchasesDisabled && <p className="text-xs text-orange-600 mt-0.5">{t("androidPurchasePolicy.unavailable")}</p>}
             {!purchasesDisabled && <button
               type="button"
               onClick={() => setLocation("/subscription")}
@@ -2091,7 +2080,13 @@ export default function Sell() {
 
           {mediaTab === "videos" && (
             <div className="space-y-3" data-testid="sell-video-panel">
-              {hasVideoPlan ? (
+              {hasVideoPlan == null && accessFailed ? (
+                <Button type="button" variant="outline" onClick={() => void retryAccess()}>
+                  {t("subscription.loadFailed")} · {t("subscription.retry")}
+                </Button>
+              ) : hasVideoPlan == null ? (
+                <p role="status">{t("subscription.loadingPlans")}</p>
+              ) : hasVideoPlan ? (
                 <>
                   <p className="text-xs text-muted-foreground">{t("sell.videoHint")}</p>
                   <input
@@ -2666,7 +2661,7 @@ export default function Sell() {
             </div>
           )}
 
-          {selectedCountry === "Dominican Republic" && (
+          {selectedCountry && !isLocalDeliveryCountry && (
             <div className="rounded-xl border border-border bg-muted/30 p-4 space-y-3">
               <p className="text-sm font-semibold">{t("sell.deliveryMethodTitle")}</p>
               <div className="grid grid-cols-2 gap-2">
@@ -2692,8 +2687,8 @@ export default function Sell() {
           {selectedCountry && !isLocalDeliveryCountry && (
             <div className="rounded-xl border border-border bg-muted/30 p-4 space-y-3">
               <div>
-                <p className="text-sm font-semibold">{t(selectedCountry === "Dominican Republic" && dominicanDeliveryChoice === "self_delivery" ? "sell.deliverySelf" : "sell.shippingOptionsTitle")}</p>
-                <p className="text-xs text-muted-foreground mt-0.5">{t(selectedCountry === "Dominican Republic" && dominicanDeliveryChoice === "self_delivery" ? "sell.deliverySelfDescription" : "sell.shippingOptionsDescription")}</p>
+                <p className="text-sm font-semibold">{t(!isLocalDeliveryCountry && dominicanDeliveryChoice === "self_delivery" ? "sell.deliverySelf" : "sell.shippingOptionsTitle")}</p>
+                <p className="text-xs text-muted-foreground mt-0.5">{t(!isLocalDeliveryCountry && dominicanDeliveryChoice === "self_delivery" ? "sell.deliverySelfDescription" : "sell.shippingOptionsDescription")}</p>
               </div>
               <div>
                 <label className="text-xs font-medium text-muted-foreground uppercase tracking-wide block mb-1.5">{t("sell.shippingCostLabel")}</label>
@@ -2711,7 +2706,7 @@ export default function Sell() {
                   />
                 </div>
               </div>
-              {!(selectedCountry === "Dominican Republic" && dominicanDeliveryChoice === "self_delivery") && <div>
+              {!(!isLocalDeliveryCountry && dominicanDeliveryChoice === "self_delivery") && <div>
                 <label className="text-xs font-medium text-muted-foreground uppercase tracking-wide block mb-1.5">{t("sell.acceptedCarriersLabel")}</label>
                 <div className="flex flex-wrap gap-2">
                   {listingCarriersForCountry(selectedCountry).map(carrier => {

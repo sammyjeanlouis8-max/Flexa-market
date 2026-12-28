@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, it } from "node:test";
+import { describe, it } from "vitest";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const authRoute = readFileSync(resolve(__dirname, "../routes/auth.ts"), "utf8");
@@ -35,6 +35,8 @@ describe("auth send-otp is email-only", () => {
     assert.match(loginPhoneNative, /useState<"sms" \| "email">\("email"\)/);
     assert.match(loginPhoneNative, /channel:\s*"email"/);
     assert.doesNotMatch(loginPhoneNative, /sendOtp\("sms"\)/);
-    assert.match(loginPhoneNative, /Send code to email/);
+    assert.ok(loginPhoneNative.includes('t("auth_sendCodeEmail")'));
+    const labels = readFileSync(resolve(__dirname, "../../../mobile/locales/extraEn.ts"), "utf8");
+    assert.match(labels, /auth_sendCodeEmail: "Send code to email"/);
   });
 });

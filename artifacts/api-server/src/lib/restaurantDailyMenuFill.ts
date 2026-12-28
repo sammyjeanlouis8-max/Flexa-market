@@ -9,6 +9,7 @@ import {
 } from "@workspace/db";
 import { localYmd } from "./restaurantSchedule";
 import { toMinorUnits } from "./restaurantMoney";
+import { resolvePublicDishCategory } from "./restaurantCountryCuisines";
 
 
 function weekdayFromYmd(ymd: string): number {
@@ -82,7 +83,7 @@ export async function ensureTodayMenuFromAvailableDishes(
       price: dish.price,
       priceMinor: dish.priceMinor || toMinorUnits(dish.price, currency),
       currency,
-      category: dish.category,
+      category: resolvePublicDishCategory(dish.category, dish.name, restaurant.country),
       ingredients: dish.ingredients,
       allergens: dish.allergens,
       availableFrom,

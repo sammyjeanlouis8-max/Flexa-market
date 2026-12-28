@@ -1,4 +1,9 @@
 export const CATALOG_FR = {
+  "autoparts_fitmentVerified": "Confirmée par le vendeur",
+  "autoparts_fitmentPossible": "À confirmer",
+  "autoparts_fitmentUnknown": "Compatibilité inconnue",
+  "autoparts_vehicleMatch": "Correspondance avec un dossier vendeur vérifié",
+  "autoparts_vehicleFilterMatch": "Correspond à un dossier vendeur ; confirmez le véhicule exact",
   "auth_login": "Connexion",
   "autoparts_addedToCart": "Ajouté au panier",
   "autoparts_call": "Appeler",
@@ -126,6 +131,11 @@ export const CATALOG_FR = {
   "services_viewBusiness": "Voir l’entreprise",
 };
 export const CATALOG_HT = {
+  "autoparts_fitmentVerified": "Vandè a verifye dosye a",
+  "autoparts_fitmentPossible": "Pou konfime",
+  "autoparts_fitmentUnknown": "Konpatibilite enkoni",
+  "autoparts_vehicleMatch": "Machin ou koresponn ak yon dosye vandè verifye",
+  "autoparts_vehicleFilterMatch": "Gen yon dosye vandè ki koresponn; konfime machin egzak la",
   "auth_login": "Konekte",
   "autoparts_addedToCart": "Ajoute nan panye",
   "autoparts_call": "Rele",
@@ -253,6 +263,11 @@ export const CATALOG_HT = {
   "services_viewBusiness": "Gade biznis la",
 };
 export const CATALOG_EN = {
+  "autoparts_fitmentVerified": "Seller-verified record",
+  "autoparts_fitmentPossible": "Confirm with seller",
+  "autoparts_fitmentUnknown": "Compatibility unknown",
+  "autoparts_vehicleMatch": "Matches a seller-verified record",
+  "autoparts_vehicleFilterMatch": "Matches a seller record; confirm exact vehicle",
   "auth_login": "Sign in",
   "autoparts_addedToCart": "Added to cart",
   "autoparts_call": "Call",
@@ -380,6 +395,11 @@ export const CATALOG_EN = {
   "services_viewBusiness": "View business",
 };
 export const CATALOG_ES = {
+  "autoparts_fitmentVerified": "Registro verificado por vendedor",
+  "autoparts_fitmentPossible": "Por confirmar",
+  "autoparts_fitmentUnknown": "Compatibilidad desconocida",
+  "autoparts_vehicleMatch": "Coincide con un registro verificado por vendedor",
+  "autoparts_vehicleFilterMatch": "Coincide con un registro; confirma el vehículo exacto",
   "auth_login": "Iniciar sesión",
   "autoparts_addedToCart": "Añadido al carrito",
   "autoparts_call": "Llamar",

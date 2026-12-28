@@ -5,7 +5,7 @@
  *   0–29   → LOW    — normal user, no action
  *   30–59  → MEDIUM — soft flag, increased monitoring
  *   60–79  → HIGH   — hard flag, KYC trigger
- *   80–100 → CRITICAL — auto-suspend + admin alert
+ *   80–100 → CRITICAL — priority admin review (no automatic ban)
  *
  * Score components (each 0–20):
  *   device   — device reuse / fingerprint signals
@@ -18,6 +18,8 @@
 import { db, usersTable, notificationsTable } from "@workspace/db";
 import { eq, sql, and, gte, desc } from "drizzle-orm";
 import { logger } from "./logger";
+import { userInAdminScope } from "./adminScope";
+import { SHARED_NETWORK_REVIEW_AT } from "./accountSharingPolicy";
 import type { Request } from "express";
 
 // ─── Constants ───────────────────────────────────────────────────────────────
@@ -198,7 +200,8 @@ export async function checkAccountVelocity(ip: string): Promise<{ flagged: boole
     `);
     const rows = result.rows as Array<Record<string, unknown>>;
     const cnt = Number(rows[0]?.cnt ?? 0);
-    return { flagged: cnt >= 3, count: cnt };
+    // Count includes the just-created account.
+    return { flagged: cnt > SHARED_NETWORK_REVIEW_AT, count: cnt };
   } catch { return { flagged: false, count: 0 }; }
 }
 
@@ -318,8 +321,10 @@ export async function createFraudAlert(
 
     // Notify all admins via in-app notification for high/critical alerts
     if (severity === "high" || severity === "critical") {
-      const admins = await db.select({ id: usersTable.id }).from(usersTable)
-        .where(eq(usersTable.isAdmin, true));
+      const [target] = await db.select().from(usersTable).where(eq(usersTable.id, userId));
+      const candidates = await db.select().from(usersTable)
+        .where(and(eq(usersTable.isAdmin, true), eq(usersTable.isBanned, false), eq(usersTable.isAdminSuspended, false)));
+      const admins = target ? candidates.filter(admin => userInAdminScope(admin, target)) : [];
       if (admins.length > 0) {
         await db.insert(notificationsTable).values(
           admins.map(a => ({
@@ -327,7 +332,7 @@ export async function createFraudAlert(
             type: "fraud_alert" as any,
             actorId: userId,
             isRead: false,
-            meta: JSON.stringify({ alertType, severity, title, userId }),
+            message: `${title}: ${description}`,
           }))
         ).catch(() => {});
       }
@@ -343,44 +348,37 @@ export async function createFraudAlert(
 export async function applyRiskActions(userId: number, score: number, level: RiskLevel): Promise<void> {
   try {
     const [user] = await db.select({
-      isFlagged: usersTable.isFlagged,
       isBanned: usersTable.isBanned,
-      isVerified: usersTable.isVerified,
+      isRestricted: usersTable.isRestricted,
+      isTrusted: usersTable.isTrusted,
+      isAdmin: usersTable.isAdmin,
+      isSuperAdmin: usersTable.isSuperAdmin,
     }).from(usersTable).where(eq(usersTable.id, userId));
 
-    if (!user || user.isBanned) return;
+    if (!user || user.isBanned || user.isRestricted || user.isTrusted || user.isAdmin || user.isSuperAdmin || level === "low") return;
 
-    // MEDIUM → soft flag
-    if (level === "medium" && !user.isFlagged) {
-      await db.update(usersTable)
-        .set({ isFlagged: true })
-        .where(eq(usersTable.id, userId));
-      logger.info({ userId, score }, "fraud: user auto-flagged (medium risk)");
-    }
+    // Composite scores are signals, not proof. Preserve a prior reason and
+    // never mutate the ban or restriction fields from any automatic score.
+    const reason = `Automated risk signal: ${level} score ${score}/100. Human review required.`;
+    await db.update(usersTable)
+      .set({ isFlagged: true, flagReason: sql`COALESCE(NULLIF(${usersTable.flagReason}, ''), ${reason})` })
+      .where(and(eq(usersTable.id, userId), eq(usersTable.isBanned, false), eq(usersTable.isRestricted, false), eq(usersTable.isTrusted, false), eq(usersTable.isAdmin, false), eq(usersTable.isSuperAdmin, false)));
 
-    // HIGH → hard flag + KYC trigger
-    if (level === "high") {
-      await db.update(usersTable)
-        .set({ isFlagged: true })
-        .where(eq(usersTable.id, userId));
-      await logFraudEvent(userId, "kyc_triggered", "high", 0, { reason: "high_risk_score", score });
+    if (level === "medium") {
+      logger.info({ userId, score }, "fraud: user flagged for review (medium risk)");
+    } else if (level === "high") {
+      await logFraudEvent(userId, "kyc_triggered", "high", 0, { reason: "high_risk_score", score, reviewOnly: true });
       await createFraudAlert(userId, "kyc_required", "high",
-        "KYC Required — High Risk Account",
-        `User risk score reached ${score}/100. Identity verification required before continued use.`,
-        { score }
+        "Identity / risk review requested",
+        `User risk score reached ${score}/100. Review evidence and identity before any admin decision.`,
+        { score, reviewOnly: true }
       );
-    }
-
-    // CRITICAL → auto-suspend
-    if (level === "critical") {
-      await db.update(usersTable)
-        .set({ isFlagged: true, isBanned: true })
-        .where(and(eq(usersTable.id, userId), eq(usersTable.isBanned, false)));
-      await logFraudEvent(userId, "auto_suspended", "critical", 0, { reason: "critical_risk_score", score });
-      await createFraudAlert(userId, "auto_suspended", "critical",
-        "🚨 Account Auto-Suspended — Critical Risk",
-        `User risk score reached ${score}/100 — account suspended pending admin review.`,
-        { score }
+    } else if (level === "critical") {
+      await logFraudEvent(userId, "admin_review", "critical", 0, { reason: "critical_risk_score", score, reviewOnly: true });
+      await createFraudAlert(userId, "critical_risk_review", "critical",
+        "Critical risk — admin review required",
+        `User risk score reached ${score}/100. No account suspension was applied automatically.`,
+        { score, reviewOnly: true }
       );
     }
   } catch (err) {
@@ -407,7 +405,8 @@ export async function assessNewAccount(
   // Device reuse signal (already handled in register, but record in fraud system)
   if (deviceId) {
     const reusedResult = await db.execute(sql`
-      SELECT id, is_banned FROM users WHERE device_id = ${deviceId} AND id != ${userId} LIMIT 1
+      SELECT id, is_banned FROM users WHERE device_id = ${deviceId} AND id != ${userId}
+      ORDER BY is_banned DESC, id LIMIT 1
     `);
     const reusedRows = reusedResult.rows as Array<Record<string, unknown>>;
     const reused = reusedRows[0];
@@ -416,15 +415,14 @@ export async function assessNewAccount(
       const wasBanned = Boolean(reused.is_banned);
       if (wasBanned) {
         deviceScore = 20;
-        await logFraudEvent(userId, "banned_device", "critical", 20, { deviceId, linkedUserId }, ip);
-        await createFraudAlert(userId, "banned_device", "critical",
-          "🚨 Banned Device Detected",
-          `New account registered with device previously linked to a banned account (#${linkedUserId}).`,
-          { deviceId, linkedUserId }
+        await logFraudEvent(userId, "banned_device", "high", 20, { deviceId, linkedUserId, reviewOnly: true }, ip);
+        await createFraudAlert(userId, "banned_device", "high",
+          "Possible shared device linked to prior ban — review",
+          `Device associated with banned account #${linkedUserId}; shared or second-hand devices are not proof of identity.`,
+          { deviceId, linkedUserId, reviewOnly: true }
         );
       } else {
-        deviceScore = 10;
-        await logFraudEvent(userId, "device_reuse", "medium", 10, { deviceId, linkedUserId }, ip);
+        await logFraudEvent(userId, "device_reuse", "low", 0, { deviceId, linkedUserId }, ip);
       }
     }
   }
@@ -483,12 +481,12 @@ export async function assessLogin(userId: number, ip: string, deviceId?: string 
       if (bannedDevice) {
         const bannedUserId = Number(bannedDevice.id);
         const deviceScore = 20;
-        await logFraudEvent(userId, "ban_bypass_attempt", "critical", 20,
-          { deviceId, bannedUserId }, ip);
-        await createFraudAlert(userId, "ban_bypass", "critical",
-          "🚨 Ban Bypass Attempt",
-          `User #${userId} logged in with a device linked to banned account #${bannedUserId}.`,
-          { deviceId, bannedUserId }
+        await logFraudEvent(userId, "ban_bypass_attempt", "high", 20,
+          { deviceId, bannedUserId, reviewOnly: true }, ip);
+        await createFraudAlert(userId, "ban_bypass", "high",
+          "Possible shared device linked to prior ban — review",
+          `User #${userId} shares a device with banned account #${bannedUserId}; this alone does not establish ban evasion.`,
+          { deviceId, bannedUserId, reviewOnly: true }
         );
         const existing = await getUserRiskScore(userId);
         const newScore = await upsertRiskScore(userId, { deviceScore: Math.max(deviceScore, existing?.deviceScore ?? 0) });

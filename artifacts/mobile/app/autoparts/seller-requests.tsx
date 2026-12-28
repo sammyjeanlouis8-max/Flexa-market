@@ -4,6 +4,7 @@ import { useFocusEffect } from "expo-router";
 import { AutopartsShell } from "@/components/autoparts/AutopartsShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { networkErrorLabel } from "@/lib/i18nLabel";
 import {
   createAutopartsOffer,
   fetchMyAutopartsStores,
@@ -17,7 +18,8 @@ export default function AutopartsSellerRequestsScreen() {
   const { token } = useAuth();
   const [rows, setRows] = useState<AutopartsPartRequest[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [rawError, setError] = useState<string | null>(null);
+  const error = networkErrorLabel(rawError, t);
   const [openId, setOpenId] = useState<number | null>(null);
   const [price, setPrice] = useState("");
   const [message, setMessage] = useState("");

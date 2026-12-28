@@ -1,3 +1,5 @@
+import {dueForCountry} from "../lib/handoffPolicy";
+import { userHasVerifiedIdentity } from "../lib/userIdentityEligibility";
 import { satellitePreview } from "../lib/driverSatellite";
 import { Router } from "express";
 import { db, autopartsOrdersTable, driverApplicationsTable, driversTable, deliveriesTable, usersTable, notificationsTable, promoWalletTable, walletTransactionsTable, transactionsTable, listingsTable, conversationsTable } from "@workspace/db";
@@ -7,7 +9,9 @@ import { releaseEscrow } from "./transactions";
 import { emitDriverLocation, emitAdminDriverUpdate, emitDeliveryStatus } from "../lib/socketServer";
 import { safeNotify } from "../lib/safeNotify";
 
-import { requireAuth, requireAdmin } from "../middlewares/auth";
+import { requireAuth, requireAdmin, requireSuperAdmin } from "../middlewares/auth";
+import { operationalScopeWhere, operationalTargetAllowed } from "../lib/adminOperationalScope";
+import { enqueueForceReviewAlerts, flushForceReviewEvents, withForceReviewInfo } from "../lib/deliveryForceReview";
 import { logAdminAction } from "../lib/auditLogger";
 import { sendSms } from "../lib/twilio";
 import { sendPushToUser } from "../lib/push";
@@ -110,7 +114,7 @@ async function pushBoth(
   ]);
 }
 
-const DELIVERY_COUNTRIES = ["Haiti", "Dominican Republic"];
+const DELIVERY_COUNTRIES = ["Haiti"];
 const DRIVER_PICKUP_TIMEOUT_MINUTES = 60;
 
 /**
@@ -536,8 +540,8 @@ router.post("/delivery/apply", requireAuth, async (req, res): Promise<void> => {
   const country = req.user?.country ?? null;
   const lang = String(req.headers["accept-language"] || req.body?.lang || "en").slice(0, 2).toLowerCase();
 
-  if (!country) {
-    res.status(400).json({ error: "Country not set on your account", code: "COUNTRY_REQUIRED" });
+  if (country !== "Haiti") {
+    res.status(400).json({ error: "Flexa drivers operate only in Haiti", code: "COUNTRY_REQUIRED" });
     return;
   }
 
@@ -1785,7 +1789,7 @@ router.post("/delivery/:id/accept", requireAuth, async (req, res): Promise<void>
       .from(driversTable)
       .where(eq(driversTable.id, driver.id))
       .for("update");
-    if (!locked?.isOnline || locked.status !== "active") return [];
+    if (!locked?.isOnline || locked.country !== "Haiti" || locked.status !== "active") return [];
     if (locked.country === "Haiti") {
       const [busy] = await tx
         .select({ id: deliveriesTable.id })
@@ -1932,9 +1936,10 @@ router.post("/delivery/:id/seller-accept", requireAuth, async (req, res): Promis
   if (!delivery) { res.status(404).json({ error: "Delivery not found" }); return; }
   if (delivery.sellerId !== userId) { res.status(403).json({ error: "You can only self-deliver your own orders" }); return; }
   if (!DELIVERY_COUNTRIES.includes(delivery.country) || !["motorcycle", "car"].includes(delivery.deliveryMethod)) {
-    res.status(400).json({ error: "Seller self-delivery is only available for FM deliveries in Haiti and Dominican Republic" });
+    res.status(400).json({ error: "Seller self-delivery is only available for FM deliveries in Haiti" });
     return;
   }
+  if (!(await userHasVerifiedIdentity(userId)).ok) { res.status(403).json({error:"VERIFY_IDENTITY"});return; }
   if (!delivery.transactionId) {
     res.status(409).json({ error: "Self-delivery requires a valid purchase order" });
     return;
@@ -2114,7 +2119,7 @@ router.patch("/delivery/:id/seller-status", requireAuth, async (req, res): Promi
   res.json({ delivery: updated });
 });
 
-// POST /api/delivery/:id/seller-verify-code — seller enters buyer's code → release payment + delivery fee to seller
+// POST /api/delivery/:id/seller-verify-code — seller enters buyer's code → record delivery and schedule settlement
 router.post("/delivery/:id/seller-verify-code", requireAuth, async (req, res): Promise<void> => {
   const userId = req.userId!;
   const deliveryId = parseInt(String(req.params.id), 10);
@@ -2172,18 +2177,24 @@ router.post("/delivery/:id/seller-verify-code", requireAuth, async (req, res): P
     return;
   }
 
+  if(!delivery.transactionId){res.status(409).json({error:"Missing purchase"});return}
+  const purchaseId=delivery.transactionId;
   const now = new Date();
+  const due=dueForCountry(now,delivery.country);
 
   // Idempotency guard: WHERE sellerPaymentReleased=false prevents concurrent calls
   // from double-crediting the seller if two requests race (e.g. network retry).
   const [marked] = await db.transaction(async (tx) => {
+    const [order]=await tx.select().from(transactionsTable).where(eq(transactionsTable.id,purchaseId)).for("update");
+    if(!order||order.type!=="purchase"||order.userId!==delivery.buyerId||order.sellerUserId!==userId||
+       order.paymentStatus!=="completed"||order.escrowReleased||!["shipped","ready_to_ship"].includes(order.orderStatus??""))return [];
     const rows = await tx.update(deliveriesTable).set({
       codeVerifiedAt: now,
       status: "delivered",
       deliveredAt: now,
-      paymentHeldUntil: now,
-      sellerPaymentReleased: true,
-      sellerPaymentReleasedAt: now,
+      paymentHeldUntil: due,
+      sellerPaymentReleased: false,
+      sellerPaymentReleasedAt: null,
       verificationCode: null,
       pinAttemptCount: 0,
       pinLockedUntil: null,
@@ -2196,46 +2207,23 @@ router.post("/delivery/:id/seller-verify-code", requireAuth, async (req, res): P
       eq(deliveriesTable.verificationCode, String(code)),
       eq(deliveriesTable.sellerPaymentReleased, false),
     )).returning({ id: deliveriesTable.id });
-    if (rows.length) await syncAutoPartsDelivery(tx, delivery, "delivered");
+    if(rows.length){
+      const address=[order.shippingStreet,order.shippingCity,order.shippingRegion,order.shippingZip,order.shippingCountry].filter(Boolean).join(", ");
+      await tx.execute(sql`insert into market_handoffs(order_id,buyer_id,seller_id,country,address_key,address,stage,place,delivered_at,release_at)
+        values(${purchaseId},${order.userId},${userId},${delivery.country},'',${address},'delivered','hand',${now},${due})`);
+      await tx.update(transactionsTable).set({orderStatus:"delivered",deliveredAt:now,autoReleaseAt:due}).where(eq(transactionsTable.id,purchaseId));
+      await syncAutoPartsDelivery(tx, delivery, "delivered");
+    }
     return rows;
   });
 
   if (!marked) {
-    // Already processed — return success so client doesn't retry
-    res.json({ ok: true, alreadyProcessed: true });
+    res.status(409).json({error:"Order is no longer available for confirmation."});
     return;
   }
 
-  // 1. Release product escrow to seller
-  if (delivery.transactionId) {
-    await releaseEscrow(delivery.transactionId, "buyer").catch((err: unknown) => {
-      req.log.error({ err, deliveryId }, "Escrow release failed on seller self-delivery confirm");
-    });
-  }
-
-  // 2. Credit seller's FM wallet with delivery fee (80% of feeUsd — Flexa keeps 20%)
-  const deliveryFeeEarnings = delivery.feeUsd != null ? Math.round(delivery.feeUsd * 0.80 * 100) / 100 : 0;
-  if (deliveryFeeEarnings > 0) {
-    const [existing] = await db.select({ id: promoWalletTable.id }).from(promoWalletTable).where(eq(promoWalletTable.userId, userId)).limit(1);
-    if (existing) {
-      await db.update(promoWalletTable)
-        .set({ balanceUsd: sql`${promoWalletTable.balanceUsd} + ${deliveryFeeEarnings}`, updatedAt: now })
-        .where(eq(promoWalletTable.userId, userId));
-    } else {
-      await db.insert(promoWalletTable).values({ userId, balanceUsd: deliveryFeeEarnings });
-    }
-    await db.insert(walletTransactionsTable).values({
-      userId,
-      type: "delivery_earnings",
-      amountUsd: deliveryFeeEarnings,
-      paymentRef: `seller-delivery-${deliveryId}`,
-      status: "completed",
-      note: `Kòb livrezon (machann) — #FL-${deliveryId}`,
-    }).onConflictDoNothing();
-  }
-
-  // 3. Release $10 buyer hold back to buyer FM wallet
-  const holdAmt = delivery.holdAmountUsd ?? 10;
+  // Release only the actual buyer hold, if present.
+  const holdAmt = delivery.holdReleased ? 0 : (delivery.holdAmountUsd ?? 0);
   if (holdAmt > 0 && delivery.buyerId) {
     const [buyerWallet] = await db.select({ id: promoWalletTable.id }).from(promoWalletTable).where(eq(promoWalletTable.userId, delivery.buyerId)).limit(1);
     if (buyerWallet) {
@@ -2264,22 +2252,10 @@ router.post("/delivery/:id/seller-verify-code", requireAuth, async (req, res): P
     message: `✅ Livrezon #FL-${deliveryId} konfime! Machann nan ban ou kòmand lan avèk siksè.`,
     }, req.log);
 
-  // 5. Notify seller — delivery fee credited
-  if (deliveryFeeEarnings > 0) {
-    await safeNotify({
-      referenceId: deliveryId,
-      actorId: delivery.buyerId,
-      userId,
-      type: "delivery_paid",
-      isRead: false,
-      message: `💰 $${deliveryFeeEarnings.toFixed(2)} kòb livrezon kredite nan FM Wallet ou — livrezon #FL-${deliveryId} konfime!`,
-    }, req.log);
-  }
-
   emitDeliveryStatus(deliveryId, { status: "delivered" });
   await pushBoth(delivery.buyerId, "Flexa Market ✅", `Livrezon #FL-${deliveryId} konfime!`, { deliveryId, type: "delivered" });
 
-  res.json({ success: true, deliveryFeeEarned: deliveryFeeEarnings });
+  res.json({ success: true, deliveryFeeEarned: 0, releaseAt:due });
 });
 
 // PATCH /api/delivery/:id/status — driver updates status
@@ -3619,14 +3595,13 @@ router.get("/delivery/tracking/:id", requireAuth, async (req, res): Promise<void
     .limit(1);
 
   if (!delivery) { res.status(404).json({ error: "Not found" }); return; }
+  const canView = [delivery.sellerId, delivery.buyerId, delivery.driverUserId].includes(userId)
+    || operationalTargetAllowed(req.user, delivery.country, delivery.deliveryCity);
+  if (!canView) { res.status(403).json({ error: "Forbidden" }); return; }
   if (delivery.status === "cancelled") {
     res.status(410).json({ error: "This delivery was cancelled and is no longer available" });
     return;
   }
-
-  const canView = [delivery.sellerId, delivery.buyerId, delivery.driverUserId].includes(userId)
-    || !!(req.user?.isAdmin || req.user?.isSuperAdmin);
-  if (!canView) { res.status(403).json({ error: "Forbidden" }); return; }
 
   // Fetch driver info if assigned (including vehicle fields)
   let driverInfo = null;
@@ -3672,17 +3647,17 @@ router.get("/delivery/tracking/:id", requireAuth, async (req, res): Promise<void
 // GET /api/admin/deliveries — admin analytics panel
 router.get("/admin/deliveries", requireAdmin, async (req, res): Promise<void> => {
   const { status, country } = req.query;
+  const reviewId = Number(req.query.reviewId);
 
   const sellerUsers = alias(usersTable, "seller_users");
   const driverUsers = alias(usersTable, "driver_users");
 
   const conditions: ReturnType<typeof eq>[] = [];
+  if (Number.isSafeInteger(reviewId) && reviewId > 0) conditions.push(eq(deliveriesTable.id, reviewId));
   if (status && status !== "all") conditions.push(eq(deliveriesTable.status, String(status)));
   if (country && country !== "all") conditions.push(eq(deliveriesTable.country, String(country)));
 
-  const adminCountry = req.user?.country;
-  const isSuperAdmin = (req.user as any)?.isSuperAdmin ?? false;
-  if (!isSuperAdmin && adminCountry) conditions.push(eq(deliveriesTable.country, adminCountry));
+  conditions.push(operationalScopeWhere(req.user, deliveriesTable.country, deliveriesTable.deliveryCity));
 
   const deliveries = await db
     .select({
@@ -3703,6 +3678,8 @@ router.get("/admin/deliveries", requireAdmin, async (req, res): Promise<void> =>
       sellerAvatar: sellerUsers.avatar,
       driverName: driverUsers.name,
       driverAvatar: driverUsers.avatar,
+      pickupPhotoUrl: deliveriesTable.pickupPhotoUrl,
+      dropoffPhotoUrl: deliveriesTable.dropoffPhotoUrl,
     })
     .from(deliveriesTable)
     .leftJoin(sellerUsers, eq(deliveriesTable.sellerId, sellerUsers.id))
@@ -3711,16 +3688,19 @@ router.get("/admin/deliveries", requireAdmin, async (req, res): Promise<void> =>
     .orderBy(desc(deliveriesTable.createdAt))
     .limit(200);
 
-  res.json({ deliveries });
+  res.json({ deliveries: await withForceReviewInfo(deliveries) });
 });
 
-// POST /api/admin/deliveries/:id/cancel — admin force-cancels any delivery + refunds buyer
-router.post("/admin/deliveries/:id/cancel", requireAdmin, async (req, res): Promise<void> => {
+// POST /api/admin/deliveries/:id/cancel — only Super Admin may force-cancel and refund
+router.post("/admin/deliveries/:id/cancel", requireSuperAdmin, async (req, res): Promise<void> => {
   const deliveryId = Number(req.params.id);
   if (!deliveryId) { res.status(400).json({ error: "Invalid delivery id" }); return; }
 
   const [delivery] = await db.select().from(deliveriesTable).where(eq(deliveriesTable.id, deliveryId)).limit(1);
   if (!delivery) { res.status(404).json({ error: "Delivery not found" }); return; }
+  if (!operationalTargetAllowed(req.user, delivery.country, delivery.deliveryCity)) {
+    res.status(403).json({ error: "Delivery is outside your assigned scope" }); return;
+  }
   const now = new Date();
   const cancellation = await db.transaction(async (dbtx) => {
     // Lock the parent order before the delivery so cancel and code verification
@@ -3740,6 +3720,9 @@ router.post("/admin/deliveries/:id/cancel", requireAdmin, async (req, res): Prom
       .where(eq(deliveriesTable.id, deliveryId))
       .for("update");
     if (!lockedDelivery) return { kind: "missing" as const };
+    if (!operationalTargetAllowed(req.user, lockedDelivery.country, lockedDelivery.deliveryCity)) {
+      return { kind: "outside_scope" as const };
+    }
     if (
       lockedDelivery.status === "delivered" ||
       lockedDelivery.status === "cancelled" ||
@@ -3800,6 +3783,10 @@ router.post("/admin/deliveries/:id/cancel", requireAdmin, async (req, res): Prom
     res.status(404).json({ error: "Delivery not found" });
     return;
   }
+  if (cancellation.kind === "outside_scope") {
+    res.status(403).json({ error: "Delivery is outside your assigned scope" });
+    return;
+  }
   if (cancellation.kind === "terminal") {
     res.status(409).json({
       error: "Delivery can no longer be cancelled because confirmation or payment already started",
@@ -3819,6 +3806,12 @@ router.post("/admin/deliveries/:id/cancel", requireAdmin, async (req, res): Prom
     }, req.log);
   }
 
+  await logAdminAction(req, {
+    actionType: "delivery_force_cancel", actionCategory: "delivery", riskLevel: "high",
+    description: `Super Admin force-cancelled delivery #${deliveryId}`,
+    targetType: "delivery", targetId: deliveryId,
+    afterState: { status: "cancelled", refundedAmount: cancellation.refundedAmount },
+  });
   req.log.info({
     deliveryId,
     adminId: req.userId,
@@ -3832,14 +3825,43 @@ router.post("/admin/deliveries/:id/cancel", requireAdmin, async (req, res): Prom
   });
 });
 
-// POST /api/admin/deliveries/:id/force-complete — admin completes a delivery the driver couldn't finish
+// Staff verify delivery evidence and send a review request. No financial mutation.
+router.post("/admin/deliveries/:id/force-review", requireAdmin, async (req, res): Promise<void> => {
+  const id = Number(req.params.id);
+  const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
+  if (!Number.isSafeInteger(id) || id <= 0 || reason.length < 5 || reason.length > 600) {
+    res.status(400).json({ error: "Delivery ID and review reason (5–600 characters) required" }); return;
+  }
+  const result = await db.transaction(async tx => {
+    const [delivery] = await tx.select().from(deliveriesTable).where(eq(deliveriesTable.id, id)).for("update");
+    if (!delivery) return "missing";
+    if (!operationalTargetAllowed(req.user, delivery.country, delivery.deliveryCity)) return "forbidden";
+    if (!["picked_up", "on_the_way", "arrived", "buyer_absent"].includes(delivery.status) ||
+        delivery.codeVerifiedAt || delivery.sellerPaymentReleased) return "ineligible";
+    const added = await tx.execute(sql`INSERT INTO delivery_force_reviews(delivery_id,requested_by,requested_at,reason,status)
+      VALUES(${id},${req.userId!},now(),${reason},'requested') ON CONFLICT DO NOTHING RETURNING delivery_id`);
+    if (!added.rows.length) return "existing";
+    await enqueueForceReviewAlerts(tx, delivery, req.userId!, "requested");
+    return "created";
+  });
+  if (result === "missing") { res.status(404).json({error:"Delivery not found"}); return; }
+  if (result === "forbidden") { res.status(403).json({error:"Delivery is outside your assigned scope"}); return; }
+  if (result === "ineligible") { res.status(409).json({error:"Delivery is not eligible for forced completion"}); return; }
+  if (result === "created") flushForceReviewEvents();
+  res.status(result === "created" ? 201 : 200).json({success:true, existing: result === "existing"});
+});
+
+// POST /api/admin/deliveries/:id/force-complete — only Super Admin may force-complete
 // Releases escrow to seller + credits driver FM wallet exactly like the verify-code flow
-router.post("/admin/deliveries/:id/force-complete", requireAdmin, async (req, res): Promise<void> => {
+router.post("/admin/deliveries/:id/force-complete", requireSuperAdmin, async (req, res): Promise<void> => {
   const deliveryId = Number(req.params.id);
   if (!deliveryId) { res.status(400).json({ error: "Invalid delivery id" }); return; }
 
   const [delivery] = await db.select().from(deliveriesTable).where(eq(deliveriesTable.id, deliveryId)).limit(1);
   if (!delivery) { res.status(404).json({ error: "Delivery not found" }); return; }
+  if (!operationalTargetAllowed(req.user, delivery.country, delivery.deliveryCity)) {
+    res.status(403).json({ error: "Delivery is outside your assigned scope" }); return;
+  }
   if (delivery.status === "delivered") {
     res.status(409).json({ error: "Already delivered" }); return;
   }
@@ -3850,7 +3872,7 @@ router.post("/admin/deliveries/:id/force-complete", requireAdmin, async (req, re
   const now = new Date();
 
   // 1. Mark delivery complete
-  await db.transaction(async (tx) => {
+  const completed = await db.transaction(async (tx) => {
     const rows = await tx.update(deliveriesTable).set({
       status: "delivered",
       deliveredAt: now,
@@ -3859,10 +3881,30 @@ router.post("/admin/deliveries/:id/force-complete", requireAdmin, async (req, re
       sellerPaymentReleased: true,
       sellerPaymentReleasedAt: now,
       updatedAt: now,
-    }).where(eq(deliveriesTable.id, deliveryId)).returning({ id: deliveriesTable.id });
-    if (rows.length) await syncAutoPartsDelivery(tx, delivery, "delivered");
+    }).where(and(
+      eq(deliveriesTable.id, deliveryId),
+      operationalScopeWhere(req.user, deliveriesTable.country, deliveriesTable.deliveryCity),
+      inArray(deliveriesTable.status, ["picked_up", "on_the_way", "arrived", "buyer_absent"]),
+      sql`EXISTS (SELECT 1 FROM delivery_force_reviews r WHERE r.delivery_id=${deliveryId} AND r.status='requested')`,
+      isNull(deliveriesTable.codeVerifiedAt),
+      eq(deliveriesTable.sellerPaymentReleased, false),
+    )).returning({ id: deliveriesTable.id });
+    if (rows.length) {
+      const claimed = await tx.execute(sql`UPDATE delivery_force_reviews SET status='processing', claimed_by=${req.userId!},
+        claimed_at=now(),updated_at=now() WHERE delivery_id=${deliveryId} AND status='requested' RETURNING delivery_id`);
+      if (!claimed.rows.length) throw new Error("Force review claim changed");
+      await syncAutoPartsDelivery(tx, delivery, "delivered");
+      await enqueueForceReviewAlerts(tx, delivery, req.userId!, "processing");
+    }
     return rows;
   });
+
+  if (completed.length === 0) {
+    res.status(409).json({ error: "No pending reviewed request or delivery status changed" });
+    return;
+  }
+
+  flushForceReviewEvents();
 
   // 2. Release product escrow to seller
   if (delivery.transactionId) {
@@ -3926,6 +3968,18 @@ router.post("/admin/deliveries/:id/force-complete", requireAdmin, async (req, re
     }, req.log);
   }
 
+  await db.transaction(async tx => {
+    const marked = await tx.execute(sql`UPDATE delivery_force_reviews SET status='completed',completed_at=now(),updated_at=now()
+      WHERE delivery_id=${deliveryId} AND status='processing' AND claimed_by=${req.userId!} RETURNING delivery_id`);
+    if (marked.rows.length) await enqueueForceReviewAlerts(tx, delivery, req.userId!, "completed");
+  });
+  flushForceReviewEvents();
+  await logAdminAction(req, {
+    actionType: "delivery_force_complete", actionCategory: "delivery", riskLevel: "high",
+    description: `Super Admin force-completed delivery #${deliveryId}`,
+    targetType: "delivery", targetId: deliveryId, beforeState: { status: delivery.status },
+    afterState: { status: "delivered" },
+  });
   req.log.info({ deliveryId, adminId: req.userId }, "Admin force-completed delivery");
   res.json({ success: true, deliveryId, status: "delivered" });
 });
@@ -4237,7 +4291,7 @@ router.post("/delivery/calculate-price", requireAuth, async (req, res): Promise<
     return;
   }
   if (!DELIVERY_COUNTRIES.includes(country)) {
-    res.status(400).json({ error: "Delivery only available in Haiti and Dominican Republic" });
+    res.status(400).json({ error: "Flexa drivers are only available in Haiti" });
     return;
   }
   try {
@@ -4348,7 +4402,7 @@ router.post("/delivery", requireAuth, async (req, res): Promise<void> => {
   }
 
   if (!DELIVERY_COUNTRIES.includes(country)) {
-    res.status(400).json({ error: "Delivery only available in Haiti and Dominican Republic" });
+    res.status(400).json({ error: "Flexa drivers are only available in Haiti" });
     return;
   }
 
@@ -4410,6 +4464,7 @@ router.post("/delivery", requireAuth, async (req, res): Promise<void> => {
     return;
   }
   const canonicalDeliveryMethod = order.deliveryMethod ?? listing.deliveryMethod ?? String(deliveryMethod);
+  if(canonicalDeliveryMethod==="self_delivery"){res.status(409).json({error:"Use seller delivery"});return;}
   if (canonicalDeliveryMethod !== String(deliveryMethod)) {
     res.status(409).json({ error: "Delivery method does not match the purchase" });
     return;
@@ -4768,6 +4823,7 @@ router.get("/delivery/buyer/active", requireAuth, async (req, res): Promise<void
 
 // GET /api/admin/delivery/list — admin sees all deliveries
 router.get("/admin/delivery/list", requireAdmin, async (req, res): Promise<void> => {
+  const reviewId = Number(req.query.reviewId);
   const deliveries = await db
     .select({
       id: deliveriesTable.id,
@@ -4784,10 +4840,11 @@ router.get("/admin/delivery/list", requireAdmin, async (req, res): Promise<void>
     })
     .from(deliveriesTable)
     .leftJoin(usersTable, eq(deliveriesTable.sellerId, usersTable.id))
+    .where(and(operationalScopeWhere(req.user, deliveriesTable.country, deliveriesTable.deliveryCity), Number.isSafeInteger(reviewId) && reviewId > 0 ? eq(deliveriesTable.id, reviewId) : undefined))
     .orderBy(desc(deliveriesTable.createdAt))
     .limit(100);
 
-  res.json({ deliveries });
+  res.json({ deliveries: await withForceReviewInfo(deliveries) });
 });
 
 // ─── Driver cancels an accepted delivery (before pickup) ───────────────────────

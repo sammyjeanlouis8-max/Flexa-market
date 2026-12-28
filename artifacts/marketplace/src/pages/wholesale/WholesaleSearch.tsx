@@ -1,3 +1,4 @@
+import { catalogText } from "../../../../../lib/wholesale/catalog";
 import { useEffect, useState } from "react";
 import { useSearch } from "wouter";
 import { useWholesaleVisitState, useWholesaleVisitScroll } from "@/lib/wholesaleHistory";
@@ -20,17 +21,25 @@ import {
 
 export default function WholesaleSearch() {
   const { user } = useAuth();
-  const initialQ = new URLSearchParams(useSearch()).get("q")?.trim() || "";
-  const scope = JSON.stringify(["search", user?.id, user?.role, user?.country, initialQ]);
+  const params = new URLSearchParams(useSearch());
+  const initialQ = params.get("q")?.trim() || "";
+  const rawCategory = params.get("category") || "";
+  const initialCategory = WHOLESALE_CATEGORIES.some(c => c.slug === rawCategory) ? rawCategory : "";
+  const rawCountry = params.get("country") || "";
+  const initialCountry = SUPPORTED_COUNTRIES.some(c => c === rawCountry) ? rawCountry : "";
+  const scope = JSON.stringify(["search", user?.id, user?.role, user?.country, initialQ, initialCategory, initialCountry]);
   const visit = useWholesaleVisitState(scope);
-  return <SearchResults key={scope + visit.id} initialQ={initialQ} visit={visit} />;
+  return <SearchResults key={scope + visit.id} initialQ={initialQ} initialCategory={initialCategory} initialCountry={initialCountry} visit={visit} />;
 }
 
-function SearchResults({ initialQ, visit }: {
+function SearchResults({ initialQ, initialCategory, initialCountry, visit }: {
   initialQ: string;
+  initialCategory: string;
+  initialCountry: string;
   visit: ReturnType<typeof useWholesaleVisitState>;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const copy = catalogText(i18n.language);
   const saved = visit.saved.search;
   const [q, setQ] = useState(saved?.q ?? initialQ);
   const [submitted, setSubmitted] = useState(saved?.submitted ?? initialQ);
@@ -38,10 +47,10 @@ function SearchResults({ initialQ, visit }: {
   const shopping = useShoppingLocation();
   const staff = canAccessWholesaleAdmin(user) || user?.role === "moderator";
   const lockedCountry = !staff && user?.country ? user.country : "";
-  const [selectedCountry, setCountry] = useState(saved?.selectedCountry ?? "");
+  const [selectedCountry, setCountry] = useState(saved?.selectedCountry ?? (staff ? initialCountry : ""));
   const country = lockedCountry || selectedCountry || shopping.country || user?.country || "Haiti";
   const [city, setCity] = useState(saved?.city ?? "");
-  const [category, setCategory] = useState(saved?.category ?? "");
+  const [category, setCategory] = useState(saved?.category ?? initialCategory);
   const [supplier, setSupplier] = useState(saved?.supplier ?? "");
   const [warehouse, setWarehouse] = useState(saved?.warehouse ?? "");
   const [minPrice, setMinPrice] = useState(saved?.minPrice ?? "");
@@ -153,7 +162,7 @@ function SearchResults({ initialQ, visit }: {
             <option value="">{t("wholesale.allCategories", { defaultValue: "All categories" })}</option>
             {WHOLESALE_CATEGORIES.map((c) => (
               <option key={c.slug} value={c.slug}>
-                {c.name}
+                {copy(c.slug)}
               </option>
             ))}
           </select>

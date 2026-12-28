@@ -74,7 +74,7 @@ export default function AdminModuleRoute() {
   const { module: slug } = useLocalSearchParams<{ module: string }>();
   const key = String(slug || "");
   const def = MORE_MODULES.find((m) => m.slug === key || m.href.endsWith(`/${key}`));
-  const kind = KIND_BY_SLUG[key] || "generic";
+  const kind = KIND_BY_SLUG[key] || KIND_BY_SLUG[def?.href.split("/").pop() ?? ""] || "generic";
   const title = def?.title || key.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 
   if (def?.hideInStoreBinary || STORE_BLOCKED_KINDS.has(kind) || key === "moncash-transactions") {
@@ -115,7 +115,7 @@ export default function AdminModuleRoute() {
   }
   return (
     <FlexaControlShell activeTab="more">
-      <AdminActionList kind={kind} title={title} emptyHint={kind === "moderation" ? "No pending listings in this review queue." : def?.desc} />
+      <AdminActionList slug={def?.slug} kind={kind} title={title} emptyHint={kind === "moderation" ? "No pending listings in this review queue." : def?.desc} />
     </FlexaControlShell>
   );
 }

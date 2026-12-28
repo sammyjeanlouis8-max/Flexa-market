@@ -1,3 +1,4 @@
+import { useControlUI } from "@/components/admin/ControlUI";
 /**
  * Native Flexa Control → Push Notifications — parity with web AdminPushNotificationsPage.
  * Same APIs: GET /push/tokens, GET /push/manual-recipients, POST /push/manual-send, POST /push/test-apns.
@@ -40,6 +41,7 @@ type ManualPushResult = {
 type PushResult = { ok: boolean; error?: string | null; gone?: boolean };
 
 export function AdminPushNotificationsPanel() {
+  const styles=useStyles();
   const { token } = useAuth();
   const { isSuperAdmin, isAdmin } = useAdminControl();
   const { t } = useLanguage();
@@ -720,22 +722,24 @@ export function AdminPushNotificationsPanel() {
   );
 }
 
-const styles = StyleSheet.create({
-  pad: { padding: 16, paddingBottom: 48, gap: 12 },
+function useStyles(){
+  const ui=useControlUI();
+  return React.useMemo(()=>StyleSheet.create({
+  pad: { width:"100%",maxWidth:820,alignSelf:"center",padding: 16, paddingBottom: 48, gap: 12 },
   card: {
-    backgroundColor: "#FFF",
+    backgroundColor: ui.card,
     borderRadius: 16,
     padding: 16,
     borderWidth: 1,
-    borderColor: "#E2E8F0",
+    borderColor: ui.border,
     gap: 10,
   },
-  campaignCard: { borderColor: "#BFDBFE" },
+  campaignCard: { borderColor: ui.green },
   cardHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  cardTitle: { fontSize: 14, fontWeight: "800", color: "#0F172A" },
-  cardSub: { fontSize: 12, color: "#64748B", lineHeight: 17 },
+  cardTitle: { fontSize: 18,flexShrink:1, fontWeight: "800", color: ui.text },
+  cardSub: { fontSize: 12, color: ui.muted, lineHeight: 17 },
   distinctNote: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: "600",
     color: "#0369A1",
     backgroundColor: "#F0F9FF",
@@ -745,9 +749,9 @@ const styles = StyleSheet.create({
   },
   statsRow: { flexDirection: "row", gap: 8 },
   statCell: { flex: 1, borderRadius: 12, paddingVertical: 12, alignItems: "center", gap: 2 },
-  statNum: { fontSize: 20, fontWeight: "900" },
+  statNum: { fontSize: 20, fontWeight: "800" },
   statLabel: { fontSize: 10, fontWeight: "700", textAlign: "center" },
-  emptyStats: { fontSize: 12, color: "#64748B", fontWeight: "600" },
+  emptyStats: { fontSize: 12, color: ui.muted, fontWeight: "600" },
   warnBox: {
     backgroundColor: "#FFFBEB",
     borderColor: "#FDE68A",
@@ -757,7 +761,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   warnTitle: { fontSize: 13, fontWeight: "800", color: "#B45309" },
-  warnBody: { fontSize: 11, color: "#92400E", lineHeight: 16 },
+  warnBody: { fontSize: 12, color: "#92400E", lineHeight: 16 },
   okBox: {
     backgroundColor: "#F0FDF4",
     borderColor: "#BBF7D0",
@@ -775,7 +779,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   errorText: { fontSize: 13, fontWeight: "800", color: "#B91C1C" },
-  errorDetail: { fontSize: 11, color: "#991B1B" },
+  errorDetail: { fontSize: 12, color: "#991B1B" },
   retryBtn: {
     alignSelf: "flex-start",
     backgroundColor: "#FEE2E2",
@@ -787,39 +791,39 @@ const styles = StyleSheet.create({
   audienceGrid: { gap: 8 },
   audienceBtn: {
     borderWidth: 1,
-    borderColor: "#E2E8F0",
+    borderColor: ui.border,
     borderRadius: 12,
     padding: 12,
   },
-  audienceBtnOn: { borderColor: "#3B82F6", backgroundColor: "#EFF6FF" },
-  audienceTitle: { fontSize: 13, fontWeight: "800", color: "#0F172A" },
-  audienceTitleOn: { color: "#1D4ED8" },
-  audienceHint: { fontSize: 11, color: "#64748B", marginTop: 2 },
+  audienceBtnOn: { borderColor:ui.green,backgroundColor:ui.mint },
+  audienceTitle: { fontSize: 13, fontWeight: "800", color: ui.text },
+  audienceTitleOn: { color: ui.green },
+  audienceHint: { fontSize: 12, color: ui.muted, marginTop: 2 },
   block: { gap: 6 },
   label: {
     fontSize: 10,
     fontWeight: "800",
-    color: "#64748B",
+    color: ui.muted,
     textTransform: "uppercase",
     letterSpacing: 0.4,
   },
   labelRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  counter: { fontSize: 11, color: "#94A3B8" },
-  input: {
+  counter: { fontSize: 12, color: "#94A3B8" },
+  input: { minHeight:46,
     borderWidth: 1,
-    borderColor: "#E2E8F0",
+    borderColor: ui.border,
     borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 14,
-    color: "#0F172A",
-    backgroundColor: "#FFF",
+    color: ui.text,
+    backgroundColor: ui.card,
   },
   textarea: { minHeight: 96 },
   mono: { fontFamily: "Courier", fontSize: 12 },
-  meta: { fontSize: 11, color: "#64748B" },
-  chip: {
-    backgroundColor: "#F1F5F9",
+  meta: { fontSize: 12, color: ui.muted },
+  chip: { minHeight:44,justifyContent:"center",
+    backgroundColor: ui.chip,
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 999,
@@ -829,13 +833,13 @@ const styles = StyleSheet.create({
   chipText: { fontSize: 12, fontWeight: "700", color: "#334155" },
   countryChecks: {
     borderWidth: 1,
-    borderColor: "#E2E8F0",
+    borderColor: ui.border,
     borderRadius: 12,
     padding: 8,
     maxHeight: 200,
   },
-  checkRow: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 6 },
-  checkLabel: { fontSize: 13, color: "#0F172A" },
+  checkRow: { minHeight:44, flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 6 },
+  checkLabel: { fontSize: 13, color: ui.text },
   selectedUser: {
     flexDirection: "row",
     alignItems: "center",
@@ -846,15 +850,15 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     padding: 12,
   },
-  rowTitle: { fontSize: 14, fontWeight: "800", color: "#0F172A" },
+  rowTitle: { fontSize: 14, fontWeight: "800", color: ui.text },
   recipientList: {
     borderWidth: 1,
-    borderColor: "#E2E8F0",
+    borderColor: ui.border,
     borderRadius: 12,
     maxHeight: 180,
     overflow: "hidden",
   },
-  recipientRow: { padding: 12, borderBottomWidth: 1, borderBottomColor: "#F1F5F9" },
+  recipientRow: { padding: 12, borderBottomWidth: 1, borderBottomColor: ui.chip },
   primaryBtn: {
     backgroundColor: "#2563EB",
     borderRadius: 12,
@@ -880,9 +884,9 @@ const styles = StyleSheet.create({
   resultOk: { backgroundColor: "#F0FDF4", borderColor: "#BBF7D0" },
   resultWarn: { backgroundColor: "#FFFBEB", borderColor: "#FDE68A" },
   resultBad: { backgroundColor: "#FEF2F2", borderColor: "#FECACA" },
-  resultTitle: { fontSize: 13, fontWeight: "800", color: "#0F172A" },
+  resultTitle: { fontSize: 13, fontWeight: "800", color: "#152131" },
   resultLine: { fontSize: 12, color: "#334155" },
-  resultNote: { fontSize: 11, color: "#64748B", marginTop: 4 },
+  resultNote: { fontSize: 12, color: ui.muted, marginTop: 4 },
   infoBox: {
     borderWidth: 1,
     borderStyle: "dashed",
@@ -893,7 +897,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   infoTitle: { fontSize: 12, fontWeight: "800", color: "#C2410C", marginBottom: 4 },
-  infoLine: { fontSize: 11, color: "#9A3412", lineHeight: 16 },
+  infoLine: { fontSize: 12, color: "#9A3412", lineHeight: 16 },
   modalBackdrop: {
     flex: 1,
     backgroundColor: "rgba(0,0,0,0.55)",
@@ -901,20 +905,21 @@ const styles = StyleSheet.create({
     padding: 16,
   },
   modalCard: {
-    backgroundColor: "#FFF",
+    backgroundColor: ui.card,
     borderRadius: 20,
     padding: 18,
     gap: 12,
   },
   previewBox: {
-    backgroundColor: "#F8FAFC",
+    backgroundColor: ui.bg,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#E2E8F0",
+    borderColor: ui.border,
     padding: 12,
     gap: 4,
   },
-  linkHint: { fontSize: 11, color: "#2563EB", fontWeight: "600" },
+  linkHint: { fontSize: 12, color: "#2563EB", fontWeight: "600" },
   modalActions: { flexDirection: "row", gap: 10, alignItems: "center" },
   modalSend: { flex: 1, marginLeft: 4 },
-});
+}),[ui.isDark]);
+}

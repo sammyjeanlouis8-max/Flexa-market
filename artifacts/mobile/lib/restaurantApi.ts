@@ -14,11 +14,14 @@ export type MenuPreviewItem = {
   currency: string;
   availableFrom: string;
   availableUntil: string;
+  recurringWeekdays?: number[];
+  availableWeekdays?: number[];
   soldOut: boolean;
   availability?: string;
   orderableNow?: boolean;
   acceptsReservations?: boolean;
   restaurantName?: string;
+  category?: string | null;
 };
 
 export type HomeFeedDish = MenuPreviewItem & {
@@ -45,6 +48,7 @@ export type Restaurant = {
   streetAddress?: string | null;
   showPublicAddress?: boolean;
   acceptsReservations?: boolean;
+  reservationFee?: number;
   status: string;
   reviewStatus?: string;
   underReview?: boolean;
@@ -87,10 +91,13 @@ export type DailyMenuItem = {
   price: number;
   currency: string;
   category: string | null;
+  ingredients?: string;
   allergens?: string;
   soldOut: boolean;
   availableFrom: string;
   availableUntil: string;
+  recurringWeekdays?: number[];
+  availableWeekdays?: number[];
   orderableNow?: boolean;
   acceptsReservations?: boolean;
   availability?: string;
@@ -218,6 +225,38 @@ export async function fetchRestaurantLaunch(opts: AuthOpts = {}) {
     driverPolicy: string;
     countryPolicy?: { defaultDeny: boolean; countries: Array<{ countryCode: string; status: string; enabled: boolean; publiclyActive: boolean }> };
   }>(res, "Launch config failed");
+}
+
+export async function fetchRestaurantBrowseCategories(
+  country?: string,
+  opts?: AuthOpts,
+): Promise<Array<{
+  slug: string;
+  query: string;
+  kind?: string;
+  labelEn: string;
+  labelFr: string;
+  labelHt: string;
+  labelEs: string;
+  image: string;
+}>> {
+  const qs = new URLSearchParams();
+  if (country) qs.set("country", country);
+  const res = await fetch(`${getApiBase()}/restaurants/browse-categories?${qs.toString()}`, {
+    headers: headers(opts?.token),
+    signal: opts?.signal,
+  });
+  const data = await parseJson<{ categories?: Array<{
+    slug: string;
+    query: string;
+    kind?: string;
+    labelEn: string;
+    labelFr: string;
+    labelHt: string;
+    labelEs: string;
+    image: string;
+  }> }>(res, "Failed to load restaurant categories");
+  return data.categories ?? [];
 }
 
 export async function fetchRestaurantHomeFeed(
@@ -497,6 +536,29 @@ export async function fetchMyReservations(opts: AuthOpts) {
   return data.reservations ?? [];
 }
 
+export async function createRestaurantReservation(
+  restaurantId: number,
+  body: {
+    dailyMenuItemId: number;
+    quantity: number;
+    fulfillment?: "pickup" | "delivery";
+    paymentMode?: "deposit" | "full";
+    deliveryAddress?: string;
+    specialInstructions?: string;
+  },
+  opts: AuthOpts,
+) {
+  const res = await fetch(`${getApiBase()}/restaurants/${restaurantId}/reservations`, {
+    method: "POST",
+    headers: { ...headers(opts.token), "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  return parseJson<{ reservation: { id: number }; payment?: { clientSecret?: string | null } | null }>(
+    res,
+    "Could not create reservation",
+  );
+}
+
 export async function fetchRestaurantReservations(restaurantId: number, opts: AuthOpts) {
   const res = await fetch(`${getApiBase()}/restaurants/${restaurantId}/reservations`, {
     headers: headers(opts.token),
@@ -649,13 +711,61 @@ export type DishComment = {
   ownerReply?: string | null;
   ownerRepliedAt?: string | null;
   createdAt: string;
+  customerName?: string | null;
+  customerAvatar?: string | null;
 };
+
+export type DishPagePayload = {
+  item: DailyMenuItem;
+  menuDate: string;
+  restaurant: {
+    id: number;
+    name: string;
+    ownerId?: number;
+    status: string;
+    temporarilyClosed?: boolean;
+    acceptsReservations?: boolean;
+  };
+  likeCount: number;
+  liked: boolean;
+};
+
+export async function fetchDishPage(
+  restaurantId: number,
+  itemId: number,
+  opts: AuthOpts & { country?: string | null },
+): Promise<DishPagePayload> {
+  const country = String(opts.country || "").trim();
+  const qs = !opts.token && country ? `?country=${encodeURIComponent(country)}` : "";
+  const res = await fetch(`${getApiBase()}/restaurants/${restaurantId}/menu-items/${itemId}${qs}`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  return parseJson<DishPagePayload>(res, "Dish not found");
+}
+
+export async function toggleDishLike(
+  restaurantId: number,
+  itemId: number,
+  opts: AuthOpts,
+): Promise<{ likeCount: number; liked: boolean }> {
+  const res = await fetch(`${getApiBase()}/restaurants/${restaurantId}/menu-items/${itemId}/like`, {
+    method: "POST",
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  return parseJson<{ likeCount: number; liked: boolean }>(res, "Could not update like");
+}
 
 export async function fetchDishComments(
   restaurantId: number,
-  opts: AuthOpts = {},
+  opts: AuthOpts & { dailyMenuItemId?: number; dishModelId?: number | null } = {},
 ): Promise<DishComment[]> {
-  const res = await fetch(`${getApiBase()}/restaurants/${restaurantId}/dish-comments`, {
+  const params = new URLSearchParams();
+  if (opts.dailyMenuItemId) params.set("dailyMenuItemId", String(opts.dailyMenuItemId));
+  if (opts.dishModelId) params.set("dishModelId", String(opts.dishModelId));
+  const qs = params.toString() ? `?${params.toString()}` : "";
+  const res = await fetch(`${getApiBase()}/restaurants/${restaurantId}/dish-comments${qs}`, {
     headers: headers(opts.token),
     signal: opts.signal,
   });
@@ -665,7 +775,7 @@ export async function fetchDishComments(
 
 export async function postDishComment(
   restaurantId: number,
-  body: { orderId: number; body: string; dishModelId?: number; dailyMenuItemId?: number },
+  body: { orderId?: number; body: string; dishModelId?: number; dailyMenuItemId?: number },
   opts: AuthOpts,
 ): Promise<DishComment> {
   const res = await fetch(`${getApiBase()}/restaurants/${restaurantId}/dish-comments`, {
@@ -1021,8 +1131,8 @@ export async function suspendRestaurantAdmin(
   return parseJson(res, "Suspend failed");
 }
 
-export async function fetchRestaurantIdentityPending(opts: AuthOpts) {
-  const res = await fetch(`${getApiBase()}/admin/restaurants/identity/pending`, {
+export async function fetchRestaurantIdentityPending(opts: AuthOpts & {country?:string}) {
+  const res = await fetch(`${getApiBase()}/admin/restaurants/identity/pending?${new URLSearchParams(opts.country?{country:opts.country}:{})}`, {
     headers: headers(opts.token),
     signal: opts.signal,
   });
@@ -1044,8 +1154,8 @@ export async function decideRestaurantIdentity(
   return parseJson(res, "Identity decision failed");
 }
 
-export async function fetchAdminRestaurantDashboard(opts: AuthOpts) {
-  const res = await fetch(`${getApiBase()}/admin/restaurants/dashboard`, {
+export async function fetchAdminRestaurantDashboard(opts: AuthOpts & {country?:string}) {
+  const res = await fetch(`${getApiBase()}/admin/restaurants/dashboard?${new URLSearchParams(opts.country?{country:opts.country}:{})}`, {
     headers: headers(opts.token),
     signal: opts.signal,
   });
@@ -1130,7 +1240,7 @@ export async function moderateRestaurantMenuItem(
 
 export async function fetchAdminRestaurantsFiltered(
   query: {
-    q?: string;
+    q?: string; recent?: boolean; rejected?: boolean;
     status?: string;
     identityStatus?: string;
     country?: string;
@@ -1140,6 +1250,8 @@ export async function fetchAdminRestaurantsFiltered(
   opts: AuthOpts,
 ) {
   const qs = new URLSearchParams();
+  if(query.recent)qs.set("recent","1");
+  if(query.rejected)qs.set("rejected","1");
   if (query.q) qs.set("q", query.q);
   if (query.status) qs.set("status", query.status);
   if (query.identityStatus) qs.set("identityStatus", query.identityStatus);
@@ -1167,4 +1279,12 @@ export async function rateRestaurant(
     signal: opts.signal,
   });
   return parseJson(res, "Could not submit rating");
+}
+
+export async function fetchAdminRestaurantRecords(kind:"menu"|"orders"|"reports", params:{country?:string;q?:string;page:number},opts:AuthOpts) {
+  const qs=new URLSearchParams({page:String(params.page)});
+  if(params.country)qs.set("country",params.country);
+  if(params.q)qs.set("q",params.q);
+  const res=await fetch(`${getApiBase()}/admin/restaurants/records/${kind}?${qs}`,{headers:headers(opts.token),signal:opts.signal});
+  return parseJson<{rows:any[];hasMore:boolean}>(res,"Failed to load records");
 }

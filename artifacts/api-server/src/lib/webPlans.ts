@@ -42,43 +42,11 @@ export function paid(id: unknown) {
  */
 export function access(id: unknown, end: Date | null, now = Date.now()) {
   const ent = resolveSellerEntitlement(typeof id === "string" ? id : null, end, now);
-  if (ent.planId === "legacy") {
-    return { id: "legacy" as const, modules: true, limit: null as number | null };
-  }
-  if (ent.planId === "web_basic" || ent.rawPlan === "web_basic") {
-    return { id: "web_basic" as const, modules: false, limit: 15 as number | null, cents: 500 };
-  }
-  if (ent.planId === "web_business" || ent.rawPlan === "web_business") {
-    return { id: "web_business" as const, modules: true, limit: 3 as number | null, cents: 799 };
-  }
-  if (ent.planId === "web_professional" || ent.rawPlan === "web_professional") {
-    return {
-      id: "web_professional" as const,
-      modules: true,
-      get limit() {
-        return professionalLimit() as number | null;
-      },
-      cents: 1499,
-    };
-  }
-  // Map native paid plans into equivalent rights for shared enforcement.
-  if (ent.planId === "native_basic") {
-    return { id: "web_basic" as const, modules: false, limit: 15 as number | null, cents: 500 };
-  }
-  if (ent.planId === "native_business") {
-    return { id: "web_business" as const, modules: true, limit: 3 as number | null, cents: 799 };
-  }
-  if (ent.planId === "native_professional") {
-    return {
-      id: "web_professional" as const,
-      modules: true,
-      get limit() {
-        return professionalLimit() as number | null;
-      },
-      cents: 1499,
-    };
-  }
-  return catalog[0];
+  const rights = { modules: ent.professionalModules, limit: ent.marketListingLimit };
+  if (ent.planId === "legacy") return { id: "legacy" as const, ...rights };
+  const webId = ent.planId.replace(/^native_/, "web_");
+  const plan = catalog.find(p => p.id === webId) ?? catalog[0];
+  return { ...plan, ...rights };
 }
 
 export function validPrice(

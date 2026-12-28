@@ -100,12 +100,15 @@ function HomePromoVideoCell({
   const firedRef = useRef(alreadyImpressed);
   const videoRef = useRef<Video>(null);
   const [posterFailed, setPosterFailed] = useState(false);
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const [inView, setInView] = useState(false);
   const [appActive, setAppActive] = useState(AppState.currentState === "active");
   const posterUri = resolvePromoVideoPoster(video);
   const playableUrl = toPlayableVideoUrl(video.videoUrl) || video.videoUrl?.trim() || "";
   // Always keep the Video Promo tile — muted loop when URL exists; poster otherwise.
-  const shouldPlay = Boolean(playableUrl) && inView && appActive && impressionsEnabled;
+  const canPlay = Boolean(playableUrl) && failedUrl !== playableUrl;
+  const shouldPlay = canPlay && inView && appActive && impressionsEnabled;
+  useEffect(() => { setPosterFailed(false); }, [posterUri]);
 
   useEffect(() => {
     const sub = AppState.addEventListener("change", (next) => {
@@ -161,7 +164,7 @@ function HomePromoVideoCell({
         onPress={onOpen}
         testID={`home-promo-video-${video.id}`}
       >
-        {playableUrl ? (
+        {canPlay ? (
           <Video
             ref={videoRef}
             source={{ uri: playableUrl }}
@@ -175,7 +178,7 @@ function HomePromoVideoCell({
             posterSource={posterUri && !posterFailed ? { uri: posterUri } : undefined}
             posterStyle={promoStyles.poster}
             pointerEvents="none"
-            onError={() => setPosterFailed(true)}
+            onError={() => setFailedUrl(playableUrl)}
             testID={`home-promo-video-${video.id}-player`}
           />
         ) : posterUri && !posterFailed ? (
@@ -1107,7 +1110,7 @@ export default function HomeTab() {
         <View style={styles.section}>
           <View style={styles.sectionHead}>
             <Text style={styles.sectionTitle}>{t("market_shopByCategory")}</Text>
-            <Pressable testID="auto-index-1eeb6e8c" onPress={() => router.push("/search")} style={styles.seeAll}>
+            <Pressable testID="auto-index-1eeb6e8c" onPress={() => router.navigate({ pathname: "/search", params: { category: "all", browseIntent: String(Date.now()) } } as any)} style={styles.seeAll}>
               <Text style={styles.seeAllText}>{t("seeAll")}</Text>
               <Feather name="chevron-right" size={14} color={colors.flexaGreen} />
             </Pressable>
@@ -1119,14 +1122,14 @@ export default function HomeTab() {
                 key={String(cat.id)}
                 style={[styles.catTile, (windowWidth < 360 || fontScale > 1.15) && { width: "32%" }]}
                 onPress={() => {
-                  router.push({ pathname: "/search", params: { category: cat.slug } } as any);
+                  router.navigate({ pathname: "/search", params: { category: cat.slug, browseIntent: String(Date.now()) } } as any);
                 }}
               >
                 <View style={styles.catTileIconWrap}>
                   <Text style={styles.catTileIcon}>{cat.icon || "📦"}</Text>
                 </View>
                 <Text style={styles.catTileName} numberOfLines={2}>
-                  {categoryLabels[cat.name]?.[["fr", "ht", "es"].indexOf(lang)] ?? cat.name}
+                  {cat.slug === "real-estate" ? t("market.real-estate") : categoryLabels[cat.name]?.[["fr", "ht", "es"].indexOf(lang)] ?? cat.name}
                 </Text>
               </Pressable>
             ))}
@@ -1230,7 +1233,7 @@ export default function HomeTab() {
 
       {feedError && usePersonalizedFeed && homeRows.length === 0 ? (
         <View style={{ gap: 8, paddingBottom: 4 }}>
-          <Text style={styles.error}>{feedError}</Text>
+          <Text style={styles.error}>{t("market_feedUnavailable")}</Text>
           <Pressable
             onPress={() => {
               resetFeedSession();
@@ -1244,7 +1247,9 @@ export default function HomeTab() {
         </View>
       ) : null}
 
-      {error ? <Text style={styles.error}>{error}</Text> : null}
+      {error && homeRows.some(item => !homePromoFillerIds.has(item.id)) ? (
+        <Text style={styles.error}>{t("market_loadRetryHint")}</Text>
+      ) : null}
     </View>
   );
 
@@ -1390,7 +1395,7 @@ export default function HomeTab() {
               <ActivityIndicator style={{ marginVertical: 16 }} color={colors.flexaGreen} />
             ) : paginationError ? (
               <View style={{ paddingVertical: 16, alignItems: "center", gap: 8 }}>
-                <Text style={styles.error}>{paginationError}</Text>
+                <Text style={styles.error}>{t("market_moreUnavailable")}</Text>
                 <Pressable
                   onPress={() => void loadMore()}
                   style={styles.emptyCta}
@@ -1414,7 +1419,7 @@ export default function HomeTab() {
                 </Text>
                 <Text style={styles.empty}>
                   {error
-                    ? error
+                    ? t("market_loadRetryHint")
                     : (t("market_noListingsCountry") || "No products for {country}.").replace(
                         "{country}",
                         isAllCountries ? (t("market_allCountries") || "All Countries") : country,

@@ -271,6 +271,10 @@ export default function ListingDetail() {
   const [deliveryFeeUsd, setDeliveryFeeUsd] = useState<number>(0);
   const [deliveryFeeLoading, setDeliveryFeeLoading] = useState(false);
   const [deliveryFeeIsEstimate, setDeliveryFeeIsEstimate] = useState(false);
+  const [doorstep,setDoorstep]=useState(false);
+  const [unit,setUnit]=useState("");
+  const [instructions,setInstructions]=useState("");
+  useEffect(()=>{setDoorstep(false);setUnit("");setInstructions("")},[id]);
   const [selectedCarrier, setSelectedCarrier] = useState<string | null>(null);
   // Driver tip
   const [tipUsd, setTipUsd] = useState<number>(0);
@@ -716,12 +720,9 @@ export default function ListingDetail() {
   // FM delivery is available only when both ends are in the FM service area.
   // Fail closed when the buyer has no country configured: foreign buyers must
   // use an international carrier, even for a listing located in Haiti or DR.
-  const isLocalDelivery =
-    listingCountry !== "Dominican Republic" &&
-    isLocalDeliveryCountry(listingCountry) &&
-    isLocalDeliveryCountry(viewerCountry);
-  const isDominicanDelivery = listingCountry === "Dominican Republic";
-  const isDominicanSellerDelivery = isDominicanDelivery && (listing as any)?.deliveryMethod === "self_delivery";
+  const isDominicanSellerDelivery = (listing as any)?.deliveryMethod === "self_delivery";
+  const isLocalDelivery = listingCountry === "Haiti" && viewerCountry === "Haiti" && !isDominicanSellerDelivery;
+  const isDominicanDelivery = listingCountry === "Dominican Republic" || isDominicanSellerDelivery;
   const dominicanCarriers: string[] = ((listing as any)?.shippingCarriers ?? [])
     .filter((carrier: string) => listingCarriersForCountry("Dominican Republic").includes(carrier));
   const effectiveTip = (isLocalDelivery && deliverySpeedTier !== "pickup") ? tipUsd : 0;
@@ -1594,6 +1595,7 @@ export default function ListingDetail() {
           deliveryType: deliverySpeedTier === "pickup" ? "pickup" : "delivery",
           buyerProposedDeliveryFee: deliverySpeedTier === "custom" && deliveryFeeUsd > 0 ? deliveryFeeUsd : undefined,
           deliveryFeeUsd: deliverySpeedTier === "pickup" ? undefined : (deliveryFeeUsd > 0 ? deliveryFeeUsd : undefined),
+          ...(isDominicanSellerDelivery ? {doorstep,unit,instructions} : {}),
           deliveryMethod: isDominicanDelivery ? selectedCarrier ?? undefined : deliverySpeedTier !== "pickup" && deliveryFeeUsd > 0 ? (isLocalDelivery ? deliveryMethod : (selectedCarrier ?? undefined)) : undefined,
           deliveryPickupCity: deliverySpeedTier !== "pickup" && deliveryFeeUsd > 0 && isLocalDelivery ? listingCity : undefined,
           // Driver tip (100% to driver, optional)
@@ -1685,7 +1687,8 @@ export default function ListingDetail() {
         deliveryType: deliverySpeedTier === "pickup" ? "pickup" : "delivery",
         buyerProposedDeliveryFee: deliverySpeedTier === "custom" && deliveryFeeUsd > 0 ? deliveryFeeUsd : undefined,
         deliveryFeeUsd: deliverySpeedTier === "pickup" ? undefined : (deliveryFeeUsd > 0 ? deliveryFeeUsd : undefined),
-        deliveryMethod: isDominicanDelivery ? selectedCarrier ?? undefined : deliverySpeedTier !== "pickup" && deliveryFeeUsd > 0 ? (isLocalDelivery ? deliveryMethod : (selectedCarrier ?? undefined)) : undefined,
+        ...(isDominicanSellerDelivery ? {doorstep,unit,instructions} : {}),
+          deliveryMethod: isDominicanDelivery ? selectedCarrier ?? undefined : deliverySpeedTier !== "pickup" && deliveryFeeUsd > 0 ? (isLocalDelivery ? deliveryMethod : (selectedCarrier ?? undefined)) : undefined,
         deliveryPickupCity: deliverySpeedTier !== "pickup" && deliveryFeeUsd > 0 && isLocalDelivery ? listingCity : undefined,
         deliveryTipUsd: isLocalDelivery && deliverySpeedTier !== "pickup" && tipUsd > 0 ? tipUsd : undefined,
       };
@@ -1753,6 +1756,7 @@ export default function ListingDetail() {
           deliveryType: deliverySpeedTier === "pickup" ? "pickup" : "delivery",
           buyerProposedDeliveryFee: deliverySpeedTier === "custom" && deliveryFeeUsd > 0 ? deliveryFeeUsd : undefined,
           deliveryFeeUsd: deliverySpeedTier === "pickup" ? undefined : (deliveryFeeUsd > 0 ? deliveryFeeUsd : undefined),
+          ...(isDominicanSellerDelivery ? {doorstep,unit,instructions} : {}),
           deliveryMethod: isDominicanDelivery ? selectedCarrier ?? undefined : undefined,
         }),
       });
@@ -4140,6 +4144,12 @@ export default function ListingDetail() {
                     </div>
                   ) : (
                     <GlassCard className="p-3 space-y-2">
+                      {isDominicanSellerDelivery && <div className="space-y-3 my-3">
+                        <label className="flex gap-2"><input type="checkbox" checked={doorstep} onChange={e=>setDoorstep(e.target.checked)} />Mwen otorize machann nan kite pakè a devan pòt mwen.</label>
+                        <input className="w-full rounded-lg border p-3 text-black" aria-label="Apatman" placeholder="Nimewo apatman oswa pòt" maxLength={40} value={unit} onChange={e=>setUnit(e.target.value)}/>
+                        <input className="w-full rounded-lg border p-3 text-black" aria-label="Enstriksyon" placeholder="Etaj, aksè oswa enstriksyon" maxLength={320} value={instructions} onChange={e=>setInstructions(e.target.value)}/>
+                        {!doorstep && <p>Resevwa pakè a an men avèk kòd ou.</p>}
+                      </div>}
                       <p className="text-xs font-semibold text-[#8B9BB8] uppercase tracking-wide">{t(isDominicanSellerDelivery ? "sell.deliverySelf" : "listing.shippingCarrier")}</p>
                       <div className="flex flex-wrap gap-2">
                         {(isDominicanSellerDelivery ? ["self_delivery"] : isDominicanDelivery ? dominicanCarriers : (listing as any)?.shippingCarriers?.length ? (listing as any).shippingCarriers : ["UPS", "FedEx", "DHL", "USPS", "Other"]).map((c: string) => (

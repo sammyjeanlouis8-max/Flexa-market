@@ -61,7 +61,7 @@ const QUICK_CATEGORY_HINTS: Array<{
 ];
 
 function isLocalDeliveryCountry(country: string): boolean {
-  return country === "Haiti" || country === "Dominican Republic";
+  return country === "Haiti";
 }
 
 export type DeliveryMethodOption = NonNullable<CreateListingInput["deliveryMethod"]>;
@@ -115,7 +115,7 @@ export function ListingEditor({
   const showDelivery = isLocalDeliveryCountry(initial.country);
   const defaultDelivery: DeliveryMethodOption | null = showDelivery
     ? initial.deliveryMethod || "motorcycle"
-    : initial.deliveryMethod ?? null;
+    : initial.deliveryMethod === "self_delivery" ? "self_delivery" : null;
 
   const [title, setTitle] = useState(initial.title);
   const [description, setDescription] = useState(initial.description);
@@ -179,7 +179,7 @@ export function ListingEditor({
     setStockQuantity(Math.max(1, Math.floor(initial.stockQuantity || 1)));
     const nextShow = isLocalDeliveryCountry(initial.country);
     setDeliveryMethod(
-      nextShow ? initial.deliveryMethod || "motorcycle" : initial.deliveryMethod ?? null,
+      nextShow ? initial.deliveryMethod || "motorcycle" : initial.deliveryMethod === "self_delivery" ? "self_delivery" : null,
     );
   }, [initial]);
 
@@ -428,7 +428,7 @@ export function ListingEditor({
         country,
         images,
         stockQuantity,
-        deliveryMethod: showDelivery ? deliveryMethod || "motorcycle" : null,
+        deliveryMethod: showDelivery ? deliveryMethod || "motorcycle" : deliveryMethod === "self_delivery" ? deliveryMethod : undefined,
         listingVideoUrl: videoUrl || null,
       } as CreateListingInput & { listingVideoUrl?: string | null });
     } finally {
@@ -683,11 +683,12 @@ export function ListingEditor({
           </Pressable>
         </View>
 
-        {showDelivery ? (
+        {initial.country ? (
           <>
             <LabelRow icon="truck" label="Delivery method" />
             <View style={styles.condRow}>
-              {DELIVERY_METHODS.map((m) => {
+              {!showDelivery && <Pressable style={[styles.condPill,!deliveryMethod && styles.condPillOn]} onPress={()=>setDeliveryMethod(null)}><Text style={[styles.condText,!deliveryMethod && styles.condTextOn]}>Konpayi transpò</Text></Pressable>}
+              {DELIVERY_METHODS.filter(m=>showDelivery||m.id==="self_delivery").map((m) => {
                 const on = deliveryMethod === m.id;
                 return (
                   <Pressable

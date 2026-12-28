@@ -55,9 +55,10 @@ describe("beauty routes smoke", () => {
     expect(routes).not.toContain('"Select a marketplace country."');
   });
 
-  it("allows staff allCountries browse on beauty discovery", () => {
-    expect(routes).toContain("forceAllCountries");
+  it("allows allCountries beauty browse only for super admin and multi-country admins", () => {
+    expect(routes).toContain("resolveBeautyBrowseScope");
     expect(routes).toContain("req.query.allCountries");
+    expect(routes).toContain("browse.countries");
   });
 
   it("never trusts client prices and snapshots service details", () => {
@@ -150,6 +151,13 @@ describe("beauty startup migrations", () => {
     expect(loopPos).toBeGreaterThan(-1);
     expect(exclusionPos).toBeLessThan(loopPos);
     expect(migrations).toContain("beauty_appointments_pro_no_overlap");
+  });
+
+  it("lets the customer choose pay at location, deposit, or full", () => {
+    const routes = readFileSync(resolve(__dirname, "../routes/beauty.ts"), "utf8");
+    expect(routes).toContain('const customerPaymentModes = ["full", "deposit", "pay_at_location"]');
+    expect(routes).toContain('const modes = ["pay_at_location", "deposit", "full"]');
+    expect(routes).not.toContain("acceptedModes.includes(input.paymentMode)");
   });
 });
 

@@ -17,7 +17,6 @@ import {
 } from "@/lib/notificationDeepLink";
 import { markNotificationRead } from "@/lib/notificationsApi";
 import {
-  clearLocalPushState,
   getActivePushUserId,
   registerExpoPushToken,
   setActivePushUser,
@@ -45,21 +44,23 @@ export function PushBootstrap() {
       setActivePushUser(null);
       return;
     }
-    if (token === lastJwt.current) return;
+    if (user?.id == null) return;
+    if (token === lastJwt.current && getActivePushUserId() === user.id) return;
     lastJwt.current = token;
-    if (user?.id != null) setActivePushUser(user.id);
+    setActivePushUser(user.id);
     void registerExpoPushToken(token, user?.id ?? null);
   }, [token, user?.id]);
 
   useEffect(() => {
     if (Platform.OS === "web") return;
 
+    let disposed = false;
     const go = async (
       data: Record<string, unknown> | undefined,
       responseKey?: string,
     ) => {
       // Unauthorized / wrong-account deep links must not open private surfaces.
-      if (!token || !intendedUserMatches(data)) {
+      if (disposed || !token || user?.id == null || getActivePushUserId() !== user.id || !intendedUserMatches(data)) {
         return;
       }
 
@@ -86,7 +87,7 @@ export function PushBootstrap() {
         | Record<string, unknown>
         | undefined;
       // Drop already-delivered cross-account leftovers after account switch.
-      if (token && !intendedUserMatches(data)) {
+      if (!intendedUserMatches(data)) {
         void Notifications.dismissNotificationAsync(notification.request.identifier).catch(
           () => {},
         );
@@ -100,7 +101,7 @@ export function PushBootstrap() {
       const key =
         response.notification.request.identifier ||
         `${response.notification.date}`;
-      void go(data, `tap:${key}`);
+      void go(data, key);
     });
 
     void Notifications.getLastNotificationResponseAsync()
@@ -112,23 +113,27 @@ export function PushBootstrap() {
         const key =
           response.notification.request.identifier ||
           `${response.notification.date}`;
-        void go(data, `cold:${key}`);
+        void go(data, key);
       })
       .catch(() => {
         /* web / unsupported native modules */
       });
 
     return () => {
+      disposed = true;
       subRecv.remove();
       subResp.remove();
     };
-  }, [router, token]);
+  }, [router, token, user?.id]);
 
-  // On logout, wipe tray + badge even if unregister raced.
+  // On logout, wipe the tray and badge. Keep the stored push token until
+  // unregister finishes; clearing it here raced the server DELETE.
   useEffect(() => {
     if (Platform.OS === "web") return;
     if (token) return;
-    void clearLocalPushState().catch(() => {});
+    setActivePushUser(null);
+    void Notifications.dismissAllNotificationsAsync().catch(() => {});
+    void Notifications.setBadgeCountAsync(0).catch(() => {});
   }, [token]);
 
   return null;

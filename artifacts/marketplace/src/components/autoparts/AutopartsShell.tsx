@@ -12,6 +12,8 @@ import {
   ShoppingBag,
   ShoppingCart,
   Store,
+  MessageCircle,
+  User,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import "./autoparts-desktop.css";
@@ -71,6 +73,14 @@ const TABS = [
     fallback: "My Orders",
     icon: ShoppingBag,
     match: (p: string) => p.startsWith("/autoparts/orders"),
+  },
+  {
+    href: "/messages", labelKey: "nav.messages", fallback: "Messages", icon: MessageCircle,
+    match: (p: string) => p.startsWith("/messages"),
+  },
+  {
+    href: "/autoparts/merchant", labelKey: "nav.myAccount", fallback: "My Account", icon: User,
+    match: (p: string) => p.startsWith("/autoparts/merchant") || p.startsWith("/autoparts/register"),
   },
 ] as const;
 
@@ -193,6 +203,9 @@ export function AutopartsShell({
             data-testid="autoparts-cart"
           >
             <ShoppingCart className="h-4 w-4" />
+          </Link>
+          <Link href="/autoparts/merchant" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-white/10 hover:bg-white/15 lg:hidden" aria-label={t("nav.myAccount", { defaultValue: "My Account" })} data-testid="autoparts-account-shortcut">
+            <User className="h-4 w-4" />
           </Link>
           {actions}
         </div>

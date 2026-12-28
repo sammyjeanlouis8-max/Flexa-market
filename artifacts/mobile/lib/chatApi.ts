@@ -3,6 +3,7 @@
  * Realtime is handled separately via socket.io (/api/socket.io).
  */
 import { getApiBase } from "./api";
+import { ApiError } from "./request";
 
 export type Conversation = {
   id: number;
@@ -144,19 +145,19 @@ export async function sendMessage(
     },
   });
   const data = await readJson(res);
-  if (!res.ok) throw new Error(data.error || `Send failed (${res.status})`);
+  if (!res.ok) throw new ApiError(res.status, data.error || `Send failed (${res.status})`, data);
   return data as ChatMessage;
 }
 
 export async function translateMessage(
   messageId: number,
   targetLanguage: string,
-  opts: AuthOpts,
+  opts: AuthOpts & { aiConsent: "translation-v1" },
 ): Promise<{ translatedText: string; detectedLanguage?: string } | null> {
   const res = await authedFetch(`/messages/${messageId}/translate`, {
     ...opts,
     method: "POST",
-    body: { targetLanguage },
+    body: { targetLanguage, aiConsent: opts.aiConsent },
   });
   const data = await readJson(res);
   if (!res.ok) return null;

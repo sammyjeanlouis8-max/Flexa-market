@@ -83,6 +83,8 @@ test("restaurant cart serializes writes and rejects invalid quantities", () => {
   assert.match(cart, /savePendingCheckout/);
   assert.match(cart, /orderableLines/);
   assert.match(cart, /Math\.max\(0, Math\.floor/);
+  assert.match(cart, /replaceQuantity/);
+  assert.match(cart, /lines\[idx\]\.quantity \+ clean\.quantity/);
 });
 
 test("restaurantStripePay mirrors payment result statuses", () => {

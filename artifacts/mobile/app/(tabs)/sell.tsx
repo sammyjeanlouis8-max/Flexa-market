@@ -1,3 +1,4 @@
+import { reviewNotice } from "@/lib/reviewNotice";
 /**
  * Native Sell — create listing with Wasabi image uploads (progress + cancel).
  * Optional product video (subscription / Super Admin) — not a paid Boost promo.
@@ -66,6 +67,7 @@ type LocalImage = {
 };
 
 export default function SellTab() {
+  const [personalDelivery,setPersonalDelivery]=useState(false);
   const { t, tx, lang } = useLanguage();
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -90,7 +92,7 @@ export default function SellTab() {
   const [videoProgress, setVideoProgress] = useState<number | null>(null);
   const [videoError, setVideoError] = useState<string | null>(null);
   const [videoPlaying, setVideoPlaying] = useState(false);
-  const [videoEnabled, setVideoEnabled] = useState(false);
+  const [videoEnabled, setVideoEnabled] = useState<boolean | null>(null);
   const [entitlementLoading, setEntitlementLoading] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const videoRef = useRef<Video>(null);
@@ -127,7 +129,7 @@ export default function SellTab() {
           setVideoEnabled(!!ent.entitlement?.videoEnabled);
         })
         .catch(() => {
-          if (mounted.current) setVideoEnabled(false);
+          if (mounted.current) setVideoEnabled(null);
         })
         .finally(() => {
           if (mounted.current) setEntitlementLoading(false);
@@ -282,6 +284,10 @@ export default function SellTab() {
 
   const pickProductVideo = async () => {
     if (!token) return;
+    if (!isSuperAdmin && (entitlementLoading || videoEnabled == null)) {
+      if (!entitlementLoading) Alert.alert(t("common_error"), t("sub_loadError"));
+      return;
+    }
     if (!canUploadProductVideo) {
       Alert.alert(
         t("sell_videoUpgradeTitle") || "Upgrade to add video",
@@ -427,6 +433,7 @@ export default function SellTab() {
       location: location.trim() || city.trim() || user.country || "Unknown",
       city: city.trim() || undefined,
       country: user.country || undefined,
+      deliveryMethod: personalDelivery ? "self_delivery" : user.country==="Haiti" ? "motorcycle" : undefined,
       stockQuantity: stock.trim() ? Number(stock) : 1,
       images: doneUrls,
       ...(canUploadProductVideo && videoRemoteUrl
@@ -470,7 +477,8 @@ export default function SellTab() {
               "Your listing was submitted for moderation. It will appear on Home after approval."
             : t("sell_liveMsg") ||
               "Your listing is live. It should appear on Home for buyers in your country.";
-      Alert.alert(alertTitle, message, [
+      const review = reviewNotice(lang);
+      Alert.alert(mod === "pending" ? review.title : alertTitle, mod === "pending" ? review.description : message, [
         {
           text: t("sell_viewMyListings") || "View my listings",
           onPress: () => router.push("/my-listings"),
@@ -486,6 +494,7 @@ export default function SellTab() {
           : []),
         { text: "OK" },
       ]);
+      setPersonalDelivery(false);
       setTitle("");
       setDescription("");
       setPrice("");
@@ -592,7 +601,7 @@ export default function SellTab() {
           {entitlementLoading ? (
             <ActivityIndicator color={colors.flexaGreen} style={{ marginVertical: 8 }} />
           ) : null}
-          {!canUploadProductVideo ? (
+          {!entitlementLoading && videoEnabled === false && !canUploadProductVideo ? (
             <View style={styles.videoUpgradeBox}>
               <Text style={styles.videoUpgradeText}>
                 {t("sell_videoUpgradeBody") ||
@@ -882,7 +891,7 @@ export default function SellTab() {
               }}
             >
               <Text style={[styles.chipText, categoryId === c.id && styles.chipTextOn]}>
-                {c.name}
+                {c.slug === "real-estate" ? t("market.real-estate") : c.name}
               </Text>
             </Pressable>
           ))}
@@ -896,7 +905,7 @@ export default function SellTab() {
                 <Pressable testID="auto-sell-ddca9945" key={child.id} onPress={() => setSubcategoryId(child.id)}
                   style={[styles.chip, child.id === subcategoryId && styles.chipOn]}>
                   <Text style={[styles.chipText, child.id === subcategoryId && styles.chipTextOn]}>
-                    {["houses-for-rent", "houses-for-sale", "cars", "car-rentals", "motorcycles"].includes(child.slug ?? "") ? t(`market.${child.slug}`) : child.name}
+                    {tx(`market.${child.slug}`, child.name)}
                   </Text>
                 </Pressable>
               ))}
@@ -975,6 +984,16 @@ export default function SellTab() {
         />
         </View>
 
+        <Pressable accessibilityRole="checkbox" accessibilityState={{checked:personalDelivery}} onPress={()=>setPersonalDelivery(v=>!v)} style={{backgroundColor:personalDelivery?"#dbf4e9":"#f1f5f9",padding:16,borderRadius:14,marginVertical:12}}>
+          <Text style={{ fontWeight: "700", color: "#115642" }}>
+            {personalDelivery ? "✓ " : "○ "}{t("sell_selfDelivery")}
+          </Text>
+          <Text style={{ color: "#35473f" }}>
+            {personalDelivery
+              ? t("sell_selfDeliveryHint")
+              : user?.country === "Haiti" ? t("sell_flexaDelivery") : t("sell_shippingCarrier")}
+          </Text>
+        </Pressable>
         <Pressable testID="auto-sell-ceb760d0"
           style={[styles.publish, publishDisabled && { opacity: 0.5 }]}
           onPress={() => void onPublish()}

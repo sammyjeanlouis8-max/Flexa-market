@@ -14,7 +14,7 @@ test("ServicesFeedCard uses provider cover only (no category stock art)", () => 
   assert.match(card, /formattedPrice/);
   assert.match(card, /providerName/);
   assert.match(card, /digitalFavoriteId/);
-  assert.match(card, /aspectRatio:\s*2/);
+  assert.match(card, /aspectRatio:\s*16\s*\/\s*10/);
   assert.doesNotMatch(card, /servicesCategoryImage|DigitalExplore|photoSlug/);
 });
 

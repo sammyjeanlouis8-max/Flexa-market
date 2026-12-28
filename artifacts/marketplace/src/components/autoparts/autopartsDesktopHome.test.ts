@@ -14,11 +14,11 @@ function read(rel: string) {
 }
 
 describe("autoparts desktop Pro Max 2027", () => {
-  it("home uses compact desktop chrome and vehicle cascade", () => {
+  it("home uses compact desktop chrome without vehicle fields", () => {
     const home = read("components/autoparts/AutoPartsDesktopHome.tsx");
     assert.match(home, /ap-desktop/);
-    assert.match(home, /onVehicleMakeChange/);
-    assert.match(home, /updateVehicle/);
+    assert.doesNotMatch(home, /autoparts-vehicle-\$\{field\}|ap-vehicle-fields|fetchAutopartsVehicleMakes/);
+    assert.match(home, /categories\?search=1/);
     assert.match(home, /autoparts-desktop-home/);
   });
 
@@ -48,11 +48,15 @@ describe("autoparts desktop Pro Max 2027", () => {
     assert.match(css, /max-width:\s*1680px/);
   });
 
-  it("hub wires real search + vehicle APIs into desktop home", () => {
+  it("vehicle options load only in search results, not in desktop hub", () => {
     const hub = read("pages/FlexaAutoparts.tsx");
     assert.match(hub, /AutoPartsDesktopHome/);
     assert.match(hub, /fetchAutopartsSearch/);
-    assert.match(hub, /fetchAutopartsVehicleMakes/);
-    assert.match(hub, /onVehicleMakeChange/);
+    assert.doesNotMatch(hub, /fetchAutopartsVehicleMakes/);
+    const results = read("pages/autoparts/Categories.tsx");
+    assert.match(results, /fetchAutopartsVehicleMakes/);
+    assert.match(results, /fetchAutopartsVehicleModels/);
+    assert.match(results, /searching \? \(/);
+    assert.match(results, /autoparts-search-vehicle-filter/);
   });
 });

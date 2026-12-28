@@ -13,6 +13,25 @@ on:
         description: "VERIFY_ONLY checks compatibility without publishing. PUBLISH_PRODUCTION publishes from main."
         required: true
         type: string
+      platform:
+        description: "Only publish the selected platform; all preserves the existing two-platform gate."
+        required: true
+        default: all
+        type: choice
+        options:
+          - all
+          - ios
+          - android
+      verify_local_android_95:
+        description: "Revalidate the exact signed Android 95 AAB. Only valid for Android-only."
+        type: boolean
+        required: false
+        default: false
+      android_95_closed_test_confirmed:
+        description: "Confirm Play Console shows the exact build 95 delivered to the closed testing track (required for local Android publication)."
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -50,10 +69,22 @@ jobs:
       - name: Confirm typed approval
         env:
           MODE: ${{ inputs.confirm }}
+          TARGET: ${{ inputs.platform }}
+          LOCAL_AAB: ${{ inputs.verify_local_android_95 }}
+          CLOSED_TEST: ${{ inputs.android_95_closed_test_confirmed }}
         run: |
           set -euo pipefail
           if [[ "$MODE" != VERIFY_ONLY && ( "$MODE" != PUBLISH_PRODUCTION || "$GITHUB_REF" != refs/heads/main ) ]]; then
             echo "Confirmation string mismatch — aborting."
+            exit 1
+          fi
+          case "$TARGET" in all|ios|android) ;; *) exit 1 ;; esac
+          if [[ "$LOCAL_AAB" == true && "$TARGET" != android ]]; then
+            echo "Local AAB verification requires Android-only targeting."
+            exit 1
+          fi
+          if [[ "$MODE" == PUBLISH_PRODUCTION && "$LOCAL_AAB" == true && "$CLOSED_TEST" != true ]]; then
+            echo "Confirm build 95 is delivered on Play closed testing before publishing."
             exit 1
           fi
 
@@ -82,13 +113,27 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      - name: Provision JDK for signed AAB validation
+        if: inputs.verify_local_android_95
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
       - name: Verify production builds without publishing
         if: inputs.confirm == 'VERIFY_ONLY'
         working-directory: artifacts/mobile
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           OTA_BASE_SHA: origin/main
-        run: node scripts/ota-native-compat-gate.mjs --channel production
+          TARGET: ${{ inputs.platform }}
+          LOCAL_AAB: ${{ inputs.verify_local_android_95 }}
+          OTA_ANDROID_LOCAL_BUILD_ID: ${{ secrets.OTA_ANDROID_LOCAL_BUILD_ID }}
+        run: |
+          set -euo pipefail
+          flags=(--channel production --platform "$TARGET")
+          if [[ "$LOCAL_AAB" == true ]]; then flags+=(--verify-local-android-95); fi
+          node scripts/ota-native-compat-gate.mjs "${flags[@]}"
 
       - name: Publish production OTA
         if: inputs.confirm == 'PUBLISH_PRODUCTION' && github.ref == 'refs/heads/main'
@@ -97,9 +142,11 @@ jobs:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           OTA_BASE_SHA: origin/main
           UPDATE_MESSAGE: ${{ inputs.message }}
+          TARGET: ${{ inputs.platform }}
+          LOCAL_AAB: ${{ inputs.verify_local_android_95 }}
+          OTA_ANDROID_LOCAL_BUILD_ID: ${{ secrets.OTA_ANDROID_LOCAL_BUILD_ID }}
         run: |
           set -euo pipefail
-          node scripts/ota-publish.mjs \
-            --channel production \
-            --message "$UPDATE_MESSAGE" \
-            --i-approve-production
+          flags=(--channel production --platform "$TARGET" --message "$UPDATE_MESSAGE" --i-approve-production)
+          if [[ "$LOCAL_AAB" == true ]]; then flags+=(--verify-local-android-95); fi
+          node scripts/ota-publish.mjs "${flags[@]}"

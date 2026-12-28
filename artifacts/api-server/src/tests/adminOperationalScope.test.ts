@@ -32,10 +32,12 @@ describe("assigned operations geography", () => {
     const web = readFileSync(resolve(__dirname, "../../../marketplace/src/components/AdminDeliveryPanel.tsx"), "utf8");
     expect(web.match(/if \(!canAdjustDelivery\) return;/g)).toHaveLength(2);
     expect(web).toContain('{canAdjustDelivery && (d.status === "waiting"');
-    expect(web).toContain('{canAdjustDelivery && ["picked_up"');
+    expect(web).toContain('{canAdjustDelivery && d.forceReview?.status === "requested"');
     const native = readFileSync(resolve(__dirname, "../../../mobile/components/admin/AdminActionList.tsx"), "utf8");
     const groups = native.match(/\{isSuperAdmin && <View style=\{styles.actions\}>[\s\S]*?<\/View>\}/g) ?? [];
-    expect(groups.filter(group => group.includes("/force-complete") && group.includes("/cancel"))).toHaveLength(2);
+    expect(groups.filter(group => group.includes("/force-complete") && group.includes("/cancel"))).toHaveLength(1);
+    expect(native.match(/\{deliveryReviewActions\(d\)\}/g)).toHaveLength(2);
+    expect(native).toContain('eligible && review?.status === "requested"');
   });
   it("preserves explicit global and superadmin scope, not personal profile country", () => {
     expect(query(admin()).sql).toBe("true");

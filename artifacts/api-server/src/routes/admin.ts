@@ -16,6 +16,7 @@ import { verifyAndCanonicalizeBoostVideoUrl } from "../lib/boostVideoAsset";
 import { listingAudienceFieldsForActivation } from "../lib/boostDelivery";
 import { SCOPE_OPTIONS, userInAdminScope, getAdminScopeCities } from "../lib/adminScope";
 import { operationalScopeWhere } from "../lib/adminOperationalScope";
+import { DELIVERY_FORCE_REVIEW_TYPE, forceReviewHref, withForceReviewInfo } from "../lib/deliveryForceReview";
 import { cleanListingImages, hasUsableListingImage } from "../lib/listingMedia";
 import { parseAdminUserSearchQuery } from "../lib/adminUserSearch";
 import {
@@ -4841,7 +4842,8 @@ router.get("/admin/finance/export.csv", requireFinanceAdmin, async (req, res): P
 
 router.get("/admin/delivery/live", requireAdmin, async (req, res): Promise<void> => {
   const limit = Math.min(100, Math.max(1, parseInt(String(req.query.limit ?? "40"), 10) || 40));
-  const activeStatuses = ["waiting", "accepted", "picked_up", "in_transit", "arriving"];
+  const activeStatuses = ["waiting", "driver_assigned", "accepted", "picked_up", "on_the_way", "in_transit", "arrived", "arriving", "buyer_absent"];
+  const scope = operationalScopeWhere(req.user, deliveriesTable.country, deliveriesTable.deliveryCity);
   const rows = await db
     .select({
       id: deliveriesTable.id,
@@ -4856,9 +4858,11 @@ router.get("/admin/delivery/live", requireAdmin, async (req, res): Promise<void>
       acceptedAt: deliveriesTable.acceptedAt,
       pickedUpAt: deliveriesTable.pickedUpAt,
       updatedAt: deliveriesTable.updatedAt,
+      pickupPhotoUrl: deliveriesTable.pickupPhotoUrl,
+      dropoffPhotoUrl: deliveriesTable.dropoffPhotoUrl,
     })
     .from(deliveriesTable)
-    .where(inArray(deliveriesTable.status, activeStatuses))
+    .where(and(scope, inArray(deliveriesTable.status, activeStatuses)))
     .orderBy(desc(deliveriesTable.updatedAt))
     .limit(limit)
     .catch(() => []);
@@ -4866,12 +4870,12 @@ router.get("/admin/delivery/live", requireAdmin, async (req, res): Promise<void>
   const [waiting] = await db
     .select({ count: count() })
     .from(deliveriesTable)
-    .where(eq(deliveriesTable.status, "waiting"))
+    .where(and(scope, eq(deliveriesTable.status, "waiting")))
     .catch(() => [{ count: 0 }]);
   const [inProgress] = await db
     .select({ count: count() })
     .from(deliveriesTable)
-    .where(inArray(deliveriesTable.status, ["accepted", "picked_up", "in_transit", "arriving"]))
+    .where(and(scope, inArray(deliveriesTable.status, activeStatuses.filter(status => status !== "waiting"))))
     .catch(() => [{ count: 0 }]);
 
   res.json({
@@ -4881,7 +4885,7 @@ router.get("/admin/delivery/live", requireAdmin, async (req, res): Promise<void>
       inProgress: Number(inProgress?.count ?? 0),
       shown: rows.length,
     },
-    deliveries: rows,
+    deliveries: await withForceReviewInfo(rows),
   });
 });
 
@@ -5165,8 +5169,14 @@ router.get("/admin/notifications/feed", requireRole("moderator"), async (req, re
     .where(ownActivityOnly(getRole(req.user)) ? eq(adminLogsTable.adminId, req.userId!) : undefined)
     .orderBy(desc(adminLogsTable.createdAt))
     .limit(limit);
+  const reviewNotices = ["admin", "superadmin"].includes(getRole(req.user)) ? await db.select({
+    id: notificationsTable.id, body: notificationsTable.message, createdAt: notificationsTable.createdAt, deliveryId: deliveriesTable.id,
+  }).from(notificationsTable).innerJoin(deliveriesTable, eq(deliveriesTable.id, notificationsTable.referenceId)).where(and(
+    eq(notificationsTable.userId, req.userId!), eq(notificationsTable.type, DELIVERY_FORCE_REVIEW_TYPE),
+    operationalScopeWhere(req.user, deliveriesTable.country, deliveriesTable.deliveryCity),
+  )).orderBy(desc(notificationsTable.createdAt)).limit(limit) : [];
   res.json({
-    items: rows.map((r) => ({
+    items: [...rows.map((r) => ({
       id: r.id,
       title: r.action,
       body: r.details || [r.targetType, r.targetId].filter(Boolean).join(" #"),
@@ -5177,7 +5187,8 @@ router.get("/admin/notifications/feed", requireRole("moderator"), async (req, re
           : r.targetType === "listing" && r.targetId
             ? `/admin/listings?listingId=${r.targetId}`
             : "/admin/security",
-    })),
+    })), ...reviewNotices.map(r => ({id: -r.id, title: "Flexa Control", body: r.body, createdAt: r.createdAt, href: forceReviewHref(r.deliveryId)}))]
+      .sort((a,b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()).slice(0,limit),
   });
 });
 

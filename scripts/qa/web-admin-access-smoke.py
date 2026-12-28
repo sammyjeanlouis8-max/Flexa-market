@@ -1,13 +1,14 @@
 """Responsive admin access UI with isolated synthetic staff sessions (no production traffic)."""
 import mimetypes, os
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import urlparse, parse_qs
 from playwright.sync_api import sync_playwright, expect
 
 root = Path(os.environ.get("QA_WEB_ROOT", str(Path(__file__).resolve().parents[2] / "artifacts/marketplace/dist/public"))).resolve()
 output = Path(os.environ.get("QA_SCREENSHOTS", "/tmp/flexa-sharing-screenshots"))
 output.mkdir(parents=True, exist_ok=True)
 origin = "https://flexa.qa.test"
+delivery = {"id": 81, "status": "arrived", "country": "Haiti", "deliveryCity": "Delmas", "pickupCity": "Tabarre", "deliveryMethod": "car", "currency": "HTG", "createdAt": "2026-12-28T12:00:00Z", "sellerName": "QA Seller", "forceReview": None}
 
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path=os.environ.get("QA_CHROMIUM_PATH"), headless=True, args=["--no-sandbox", "--disable-dev-shm-usage"])
@@ -47,6 +48,19 @@ with sync_playwright() as p:
                         "/api/auth/me": user, "/api/admin/me": profile,
                         "/api/admin/mfa/status": {"enabled": enrolled},
                     }[u.path])
+                if u.path == "/api/admin/deliveries":
+                    assert parse_qs(u.query).get("reviewId") == ["81"], u.query
+                    return route.fulfill(json={"deliveries": [delivery]})
+                if u.path == "/api/admin/deliveries/81/force-review":
+                    assert role == "admin" and req.method == "POST"
+                    assert req.post_data_json["reason"] == "Reviewed proof of delivery"
+                    delivery["forceReview"] = {"status": "requested", "requestedBy": "QA Reviewer", "reason": req.post_data_json["reason"]}
+                    return route.fulfill(status=201, json={"success": True})
+                if u.path == "/api/admin/deliveries/81/force-complete":
+                    assert superadmin and delivery["forceReview"]["status"] == "requested"
+                    delivery["status"] = "delivered"
+                    delivery["forceReview"].update({"status": "completed", "claimedBy": "QA Super Admin"})
+                    return route.fulfill(json={"success": True})
                 return route.fulfill(json={"items": [], "products": [], "listings": [], "notifications": [], "count": 0, "enabled": True})
             file = (root / u.path.lstrip("/")).resolve()
             if file != root and root not in file.parents:
@@ -110,5 +124,46 @@ with sync_playwright() as p:
         expect(center.get_by_text("Password recovery", exact=True)).to_be_in_viewport()
         page.screenshot(path=str(output / f"admin-access-bottom-{role}-{width}.png"))
         print("PASS", role, width, "role, scope, support vs moderation, finance, MFA, refresh, responsive layout", flush=True)
+        if admin:
+            page.goto(origin + "/admin/deliveries?reviewId=81", wait_until="domcontentloaded")
+            card = page.locator("article").filter(has_text="QA Seller")
+            expect(card).to_be_visible(timeout=25000)
+            final = card.get_by_role("button", name="Force complete", exact=True)
+            if not superadmin:
+                submit = card.get_by_role("button", name="Submit reviewed request", exact=True)
+                expect(submit).to_be_disabled()
+                expect(final).to_have_count(0)
+                card.get_by_role("textbox", name="Explain the evidence reviewed (5–600 characters)").fill("Reviewed proof of delivery")
+                expect(submit).to_be_enabled()
+                submit.click()
+                expect(card.get_by_text("Awaiting Super Admin", exact=True)).to_be_visible()
+                expect(final).to_have_count(0)
+                assert "/api/admin/deliveries/81/force-complete" not in calls
+                card.scroll_into_view_if_needed()
+                page.screenshot(path=str(output / "delivery-review-admin-412.png"))
+            else:
+                expect(card.get_by_text("Awaiting Super Admin", exact=True)).to_be_visible()
+                expect(final).to_be_visible()
+                expect(card.get_by_text("Reviewed proof of delivery", exact=True)).to_be_visible()
+                # A different Super Admin claimed the request; refresh must hide finalization.
+                delivery["forceReview"].update({"status": "processing", "claimedBy": "Other QA Super Admin"})
+                page.reload(wait_until="domcontentloaded")
+                expect(card.get_by_text("Being processed", exact=True)).to_be_visible(timeout=25000)
+                expect(card.get_by_text("Handled by: Other QA Super Admin", exact=False)).to_be_visible()
+                expect(final).to_have_count(0)
+                card.scroll_into_view_if_needed()
+                page.screenshot(path=str(output / "delivery-review-processing-1440.png"))
+                # Reset only the synthetic fixture and exercise the mocked final action.
+                delivery["forceReview"].update({"status": "requested", "claimedBy": None})
+                page.reload(wait_until="domcontentloaded")
+                expect(final).to_be_visible(timeout=25000)
+                page.on("dialog", lambda dialog: dialog.accept())
+                final.click()
+                expect(card.get_by_text("Action recorded; verify settlement separately", exact=True)).to_be_visible()
+                expect(final).to_have_count(0)
+                card.scroll_into_view_if_needed()
+                page.screenshot(path=str(output / "delivery-review-completed-1440.png"))
+            assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 2")
+            print("PASS delivery review", role, width, flush=True)
         context.close()
     browser.close()

@@ -116,6 +116,7 @@ export function notificationTitle(n: AppNotification): string {
  * Message types preserve Kominike by routing to inbox/chat.
  */
 export function notificationNativeHref(n: AppNotification): string {
+  if (n.type === "admin_delivery_force_review") return n.referenceId ? `/admin/deliveries?reviewId=${n.referenceId}` : "/admin/deliveries";
   const orderSeller = ["purchase", "new_order"].includes(n.type);
   const orderBuyer = [
     "order_confirmed",

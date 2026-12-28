@@ -1,5 +1,6 @@
 import { sweepDigitalOrderSettlements } from "./lib/digitalOrderSettlement";
 import {flushHandoffs} from "./lib/handoffJobs";
+import {flushForceReviewEvents} from "./lib/deliveryForceReview";
 import { musicEnabled } from "./lib/musicFeature";
 import { createServer } from "http";
 import app from "./app";
@@ -190,6 +191,8 @@ httpServer.listen(port, () => {
       startAfterShipPollingWorker();
       startSettlementRecoveryWorker();
       setInterval(flushHandoffs,60_000).unref();
+      setInterval(flushForceReviewEvents,30_000).unref();
+      flushForceReviewEvents();
       startServicesSafetyMonitor();
 
     // ── Graceful shutdown ──────────────────────────────────────────────────

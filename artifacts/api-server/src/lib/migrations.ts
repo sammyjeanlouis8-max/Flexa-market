@@ -1,4 +1,5 @@
 import { handoffSchema } from "./handoffSchema";
+import { forceReviewSchema } from "./deliveryForceReview";
 import { ensureTranslationIndex } from "./translationIndex";
 import { db } from "@workspace/db";
 import { sql } from "drizzle-orm";
@@ -6407,6 +6408,8 @@ CREATE INDEX IF NOT EXISTS music_agreement_recordings_track_idx
 ALTER TABLE music_tracks
   ADD COLUMN IF NOT EXISTS artist_agreement_id INTEGER REFERENCES music_artist_agreements(id) ON DELETE SET NULL`,
   });
+
+  migrations.push({ name: "delivery.force_reviews.v1", sql: forceReviewSchema });
 
   for (const m of migrations) {
     try {

@@ -17,6 +17,9 @@ const t = (key: string, opts?: Record<string, unknown>) => {
 };
 
 describe("getNotificationHref", () => {
+  it("opens the exact staff delivery review", () => {
+    assert.equal(getNotificationHref({id:1,type:"admin_delivery_force_review",referenceId:81}),"/admin/deliveries?reviewId=81");
+  });
   it("routes product / like / message / follower / order / delivery / video / general", () => {
     assert.equal(
       getNotificationHref({ id: 1, type: "new_listing", listingId: 10 }),

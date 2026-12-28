@@ -95,6 +95,8 @@ jobs:
             src/tests/beautyRoutes.smoke.test.ts \
             src/tests/autoparts.smoke.test.ts \
             src/tests/adminSecurityP0.test.ts \
+            src/tests/adminOperationalScope.test.ts \
+            src/tests/adminDeliveryForceReview.test.ts \
             src/tests/androidDigitalPurchaseGuard.test.ts \
             src/tests/digitalChatPayment.test.ts \
             src/tests/digitalChatPaymentMethods.test.ts \
@@ -313,7 +315,9 @@ jobs:
       - name: Register separate accounts on the same browser device
         env:
           QA_SCREENSHOTS: ${{ runner.temp }}/flexa-sharing-screenshots
-        run: python scripts/qa/web-account-sharing-smoke.py
+        run: |
+          python scripts/qa/web-account-sharing-smoke.py
+          python scripts/qa/web-admin-access-smoke.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -1511,6 +1511,8 @@ components:
           type: string
         password:
           type: string
+          minLength: 8
+          description: Password must be at least 8 characters
         phone:
           type: string
           description: Full E.164 phone number (e.g. +50934455823)
@@ -1722,7 +1724,8 @@ components:
           type: number
         currency:
           type: string
-          enum: [USD, HTG, DOP]
+          pattern: '^[A-Z]{3}$'
+          description: ISO 4217 currency code; server validates local publication currency or USD
         category:
           type: string
         categorySlug:
@@ -1873,11 +1876,14 @@ components:
           type: string
         description:
           type: string
+          minLength: 0
+          description: Optional product description. Empty string is accepted; never invent placeholder text.
         price:
           type: number
         currency:
           type: string
-          enum: [USD, HTG, DOP]
+          pattern: '^[A-Z]{3}$'
+          description: ISO 4217 currency code; server validates local publication currency or USD
         categoryId:
           type: integer
         subcategoryId:
@@ -1936,7 +1942,7 @@ components:
           minItems: 1
           items:
             type: string
-      required: [title, description, price, categoryId, condition, location, images]
+      required: [title, price, categoryId, condition, location, images]
 
     UpdateListingBody:
       type: object
@@ -1949,7 +1955,8 @@ components:
           type: number
         currency:
           type: string
-          enum: [USD, HTG, DOP]
+          pattern: '^[A-Z]{3}$'
+          description: ISO 4217 currency code; server validates local publication currency or USD
         condition:
           type: string
         location:
@@ -2193,11 +2200,14 @@ components:
           type: integer
         listingId:
           type: integer
+        orderId:
+          type: integer
+          description: Delivered purchase transaction id (GET /orders/:id). Required for verified reviews.
         rating:
           type: integer
         comment:
           type: string
-      required: [sellerId, rating, comment]
+      required: [sellerId, orderId, rating, comment]
 
     Boost:
       type: object

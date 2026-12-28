@@ -1,50 +1,72 @@
+import { newCheckoutAttempt } from "@/lib/checkoutAttempt";
+import { isContactOnlyListing } from "../../../../lib/marketplace-policy/contact-only.mjs";
 import { useState, useEffect, useRef, useMemo } from "react";
 import { createPortal } from "react-dom";
 import { useSEO } from "@/hooks/useSEO";
 import { useRoute, useLocation, Link } from "wouter";
-import { Heart, MapPin, Star, MessageCircle, Tag, Zap, ChevronLeft, ChevronRight, Pencil, Trash2, Globe, Phone, CreditCard, Banknote, BadgeCheck, Share2, Copy, CheckCircle2, Shield, Gift, Ticket, Play, Film, Volume2, VolumeX, ShoppingCart, Truck, Users, Search, AlertTriangle, Send, ImageIcon } from "lucide-react";
+import { Heart, MapPin, Star, MessageCircle, Tag, Zap, ArrowLeft, ChevronLeft, ChevronRight, Pencil, Trash2, Globe, Phone, CreditCard, Banknote, BadgeCheck, Share2, Copy, CheckCircle2, Shield, Gift, Ticket, Play, Film, Volume2, VolumeX, ShoppingCart, Truck, Users, Search, AlertTriangle, Send, ImageIcon, MoreHorizontal, Maximize2, Headphones, Minus, Plus, RefreshCw, BarChart2, Eye, EyeOff } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { apiFetch } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { useGetListing, useAddFavorite, useRemoveFavorite, useCreateConversation, useCreateOffer, useDeleteListing, getGetListingQueryKey, getGetFavoritesQueryKey, getGetListingsQueryKey, getGetFeaturedListingsQueryKey, getGetUserListingsQueryKey } from "@workspace/api-client-react";
+import { useGetListing, useGetListings, useAddFavorite, useRemoveFavorite, useCreateConversation, useCreateOffer, useDeleteListing, getGetListingQueryKey, getGetFavoritesQueryKey, getGetListingsQueryKey, getGetFeaturedListingsQueryKey, getGetUserListingsQueryKey } from "@workspace/api-client-react";
+import ListingCard from "@/components/ListingCard";
 import { useAuth } from "@/contexts/auth";
 import { useCart } from "@/contexts/cart";
+import { useAuthRequired } from "@/components/auth/AuthRequiredModal";
+import { useShoppingLocation } from "@/contexts/shopping-location";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import CommentsSection from "@/components/CommentsSection";
+import ProductEngagementBar from "@/components/ProductEngagementBar";
 import CommissionBreakdown, { type Quote } from "@/components/CommissionBreakdown";
 import ShareMenu from "@/components/ShareMenu";
 import { useTranslation } from "react-i18next";
 import { useViewTracker, formatViewCount } from "@/hooks/useViewTracker";
 import { formatPrice, useExchangeRate, htgToUsd, dopToUsd } from "@/lib/currency";
 import { cn } from "@/lib/utils";
-import { isAndroidApp } from "@/lib/androidPurchasePolicy";
 import { readSavedCheckoutAddress, saveCheckoutAddress } from "@/lib/savedCheckoutAddress";
+import { persistCheckoutAddress, type SavedUserAddress } from "@/lib/userAddressesApi";
+import { SavedAddressPicker } from "@/components/checkout/SavedAddressPicker";
+import { evaluateDeliveryEligibility } from "@/lib/deliveryEligibility";
 
 import { listingCarriersForCountry } from "@/lib/listingCarriers";
+import { listingImageProps } from "@/lib/listingImage";
+import { cleanListingImageUrls } from "@/lib/listingImages";
+import { toPlayableProductVideoUrl } from "@/lib/boostedDealVideo";
+import { AdaptiveVideoPlayer } from "@/components/media/AdaptiveVideoPlayer";
+import {
+  consumeMarketplaceBackPath,
+  markBackNavigation,
+  markScrollRestore,
+} from "@/lib/marketplaceNavHistory";
+import {
+  CheckoutOutlineButton,
+  CheckoutPrimaryButton,
+  CheckoutStepper,
+  GlassCard,
+  PaymentSuccessPanel,
+  ProcessingPaymentPanel,
+  PromoHero,
+  RadioDot,
+} from "@/components/checkout/CheckoutPrimitives";
+import { CheckoutProductBackdrop } from "@/components/checkout/CheckoutProductBackdrop";
+import { StripeEmbeddedCheckout } from "@/components/checkout/StripeEmbeddedCheckout";
+import { fetchStripeConfig, type StripeCapabilities } from "@/lib/stripeBrowser";
 
 function isLocalDeliveryCountry(country: string | null | undefined) {
   return country === "Haiti" || country === "Dominican Republic";
-}
-
-function getReturnDays(country: string | null | undefined): number {
-  const map: Record<string, number> = {
-    "USA": 30, "Canada": 30, "Australia": 30,
-    "United Kingdom": 14, "France": 14, "Germany": 14, "Italy": 14,
-    "Netherlands": 14, "Belgium": 14, "Portugal": 14, "Switzerland": 14,
-    "Sweden": 14, "Norway": 14, "Japan": 14, "South Korea": 14,
-    "Brazil": 14, "Mexico": 14, "Colombia": 14, "Chile": 14, "South Africa": 14,
-    "Jamaica": 7, "Trinidad and Tobago": 7, "Barbados": 7,
-    "Bahamas": 7, "Puerto Rico": 7, "Haiti": 3, "Dominican Republic": 3,
-    "Nigeria": 7, "Ghana": 7, "Kenya": 7, "Senegal": 7,
-    "Philippines": 7, "India": 7, "United Arab Emirates": 7, "Saudi Arabia": 7,
-  };
-  return map[country ?? ""] ?? 14;
 }
 
 // Weight-based carrier rate estimates (USD). Uses billableWeight = max(actual, DIM).
@@ -69,7 +91,18 @@ export default function ListingDetail() {
   const id = parseInt(params?.id ?? "0", 10);
   const [, setLocation] = useLocation();
   const { user, token } = useAuth();
-  const { addItem, removeItem, isInCart, items: cartItems } = useCart();
+  const { requireAuth } = useAuthRequired();
+  const {
+    country: shoppingCountry,
+    guestLocation,
+    detecting: shoppingDetecting,
+    setGuestCountry,
+  } = useShoppingLocation();
+  const deliveryDestination =
+    (user?.location && user.location.trim()) ||
+    (guestLocation?.manual && guestLocation.city?.trim()) ||
+    null;
+  const { addItem, removeItem, isInCart, updateQuantity, items: cartItems } = useCart();
   const queryClient = useQueryClient();
   const { toast } = useToast();
 
@@ -81,6 +114,7 @@ export default function ListingDetail() {
   const [panX, setPanX]   = useState(0);
   const [panY, setPanY]   = useState(0);
   const heroRef           = useRef<HTMLDivElement>(null);
+  const thumbRailRef      = useRef<HTMLDivElement>(null);
   const zoomLive          = useRef(1);   // live value during gesture (avoids stale closures)
   const panLive           = useRef({ x: 0, y: 0 });
   const pinchRef          = useRef<{ dist: number; z0: number } | null>(null);
@@ -104,7 +138,21 @@ export default function ListingDetail() {
   // Offer price override — set when arriving from Offers page with an accepted offer
   const [offerPriceOverride, setOfferPriceOverride] = useState<number | null>(null);
   const [offerIdForPurchase, setOfferIdForPurchase] = useState<number | null>(null);
-  const [payStep, setPayStep] = useState<"promo" | "address" | "delivery" | "select" | "usdt" | "moncash" | "natcash" | "wallet" | "friend">("promo");
+  const [payStep, setPayStep] = useState<"promo" | "address" | "delivery" | "select" | "review" | "processing" | "stripe_embed" | "usdt" | "moncash" | "natcash" | "wallet" | "friend">("promo");
+  const [selectedPayMethod, setSelectedPayMethod] = useState<"stripe" | "wallet" | "klarna" | "afterpay_clearpay" | "affirm" | "usdt" | "friend" | null>(null);
+  const [stripeEmbed, setStripeEmbed] = useState<{
+    clientSecret: string;
+    publishableKey: string;
+    capabilities?: StripeCapabilities | null;
+  } | null>(null);
+  const [stripeCaps, setStripeCaps] = useState<StripeCapabilities | null>(null);
+  const [addressEditMode, setAddressEditMode] = useState(false);
+  const [selectedAddressId, setSelectedAddressId] = useState<number | null>(null);
+  const [showAddressForm, setShowAddressForm] = useState(false);
+  const [shipApartment, setShipApartment] = useState("");
+  const [shipCountry, setShipCountry] = useState("");
+  const [lastPaidMethod, setLastPaidMethod] = useState<string>("Stripe");
+  const [lastTransactionId, setLastTransactionId] = useState<string>("");
   const [walletPayLoading, setWalletPayLoading] = useState(false);
   const [friendQuery, setFriendQuery] = useState("");
   const [friendSearching, setFriendSearching] = useState(false);
@@ -115,6 +163,10 @@ export default function ListingDetail() {
   const [friendRequestSent, setFriendRequestSent] = useState(false);
   const [payDone, setPayDone] = useState(false);
   const [payLoading, setPayLoading] = useState(false);
+  const stripeAttempt = useRef<string | null>(null);
+  useEffect(() => {
+    if (!buyNowOpen) stripeAttempt.current = null;
+  }, [buyNowOpen]);
   const [stripeLoading, setStripeLoading] = useState(false);
   const [bnplLoading, setBnplLoading] = useState<string | null>(null);
   const [bnplEligible, setBnplEligible] = useState<boolean | null>(null);
@@ -147,6 +199,59 @@ export default function ListingDetail() {
   // cached listing query back into a loading state during browser back/forward
   // navigation; declaring this hook below that return changes the hook count.
   const [failedMediaUrls, setFailedMediaUrls] = useState<Set<string>>(new Set());
+  const [pdpTab, setPdpTab] = useState<"details" | "specs" | "reviews" | "qa">("details");
+  const [pdpSearchQ, setPdpSearchQ] = useState("");
+  const [galleryFullscreen, setGalleryFullscreen] = useState(false);
+  const [descExpanded, setDescExpanded] = useState(false);
+  const pdpTabsRef = useRef<HTMLDivElement>(null);
+  const pdpTabPanelRef = useRef<HTMLDivElement>(null);
+
+  /** Switch PDP tab and bring the panel into view under the sticky tab bar. */
+  const handlePdpTabClick = (tabId: "details" | "specs" | "reviews" | "qa") => {
+    setPdpTab(tabId);
+    // After the panel swaps, scroll so tabs sit under the green header and
+    // the section content is not left under Related Products or clipped.
+    requestAnimationFrame(() => {
+      const tabsEl = pdpTabsRef.current;
+      if (!tabsEl) return;
+      const isDesktop = window.matchMedia("(min-width: 768px)").matches;
+      const scrollParent = tabsEl.closest(".app-main-scroll") as HTMLElement | null;
+      const stickyTop =
+        parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--pdp-tabs-sticky-top")) || 0;
+      // Mobile: only .app-main-scroll scrolls (header is outside → sticky top ≈ 0).
+      // Desktop: document scrolls with sticky header → offset by measured header height.
+      if (scrollParent && !isDesktop) {
+        const parentTop = scrollParent.getBoundingClientRect().top;
+        const tabsTop = tabsEl.getBoundingClientRect().top;
+        const nextTop = scrollParent.scrollTop + (tabsTop - parentTop) - stickyTop;
+        scrollParent.scrollTo({ top: Math.max(0, nextTop), behavior: "smooth" });
+        return;
+      }
+      const nextTop = window.scrollY + tabsEl.getBoundingClientRect().top - stickyTop;
+      window.scrollTo({ top: Math.max(0, nextTop), behavior: "smooth" });
+    });
+  };
+
+  // Measure green header height for sticky tab offset (desktop / window scroll).
+  // On mobile, content scrolls inside .app-main-scroll below the header → top 0.
+  useEffect(() => {
+    const updateStickyTop = () => {
+      const header = document.querySelector("header.mobile-app-header") as HTMLElement | null;
+      const mobileScroll = window.matchMedia("(max-width: 767px)").matches;
+      const topPx = mobileScroll ? 0 : Math.round(header?.getBoundingClientRect().height ?? 64);
+      document.documentElement.style.setProperty("--pdp-tabs-sticky-top", `${topPx}px`);
+    };
+    updateStickyTop();
+    window.addEventListener("resize", updateStickyTop);
+    const header = document.querySelector("header.mobile-app-header");
+    const ro = header ? new ResizeObserver(updateStickyTop) : null;
+    if (header && ro) ro.observe(header);
+    return () => {
+      window.removeEventListener("resize", updateStickyTop);
+      ro?.disconnect();
+      document.documentElement.style.removeProperty("--pdp-tabs-sticky-top");
+    };
+  }, []);
 
   // Reset mute state whenever the user swipes to a different media item.
   // Guarantees every boost video starts muted (browsers require muted for autoplay).
@@ -156,7 +261,7 @@ export default function ListingDetail() {
   const [promoValidating, setPromoValidating] = useState(false);
   const [promoValidation, setPromoValidation] = useState<{ valid: boolean; code: string; discountAmount: number; finalPrice: number; description: string | null } | null>(null);
   const [promoError, setPromoError] = useState<string | null>(null);
-  const [purchaseResult, setPurchaseResult] = useState<{ bonusEarned: number; discountAmount: number; promoCodeApplied: string | null } | null>(null);
+  const [purchaseResult, setPurchaseResult] = useState<{ bonusEarned: number; discountAmount: number; promoCodeApplied: string | null; transactionId?: number | null } | null>(null);
 
   // Delivery method is set by the seller on the listing, not chosen by the buyer
   const [deliveryMethod, setDeliveryMethod] = useState<string>("motorcycle");
@@ -166,6 +271,10 @@ export default function ListingDetail() {
   const [deliveryFeeUsd, setDeliveryFeeUsd] = useState<number>(0);
   const [deliveryFeeLoading, setDeliveryFeeLoading] = useState(false);
   const [deliveryFeeIsEstimate, setDeliveryFeeIsEstimate] = useState(false);
+  const [doorstep,setDoorstep]=useState(false);
+  const [unit,setUnit]=useState("");
+  const [instructions,setInstructions]=useState("");
+  useEffect(()=>{setDoorstep(false);setUnit("");setInstructions("")},[id]);
   const [selectedCarrier, setSelectedCarrier] = useState<string | null>(null);
   // Driver tip
   const [tipUsd, setTipUsd] = useState<number>(0);
@@ -184,6 +293,8 @@ export default function ListingDetail() {
   const [reviewLoading, setReviewLoading] = useState(false);
   const [blockLoading, setBlockLoading] = useState(false);
   const [buyQty, setBuyQty] = useState(1);
+  const [returnPolicyText, setReturnPolicyText] = useState<string | null>(null);
+  const [returnWindowDays, setReturnWindowDays] = useState<number | null>(null);
 
   const { t } = useTranslation();
 
@@ -241,9 +352,157 @@ export default function ListingDetail() {
     }).catch(() => setBnplEligible(false));
   }, [buyNowOpen, token]);
 
-  const { data: listing, isLoading } = useGetListing(id, {
-    query: { enabled: !!id, queryKey: getGetListingQueryKey(id) },
+  // Production GET /api/listings/:id requires ?country= (COUNTRY_REQUIRED).
+  // Never fetch without a country — that yields 400 and used to render as "Listing not found".
+  const rawPdpCountry = (shoppingCountry || user?.country || "").trim();
+  const pdpCountry =
+    !rawPdpCountry || rawPdpCountry === "__ALL__" || rawPdpCountry.toLowerCase() === "all"
+      ? (user?.country || "").trim()
+      : rawPdpCountry;
+  const waitingForCountry = !pdpCountry && !user && shoppingDetecting;
+  const {
+    data: listing,
+    isLoading,
+    isFetching,
+    isError,
+    error: listingError,
+    refetch: refetchListing,
+  } = useGetListing(id, {
+    query: {
+      enabled: Number.isFinite(id) && id > 0 && !!pdpCountry,
+      queryKey: [...getGetListingQueryKey(id), pdpCountry || "none"] as const,
+      retry: (failureCount, err) => {
+        const status = (err as { status?: number })?.status;
+        const code = (err as { code?: string })?.code;
+        if (status === 404 || status === 403 || status === 400) return false;
+        if (code === "COUNTRY_REQUIRED" || code === "LISTING_COUNTRY_MISMATCH") return false;
+        return failureCount < 2;
+      },
+      queryFn: async ({ signal }: { signal?: AbortSignal }) => {
+        const qs = `?${new URLSearchParams({ country: pdpCountry }).toString()}`;
+        const headers: Record<string, string> = { Accept: "application/json" };
+        // Auth is Bearer in localStorage (not cookies). Owner/admin bypasses need it.
+        const bearer =
+          token ||
+          (typeof window !== "undefined"
+            ? localStorage.getItem("flexamarket_token") || sessionStorage.getItem("flexamarket_token")
+            : null);
+        if (bearer) headers.Authorization = `Bearer ${bearer}`;
+        const res = await fetch(`/api/listings/${id}${qs}`, {
+          signal,
+          credentials: "include",
+          headers,
+        });
+        const body = await res.json().catch(() => ({} as Record<string, unknown>));
+        if (!res.ok) {
+          const err = new Error(
+            (body as { error?: string })?.error || `Listing ${id} failed (${res.status})`,
+          ) as Error & {
+            status?: number;
+            code?: string;
+            listingCountry?: string;
+            selectedCountry?: string;
+          };
+          err.status = res.status;
+          err.code = (body as { code?: string })?.code;
+          err.listingCountry = (body as { listingCountry?: string })?.listingCountry;
+          err.selectedCountry = (body as { selectedCountry?: string })?.selectedCountry;
+          throw err;
+        }
+        // Generated ListingDetail shape — keep loose so OpenAPI client drift cannot block PDP.
+        return ((body as { listing?: unknown }).listing ?? body) as any;
+      },
+    },
   });
+
+  // Live country return policy — never invent Haiti/DR returns (CORE PDP)
+  useEffect(() => {
+    const c = (pdpCountry || listing?.country || "").trim();
+    if (!c) {
+      setReturnPolicyText(null);
+      setReturnWindowDays(null);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(`/api/shipping/return-policy?country=${encodeURIComponent(c)}`);
+        if (!res.ok) return;
+        const data = await res.json() as { returnPolicy?: string | null; returnWindowDays?: number | null };
+        if (cancelled) return;
+        const text = typeof data.returnPolicy === "string" ? data.returnPolicy.trim() : "";
+        setReturnPolicyText(text || null);
+        setReturnWindowDays(
+          typeof data.returnWindowDays === "number" && data.returnWindowDays >= 0
+            ? data.returnWindowDays
+            : null,
+        );
+      } catch {
+        if (!cancelled) {
+          setReturnPolicyText(null);
+          setReturnWindowDays(null);
+        }
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [pdpCountry, listing?.country]);
+
+  useEffect(() => {
+    if (!buyNowOpen) return;
+    let cancelled = false;
+    void fetchStripeConfig({
+      country: (listing as any)?.country ?? user?.country ?? null,
+      token,
+    })
+      .then((cfg) => {
+        if (!cancelled) setStripeCaps(cfg.capabilities);
+      })
+      .catch(() => {
+        if (!cancelled) setStripeCaps(null);
+      });
+    return () => { cancelled = true; };
+  }, [buyNowOpen, listing, token, user?.country]);
+
+  const contactOnly = isContactOnlyListing(listing);
+  const localizedReturnPolicy = useMemo(() => {
+    const countryName = (listing as any)?.country || "";
+    if (returnWindowDays === 0) {
+      return t("listing.noReturnsCountry", {
+        country: countryName,
+        defaultValue: countryName ? `No returns in ${countryName} — final sale` : "Final sale — no returns",
+      });
+    }
+    if (returnWindowDays != null && returnWindowDays > 0) {
+      return t("tr.returnDays", { count: returnWindowDays });
+    }
+    return returnPolicyText;
+  }, [returnWindowDays, returnPolicyText, listing, t]);
+  const productLocation = listing
+    ? [(listing as any).city || listing.location, (listing as any).country]
+        .filter(Boolean)
+        .join(", ") || null
+    : null;
+  const relatedCategory = listing?.categorySlug || listing?.category;
+  const relatedCountry = shoppingCountry ?? user?.country;
+  const { data: relatedData } = useGetListings(
+    {
+      category: relatedCategory || undefined,
+      limit: 18,
+      ...(relatedCountry ? { country: relatedCountry } : {}),
+    },
+    {
+      query: {
+        enabled: !!relatedCategory,
+        queryKey: getGetListingsQueryKey({
+          category: relatedCategory || undefined,
+          limit: 18,
+          ...(relatedCountry ? { country: relatedCountry } : {}),
+        }),
+      },
+    },
+  );
+  const relatedListingsAll = (relatedData?.listings ?? []).filter((l: { id: number }) => l.id !== id).slice(0, 18);
+  const relatedListings = relatedListingsAll.slice(0, 6);
 
   // Map listing condition to schema.org itemCondition values
   const schemaCondition: Record<string, string> = {
@@ -254,37 +513,70 @@ export default function ListingDetail() {
     poor:           "https://schema.org/DamagedCondition",
   };
 
+  const listingCurrency = ((listing as any)?.currency as string | undefined) ?? "USD";
+  const listingPriceLabel = listing
+    ? (listingCurrency === "HTG"
+      ? `${Number(listing.price).toLocaleString("fr-HT")} HTG`
+      : `$${Number(listing.price).toLocaleString("en-US")} ${listingCurrency}`)
+    : "";
+  const listingPlace = listing
+    ? [listing.city || listing.location, (listing as any).country].filter(Boolean).join(", ")
+    : "";
+  const listingDescRaw = ((listing as any)?.description as string | undefined)?.trim() || "";
+  const listingMetaDescription = listing?.title
+    ? [
+        listing.title,
+        listingPriceLabel,
+        listingPlace || null,
+        listingDescRaw
+          ? listingDescRaw.replace(/\s+/g, " ").slice(0, 90)
+          : "Available on FLEXA MARKET.",
+      ].filter(Boolean).join(" — ").slice(0, 160)
+    : undefined;
+  const listingImages = cleanListingImageUrls((listing as any)?.images);
+
   useSEO({
     title: listing?.title ?? undefined,
-    description: listing?.title
-      ? `${listing.title}${listing.price ? ` — $${listing.price}` : ""}${listing.location ? ` — ${listing.location}` : ""}. Achte sekirize sou FLEXA MARKET ann Ayiti.`
-      : undefined,
-    image: (listing as any)?.images?.[0] ?? undefined,
+    description: listingMetaDescription,
+    image: listingImages[0] ?? undefined,
     path: id ? `/listings/${id}` : undefined,
     type: "product",
     jsonLd: listing ? {
       "@context": "https://schema.org",
       "@type": "Product",
       "name": listing.title,
-      "description": (listing as any).description
-        ?? `${listing.title} — disponib sou FLEXA MARKET ann Ayiti.`,
-      "image": (listing as any).images ?? [(listing as any).images?.[0]].filter(Boolean),
+      "description": listingDescRaw
+        || `${listing.title} — available on FLEXA MARKET.`,
+      "image": listingImages.length ? listingImages : undefined,
       "url": `https://flexamarket.com/listings/${listing.id}`,
+      "sku": `FM-${listing.id}`,
       "itemCondition": schemaCondition[listing.condition] ?? "https://schema.org/UsedCondition",
       "offers": {
         "@type": "Offer",
-        "priceCurrency": (listing as any).currency ?? "USD",
+        "priceCurrency": listingCurrency,
         "price": String(listing.price ?? 0),
         "availability": listing.status === "available"
           ? "https://schema.org/InStock"
           : "https://schema.org/SoldOut",
         "url": `https://flexamarket.com/listings/${listing.id}`,
         "seller": {
-          "@type": "Person",
-          "name": listing.sellerName ?? "Vandè FlexaMarket",
+          "@type": "Organization",
+          "name": listing.sellerName ?? "FLEXA MARKET seller",
         },
+        // Only include areaServed when the listing has a real geography.
+        ...((listing as any).country || listing.city || listing.location
+          ? {
+              areaServed: {
+                "@type": "Country",
+                name: (listing as any).country || listingPlace,
+              },
+            }
+          : {}),
       },
       "brand": { "@type": "Brand", "name": "FLEXA MARKET" },
+      ...((listing as any).categoryName
+        ? { category: (listing as any).categoryName }
+        : {}),
     } : null,
   });
 
@@ -305,18 +597,49 @@ export default function ListingDetail() {
     return () => clearTimeout(timer);
   }, [listing?.id, trackView]);
 
+  const createConv = useCreateConversation();
+  const createOffer = useCreateOffer();
+  const deleteListing = useDeleteListing();
+
+  // Resume Contact Seller after guest auth (?contact=1)
+  useEffect(() => {
+    if (!listing?.id || !user) return;
+    const sp = new URLSearchParams(window.location.search);
+    if (sp.get("contact") !== "1") return;
+    window.history.replaceState(null, "", `/listings/${id}`);
+    createConv.mutate({ data: { listingId: id, sellerId: listing.sellerId } }, {
+      onSuccess: (conv: { id: number }) => setLocation(`/messages/${conv.id}`),
+      onError: () => toast({ title: "Error", description: "Could not start conversation", variant: "destructive" }),
+    });
+  }, [listing?.id, user]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Auto-open checkout panel when arriving from the video "Achte" CTA (?buy=1)
   useEffect(() => {
     if (!listing?.id) return;
     const sp = new URLSearchParams(window.location.search);
-    if (sp.get("buy") !== "1") return;
+    if (contactOnly || sp.get("buy") !== "1") return;
     // Remove the flag from the URL without a full reload
     window.history.replaceState(null, "", `/listings/${id}`);
-    if (!user) { if (!isLoading) setLocation("/auth/login"); return null; }
+    if (!user) {
+      if (!isLoading) {
+        requireAuth({
+          action: "buyNow",
+          next: `/listings/${id}`,
+          listingId: id,
+          sellerId: listing.sellerId,
+          title: listing.title,
+          price: listing.price,
+          currency: (listing as any).currency ?? "USD",
+          image: (listing as any).images?.[0] ?? null,
+          country: (listing as any).country ?? null,
+        });
+      }
+      return;
+    }
     setPayStep("promo");
     setPayDone(false);
     setBuyNowOpen(true);
-  }, [listing?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [listing?.id, user, isLoading]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Auto-open checkout with agreed offer price when arriving from an accepted offer
   // URL shape: /listings/:id?offerPay=<offerId>&offerAmount=<agreedPrice>
@@ -325,21 +648,23 @@ export default function ListingDetail() {
     const sp = new URLSearchParams(window.location.search);
     const opid = sp.get("offerPay");
     const oa   = sp.get("offerAmount");
-    if (!opid || !oa) return;
+    if (contactOnly || !opid || !oa) return;
     const parsedId  = parseInt(opid, 10);
     const parsedAmt = parseFloat(oa);
     if (isNaN(parsedId) || isNaN(parsedAmt) || parsedAmt <= 0) return;
     window.history.replaceState(null, "", `/listings/${id}`);
-    if (!user) { if (!isLoading) setLocation("/auth/login"); return null; }
+    if (!user) {
+      if (!isLoading) {
+        requireAuth({ action: "buyNow", next: `/listings/${id}`, listingId: id });
+      }
+      return;
+    }
     setOfferIdForPurchase(parsedId);
     setOfferPriceOverride(parsedAmt);
     setPayStep("promo");
     setPayDone(false);
     setBuyNowOpen(true);
-  }, [listing?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  const createConv = useCreateConversation();
-  const createOffer = useCreateOffer();
-  const deleteListing = useDeleteListing();
+  }, [listing?.id, user, isLoading]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Fetch commission quote when the buy dialog opens — buyer sees the
   // "platform fee included" disclosure with the price breakdown. Declared
@@ -360,6 +685,20 @@ export default function ListingDetail() {
     if (listingCurrencyCode === "DOP") return dopToUsd(effectiveListingPrice);
     return effectiveListingPrice;
   }, [effectiveListingPrice, listingCurrencyCode, exchangeRateData]);
+  const checkoutBackdropItems = useMemo(() => ([
+    {
+      id: `current-${id}`,
+      title: listing?.title,
+      image: ((listing as any)?.images?.[0] as string | undefined) ?? null,
+      price: listing ? effectiveListingPriceUsd : null,
+    },
+    ...relatedListingsAll.map((item: any) => ({
+      id: item.id,
+      title: item.title as string | undefined,
+      image: (item.images?.[0] as string | undefined) ?? null,
+      price: typeof item.price === "number" ? item.price : null,
+    })),
+  ].filter((i) => !!i.image)), [id, listing, relatedListingsAll, effectiveListingPriceUsd]);
   useEffect(() => {
     if (!buyNowOpen || !token || !listingIdForQuote) { setQuote(null); return; }
     let cancelled = false;
@@ -381,12 +720,9 @@ export default function ListingDetail() {
   // FM delivery is available only when both ends are in the FM service area.
   // Fail closed when the buyer has no country configured: foreign buyers must
   // use an international carrier, even for a listing located in Haiti or DR.
-  const isLocalDelivery =
-    listingCountry !== "Dominican Republic" &&
-    isLocalDeliveryCountry(listingCountry) &&
-    isLocalDeliveryCountry(viewerCountry);
-  const isDominicanDelivery = listingCountry === "Dominican Republic";
-  const isDominicanSellerDelivery = isDominicanDelivery && (listing as any)?.deliveryMethod === "self_delivery";
+  const isDominicanSellerDelivery = (listing as any)?.deliveryMethod === "self_delivery";
+  const isLocalDelivery = listingCountry === "Haiti" && viewerCountry === "Haiti" && !isDominicanSellerDelivery;
+  const isDominicanDelivery = listingCountry === "Dominican Republic" || isDominicanSellerDelivery;
   const dominicanCarriers: string[] = ((listing as any)?.shippingCarriers ?? [])
     .filter((carrier: string) => listingCarriersForCountry("Dominican Republic").includes(carrier));
   const effectiveTip = (isLocalDelivery && deliverySpeedTier !== "pickup") ? tipUsd : 0;
@@ -437,7 +773,24 @@ export default function ListingDetail() {
     if (u.state) setShipRegion(v => v || u.state!.trim());
   }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const applySavedAddress = (address: SavedUserAddress) => {
+    setSelectedAddressId(address.id);
+    setShipName(address.fullName);
+    setShipPhone(address.phone);
+    setShipEmail(address.email || "");
+    setShipStreet(address.street);
+    setShipApartment(address.apartment || "");
+    setShipCity(address.city);
+    setShipRegion(address.region);
+    setShipZip(address.postalCode || "");
+    setShipCountry(address.country);
+    setShowAddressForm(false);
+    setAddressEditMode(false);
+  };
+
   const rememberCheckoutAddress = () => {
+    // Never silently replace the buyer's country with the listing's country.
+    const country = (shipCountry || user?.country || "").trim();
     saveCheckoutAddress((user as any)?.id, {
       name: shipName.trim(),
       phone: shipPhone.trim(),
@@ -447,6 +800,43 @@ export default function ListingDetail() {
       region: shipRegion.trim(),
       zip: shipZip.trim() || undefined,
     });
+    if (token && country && shipStreet.trim().length >= 3 && shipCity.trim().length >= 2) {
+      void persistCheckoutAddress(token, (user as any)?.id, {
+        name: shipName.trim(),
+        phone: shipPhone.trim(),
+        email: shipEmail.trim() || undefined,
+        street: shipStreet.trim(),
+        apartment: shipApartment.trim() || undefined,
+        city: shipCity.trim(),
+        region: shipRegion.trim() || "N/A",
+        zip: shipZip.trim() || undefined,
+        country,
+      }, { existingId: selectedAddressId });
+    }
+  };
+
+  const listingOffersInternationalShipping = (() => {
+    const carriers = (listing as any)?.shippingCarriers;
+    const cost = Number((listing as any)?.shippingCost ?? 0);
+    return (Array.isArray(carriers) && carriers.length > 0) || cost > 0;
+  })();
+
+  const continueFromAddressStep = () => {
+    const eligibility = evaluateDeliveryEligibility({
+      listingCountry: (listing as any)?.country,
+      destinationCountry: shipCountry || user?.country,
+      listingOffersInternationalShipping,
+    });
+    if (!eligibility.ok) {
+      toast({
+        title: t("checkout.shippingUnavailableTitle", { defaultValue: "Shipping unavailable" }),
+        description: eligibility.message,
+        variant: "destructive",
+      });
+      return;
+    }
+    rememberCheckoutAddress();
+    setPayStep("delivery");
   };
 
   useEffect(() => {
@@ -550,6 +940,14 @@ export default function ListingDetail() {
     setZoom(1); setPanX(0); setPanY(0);
   }, [imgIndex]);
 
+  // Keep the selected thumbnail visible in the vertical rail.
+  useEffect(() => {
+    const rail = thumbRailRef.current;
+    if (!rail) return;
+    const thumb = rail.querySelector<HTMLElement>(`[data-thumb-index="${imgIndex}"]`);
+    thumb?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+  }, [imgIndex]);
+
   // Non-passive touchmove so we can call preventDefault during pinch/pan
   useEffect(() => {
     const el = heroRef.current;
@@ -561,51 +959,234 @@ export default function ListingDetail() {
     return () => el.removeEventListener("touchmove", onMove);
   }, []);
 
-  if (isLoading) {
-    // Skeleton mirrors the real layout (image carousel + title + price +
-    // seller card + actions) so the page doesn't reflow when data lands.
+  // Keep quantity within live stock — null stock means single-item listing (max 1)
+  useEffect(() => {
+    const raw = (listing as any)?.stockQuantity;
+    const max =
+      raw == null || Number.isNaN(Number(raw))
+        ? 1
+        : Math.max(0, Math.min(99, Math.floor(Number(raw))));
+    setBuyQty((q) => {
+      if (max <= 0) return 1;
+      return Math.min(Math.max(1, q), max);
+    });
+  }, [(listing as any)?.stockQuantity, listing?.id]);
+
+  const pdpErr = listingError as
+    | (Error & {
+        status?: number;
+        code?: string;
+        listingCountry?: string;
+        selectedCountry?: string;
+      })
+    | null
+    | undefined;
+  const pdpErrCode = pdpErr?.code;
+  const pdpErrStatus = pdpErr?.status;
+  const mismatchCountry = (pdpErr?.listingCountry || "").trim();
+
+  if (!Number.isFinite(id) || id <= 0) {
     return (
-      <div className="max-w-4xl mx-auto px-4 py-4 space-y-4" data-testid="listing-skeleton">
-        <Skeleton className="w-full rounded-2xl" style={{ aspectRatio: "3/2" }} />
-        <div className="space-y-2">
-          <Skeleton className="h-4 w-24" />
-          <Skeleton className="h-6 w-3/4" />
-          <Skeleton className="h-8 w-32" />
-          <Skeleton className="h-4 w-40" />
-        </div>
-        <Skeleton className="h-20 w-full rounded-xl" />
-        <Skeleton className="h-16 w-full rounded-xl" />
-        <Skeleton className="h-12 w-full rounded-xl" />
-        <Skeleton className="h-12 w-full rounded-xl" />
+      <div className="max-w-4xl mx-auto px-4 py-12 text-center space-y-3" data-testid="listing-invalid-id">
+        <AlertTriangle className="mx-auto h-8 w-8 text-amber-500" />
+        <p className="font-semibold text-foreground">This product link is incomplete.</p>
+        <Button variant="outline" onClick={() => setLocation("/")}>Back to home</Button>
       </div>
     );
   }
-  if (!listing) return <div className="max-w-4xl mx-auto px-4 py-8 text-center text-muted-foreground">{t("tr.listingNotFound")}</div>;
 
-  // Strip external placeholder service URLs that load successfully but show
-  // an orange "No Image" image (so onError never fires for them).
-  const images = ((listing as any).images ?? []).filter(
-    (url: unknown) =>
-      typeof url === "string" &&
-      url.trim().length > 0 &&
-      !url.includes("placehold.co") &&
-      !url.includes("via.placeholder.com"),
-  );
-  const boostVideoUrl = (listing as any).boostVideoUrl as string | null ?? null;
-  const listingVideoUrl = (listing as any).listingVideoUrl as string | null ?? null;
-  const boostExpiresAt = (listing as any).boostExpiresAt as string | null ?? null;
+  if (waitingForCountry || (isLoading && !listing) || (isFetching && !listing && !isError)) {
+    // Skeleton mirrors the compact product layout so the page doesn't reflow.
+    return (
+      <div className="max-w-4xl mx-auto" data-testid="listing-skeleton">
+        <Skeleton className="w-full rounded-none" style={{ aspectRatio: "1 / 1", maxHeight: 360 }} />
+        <div className="px-4 py-3 space-y-2">
+          <Skeleton className="h-3 w-40" />
+          <Skeleton className="h-5 w-4/5" />
+          <Skeleton className="h-7 w-28" />
+          <Skeleton className="h-4 w-36" />
+        </div>
+        <div className="px-4 space-y-2 pb-4">
+          <Skeleton className="h-14 w-full rounded-xl" />
+          <Skeleton className="h-10 w-full rounded-xl" />
+          <Skeleton className="h-10 w-full rounded-xl" />
+        </div>
+      </div>
+    );
+  }
 
-  // Promo badge only shows while boost is still active; video stays in gallery after expiry
-  const isBoostActive = !!listing.isBoosted && !!boostExpiresAt && new Date(boostExpiresAt) > new Date();
+  // No marketplace country yet — never claim the listing is missing.
+  if (!pdpCountry) {
+    if (user) {
+      return (
+        <div className="max-w-lg mx-auto px-4 py-12 text-center space-y-4" data-testid="listing-profile-country-required">
+          <Globe className="mx-auto h-9 w-9 text-primary" />
+          <h1 className="text-xl font-bold">Add your country to continue</h1>
+          <p className="text-sm text-muted-foreground">
+            Your account needs a marketplace country before product pages can load.
+          </p>
+          <Button onClick={() => setLocation("/settings/country-region")}>Update country</Button>
+        </div>
+      );
+    }
+    const pickCountries = ["Haiti", "Dominican Republic", "USA", "Canada", "Mexico"];
+    return (
+      <div className="max-w-lg mx-auto px-4 py-12 text-center space-y-4" data-testid="listing-country-required">
+        <Globe className="mx-auto h-9 w-9 text-primary" />
+        <h1 className="text-xl font-bold">Select a marketplace country</h1>
+        <p className="text-sm text-muted-foreground">
+          Choose where you want to shop to open this product. We could not safely auto-detect your country.
+        </p>
+        <div className="flex flex-wrap justify-center gap-2">
+          {pickCountries.map((c) => (
+            <Button
+              key={c}
+              variant="outline"
+              onClick={() => {
+                setGuestCountry(c);
+              }}
+            >
+              {c}
+            </Button>
+          ))}
+        </div>
+      </div>
+    );
+  }
 
-  // Unified media items: boost promo video first, then product photos
+  if (isError || !listing) {
+    if (pdpErrCode === "LISTING_COUNTRY_MISMATCH" || (pdpErrStatus === 403 && mismatchCountry)) {
+      return (
+        <div className="max-w-lg mx-auto px-4 py-12 text-center space-y-4" data-testid="listing-country-mismatch">
+          <Globe className="mx-auto h-9 w-9 text-primary" />
+          <h1 className="text-xl font-bold">Available in {mismatchCountry || "another country"}</h1>
+          <p className="text-sm text-muted-foreground">
+            This product is listed for {mismatchCountry || "a different marketplace country"}.
+            You are browsing {pdpCountry || pdpErr?.selectedCountry || "another country"}.
+          </p>
+          {mismatchCountry && !user ? (
+            <Button
+              onClick={() => {
+                setGuestCountry(mismatchCountry);
+                void refetchListing();
+              }}
+            >
+              View in {mismatchCountry}
+            </Button>
+          ) : null}
+          {mismatchCountry && user ? (
+            <p className="text-xs text-muted-foreground">
+              Update your profile country in Settings to browse {mismatchCountry} products, or open a matching marketplace.
+            </p>
+          ) : null}
+          <div className="flex justify-center gap-2">
+            <Button variant="outline" onClick={() => setLocation("/")}>Back to home</Button>
+            <Button variant="ghost" onClick={() => void refetchListing()}>
+              <RefreshCw className="h-4 w-4 mr-1" /> Retry
+            </Button>
+          </div>
+        </div>
+      );
+    }
+
+    if (pdpErrCode === "COUNTRY_REQUIRED" || pdpErrStatus === 400) {
+      return (
+        <div className="max-w-lg mx-auto px-4 py-12 text-center space-y-4" data-testid="listing-country-api-required">
+          <Globe className="mx-auto h-9 w-9 text-primary" />
+          <h1 className="text-xl font-bold">Marketplace country required</h1>
+          <p className="text-sm text-muted-foreground">
+            {pdpErr?.message || "Select a marketplace country to view this product."}
+          </p>
+          {!user ? (
+            <div className="flex flex-wrap justify-center gap-2">
+              {["Haiti", "Dominican Republic", "USA"].map((c) => (
+                <Button key={c} variant="outline" onClick={() => setGuestCountry(c)}>
+                  {c}
+                </Button>
+              ))}
+            </div>
+          ) : (
+            <Button variant="outline" onClick={() => setLocation("/settings/country-region")}>
+              Update country in Settings
+            </Button>
+          )}
+        </div>
+      );
+    }
+
+    if (!isError || pdpErrStatus === 404) {
+      return (
+        <div className="max-w-lg mx-auto px-4 py-12 text-center space-y-3" data-testid="listing-genuine-404">
+          <Search className="mx-auto h-8 w-8 text-muted-foreground" />
+          <p className="font-semibold">{t("tr.listingNotFound")}</p>
+          <p className="text-sm text-muted-foreground">
+            This product is unavailable, was removed, or is not published for shoppers.
+          </p>
+          <Button variant="outline" onClick={() => setLocation("/")}>Back to home</Button>
+        </div>
+      );
+    }
+
+    const isNetwork = !pdpErrStatus;
+    const isServer = (pdpErrStatus ?? 0) >= 500;
+    return (
+      <div className="max-w-lg mx-auto px-4 py-12 text-center space-y-3" data-testid="listing-load-error">
+        <AlertTriangle className="mx-auto h-8 w-8 text-amber-500" />
+        <p className="font-semibold">
+          {isNetwork
+            ? "Network error"
+            : isServer
+              ? "Something went wrong"
+              : "Could not load this product"}
+        </p>
+        <p className="text-sm text-muted-foreground">
+          {isNetwork
+            ? "Check your connection and try again."
+            : isServer
+              ? "Please retry in a moment. This is not a missing product."
+              : pdpErr?.message || "Please retry."}
+        </p>
+        <div className="flex justify-center gap-2">
+          <Button onClick={() => void refetchListing()}>
+            <RefreshCw className="h-4 w-4 mr-1" /> Retry
+          </Button>
+          <Button variant="outline" onClick={() => setLocation("/")}>Home</Button>
+        </div>
+      </div>
+    );
+  }
+
+  // Only count URLs that can actually render as product photos.
+  const images = cleanListingImageUrls((listing as any).images);
+  const listingVideoUrlRaw = (listing as any).listingVideoUrl as string | null ?? null;
+  // Range-capable stream URL — wasabi-image paths can show a Play UI without decoding.
+  const listingVideoUrl = toPlayableProductVideoUrl(listingVideoUrlRaw);
+
+  // Gallery: product photos first (cover), then optional product listing video.
+  // Paid Boost promo videos stay on the Boost feed — not auto-inserted here.
   type MediaItem = { type: "image" | "video"; url: string; isPromo?: boolean };
   const mediaItems: MediaItem[] = [
-    ...(boostVideoUrl ? [{ type: "video" as const, url: boostVideoUrl, isPromo: isBoostActive }] : []),
     ...images.map((url: string) => ({ type: "image" as const, url })),
+    ...(listingVideoUrl
+      ? [{ type: "video" as const, url: listingVideoUrl, isPromo: false }]
+      : []),
   ];
   const totalMedia = mediaItems.length;
   const currentMedia = mediaItems[imgIndex] ?? null;
+  const canGoPrev = totalMedia > 1 && imgIndex > 0;
+  const canGoNext = totalMedia > 1 && imgIndex < totalMedia - 1;
+
+  const goToImage = (next: number) => {
+    if (totalMedia <= 0) {
+      setImgIndex(0);
+      return;
+    }
+    setImgIndex(Math.max(0, Math.min(totalMedia - 1, next)));
+  };
+
+  const stepGallery = (delta: number) => {
+    setImgIndex((i) => Math.max(0, Math.min(totalMedia - 1, i + delta)));
+  };
 
   // Track all failed image URLs as a Set so navigating away and back doesn't
   // retry a broken URL from scratch (previously a single string, now a Set).
@@ -664,11 +1245,11 @@ export default function ListingDetail() {
   };
 
   const onHeroTouchEnd = (e: React.TouchEvent) => {
-    // Swipe navigation only when not zoomed
+    // Swipe navigation only when not zoomed — clamp at edges (no wrap).
     if (zoomLive.current <= 1 && swipeStartXRef.current !== null && totalMedia > 1 && e.changedTouches.length === 1) {
       const dx = e.changedTouches[0].clientX - swipeStartXRef.current;
       if (Math.abs(dx) > 45) {
-        setImgIndex(i => dx < 0 ? (i + 1) % totalMedia : (i - 1 + totalMedia) % totalMedia);
+        stepGallery(dx < 0 ? 1 : -1);
       }
     }
     swipeStartXRef.current = null;
@@ -691,7 +1272,16 @@ export default function ListingDetail() {
   // anyone who chose Haiti as their country in their profile gets the
   // mobile-money options on every listing they buy, since those are the
   // payment rails their phone supports. Admins bypass for auditing.
-  const isAdminViewer = !!(user?.isAdmin || (user as any)?.isSuperAdmin);
+  const canonicalRole = String(user?.role ?? "").toLowerCase().replace(/[\s-]+/g, "_");
+  const isModeratorViewer = canonicalRole === "moderator";
+  const isSuperAdminViewer = !!(user as any)?.isSuperAdmin || canonicalRole === "super_admin";
+  const isAdminViewer = !!(
+    user?.isAdmin ||
+    isSuperAdminViewer ||
+    isModeratorViewer ||
+    canonicalRole === "admin"
+  );
+  const canAdminBoost = !!(user?.isAdmin || isSuperAdminViewer) && !isModeratorViewer;
   const showMobileMoney = viewerCountry === "Haiti" || isAdminViewer;
 
   const searchFriendUsers = async () => {
@@ -721,7 +1311,12 @@ export default function ListingDetail() {
   };
 
   const handleFav = () => {
-    if (!user) { if (!isLoading) setLocation("/auth/login"); return null; }
+    if (!user) {
+      if (!isLoading) {
+        requireAuth({ action: "favorite", next: `/listings/${id}`, listingId: id });
+      }
+      return;
+    }
     const isFav = (listing as any).isFavorited;
     if (isFav) {
       removeFav.mutate({ listingId: id }, {
@@ -735,9 +1330,20 @@ export default function ListingDetail() {
   };
 
   const handleChat = () => {
-    if (!user) { if (!isLoading) setLocation("/auth/login"); return null; }
+    if (!user) {
+      if (!isLoading) {
+        requireAuth({
+          action: "contactSeller",
+          next: `/listings/${id}`,
+          listingId: id,
+          sellerId: listing.sellerId,
+          title: t("authGate.signInToContact", { defaultValue: "Sign in to contact this seller." }),
+        });
+      }
+      return;
+    }
     createConv.mutate({ data: { listingId: id, sellerId: listing.sellerId } }, {
-      onSuccess: (conv) => setLocation(`/messages/${(conv as any).id}`),
+      onSuccess: (conv: { id: number }) => setLocation(`/messages/${conv.id}`),
       onError: () => toast({ title: "Error", description: "Could not start conversation", variant: "destructive" }),
     });
   };
@@ -793,7 +1399,12 @@ export default function ListingDetail() {
   };
 
   const handleOffer = () => {
-    if (!user) { if (!isLoading) setLocation("/auth/login"); return null; }
+    if (!user) {
+      if (!isLoading) {
+        requireAuth({ action: "generic", next: `/listings/${id}`, listingId: id });
+      }
+      return;
+    }
     const raw = offerAmount.trim();
     if (!raw) {
       toast({ title: t("offer.enterValidAmount"), variant: "destructive" });
@@ -844,36 +1455,18 @@ export default function ListingDetail() {
   };
 
   const handleSubmitReview = async () => {
-    if (!user) { if (!isLoading) setLocation("/auth/login"); return null; }
-    if (reviewRating === 0) {
-      toast({ title: t("review.chooseStars", { defaultValue: "Please choose a star rating" }), variant: "destructive" });
-      return;
-    }
-    setReviewLoading(true);
-    try {
-      const res = await fetch("/api/reviews", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ sellerId: (listing as any).sellerId, listingId: id, rating: reviewRating, comment: reviewComment.trim() }),
-      });
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        throw new Error(errData?.error ?? `HTTP ${res.status}`);
-      }
-      toast({ title: t("review.success", { defaultValue: "Review submitted!" }) });
-      setReviewOpen(false);
-      setReviewRating(0);
-      setReviewComment("");
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : "";
-      toast({
-        title: t("review.error", { defaultValue: "Could not submit review" }),
-        description: msg && !msg.startsWith("HTTP") ? msg : undefined,
-        variant: "destructive",
-      });
-    } finally {
-      setReviewLoading(false);
-    }
+    if (!user) { if (!isLoading) setLocation("/auth/login"); return; }
+    // Pro Max: reviews are order-bound — leave them from a delivered purchase, not the PDP.
+    toast({
+      title: t("review.orderRequired", {
+        defaultValue: "Reviews require a delivered purchase",
+      }),
+      description: t("review.leaveFromOrders", {
+        defaultValue: "Open My Orders → delivered order → Leave a review.",
+      }),
+    });
+    setReviewOpen(false);
+    setLocation("/orders");
   };
 
   const handleCallSeller = () => {
@@ -906,6 +1499,27 @@ export default function ListingDetail() {
     ];
     const msg = encodeURIComponent(lines.join("\n"));
     window.open(`https://wa.me/${phone}?text=${msg}`, "_blank", "noopener,noreferrer");
+  };
+
+  /**
+   * PDP Back — return to the real previous marketplace page (search filters,
+   * category, seller profile, videos, home) with scroll restored when possible.
+   * Falls back to Home and refuses same-listing loops.
+   */
+  const handlePdpBack = () => {
+    try {
+      const target = consumeMarketplaceBackPath(id);
+      if (target?.path) {
+        markBackNavigation();
+        markScrollRestore(target.scroll ?? 0);
+        setLocation(target.path);
+        return;
+      }
+    } catch {
+      /* ignore */
+    }
+    markBackNavigation();
+    setLocation("/");
   };
 
   /**
@@ -966,6 +1580,7 @@ export default function ListingDetail() {
 
   const submitPurchase = async (paymentMethod: string, paymentRef: string) => {
     setPayLoading(true);
+    setPayStep("processing");
     try {
       const res = await fetch(`/api/listings/${id}/purchase`, {
         method: "POST",
@@ -980,6 +1595,7 @@ export default function ListingDetail() {
           deliveryType: deliverySpeedTier === "pickup" ? "pickup" : "delivery",
           buyerProposedDeliveryFee: deliverySpeedTier === "custom" && deliveryFeeUsd > 0 ? deliveryFeeUsd : undefined,
           deliveryFeeUsd: deliverySpeedTier === "pickup" ? undefined : (deliveryFeeUsd > 0 ? deliveryFeeUsd : undefined),
+          ...(isDominicanSellerDelivery ? {doorstep,unit,instructions} : {}),
           deliveryMethod: isDominicanDelivery ? selectedCarrier ?? undefined : deliverySpeedTier !== "pickup" && deliveryFeeUsd > 0 ? (isLocalDelivery ? deliveryMethod : (selectedCarrier ?? undefined)) : undefined,
           deliveryPickupCity: deliverySpeedTier !== "pickup" && deliveryFeeUsd > 0 && isLocalDelivery ? listingCity : undefined,
           // Driver tip (100% to driver, optional)
@@ -998,12 +1614,33 @@ export default function ListingDetail() {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         toast({ title: "Payment failed", description: data?.error || "Please try again", variant: "destructive" });
+        setPayStep("review");
         return;
       }
+      if (data?.awaitingPaymentVerification || data?.paymentStatus === "pending_review") {
+        toast({
+          title: t("checkout.paymentPendingReview", { defaultValue: "Payment submitted for verification" }),
+          description: t("checkout.paymentPendingReviewHint", {
+            defaultValue: "We will confirm after reviewing your payment reference. The seller should wait before shipping.",
+          }),
+        });
+      }
+      const methodLabels: Record<string, string> = {
+        wallet: "FM Card",
+        card: "Stripe",
+        stripe: "Stripe",
+        usdt: "USDT",
+        moncash: "MonCash",
+        natcash: "NatCash",
+      };
+      setLastPaidMethod(methodLabels[paymentMethod] ?? paymentMethod);
+      const txId = data?.transactionId ?? data?.id ?? null;
+      setLastTransactionId(txId ? `FM-${txId}` : `FM-${String(Date.now()).slice(-7)}`);
       setPurchaseResult({
         bonusEarned: data?.bonusEarned ?? 0,
         discountAmount: data?.discountAmount ?? 0,
         promoCodeApplied: data?.promoCodeApplied ?? null,
+        transactionId: typeof txId === "number" ? txId : null,
       });
       // Flag for smart tip prompt (fires after 5 min if still no driver)
       if (isLocalDelivery && deliveryFeeUsd > 0) {
@@ -1016,6 +1653,7 @@ export default function ListingDetail() {
       queryClient.invalidateQueries({ queryKey: getGetListingQueryKey(id) });
     } catch {
       toast({ title: "Network error", description: "Please try again", variant: "destructive" });
+      setPayStep("review");
     } finally {
       setPayLoading(false);
     }
@@ -1024,44 +1662,75 @@ export default function ListingDetail() {
   const handleStripeCheckout = async () => {
     if (!token) { setLocation("/auth/login"); return; }
     setStripeLoading(true);
+    setPayStep("processing");
+    setLastPaidMethod("Stripe");
+    setStripeEmbed(null);
     try {
+      // Prefer embedded Checkout (Apple Pay / Google Pay / card + optional save).
+      // Native WebViews may fall back to hosted Checkout URL.
+      const preferEmbedded = !(window as any).ReactNativeWebView;
+      stripeAttempt.current ??= newCheckoutAttempt();
+      const checkoutBody = {
+        listingId: id,
+        checkoutAttemptId: stripeAttempt.current,
+        uiMode: preferEmbedded ? "embedded" : "hosted",
+        // Offer price override — server validates ownership and uses agreed price
+        ...(offerIdForPurchase !== null ? { offerId: offerIdForPurchase } : {}),
+        shippingName: shipName.trim(),
+        shippingPhone: shipPhone.trim(),
+        shippingEmail: shipEmail.trim() || undefined,
+        shippingStreet: shipStreet.trim(),
+        shippingCity: shipCity.trim(),
+        shippingRegion: shipRegion.trim(),
+        shippingZip: shipZip.trim() || undefined,
+        shippingCountry: (shipCountry || user?.country || undefined),
+        deliveryType: deliverySpeedTier === "pickup" ? "pickup" : "delivery",
+        buyerProposedDeliveryFee: deliverySpeedTier === "custom" && deliveryFeeUsd > 0 ? deliveryFeeUsd : undefined,
+        deliveryFeeUsd: deliverySpeedTier === "pickup" ? undefined : (deliveryFeeUsd > 0 ? deliveryFeeUsd : undefined),
+        ...(isDominicanSellerDelivery ? {doorstep,unit,instructions} : {}),
+          deliveryMethod: isDominicanDelivery ? selectedCarrier ?? undefined : deliverySpeedTier !== "pickup" && deliveryFeeUsd > 0 ? (isLocalDelivery ? deliveryMethod : (selectedCarrier ?? undefined)) : undefined,
+        deliveryPickupCity: deliverySpeedTier !== "pickup" && deliveryFeeUsd > 0 && isLocalDelivery ? listingCity : undefined,
+        deliveryTipUsd: isLocalDelivery && deliverySpeedTier !== "pickup" && tipUsd > 0 ? tipUsd : undefined,
+      };
+
       const res = await fetch("/api/stripe/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({
-          listingId: id,
-          // Offer price override — server validates ownership and uses agreed price
-          ...(offerIdForPurchase !== null ? { offerId: offerIdForPurchase } : {}),
-          shippingName: shipName.trim(),
-          shippingPhone: shipPhone.trim(),
-          shippingEmail: shipEmail.trim() || undefined,
-          shippingStreet: shipStreet.trim(),
-          shippingCity: shipCity.trim(),
-          shippingRegion: shipRegion.trim(),
-          shippingZip: shipZip.trim() || undefined,
-          // Delivery type + fee
-          deliveryType: deliverySpeedTier === "pickup" ? "pickup" : "delivery",
-          buyerProposedDeliveryFee: deliverySpeedTier === "custom" && deliveryFeeUsd > 0 ? deliveryFeeUsd : undefined,
-          deliveryFeeUsd: deliverySpeedTier === "pickup" ? undefined : (deliveryFeeUsd > 0 ? deliveryFeeUsd : undefined),
-          deliveryMethod: isDominicanDelivery ? selectedCarrier ?? undefined : deliverySpeedTier !== "pickup" && deliveryFeeUsd > 0 ? (isLocalDelivery ? deliveryMethod : (selectedCarrier ?? undefined)) : undefined,
-          deliveryPickupCity: deliverySpeedTier !== "pickup" && deliveryFeeUsd > 0 && isLocalDelivery ? listingCity : undefined,
-          // Driver tip
-          deliveryTipUsd: isLocalDelivery && deliverySpeedTier !== "pickup" && tipUsd > 0 ? tipUsd : undefined,
-        }),
+        body: JSON.stringify(checkoutBody),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         toast({ title: "Payment error", description: data?.error || "Could not start checkout", variant: "destructive" });
+        setPayStep("review");
+        return;
+      }
+      rememberCheckoutAddress();
+      if (data.clientSecret) {
+        let publishableKey = data.publishableKey as string | undefined;
+        let capabilities = data.capabilities ?? null;
+        if (!publishableKey) {
+          const cfg = await fetch("/api/stripe/config").then((r) => r.json()).catch(() => ({}));
+          publishableKey = cfg.publishableKey;
+          capabilities = capabilities ?? cfg.capabilities ?? null;
+        }
+        if (!publishableKey) {
+          toast({ title: "Payment error", description: "Stripe publishable key unavailable", variant: "destructive" });
+          setPayStep("review");
+          return;
+        }
+        setStripeEmbed({ clientSecret: data.clientSecret, publishableKey, capabilities });
+        setPayStep("stripe_embed");
         return;
       }
       if (data.url) {
-        rememberCheckoutAddress();
         window.location.href = data.url;
       } else {
         toast({ title: "Payment error", description: "No checkout URL received", variant: "destructive" });
+        setPayStep("review");
       }
     } catch {
       toast({ title: "Network error", description: "Please try again", variant: "destructive" });
+      setPayStep("review");
     } finally {
       setStripeLoading(false);
     }
@@ -1087,6 +1756,7 @@ export default function ListingDetail() {
           deliveryType: deliverySpeedTier === "pickup" ? "pickup" : "delivery",
           buyerProposedDeliveryFee: deliverySpeedTier === "custom" && deliveryFeeUsd > 0 ? deliveryFeeUsd : undefined,
           deliveryFeeUsd: deliverySpeedTier === "pickup" ? undefined : (deliveryFeeUsd > 0 ? deliveryFeeUsd : undefined),
+          ...(isDominicanSellerDelivery ? {doorstep,unit,instructions} : {}),
           deliveryMethod: isDominicanDelivery ? selectedCarrier ?? undefined : undefined,
         }),
       });
@@ -1148,7 +1818,7 @@ export default function ListingDetail() {
   const handleWalletPayment = async () => {
     if (!token) { setLocation("/auth/login"); return; }
     const effectivePrice = listing ? effectiveListingPriceUsd - (promoValidation?.discountAmount ?? 0) : 0;
-    const referralFeeForWallet = quote?.referralFee ?? 0;
+    const referralFeeForWallet = (quote as any)?.referralFee ?? 0;
     const walletRequired = effectivePrice + effectiveDeliveryFee + effectiveTip + referralFeeForWallet;
     if (walletTotal < walletRequired - 0.001) {
       const desc = effectiveDeliveryFee > 0
@@ -1158,9 +1828,33 @@ export default function ListingDetail() {
       return;
     }
     setWalletPayLoading(true);
+    setLastPaidMethod("FM Card");
     await submitPurchase("wallet", `WALLET-${Date.now()}`);
     setWalletPayLoading(false);
   };
+
+  const checkoutGrandTotal =
+    effectiveListingPriceUsd - (promoValidation?.discountAmount ?? 0) + effectiveDeliveryFee + effectiveTip + ((quote as any)?.referralFee ?? 0);
+
+  const confirmSelectedPayment = () => {
+    if (selectedPayMethod === "stripe") { void handleStripeCheckout(); return; }
+    if (selectedPayMethod === "wallet") { void handleWalletPayment(); return; }
+    if (selectedPayMethod === "usdt") { setPayStep("usdt"); return; }
+    if (selectedPayMethod === "friend") {
+      setFriendQuery(""); setFriendResults([]); setFriendRequestSent(false); setPayStep("friend");
+      return;
+    }
+    if (selectedPayMethod === "klarna" || selectedPayMethod === "afterpay_clearpay" || selectedPayMethod === "affirm") {
+      void handleBnplCheckout(selectedPayMethod);
+    }
+  };
+
+  const addressIsComplete =
+    shipName.trim().length >= 2 &&
+    shipPhone.replace(/\D/g, "").length >= 6 &&
+    shipStreet.trim().length >= 3 &&
+    shipCity.trim().length >= 2 &&
+    shipRegion.trim().length >= 2;
 
   // MonCash / NatCash buyers send the funds outside the app and confirm
   // here. We accept an optional transaction id; when blank we synthesise
@@ -1176,297 +1870,682 @@ export default function ListingDetail() {
   const isFav = (listing as any).isFavorited;
   const isOwner = (listing as any).isOwner;
 
-  return (
-    <div className="min-h-screen bg-background">
+  // null stock = single-item listing (purchase marks sold); otherwise cap at stock
+  const rawStock = (listing as any).stockQuantity;
+  const maxBuyQty =
+    rawStock == null || Number.isNaN(Number(rawStock))
+      ? 1
+      : Math.max(0, Math.min(99, Math.floor(Number(rawStock))));
+  const canPurchaseQty = maxBuyQty > 0 && listing.status === "available";
 
-      {/* ══════════ HERO IMAGE — full bleed ══════════ */}
-      <div
-        ref={heroRef}
-        className="relative w-full bg-muted/40 dark:bg-black overflow-hidden aspect-[4/5] sm:aspect-square md:aspect-[3/2] max-h-[85vh] md:max-h-[min(65vw,440px)]"
-        style={{ touchAction: zoom > 1 ? "none" : "pan-y" }}
-        onTouchStart={onHeroTouchStart}
-        onTouchMove={onHeroTouchMove}
-        onTouchEnd={onHeroTouchEnd}
-      >
-        {currentMedia?.type === "video" ? (
-          <div className="relative w-full h-full">
-            <video
-              key={currentMedia.url}
-              src={currentMedia.url}
-              autoPlay
-              muted={videoMuted}
-              loop
-              playsInline
-              className="w-full h-full object-contain"
-              preload="auto"
-              style={{
-                transform: `scale(${zoom}) translate(${panX / zoom}px, ${panY / zoom}px)`,
-                transformOrigin: "center center",
-                transition: pinchRef.current || panStartRef.current ? "none" : "transform 0.22s ease",
-                willChange: "transform",
-              }}
-            />
-            <button
-              onClick={() => setVideoMuted(m => !m)}
-              className="absolute bottom-12 right-3 bg-black/60 backdrop-blur-sm text-white rounded-full p-2 z-10"
-              aria-label={videoMuted ? "Unmute video" : "Mute video"}
-            >
-              {videoMuted ? <VolumeX className="h-4 w-4" aria-hidden="true" /> : <Volume2 className="h-4 w-4" aria-hidden="true" />}
-            </button>
+  const conditionLabels: Record<string, string> = {
+    new: t("search.conditionNew"),
+    like_new: t("search.conditionLikeNew"),
+    good: t("search.conditionGood"),
+    fair: t("search.conditionFair"),
+    poor: t("search.conditionPoor"),
+  };
+  const conditionLabel = conditionLabels[listing.condition] ?? listing.condition.replace("_", " ");
+
+  const inStock =
+    listing.status === "available"
+    && (rawStock == null || maxBuyQty > 0);
+
+  const adjustBuyQty = (delta: number) => {
+    if (!canPurchaseQty) return;
+    setBuyQty((q) => Math.min(Math.max(1, q + delta), Math.max(1, maxBuyQty)));
+  };
+
+  const handleSearchSimilar = () => {
+    const params = new URLSearchParams();
+    const category = listing.categorySlug || listing.category;
+    if (category) params.set("category", category);
+    if (listing.subcategorySlug || listing.subcategory) {
+      params.set("subcategory", String(listing.subcategorySlug || listing.subcategory));
+    }
+    if (!category && listing.title) params.set("q", listing.title);
+    const qs = params.toString();
+    setLocation(qs ? `/search?${qs}` : "/search");
+  };
+
+  const handleAddToCartClick = () => {
+    if (contactOnly) {
+      toast({
+        title: t("buttons.messageSeller", { defaultValue: "Message seller" }),
+        description: t("listing.contactOnlyNoCart", {
+          defaultValue: "This listing is contact-only — use Message instead of cart.",
+        }),
+      });
+      return;
+    }
+    if (!canPurchaseQty) {
+      toast({ title: t("checkout.soldBadge"), variant: "destructive" });
+      return;
+    }
+    const qty = Math.min(Math.max(1, buyQty), Math.max(1, maxBuyQty));
+    // Guests may add eligible items; login is required only at checkout.
+    const inCart = isInCart(id);
+    if (inCart) {
+      const existingQty = cartItems.find((i) => i.listingId === id)?.quantity ?? 1;
+      if (existingQty === qty) {
+        removeItem(id);
+        toast({ title: t("listing.removeFromCart") });
+      } else {
+        updateQuantity(id, qty);
+        toast({ title: t("listing.inCart"), description: `×${qty}` });
+      }
+    } else {
+      addItem({
+        listingId: id,
+        title: listing.title,
+        price: listing.price,
+        currency: (listing as any).currency ?? "USD",
+        image: (listing as any).images?.[0] ?? null,
+        country: (listing as any).country ?? null,
+        sellerId: listing.sellerId,
+        quantity: qty,
+      });
+      toast({ title: `✅ ${t("listing.addedToCart")}`, description: `${listing.title} ×${qty}` });
+      if (listing.isBoosted || (listing as any).boostVideoUrl) {
+        const source =
+          new URLSearchParams(window.location.search).get("ref") ||
+          (document.referrer.includes("/videos") ? "promo_feed" : "product_page");
+        fetch("/api/boost-analytics/events", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify({
+            listingId: id,
+            type: "add_to_cart",
+            source,
+            device: /Mobi|Android/i.test(navigator.userAgent) ? "mobile" : "desktop",
+          }),
+        }).catch(() => {});
+      }
+    }
+  };
+
+  const handleBuyNowClick = () => {
+    if (!canPurchaseQty) {
+      toast({ title: t("checkout.soldBadge"), variant: "destructive" });
+      return;
+    }
+    if (!user) {
+      if (!isLoading) {
+        requireAuth({
+          action: "buyNow",
+          next: `/listings/${id}`,
+          listingId: id,
+          sellerId: listing.sellerId,
+          title: listing.title,
+          price: listing.price,
+          currency: (listing as any).currency ?? "USD",
+          image: (listing as any).images?.[0] ?? null,
+          country: (listing as any).country ?? null,
+          quantity: Math.min(Math.max(1, buyQty), Math.max(1, maxBuyQty)),
+        });
+      }
+      return;
+    }
+    setPayStep("promo"); setPayDone(false); setBuyNowOpen(true);
+  };
+
+  const renderThumb = (item: (typeof mediaItems)[number], i: number, sizeClass: string) => (
+    <button
+      key={i}
+      type="button"
+      data-thumb-index={i}
+      onClick={() => goToImage(i)}
+      className={cn(
+        "relative flex-shrink-0 overflow-hidden border-2 bg-muted transition-all rounded-md",
+        sizeClass,
+        i === imgIndex ? "border-[#F97316] ring-1 ring-[#F97316]/30" : "border-transparent opacity-75 hover:opacity-100",
+      )}
+      aria-label={item.type === "video" ? `Video ${i + 1}` : `Image ${i + 1}`}
+      aria-current={i === imgIndex}
+    >
+      {item.type === "video" ? (
+        <>
+          <video src={item.url} preload="metadata" playsInline muted className="w-full h-full object-cover pointer-events-none" />
+          <div className="absolute inset-0 flex items-center justify-center bg-black/40">
+            <Play className="h-3 w-3 text-white fill-white" />
           </div>
-        ) : currentMedia && !failedMediaUrls.has(currentMedia.url) ? (
-          <img
-            src={currentMedia.url}
-            alt={listing.title}
-            className="w-full h-full object-contain"
-            draggable={false}
-            onError={() => addFailedUrl(currentMedia.url)}
-            style={{
-              transform: `scale(${zoom}) translate(${panX / zoom}px, ${panY / zoom}px)`,
-              transformOrigin: "center center",
-              transition: pinchRef.current || panStartRef.current ? "none" : "transform 0.22s ease",
-              willChange: "transform",
-              userSelect: "none",
-            }}
-          />
-        ) : (
-          <div
-            className="flex h-full w-full items-center justify-center bg-gradient-to-br from-primary/15 via-muted to-primary/5"
-            role="img"
-            aria-label={t("sell.images")}
-          >
-            <ImageIcon className="h-14 w-14 text-primary/45" aria-hidden="true" />
-          </div>
-        )}
-
-        {/* Back button overlay */}
-        <button
-          onClick={() => history.back()}
-          className="absolute top-4 left-3 z-20 w-9 h-9 rounded-full bg-black/40 backdrop-blur-md flex items-center justify-center active:scale-90 transition-transform"
-          aria-label="Go back"
-          data-testid="button-back"
-        >
-          <ChevronLeft className="h-5 w-5 text-white" aria-hidden="true" />
-        </button>
-
-        {/* Top-right overlay: fav + share */}
-        <div className="absolute top-4 right-3 z-20 flex gap-2">
-          <button
-            onClick={handleFav}
-            aria-label={isFav ? "Remove favorite" : "Add to favorites"}
-            data-testid="button-favorite"
-            className={`w-9 h-9 rounded-full backdrop-blur-md flex items-center justify-center active:scale-90 transition-all ${isFav ? "bg-red-500 shadow-lg" : "bg-black/40"}`}
-          >
-            <Heart className={`h-4 w-4 text-white ${isFav ? "fill-white" : ""}`} aria-hidden="true" />
-          </button>
-          {user && user.id !== listing.sellerId && (
-            <div className="flex gap-3 pl-13 text-xs">
-              <button className="text-muted-foreground underline hover:text-destructive" disabled={blockLoading} onClick={async () => {
-                setBlockLoading(true);
-                try {
-                  const r = await fetch(`/api/users/${listing.sellerId}/block`, { method: "POST", headers: { Authorization: `Bearer ${token}` } });
-                  if (!r.ok) throw new Error();
-                  queryClient.getQueryCache().getAll().forEach((q) => queryClient.setQueryData(q.queryKey, (d: any) => {
-                    if (Array.isArray(d)) return d.filter((x: any) => x?.sellerId !== listing.sellerId);
-                    if (d?.listings && Array.isArray(d.listings)) return { ...d, listings: d.listings.filter((x: any) => x?.sellerId !== listing.sellerId) };
-                    return d;
-                  }));
-                  setLocation("/");
-                  await queryClient.invalidateQueries({ predicate: (q) => q.queryKey.some((x) => typeof x === "string" && x.toLowerCase().includes("listing")) });
-                } finally { setBlockLoading(false); }
-              }}>{blockLoading ? "Blocking…" : "Block user"}</button>
-              <button className="text-muted-foreground underline hover:text-destructive" onClick={() => fetch("/api/reports", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ targetType: "listing", targetId: listing.id, reason: "Inappropriate or abusive content" }) })}>Report listing</button>
-            </div>
+          {item.isPromo && (
+            <div className="absolute bottom-0 inset-x-0 bg-orange-500 text-white text-[7px] font-bold text-center py-0.5">{t("tr.promoBadge")}</div>
           )}
-          <button
-            onClick={handleShare}
-            aria-label="Share listing"
-            data-testid="button-share-listing"
-            className="w-9 h-9 rounded-full bg-black/40 backdrop-blur-md flex items-center justify-center active:scale-90 transition-transform"
-          >
-            <Share2 className="h-4 w-4 text-white" aria-hidden="true" />
-          </button>
+        </>
+      ) : failedMediaUrls.has(item.url) ? (
+        <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-primary/15 via-muted to-primary/5">
+          <ImageIcon className="h-3.5 w-3.5 text-primary/40" aria-hidden="true" />
         </div>
+      ) : (
+        <img
+          src={item.url}
+          alt=""
+          className="w-full h-full object-cover"
+          onError={() => addFailedUrl(item.url)}
+          {...listingImageProps({ variant: "detail" })}
+        />
+      )}
+    </button>
+  );
 
-        {/* Nav arrows - Desktop only, since mobile uses swipe */}
-        {totalMedia > 1 && (
+  return (
+    <div className="min-h-screen bg-white text-foreground fm-pdp-amazon">
+
+      {/* ═══ MOBILE: Amazon-style search + deliver strip (continues green header) ═══ */}
+      <div className="md:hidden bg-[hsl(152,65%,18%)] text-white px-3 pb-2.5 pt-1 space-y-2">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const q = pdpSearchQ.trim();
+            setLocation(q ? `/search?q=${encodeURIComponent(q)}` : "/search");
+          }}
+          className="flex gap-2 items-stretch"
+        >
+          <div className="relative flex-1">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
+            <Input
+              value={pdpSearchQ}
+              onChange={(e) => setPdpSearchQ(e.target.value)}
+              placeholder={t("home.searchPlaceholder", { defaultValue: "Search for anything..." })}
+              className="pl-9 pr-3 h-10 rounded-lg bg-white border-0 text-sm text-foreground shadow-sm focus-visible:ring-2 focus-visible:ring-[#F97316]"
+              data-testid="input-search-pdp-mobile"
+            />
+          </div>
+          <Button
+            type="submit"
+            size="icon"
+            className="h-10 w-10 rounded-lg bg-[#F97316] hover:bg-[#ea6a0c] text-white shrink-0"
+            data-testid="button-search-pdp-mobile"
+            aria-label={t("buttons.search")}
+          >
+            <Search className="h-4 w-4" />
+          </Button>
+        </form>
+        <button
+          type="button"
+          onClick={() => setLocation("/?setDelivery=1")}
+          className="flex items-center gap-1.5 text-[12px] text-white/95 w-full text-left"
+          data-testid="pdp-deliver-to"
+        >
+          <MapPin className="h-3.5 w-3.5 shrink-0" />
+          <span className="truncate">
+            {t("home.deliverTo", { defaultValue: "Deliver to" })}{" "}
+            <strong>
+              {deliveryDestination
+                || t("home.chooseDeliveryDestination", { defaultValue: "Choose delivery destination" })}
+            </strong>
+          </span>
+          <ChevronRight className="h-3.5 w-3.5 ml-auto shrink-0 opacity-80" />
+        </button>
+        {productLocation && (
+          <p className="text-[11px] text-white/70 truncate" data-testid="pdp-product-location">
+            {t("listing.productLocation", { defaultValue: "Product location" })}:{" "}
+            <span className="font-semibold text-white/90">{productLocation}</span>
+          </p>
+        )}
+      </div>
+
+      {/* Breadcrumbs — Back + Home always; middle crumbs hide on narrow; title keeps readable min width */}
+      <nav
+        className="px-3 py-1.5 text-[12px] text-[#0066c0] bg-white border-b border-border/40 flex items-center gap-0 min-w-0"
+        aria-label="Breadcrumb"
+        data-testid="pdp-breadcrumbs"
+      >
+        <button
+          type="button"
+          onClick={handlePdpBack}
+          aria-label={t("common.back", { defaultValue: "Back" })}
+          data-testid="button-pdp-back"
+          className="inline-flex items-center gap-0.5 shrink-0 font-semibold text-[#0066c0] hover:underline mr-1.5 pr-1.5 border-r border-border/50"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" strokeWidth={2.5} aria-hidden="true" />
+          <span>{t("common.back", { defaultValue: "Back" })}</span>
+        </button>
+        <Link href="/" className="hover:underline text-[#0066c0] shrink-0">{t("nav.home")}</Link>
+        <span className="mx-1.5 text-muted-foreground shrink-0 hidden sm:inline">›</span>
+        <Link
+          href={`/categories/${encodeURIComponent(listing.categorySlug || listing.category)}`}
+          className="hover:underline text-[#0066c0] shrink-0 hidden sm:inline max-w-[28vw] truncate"
+          title={listing.category}
+        >
+          {listing.category}
+        </Link>
+        {listing.subcategory && (
           <>
-            <button
-              onClick={() => setImgIndex(i => (i - 1 + totalMedia) % totalMedia)}
-              aria-label="Previous image"
-              className="hidden md:block absolute left-2 top-1/2 -translate-y-1/2 bg-black/50 hover:bg-black/70 backdrop-blur-sm text-white rounded-full p-2 z-10 transition-colors"
-              data-testid="button-img-prev"
+            <span className="mx-1.5 text-muted-foreground shrink-0 hidden md:inline">›</span>
+            <Link
+              href={`/search?category=${encodeURIComponent(listing.categorySlug || listing.category)}&subcategory=${encodeURIComponent(listing.subcategorySlug || listing.subcategory)}`}
+              className="hover:underline text-[#0066c0] shrink-0 hidden md:inline max-w-[22vw] truncate"
+              title={listing.subcategory}
             >
-              <ChevronLeft className="h-6 w-6" aria-hidden="true" />
-            </button>
-            <button
-              onClick={() => setImgIndex(i => (i + 1) % totalMedia)}
-              aria-label="Next image"
-              className="hidden md:block absolute right-2 top-1/2 -translate-y-1/2 bg-black/50 hover:bg-black/70 backdrop-blur-sm text-white rounded-full p-2 z-10 transition-colors"
-              data-testid="button-img-next"
-            >
-              <ChevronRight className="h-6 w-6" aria-hidden="true" />
-            </button>
+              {listing.subcategory}
+            </Link>
           </>
         )}
-
-        {/* Image counter */}
-        {totalMedia > 1 && (
-          <div
-            className="absolute bottom-4 right-4 z-10 px-2.5 py-1 rounded-full bg-black/50 backdrop-blur-sm text-white text-xs font-semibold tabular-nums tracking-wide shadow-sm"
-            aria-hidden="true"
-          >
-            {imgIndex + 1}/{totalMedia}
-          </div>
-        )}
-
-        {/* Dot indicator */}
-        {totalMedia > 1 && (
-          <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex gap-1.5 z-10" aria-hidden="true">
-            {mediaItems.map((item, i) => (
-              <div
-                key={i}
-                className={`h-1.5 rounded-full transition-all duration-300 ${
-                  i === imgIndex
-                    ? item.type === "video" ? "bg-orange-400 w-4 shadow-sm" : "bg-white w-4 shadow-sm"
-                    : item.type === "video" ? "bg-orange-300/60 w-1.5" : "bg-white/50 w-1.5"
-                }`}
-              />
-            ))}
-          </div>
-        )}
-
-        {/* Boosted badge */}
-        {listing.isBoosted && (
-          <div className="absolute top-16 left-3 z-10 bg-primary text-primary-foreground text-[10px] uppercase tracking-wider font-bold px-2 py-1 rounded-sm flex items-center gap-1 shadow-sm">
-            <Zap className="h-3 w-3" aria-hidden="true" /> {t("listing.featured")}
-          </div>
-        )}
-
-        {/* Promo video badge */}
-        {currentMedia?.isPromo && (
-          <div className="absolute top-16 right-3 z-10 bg-orange-500 text-white text-[10px] uppercase tracking-wider font-bold px-2 py-1 rounded-sm flex items-center gap-1 shadow-sm">
-            <Film className="h-3 w-3" aria-hidden="true" /> {t("tr.promoVideo")}
-          </div>
-        )}
-      </div>
-
-      {/* Thumbnail strip - Desktop only */}
-      {totalMedia > 1 && (
-        <div className="hidden md:flex gap-2 px-4 mt-3 overflow-x-auto pb-2 scrollbar-none" aria-label="Image thumbnails">
-          {mediaItems.map((item, i) => (
-            <button
-              key={i}
-              onClick={() => setImgIndex(i)}
-              className={`relative flex-shrink-0 w-14 h-14 rounded-lg overflow-hidden border-2 bg-black transition-all ${i === imgIndex ? "border-primary" : "border-transparent opacity-60"}`}
-            >
-              {item.type === "video" ? (
-                <>
-                  <video src={item.url} preload="metadata" playsInline muted className="w-full h-full object-cover pointer-events-none" />
-                  <div className="absolute inset-0 flex items-center justify-center bg-black/40">
-                    <Play className="h-3 w-3 text-white fill-white" />
-                  </div>
-                  {item.isPromo && (
-                    <div className="absolute bottom-0 inset-x-0 bg-orange-500 text-white text-[8px] font-bold text-center py-0.5">{t("tr.promoBadge")}</div>
-                  )}
-                </>
-              ) : failedMediaUrls.has(item.url) ? (
-                <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-primary/15 via-muted to-primary/5">
-                  <ImageIcon className="h-5 w-5 text-primary/40" aria-hidden="true" />
-                </div>
-              ) : (
-                <img
-                  src={item.url}
-                  alt=""
-                  className="w-full h-full object-cover"
-                  onError={() => addFailedUrl(item.url)}
-                />
-              )}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {/* Listing video (non-boost) */}
-      {listingVideoUrl && (
-        <div className="mx-4 mt-2 rounded-xl overflow-hidden border border-border bg-black relative" data-testid="listing-video">
-          <video src={listingVideoUrl} controls playsInline className="w-full max-h-56 object-contain" preload="metadata" />
-          {isOwner && (
-            <button
-              onClick={() => setRemoveVideoConfirmOpen(true)}
-              className="absolute top-2 right-2 bg-black/70 hover:bg-red-600 text-white rounded-full p-1.5 transition-colors"
-              title={t("listing.removeVideo", { defaultValue: "Remove Video" })}
-              data-testid="button-remove-video"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-            </button>
-          )}
-        </div>
-      )}
-
-      {/* ══════════ SCROLLING INFO STRIP ══════════ */}
-      <div className="flex overflow-x-auto scrollbar-none bg-green-600 text-white text-[11px] font-semibold">
-        <div className="flex-shrink-0 flex items-center gap-1.5 px-3 py-2 border-r border-white/20 whitespace-nowrap">
-          <Shield className="h-3 w-3 flex-shrink-0" /> {t("listing.noImportFees")}
-        </div>
-        <div className="flex-shrink-0 flex items-center gap-1.5 px-3 py-2 border-r border-white/20 whitespace-nowrap">
-          {t("listing.localWarehouse")}
-        </div>
-        <div className="flex-shrink-0 flex items-center gap-1.5 px-3 py-2 whitespace-nowrap">
-          {t("listing.lateCredit")}
-        </div>
-      </div>
-
-      {/* ══════════ SALES + SELLER STRIP ══════════ */}
-      <div className="flex items-center gap-2 px-4 py-2 text-xs text-muted-foreground border-b border-border">
-        <span className="font-semibold">{formatViewCount(displayViewCount ?? listing.viewCount ?? 0)} {t("listing.views")}</span>
-        <span>·</span>
-        <span>{t("listing.soldBy")}</span>
-        <button
-          onClick={() => setLocation(`/profile/${listing.sellerId}`)}
-          className="flex items-center gap-1 font-bold text-foreground hover:text-primary transition-colors"
-          data-testid="button-view-seller"
+        <span className="mx-1.5 text-muted-foreground shrink-0">›</span>
+        <span
+          className="text-foreground/80 truncate min-w-0 flex-1 font-medium"
+          title={listing.title}
         >
-          {listing.sellerName}
-          {listing.sellerIsVerified && <BadgeCheck className="h-3 w-3 fill-blue-500 text-white" />}
-          <ChevronRight className="h-3 w-3 opacity-60" />
-        </button>
+          {listing.title}
+        </span>
+      </nav>
+
+      {/* Desktop three-column product stage — gallery-dominant, calm buy box */}
+      <div
+        className="lg:max-w-[1440px] lg:mx-auto lg:px-4 lg:pt-5 lg:pb-2 lg:grid lg:grid-cols-[minmax(360px,1.35fr)_minmax(260px,0.95fr)_minmax(280px,340px)] lg:gap-5 lg:items-start"
+        data-testid="pdp-desktop-stage"
+      >
+
+      {/* ══════════ HERO GALLERY — vertical thumbs + main stage ══════════ */}
+      <div className="relative bg-white lg:sticky lg:top-24 lg:self-start" data-testid="pdp-gallery">
+        <div className="flex gap-2 px-2 pt-3 pb-1 md:px-4 md:pt-4 lg:px-0 lg:pt-0">
+          {/* Vertical thumbnail rail */}
+          {totalMedia > 1 && (
+            <div
+              ref={thumbRailRef}
+              className="flex flex-col gap-1.5 overflow-y-auto max-h-[min(52vh,380px)] md:max-h-[420px] lg:max-h-[min(72vh,560px)] pr-0.5 scrollbar-none shrink-0"
+              aria-label="Image thumbnails"
+            >
+              {mediaItems.map((item, i) => renderThumb(item, i, "w-11 h-11 md:w-14 md:h-14 lg:w-16 lg:h-16"))}
+            </div>
+          )}
+
+          {/* Main media stage */}
+          <div
+            ref={heroRef}
+            className="relative flex-1 min-w-0 bg-muted/20 overflow-hidden aspect-square sm:aspect-[5/4] md:aspect-[4/3] lg:aspect-square max-h-[min(52vh,380px)] md:max-h-[420px] lg:max-h-[480px] rounded-sm"
+            style={{ touchAction: zoom > 1 ? "none" : "pan-y" }}
+            onTouchStart={onHeroTouchStart}
+            onTouchMove={onHeroTouchMove}
+            onTouchEnd={onHeroTouchEnd}
+          >
+            {currentMedia?.type === "video" ? (
+              <div className="relative w-full h-full" data-testid="listing-video">
+                <AdaptiveVideoPlayer
+                  key={currentMedia.url}
+                  src={currentMedia.url}
+                  poster={images[0] || null}
+                  muted={videoMuted}
+                  autoPlay
+                  loop
+                  controls
+                  showMuteToggle
+                  maxHeight={480}
+                  className="h-full w-full"
+                  data-testid="listing-video-player"
+                />
+                <button
+                  type="button"
+                  onClick={() => setVideoMuted(m => !m)}
+                  className="absolute bottom-12 left-3 bg-black/60 backdrop-blur-sm text-white rounded-full p-2 z-10"
+                  aria-label={videoMuted ? "Unmute video" : "Mute video"}
+                  data-testid="button-listing-video-mute"
+                >
+                  {videoMuted ? <VolumeX className="h-4 w-4" aria-hidden="true" /> : <Volume2 className="h-4 w-4" aria-hidden="true" />}
+                </button>
+                {isOwner && (
+                  <button
+                    type="button"
+                    onClick={() => setRemoveVideoConfirmOpen(true)}
+                    className="absolute top-2 right-12 bg-black/70 hover:bg-red-600 text-white rounded-full p-1.5 transition-colors z-10"
+                    title={t("listing.removeVideo", { defaultValue: "Remove Video" })}
+                    data-testid="button-remove-video"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+            ) : currentMedia && !failedMediaUrls.has(currentMedia.url) ? (
+              <img
+                src={currentMedia.url}
+                alt={listing.title}
+                className="w-full h-full object-contain"
+                draggable={false}
+                onError={() => addFailedUrl(currentMedia.url)}
+                {...listingImageProps({ priority: true, variant: "detail" })}
+                style={{
+                  transform: `scale(${zoom}) translate(${panX / zoom}px, ${panY / zoom}px)`,
+                  transformOrigin: "center center",
+                  transition: pinchRef.current || panStartRef.current ? "none" : "transform 0.22s ease",
+                  willChange: "transform",
+                  userSelect: "none",
+                }}
+              />
+            ) : (
+              <div
+                className="flex h-full w-full items-center justify-center bg-gradient-to-br from-primary/15 via-muted to-primary/5"
+                role="img"
+                aria-label={t("sell.images")}
+              >
+                <ImageIcon className="h-14 w-14 text-primary/45" aria-hidden="true" />
+              </div>
+            )}
+
+            {/* Share + Favorite — mobile overlay only; desktop uses buy-box actions */}
+            <div className="absolute top-2 right-2 z-20 flex flex-col gap-1.5 lg:hidden">
+              <button
+                type="button"
+                onClick={handleShare}
+                aria-label={t("buttons.share")}
+                data-testid="button-share-listing"
+                className="w-8 h-8 rounded-full bg-white/95 border border-border/60 shadow-sm flex items-center justify-center active:scale-90 transition-transform"
+              >
+                <Share2 className="h-3.5 w-3.5 text-foreground" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={handleFav}
+                aria-label={isFav ? t("listing.inWishlist", { defaultValue: "In Wishlist" }) : t("listing.addToWishlist", { defaultValue: "Add to Wishlist" })}
+                data-testid="button-favorite"
+                className={cn(
+                  "w-8 h-8 rounded-full border shadow-sm flex items-center justify-center active:scale-90 transition-all",
+                  isFav ? "bg-red-500 border-red-500" : "bg-white/95 border-border/60",
+                )}
+              >
+                <Heart className={cn("h-3.5 w-3.5", isFav ? "text-white fill-white" : "text-foreground")} aria-hidden="true" />
+              </button>
+            </div>
+
+            {/* Gallery nav arrows — above zoom overlay (z-30); disabled at edges; hidden when only one image */}
+            {totalMedia > 1 && (
+              <>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    stepGallery(-1);
+                  }}
+                  onTouchEnd={(e) => e.stopPropagation()}
+                  disabled={!canGoPrev}
+                  aria-label={t("search.previous", { defaultValue: "Previous" })}
+                  aria-disabled={!canGoPrev}
+                  className={cn(
+                    "flex absolute left-2 top-1/2 -translate-y-1/2 bg-white/95 hover:bg-white border border-border shadow-sm text-foreground rounded-full p-2.5 z-30 transition-colors min-w-11 min-h-11 items-center justify-center",
+                    !canGoPrev && "opacity-35 pointer-events-none",
+                  )}
+                  data-testid="button-img-prev"
+                >
+                  <ChevronLeft className="h-5 w-5" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    stepGallery(1);
+                  }}
+                  onTouchEnd={(e) => e.stopPropagation()}
+                  disabled={!canGoNext}
+                  aria-label={t("search.next", { defaultValue: "Next" })}
+                  aria-disabled={!canGoNext}
+                  className={cn(
+                    "flex absolute right-2 top-1/2 -translate-y-1/2 bg-white/95 hover:bg-white border border-border shadow-sm text-foreground rounded-full p-2.5 z-30 transition-colors min-w-11 min-h-11 items-center justify-center",
+                    !canGoNext && "opacity-35 pointer-events-none",
+                  )}
+                  data-testid="button-img-next"
+                >
+                  <ChevronRight className="h-5 w-5" aria-hidden="true" />
+                </button>
+              </>
+            )}
+
+            {listing.isBoosted && (
+              <div
+                className="absolute top-2 left-2 z-10 bg-amber-500 text-white text-[10px] uppercase tracking-wider font-bold px-2.5 py-1 rounded-full flex items-center gap-1 shadow-sm"
+                data-testid="pdp-boost-sponsored-badge"
+              >
+                <Zap className="h-3 w-3" aria-hidden="true" /> {t("listing.sponsored", { defaultValue: "Sponsored" })}
+              </div>
+            )}
+
+            {currentMedia?.isPromo && (
+              <div className="absolute bottom-12 left-2 z-10 bg-orange-500 text-white text-[10px] uppercase tracking-wider font-bold px-2 py-1 rounded-sm flex items-center gap-1 shadow-sm">
+                <Film className="h-3 w-3" aria-hidden="true" /> {t("tr.promoVideo")}
+              </div>
+            )}
+
+            {/* Search similar — keep on mobile; desktop link lives under gallery chrome */}
+            <button
+              type="button"
+              onClick={handleSearchSimilar}
+              data-testid="button-search-similar"
+              className="absolute bottom-2 left-1/2 -translate-x-1/2 z-20 inline-flex items-center gap-1.5 max-w-[min(92%,280px)] px-3 py-1.5 rounded-full bg-white/92 backdrop-blur-sm border border-border/50 shadow-sm text-[11px] font-semibold text-foreground hover:bg-white active:scale-[0.98] transition-all lg:hidden"
+            >
+              <Search className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <span className="truncate">{t("listing.searchSimilar")}</span>
+            </button>
+
+            {/* Desktop hover-to-zoom — below arrows (z-5); does not intercept nav button clicks */}
+            {currentMedia?.type !== "video" && (
+              <div
+                className="hidden lg:block absolute inset-0 z-[5] cursor-zoom-in"
+                onMouseMove={(e) => {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const x = ((e.clientX - rect.left) / rect.width - 0.5) * -80;
+                  const y = ((e.clientY - rect.top) / rect.height - 0.5) * -80;
+                  setZoom(2.2);
+                  setPanX(x);
+                  setPanY(y);
+                }}
+                onMouseLeave={() => { setZoom(1); setPanX(0); setPanY(0); }}
+                onDoubleClick={() => setGalleryFullscreen(true)}
+                aria-hidden
+              />
+            )}
+          </div>
+        </div>
+
+        {/* Dots + counter + zoom/expand hints */}
+        <div className="flex items-center justify-between gap-3 px-3 py-2 lg:px-0">
+          {totalMedia > 1 ? (
+            <div className="flex items-center gap-3" aria-hidden="true">
+              <div className="flex gap-1.5 items-center">
+                {mediaItems.map((item, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    onClick={() => goToImage(i)}
+                    className={cn(
+                      "rounded-full transition-all",
+                      i === imgIndex
+                        ? item.type === "video" ? "bg-[#F97316] w-2 h-2" : "bg-foreground w-2 h-2"
+                        : "bg-muted-foreground/35 w-1.5 h-1.5",
+                    )}
+                    aria-label={`Go to media ${i + 1}`}
+                  />
+                ))}
+              </div>
+              <span className="text-[12px] text-muted-foreground tabular-nums font-medium" data-testid="gallery-counter">
+                {imgIndex + 1}/{totalMedia}
+              </span>
+            </div>
+          ) : <span />}
+          <div className="hidden lg:flex items-center gap-3 text-[12px] text-muted-foreground">
+            <button
+              type="button"
+              onClick={handleSearchSimilar}
+              className="inline-flex items-center gap-1 hover:text-foreground transition-colors"
+              data-testid="button-search-similar-desktop"
+            >
+              <Search className="h-3.5 w-3.5" />
+              <span className="truncate max-w-[160px]">{t("listing.searchSimilar")}</span>
+            </button>
+            <span className="inline-flex items-center gap-1">
+              <Search className="h-3.5 w-3.5" />
+              {t("listing.hoverToZoom", { defaultValue: "Hover to zoom" })}
+            </span>
+            <button
+              type="button"
+              onClick={() => setGalleryFullscreen(true)}
+              className="inline-flex items-center gap-1 hover:text-foreground transition-colors"
+              data-testid="button-gallery-fullscreen"
+              aria-label={t("listing.fullscreen", { defaultValue: "Fullscreen" })}
+            >
+              <Maximize2 className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Compact emerald strip — short labels so mobile never truncates mid-word */}
+        <div
+          className="flex items-stretch bg-[#065F46] text-white lg:rounded-b-md"
+          data-testid="pdp-emerald-benefits-strip"
+        >
+          <div className="flex flex-1 items-center justify-center gap-1.5 px-1.5 py-2 min-w-0 border-r border-white/25">
+            <Shield className="h-3.5 w-3.5 flex-shrink-0" aria-hidden="true" />
+            <p className="text-[10px] sm:text-[11px] font-extrabold leading-tight">{t("listing.trustSecure", { defaultValue: "Secure" })}</p>
+          </div>
+          <div className="flex flex-1 items-center justify-center gap-1.5 px-1.5 py-2 min-w-0 border-r border-white/25">
+            <Truck className="h-3.5 w-3.5 flex-shrink-0" aria-hidden="true" />
+            <p className="text-[10px] sm:text-[11px] font-extrabold leading-tight">{t("listing.trustShip", { defaultValue: "Shipping" })}</p>
+          </div>
+          <div className="flex flex-1 items-center justify-center gap-1.5 px-1.5 py-2 min-w-0">
+            <BadgeCheck className="h-3.5 w-3.5 flex-shrink-0" aria-hidden="true" />
+            <p className="text-[10px] sm:text-[11px] font-extrabold leading-tight">{t("listing.trustProtect", { defaultValue: "Protected" })}</p>
+          </div>
+        </div>
       </div>
 
-      {/* ══════════ MAIN CONTENT ══════════ */}
-      <div className="divide-y divide-border pb-8">
+      {/* ══════════ CENTER: PRODUCT INFO ══════════ */}
+      <div className="min-w-0">
 
-        {/* ── TITLE + PRICE SECTION ── */}
-        <div className="px-4 py-4 space-y-2.5">
-          <h1 className="text-base font-bold text-foreground leading-snug">{listing.title}</h1>
+        {/* ── TITLE + RATING + PRICE ── */}
+        <div className="px-4 py-2.5 space-y-1.5 border-b border-border/60 lg:border-0 lg:px-0 lg:pt-0">
+          <h1 className="text-[16px] md:text-[22px] lg:text-[24px] font-bold text-foreground leading-snug tracking-tight" data-testid="pdp-title">
+            {listing.title}
+          </h1>
 
-          {/* Price row: strikethrough → DERNIER JOUR badge → current price */}
-          <div className="flex items-baseline gap-2 flex-wrap">
-            <span className="text-sm line-through text-muted-foreground">${(effectiveListingPriceUsd * 1.74).toFixed(2)}</span>
-            {listing.isBoosted && (
-              <span className="text-[10px] font-black bg-red-600 text-white px-1.5 py-0.5 rounded leading-none">{t("listing.lastDay")}</span>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
+            <button
+              type="button"
+              onClick={() => setLocation(`/profile/${listing.sellerId}`)}
+              className="text-[#0066c0] hover:underline font-medium"
+              data-testid="button-view-seller"
+            >
+              {t("listing.soldBy")} {listing.sellerName}
+              {listing.sellerIsVerified && <BadgeCheck className="inline h-3.5 w-3.5 ml-1 fill-blue-500 text-white align-text-bottom" />}
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={() => handlePdpTabClick("reviews")}
+            className="flex items-center gap-1.5 text-muted-foreground hover:text-foreground transition-colors"
+            data-testid="pdp-rating-link"
+          >
+            <span className="flex items-center gap-0.5" aria-hidden>
+              {[1, 2, 3, 4, 5].map((n) => (
+                <Star
+                  key={n}
+                  className={cn(
+                    "h-3.5 w-3.5",
+                    n <= Math.round(listing.sellerRating)
+                      ? "fill-amber-400 text-amber-400"
+                      : "fill-transparent text-muted-foreground/45",
+                  )}
+                />
+              ))}
+            </span>
+            <span className="tabular-nums text-[13px] text-muted-foreground">
+              {listing.sellerRating.toFixed(1)}
+              {typeof (listing as any).sellerReviewCount === "number" && (
+                <span>
+                  {" "}({t("profile.reviewCount", {
+                    count: (listing as any).sellerReviewCount,
+                    defaultValue: "{{count}} reviews",
+                  })})
+                </span>
+              )}
+            </span>
+          </button>
+
+          {/* Price — real promo savings only */}
+          <div className="flex items-baseline gap-2.5 flex-wrap pt-1">
+            <span
+              className={cn(
+                "text-[26px] md:text-[28px] font-bold tabular-nums leading-none",
+                promoValidation?.valid ? "text-[hsl(152,65%,22%)]" : "text-foreground",
+              )}
+              data-testid="pdp-price"
+            >
+              {promoValidation?.valid
+                ? `$${promoValidation.finalPrice.toFixed(2)}`
+                : formatPrice(listing.price, country, (listing as any).currency)}
+            </span>
+            {promoValidation?.valid && promoValidation.discountAmount > 0 && (
+              <>
+                <span className="text-sm line-through text-muted-foreground tabular-nums">
+                  ${effectiveListingPriceUsd.toFixed(2)}
+                </span>
+                <span className="text-[11px] font-bold bg-red-600 text-white px-2 py-0.5 rounded-full">
+                  −${promoValidation.discountAmount.toFixed(2)} {t("checkout.discount")}
+                </span>
+              </>
             )}
-            <span className="text-3xl font-black text-red-600">{formatPrice(listing.price, country, (listing as any).currency)}</span>
           </div>
 
-          {/* Discount + stock badges */}
-          <div className="flex gap-2 flex-wrap">
-            <span className="text-xs font-black bg-orange-100 dark:bg-orange-950/40 text-orange-700 dark:text-orange-400 border border-orange-300 dark:border-orange-700 px-2 py-1 rounded">
-              74% {t("checkout.discount")}
-            </span>
-            {(listing as any).stockQuantity != null && (listing as any).stockQuantity <= 5 && (
-              <span className="text-xs font-black bg-red-100 dark:bg-red-950/40 text-red-700 dark:text-red-400 border border-red-300 dark:border-red-800 px-2 py-1 rounded flex items-center gap-1">
+          {/* Compact availability — backend fields only; no duplicate escrow card */}
+          <div className="space-y-1 pt-0.5" data-testid="pdp-price-meta">
+            {listing.status === "sold" ? (
+              <p className="text-[13px] font-bold text-red-600">{t("checkout.soldBadge")}</p>
+            ) : ((listing as any).stockQuantity != null && (listing as any).stockQuantity <= 0) ? (
+              <p className="text-[13px] font-bold text-red-600" data-testid="pdp-out-of-stock">
+                {t("listing.outOfStock", { defaultValue: "Out of stock" })}
+              </p>
+            ) : (listing as any).stockQuantity != null && (listing as any).stockQuantity <= 5 ? (
+              <p className="text-[13px] font-bold text-red-600" data-testid="pdp-in-stock">
                 {t("checkout.almostGoneWithCount", { count: (listing as any).stockQuantity })}
-              </span>
+                <span className="font-semibold text-foreground/70"> · {conditionLabel}</span>
+              </p>
+            ) : inStock ? (
+              <p className="text-[13px] font-bold text-[hsl(152,65%,28%)]" data-testid="pdp-in-stock">
+                {t("listing.inStock", { defaultValue: "In Stock" })}
+                <span className="font-semibold text-foreground/70"> · {conditionLabel}</span>
+                {rawStock != null ? (
+                  <span className="font-medium text-muted-foreground"> · {t("listing.stockCurrent", { count: maxBuyQty })}</span>
+                ) : null}
+              </p>
+            ) : null}
+
+            {(((listing as any).shippingCarriers?.length > 0) ||
+              (listing as any).shippingCost != null ||
+              isLocalDeliveryCountry(listing.country)) && (
+              <p className="text-[12px] text-[#065F46] font-semibold flex items-center gap-1.5" data-testid="pdp-shipping-meta">
+                <Truck className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                {t("listing.shippingAtCheckout", { defaultValue: "Shipping & delivery confirmed at checkout" })}
+              </p>
             )}
-            {listing.status === "sold" && <Badge variant="destructive" className="text-xs font-black">{t("checkout.soldBadge")}</Badge>}
+
+            {/* Pickup only when seller explicitly marks pickup-capable */}
+            {String((listing as any).deliveryMethod || "").toLowerCase().includes("pickup") && (
+              <p className="text-[12px] text-foreground/80 font-medium" data-testid="pdp-pickup-meta">
+                {t("listing.pickupAvailable", { defaultValue: "Pickup available (confirm at checkout)" })}
+              </p>
+            )}
+
+            {(localizedReturnPolicy || returnWindowDays != null) && (
+              <p className="text-[12px] text-muted-foreground leading-snug" data-testid="pdp-return-meta">
+                {localizedReturnPolicy || t("tr.returnDays", { count: returnWindowDays })}
+              </p>
+            )}
+
+            {(listing as any).itemSize ? (
+              <div className="flex flex-wrap gap-2 pt-0.5">
+                <span className="inline-flex items-center px-2.5 py-1 rounded-lg border-2 border-[#F97316] text-[12px] font-semibold bg-orange-50/50">
+                  {t("listing.size", { defaultValue: "Size" })}: {(listing as any).itemSize}
+                </span>
+              </div>
+            ) : null}
           </div>
 
           {/* BNPL teaser */}
-          {bnplSettings && (bnplSettings.affirmEnabled || bnplSettings.klarnaEnabled) && (
+          {!contactOnly && bnplSettings && (bnplSettings.affirmEnabled || bnplSettings.klarnaEnabled) && (
             <button
               className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
-              onClick={() => { if (!user) { if (!isLoading) setLocation("/auth/login"); return null; } setPayStep("promo"); setPayDone(false); setBuyNowOpen(true); }}
+              onClick={handleBuyNowClick}
             >
               <span>{t("tr.payToday")} <strong className="text-foreground">${(effectiveListingPriceUsd / 3).toFixed(2)}</strong> {t("tr.payTodayWith")}</span>
               {bnplSettings.affirmEnabled && <span className="font-black text-[#00d647]">Affirm</span>}
@@ -1475,9 +2554,9 @@ export default function ListingDetail() {
             </button>
           )}
 
-          {/* Promo code input strip */}
-          <div className="flex items-center gap-2 px-3 py-2.5 rounded-xl border border-dashed border-border bg-muted/20 text-xs">
-            <Gift className="h-3.5 w-3.5 text-orange-500 flex-shrink-0" />
+          {/* Promo code */}
+          <div className="flex items-center gap-2 px-2.5 py-2 rounded-lg border border-dashed border-border bg-muted/30 text-xs">
+            <Gift className="h-3.5 w-3.5 text-[#F97316] flex-shrink-0" />
             <input
               value={promoCode}
               onChange={e => setPromoCode(e.target.value.toUpperCase())}
@@ -1485,80 +2564,340 @@ export default function ListingDetail() {
               className="flex-1 bg-transparent outline-none text-foreground min-w-0 placeholder:text-muted-foreground"
             />
             {promoCode.length >= 3 && (
-              <button onClick={validatePromoCode} disabled={promoValidating} className="text-orange-600 font-black flex-shrink-0 disabled:opacity-50">
+              <button onClick={validatePromoCode} disabled={promoValidating} className="text-[#F97316] font-black flex-shrink-0 disabled:opacity-50">
                 {promoValidating ? "…" : "Aplike"}
               </button>
             )}
           </div>
           {promoValidation?.valid && (
-            <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-green-50 dark:bg-green-950/30 border border-green-200 dark:border-green-800 text-xs font-bold text-green-700 dark:text-green-400">
+            <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-green-50 border border-green-200 text-xs font-bold text-green-700">
               <CheckCircle2 className="h-3.5 w-3.5 flex-shrink-0" />
               ${promoValidation.discountAmount.toFixed(2)} reduksyon aplike · Total: ${promoValidation.finalPrice.toFixed(2)}
             </div>
           )}
           {promoError && <p className="text-xs text-red-500">{promoError}</p>}
-
         </div>
 
-        {/* ── QUANTITY SELECTOR ── */}
-        <div className="px-4 py-4 space-y-3">
-          <div className="flex items-center gap-4">
-            <img
-              src={(listing as any).images?.[0] ?? "https://placehold.co/56x56/f97316/white?text=FM"}
-              alt=""
-              className="w-14 h-14 rounded-xl object-cover border-2 border-border flex-shrink-0"
-            />
-            <div className="flex-1">
-              <p className="text-xs text-muted-foreground mb-2">
-                {t("search.condition")}: <strong className="text-foreground capitalize">{{
-                  new: t("search.conditionNew"),
-                  like_new: t("search.conditionLikeNew"),
-                  good: t("search.conditionGood"),
-                  fair: t("search.conditionFair"),
-                  poor: t("search.conditionPoor"),
-                }[listing.condition] ?? listing.condition.replace("_", " ")}</strong>
-                {(listing as any).weightLbs != null && <span className="ml-2">⚖️ {(listing as any).weightLbs} lbs</span>}
+        {/* Stock hint on mobile — quantity lives in the sticky purchase bar */}
+        {!isOwner && listing.status === "available" && rawStock != null && (
+          <div className="px-4 py-2 border-b border-border/60 lg:hidden">
+            <p className="text-[12px] text-muted-foreground tabular-nums">
+              {t("listing.stockCurrent", { count: maxBuyQty })} · {conditionLabel}
+              {(listing as any).weightLbs != null && <> · {(listing as any).weightLbs} lbs</>}
+            </p>
+          </div>
+        )}
+      </div>{/* end center column */}
+
+      {/* ══════════ RIGHT: DESKTOP PURCHASE PANEL ══════════ */}
+      <aside
+        className="hidden lg:block sticky top-24 self-start"
+        data-testid="pdp-purchase-panel"
+      >
+        <div className="border border-border/80 bg-white p-5 space-y-3.5 rounded-md">
+          <div className="flex items-baseline gap-2 flex-wrap">
+            <span className="text-[30px] font-bold tabular-nums tracking-tight leading-none">
+              {promoValidation?.valid
+                ? `$${promoValidation.finalPrice.toFixed(2)}`
+                : formatPrice(listing.price, country, (listing as any).currency)}
+            </span>
+            {promoValidation?.valid && promoValidation.discountAmount > 0 && (
+              <>
+                <span className="text-sm line-through text-muted-foreground tabular-nums">
+                  ${effectiveListingPriceUsd.toFixed(2)}
+                </span>
+                <span className="text-[11px] font-bold bg-red-600 text-white px-2 py-0.5 rounded-sm">
+                  −${promoValidation.discountAmount.toFixed(2)}
+                </span>
+              </>
+            )}
+          </div>
+
+          <div className="flex items-start gap-2 text-[13px]">
+            <MapPin className="h-4 w-4 mt-0.5 shrink-0 text-[#065F46]" />
+            <div>
+              {(((listing as any).shippingCarriers?.length > 0) ||
+                (listing as any).shippingCost != null ||
+                isLocalDeliveryCountry(listing.country)) && (
+                <p className="leading-snug font-semibold text-[#065F46]">
+                  {t("listing.shippingAtCheckout", { defaultValue: "Shipping & delivery confirmed at checkout" })}
+                </p>
+              )}
+              <p className="text-[12px] text-[#0066c0] mt-1 flex items-center gap-1">
+                {t("home.deliverTo", { defaultValue: "Deliver to" })}{" "}
+                {deliveryDestination
+                  || t("home.chooseDeliveryDestination", { defaultValue: "Choose delivery destination" })}
               </p>
-              <div className="flex items-center gap-4">
-                <button
-                  onClick={() => setBuyQty(q => Math.max(1, q - 1))}
-                  disabled={buyQty <= 1}
-                  className="w-10 h-10 rounded-xl border-2 border-border flex items-center justify-center font-black text-2xl text-foreground hover:border-primary active:scale-90 transition-all disabled:opacity-30 select-none"
-                >
-                  −
-                </button>
-                <span className="text-xl font-black w-8 text-center tabular-nums">{buyQty}</span>
-                <button
-                  onClick={() => setBuyQty(q => q + 1)}
-                  className="w-10 h-10 rounded-xl border-2 border-primary bg-primary/10 flex items-center justify-center font-black text-2xl text-primary hover:bg-primary/20 active:scale-90 transition-all select-none"
-                >
-                  +
-                </button>
-              </div>
+              {productLocation && (
+                <p className="text-[12px] text-muted-foreground mt-1" data-testid="pdp-product-location-desktop">
+                  {t("listing.productLocation", { defaultValue: "Product location" })}: {productLocation}
+                </p>
+              )}
             </div>
           </div>
-          <div className="flex items-center gap-2 text-xs font-semibold text-green-700 dark:text-green-400 bg-green-50 dark:bg-green-950/30 rounded-lg px-3 py-2">
-            <CheckCircle2 className="h-3.5 w-3.5 flex-shrink-0" />
-            <span>{t("tr.freeShippingOn", { count: buyQty })}</span>
+
+          {inStock ? (
+            <p className="text-[14px] font-bold text-[hsl(152,65%,28%)]">
+              {t("listing.inStock", { defaultValue: "In Stock" })}
+            </p>
+          ) : (
+            <p className="text-[14px] font-bold text-red-600">{t("checkout.soldBadge")}</p>
+          )}
+
+          {!contactOnly && !isOwner && listing.status === "available" && !inStock && (
+            <div
+              className="w-full h-12 rounded-md border border-red-200 bg-red-50 text-red-700 font-bold text-[14px] flex items-center justify-center gap-2"
+              data-testid="pdp-out-of-stock-desktop"
+            >
+              {t("listing.outOfStock", { defaultValue: "Out of stock" })}
+            </div>
+          )}
+
+          {!contactOnly && !isOwner && listing.status === "available" && inStock && (
+            <>
+              <div
+                className="flex items-center justify-between h-11 rounded-md border border-border bg-muted/30 px-1.5"
+                data-testid="pdp-quantity-select-desktop"
+              >
+                <span className="sr-only">{t("listing.quantity", { defaultValue: "Quantity" })}</span>
+                <button
+                  type="button"
+                  onClick={() => adjustBuyQty(-1)}
+                  disabled={!canPurchaseQty || buyQty <= 1}
+                  aria-label={t("listing.decreaseQty")}
+                  className="h-9 w-9 rounded-md flex items-center justify-center text-foreground hover:bg-muted disabled:opacity-40"
+                  data-testid="button-qty-decrease-desktop"
+                >
+                  <Minus className="h-4 w-4" aria-hidden="true" />
+                </button>
+                <span className="min-w-[2ch] text-center text-[15px] font-bold tabular-nums" aria-live="polite">
+                  {buyQty}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => adjustBuyQty(1)}
+                  disabled={!canPurchaseQty || buyQty >= maxBuyQty}
+                  aria-label={t("listing.increaseQty")}
+                  className="h-9 w-9 rounded-md flex items-center justify-center text-foreground hover:bg-muted disabled:opacity-40"
+                  data-testid="button-qty-increase-desktop"
+                >
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+
+              {/* Primary CTA — Add to Cart */}
+              <button
+                type="button"
+                onClick={handleAddToCartClick}
+                disabled={!canPurchaseQty}
+                data-testid="button-add-to-cart-desktop"
+                className={cn(
+                  "w-full h-12 rounded-md font-bold text-[15px] flex items-center justify-center gap-2 transition-all disabled:opacity-50",
+                  isInCart(id)
+                    ? "bg-[hsl(152,65%,22%)] text-white"
+                    : "bg-[#FFD814] hover:bg-[#F7CA00] text-foreground",
+                )}
+              >
+                <ShoppingCart className="h-4 w-4" />
+                {isInCart(id) ? t("listing.inCart") : t("listing.addToCart")}
+              </button>
+              {/* Secondary — Buy Now (quieter than primary) */}
+              <button
+                type="button"
+                onClick={handleBuyNowClick}
+                disabled={!canPurchaseQty}
+                data-testid="button-buy-now-desktop"
+                className="w-full h-11 rounded-md font-bold text-[14px] text-[#F97316] bg-white border border-[#F97316]/70 hover:bg-orange-50 flex flex-col items-center justify-center leading-tight transition-all disabled:opacity-50"
+              >
+                <span>{t("buttons.buyNow")}</span>
+                <span className="text-[11px] font-semibold opacity-90">
+                  {promoValidation?.valid
+                    ? `$${promoValidation.finalPrice.toFixed(2)}`
+                    : formatPrice(listing.price, country, (listing as any).currency)}
+                  {buyQty > 1 ? ` ×${buyQty}` : ""}
+                </span>
+              </button>
+            </>
+          )}
+
+          {!isOwner && (
+            <button
+              type="button"
+              onClick={handleChat}
+              disabled={createConv.isPending}
+              data-testid="button-chat-seller-desktop"
+              className="w-full h-10 rounded-md border border-border text-foreground/80 text-[13px] font-semibold flex items-center justify-center gap-2 hover:bg-muted/40 transition-colors disabled:opacity-50"
+            >
+              <MessageCircle className="h-4 w-4" />
+              {createConv.isPending ? t("buttons.openingChat") : t("buttons.messageSeller")}
+            </button>
+          )}
+
+          <div className="pt-1 space-y-1.5 text-[12px] text-muted-foreground border-t border-border/60">
+            <p>
+              {t("listing.soldBy")}{" "}
+              <button type="button" onClick={() => setLocation(`/profile/${listing.sellerId}`)} className="text-[#0066c0] font-semibold hover:underline">
+                {listing.sellerName}
+              </button>
+            </p>
+            {(localizedReturnPolicy || returnWindowDays != null) && (
+              <p className="flex items-start gap-1.5 text-foreground/80 leading-snug" data-testid="pdp-buybox-return">
+                <CheckCircle2 className="h-3.5 w-3.5 text-[hsl(152,65%,28%)] shrink-0 mt-0.5" />
+                <span>{localizedReturnPolicy || t("tr.returnDays", { count: returnWindowDays })}</span>
+              </p>
+            )}
+            <p className="flex items-center gap-1.5 text-foreground/80">
+              <Shield className="h-3.5 w-3.5 text-[hsl(152,65%,28%)] shrink-0" />
+              {t("tr.escrow")}
+            </p>
+          </div>
+
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={handleFav}
+              className="flex-1 h-10 rounded-md border border-border text-[13px] font-semibold flex items-center justify-center gap-2 hover:bg-muted/40 transition-colors"
+              data-testid="button-favorite-desktop"
+            >
+              <Heart className={cn("h-4 w-4", isFav && "fill-red-500 text-red-500")} />
+              {isFav ? t("listing.inWishlist", { defaultValue: "Saved" }) : t("listing.addToWishlist", { defaultValue: "Save" })}
+            </button>
+            <button
+              type="button"
+              onClick={handleShare}
+              className="h-10 w-10 rounded-md border border-border flex items-center justify-center hover:bg-muted/40 transition-colors"
+              aria-label={t("buttons.share")}
+              data-testid="button-share-listing-desktop"
+            >
+              <Share2 className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      </div>{/* end desktop three-column stage */}
+
+      {/* Desktop trust bar removed — emerald strip + buy-box escrow already cover policies (dedupe) */}
+
+      {/* Safety actions */}
+      {user && user.id !== listing.sellerId && (
+        <div className="flex items-center justify-end gap-3 px-4 py-1.5 text-[11px] border-b border-border/50 bg-muted/20 lg:max-w-[1440px] lg:mx-auto">
+          <button
+            type="button"
+            className="text-muted-foreground hover:text-destructive transition-colors"
+            disabled={blockLoading}
+            onClick={async () => {
+              setBlockLoading(true);
+              try {
+                const r = await fetch(`/api/users/${listing.sellerId}/block`, { method: "POST", headers: { Authorization: `Bearer ${token}` } });
+                if (!r.ok) throw new Error();
+                queryClient.getQueryCache().getAll().forEach((q) => queryClient.setQueryData(q.queryKey, (d: any) => {
+                  if (Array.isArray(d)) return d.filter((x: any) => x?.sellerId !== listing.sellerId);
+                  if (d?.listings && Array.isArray(d.listings)) return { ...d, listings: d.listings.filter((x: any) => x?.sellerId !== listing.sellerId) };
+                  return d;
+                }));
+                setLocation("/");
+                await queryClient.invalidateQueries({ predicate: (q) => q.queryKey.some((x) => typeof x === "string" && x.toLowerCase().includes("listing")) });
+              } finally { setBlockLoading(false); }
+            }}
+          >
+            {blockLoading
+              ? t("listing.blocking", { defaultValue: "Blocking…" })
+              : t("listing.blockUser", { defaultValue: "Block user" })}
+          </button>
+          <span className="text-border" aria-hidden>·</span>
+          <button
+            type="button"
+            className="text-muted-foreground hover:text-destructive transition-colors"
+            onClick={() => fetch("/api/reports", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ targetType: "listing", targetId: listing.id, reason: "Inappropriate or abusive content" }) })}
+          >
+            {t("listing.reportListing", { defaultValue: "Report listing" })}
+          </button>
+          <span className="text-border" aria-hidden>·</span>
+          <button
+            type="button"
+            className="text-muted-foreground hover:text-destructive transition-colors"
+            data-testid="button-report-seller"
+            onClick={() => fetch("/api/reports", {
+              method: "POST",
+              headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+              body: JSON.stringify({
+                targetType: "user",
+                targetId: listing.sellerId,
+                reason: "Seller reported for policy or safety concerns",
+              }),
+            })}
+          >
+            {t("listing.reportSeller", { defaultValue: "Report seller" })}
+          </button>
+        </div>
+      )}
+
+      {/* Product video plays inside the media carousel above (not a Boost promo). */}
+
+      {/* ══════════ BELOW-FOLD SECTIONS ══════════ */}
+      <div className="pb-8 lg:max-w-[1440px] lg:mx-auto lg:px-4">
+
+        {/* Sticky scope ends before Related Products so the tab bar unsticks
+            and never floats over the related grid. */}
+        <div data-testid="pdp-details-sticky-scope">
+
+        {/* ── PDP TABS ──
+            Sticky under the green header while inside Product Details.
+            --pdp-tabs-sticky-top is measured (0 on mobile scroller; header height on desktop). */}
+        <div
+          ref={pdpTabsRef}
+          className="sticky z-30 bg-white border-b border-border"
+          style={{ top: "var(--pdp-tabs-sticky-top, 0px)" }}
+          data-testid="pdp-tabs"
+        >
+          <div className="flex overflow-x-auto scrollbar-none" role="tablist">
+            {([
+              { id: "details" as const, label: t("listing.description", { defaultValue: "Product Details" }) },
+              { id: "specs" as const, label: t("listing.specifications", { defaultValue: "Specifications" }) },
+              { id: "reviews" as const, label: t("listing.reviews", { defaultValue: "Reviews" }) },
+              { id: "qa" as const, label: t("listing.qa", { defaultValue: "Q&A" }) },
+            ]).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={pdpTab === tab.id}
+                onClick={() => handlePdpTabClick(tab.id)}
+                className={cn(
+                  "flex-shrink-0 px-4 py-3 text-[13px] font-semibold border-b-2 transition-colors whitespace-nowrap",
+                  pdpTab === tab.id
+                    ? "border-[#F97316] text-[#F97316]"
+                    : "border-transparent text-muted-foreground hover:text-foreground",
+                )}
+                data-testid={`pdp-tab-${tab.id}`}
+              >
+                {tab.label}
+              </button>
+            ))}
           </div>
         </div>
 
-        {/* ── SELLER + SHIPPING ── */}
-        <div className="px-4 py-4 space-y-3">
+        {/* ── SELLER CONTACT (always visible) ── */}
+        <div className="px-4 py-3 space-y-2.5 border-b border-border/60" data-testid="pdp-seller-card">
           <button
             onClick={() => setLocation(`/profile/${listing.sellerId}`)}
-            className="flex items-center gap-3 w-full text-left"
+            className="flex items-center gap-2.5 w-full text-left"
+            data-testid="pdp-view-seller"
           >
-            <Avatar className="h-10 w-10 flex-shrink-0">
+            <Avatar className="h-11 w-11 flex-shrink-0">
               <AvatarImage src={listing.sellerAvatar ?? undefined} />
-              <AvatarFallback className="bg-primary text-primary-foreground font-bold text-sm">{listing.sellerName[0]}</AvatarFallback>
+              <AvatarFallback className="bg-[#065F46] text-white font-bold text-sm">{listing.sellerName[0]}</AvatarFallback>
             </Avatar>
             <div className="flex-1 min-w-0">
+              <p className="text-[10px] font-bold uppercase tracking-wide text-[#065F46] mb-0.5">
+                {t("listing.officialStore", { defaultValue: "Official store" })}
+              </p>
               <div className="flex items-center gap-1.5">
-                <span className="font-bold text-sm text-foreground">{listing.sellerName}</span>
-                {listing.sellerIsVerified && <BadgeCheck className="h-4 w-4 fill-blue-500 text-white" />}
+                <span className="font-extrabold text-[14px] text-foreground">{listing.sellerName}</span>
+                {listing.sellerIsVerified && <BadgeCheck className="h-3.5 w-3.5 fill-blue-500 text-white" />}
               </div>
-              <div className="flex items-center gap-1 text-xs text-muted-foreground mt-0.5">
+              <div className="flex items-center gap-1 text-[11px] text-muted-foreground mt-0.5">
                 <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
                 <span>{listing.sellerRating.toFixed(1)}</span>
                 <span>· {t("listing.viewProfile")}</span>
@@ -1567,334 +2906,596 @@ export default function ListingDetail() {
             <ChevronRight className="h-4 w-4 text-muted-foreground flex-shrink-0" />
           </button>
 
-          <div className="space-y-2 text-xs text-muted-foreground">
-            <div className="flex items-center gap-2">
-              <Truck className="h-3.5 w-3.5 text-blue-500 flex-shrink-0" />
-              <strong className="text-foreground">{t("listing.shippedBy")}</strong>
-            </div>
-            <div className="flex items-start gap-2">
-              <CreditCard className="h-3.5 w-3.5 text-blue-500 flex-shrink-0 mt-0.5" />
-              <span dangerouslySetInnerHTML={{ __html: t("listing.standardFreeShipping").replace("FREE", `<strong class="text-green-600 dark:text-green-400">FREE</strong>`).replace("GRATUIT", `<strong class="text-green-600 dark:text-green-400">GRATUIT</strong>`).replace("GRATIS", `<strong class="text-green-600 dark:text-green-400">GRATIS</strong>`) }} />
-            </div>
-            <div className="flex items-center gap-2">
-              <CheckCircle2 className="h-3.5 w-3.5 text-green-500 flex-shrink-0" />
-              <span className="text-green-700 dark:text-green-400 font-semibold">{t("listing.freeShippingQty", { count: buyQty })}</span>
-            </div>
-          </div>
-
-          {/* Secondary contact buttons — hidden from the listing owner */}
           {!isOwner && <div className="flex gap-2">
             <Button variant="outline" size="sm" className="flex-1" onClick={handleChat} disabled={createConv.isPending} data-testid="button-chat-seller">
               <MessageCircle className="h-3.5 w-3.5 mr-1.5" />
               {createConv.isPending ? t("buttons.openingChat") : t("buttons.messageSeller")}
             </Button>
-            {isHaitiListingCountry && (
+            {!contactOnly && isHaitiListingCountry && sellerPhone && (
               <Button variant="outline" size="sm" className="flex-1" onClick={handleCallSeller} data-testid="button-call-seller">
                 <Phone className="h-3.5 w-3.5 mr-1.5" /> {t("buttons.callSeller")}
               </Button>
             )}
           </div>}
 
-          {!isOwner && listing.isBoosted && sellerPhone && (
-            <Button
-              variant="outline"
-              size="sm"
-              className="w-full text-green-700 border-green-300 dark:text-green-400 dark:border-green-700"
-              onClick={handleWhatsApp}
-              data-testid="button-whatsapp"
-            >
-              <svg className="h-3.5 w-3.5 mr-2 fill-current" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
-              {t("buttons.whatsapp")}
-            </Button>
-          )}
+          {/* WhatsApp CTA removed from PDP — Flexa messaging is the supported channel. */}
         </div>
 
-        {/* ── DESCRIPTION ── */}
-        <div className="px-4 py-4 space-y-2.5">
-          <h2 className="text-xs font-black uppercase tracking-widest text-muted-foreground">{t("listing.description")}</h2>
-          <p className="text-sm text-foreground/80 leading-relaxed">{listing.description}</p>
-          <div className="flex flex-wrap gap-2 pt-1">
-            <Badge variant="outline" className="text-xs">{listing.category}</Badge>
-            <Badge variant="secondary" className="text-xs">{{
-                new: t("search.conditionNew"),
-                like_new: t("search.conditionLikeNew"),
-                good: t("search.conditionGood"),
-                fair: t("search.conditionFair"),
-                poor: t("search.conditionPoor"),
-              }[listing.condition] ?? listing.condition.replace("_", " ")}</Badge>
-            {(listing as any).weightLbs != null && (
-              <Badge variant="outline" className="text-xs gap-1">⚖️ {(listing as any).weightLbs} lbs</Badge>
-            )}
-            <div className="flex items-center gap-1 text-xs text-muted-foreground">
-              <MapPin className="h-3 w-3" /> {(listing as any).city ?? listing.location}
-            </div>
-            {country && (
-              <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                <Globe className="h-3 w-3" /> {country}
-              </div>
-            )}
+        {/* Social engagement — always visible (not buried only in Q&A). Soft-fails if API 404. */}
+        {id ? (
+          <div className="px-4 py-2 border-b border-border/60" data-testid="pdp-engagement-slot">
+            <ProductEngagementBar listingId={Number(id)} />
           </div>
-          <div className="flex items-center justify-between text-xs text-muted-foreground pt-1 border-t border-border">
-            <span>{formatViewCount(displayViewCount ?? listing.viewCount ?? 0)} {t("listing.views")}</span>
-            <span>{listing.favoriteCount} {t("listing.saves")}</span>
-            <span>{t("listing.postedOn")} {new Date(listing.createdAt).toLocaleDateString()}</span>
-          </div>
-        </div>
+        ) : null}
 
-        {/* ── DELIVERY & RETURN POLICY ── */}
-        {country && (
-          <div className="px-4 pb-4">
-            <div className="rounded-2xl border border-border bg-card p-4 space-y-2.5">
-              <h2 className="text-xs font-black uppercase tracking-widest text-muted-foreground mb-1">{t("tr.deliveryReturns")}</h2>
+        {/* ── TAB PANELS ── */}
+        <div
+          ref={pdpTabPanelRef}
+          className="scroll-mt-[3.25rem] md:scroll-mt-[7.5rem]"
+          data-testid="pdp-tab-panel"
+        >
 
-              {/* Return guarantee */}
-              <div className="flex items-start gap-3 p-3 rounded-xl bg-green-50 dark:bg-green-950/20 border border-green-200/60 dark:border-green-800/40">
-                <span className="text-xl mt-0.5">↩️</span>
-                <div>
-                  <p className="text-sm font-bold text-green-800 dark:text-green-300">
-                    {t("tr.returnDays", { count: getReturnDays(country) })}
-                  </p>
-                  <p className="text-xs text-green-700/80 dark:text-green-400/80 mt-0.5">
-                    {t("tr.returnDesc")}
-                  </p>
+        {/* ── TAB: DETAILS ── */}
+        {pdpTab === "details" && (
+          <>
+            <div className="px-4 py-3 space-y-2">
+              <h2 className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">{t("listing.description")}</h2>
+              {(() => {
+                const raw = (listing.description ?? "").trim();
+                const needsToggle = raw.length > 280;
+                const shown = !needsToggle || descExpanded ? raw : `${raw.slice(0, 280).trimEnd()}…`;
+                return (
+                  <div>
+                    <p className="text-[13px] text-foreground/85 leading-relaxed whitespace-pre-wrap">{shown || "—"}</p>
+                    {needsToggle ? (
+                      <button
+                        type="button"
+                        onClick={() => setDescExpanded((v) => !v)}
+                        className="mt-1.5 text-[13px] font-extrabold text-[#065F46] hover:underline"
+                        data-testid="pdp-description-toggle"
+                      >
+                        {descExpanded
+                          ? t("listing.seeLess", { defaultValue: "See less" })
+                          : t("listing.seeMore", { defaultValue: "See more" })}
+                      </button>
+                    ) : null}
+                  </div>
+                );
+              })()}
+              <div className="flex flex-wrap gap-2 pt-1">
+                <Badge variant="outline" className="text-xs">{listing.category}</Badge>
+                <Badge variant="secondary" className="text-xs">{conditionLabel}</Badge>
+                {(listing as any).weightLbs != null && (
+                  <Badge variant="outline" className="text-xs gap-1">{(listing as any).weightLbs} lbs</Badge>
+                )}
+                <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                  <MapPin className="h-3 w-3" /> {(listing as any).city ?? listing.location}
                 </div>
+                {country && (
+                  <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                    <Globe className="h-3 w-3" /> {country}
+                  </div>
+                )}
               </div>
-
-              {/* Delivery */}
-              {isHaitiListingCountry ? (
-                <div className="flex items-start gap-3 p-3 rounded-xl bg-blue-50 dark:bg-blue-950/20 border border-blue-200/60 dark:border-blue-800/40">
-                  <span className="text-xl mt-0.5">🚗</span>
-                  <div>
-                    <p className="text-sm font-bold text-blue-800 dark:text-blue-300">{t("tr.deliveryDriver")}</p>
-                    <p className="text-xs text-blue-700/80 dark:text-blue-400/80 mt-0.5">{t("tr.deliveryDriverDesc")}</p>
-                  </div>
-                </div>
-              ) : (
-                <div className="flex items-start gap-3 p-3 rounded-xl bg-blue-50 dark:bg-blue-950/20 border border-blue-200/60 dark:border-blue-800/40">
-                  <span className="text-xl mt-0.5">📦</span>
-                  <div>
-                    <p className="text-sm font-bold text-blue-800 dark:text-blue-300">{t("tr.localDelivery")}</p>
-                    <p className="text-xs text-blue-700/80 dark:text-blue-400/80 mt-0.5">{t("tr.localDeliveryDesc")}</p>
-                  </div>
-                </div>
-              )}
-
-              {/* Escrow protection */}
-              <div className="flex items-start gap-3 p-3 rounded-xl bg-violet-50 dark:bg-violet-950/20 border border-violet-200/60 dark:border-violet-800/40">
-                <span className="text-xl mt-0.5">🔒</span>
-                <div>
-                  <p className="text-sm font-bold text-violet-800 dark:text-violet-300">{t("tr.escrow")}</p>
-                  <p className="text-xs text-violet-700/80 dark:text-violet-400/80 mt-0.5">{t("tr.escrowDesc")}</p>
-                </div>
+              <div className="flex items-center justify-between text-xs text-muted-foreground pt-1 border-t border-border">
+                <span>{formatViewCount(displayViewCount ?? listing.viewCount ?? 0)} {t("listing.views")}</span>
+                <span>{listing.favoriteCount} {t("listing.saves")}</span>
+                <span>{t("listing.postedOn")} {new Date(listing.createdAt).toLocaleDateString()}</span>
               </div>
             </div>
+
+            {(returnPolicyText || returnWindowDays != null || isLocalDeliveryCountry(listing.country)) && (
+              <div className="px-4 py-3">
+                <h2 className="text-[10px] font-black uppercase tracking-widest text-muted-foreground mb-2">{t("tr.deliveryReturns")}</h2>
+                <div className="rounded-xl border border-border bg-card divide-y divide-border overflow-hidden">
+                  {(localizedReturnPolicy || returnWindowDays != null) && (
+                    <div className="flex items-start gap-2.5 px-3 py-2.5 bg-green-50/70" data-testid="pdp-returns-block">
+                      <span className="text-base leading-none mt-0.5" aria-hidden>↩️</span>
+                      <div className="min-w-0">
+                        <p className="text-[13px] font-bold text-green-800 leading-tight">
+                          {localizedReturnPolicy || t("tr.returnDays", { count: returnWindowDays })}
+                        </p>
+                        {returnWindowDays != null && returnPolicyText ? (
+                          <p className="text-[11px] text-green-700/80 mt-0.5 leading-snug">
+                            {t("tr.returnDays", { count: returnWindowDays })}
+                          </p>
+                        ) : null}
+                      </div>
+                    </div>
+                  )}
+                  {isLocalDeliveryCountry(listing.country) && (
+                    <div className="flex items-start gap-2.5 px-3 py-2.5 bg-blue-50/70">
+                      <span className="text-base leading-none mt-0.5" aria-hidden>🚗</span>
+                      <div className="min-w-0">
+                        <p className="text-[13px] font-bold text-blue-800 leading-tight">
+                          {isHaitiListingCountry ? t("tr.deliveryDriver") : t("tr.localDelivery")}
+                        </p>
+                        <p className="text-[11px] text-blue-700/80 mt-0.5 leading-snug">
+                          {isHaitiListingCountry ? t("tr.deliveryDriverDesc") : t("tr.localDeliveryDesc")}
+                        </p>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </>
+        )}
+
+        {/* ── TAB: SPECS ── */}
+        {pdpTab === "specs" && (
+          <div className="px-4 py-3">
+            <h2 className="text-[10px] font-black uppercase tracking-widest text-muted-foreground mb-3">
+              {t("listing.specifications", { defaultValue: "Specifications" })}
+            </h2>
+            <dl className="rounded-xl border border-border divide-y divide-border overflow-hidden text-[13px]">
+              {[
+                { label: t("search.condition"), value: conditionLabel },
+                { label: t("sell.category", { defaultValue: "Category" }), value: listing.category },
+                listing.subcategory ? { label: t("sell.subcategory", { defaultValue: "Subcategory" }), value: listing.subcategory } : null,
+                country ? { label: t("listing.location", { defaultValue: "Location" }), value: [(listing as any).city, country].filter(Boolean).join(", ") } : null,
+                (listing as any).weightLbs != null ? { label: t("listing.weight", { defaultValue: "Weight" }), value: `${(listing as any).weightLbs} lbs` } : null,
+                rawStock != null ? { label: t("listing.stock", { defaultValue: "Stock" }), value: String(maxBuyQty) } : null,
+              ].filter(Boolean).map((row) => (
+                <div key={row!.label} className="grid grid-cols-2 gap-2 px-3 py-2.5">
+                  <dt className="text-muted-foreground font-medium">{row!.label}</dt>
+                  <dd className="text-foreground font-semibold text-right">{row!.value}</dd>
+                </div>
+              ))}
+            </dl>
           </div>
         )}
 
-        {/* ── OWNER ACTIONS ── */}
-        {isOwner && (
-          <div className="px-4 py-4 space-y-2">
-            <div className="flex gap-2">
-              <Button variant="outline" className="flex-1" onClick={() => setLocation(`/sell?edit=${id}`)} data-testid="button-edit-listing">
-                <Pencil className="h-4 w-4 mr-1" /> {t("buttons.edit")}
-              </Button>
-              <Button variant="destructive" size="icon" onClick={() => setDeleteConfirmOpen(true)} data-testid="button-delete-listing">
-                <Trash2 className="h-4 w-4" />
-              </Button>
+        {/* ── TAB: REVIEWS ── */}
+        {pdpTab === "reviews" && (
+          <div className="px-4 py-3 space-y-3">
+            <div className="flex items-center gap-2">
+              <Star className="h-5 w-5 fill-amber-400 text-amber-400" />
+              <span className="text-lg font-bold tabular-nums">{listing.sellerRating.toFixed(1)}</span>
+              <span className="text-sm text-muted-foreground">{t("listing.sellerRating", { defaultValue: "Seller rating" })}</span>
             </div>
-            {/* Quick restock button — only shown when listing has a stock quantity */}
+            {user && !isOwner && (
+              <button
+                onClick={() => setLocation("/orders")}
+                className="flex items-center gap-2 text-sm text-[#F97316] font-semibold hover:underline"
+                data-testid="button-leave-review"
+              >
+                <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
+                {t("review.rateAfterDelivery", {
+                  defaultValue: "Rate from a delivered order",
+                })}
+              </button>
+            )}
+            <p className="text-[12px] text-muted-foreground">
+              {t("listing.reviewsHint", {
+                defaultValue:
+                  "Reviews are only accepted after a completed delivery for this listing. Open your orders to leave a verified rating.",
+              })}
+            </p>
+          </div>
+        )}
+
+        {/* ── TAB: Q&A (comments) ── */}
+        {pdpTab === "qa" && (
+          <div className="px-4 pt-2 pb-2">
+            <CommentsSection listingId={id} />
+          </div>
+        )}
+
+        {/* ── OWNER ACTIONS — compact emerald toolbar ── */}
+        {isOwner && (
+          <div
+            className="mx-4 my-3 rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-2.5 py-2 space-y-2"
+            data-testid="listing-owner-panel"
+          >
+            <div className="flex items-center gap-1.5 px-0.5">
+              <CheckCircle2 className="h-3.5 w-3.5 text-[#065F46]" aria-hidden="true" />
+              <p className="text-[13px] font-extrabold text-[#064E3B]">
+                {t("listing.yourProduct", { defaultValue: "Your Product" })}
+              </p>
+            </div>
+            <div className="flex gap-1.5">
+              <button
+                type="button"
+                onClick={() => setLocation(`/sell?edit=${id}`)}
+                className="flex-1 min-w-0 h-11 min-h-[44px] max-h-12 rounded-[10px] border border-black/10 bg-white text-[#064E3B] text-[13px] font-bold inline-flex items-center justify-center gap-1.5"
+                data-testid="button-edit-listing"
+              >
+                <Pencil className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+                <span className="truncate">{t("buttons.edit")}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setLocation(`/boost/${id}`)}
+                className="flex-1 min-w-0 h-11 min-h-[44px] max-h-12 rounded-[10px] bg-[#F97316] text-white text-[13px] font-extrabold inline-flex items-center justify-center gap-1.5"
+                data-testid="button-boost-listing"
+              >
+                <Zap className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+                <span className="truncate">{t("buttons.boostListing", { defaultValue: "Boost" })}</span>
+              </button>
+            </div>
+            <div className="flex gap-1.5">
+              <button
+                type="button"
+                onClick={async () => {
+                  const makeVisible = listing.status === "removed";
+                  try {
+                    await apiFetch(`/api/listings/${id}`, {
+                      method: "PUT",
+                      body: JSON.stringify({ status: makeVisible ? "available" : "removed" }),
+                    });
+                    toast({
+                      title: makeVisible
+                        ? t("listing.productRestored", { defaultValue: "Product restored" })
+                        : t("listing.productHidden", { defaultValue: "Product hidden" }),
+                    });
+                    queryClient.invalidateQueries({ queryKey: getGetListingQueryKey(id) });
+                    queryClient.invalidateQueries({ queryKey: getGetListingsQueryKey() });
+                    queryClient.invalidateQueries({ queryKey: getGetFeaturedListingsQueryKey() });
+                    queryClient.invalidateQueries({ queryKey: getGetUserListingsQueryKey(listing.sellerId) });
+                    queryClient.invalidateQueries({ queryKey: getGetFavoritesQueryKey() });
+                  } catch {
+                    toast({ title: t("common.error", { defaultValue: "Error" }), variant: "destructive" });
+                  }
+                }}
+                className="flex-1 min-w-0 h-11 min-h-[44px] max-h-12 rounded-[10px] border border-black/10 bg-white text-[#064E3B] text-[13px] font-bold inline-flex items-center justify-center gap-1.5"
+                data-testid="button-hide-listing"
+              >
+                {listing.status === "removed" ? (
+                  <Eye className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+                ) : (
+                  <EyeOff className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+                )}
+                <span className="truncate">
+                  {listing.status === "removed"
+                    ? t("buttons.unhide", { defaultValue: "Unhide" })
+                    : t("buttons.hide", { defaultValue: "Hide" })}
+                </span>
+              </button>
+              {listing.status === "available" ? (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      await apiFetch(`/api/listings/${id}`, { method: "PUT", body: JSON.stringify({ status: "sold" }) });
+                      toast({ title: t("listing.markedSold", { defaultValue: "Marked as sold" }) });
+                      queryClient.invalidateQueries({ queryKey: getGetListingQueryKey(id) });
+                      queryClient.invalidateQueries({ queryKey: getGetListingsQueryKey() });
+                      queryClient.invalidateQueries({ queryKey: getGetFeaturedListingsQueryKey() });
+                      queryClient.invalidateQueries({ queryKey: getGetUserListingsQueryKey(listing.sellerId) });
+                      queryClient.invalidateQueries({ queryKey: getGetFavoritesQueryKey() });
+                    } catch { toast({ title: t("common.error", { defaultValue: "Error" }), variant: "destructive" }); }
+                  }}
+                  className="flex-1 min-w-0 h-11 min-h-[44px] max-h-12 rounded-[10px] border border-black/10 bg-white text-[#064E3B] text-[13px] font-bold inline-flex items-center justify-center gap-1.5"
+                  data-testid="button-mark-sold"
+                >
+                  <CheckCircle2 className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+                  <span className="truncate">{t("buttons.markAsSold", { defaultValue: "Sold" })}</span>
+                </button>
+              ) : listing.status === "sold" ? (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      await apiFetch(`/api/listings/${id}`, { method: "PUT", body: JSON.stringify({ status: "available" }) });
+                      toast({ title: t("listing.relisted", { defaultValue: "Re-listed as available" }) });
+                      queryClient.invalidateQueries({ queryKey: getGetListingQueryKey(id) });
+                      queryClient.invalidateQueries({ queryKey: getGetListingsQueryKey() });
+                      queryClient.invalidateQueries({ queryKey: getGetFeaturedListingsQueryKey() });
+                      queryClient.invalidateQueries({ queryKey: getGetUserListingsQueryKey(listing.sellerId) });
+                    } catch { toast({ title: t("common.error", { defaultValue: "Error" }), variant: "destructive" }); }
+                  }}
+                  className="flex-1 min-w-0 h-11 min-h-[44px] max-h-12 rounded-[10px] border border-black/10 bg-white text-[#064E3B] text-[13px] font-bold inline-flex items-center justify-center gap-1.5"
+                  data-testid="button-relist"
+                >
+                  <span className="truncate">{t("buttons.relist", { defaultValue: "Relist" })}</span>
+                </button>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => setDeleteConfirmOpen(true)}
+                className="flex-1 min-w-0 h-11 min-h-[44px] max-h-12 rounded-[10px] border border-red-300/70 bg-white text-[#B91C1C] text-[13px] font-bold inline-flex items-center justify-center gap-1.5"
+                data-testid="button-delete-listing"
+              >
+                <Trash2 className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+                <span className="truncate">{t("buttons.delete", { defaultValue: "Delete" })}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setLocation("/settings/analytics")}
+                className="flex-1 min-w-0 h-11 min-h-[44px] max-h-12 rounded-[10px] border border-black/10 bg-white text-[#064E3B] text-[13px] font-bold inline-flex items-center justify-center gap-1.5"
+                data-testid="button-owner-stats"
+              >
+                <BarChart2 className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+                <span className="truncate">{t("listing.statistics", { defaultValue: "Stats" })}</span>
+              </button>
+            </div>
             {(listing as any).stockQuantity != null && (
               <button
                 onClick={() => { setRestockQty("10"); setRestockOpen(true); }}
-                className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl border border-dashed border-orange-400/60 bg-orange-50 dark:bg-orange-950/20 text-sm hover:bg-orange-100 dark:hover:bg-orange-950/40 transition-colors"
+                className="w-full flex items-center justify-between px-3 py-2 rounded-[10px] border border-dashed border-orange-400/60 bg-white text-sm hover:bg-orange-50 transition-colors"
                 data-testid="button-restock"
               >
-                <span className="text-orange-700 dark:text-orange-400 font-semibold">
+                <span className="text-orange-700 font-semibold text-[13px]">
                   {t("listing.stockCurrent", { count: (listing as any).stockQuantity })}
                 </span>
-                <span className="text-xs bg-orange-500 text-white px-2 py-0.5 rounded-full font-bold">{t("buttons.addStock")}</span>
+                <span className="text-[11px] bg-orange-500 text-white px-2 py-0.5 rounded-full font-bold">{t("buttons.addStock")}</span>
               </button>
             )}
-            {listing.status === "available" ? (
-              <Button variant="default" className="w-full bg-green-600 hover:bg-green-700 text-white" onClick={async () => {
-                try {
-                  await apiFetch(`/api/listings/${id}`, { method: "PUT", body: JSON.stringify({ status: "sold" }) });
-                  toast({ title: t("listing.markedSold", { defaultValue: "Marked as sold" }) });
-                  queryClient.invalidateQueries({ queryKey: getGetListingQueryKey(id) });
-                  queryClient.invalidateQueries({ queryKey: getGetListingsQueryKey() });
-                  queryClient.invalidateQueries({ queryKey: getGetFeaturedListingsQueryKey() });
-                  queryClient.invalidateQueries({ queryKey: getGetUserListingsQueryKey(listing.sellerId) });
-                  queryClient.invalidateQueries({ queryKey: getGetFavoritesQueryKey() });
-                } catch { toast({ title: t("common.error", { defaultValue: "Error" }), variant: "destructive" }); }
-              }} data-testid="button-mark-sold">
-                <CheckCircle2 className="h-4 w-4 mr-2" /> {t("buttons.markAsSold", { defaultValue: "Mark as sold" })}
-              </Button>
-            ) : listing.status === "sold" ? (
-              <Button variant="outline" className="w-full" onClick={async () => {
-                try {
-                  await apiFetch(`/api/listings/${id}`, { method: "PUT", body: JSON.stringify({ status: "available" }) });
-                  toast({ title: t("listing.relisted", { defaultValue: "Re-listed as available" }) });
-                  queryClient.invalidateQueries({ queryKey: getGetListingQueryKey(id) });
-                  queryClient.invalidateQueries({ queryKey: getGetListingsQueryKey() });
-                  queryClient.invalidateQueries({ queryKey: getGetFeaturedListingsQueryKey() });
-                  queryClient.invalidateQueries({ queryKey: getGetUserListingsQueryKey(listing.sellerId) });
-                } catch { toast({ title: t("common.error", { defaultValue: "Error" }), variant: "destructive" }); }
-              }} data-testid="button-relist">
-                {t("buttons.relist", { defaultValue: "Re-list as available" })}
-              </Button>
-            ) : null}
-            {(!isAndroidApp() || listing.isBoosted) && <Button variant="ghost" size="sm" className="w-full text-muted-foreground" onClick={() => setLocation(`/boost/${id}`)} data-testid="button-boost-listing">
-              <Zap className="h-4 w-4 mr-1" /> {t("buttons.boostListing")}
-            </Button>}
           </div>
         )}
 
         {isAdminViewer && !isOwner && (
-          <div className="px-4 py-4 space-y-2 border-y bg-amber-50/40 dark:bg-amber-950/10">
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-amber-800 dark:text-amber-300">
-              <Shield className="h-4 w-4" />
-              {t("listing.adminControls")}
+          <div className="px-4 py-2.5 border-y bg-amber-50/40 dark:bg-amber-950/10 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-amber-800 dark:text-amber-300 min-w-0">
+              <Shield className="h-3.5 w-3.5 flex-shrink-0" />
+              <span className="truncate">{t("listing.adminControls")}</span>
+              {isModeratorViewer && !canAdminBoost && (
+                <span className="font-semibold normal-case tracking-normal text-amber-700/80 dark:text-amber-400/80">· Moderator</span>
+              )}
             </div>
-            <div className="flex flex-wrap gap-2">
-              <Button size="sm" variant="outline" className="h-8 px-3 text-xs" onClick={() => setLocation(`/sell?edit=${id}`)} data-testid="button-admin-edit-listing">
-                <Pencil className="h-3.5 w-3.5 mr-1" /> {t("listing.adminEdit")}
-              </Button>
-              <Button
-                size="sm"
-                className="h-8 px-3 text-xs bg-green-600 hover:bg-green-700 text-white"
-                disabled={adminActioning !== null}
-                onClick={() => handleAdminListingAction("approve")}
-                data-testid="button-admin-approve-listing"
-              >
-                <CheckCircle2 className="h-3.5 w-3.5 mr-1" />
-                {adminActioning === "approve" ? "..." : t("listing.adminApprove")}
-              </Button>
-              <Button
-                size="sm"
-                variant="destructive"
-                className="h-8 px-3 text-xs"
-                disabled={adminActioning !== null}
-                onClick={() => { setAdminReason(""); setAdminConfirmAction("reject"); }}
-                data-testid="button-admin-reject-listing"
-              >
-                <AlertTriangle className="h-3.5 w-3.5 mr-1" />
-                {adminActioning === "reject" ? "..." : t("listing.adminReject")}
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                className="h-8 px-3 text-xs border-red-300 text-red-700 hover:bg-red-50 dark:text-red-300"
-                disabled={adminActioning !== null}
-                onClick={() => setAdminConfirmAction("delete")}
-                data-testid="button-admin-delete-listing"
-              >
-                <Trash2 className="h-3.5 w-3.5 mr-1" />
-                {adminActioning === "delete" ? "..." : t("listing.adminDelete")}
-              </Button>
-            </div>
-            {!isAndroidApp() && <Button variant="outline" size="sm" className="w-full border-amber-400 text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/20" onClick={() => setLocation(`/boost/${id}`)} data-testid="button-admin-boost-listing">
-              <Zap className="h-4 w-4 mr-1" />
-              <Shield className="h-3.5 w-3.5 mr-1.5 opacity-70" />
-              {t("listing.adminBoost")}
-            </Button>}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-8 px-2.5 text-xs gap-1.5 border-amber-300/80 text-amber-900 dark:text-amber-200"
+                  disabled={adminActioning !== null}
+                  data-testid="button-admin-menu"
+                >
+                  <MoreHorizontal className="h-4 w-4" />
+                  {adminActioning ? "..." : t("nav.more")}
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-48">
+                <DropdownMenuItem
+                  onClick={() => setLocation(`/sell?edit=${id}`)}
+                  data-testid="button-admin-edit-listing"
+                >
+                  <Pencil className="h-3.5 w-3.5 mr-2" />
+                  {t("listing.adminEdit")}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  disabled={adminActioning !== null}
+                  onClick={() => void handleAdminListingAction("approve")}
+                  data-testid="button-admin-approve-listing"
+                  className="text-green-700 focus:text-green-700 dark:text-green-400"
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5 mr-2" />
+                  {t("listing.adminApprove")}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  disabled={adminActioning !== null}
+                  onClick={() => { setAdminReason(""); setAdminConfirmAction("reject"); }}
+                  data-testid="button-admin-reject-listing"
+                  className="text-amber-700 focus:text-amber-700 dark:text-amber-400"
+                >
+                  <AlertTriangle className="h-3.5 w-3.5 mr-2" />
+                  {t("listing.adminReject")}
+                </DropdownMenuItem>
+                {canAdminBoost && (
+                  <DropdownMenuItem
+                    onClick={() => setLocation(`/boost/${id}`)}
+                    data-testid="button-admin-boost-listing"
+                  >
+                    <Zap className="h-3.5 w-3.5 mr-2" />
+                    {t("listing.adminBoost")}
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  disabled={adminActioning !== null}
+                  onClick={() => setAdminConfirmAction("delete")}
+                  data-testid="button-admin-delete-listing"
+                  className="text-destructive focus:text-destructive"
+                >
+                  <Trash2 className="h-3.5 w-3.5 mr-2" />
+                  {t("listing.adminDelete")}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         )}
 
         {(listing.status !== "available" || isOwner) && (
-          <div className="px-4 py-3">
-            <Button variant="outline" className="w-full" onClick={handleShare} data-testid="button-share-listing-secondary">
+          <div className="px-4 py-2.5">
+            <Button variant="outline" className="w-full h-10" onClick={handleShare} data-testid="button-share-listing-secondary">
               <Share2 className="h-4 w-4 mr-2" /> {t("buttons.share")}
             </Button>
           </div>
         )}
 
-        {!isOwner && listing.status === "available" && (
-          <div className="px-4 py-3">
-            <Button variant="ghost" className="w-full" onClick={() => setOfferOpen(true)} data-testid="button-make-offer">
+        {!contactOnly && !isOwner && listing.status === "available" && (
+          <div className="px-4 py-2.5">
+            <Button variant="ghost" className="w-full h-10" onClick={() => setOfferOpen(true)} data-testid="button-make-offer">
               <Tag className="h-4 w-4 mr-2" /> {t("buttons.makeOffer")}
             </Button>
           </div>
         )}
 
-        {/* ── REVIEW PROMPT ── */}
-        {user && !isOwner && (
-          <div className="px-4 py-3">
-            <button onClick={() => setReviewOpen(true)} className="flex items-center gap-2 text-sm text-amber-600 dark:text-amber-400 hover:underline" data-testid="button-leave-review">
-              <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
-              {t("review.rateSeller", { defaultValue: "Rate this seller" })}
-            </button>
+        </div>{/* end pdp-tab-panel */}
+        </div>{/* end pdp-details-sticky-scope — sticky tabs stop here */}
+
+        {/* ── RELATED PRODUCTS (same category, real listings only) ──
+            Outside sticky scope so the tab bar cannot cover this grid. */}
+        {relatedListings.length > 0 && (
+          <div className="px-4 pt-4 pb-2" data-testid="pdp-related">
+            <h2 className="text-[15px] font-bold mb-3">
+              {t("listing.relatedProducts", { defaultValue: "Related products" })}
+            </h2>
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-3">
+              {relatedListings.map((item: any) => (
+                <ListingCard key={item.id} listing={item} showAddToCart />
+              ))}
+            </div>
           </div>
         )}
 
-        {/* ── COMMENTS ── */}
-        <div className="px-4 pt-4 pb-2">
-          <CommentsSection listingId={id} />
-        </div>
-
-        {/* spacer so content clears the sticky buy bar — always rendered
-            when the buy bar could appear so the layout never shifts when the
-            buy dialog opens / closes (removing it caused the page to jump) */}
+        {/* Spacer so scroll content clears the always-fixed mobile purchase bar. */}
         {!isOwner && listing.status === "available" && (
-          <div className="h-[calc(6rem+env(safe-area-inset-bottom))]" aria-hidden="true" />
+          <div className="h-[calc(4.25rem+env(safe-area-inset-bottom,0px))] lg:hidden" aria-hidden="true" />
         )}
 
       </div>
 
-      {/* Portal escapes app-main-scroll's paint containment so the bar stays viewport-fixed. */}
+      {/* Compact sticky purchase bar: Message | Qty | Add to Cart | Buy Now */}
       {!isOwner && listing.status === "available" && !buyNowOpen && createPortal(
-        <div data-testid="listing-purchase-bar" className="fixed bottom-0 left-0 right-0 z-[60] bg-background border-t border-border/60 shadow-[0_-4px_24px_rgba(0,0,0,0.10)] flex items-center gap-2.5 px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
-
-          {/* Add to Cart */}
-          {user && user.id !== listing.sellerId && (() => {
-            const inCart = isInCart(id);
-            return (
-              <button
-                onClick={() => {
-                  if (inCart) {
-                    removeItem(id);
-                    toast({ title: t("listing.removeFromCart") });
-                  } else {
-                    addItem({
-                      listingId: id,
-                      title: listing.title,
-                      price: listing.price,
-                      currency: (listing as any).currency ?? "USD",
-                      image: (listing as any).images?.[0] ?? null,
-                      country: (listing as any).country ?? null,
-                      sellerId: listing.sellerId,
-                    });
-                    toast({ title: `✅ ${t("listing.addedToCart")}`, description: listing.title });
-                  }
-                }}
-                data-testid="button-add-to-cart"
-                className={`flex-1 flex items-center justify-center gap-2 h-12 rounded-xl border-2 font-bold text-sm transition-all active:scale-95 ${
-                  inCart
-                    ? "border-green-500 bg-green-50 dark:bg-green-950/30 text-green-700 dark:text-green-400"
-                    : "border-border text-foreground bg-background hover:bg-muted"
-                }`}
-              >
-                <ShoppingCart className="h-4 w-4 flex-shrink-0" />
-                <span className="text-[13px]">{inCart ? t("listing.inCart") : t("listing.addToCart")}</span>
-              </button>
-            );
-          })()}
-
-          {/* Buy Now */}
-          <button
-            onClick={() => { if (!user) { if (!isLoading) setLocation("/auth/login"); return null; } setPayStep("promo"); setPayDone(false); setBuyNowOpen(true); }}
-            data-testid="button-buy-now"
-            className="flex-[1.6] h-12 flex items-center justify-center gap-2 rounded-xl font-black text-sm text-white active:scale-95 transition-all"
-            style={{ background: "linear-gradient(135deg,#fb923c 0%,#f97316 60%,#ea6c08 100%)" }}
-          >
-            <Zap className="h-4 w-4 flex-shrink-0" />
-            <div className="flex flex-col items-start leading-tight">
-              <span className="text-[13px] font-black">{t("buttons.buyNow")}</span>
-              <span className="text-[10px] font-semibold opacity-90">{formatPrice(listing.price, country, (listing as any).currency)}</span>
+        <div
+          data-testid="listing-purchase-bar"
+          className="fm-pdp-purchase-bar fixed bottom-0 left-0 right-0 z-[60] bg-white/95 backdrop-blur-sm border-t border-border/60 shadow-[0_-4px_16px_rgba(0,0,0,0.07)] flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] lg:hidden"
+        >
+          {contactOnly ? (
+            <Button className="w-full h-11 min-h-[44px]" onClick={handleChat} disabled={createConv.isPending} data-testid="button-contact-only-chat">
+              <MessageCircle className="mr-2 h-4 w-4" />
+              {createConv.isPending ? t("buttons.openingChat") : t("buttons.messageSeller")}
+            </Button>
+          ) : !inStock ? (
+            <div
+              className="w-full h-11 min-h-[44px] rounded-md border border-red-200 bg-red-50 text-red-700 font-bold text-[14px] flex items-center justify-center"
+              data-testid="pdp-out-of-stock-mobile-bar"
+            >
+              {t("listing.outOfStock", { defaultValue: "Out of stock" })}
             </div>
+          ) : <>
+          <button
+            type="button"
+            onClick={handleChat}
+            disabled={createConv.isPending}
+            aria-label={t("buttons.messageSeller")}
+            data-testid="button-chat-seller-mobile-bar"
+            className="h-11 w-11 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full border-2 border-[#065F46] bg-[#ECFDF5] text-[#065F46] shrink-0 disabled:opacity-50"
+          >
+            <MessageCircle className="h-4 w-4" aria-hidden="true" />
           </button>
+          {/* Quantity stepper */}
+          <div
+            className="flex items-center h-11 min-h-[44px] max-h-[46px] rounded-full border border-border bg-muted/50 shrink-0"
+            data-testid="pdp-quantity-stepper"
+          >
+            <button
+              type="button"
+              onClick={() => adjustBuyQty(-1)}
+              disabled={!canPurchaseQty || buyQty <= 1}
+              aria-label={t("listing.decreaseQty")}
+              data-testid="button-qty-decrease"
+              className="h-11 w-9 sm:w-10 flex items-center justify-center rounded-l-full text-foreground disabled:opacity-40 active:bg-muted"
+            >
+              <Minus className="h-3.5 w-3.5" strokeWidth={2.5} aria-hidden="true" />
+            </button>
+            <span
+              className="min-w-[1.5rem] sm:min-w-[1.75rem] text-center text-[14px] font-bold tabular-nums text-foreground"
+              aria-live="polite"
+              aria-label={t("listing.quantity", { defaultValue: "Quantity" })}
+            >
+              {buyQty}
+            </span>
+            <button
+              type="button"
+              onClick={() => adjustBuyQty(1)}
+              disabled={!canPurchaseQty || buyQty >= maxBuyQty}
+              aria-label={t("listing.increaseQty")}
+              data-testid="button-qty-increase"
+              className="h-11 w-9 sm:w-10 flex items-center justify-center rounded-r-full text-foreground disabled:opacity-40 active:bg-muted"
+            >
+              <Plus className="h-3.5 w-3.5" strokeWidth={2.5} aria-hidden="true" />
+            </button>
+          </div>
+
+          {/* Add to Cart — compact yellow */}
+          <button
+            type="button"
+            onClick={handleAddToCartClick}
+            data-testid="button-add-to-cart"
+            disabled={!canPurchaseQty}
+            className={cn(
+              "flex-[1.05] min-w-0 h-11 min-h-[44px] max-h-[46px] flex items-center justify-center gap-1 sm:gap-1.5 px-2 rounded-full font-bold transition-all active:scale-[0.98] disabled:opacity-50",
+              isInCart(id)
+                ? "bg-[hsl(152,65%,22%)] text-white"
+                : "bg-[#FFD814] hover:bg-[#F7CA00] text-foreground shadow-sm",
+            )}
+          >
+            <ShoppingCart className="h-3.5 w-3.5 flex-shrink-0" aria-hidden="true" />
+            <span className="text-[12px] sm:text-[13px] truncate">
+              {isInCart(id) ? t("listing.inCart") : t("listing.addToCart")}
+            </span>
+          </button>
+
+          {/* Buy Now — compact orange with live price */}
+          <button
+            type="button"
+            onClick={handleBuyNowClick}
+            data-testid="button-buy-now"
+            disabled={!canPurchaseQty}
+            className="flex-[1.15] min-w-0 h-11 min-h-[44px] max-h-[46px] px-2 flex flex-col items-center justify-center rounded-full font-bold text-white bg-[#F97316] hover:bg-[#ea6a0c] shadow-sm active:scale-[0.98] transition-all disabled:opacity-50 leading-tight"
+          >
+            <span className="text-[12px] sm:text-[13px] font-bold truncate max-w-full">{t("buttons.buyNow")}</span>
+            <span className="text-[10px] font-semibold opacity-95 tabular-nums truncate max-w-full">
+              {promoValidation?.valid
+                ? `$${promoValidation.finalPrice.toFixed(2)}`
+                : formatPrice(listing.price, country, (listing as any).currency)}
+              {buyQty > 1 ? ` ×${buyQty}` : ""}
+            </span>
+          </button>
+          </>}
         </div>,
         document.body
       )}
+
+      {/* Gallery fullscreen */}
+      <Dialog open={galleryFullscreen} onOpenChange={setGalleryFullscreen}>
+        <DialogContent className="max-w-5xl w-[95vw] p-2 bg-black border-0">
+          <DialogHeader className="sr-only">
+            <DialogTitle>{listing.title}</DialogTitle>
+          </DialogHeader>
+          <div className="relative w-full aspect-[4/3] max-h-[85vh] flex items-center justify-center">
+            {currentMedia?.type === "video" ? (
+              <AdaptiveVideoPlayer
+                src={currentMedia.url}
+                poster={images[0] || null}
+                muted={false}
+                autoPlay
+                controls
+                showMuteToggle
+                maxHeight="90vh"
+                className="max-w-full max-h-full"
+                data-testid="listing-video-fullscreen"
+              />
+            ) : currentMedia ? (
+              <img src={currentMedia.url} alt={listing.title} className="max-w-full max-h-full object-contain" {...listingImageProps({ variant: "detail" })} />
+            ) : null}
+            {totalMedia > 1 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => stepGallery(-1)}
+                  disabled={!canGoPrev}
+                  className={cn(
+                    "absolute left-2 top-1/2 -translate-y-1/2 bg-white/95 rounded-full p-2.5 min-w-11 min-h-11 z-30",
+                    !canGoPrev && "opacity-35 pointer-events-none",
+                  )}
+                  aria-label="Previous"
+                  data-testid="button-img-prev-fullscreen"
+                >
+                  <ChevronLeft className="h-6 w-6" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => stepGallery(1)}
+                  disabled={!canGoNext}
+                  className={cn(
+                    "absolute right-2 top-1/2 -translate-y-1/2 bg-white/95 rounded-full p-2.5 min-w-11 min-h-11 z-30",
+                    !canGoNext && "opacity-35 pointer-events-none",
+                  )}
+                  aria-label="Next"
+                  data-testid="button-img-next-fullscreen"
+                >
+                  <ChevronRight className="h-6 w-6" />
+                </button>
+              </>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* Offer Dialog */}
       {/* ── DELETE CONFIRM DIALOG ── */}
@@ -2203,721 +3804,638 @@ export default function ListingDetail() {
         </div>
       )}
 
-      {/* Buy Now Dialog */}
-      <Dialog open={buyNowOpen} onOpenChange={v => { setBuyNowOpen(v); if (!v) { setPayDone(false); setPayStep("promo"); clearPromo(); setPurchaseResult(null); setTipUsd(0); setDeliverySpeedTier("rapid"); } }}>
-        <DialogContent className="max-w-md w-[calc(100%-2rem)] max-h-[88vh] overflow-y-auto p-4 rounded-2xl">
+      {/* Buy Now Dialog — dark glass checkout redesign */}
+      <Dialog open={!contactOnly && buyNowOpen} onOpenChange={v => { setBuyNowOpen(v); if (!v) { setPayDone(false); setPayStep("promo"); clearPromo(); setPurchaseResult(null); setTipUsd(0); setDeliverySpeedTier("rapid"); setSelectedPayMethod(null); setAddressEditMode(false); setStripeEmbed(null); setStripeCaps(null); } }}>
+        <DialogContent
+          overlayClassName="bg-black/35 overflow-hidden"
+          overlayContent={<CheckoutProductBackdrop items={checkoutBackdropItems} />}
+          className={cn(
+          "fm-checkout-dark max-w-md w-[calc(100%-1.25rem)] max-h-[90vh] overflow-y-auto p-4 rounded-[1.35rem] gap-3 text-[#F4F7FF] z-[51]",
+          "[&>button]:text-[#8B9BB8] [&>button]:hover:text-white [&>button]:hover:bg-white/10",
+        )}>
           {payDone ? (
-            /* Enhanced Success */
-            <div className="text-center py-6 space-y-4">
-              <div className="mx-auto w-16 h-16 rounded-full bg-green-100 dark:bg-green-900/30 flex items-center justify-center">
-                <span className="text-4xl">✓</span>
-              </div>
-              <div>
-                <h2 className="text-xl font-extrabold">{t("payment.usdtSuccess")}</h2>
-                <p className="text-muted-foreground text-sm mt-1">{t("payment.usdtSuccessDesc")}</p>
-              </div>
-              {/* Savings + Bonus summary */}
-              {purchaseResult && (purchaseResult.discountAmount > 0 || purchaseResult.bonusEarned > 0) && (
-                <div className="space-y-2 text-left">
-                  {purchaseResult.discountAmount > 0 && (
-                    <div className="flex items-center gap-3 bg-green-50 dark:bg-green-950/30 border border-green-200 dark:border-green-800 rounded-xl px-4 py-3">
-                      <Ticket className="h-5 w-5 text-green-600 dark:text-green-400 shrink-0" />
-                      <div>
-                        <p className="text-sm font-bold text-green-700 dark:text-green-400">Ou ekonomize ${purchaseResult.discountAmount.toFixed(2)}!</p>
-                        {purchaseResult.promoCodeApplied && (
-                          <p className="text-xs text-green-600 dark:text-green-500">Kòd: {purchaseResult.promoCodeApplied}</p>
-                        )}
-                      </div>
-                    </div>
-                  )}
-                  {purchaseResult.bonusEarned > 0 && (
-                    <div className="flex items-center gap-3 bg-primary/5 border border-primary/20 rounded-xl px-4 py-3">
-                      <Gift className="h-5 w-5 text-primary shrink-0" />
-                      <div>
-                        <p className="text-sm font-bold text-primary">+${purchaseResult.bonusEarned.toFixed(2)} kredi bonis!</p>
-                        <p className="text-xs text-muted-foreground">Ajoute nan pòtfèy FLEXA MARKET ou</p>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-              <Button className="w-full" onClick={() => { setBuyNowOpen(false); setPayDone(false); setPayStep("select"); clearPromo(); setPurchaseResult(null); }}>{t("buttons.done")}</Button>
+            <PaymentSuccessPanel
+              amount={checkoutGrandTotal.toFixed(2)}
+              methodLabel={lastPaidMethod}
+              transactionId={lastTransactionId || (purchaseResult?.transactionId ? `FM-${purchaseResult.transactionId}` : `FM-${String(Date.now()).slice(-7)}`)}
+              discountAmount={purchaseResult?.discountAmount}
+              bonusEarned={purchaseResult?.bonusEarned}
+              promoCode={purchaseResult?.promoCodeApplied}
+              onViewOrder={() => { setBuyNowOpen(false); setPayDone(false); setPayStep("promo"); clearPromo(); setPurchaseResult(null); setLocation(purchaseResult?.transactionId ? `/orders/${purchaseResult.transactionId}` : "/orders"); }}
+              onContinue={() => { setBuyNowOpen(false); setPayDone(false); setPayStep("promo"); clearPromo(); setPurchaseResult(null); }}
+            />
+          ) : payStep === "stripe_embed" && stripeEmbed ? (
+            <div className="space-y-3">
+              <StripeEmbeddedCheckout
+                clientSecret={stripeEmbed.clientSecret}
+                publishableKey={stripeEmbed.publishableKey}
+                capabilities={stripeEmbed.capabilities}
+                onClose={() => {
+                  setStripeEmbed(null);
+                  setPayStep("review");
+                }}
+              />
             </div>
+          ) : payStep === "processing" || walletPayLoading || stripeLoading || payLoading ? (
+            <ProcessingPaymentPanel verifyingDone={payLoading || walletPayLoading || stripeLoading} confirmingActive={payLoading || walletPayLoading} />
           ) : (
             <>
-              {/* ── 4-step checkout wizard header ── */}
-              {(["promo","address","delivery","select"] as const).includes(payStep as "promo"|"address"|"delivery"|"select") && (
-                <div className="pb-2">
-                  <div className="flex items-center">
-                    {([
-                      { step: "promo",    num: 1, label: t("listing.checkoutStepPromo") },
-                      { step: "address",  num: 2, label: t("listing.checkoutStepAddress") },
-                      { step: "delivery", num: 3, label: t("listing.checkoutStepDelivery") },
-                      { step: "select",   num: 4, label: t("listing.checkoutStepPayment") },
-                    ] as const).map((s, i) => {
-                      const ord: Record<string,number> = { promo: 1, address: 2, delivery: 3, select: 4 };
-                      const cur = ord[payStep] ?? 0;
-                      const done = s.num < cur; const active = s.num === cur;
-                      return (
-                        <div key={s.step} className="flex items-center flex-1">
-                          <div className="flex flex-col items-center gap-0.5 shrink-0">
-                            <div className={cn("w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-black transition-all",
-                              done ? "bg-primary text-white" : active ? "bg-primary text-white ring-2 ring-primary/30 ring-offset-1" : "bg-muted text-muted-foreground")}>
-                              {done ? "✓" : s.num}
-                            </div>
-                            <span className={cn("text-[8px] font-bold text-center leading-tight w-10",
-                              active ? "text-primary" : done ? "text-foreground/70" : "text-muted-foreground")}>{s.label}</span>
-                          </div>
-                          {i < 3 && <div className={cn("flex-1 h-0.5 mb-3 mx-0.5 transition-all", done ? "bg-primary" : "bg-muted")} />}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
+              {(["promo","address","delivery","select","review"] as const).includes(payStep as any) && (
+                <CheckoutStepper
+                  current={payStep === "review" ? "select" : payStep}
+                  steps={[
+                    { key: "promo", num: 1, label: t("listing.checkoutStepPromo") },
+                    { key: "address", num: 2, label: t("listing.checkoutStepAddress") },
+                    { key: "delivery", num: 3, label: t("listing.checkoutStepDelivery") },
+                    { key: "select", num: 4, label: t("listing.checkoutStepPayment") },
+                  ]}
+                />
               )}
 
-              {/* ══ STEP 1: KAT PROMO ══ */}
+              {/* ══ STEP 1: PROMO ══ */}
               {payStep === "promo" && (
                 <div className="space-y-3">
-                  <DialogHeader className="px-0 pb-0">
-                    <DialogTitle className="flex items-center gap-2 text-base"><span>🎟</span> {t("listing.checkoutStepPromo")}</DialogTitle>
-                  </DialogHeader>
-                  <div className="rounded-lg border border-dashed border-primary/30 bg-primary/5 p-3 space-y-2">
-                    <p className="text-sm font-bold">{t("listing.promoQuestion")}</p>
+                  <PromoHero />
+                  <GlassCard className="p-3 space-y-2">
+                    <p className="text-sm font-bold text-white">{t("listing.promoQuestion")}</p>
                     {promoValidation ? (
-                      <div className="flex items-center gap-2 bg-green-50 dark:bg-green-950/30 border border-green-300 dark:border-green-700 rounded-lg px-3 py-2">
-                        <Ticket className="h-4 w-4 text-green-600 dark:text-green-400 shrink-0" />
+                      <div className="flex items-center gap-2 rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-3 py-2.5">
+                        <Ticket className="h-4 w-4 text-emerald-400 shrink-0" />
                         <div className="flex-1 min-w-0">
-                          <p className="text-sm font-bold text-green-700 dark:text-green-400">{promoValidation.code} — {t("listing.promoSaved", { amount: promoValidation.discountAmount.toFixed(2) })}</p>
+                          <p className="text-sm font-bold text-emerald-300">{promoValidation.code} — {t("listing.promoSaved", { amount: promoValidation.discountAmount.toFixed(2) })}</p>
                         </div>
-                        <button onClick={clearPromo} className="text-xs text-muted-foreground hover:text-foreground shrink-0 p-1">✕</button>
+                        <button type="button" onClick={clearPromo} className="text-xs text-[#8B9BB8] hover:text-white shrink-0 p-1">✕</button>
                       </div>
                     ) : (
                       <div className="space-y-1.5">
                         <div className="flex gap-2">
                           <div className="relative flex-1 min-w-0">
-                            <Ticket className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
-                            <Input placeholder="Eg. FLEXA10, SAVE20..." value={promoCode}
+                            <Ticket className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#8B9BB8] pointer-events-none" />
+                            <Input
+                              placeholder="e.g. FLEXA10"
+                              value={promoCode}
                               onChange={e => { setPromoCode(e.target.value.toUpperCase()); setPromoError(null); }}
                               onKeyDown={e => e.key === "Enter" && validatePromoCode()}
-                              className="pl-8 text-sm font-mono h-9" data-testid="input-promo-code" />
+                              className="pl-8 text-sm font-mono h-10 rounded-xl bg-white/5 border-white/15 text-white placeholder:text-[#6B7C99]"
+                              data-testid="input-promo-code"
+                            />
                           </div>
-                          <Button size="sm" onClick={validatePromoCode} disabled={!promoCode.trim() || promoValidating} className="shrink-0 h-9 px-3" data-testid="button-apply-promo">
+                          <Button
+                            size="sm"
+                            onClick={validatePromoCode}
+                            disabled={!promoCode.trim() || promoValidating}
+                            className="shrink-0 h-10 px-4 rounded-xl bg-[#2F6BFF] hover:bg-[#4C8DFF] text-white font-bold"
+                            data-testid="button-apply-promo"
+                          >
                             {promoValidating ? <div className="h-4 w-4 border-2 border-white border-t-transparent rounded-full animate-spin" /> : t("listing.promoApply")}
                           </Button>
                         </div>
-                        {promoError && <p className="text-xs text-destructive">{promoError}</p>}
+                        {promoError && <p className="text-xs text-red-400">{promoError}</p>}
                       </div>
                     )}
-                  </div>
+                  </GlassCard>
+
                   {!promoValidation && (
-                    <div className="space-y-1.5">
-                      <p className="text-[10px] font-black uppercase tracking-wide text-muted-foreground">{t("listing.promoAvailableTitle")}</p>
+                    <div className="space-y-2">
+                      <p className="text-[10px] font-black uppercase tracking-[0.14em] text-[#8B9BB8]">{t("listing.promoAvailableTitle")}</p>
                       {[
-                        { code: "FLEXA10", badge: t("listing.promoFlexa10Badge"), desc: t("listing.promoFlexa10Desc"), color: "orange" as const },
-                        { code: "LIVRES",  badge: t("listing.promoLivresBadge"),  desc: t("listing.promoLivresDesc"),  color: "green" as const },
-                        { code: "NEWUSER", badge: t("listing.promoNewuserBadge"), desc: t("listing.promoNewuserDesc"), color: "blue" as const },
+                        { code: "FLEXA10", badge: t("listing.promoFlexa10Badge"), desc: t("listing.promoFlexa10Desc"), color: "gold" as const, popular: true },
+                        { code: "LIVRES",  badge: t("listing.promoLivresBadge"),  desc: t("listing.promoLivresDesc"),  color: "green" as const, popular: false },
+                        { code: "NEWUSER", badge: t("listing.promoNewuserBadge"), desc: t("listing.promoNewuserDesc"), color: "purple" as const, popular: false },
                       ].map(p => (
-                        <button key={p.code} type="button" onClick={() => { setPromoCode(p.code); setPromoError(null); }}
-                          className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg border border-border hover:border-primary hover:bg-primary/5 transition-all text-left">
-                          <div className={cn("px-1.5 py-0.5 rounded text-[9px] font-black shrink-0 whitespace-nowrap",
-                            p.color === "orange" ? "bg-orange-100 text-orange-700 dark:bg-orange-950/40 dark:text-orange-400" :
-                            p.color === "green"  ? "bg-green-100 text-green-700 dark:bg-green-950/40 dark:text-green-400" :
-                                                   "bg-blue-100 text-blue-700 dark:bg-blue-950/40 dark:text-blue-400"
-                          )}>{p.badge}</div>
-                          <div className="flex-1 min-w-0">
-                            <p className="text-xs font-bold">{p.code}</p>
-                            <p className="text-[10px] text-muted-foreground truncate">{p.desc}</p>
+                        <GlassCard
+                          key={p.code}
+                          onClick={() => { setPromoCode(p.code); setPromoError(null); }}
+                          className={cn("px-3 py-3 relative overflow-hidden", p.popular && "border-[#F5B942]/35")}
+                        >
+                          {p.popular && (
+                            <span className="absolute top-2 right-2 text-[9px] font-black uppercase tracking-wide px-1.5 py-0.5 rounded-md bg-[#F5B942]/20 text-[#F5B942]">Popular</span>
+                          )}
+                          <div className="flex items-center gap-3">
+                            <div className={cn(
+                              "px-2 py-1 rounded-lg text-[10px] font-black shrink-0 whitespace-nowrap border",
+                              p.color === "gold" && "bg-amber-500/15 text-amber-300 border-amber-400/25",
+                              p.color === "green" && "bg-emerald-500/15 text-emerald-300 border-emerald-400/25",
+                              p.color === "purple" && "bg-violet-500/15 text-violet-300 border-violet-400/25",
+                            )}>{p.badge}</div>
+                            <div className="flex-1 min-w-0">
+                              <p className="text-sm font-bold text-white">{p.code}</p>
+                              <p className="text-[11px] text-[#8B9BB8] truncate">{p.desc}</p>
+                            </div>
+                            <ChevronRight className="h-4 w-4 text-[#8B9BB8] shrink-0" />
                           </div>
-                          <ChevronRight className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-                        </button>
+                        </GlassCard>
                       ))}
-                      <p className="text-[10px] text-muted-foreground px-0.5">{t("listing.promoOnceWarning")}</p>
+                      <p className="text-[10px] text-[#8B9BB8] px-0.5">{t("listing.promoOnceWarning")}</p>
                     </div>
                   )}
-                  <div className="rounded-lg border border-amber-200 dark:border-amber-700/50 bg-amber-50/50 dark:bg-amber-950/20 px-2.5 py-2 flex items-center gap-2">
-                    <span className="text-sm shrink-0">🚚</span>
-                    <p className="text-[10px] text-amber-700 dark:text-amber-400 flex-1 leading-snug">{t("tr.shippingFeePre")} <strong>{t("tr.shippingFeeBold")}</strong> {t("tr.shippingFeePost")}</p>
+
+                  <div className="rounded-xl border border-amber-400/25 bg-amber-500/10 px-3 py-2.5 flex items-center gap-2">
+                    <Truck className="h-4 w-4 text-amber-300 shrink-0" />
+                    <p className="text-[11px] text-amber-200/90 flex-1 leading-snug">{t("tr.shippingFeePre")} <strong className="text-amber-100">{t("tr.shippingFeeBold")}</strong> {t("tr.shippingFeePost")}</p>
                   </div>
-                  <div className="rounded-lg border border-border bg-card px-3 py-2.5 flex items-center justify-between gap-2">
-                    <div>
-                      <p className="text-[10px] text-muted-foreground">{t("listing.productPriceLabel")}</p>
-                      <p className="text-base font-black">${(effectiveListingPriceUsd - (promoValidation?.discountAmount ?? 0)).toFixed(2)}
-                        {promoValidation && <span className="text-sm font-normal text-green-600 dark:text-green-400 ml-1">(-${promoValidation.discountAmount.toFixed(2)})</span>}
-                      </p>
-                      {offerPriceOverride !== null && (
-                        <p className="text-[10px] text-green-600 dark:text-green-400 font-semibold mt-0.5">{t("listing.yourOfferPrice")}</p>
-                      )}
+
+                  <div className="pt-1 space-y-2">
+                    <div className="flex items-end justify-between px-0.5">
+                      <div>
+                        <p className="text-[10px] text-[#8B9BB8]">{t("listing.productPriceLabel")}</p>
+                        <p className="text-xl font-black text-white tabular-nums">
+                          ${(effectiveListingPriceUsd - (promoValidation?.discountAmount ?? 0)).toFixed(2)}
+                          {promoValidation && <span className="text-sm font-normal text-emerald-400 ml-1.5">(-${promoValidation.discountAmount.toFixed(2)})</span>}
+                        </p>
+                      </div>
                     </div>
-                    <Button size="sm" className="font-bold shrink-0 h-9" onClick={() => setPayStep("address")}>{t("listing.continueBtn")} <ChevronRight className="h-4 w-4 ml-1" /></Button>
+                    <CheckoutPrimaryButton onClick={() => { setPayStep("address"); if (!addressIsComplete) setAddressEditMode(true); }} testId="button-promo-continue">
+                      {t("listing.continueBtn")}
+                    </CheckoutPrimaryButton>
+                    <button type="button" onClick={() => setBuyNowOpen(false)} className="w-full text-center text-xs text-[#8B9BB8] hover:text-white py-1">{t("buttons.cancel")}</button>
                   </div>
-                  <button onClick={() => setBuyNowOpen(false)} className="w-full text-center text-xs text-muted-foreground hover:text-foreground py-1">{t("buttons.cancel")}</button>
                 </div>
               )}
 
-              {/* ══ STEP 2: ADRÈS ══ */}
+              {/* ══ STEP 2: ADDRESS ══ */}
               {payStep === "address" && (
-                <div className="space-y-0">
-                  <DialogHeader className="px-0 pb-3">
-                    <div className="flex items-center gap-2">
-                      <button type="button" onClick={() => setPayStep("promo")} className="p-1.5 rounded-lg hover:bg-muted shrink-0 transition-colors"><ChevronLeft className="h-5 w-5" /></button>
-                      <DialogTitle className="text-base font-bold">{t("listing.checkoutStepAddress")}</DialogTitle>
-                    </div>
-                  </DialogHeader>
-
-                  <div className="space-y-4">
-                    {/* ── Contact Info ── */}
-                    <div className="rounded-2xl border border-border bg-card overflow-hidden divide-y divide-border">
-                      <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground px-4 pt-3 pb-2">{t("listing.contactInfo")}</p>
-
-                      {/* Full Name */}
-                      <div className="px-4 py-3">
-                        <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide block mb-1">{t("listing.fullName")} <span className="text-destructive">*</span></label>
-                        <input
-                          type="text"
-                          value={shipName}
-                          onChange={e => setShipName(e.target.value)}
-                          placeholder="ex: Jean Pierre"
-                          data-testid="input-ship-name"
-                          className="w-full text-sm bg-transparent border-0 outline-none placeholder:text-muted-foreground/50 text-foreground"
-                        />
-                      </div>
-
-                      {/* Phone */}
-                      <div className="px-4 py-3">
-                        <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide block mb-1">{t("listing.phoneLabel")} <span className="text-destructive">*</span></label>
-                        <input
-                          type="tel"
-                          value={shipPhone}
-                          onChange={e => setShipPhone(e.target.value)}
-                          placeholder="ex: +509 1234-5678"
-                          data-testid="input-ship-phone"
-                          className="w-full text-sm bg-transparent border-0 outline-none placeholder:text-muted-foreground/50 text-foreground"
-                        />
-                      </div>
-
-                      {/* Email */}
-                      <div className="px-4 py-3">
-                        <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide block mb-1">{t("listing.emailLabel")} <span className="text-muted-foreground font-normal">{t("listing.optionalLabel")}</span></label>
-                        <input
-                          type="email"
-                          value={shipEmail}
-                          onChange={e => setShipEmail(e.target.value)}
-                          placeholder="ex: jean@gmail.com"
-                          data-testid="input-ship-email"
-                          className="w-full text-sm bg-transparent border-0 outline-none placeholder:text-muted-foreground/50 text-foreground"
-                        />
-                      </div>
-                    </div>
-
-                    {/* ── Delivery Address ── */}
-                    <div className="rounded-2xl border border-border bg-card overflow-hidden divide-y divide-border">
-                      <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground px-4 pt-3 pb-2">{t("listing.checkoutDeliveryAddress")}</p>
-
-                      {/* Street — with autocomplete */}
-                      <div className="relative px-4 py-3">
-                        <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide block mb-1">
-                          {t("listing.streetAddress")} <span className="text-destructive">*</span>
-                          {suggestLoading && <span className="ml-2 text-[10px] text-primary font-normal normal-case">Ap chèche…</span>}
-                        </label>
-                        <input
-                          type="text"
-                          value={shipStreet}
-                          onChange={e => handleStreetChange(e.target.value)}
-                          onFocus={() => streetSuggestions.length > 0 && setShowSuggestions(true)}
-                          onBlur={() => setTimeout(() => setShowSuggestions(false), 180)}
-                          placeholder="ex: 12 Rue des Miracles"
-                          data-testid="input-ship-street"
-                          className="w-full text-sm bg-transparent border-0 outline-none placeholder:text-muted-foreground/50 text-foreground"
-                          autoComplete="off"
-                        />
-                        {/* Dropdown suggestions */}
-                        {showSuggestions && streetSuggestions.length > 0 && (
-                          <div className="absolute left-0 right-0 top-full z-50 bg-popover border border-border rounded-xl shadow-xl overflow-hidden mt-1 mx-1">
-                            {streetSuggestions.map((s, i) => {
-                              const parts = s.display_name.split(",");
-                              const main = parts.slice(0, 2).join(",").trim();
-                              const sub  = parts.slice(2, 4).join(",").trim();
-                              return (
-                                <button key={i} type="button"
-                                  onMouseDown={() => applySuggestion(s)}
-                                  className="w-full flex items-start gap-3 px-4 py-3 hover:bg-muted text-left transition-colors border-b border-border/60 last:border-0">
-                                  <MapPin className="h-4 w-4 text-primary mt-0.5 shrink-0" />
-                                  <div className="min-w-0">
-                                    <p className="text-sm font-medium text-foreground truncate">{main}</p>
-                                    {sub && <p className="text-xs text-muted-foreground truncate">{sub}</p>}
-                                  </div>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        )}
-                      </div>
-
-                      {/* City + Region */}
-                      <div className="grid grid-cols-2 divide-x divide-border">
-                        <div className="px-4 py-3">
-                          <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide block mb-1">{t("listing.cityLabel")} <span className="text-destructive">*</span></label>
-                          <input
-                            type="text"
-                            value={shipCity}
-                            onChange={e => setShipCity(e.target.value)}
-                            placeholder="ex: Pòtoprens"
-                            data-testid="input-ship-city"
-                            className="w-full text-sm bg-transparent border-0 outline-none placeholder:text-muted-foreground/50 text-foreground"
-                          />
-                        </div>
-                        <div className="px-4 py-3">
-                          <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide block mb-1">{t("listing.regionLabel")} <span className="text-destructive">*</span></label>
-                          <input
-                            type="text"
-                            value={shipRegion}
-                            onChange={e => setShipRegion(e.target.value)}
-                            placeholder="ex: Ouest"
-                            data-testid="input-ship-region"
-                            className="w-full text-sm bg-transparent border-0 outline-none placeholder:text-muted-foreground/50 text-foreground"
-                          />
-                        </div>
-                      </div>
-
-                      {/* ZIP — international only */}
-                      {!isLocalDelivery && (
-                        <div className="px-4 py-3">
-                          <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide block mb-1">{t("listing.zipLabel")} <span className="text-muted-foreground font-normal">{t("listing.optionalLabel")}</span></label>
-                          <input
-                            type="text"
-                            value={shipZip}
-                            onChange={e => setShipZip(e.target.value)}
-                            placeholder="ex: 10001"
-                            data-testid="input-ship-zip"
-                            className="w-full text-sm bg-transparent border-0 outline-none placeholder:text-muted-foreground/50 text-foreground"
-                          />
-                        </div>
-                      )}
-                    </div>
-
-                    {/* ── CTA ── */}
-                    <Button className="w-full h-12 font-bold text-base rounded-xl" data-testid="button-shipping-continue"
-                      onClick={() => {
-                        if (shipName.trim().length < 2) { toast({ title: t("checkout.enterFullName") }); return; }
-                        if (shipPhone.replace(/\D/g, "").length < 6) { toast({ title: t("checkout.enterPhone") }); return; }
-                        if (shipStreet.trim().length < 3) { toast({ title: t("checkout.enterStreet") }); return; }
-                        if (shipCity.trim().length < 2) { toast({ title: t("checkout.enterCity"), description: t("checkout.deliveryRequired") }); return; }
-                        if (shipRegion.trim().length < 2) { toast({ title: t("checkout.enterRegion") }); return; }
-                        if (shipEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(shipEmail.trim())) { toast({ title: t("checkout.invalidEmail") }); return; }
-                        setPayStep("delivery");
-                      }}>
-                      {t("buttons.confirm")} <ChevronRight className="h-5 w-5 ml-1" />
-                    </Button>
-                    <button onClick={() => setBuyNowOpen(false)} className="w-full text-center text-sm text-muted-foreground hover:text-foreground py-1">{t("buttons.cancel")}</button>
+                <div className="space-y-3">
+                  <div className="flex items-center gap-2">
+                    <button type="button" onClick={() => setPayStep("promo")} className="p-1.5 rounded-xl hover:bg-white/10 shrink-0 transition-colors"><ChevronLeft className="h-5 w-5" /></button>
+                    <DialogTitle className="text-base font-bold text-white">{t("listing.checkoutStepAddress")}</DialogTitle>
                   </div>
+
+                  {token ? (
+                    <div className="space-y-3">
+                      <SavedAddressPicker
+                        token={token}
+                        listingCountry={(listing as any)?.country}
+                        accountCountry={user?.country}
+                        listingOffersInternationalShipping={listingOffersInternationalShipping}
+                        selectedId={selectedAddressId}
+                        onSelect={applySavedAddress}
+                        onNeedForm={() => {
+                          setShowAddressForm(true);
+                          setAddressEditMode(true);
+                          if (!shipCountry) setShipCountry((user?.country || "") as string);
+                        }}
+                        onCancelForm={() => { setShowAddressForm(false); setAddressEditMode(false); }}
+                        showForm={showAddressForm || (!selectedAddressId && !addressIsComplete)}
+                        draft={{
+                          fullName: shipName,
+                          phone: shipPhone,
+                          email: shipEmail,
+                          street: shipStreet,
+                          apartment: shipApartment,
+                          city: shipCity,
+                          region: shipRegion,
+                          postalCode: shipZip,
+                          country: shipCountry || user?.country || "",
+                          label: "Home",
+                        }}
+                        onDraftChange={(patch) => {
+                          if (patch.fullName !== undefined) setShipName(patch.fullName);
+                          if (patch.phone !== undefined) setShipPhone(patch.phone);
+                          if (patch.email !== undefined) setShipEmail(patch.email);
+                          if (patch.street !== undefined) setShipStreet(patch.street);
+                          if (patch.apartment !== undefined) setShipApartment(patch.apartment);
+                          if (patch.city !== undefined) setShipCity(patch.city);
+                          if (patch.region !== undefined) setShipRegion(patch.region);
+                          if (patch.postalCode !== undefined) setShipZip(patch.postalCode);
+                          if (patch.country !== undefined) setShipCountry(patch.country);
+                        }}
+                        onSaved={(addr) => {
+                          applySavedAddress(addr);
+                          const eligibility = evaluateDeliveryEligibility({
+                            listingCountry: (listing as any)?.country,
+                            destinationCountry: addr.country,
+                            listingOffersInternationalShipping,
+                          });
+                          if (!eligibility.ok) {
+                            toast({
+                              title: t("checkout.shippingUnavailableTitle", { defaultValue: "Shipping unavailable" }),
+                              description: eligibility.message,
+                              variant: "destructive",
+                            });
+                            return;
+                          }
+                          rememberCheckoutAddress();
+                          setPayStep("delivery");
+                        }}
+                        requirePostal={!isLocalDelivery}
+                      />
+                      {!showAddressForm && selectedAddressId && addressIsComplete && (
+                        <CheckoutPrimaryButton
+                          testId="button-shipping-continue"
+                          onClick={continueFromAddressStep}
+                        >
+                          {t("listing.continueBtn")}
+                        </CheckoutPrimaryButton>
+                      )}
+                      <button type="button" onClick={() => setBuyNowOpen(false)} className="w-full text-center text-sm text-[#8B9BB8] hover:text-white py-1">{t("buttons.cancel")}</button>
+                    </div>
+                  ) : addressIsComplete && !addressEditMode ? (
+                    <div className="space-y-2.5">
+                      <GlassCard selected className="p-3.5">
+                        <div className="flex items-start gap-3">
+                          <RadioDot selected />
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center justify-between gap-2">
+                              <p className="font-bold text-white">Home</p>
+                              <button type="button" onClick={() => setAddressEditMode(true)} className="text-xs font-semibold text-[#4C8DFF] hover:underline">{t("buttons.edit", { defaultValue: "Edit" })}</button>
+                            </div>
+                            <p className="text-sm text-white/90 mt-0.5">{shipName}</p>
+                            <p className="text-xs text-[#8B9BB8] mt-0.5">{shipStreet}, {shipCity}, {shipRegion}</p>
+                            <p className="text-xs text-[#8B9BB8]">{shipPhone}</p>
+                          </div>
+                        </div>
+                      </GlassCard>
+                      <CheckoutPrimaryButton onClick={() => setPayStep("delivery")} testId="button-shipping-continue">
+                        {t("listing.continueBtn")}
+                      </CheckoutPrimaryButton>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      <GlassCard className="overflow-hidden divide-y divide-white/10 !p-0">
+                        <div className="px-4 py-3">
+                          <label className="text-[11px] font-semibold text-[#8B9BB8] uppercase tracking-wide block mb-1">{t("listing.fullName")} <span className="text-red-400">*</span></label>
+                          <input type="text" value={shipName} onChange={e => setShipName(e.target.value)} placeholder="ex: Jean Pierre" data-testid="input-ship-name" className="w-full text-sm bg-transparent border-0 outline-none placeholder:text-[#6B7C99] text-white" />
+                        </div>
+                        <div className="px-4 py-3">
+                          <label className="text-[11px] font-semibold text-[#8B9BB8] uppercase tracking-wide block mb-1">{t("listing.phoneLabel")} <span className="text-red-400">*</span></label>
+                          <input type="tel" value={shipPhone} onChange={e => setShipPhone(e.target.value)} placeholder="ex: +509 1234-5678" data-testid="input-ship-phone" className="w-full text-sm bg-transparent border-0 outline-none placeholder:text-[#6B7C99] text-white" />
+                        </div>
+                        <div className="px-4 py-3">
+                          <label className="text-[11px] font-semibold text-[#8B9BB8] uppercase tracking-wide block mb-1">{t("listing.streetAddress")} <span className="text-red-400">*</span></label>
+                          <input type="text" value={shipStreet} onChange={e => setShipStreet(e.target.value)} placeholder="ex: 12 Rue des Miracles" data-testid="input-ship-street" className="w-full text-sm bg-transparent border-0 outline-none placeholder:text-[#6B7C99] text-white" />
+                        </div>
+                        <div className="grid grid-cols-2 divide-x divide-white/10">
+                          <div className="px-4 py-3">
+                            <label className="text-[11px] font-semibold text-[#8B9BB8] uppercase tracking-wide block mb-1">{t("listing.cityLabel")} <span className="text-red-400">*</span></label>
+                            <input type="text" value={shipCity} onChange={e => setShipCity(e.target.value)} data-testid="input-ship-city" className="w-full text-sm bg-transparent border-0 outline-none placeholder:text-[#6B7C99] text-white" />
+                          </div>
+                          <div className="px-4 py-3">
+                            <label className="text-[11px] font-semibold text-[#8B9BB8] uppercase tracking-wide block mb-1">{t("listing.regionLabel")} <span className="text-red-400">*</span></label>
+                            <input type="text" value={shipRegion} onChange={e => setShipRegion(e.target.value)} data-testid="input-ship-region" className="w-full text-sm bg-transparent border-0 outline-none placeholder:text-[#6B7C99] text-white" />
+                          </div>
+                        </div>
+                      </GlassCard>
+                      <CheckoutPrimaryButton
+                        testId="button-shipping-continue"
+                        onClick={() => {
+                          if (shipName.trim().length < 2) { toast({ title: t("checkout.enterFullName") }); return; }
+                          if (shipPhone.replace(/\D/g, "").length < 6) { toast({ title: t("checkout.enterPhone") }); return; }
+                          if (shipStreet.trim().length < 3) { toast({ title: t("checkout.enterStreet") }); return; }
+                          if (shipCity.trim().length < 2) { toast({ title: t("checkout.enterCity"), description: t("checkout.deliveryRequired") }); return; }
+                          if (shipRegion.trim().length < 2) { toast({ title: t("checkout.enterRegion") }); return; }
+                          setAddressEditMode(false);
+                          setPayStep("delivery");
+                        }}
+                      >
+                        {t("listing.continueBtn")}
+                      </CheckoutPrimaryButton>
+                    </div>
+                  )}
                 </div>
               )}
 
-              {/* ══ STEP 3: LIVREZON + TIP ══ */}
+              {/* ══ STEP 3: DELIVERY ══ */}
               {payStep === "delivery" && (
                 <div className="space-y-3">
-                  <DialogHeader className="px-0 pb-0">
-                    <div className="flex items-center gap-2">
-                      <button type="button" onClick={() => setPayStep("address")} className="p-1 rounded-lg hover:bg-muted shrink-0"><ChevronLeft className="h-5 w-5" /></button>
-                      <DialogTitle>{t("listing.deliveryHeader")}</DialogTitle>
-                    </div>
-                  </DialogHeader>
-                  {/* Delivery tier picker */}
+                  <div className="flex items-center gap-2">
+                    <button type="button" onClick={() => setPayStep("address")} className="p-1.5 rounded-xl hover:bg-white/10 shrink-0"><ChevronLeft className="h-5 w-5" /></button>
+                    <DialogTitle className="text-base font-bold text-white">{t("listing.deliveryHeader")}</DialogTitle>
+                  </div>
+
                   {isLocalDelivery ? (
-                    <div className="rounded-xl border border-border bg-muted/10 overflow-hidden">
-                      <p className="text-[11px] font-black uppercase tracking-wider text-muted-foreground px-3 pt-2.5 pb-1.5">🚚 {t("listing.deliveryOptions")}</p>
+                    <div className="space-y-2">
                       {([
                         { key: "regular" as const, labelKey: "listing.deliveryStandard", subKey: "listing.deliveryStandardSub", emoji: "🚛", fixedFee: 10 },
                         { key: "rapid"   as const, labelKey: "listing.deliveryRapid",    subKey: "listing.deliveryRapidSub",    emoji: "⚡", fixedFee: 15, popular: true },
                         { key: "express" as const, labelKey: "listing.deliveryExpress",  subKey: "listing.deliveryExpressSub",  emoji: "🚀", fixedFee: 25 },
                         { key: "pickup"  as const, labelKey: "listing.deliveryPickup",   subKey: "listing.deliveryPickupSub",   emoji: "🏪", fixedFee: 0,  free: true },
                         { key: "custom"  as const, labelKey: "listing.deliveryCustom",   subKey: "listing.deliveryCustomSub",   emoji: "✏️", fixedFee: 0 },
-                      ]).map((opt, idx) => {
+                      ]).map((opt) => {
                         const finalFee = (opt.key === "pickup" || opt.key === "custom") ? 0 : opt.fixedFee;
                         const selected = deliverySpeedTier === opt.key;
                         return (
-                          <button key={opt.key} type="button" onClick={() => setDeliverySpeedTier(opt.key)}
-                            className={cn("w-full flex items-center gap-3 px-3 py-3 text-left transition-all",
-                              idx > 0 && "border-t border-border/60",
-                              selected ? "bg-primary/8 dark:bg-primary/10" : "hover:bg-muted/40")}>
-                            <div className={cn("w-4 h-4 rounded-full border-2 shrink-0 flex items-center justify-center transition-all",
-                              selected ? "border-primary" : "border-muted-foreground/40")}>
-                              {selected && <div className="w-2 h-2 rounded-full bg-primary" />}
-                            </div>
-                            <span className="text-base shrink-0">{opt.emoji}</span>
-                            <div className="flex-1 min-w-0">
-                              <div className="flex items-center gap-1.5">
-                                <span className={cn("text-sm font-semibold", selected && "text-primary")}>
-                                  {opt.key === "custom" ? t("listing.deliveryCustomLabel") : t(opt.labelKey)}
-                                </span>
-                                {(opt as any).popular && <span className="text-[10px] font-black uppercase px-1.5 py-0.5 rounded-md bg-primary text-white">{t("listing.deliveryPopular")}</span>}
+                          <GlassCard key={opt.key} selected={selected} onClick={() => setDeliverySpeedTier(opt.key)} className="px-3.5 py-3">
+                            <div className="flex items-center gap-3">
+                              <RadioDot selected={selected} />
+                              <span className="text-base shrink-0">{opt.emoji}</span>
+                              <div className="flex-1 min-w-0">
+                                <div className="flex items-center gap-1.5">
+                                  <span className={cn("text-sm font-semibold", selected ? "text-white" : "text-white/90")}>
+                                    {opt.key === "custom" ? t("listing.deliveryCustomLabel") : t(opt.labelKey)}
+                                  </span>
+                                  {(opt as any).popular && <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded-md bg-[#2F6BFF] text-white">Popular</span>}
+                                </div>
+                                <p className="text-xs text-[#8B9BB8]">{opt.key === "custom" ? t("listing.deliveryCustomHint") : t(opt.subKey)}</p>
                               </div>
-                              <p className="text-xs text-muted-foreground">
-                                {opt.key === "custom" ? t("listing.deliveryCustomHint") : t(opt.subKey)}
-                              </p>
+                              <div className="text-right shrink-0">
+                                {(opt as any).free ? (
+                                  <span className="text-sm font-bold text-emerald-400">{t("listing.deliveryFree")}</span>
+                                ) : opt.key === "custom" ? (
+                                  <span className="text-xs text-[#8B9BB8]">✏️</span>
+                                ) : (
+                                  <span className={cn("text-sm font-bold", selected ? "text-[#4C8DFF]" : "text-white")}>${finalFee.toFixed(2)}</span>
+                                )}
+                              </div>
                             </div>
-                            <div className="text-right shrink-0">
-                              {opt.free ? (
-                                <span className="text-sm font-bold text-green-600 dark:text-green-400">{t("listing.deliveryFree")}</span>
-                              ) : opt.key === "custom" ? (
-                                <span className="text-xs text-muted-foreground italic">✏️</span>
-                              ) : (
-                                <span className={cn("text-sm font-bold", selected ? "text-primary" : "text-foreground")}>${finalFee.toFixed(2)}</span>
-                              )}
-                            </div>
-                          </button>
+                          </GlassCard>
                         );
                       })}
                     </div>
                   ) : (
-                    <div className="rounded-lg border border-border bg-muted/20 p-3 space-y-2">
-                      <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{t(isDominicanSellerDelivery ? "sell.deliverySelf" : "listing.shippingCarrier")}</p>
+                    <GlassCard className="p-3 space-y-2">
+                      {isDominicanSellerDelivery && <div className="space-y-3 my-3">
+                        <label className="flex gap-2"><input type="checkbox" checked={doorstep} onChange={e=>setDoorstep(e.target.checked)} />Mwen otorize machann nan kite pakè a devan pòt mwen.</label>
+                        <input className="w-full rounded-lg border p-3 text-black" aria-label="Apatman" placeholder="Nimewo apatman oswa pòt" maxLength={40} value={unit} onChange={e=>setUnit(e.target.value)}/>
+                        <input className="w-full rounded-lg border p-3 text-black" aria-label="Enstriksyon" placeholder="Etaj, aksè oswa enstriksyon" maxLength={320} value={instructions} onChange={e=>setInstructions(e.target.value)}/>
+                        {!doorstep && <p>Resevwa pakè a an men avèk kòd ou.</p>}
+                      </div>}
+                      <p className="text-xs font-semibold text-[#8B9BB8] uppercase tracking-wide">{t(isDominicanSellerDelivery ? "sell.deliverySelf" : "listing.shippingCarrier")}</p>
                       <div className="flex flex-wrap gap-2">
                         {(isDominicanSellerDelivery ? ["self_delivery"] : isDominicanDelivery ? dominicanCarriers : (listing as any)?.shippingCarriers?.length ? (listing as any).shippingCarriers : ["UPS", "FedEx", "DHL", "USPS", "Other"]).map((c: string) => (
                           <button key={c} type="button" onClick={() => setSelectedCarrier(c)}
-                            className={cn("px-3 py-1.5 rounded-lg border-2 text-sm font-medium transition-all",
-                              selectedCarrier === c ? "border-primary bg-primary/10 text-primary" : "border-border hover:border-muted-foreground"
+                            className={cn("px-3 py-1.5 rounded-xl border-2 text-sm font-medium transition-all",
+                              selectedCarrier === c ? "border-[#2F6BFF] bg-[#2F6BFF]/15 text-[#4C8DFF]" : "border-white/15 hover:border-white/30 text-white/80"
                             )} data-testid={`button-carrier-${c.toLowerCase()}`}>{c === "self_delivery" ? t("sell.deliverySelf") : c}</button>
                         ))}
                       </div>
-                    </div>
+                    </GlassCard>
                   )}
-                  {/* Custom delivery price input */}
+
                   {isLocalDelivery && deliverySpeedTier === "custom" && (
-                    <div className="rounded-xl border-2 border-primary/40 bg-primary/5 p-3 space-y-2">
-                      <p className="text-xs font-bold text-primary flex items-center gap-1.5">✏️ {t("listing.customDeliveryTitle")}</p>
-                      <p className="text-[11px] text-muted-foreground">{t("listing.customDeliveryDesc")}</p>
-                      {/* Quick-pick buttons */}
+                    <GlassCard className="p-3 space-y-2 border-[#2F6BFF]/40">
+                      <p className="text-xs font-bold text-[#4C8DFF]">✏️ {t("listing.customDeliveryTitle")}</p>
+                      <p className="text-[11px] text-[#8B9BB8]">{t("listing.customDeliveryDesc")}</p>
                       <div className="flex gap-2">
                         {[10, 15, 25].map(amt => (
-                          <button
-                            key={amt}
-                            type="button"
-                            onClick={() => { setCustomDeliveryInput(String(amt)); setDeliveryFeeUsd(amt); }}
-                            className={cn(
-                              "flex-1 h-9 rounded-lg border-2 text-sm font-bold transition-all",
-                              deliveryFeeUsd === amt
-                                ? "border-primary bg-primary text-white"
-                                : "border-primary/30 text-primary hover:bg-primary/10",
-                            )}
-                          >
-                            ${amt}
-                          </button>
+                          <button key={amt} type="button" onClick={() => { setCustomDeliveryInput(String(amt)); setDeliveryFeeUsd(amt); }}
+                            className={cn("flex-1 h-9 rounded-xl border-2 text-sm font-bold transition-all",
+                              deliveryFeeUsd === amt ? "border-[#2F6BFF] bg-[#2F6BFF] text-white" : "border-[#2F6BFF]/30 text-[#4C8DFF] hover:bg-[#2F6BFF]/10")}>${amt}</button>
                         ))}
                       </div>
                       <div className="relative">
-                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-bold text-muted-foreground">$</span>
-                        <input
-                          type="number"
-                          inputMode="decimal"
-                          min="0"
-                          step="1"
-                          value={customDeliveryInput}
-                          onChange={e => {
-                            setCustomDeliveryInput(e.target.value);
-                            const v = parseFloat(e.target.value);
-                            setDeliveryFeeUsd(!isNaN(v) && v >= 0 ? parseFloat(v.toFixed(2)) : 0);
-                          }}
-                          className="w-full h-10 pl-7 pr-3 rounded-xl border-2 border-primary/30 focus:border-primary bg-background text-sm font-mono focus:outline-none"
-                          placeholder={t("listing.customDeliveryPlaceholder")}
-                        />
+                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-bold text-[#8B9BB8]">$</span>
+                        <input type="number" inputMode="decimal" min="0" step="1" value={customDeliveryInput}
+                          onChange={e => { setCustomDeliveryInput(e.target.value); const v = parseFloat(e.target.value); setDeliveryFeeUsd(!isNaN(v) && v >= 0 ? parseFloat(v.toFixed(2)) : 0); }}
+                          className="w-full h-10 pl-7 pr-3 rounded-xl border-2 border-[#2F6BFF]/30 focus:border-[#2F6BFF] bg-white/5 text-sm font-mono focus:outline-none text-white"
+                          placeholder={t("listing.customDeliveryPlaceholder")} />
                       </div>
-                    </div>
+                    </GlassCard>
                   )}
+
                   {deliveryFeeIsEstimate && effectiveDeliveryFee > 0 && (
-                    <p className="text-[11px] text-amber-600 dark:text-amber-500 px-1">{t("listing.deliveryEstimate")}</p>
+                    <p className="text-[11px] text-amber-300 px-1">{t("listing.deliveryEstimate")}</p>
                   )}
-                  {/* Driver tip — local only, not for pickup or custom */}
+
                   {isLocalDelivery && deliverySpeedTier !== "pickup" && deliverySpeedTier !== "custom" && baseFeeUsd > 0 && (
-                    <div className="rounded-xl border border-rose-200 dark:border-rose-800/50 bg-gradient-to-br from-rose-50/70 to-pink-50/40 dark:from-rose-950/20 dark:to-pink-950/10 p-3 space-y-2">
+                    <GlassCard className="p-3 space-y-2 border-rose-400/25 bg-rose-500/5">
                       <div className="flex items-center justify-between">
                         <div>
-                          <p className="text-xs font-bold flex items-center gap-1">💝 Ankouraje chofè a ak yon tip <span className="text-[10px] font-normal text-muted-foreground">(opsyonèl)</span></p>
-                          <p className="text-[10px] text-muted-foreground">100% ale jwenn chofè ou dirèkteman</p>
+                          <p className="text-xs font-bold flex items-center gap-1">💝 Ankouraje chofè a ak yon tip <span className="text-[10px] font-normal text-[#8B9BB8]">(opsyonèl)</span></p>
+                          <p className="text-[10px] text-[#8B9BB8]">100% ale jwenn chofè ou dirèkteman</p>
                         </div>
-                        {tipUsd > 0 && <span className="text-sm font-black text-rose-500 dark:text-rose-400">+${tipUsd.toFixed(2)}</span>}
+                        {tipUsd > 0 && <span className="text-sm font-black text-rose-300">+${tipUsd.toFixed(2)}</span>}
                       </div>
                       <div className="flex gap-1.5">
                         {[1, 2, 5, 10].map(amt => (
-                          <button key={amt} type="button"
-                            onClick={() => { setTipUsd(amt); setShowCustomTip(false); setCustomTipInput(""); }}
-                            className={cn("flex-1 py-2 rounded-xl text-xs font-bold border-2 transition-all duration-150 active:scale-95",
-                              tipUsd === amt && !showCustomTip
-                                ? "border-rose-400 bg-rose-400/15 text-rose-700 dark:text-rose-400 shadow-sm"
-                                : "border-border bg-background hover:border-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/20"
-                            )}>${amt}</button>
+                          <button key={amt} type="button" onClick={() => { setTipUsd(amt); setShowCustomTip(false); setCustomTipInput(""); }}
+                            className={cn("flex-1 py-2 rounded-xl text-xs font-bold border-2 transition-all",
+                              tipUsd === amt && !showCustomTip ? "border-rose-400 bg-rose-400/15 text-rose-200" : "border-white/15 bg-white/5 hover:border-rose-300/50")}>${amt}</button>
                         ))}
                         <button type="button" onClick={() => { setShowCustomTip(true); setTipUsd(0); }}
-                          className={cn("flex-1 py-2 rounded-xl text-xs font-bold border-2 transition-all duration-150 active:scale-95",
-                            showCustomTip ? "border-rose-400 bg-rose-400/15 text-rose-700 dark:text-rose-400" : "border-border bg-background hover:border-rose-300"
-                          )}>{t("listing.tipOther")}</button>
+                          className={cn("flex-1 py-2 rounded-xl text-xs font-bold border-2 transition-all",
+                            showCustomTip ? "border-rose-400 bg-rose-400/15 text-rose-200" : "border-white/15 bg-white/5")}>{t("listing.tipOther")}</button>
                       </div>
                       {showCustomTip && (
-                        <div className="flex gap-2 items-center animate-in slide-in-from-top-1 duration-150">
+                        <div className="flex gap-2 items-center">
                           <div className="relative flex-1">
-                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-bold text-muted-foreground">$</span>
-                            <input type="number" inputMode="decimal" min="0.5" max="50" step="0.5" placeholder="0.00"
-                              value={customTipInput} onChange={e => setCustomTipInput(e.target.value)}
-                              className="w-full border-2 border-rose-300 dark:border-rose-700 focus:border-rose-500 rounded-xl pl-7 pr-3 py-2 text-sm font-bold bg-background focus:outline-none" autoFocus />
+                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-bold text-[#8B9BB8]">$</span>
+                            <input type="number" inputMode="decimal" min="0.5" max="50" step="0.5" placeholder="0.00" value={customTipInput} onChange={e => setCustomTipInput(e.target.value)}
+                              className="w-full border-2 border-rose-400/40 focus:border-rose-400 rounded-xl pl-7 pr-3 py-2 text-sm font-bold bg-white/5 focus:outline-none text-white" autoFocus />
                           </div>
-                          <button type="button"
-                            onClick={() => { const v = parseFloat(customTipInput); if (!isNaN(v) && v >= 0.5 && v <= 50) setTipUsd(parseFloat(v.toFixed(2))); }}
-                            className="px-3 py-2 rounded-xl text-xs font-bold bg-rose-500 text-white hover:bg-rose-600 active:scale-95 transition-all">OK</button>
+                          <button type="button" onClick={() => { const v = parseFloat(customTipInput); if (!isNaN(v) && v >= 0.5 && v <= 50) setTipUsd(parseFloat(v.toFixed(2))); }}
+                            className="px-3 py-2 rounded-xl text-xs font-bold bg-rose-500 text-white">OK</button>
                         </div>
                       )}
-                      <p className="text-[10px] text-muted-foreground italic text-center">
-                        {tipUsd >= 5 ? t("listing.tipMsg5") : tipUsd > 0 ? t("listing.tipMsg1") : t("listing.tipMsg0")}
-                      </p>
-                    </div>
+                    </GlassCard>
                   )}
-                  {isLocalDelivery && listingCity && baseFeeUsd === 0 && !deliveryFeeLoading && deliverySpeedTier !== "pickup" && deliverySpeedTier !== "custom" && (
-                    <div className="flex items-center gap-2 bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-700/50 rounded-xl px-3 py-2.5">
-                      <span className="text-lg shrink-0">🚚</span>
-                      <p className="text-[11px] text-amber-700 dark:text-amber-400">
-                        {shipCity.trim().length < 2 ? t("listing.returnToAddress") : t("listing.cityNotFound")}
-                        {" "}{t("listing.deliveryNotFree")}
-                      </p>
-                    </div>
-                  )}
-                  {/* Live price summary */}
-                  <div className="rounded-xl border border-border bg-card p-3.5 space-y-2">
-                    <p className="text-[11px] font-black uppercase tracking-wide text-muted-foreground">{t("listing.priceSummary")}</p>
+
+                  <GlassCard className="p-3.5 space-y-2">
+                    <p className="text-[11px] font-black uppercase tracking-wide text-[#8B9BB8]">{t("listing.priceSummary")}</p>
                     <div className="space-y-1.5 text-sm">
-                      <div className="flex items-center justify-between">
-                        <span className="text-muted-foreground">🛍 {t("listing.productPrice")}</span>
-                        <span className="font-semibold">${effectiveListingPriceUsd.toFixed(2)}</span>
-                      </div>
+                      <div className="flex items-center justify-between"><span className="text-[#8B9BB8]">🛍 {t("listing.productPrice")}</span><span className="font-semibold text-white">${effectiveListingPriceUsd.toFixed(2)}</span></div>
                       {(promoValidation?.discountAmount ?? 0) > 0 && (
-                        <div className="flex items-center justify-between">
-                          <span className="text-muted-foreground">🎟 {t("listing.deliveryDiscountLabel")} ({promoValidation!.code})</span>
-                          <span className="font-semibold text-green-600 dark:text-green-400">−${promoValidation!.discountAmount.toFixed(2)}</span>
-                        </div>
+                        <div className="flex items-center justify-between"><span className="text-[#8B9BB8]">🎟 {t("listing.deliveryDiscountLabel")} ({promoValidation!.code})</span><span className="font-semibold text-emerald-400">−${promoValidation!.discountAmount.toFixed(2)}</span></div>
                       )}
                       <div className="flex items-center justify-between">
-                         <span className="text-muted-foreground">
-                           🚚 {t("listing.checkoutDelivery")}
-                           {isLocalDelivery && deliverySpeedTier !== "pickup" && deliverySpeedTier !== "custom" && ` (${t(`listing.delivery${deliverySpeedTier === "rapid" ? "Rapid" : deliverySpeedTier === "express" ? "Express" : "Standard"}`)})`}
-                           {isLocalDelivery && deliverySpeedTier === "custom" && ` (${t("listing.deliveryProposed")})`}
-                           {!isLocalDelivery && selectedCarrier && ` (${isDominicanSellerDelivery ? t("sell.deliverySelf") : selectedCarrier})`}
-                         </span>
-                        {deliverySpeedTier === "pickup" ? (
-                          <span className="font-semibold text-green-600 dark:text-green-400">{t("listing.deliveryFree")}</span>
-                        ) : deliverySpeedTier === "custom" ? (
-                          deliveryFeeUsd > 0
-                            ? <span className="font-semibold text-blue-600 dark:text-blue-400">+${deliveryFeeUsd.toFixed(2)}</span>
-                            : <span className="text-muted-foreground text-xs italic">{t("listing.enterPricePlaceholder")}</span>
-                        ) : deliveryFeeLoading ? (
-                          <span className="text-muted-foreground text-xs italic">{t("listing.calculating")}</span>
-                        ) : effectiveDeliveryFee > 0 ? (
-                          <span className="font-semibold text-blue-600 dark:text-blue-400">+${effectiveDeliveryFee.toFixed(2)}</span>
-                        ) : (
-                          <span className="text-amber-500 text-xs">⚠️ {t("listing.checkoutCityUnknown")}</span>
-                        )}
+                        <span className="text-[#8B9BB8]">🚚 {t("listing.checkoutDelivery")}</span>
+                        {deliverySpeedTier === "pickup" ? <span className="font-semibold text-emerald-400">{t("listing.deliveryFree")}</span>
+                          : deliveryFeeLoading ? <span className="text-[#8B9BB8] text-xs italic">{t("listing.calculating")}</span>
+                          : effectiveDeliveryFee > 0 ? <span className="font-semibold text-[#4C8DFF]">+${effectiveDeliveryFee.toFixed(2)}</span>
+                          : <span className="text-amber-300 text-xs">⚠️ {t("listing.checkoutCityUnknown")}</span>}
                       </div>
-                      {effectiveTip > 0 && (
-                        <div className="flex items-center justify-between">
-                          <span className="text-muted-foreground">{t("listing.tipLabel")}</span>
-                          <span className="font-semibold text-rose-500">+${effectiveTip.toFixed(2)}</span>
-                        </div>
-                      )}
-                      {(quote?.referralFee ?? 0) > 0 && (
-                        <div className="flex items-center justify-between">
-                          <span className="text-muted-foreground flex items-center gap-1">🔗 {t("listing.referralFeeLabel", "Frè referans")}</span>
-                          <span className="font-semibold text-orange-500">+${(quote!.referralFee as number).toFixed(2)}</span>
-                        </div>
-                      )}
+                      {effectiveTip > 0 && <div className="flex items-center justify-between"><span className="text-[#8B9BB8]">{t("listing.tipLabel")}</span><span className="font-semibold text-rose-300">+${effectiveTip.toFixed(2)}</span></div>}
+                      {((quote as any)?.referralFee ?? 0) > 0 && <div className="flex items-center justify-between"><span className="text-[#8B9BB8]">🔗 {t("listing.referralFeeLabel", "Frè referans")}</span><span className="font-semibold text-orange-300">+${((quote as any).referralFee as number).toFixed(2)}</span></div>}
                     </div>
-                    <div className="border-t border-border pt-2 flex items-center justify-between">
-                      <span className="font-black text-sm">💰 {t("listing.checkoutCurrentTotal")}</span>
-                      <span className="text-xl font-black text-primary">
-                        {(deliverySpeedTier !== "pickup" && deliverySpeedTier !== "custom" && isLocalDelivery && effectiveDeliveryFee === 0 && !deliveryFeeLoading)
-                          ? `$${(effectiveListingPriceUsd - (promoValidation?.discountAmount ?? 0) + (quote?.referralFee ?? 0)).toFixed(2)} + liv.`
-                          : `$${(effectiveListingPriceUsd - (promoValidation?.discountAmount ?? 0) + effectiveDeliveryFee + effectiveTip + (quote?.referralFee ?? 0)).toFixed(2)}`}
-                      </span>
+                    <div className="border-t border-white/10 pt-2 flex items-center justify-between">
+                      <span className="font-black text-sm text-white">💰 {t("listing.checkoutCurrentTotal")}</span>
+                      <span className="text-xl font-black text-[#4C8DFF]">${checkoutGrandTotal.toFixed(2)}</span>
                     </div>
-                  </div>
-                  <Button className="w-full font-bold"
+                  </GlassCard>
+
+                  <CheckoutPrimaryButton
                     disabled={deliveryFeeLoading || (isLocalDelivery && deliverySpeedTier !== "pickup" && deliverySpeedTier !== "custom" && deliveryFeeUsd === 0) || (isLocalDelivery && deliverySpeedTier === "custom" && deliveryFeeUsd === 0) || (!isLocalDelivery && !selectedCarrier)}
-                    onClick={() => setPayStep("select")}>
-                    {deliveryFeeLoading ? t("listing.calcDeliveryFee") : <>{t("listing.continueBtn")} <ChevronRight className="h-4 w-4 ml-1" /></>}
-                  </Button>
-                  <button onClick={() => setBuyNowOpen(false)} className="w-full text-center text-sm text-muted-foreground hover:text-foreground">{t("buttons.cancel")}</button>
+                    onClick={() => setPayStep("select")}
+                  >
+                    {deliveryFeeLoading ? t("listing.calcDeliveryFee") : t("listing.continueBtn")}
+                  </CheckoutPrimaryButton>
+                  <button type="button" onClick={() => setBuyNowOpen(false)} className="w-full text-center text-sm text-[#8B9BB8] hover:text-white">{t("buttons.cancel")}</button>
                 </div>
               )}
 
-              {/* ══ STEP 4: PEMAN ══ */}
+              {/* ══ STEP 4: PAYMENT METHOD ══ */}
               {payStep === "select" && (
-                <>
-                  <DialogHeader className="px-0 pb-1">
-                    <div className="flex items-center gap-2">
-                      <button onClick={() => setPayStep("delivery")} className="p-1 rounded hover:bg-muted" data-testid="button-back-shipping"><ChevronLeft className="h-4 w-4" /></button>
-                      <DialogTitle>{t("payment.title")} · {formatPrice(effectiveListingPrice, country, (listing as any).currency)}</DialogTitle>
-                    </div>
-                  </DialogHeader>
-                  <p className="text-sm text-muted-foreground">{listing.title}</p>
-                  {quote && (
-                    <div className="mt-2">
-                      <CommissionBreakdown quote={quote} audience="buyer" showDeliveryRow={isLocalDelivery}
-                        tipUsd={effectiveTip}
-                        deliveryTierName={isLocalDelivery ? (deliverySpeedTier === "pickup" ? "Pickup" : deliverySpeedTier === "express" ? "Express" : deliverySpeedTier === "rapid" ? "Rapid" : "Standard") : undefined} />
-                    </div>
-                  )}
-                  <div className="space-y-3 mt-3">
-                    {/* ── Kat FM (FIRST) ── */}
-                    {user && (
-                      <button onClick={handleWalletPayment}
-                        disabled={walletPayLoading || walletTotal < (effectiveListingPriceUsd - (promoValidation?.discountAmount ?? 0) + effectiveDeliveryFee + effectiveTip + (quote?.referralFee ?? 0)) - 0.001}
-                        className="w-full flex items-center gap-4 p-4 rounded-xl border-2 border-violet-400 dark:border-violet-700 bg-violet-50 dark:bg-violet-950/20 hover:border-violet-500 hover:bg-violet-100 dark:hover:bg-violet-950/40 transition-all text-left disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
-                        data-testid="button-pay-wallet">
-                        <div className="w-10 h-10 rounded-lg bg-violet-100 dark:bg-violet-900/30 flex items-center justify-center flex-shrink-0">
-                          {walletPayLoading ? <div className="h-5 w-5 border-2 border-violet-600 border-t-transparent rounded-full animate-spin" /> : <span className="text-lg">💳</span>}
+                <div className="space-y-3">
+                  <div className="flex items-center gap-2">
+                    <button type="button" onClick={() => setPayStep("delivery")} className="p-1.5 rounded-xl hover:bg-white/10" data-testid="button-back-shipping"><ChevronLeft className="h-4 w-4" /></button>
+                    <DialogTitle className="text-base font-bold text-white">{t("payment.title")}</DialogTitle>
+                  </div>
+                  <p className="text-sm text-[#8B9BB8]">{listing.title}</p>
+
+                  <div className="space-y-2.5">
+                    {(stripeCaps?.card !== false) && (
+                    <GlassCard selected={selectedPayMethod === "stripe"} onClick={() => setSelectedPayMethod("stripe")} className="p-4" testId="button-pay-card">
+                      <div className="flex items-center gap-3">
+                        <RadioDot selected={selectedPayMethod === "stripe"} />
+                        <div className="w-10 h-10 rounded-xl bg-blue-500/20 flex items-center justify-center shrink-0">
+                          <CreditCard className="h-5 w-5 text-[#4C8DFF]" />
                         </div>
                         <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2">
-                            <p className="font-semibold">{t("listing.fmCard")}</p>
-                            <span className="text-[10px] font-black px-1.5 py-0.5 rounded-md bg-violet-200 dark:bg-violet-900/60 text-violet-700 dark:text-violet-300 uppercase tracking-wide">{t("listing.autoLabel")}</span>
-                          </div>
-                          <p className="text-xs text-muted-foreground">
-                             {walletData ? `${t("listing.checkoutBalance")}: $${walletReal.toFixed(2)}${walletPromo > 0 ? ` + $${walletPromo.toFixed(2)} ${t("listing.checkoutPromo")}` : ""} = $${walletTotal.toFixed(2)}` : t("listing.loadingBalance")}
+                          <p className="font-semibold text-white">{t("payment.cardPayment")}</p>
+                          <p className="text-xs text-[#8B9BB8]">
+                            {t("payment.cardSubtitleWithWallets", {
+                              defaultValue: "Apple Pay, Google Pay, Link, or card — only methods available on your device are shown",
+                            })}
                           </p>
-                          <p className="text-[10px] text-violet-600 dark:text-violet-400 mt-0.5">{t("listing.directDeduction")}</p>
-                          {walletTotal < (effectiveListingPriceUsd - (promoValidation?.discountAmount ?? 0) + effectiveDeliveryFee + effectiveTip + (quote?.referralFee ?? 0)) - 0.001 && walletData && (
-                            <p className="text-xs text-destructive mt-0.5">
-                              {t("listing.insufficientBalance", { amount: (effectiveListingPriceUsd - (promoValidation?.discountAmount ?? 0) + effectiveDeliveryFee + effectiveTip + (quote?.referralFee ?? 0)).toFixed(2) })}
-                              {effectiveDeliveryFee > 0 ? ` (atik $${(effectiveListingPriceUsd - (promoValidation?.discountAmount ?? 0)).toFixed(2)} + liv. $${effectiveDeliveryFee.toFixed(2)}${(quote?.referralFee ?? 0) > 0 ? ` + referans $0.50` : ""})` : ""}
-                            </p>
-                          )}
                         </div>
-                      </button>
+                      </div>
+                    </GlassCard>
                     )}
-                    {/* ── Card / Stripe (SECOND) ── */}
-                    <button onClick={handleStripeCheckout} disabled={stripeLoading}
-                      className="w-full flex items-center gap-4 p-4 rounded-xl border-2 border-border hover:border-primary hover:bg-primary/5 transition-all text-left disabled:opacity-60 disabled:cursor-not-allowed"
-                      data-testid="button-pay-card">
-                      <div className="w-10 h-10 rounded-lg bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center flex-shrink-0">
-                        {stripeLoading ? <div className="h-5 w-5 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" /> : <CreditCard className="h-5 w-5 text-blue-600" />}
-                      </div>
-                      <div>
-                        <p className="font-semibold">{stripeLoading ? t("listing.redirectingStripe") : t("payment.cardPayment")}</p>
-                        <p className="text-xs text-muted-foreground">{t("payment.cardSubtitle")}</p>
-                      </div>
-                    </button>
 
-                    {/* ── BNPL Section — Buy Now Pay Later ── */}
+                    {user && (
+                      <GlassCard
+                        selected={selectedPayMethod === "wallet"}
+                        onClick={() => setSelectedPayMethod("wallet")}
+                        className="p-4"
+                        testId="button-pay-wallet"
+                      >
+                        <div className="flex items-center gap-3">
+                          <RadioDot selected={selectedPayMethod === "wallet"} />
+                          <div className="w-10 h-10 rounded-xl bg-violet-500/20 flex items-center justify-center shrink-0"><span className="text-lg">💳</span></div>
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-2">
+                              <p className="font-semibold text-white">{t("listing.fmCard")}</p>
+                              <span className="text-[10px] font-black px-1.5 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300">
+                                Balance: ${walletTotal.toFixed(2)}
+                              </span>
+                            </div>
+                            <p className="text-xs text-[#8B9BB8]">
+                              {walletData ? `${t("listing.checkoutBalance")}: $${walletReal.toFixed(2)}${walletPromo > 0 ? ` + $${walletPromo.toFixed(2)} ${t("listing.checkoutPromo")}` : ""}` : t("listing.loadingBalance")}
+                            </p>
+                            {walletTotal < checkoutGrandTotal - 0.001 && walletData && (
+                              <p className="text-xs text-red-400 mt-0.5">{t("listing.insufficientBalance", { amount: checkoutGrandTotal.toFixed(2) })}</p>
+                            )}
+                          </div>
+                        </div>
+                      </GlassCard>
+                    )}
+
                     {(() => {
                       const totalAmt = quote?.buyerTotal ?? effectiveListingPriceUsd;
                       const inst4 = (totalAmt / 4).toFixed(2);
                       const anyBnplEnabled = bnplSettings && (bnplSettings.klarnaEnabled || bnplSettings.affirmEnabled || bnplSettings.afterpayEnabled);
                       if (!anyBnplEnabled) return null;
                       return (
-                        <div className="space-y-2">
-                          <div className="flex items-center gap-2 my-1">
-                            <div className="flex-1 h-px bg-border" />
-                             <span className="text-[10px] font-black text-muted-foreground uppercase tracking-widest px-1">{t("listing.checkoutInstallments")}</span>
-                            <div className="flex-1 h-px bg-border" />
-                          </div>
-                          {/* Eligibility badge */}
-                          {bnplEligible === false && (
-                            <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800">
-                              <span className="text-amber-600 text-sm">⚠️</span>
-                               <p className="text-xs text-amber-800 dark:text-amber-300">{t("listing.checkoutBnplIneligible")}</p>
-                            </div>
-                          )}
-                          {bnplEligible === true && (
-                            <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-green-50 dark:bg-green-950/20 border border-green-200 dark:border-green-800">
-                              <span className="text-green-600 text-sm">✅</span>
-                               <p className="text-xs text-green-800 dark:text-green-300 font-semibold">{t("listing.checkoutBnplEligible")}</p>
-                            </div>
-                          )}
-                          {/* Klarna */}
+                        <div className="space-y-2 pt-1">
+                          <div className="flex items-center gap-2"><div className="flex-1 h-px bg-white/10" /><span className="text-[10px] font-black text-[#8B9BB8] uppercase tracking-widest px-1">{t("listing.checkoutInstallments")}</span><div className="flex-1 h-px bg-white/10" /></div>
                           {bnplSettings?.klarnaEnabled && (
-                            <button onClick={() => handleBnplCheckout("klarna")}
-                              disabled={!!bnplLoading || bnplEligible === false}
-                              className="w-full flex items-center gap-4 p-4 rounded-xl border-2 border-pink-200 dark:border-pink-900 bg-pink-50 dark:bg-pink-950/20 hover:border-pink-400 hover:bg-pink-100 dark:hover:bg-pink-950/40 transition-all text-left disabled:opacity-50 disabled:cursor-not-allowed"
-                              data-testid="button-pay-klarna">
-                              <div className="w-10 h-10 rounded-lg bg-pink-100 dark:bg-pink-900/40 flex items-center justify-center flex-shrink-0 font-black text-pink-700 text-base">K</div>
-                              <div className="flex-1 min-w-0">
-                                <div className="flex items-center gap-2">
-                                  <p className="font-semibold text-pink-800 dark:text-pink-300">Klarna</p>
-                                   <span className="text-[10px] font-black px-1.5 py-0.5 rounded-md bg-pink-200 dark:bg-pink-900/60 text-pink-700 dark:text-pink-300 uppercase tracking-wide">{t("listing.checkoutNoInterest")}</span>
-                                </div>
-                                <p className="text-xs text-muted-foreground">{t("tr.payInFourPlan", { amount: `$${inst4}` })}</p>
-                                 <p className="text-[10px] text-pink-600 dark:text-pink-400 mt-0.5">{t("listing.checkoutEqualPayments", { total: totalAmt.toFixed(2) })}</p>
+                            <GlassCard selected={selectedPayMethod === "klarna"} onClick={() => setSelectedPayMethod("klarna")} className="p-3.5" testId="button-pay-klarna">
+                              <div className="flex items-center gap-3">
+                                <RadioDot selected={selectedPayMethod === "klarna"} />
+                                <div className="w-9 h-9 rounded-lg bg-pink-500/20 flex items-center justify-center font-black text-pink-300">K</div>
+                                <div className="flex-1"><p className="font-semibold text-pink-200">Klarna</p><p className="text-xs text-[#8B9BB8]">{t("tr.payInFourPlan", { amount: `$${inst4}` })}</p></div>
                               </div>
-                              {bnplLoading === "klarna" && <div className="h-5 w-5 border-2 border-pink-600 border-t-transparent rounded-full animate-spin flex-shrink-0" />}
-                            </button>
+                            </GlassCard>
                           )}
-                          {/* Afterpay */}
                           {bnplSettings?.afterpayEnabled && (
-                            <button onClick={() => handleBnplCheckout("afterpay_clearpay")}
-                              disabled={!!bnplLoading || bnplEligible === false}
-                              className="w-full flex items-center gap-4 p-4 rounded-xl border-2 border-teal-200 dark:border-teal-900 bg-teal-50 dark:bg-teal-950/20 hover:border-teal-400 hover:bg-teal-100 dark:hover:bg-teal-950/40 transition-all text-left disabled:opacity-50 disabled:cursor-not-allowed"
-                              data-testid="button-pay-afterpay">
-                              <div className="w-10 h-10 rounded-lg bg-teal-100 dark:bg-teal-900/40 flex items-center justify-center flex-shrink-0 font-black text-teal-700 text-base">A</div>
-                              <div className="flex-1 min-w-0">
-                                <div className="flex items-center gap-2">
-                                  <p className="font-semibold text-teal-800 dark:text-teal-300">Afterpay</p>
-                                   <span className="text-[10px] font-black px-1.5 py-0.5 rounded-md bg-teal-200 dark:bg-teal-900/60 text-teal-700 dark:text-teal-300 uppercase tracking-wide">{t("listing.checkoutFourPayments")}</span>
-                                </div>
-                                <p className="text-xs text-muted-foreground">{t("tr.payInFourPlan", { amount: `$${inst4}` })}</p>
-                                 <p className="text-[10px] text-teal-600 dark:text-teal-400 mt-0.5">{t("listing.checkoutClearpayAvailability")}</p>
+                            <GlassCard selected={selectedPayMethod === "afterpay_clearpay"} onClick={() => setSelectedPayMethod("afterpay_clearpay")} className="p-3.5" testId="button-pay-afterpay">
+                              <div className="flex items-center gap-3">
+                                <RadioDot selected={selectedPayMethod === "afterpay_clearpay"} />
+                                <div className="w-9 h-9 rounded-lg bg-teal-500/20 flex items-center justify-center font-black text-teal-300">A</div>
+                                <div className="flex-1"><p className="font-semibold text-teal-200">Afterpay</p><p className="text-xs text-[#8B9BB8]">{t("tr.payInFourPlan", { amount: `$${inst4}` })}</p></div>
                               </div>
-                              {bnplLoading === "afterpay_clearpay" && <div className="h-5 w-5 border-2 border-teal-600 border-t-transparent rounded-full animate-spin flex-shrink-0" />}
-                            </button>
+                            </GlassCard>
                           )}
-                          {/* Affirm */}
                           {bnplSettings?.affirmEnabled && (
-                            <button onClick={() => handleBnplCheckout("affirm")}
-                              disabled={!!bnplLoading || bnplEligible === false}
-                              className="w-full flex items-center gap-4 p-4 rounded-xl border-2 border-indigo-200 dark:border-indigo-900 bg-indigo-50 dark:bg-indigo-950/20 hover:border-indigo-400 hover:bg-indigo-100 dark:hover:bg-indigo-950/40 transition-all text-left disabled:opacity-50 disabled:cursor-not-allowed"
-                              data-testid="button-pay-affirm">
-                              <div className="w-10 h-10 rounded-lg bg-indigo-100 dark:bg-indigo-900/40 flex items-center justify-center flex-shrink-0 font-black text-indigo-700 text-sm">Aff</div>
-                              <div className="flex-1 min-w-0">
-                                <div className="flex items-center gap-2">
-                                  <p className="font-semibold text-indigo-800 dark:text-indigo-300">Affirm</p>
-                                   <span className="text-[10px] font-black px-1.5 py-0.5 rounded-md bg-indigo-200 dark:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 uppercase tracking-wide">{t("listing.checkoutMonthly")}</span>
-                                </div>
-                                 <p className="text-xs text-muted-foreground">{t("listing.checkoutAffirmDescription", { total: totalAmt.toFixed(2) })}</p>
-                                 <p className="text-[10px] text-indigo-600 dark:text-indigo-400 mt-0.5">{t("listing.checkoutAffirmAvailability")}</p>
+                            <GlassCard selected={selectedPayMethod === "affirm"} onClick={() => setSelectedPayMethod("affirm")} className="p-3.5" testId="button-pay-affirm">
+                              <div className="flex items-center gap-3">
+                                <RadioDot selected={selectedPayMethod === "affirm"} />
+                                <div className="w-9 h-9 rounded-lg bg-indigo-500/20 flex items-center justify-center font-black text-indigo-300 text-xs">Aff</div>
+                                <div className="flex-1"><p className="font-semibold text-indigo-200">Affirm</p><p className="text-xs text-[#8B9BB8]">{t("listing.checkoutAffirmDescription", { total: totalAmt.toFixed(2) })}</p></div>
                               </div>
-                              {bnplLoading === "affirm" && <div className="h-5 w-5 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin flex-shrink-0" />}
-                            </button>
+                            </GlassCard>
                           )}
                         </div>
                       );
                     })()}
 
-                    <button onClick={() => usdtWalletAddress.trim() ? setPayStep("usdt") : undefined}
-                      disabled={!usdtWalletAddress.trim()}
-                      className={cn("w-full flex items-center gap-4 p-4 rounded-xl border-2 transition-all text-left", usdtWalletAddress.trim() ? "border-border hover:border-primary hover:bg-primary/5" : "border-border opacity-50 cursor-not-allowed")}
-                      data-testid="button-pay-usdt">
-                      <div className="w-10 h-10 rounded-lg bg-green-100 dark:bg-green-900/30 flex items-center justify-center flex-shrink-0">
-                        <span className="text-green-500 dark:text-green-400 font-black text-sm">₮</span>
+                    <GlassCard
+                      selected={selectedPayMethod === "usdt"}
+                      onClick={() => usdtWalletAddress.trim() && setSelectedPayMethod("usdt")}
+                      className={cn("p-4", !usdtWalletAddress.trim() && "opacity-45 pointer-events-none")}
+                      testId="button-pay-usdt"
+                    >
+                      <div className="flex items-center gap-3">
+                        <RadioDot selected={selectedPayMethod === "usdt"} />
+                        <div className="w-10 h-10 rounded-xl bg-emerald-500/20 flex items-center justify-center shrink-0"><span className="text-emerald-400 font-black text-sm">₮</span></div>
+                        <div><p className="font-semibold text-white">{t("payment.usdtPayment")}</p><p className="text-xs text-[#8B9BB8]">{usdtWalletAddress.trim() ? t("payment.usdtSubtitle") : t("listing.checkoutUnavailableMethod")}</p></div>
                       </div>
-                      <div>
-                        <p className="font-semibold">{t("payment.usdtPayment")}</p>
-                         <p className="text-xs text-muted-foreground">{usdtWalletAddress.trim() ? t("payment.usdtSubtitle") : t("listing.checkoutUnavailableMethod")}</p>
-                      </div>
-                    </button>
+                    </GlassCard>
 
-                    {/* ── Zanmi Peye ── */}
                     {user && (
-                      <button onClick={() => { setFriendQuery(""); setFriendResults([]); setFriendRequestSent(false); setPayStep("friend"); }}
-                        className="w-full flex items-center gap-4 p-4 rounded-xl border-2 border-border hover:border-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-950/20 transition-all text-left"
-                        data-testid="button-pay-friend">
-                        <div className="w-10 h-10 rounded-lg bg-emerald-100 dark:bg-emerald-900/30 flex items-center justify-center flex-shrink-0">
-                          <Users className="h-5 w-5 text-emerald-600" />
+                      <GlassCard selected={selectedPayMethod === "friend"} onClick={() => setSelectedPayMethod("friend")} className="p-4" testId="button-pay-friend">
+                        <div className="flex items-center gap-3">
+                          <RadioDot selected={selectedPayMethod === "friend"} />
+                          <div className="w-10 h-10 rounded-xl bg-emerald-500/20 flex items-center justify-center shrink-0"><Users className="h-5 w-5 text-emerald-400" /></div>
+                          <div><p className="font-semibold text-white">{t("friendPay.title")}</p><p className="text-xs text-[#8B9BB8]">{t("friendPay.subtitle")}</p></div>
                         </div>
-                        <div>
-                          <p className="font-semibold">{t("friendPay.title")}</p>
-                          <p className="text-xs text-muted-foreground">{t("friendPay.subtitle")}</p>
-                        </div>
-                      </button>
+                      </GlassCard>
                     )}
                   </div>
-                  <button onClick={() => setBuyNowOpen(false)} className="w-full text-center text-sm text-muted-foreground mt-2 hover:text-foreground">{t("buttons.cancel")}</button>
-                </>
+
+                  <div className="pt-1 space-y-2">
+                    <div className="flex items-center justify-between px-1">
+                      <span className="text-sm text-[#8B9BB8]">Total to Pay</span>
+                      <span className="text-lg font-black text-white tabular-nums">${checkoutGrandTotal.toFixed(2)}</span>
+                    </div>
+                    <CheckoutPrimaryButton
+                      disabled={!selectedPayMethod || (selectedPayMethod === "wallet" && walletTotal < checkoutGrandTotal - 0.001)}
+                      onClick={() => setPayStep("review")}
+                      testId="button-continue-review"
+                    >
+                      Continue to Review
+                    </CheckoutPrimaryButton>
+                    <button type="button" onClick={() => setBuyNowOpen(false)} className="w-full text-center text-sm text-[#8B9BB8] hover:text-white mt-1">{t("buttons.cancel")}</button>
+                  </div>
+                </div>
+              )}
+
+              {/* ══ REVIEW & CONFIRM ══ */}
+              {payStep === "review" && (
+                <div className="space-y-3">
+                  <div className="flex items-center gap-2">
+                    <button type="button" onClick={() => setPayStep("select")} className="p-1.5 rounded-xl hover:bg-white/10"><ChevronLeft className="h-5 w-5" /></button>
+                    <DialogTitle className="text-base font-bold text-white">Review & Confirm</DialogTitle>
+                  </div>
+
+                  <GlassCard className="p-3 flex items-center gap-3">
+                    {((listing as any).images?.[0]) ? (
+                      <img src={(listing as any).images[0]} alt="" className="w-14 h-14 rounded-xl object-cover bg-white/5" />
+                    ) : (
+                      <div className="w-14 h-14 rounded-xl bg-white/10 flex items-center justify-center"><ImageIcon className="h-5 w-5 text-[#8B9BB8]" /></div>
+                    )}
+                    <div className="flex-1 min-w-0">
+                      <p className="font-bold text-white text-sm truncate">{listing.title}</p>
+                      <p className="text-xs text-[#8B9BB8] mt-0.5">Qty: 1</p>
+                    </div>
+                    <p className="font-bold text-white tabular-nums">${effectiveListingPriceUsd.toFixed(2)}</p>
+                  </GlassCard>
+
+                  {[
+                    { label: "Address", value: `${shipName} · ${shipStreet}, ${shipCity}`, edit: () => setPayStep("address") },
+                    { label: "Delivery", value: isLocalDelivery ? t(`listing.delivery${deliverySpeedTier === "rapid" ? "Rapid" : deliverySpeedTier === "express" ? "Express" : deliverySpeedTier === "pickup" ? "Pickup" : deliverySpeedTier === "custom" ? "Custom" : "Standard"}`) : (selectedCarrier ?? "—"), edit: () => setPayStep("delivery") },
+                    { label: "Payment", value: selectedPayMethod === "wallet" ? t("listing.fmCard") : selectedPayMethod === "stripe" ? "Stripe" : selectedPayMethod === "usdt" ? "USDT" : selectedPayMethod === "friend" ? t("friendPay.title") : selectedPayMethod ?? "—", edit: () => setPayStep("select") },
+                  ].map(row => (
+                    <GlassCard key={row.label} className="px-3.5 py-3 flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-[10px] font-black uppercase tracking-wide text-[#8B9BB8]">{row.label}</p>
+                        <p className="text-sm text-white truncate mt-0.5">{row.value}</p>
+                      </div>
+                      <button type="button" onClick={row.edit} className="text-xs font-bold text-[#4C8DFF] shrink-0">Edit</button>
+                    </GlassCard>
+                  ))}
+
+                  <GlassCard className="p-3.5 space-y-2">
+                    <div className="flex justify-between text-sm"><span className="text-[#8B9BB8]">Subtotal</span><span className="text-white">${(effectiveListingPriceUsd - (promoValidation?.discountAmount ?? 0)).toFixed(2)}</span></div>
+                    <div className="flex justify-between text-sm"><span className="text-[#8B9BB8]">Delivery</span><span className="text-white">${effectiveDeliveryFee.toFixed(2)}</span></div>
+                    {effectiveTip > 0 && <div className="flex justify-between text-sm"><span className="text-[#8B9BB8]">Tip</span><span className="text-white">${effectiveTip.toFixed(2)}</span></div>}
+                    <div className="border-t border-white/10 pt-2 flex justify-between"><span className="font-bold text-white">Total to Pay</span><span className="text-xl font-black text-[#4C8DFF]">${checkoutGrandTotal.toFixed(2)}</span></div>
+                  </GlassCard>
+
+                  <CheckoutPrimaryButton lock onClick={confirmSelectedPayment} testId="button-pay-confirm" disabled={!selectedPayMethod}>
+                    Pay ${checkoutGrandTotal.toFixed(2)}
+                  </CheckoutPrimaryButton>
+                </div>
               )}
 
               {/* ══ USDT ══ */}
@@ -2925,35 +4443,35 @@ export default function ListingDetail() {
                 <>
                   <DialogHeader>
                     <div className="flex items-center gap-2">
-                      <button onClick={() => setPayStep("select")} className="p-1 rounded hover:bg-muted"><ChevronLeft className="h-4 w-4" /></button>
-                      <DialogTitle>{t("payment.usdtPayment")}</DialogTitle>
+                      <button type="button" onClick={() => setPayStep("review")} className="p-1 rounded hover:bg-white/10"><ChevronLeft className="h-4 w-4" /></button>
+                      <DialogTitle className="text-white">{t("payment.usdtPayment")}</DialogTitle>
                     </div>
                   </DialogHeader>
                   <div className="space-y-4 mt-1">
                     <div className="text-center">
-                      <p className="text-3xl font-black text-primary">{effectiveListingPriceUsd.toFixed(2)} USDT</p>
-                      <p className="text-xs text-muted-foreground mt-1">TRC-20 Network (TRON)</p>
+                      <p className="text-3xl font-black text-[#4C8DFF]">{effectiveListingPriceUsd.toFixed(2)} USDT</p>
+                      <p className="text-xs text-[#8B9BB8] mt-1">TRC-20 Network (TRON)</p>
                     </div>
                     {quote && <CommissionBreakdown quote={quote} audience="buyer" />}
                     {usdtWalletAddress.trim() ? (
-                      <div className="bg-muted rounded-xl p-4 space-y-2">
-                        <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">{t("payment.walletAddress")}</p>
-                        <p className="font-mono text-xs break-all select-all bg-background border border-border rounded-lg px-3 py-2">{usdtWalletAddress}</p>
-                        <button onClick={() => { navigator.clipboard.writeText(usdtWalletAddress); toast({ title: t("payment.walletCopied") }); }} className="text-xs text-primary hover:underline" data-testid="button-copy-wallet">{t("payment.copyAddress")}</button>
-                      </div>
+                      <GlassCard className="p-4 space-y-2">
+                        <p className="text-xs text-[#8B9BB8] font-medium uppercase tracking-wide">{t("payment.walletAddress")}</p>
+                        <p className="font-mono text-xs break-all select-all bg-white/5 border border-white/10 rounded-lg px-3 py-2">{usdtWalletAddress}</p>
+                        <button type="button" onClick={() => { navigator.clipboard.writeText(usdtWalletAddress); toast({ title: t("payment.walletCopied") }); }} className="text-xs text-[#4C8DFF] hover:underline" data-testid="button-copy-wallet">{t("payment.copyAddress")}</button>
+                      </GlassCard>
                     ) : (
-                      <div className="bg-destructive/10 border border-destructive/30 rounded-xl p-3 flex items-center gap-2">
-                        <span className="text-destructive text-lg">⚠</span>
-                        <p className="text-sm text-destructive">USDT payments are currently unavailable. Please choose another payment method.</p>
+                      <div className="bg-red-500/10 border border-red-400/30 rounded-xl p-3 flex items-center gap-2">
+                        <span className="text-red-400 text-lg">⚠</span>
+                        <p className="text-sm text-red-300">USDT payments are currently unavailable. Please choose another payment method.</p>
                       </div>
                     )}
-                    <div className="bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800 rounded-xl p-3">
-                      <p className="text-xs text-amber-800 dark:text-amber-300">⚠️ {t("payment.usdtWarning", { amount: effectiveListingPriceUsd.toFixed(2) })}</p>
+                    <div className="bg-amber-500/10 border border-amber-400/25 rounded-xl p-3">
+                      <p className="text-xs text-amber-200">⚠️ {t("payment.usdtWarning", { amount: effectiveListingPriceUsd.toFixed(2) })}</p>
                     </div>
-                    <Input placeholder="Paste your USDT transaction hash (TRC-20)" value={usdtTxHash} onChange={e => setUsdtTxHash(e.target.value)} data-testid="input-usdt-hash" />
-                    <Button className="w-full font-bold" onClick={handleConfirmUsdt} disabled={payLoading || !usdtWalletAddress.trim()} data-testid="button-confirm-usdt">
+                    <Input placeholder="Paste your USDT transaction hash (TRC-20)" value={usdtTxHash} onChange={e => setUsdtTxHash(e.target.value)} data-testid="input-usdt-hash" className="bg-white/5 border-white/15 text-white" />
+                    <CheckoutPrimaryButton onClick={handleConfirmUsdt} disabled={payLoading || !usdtWalletAddress.trim()} testId="button-confirm-usdt">
                       {payLoading ? "Verifying…" : t("payment.iSentPayment")}
-                    </Button>
+                    </CheckoutPrimaryButton>
                   </div>
                 </>
               )}
@@ -2963,46 +4481,47 @@ export default function ListingDetail() {
                 <>
                   <DialogHeader>
                     <div className="flex items-center gap-2">
-                      <button onClick={() => setPayStep("select")} className="p-1 rounded hover:bg-muted" data-testid="button-back-mobile-money"><ChevronLeft className="h-4 w-4" /></button>
-                      <DialogTitle>{payStep === "moncash" ? t("payment.moncashPayment") : t("payment.natcashPayment")}</DialogTitle>
+                      <button type="button" onClick={() => setPayStep("select")} className="p-1 rounded hover:bg-white/10" data-testid="button-back-mobile-money"><ChevronLeft className="h-4 w-4" /></button>
+                      <DialogTitle className="text-white">{payStep === "moncash" ? t("payment.moncashPayment") : t("payment.natcashPayment")}</DialogTitle>
                     </div>
                   </DialogHeader>
                   <div className="space-y-4 mt-1">
                     <div className="text-center">
-                      <p className="text-3xl font-black text-primary">{formatPrice(effectiveListingPrice, country, (listing as any).currency)}</p>
-                      <p className="text-xs text-muted-foreground mt-1">{payStep === "moncash" ? t("payment.moncashSubtitle") : t("payment.natcashSubtitle")}</p>
+                      <p className="text-3xl font-black text-[#4C8DFF]">{formatPrice(effectiveListingPrice, country, (listing as any).currency)}</p>
+                      <p className="text-xs text-[#8B9BB8] mt-1">{payStep === "moncash" ? t("payment.moncashSubtitle") : t("payment.natcashSubtitle")}</p>
                     </div>
                     {quote && <CommissionBreakdown quote={quote} audience="buyer" />}
-                    <div className="bg-muted rounded-xl p-4 space-y-2">
+                    <GlassCard className="p-4 space-y-2">
                       <div className="flex items-center justify-between flex-wrap gap-1">
-                        <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">{t("payment.sendToNumber")}</p>
+                        <p className="text-xs text-[#8B9BB8] font-medium uppercase tracking-wide">{t("payment.sendToNumber")}</p>
                         {payStep === "moncash" && moncashIsDirectToSeller && (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-green-100 text-green-700 dark:bg-green-950/40 dark:text-green-400">
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300">
                             <BadgeCheck className="h-3 w-3" /> Dirèk nan men vendè
                           </span>
                         )}
                       </div>
-                      <p className="font-mono text-base font-bold text-foreground select-all bg-background border border-border rounded-lg px-3 py-2 text-center">
+                      <p className="font-mono text-base font-bold text-white select-all bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-center">
                         {payStep === "moncash" ? MONCASH_NUMBER : NATCASH_NUMBER}
                       </p>
                       {payStep === "moncash" && moncashIsDirectToSeller && (
-                        <p className="text-[11px] text-green-700 dark:text-green-400 text-center">📱 Nimewo MonCash vendè a verifye — voye lajan dirèkteman ba li</p>
+                        <p className="text-[11px] text-emerald-300 text-center">📱 Nimewo MonCash vendè a verifye — voye lajan dirèkteman ba li</p>
                       )}
-                      <button onClick={() => { const num = payStep === "moncash" ? MONCASH_NUMBER : NATCASH_NUMBER; navigator.clipboard.writeText(num); toast({ title: t("payment.numberCopied") }); }}
-                        className="text-xs text-primary hover:underline inline-flex items-center gap-1" data-testid="button-copy-mobile-number">
+                      <button type="button" onClick={() => { const num = payStep === "moncash" ? MONCASH_NUMBER : NATCASH_NUMBER; navigator.clipboard.writeText(num); toast({ title: t("payment.numberCopied") }); }}
+                        className="text-xs text-[#4C8DFF] hover:underline inline-flex items-center gap-1" data-testid="button-copy-mobile-number">
                         <Copy className="h-3 w-3" /> {t("payment.copyNumber")}
                       </button>
+                    </GlassCard>
+                    <div className="bg-amber-500/10 border border-amber-400/25 rounded-xl p-3">
+                      <p className="text-xs text-amber-200">💡 {t("payment.mobileMoneyHint")}</p>
                     </div>
-                    <div className="bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800 rounded-xl p-3">
-                      <p className="text-xs text-amber-800 dark:text-amber-300">💡 {t("payment.mobileMoneyHint")}</p>
-                    </div>
-                    <Input placeholder={t("payment.transactionId")} value={mobileMoneyTxId} onChange={e => setMobileMoneyTxId(e.target.value)} data-testid="input-mobile-money-txid" />
-                    <Button className="w-full font-bold"
+                    <Input placeholder={t("payment.transactionId")} value={mobileMoneyTxId} onChange={e => setMobileMoneyTxId(e.target.value)} data-testid="input-mobile-money-txid" className="bg-white/5 border-white/15 text-white" />
+                    <CheckoutPrimaryButton
                       onClick={() => handleConfirmMobileMoney(payStep === "moncash" ? "moncash" : "natcash")}
                       disabled={payLoading}
-                      data-testid={payStep === "moncash" ? "button-confirm-moncash" : "button-confirm-natcash"}>
+                      testId={payStep === "moncash" ? "button-confirm-moncash" : "button-confirm-natcash"}
+                    >
                       {payLoading ? t("payment.processing") : t("payment.iSentMobileMoney")}
-                    </Button>
+                    </CheckoutPrimaryButton>
                   </div>
                 </>
               )}
@@ -3012,64 +4531,65 @@ export default function ListingDetail() {
                 <>
                   <DialogHeader>
                     <div className="flex items-center gap-2">
-                      <button onClick={() => setPayStep("select")} className="p-1 rounded hover:bg-muted">
+                      <button type="button" onClick={() => setPayStep("review")} className="p-1 rounded hover:bg-white/10">
                         <ChevronLeft className="h-4 w-4" />
                       </button>
-                      <DialogTitle>{t("friendPay.title")}</DialogTitle>
+                      <DialogTitle className="text-white">{t("friendPay.title")}</DialogTitle>
                     </div>
                   </DialogHeader>
                   <div className="space-y-4 mt-2">
                     {!friendRequestSent ? (
                       <>
-                        <p className="text-sm text-muted-foreground">{t("friendPay.subtitle")}</p>
+                        <p className="text-sm text-[#8B9BB8]">{t("friendPay.subtitle")}</p>
                         <div className="flex gap-2">
                           <div className="relative flex-1">
-                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#8B9BB8]" />
                             <Input
                               value={friendQuery}
                               onChange={e => setFriendQuery(e.target.value)}
                               onKeyDown={e => e.key === "Enter" && searchFriendUsers()}
                               placeholder={t("friendPay.searchPlaceholder")}
-                              className="pl-9 rounded-xl"
+                              className="pl-9 rounded-xl bg-white/5 border-white/15 text-white"
                             />
                           </div>
-                          <Button onClick={searchFriendUsers} disabled={friendSearching} className="rounded-xl">
+                          <Button onClick={searchFriendUsers} disabled={friendSearching} className="rounded-xl bg-[#2F6BFF]">
                             {friendSearching ? <div className="h-4 w-4 border-2 border-white border-t-transparent rounded-full animate-spin" /> : t("walletTransfer.search")}
                           </Button>
                         </div>
                         {friendResults.length > 0 && (
                           <div className="space-y-2 max-h-64 overflow-y-auto">
                             {friendResults.map(u => (
-                              <button
+                              <GlassCard
                                 key={u.id}
-                                type="button"
                                 onClick={() => { setFriendRecipient(u); setFriendConfirmOpen(true); }}
-                                className="w-full flex items-center gap-3 p-3 bg-card border border-border rounded-2xl hover:border-primary/50 hover:bg-accent transition-all text-left"
+                                className="p-3"
                               >
-                                <Avatar className="h-10 w-10">
-                                  <AvatarImage src={u.avatar ?? undefined} />
-                                  <AvatarFallback className="bg-primary/10 text-primary font-bold">{u.name?.[0]}</AvatarFallback>
-                                </Avatar>
-                                <div className="flex-1">
-                                  <p className="font-semibold text-sm">{u.name}</p>
-                                  {u.country && <p className="text-xs text-muted-foreground">{u.country}</p>}
+                                <div className="flex items-center gap-3">
+                                  <Avatar className="h-10 w-10">
+                                    <AvatarImage src={u.avatar ?? undefined} />
+                                    <AvatarFallback className="bg-[#2F6BFF]/20 text-[#4C8DFF] font-bold">{u.name?.[0]}</AvatarFallback>
+                                  </Avatar>
+                                  <div className="flex-1">
+                                    <p className="font-semibold text-sm text-white">{u.name}</p>
+                                    {u.country && <p className="text-xs text-[#8B9BB8]">{u.country}</p>}
+                                  </div>
+                                  <ChevronRight className="h-4 w-4 text-[#8B9BB8]" />
                                 </div>
-                                <ChevronRight className="h-4 w-4 text-muted-foreground" />
-                              </button>
+                              </GlassCard>
                             ))}
                           </div>
                         )}
                       </>
                     ) : (
                       <div className="text-center py-6">
-                        <div className="w-16 h-16 bg-green-100 dark:bg-green-900/30 rounded-full flex items-center justify-center mx-auto mb-4">
-                          <CheckCircle2 className="h-8 w-8 text-green-600" />
+                        <div className="w-16 h-16 bg-emerald-500/20 rounded-full flex items-center justify-center mx-auto mb-4">
+                          <CheckCircle2 className="h-8 w-8 text-emerald-400" />
                         </div>
-                        <h3 className="font-black text-lg mb-1">{t("friendPay.requestSent")}</h3>
-                        <p className="text-sm text-muted-foreground">{friendRecipient?.name}</p>
-                        <Button variant="outline" className="mt-4" onClick={() => setBuyNowOpen(false)}>
+                        <h3 className="font-black text-lg mb-1 text-white">{t("friendPay.requestSent")}</h3>
+                        <p className="text-sm text-[#8B9BB8]">{friendRecipient?.name}</p>
+                        <CheckoutOutlineButton className="mt-4" onClick={() => setBuyNowOpen(false)}>
                           {t("buttons.close", { defaultValue: "Fèmen" })}
-                        </Button>
+                        </CheckoutOutlineButton>
                       </div>
                     )}
                   </div>

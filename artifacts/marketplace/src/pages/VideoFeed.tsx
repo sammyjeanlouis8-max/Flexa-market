@@ -5,13 +5,16 @@ import { useTranslation } from "react-i18next";
 import {
   Heart, MessageCircle, Share2, Eye,
   Play, BadgeCheck, Loader2, X, ArrowLeft,
-  SendHorizontal, ChevronDown, Zap, Plus, ShoppingBag,
+  SendHorizontal, ChevronDown, Zap, ShoppingBag,
   MoreVertical, Pencil, Trash2, Check,
-  VolumeX, Volume2, Bookmark, Home,
+  VolumeX, Volume2, Bookmark, Flag,
 } from "lucide-react";
 
 import { useAuth } from "@/contexts/auth";
+import { useAdminCountry } from "@/contexts/admin-country";
+import { useShoppingLocation } from "@/contexts/shopping-location";
 import { useFavorites } from "@/contexts/favorites";
+import { useVideoSaves } from "@/contexts/videoSaves";
 import { useToast } from "@/hooks/use-toast";
 import { useRestriction } from "@/hooks/useRestriction";
 import { RestrictionBanner } from "@/components/RestrictionBanner";
@@ -23,8 +26,47 @@ import { cn } from "@/lib/utils";
 import { insertEmojiAtCursor } from "@/components/EmojiPickerButton";
 import TikTokEmojiPanel from "@/components/TikTokEmojiPanel";
 import BoostWizard from "@/components/BoostWizard";
+import PromoVideosBottomNav, {
+  PROMO_NAV_CONTENT_PX,
+  PROMO_NAV_SAFE_BOTTOM,
+} from "@/components/PromoVideosBottomNav";
 import { isAndroidApp } from "@/lib/androidPurchasePolicy";
-import { isAudioUnlocked, setAudioUnlocked } from "@/lib/audioUnlocked";
+import { isNativeMobileApp } from "@/lib/nativeMobileApp";
+import {
+  isAudioUnlocked,
+  setAudioUnlocked,
+  isUserMutedPreference,
+  setUserMutedPreference,
+  preferUnmutedAutoplay,
+} from "@/lib/audioUnlocked";
+import {
+  claimPromoPlayback,
+  isPromoPlaybackOwner,
+  playPromoIfOwner,
+  registerPromoVideo,
+  releasePromoPlayback,
+  silenceAllPromoVideos,
+  silencePromoVideo,
+  unregisterPromoVideo,
+} from "@/lib/promoVideoPlayerController";
+import { COUNTRY_FLAGS } from "@/lib/countries";
+import {
+  buildPromoChatDraft,
+  getPublicPromoVideoUrl,
+  openWhatsAppWithPromoVideo,
+  storePromoChatDraft,
+} from "@/lib/promoVideoContact";
+
+/** Covers iOS home-indicator AND Android WebViews that report safe-area-inset-bottom as 0. */
+const FEED_SAFE_BOTTOM = PROMO_NAV_SAFE_BOTTOM;
+
+const REPORT_REASONS = [
+  "Inappropriate or abusive content",
+  "Spam or misleading advertisement",
+  "Scam or fraud",
+  "Copyright or intellectual property",
+  "Other policy violation",
+] as const;
 
 function WhatsAppIcon({ className }: { className?: string }) {
   return (
@@ -424,6 +466,7 @@ interface VideoItem {
   description: string;
   price: number;
   currency: string;
+  country?: string | null;
   originalPrice?: number | null;
   discountPct?: number | null;
   sellerId: number;
@@ -435,9 +478,12 @@ interface VideoItem {
   sellerIsFollowing?: boolean;
   viewCount: number;
   likeCount: number;
+  saveCount?: number;
+  isSaved?: boolean;
   sharesCount: number;
   commentCount: number;
   isBoosted: boolean;
+  isVideoOnly?: boolean;
   boostEndAt: string | null;
   createdAt: string | Date;
 }
@@ -801,6 +847,7 @@ function CommentPanel({ listingId, sellerId, onClose }: { listingId: number; sel
       {/* TikTok-style emoji panel */}
       <TikTokEmojiPanel
         visible={showEmojiPanel && !isRestricted}
+        onRequestClose={() => setShowEmojiPanel(false)}
         onEmojiSelect={emoji => {
           if (textRef.current) {
             setText(insertEmojiAtCursor(textRef.current, text, emoji));
@@ -821,12 +868,14 @@ function VideoCard({
   isNext,
   onCommentOpen,
   onNext,
+  showCountryFlag = false,
 }: {
   video: VideoItem;
   isActive: boolean;
   isNext: boolean;
   onCommentOpen: (id: number) => void;
   onNext: () => void;
+  showCountryFlag?: boolean;
 }) {
   const { user, token, isLoading } = useAuth();
   const [, setLocation] = useLocation();
@@ -834,16 +883,36 @@ function VideoCard({
   const { t } = useTranslation();
   const { isRestricted, showRestrictionToast } = useRestriction();
   const { isFavorited, markFavorited, markUnfavorited } = useFavorites();
+  const { isSaved, markSaved, markUnsaved } = useVideoSaves();
   const videoRef = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
   const [pausedByUser, setPausedByUser] = useState(false);
   const liked = isFavorited(video.id);
+  const saved = isSaved(video.id);
   const [likeCount, setLikeCount] = useState(video.likeCount);
+  const [saveCount, setSaveCount] = useState(video.saveCount ?? 0);
+
+  useEffect(() => {
+    if (video.isSaved) markSaved(video.id);
+    setFollowing(video.sellerIsFollowing ?? false);
+    setSaveCount(video.saveCount ?? 0);
+    setLikeCount(video.likeCount);
+    setShareCount(video.sharesCount);
+    // Hydrate once per video id from feed payload; do not re-apply after local unsave.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [video.id]);
   const [shareCount, setShareCount] = useState(video.sharesCount);
   const [showComments, setShowComments] = useState(false);
   const [showWhatsAppBtn, setShowWhatsAppBtn] = useState(false);
   const [whatsAppDismissed, setWhatsAppDismissed] = useState(false);
   const [showHeartFlash, setShowHeartFlash] = useState(false);
+  const [showReportSheet, setShowReportSheet] = useState(false);
+  const [reporting, setReporting] = useState(false);
+  const [showAdminModSheet, setShowAdminModSheet] = useState(false);
+  const [adminRejectReason, setAdminRejectReason] = useState("");
+  const [adminModBusy, setAdminModBusy] = useState(false);
+  const isVideoAdmin =
+    !!(user as any)?.isAdmin || !!(user as any)?.isSuperAdmin || (user as any)?.role === "moderator";
   const [isLandscape, setIsLandscape] = useState(false);
   const overlayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastTapRef = useRef<number>(0);
@@ -866,7 +935,11 @@ function VideoCard({
   const hardReloadTriedRef = useRef(false);
   const [following, setFollowing] = useState(video.sellerIsFollowing ?? false);
   const [messagePending, setMessagePending] = useState(false);
-  const [muted, setMuted] = useState(false);
+  // Honor explicit user mute; otherwise prefer sound (native / prior unlock).
+  const [muted, setMuted] = useState(() =>
+    isUserMutedPreference() ? true : !preferUnmutedAutoplay(isNativeMobileApp()),
+  );
+  const [soundLocked, setSoundLocked] = useState(false);
   const [generatedThumbnail, setGeneratedThumbnail] = useState<string | null>(null);
   const [videoBuffering, setVideoBuffering] = useState(true);
   const [hasVisibleFrame, setHasVisibleFrame] = useState(false);
@@ -879,17 +952,66 @@ function VideoCard({
     }
   }, [isActive, isNext, video.thumbnailUrl]);
 
-  // Sync muted state across all VideoCard instances when audio is unlocked
+  // Register this card's <video> with the exclusive promo player controller.
   useEffect(() => {
-    const handler = (e: Event) => {
-      if (!isActiveRef.current || !visibleFrameRef.current) return;
-      const unlocked = (e as CustomEvent<boolean>).detail;
-      setMuted(!unlocked);
-      if (videoRef.current) videoRef.current.muted = !unlocked;
+    const el = videoRef.current;
+    if (!el) return;
+    registerPromoVideo(video.id, el);
+    return () => {
+      unregisterPromoVideo(video.id, el);
+      if (stallTimerRef.current) {
+        clearTimeout(stallTimerRef.current);
+        stallTimerRef.current = null;
+      }
     };
-    window.addEventListener("flexa:audio-unlocked", handler);
-    return () => window.removeEventListener("flexa:audio-unlocked", handler);
-  }, []);
+  }, [video.id]);
+
+  // Sync muted state across cards when unlock / user-mute preference changes.
+  // Never call bare play() — always go through ownership-gated playPromoIfOwner.
+  useEffect(() => {
+    const onUnlocked = (e: Event) => {
+      if (!isActiveRef.current || !visibleFrameRef.current) return;
+      if (isUserMutedPreference()) return;
+      const unlocked = (e as CustomEvent<boolean>).detail;
+      if (!unlocked) return;
+      setMuted(false);
+      setSoundLocked(false);
+      const el = videoRef.current;
+      if (!el) return;
+      el.muted = false;
+      const gen = activationGenerationRef.current;
+      void playPromoIfOwner(video.id, el, gen)?.catch(() => {});
+    };
+    const onUserMuted = (e: Event) => {
+      if (!isActiveRef.current) return;
+      const userMuted = (e as CustomEvent<boolean>).detail;
+      setMuted(userMuted);
+      if (videoRef.current) videoRef.current.muted = userMuted;
+      if (!userMuted) setSoundLocked(false);
+    };
+    const onResume = () => {
+      if (!isActiveRef.current || pausedByUser) return;
+      const el = videoRef.current;
+      if (!el) return;
+      const gen = activationGenerationRef.current;
+      if (!isPromoPlaybackOwner(video.id, gen)) {
+        claimPromoPlayback(video.id, el, gen);
+      }
+      if (isUserMutedPreference()) {
+        el.muted = true;
+        setMuted(true);
+      }
+      void playPromoIfOwner(video.id, el, gen)?.catch(() => {});
+    };
+    window.addEventListener("flexa:audio-unlocked", onUnlocked);
+    window.addEventListener("flexa:user-muted", onUserMuted);
+    window.addEventListener("flexa:promo-resume", onResume);
+    return () => {
+      window.removeEventListener("flexa:audio-unlocked", onUnlocked);
+      window.removeEventListener("flexa:user-muted", onUserMuted);
+      window.removeEventListener("flexa:promo-resume", onResume);
+    };
+  }, [pausedByUser, video.id]);
 
   const cancelVisualReadinessChecks = useCallback(() => {
     if (visualReadyTimerRef.current) {
@@ -931,9 +1053,19 @@ function VideoCard({
     setHasVisibleFrame(true);
     setVideoBuffering(false);
     setLoadFailed(false);
-    const shouldMute = !isAudioUnlocked();
-    el.muted = shouldMute;
-    setMuted(shouldMute);
+    // Preserve an already-unmuted stream. Re-forcing mute here would undo a
+    // successful unmuted autoplay before session unlock is written.
+    if (isUserMutedPreference()) {
+      el.muted = true;
+      setMuted(true);
+      setSoundLocked(false);
+      return true;
+    }
+    const wantSound = !el.muted || isAudioUnlocked() || isNativeMobileApp();
+    el.muted = !wantSound;
+    setMuted(!wantSound);
+    setSoundLocked(!wantSound);
+    if (wantSound) setAudioUnlocked(true);
     return true;
   }, [cancelVisualReadinessChecks]);
 
@@ -961,10 +1093,13 @@ function VideoCard({
     const resume = () => {
       pendingReloadResumeRef.current = null;
       if (!isActiveRef.current || activationGenerationRef.current !== generation) return;
+      if (!isPromoPlaybackOwner(video.id, generation)) return;
       if (resumeAt > 0 && Number.isFinite(resumeAt)) {
         try { el.currentTime = resumeAt; } catch { /* ignore */ }
       }
-      el.play().catch(showPlaybackFailure);
+      const playPromise = playPromoIfOwner(video.id, el, generation);
+      if (playPromise) playPromise.catch(showPlaybackFailure);
+      else showPlaybackFailure();
     };
     pendingReloadResumeRef.current = { element: el, listener: resume };
     el.addEventListener("loadedmetadata", resume, { once: true });
@@ -975,7 +1110,7 @@ function VideoCard({
       cancelPendingReloadResume();
       return false;
     }
-  }, [cancelPendingReloadResume, cancelVisualReadinessChecks, showPlaybackFailure]);
+  }, [cancelPendingReloadResume, cancelVisualReadinessChecks, showPlaybackFailure, video.id]);
 
   const scheduleFramePresentationCheck = useCallback((el: HTMLVideoElement) => {
     if (!isActiveRef.current || visibleFrameRef.current) return;
@@ -1025,15 +1160,18 @@ function VideoCard({
 
   const handleVideoStall = useCallback(() => {
     const el = videoRef.current;
-    if (!el || !isActive || el.paused) return;
+    if (!el || !isActiveRef.current || el.paused) return;
     if (stallTimerRef.current) clearTimeout(stallTimerRef.current);
+    const generation = activationGenerationRef.current;
     stallTimerRef.current = setTimeout(() => {
       const v = videoRef.current;
-      if (!v || v.paused || v.readyState >= 3) return;
+      if (!v || !isActiveRef.current || activationGenerationRef.current !== generation) return;
+      if (!isPromoPlaybackOwner(video.id, generation)) return;
+      if (v.paused || v.readyState >= 3) return;
       // Gentle recovery first: nudge playback without destroying the buffer.
       // Calling v.load() resets the element and re-downloads from scratch, which
       // on slow connections turns a brief buffer wait into a visible freeze loop.
-      v.play().catch(() => {});
+      void playPromoIfOwner(video.id, v, generation)?.catch(() => {});
       stallAttemptsRef.current += 1;
       // Hard-reload only as a last resort and only ONCE per activation, when the
       // element is still essentially empty (readyState < 2 = no current frame).
@@ -1043,22 +1181,46 @@ function VideoCard({
         if (!hardReloadVideoOnce(v)) showPlaybackFailure();
       }
     }, 3000);
-  }, [hardReloadVideoOnce, isActive, showPlaybackFailure]);
+  }, [hardReloadVideoOnce, showPlaybackFailure, video.id]);
 
   const handleMuteToggle = useCallback(() => {
-    const nowUnlocked = muted;
-    setAudioUnlocked(nowUnlocked);
-    setMuted(!nowUnlocked);
-    if (videoRef.current) videoRef.current.muted = !nowUnlocked;
-  }, [muted]);
+    if (!isActiveRef.current) return;
+    const turnOn = muted; // currently muted → unmute
+    if (turnOn) {
+      setUserMutedPreference(false);
+      setAudioUnlocked(true);
+      setSoundLocked(false);
+      setMuted(false);
+      const el = videoRef.current;
+      if (el) {
+        el.muted = false;
+        const gen = activationGenerationRef.current;
+        void playPromoIfOwner(video.id, el, gen)?.catch(() => {});
+      }
+    } else {
+      // Explicit mute — remember across video switches; keep unlock so we
+      // know the platform allows sound when they unmute later.
+      setUserMutedPreference(true);
+      setMuted(true);
+      setSoundLocked(false);
+      if (videoRef.current) videoRef.current.muted = true;
+    }
+  }, [muted, video.id]);
 
-  // Auto-play / pause + WhatsApp overlay + impression tracking + skip countdown
+  // Auto-play / pause + WhatsApp overlay + impression tracking + skip countdown.
+  // CRITICAL: every play path is ownership-gated. Cleanup MUST silence audio
+  // immediately so Video A cannot keep playing after the user scrolls to Video B.
   useEffect(() => {
     const el = videoRef.current;
     if (!el) return;
     isActiveRef.current = isActive;
     activationGenerationRef.current += 1;
     cancelPendingReloadResume();
+    if (stallTimerRef.current) {
+      clearTimeout(stallTimerRef.current);
+      stallTimerRef.current = null;
+    }
+
     if (isActive) {
       // A newly visible card always starts in autoplay mode. Do not carry the
       // previous card's paused UI into this one while its first frame buffers.
@@ -1072,21 +1234,60 @@ function VideoCard({
       setVideoBuffering(true);
       setLoadFailed(false);
 
+      const activationGeneration = activationGenerationRef.current;
+      claimPromoPlayback(video.id, el, activationGeneration);
+
       const tryPlay = () => {
         if (!isActiveRef.current || activationGenerationRef.current !== activationGeneration) return;
-        // Every automatically activated card starts muted until its first visible
-        // frame. If the user had already unlocked audio, markVisibleFrame restores
-        // sound as soon as video and audio can begin together.
-        el.muted = true;
-        setMuted(true);
+        if (!isPromoPlaybackOwner(video.id, activationGeneration)) return;
+        // Prefer unmuted autoplay wherever the platform permits it (native
+        // WebViews, prior unlock, and browsers that allow sound). Rejected
+        // unmuted play falls back to muted + minimal tap-for-sound hint.
+        // Explicit user mute is preserved across video switches.
+        const playMutedFallback = (showHint: boolean) => {
+          if (!isActiveRef.current || activationGenerationRef.current !== activationGeneration) return;
+          if (!isPromoPlaybackOwner(video.id, activationGeneration)) return;
+          el.muted = true;
+          setMuted(true);
+          setSoundLocked(showHint && !isUserMutedPreference());
+          void playPromoIfOwner(video.id, el, activationGeneration)?.catch(() => {});
+        };
+
+        if (isUserMutedPreference()) {
+          playMutedFallback(false);
+          return;
+        }
 
         // Safari/WebViews commonly reject play() transiently while a newly active
         // element is changing source or has not loaded data yet. Keep the card in
         // autoplay mode and retry from media-readiness events; only an actual media
         // error or the bounded visible-frame timeout should enter retry UI.
-        void el.play().catch(() => {});
+        el.muted = false;
+        setMuted(false);
+        setSoundLocked(false);
+        const playPromise = playPromoIfOwner(video.id, el, activationGeneration);
+        if (!playPromise) return;
+        void playPromise.then(() => {
+          if (!isActiveRef.current || activationGenerationRef.current !== activationGeneration) return;
+          if (!isPromoPlaybackOwner(video.id, activationGeneration)) return;
+          setAudioUnlocked(true);
+          setSoundLocked(false);
+        }).catch(() => {
+          if (!isActiveRef.current || activationGenerationRef.current !== activationGeneration) return;
+          if (!isPromoPlaybackOwner(video.id, activationGeneration)) return;
+          // If sound was already unlocked this session, keep trying unmuted so
+          // switching videos does not drop audio after a transient rejection.
+          if (isAudioUnlocked() || isNativeMobileApp()) {
+            el.muted = false;
+            setMuted(false);
+            const retry = playPromoIfOwner(video.id, el, activationGeneration);
+            if (retry) void retry.catch(() => playMutedFallback(true));
+            else playMutedFallback(true);
+            return;
+          }
+          playMutedFallback(true);
+        });
       };
-      const activationGeneration = activationGenerationRef.current;
       el.addEventListener("canplay", tryPlay);
       el.addEventListener("loadeddata", tryPlay);
 
@@ -1100,36 +1301,99 @@ function VideoCard({
       overlayTimerRef.current = setTimeout(() => setShowWhatsAppBtn(true), 1500);
       fetch(`/api/videos/${video.id}/impression`, {
         method: "POST",
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          source: "promo_feed",
+          device: /Mobi|Android/i.test(navigator.userAgent) ? "mobile" : "desktop",
+        }),
       }).catch(() => {});
 
+      // Qualified video view after ~3s of active playback + 5s retention marker
+      const postProgress = (marker: number, watchMs: number, type: string) => {
+        if (!isActiveRef.current || activationGenerationRef.current !== activationGeneration) return;
+        fetch("/api/boost-analytics/events", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify({
+            listingId: video.id,
+            type,
+            source: "promo_feed",
+            device: /Mobi|Android/i.test(navigator.userAgent) ? "mobile" : "desktop",
+            watchMs,
+            progressMarker: marker,
+            dedupeKey: `watch:${video.id}:${marker}:${new Date().toISOString().slice(0, 13)}`,
+          }),
+        }).catch(() => {});
+      };
+      const viewTimer = window.setTimeout(() => postProgress(3, 3000, "video_view"), 3000);
+      const retain5Timer = window.setTimeout(() => postProgress(5, 5000, "watch_progress"), 5000);
+
+      const onTimeUpdate = () => {
+        if (!isActiveRef.current || !el.duration || !Number.isFinite(el.duration)) return;
+        const pct = Math.floor((el.currentTime / el.duration) * 100);
+        for (const marker of [25, 50, 75, 100] as const) {
+          const seen = ((el as any).__baMarkers as Set<number> | undefined)
+            ?? ((el as any).__baMarkers = new Set<number>());
+          if (pct >= marker && !seen.has(marker)) {
+            seen.add(marker);
+            postProgress(marker, Math.round(el.currentTime * 1000), "watch_progress");
+          }
+        }
+      };
+      el.addEventListener("timeupdate", onTimeUpdate);
+
       return () => {
+        window.clearTimeout(viewTimer);
+        window.clearTimeout(retain5Timer);
+        el.removeEventListener("timeupdate", onTimeUpdate);
         el.removeEventListener("canplay", tryPlay);
         el.removeEventListener("loadeddata", tryPlay);
         activationGenerationRef.current += 1;
         isActiveRef.current = false;
         cancelPendingReloadResume();
         cancelVisualReadinessChecks();
+        if (stallTimerRef.current) {
+          clearTimeout(stallTimerRef.current);
+          stallTimerRef.current = null;
+        }
         if (overlayTimerRef.current) clearTimeout(overlayTimerRef.current);
+        // Immediately stop audio/video — do not wait for the inactive branch.
+        releasePromoPlayback(video.id, el, activationGeneration);
+        setPlaying(false);
       };
-    } else {
-      cancelPendingReloadResume();
-      cancelVisualReadinessChecks();
-      el.pause();
-      setPlaying(false);
-      setShowComments(false);
-      if (overlayTimerRef.current) clearTimeout(overlayTimerRef.current);
-      setShowWhatsAppBtn(false);
-      setWhatsAppDismissed(false);
     }
+
+    // Inactive: silence this card so it cannot leak audio while off-screen.
+    cancelPendingReloadResume();
+    cancelVisualReadinessChecks();
+    releasePromoPlayback(video.id, el);
+    silencePromoVideo(el);
+    setPlaying(false);
+    setShowComments(false);
+    if (overlayTimerRef.current) clearTimeout(overlayTimerRef.current);
+    setShowWhatsAppBtn(false);
+    setWhatsAppDismissed(false);
     return () => {
       if (overlayTimerRef.current) clearTimeout(overlayTimerRef.current);
+      if (stallTimerRef.current) {
+        clearTimeout(stallTimerRef.current);
+        stallTimerRef.current = null;
+      }
     };
-  }, [armVisualReadinessCheck, cancelPendingReloadResume, cancelVisualReadinessChecks, isActive]);
+  }, [armVisualReadinessCheck, cancelPendingReloadResume, cancelVisualReadinessChecks, isActive, video.id]);
 
-  // Touch handlers: hold-to-pause + double-tap like + single-tap mute
+  // Touch handlers: hold-to-pause + double-tap like + single-tap mute.
+  // Swipe landings on a deactivated card must NEVER restart its audio.
   const handleTouchStart = useCallback(() => {
+    if (!isActiveRef.current) return;
     holdTimerRef.current = setTimeout(() => {
+      if (!isActiveRef.current) return;
       isPausedByHoldRef.current = true;
       videoRef.current?.pause();
       setPlaying(false);
@@ -1141,9 +1405,17 @@ function VideoCard({
       clearTimeout(holdTimerRef.current);
       holdTimerRef.current = null;
     }
+    if (!isActiveRef.current) {
+      isPausedByHoldRef.current = false;
+      return;
+    }
     if (isPausedByHoldRef.current) {
       isPausedByHoldRef.current = false;
-      videoRef.current?.play().catch(() => {});
+      const el = videoRef.current;
+      if (el) {
+        const gen = activationGenerationRef.current;
+        void playPromoIfOwner(video.id, el, gen)?.catch(() => {});
+      }
       setPlaying(true);
       return;
     }
@@ -1154,6 +1426,14 @@ function VideoCard({
         markFavorited(video.id);
         setLikeCount(c => c + 1);
         fetch(`/api/favorites/${video.id}`, { method: "POST", headers: { Authorization: `Bearer ${token ?? ""}` } }).catch(() => {});
+        fetch("/api/boost-analytics/events", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify({ listingId: video.id, type: "save", source: "promo_feed" }),
+        }).catch(() => {});
       }
       setShowHeartFlash(true);
       setTimeout(() => setShowHeartFlash(false), 800);
@@ -1161,23 +1441,28 @@ function VideoCard({
       lastTapRef.current = now;
       // Ignore single-tap if the video just became active (scroll gesture lands on card)
       if (Date.now() - activatedAtRef.current < 500) return;
+      if (!isActiveRef.current) return;
       const el = videoRef.current;
       if (!el) return;
-      // First meaningful tap enables sound. Autoplay is forced muted by the browser,
-      // so the very first user gesture should turn sound ON (the #1 user complaint),
-      // not pause the video. Once unmuted, single-tap toggles play/pause as usual.
-      if (el.muted || muted) {
+      const gen = activationGenerationRef.current;
+      // First meaningful tap enables sound when the browser blocked unmuted
+      // autoplay (or user had not unmuted yet). Once sound is on, single-tap
+      // toggles play/pause as usual. Explicit mute uses the mute button.
+      if ((el.muted || muted || soundLocked) && !isUserMutedPreference()) {
+        setUserMutedPreference(false);
         setAudioUnlocked(true);
+        setSoundLocked(false);
         setMuted(false);
         el.muted = false;
-        el.play().catch(() => {});
+        void playPromoIfOwner(video.id, el, gen)?.catch(() => {});
         setPlaying(true);
         return;
       }
       // single-tap toggles play/pause
       if (el.paused) {
         setPausedByUser(false);
-        el.play().catch(showPlaybackFailure);
+        const playPromise = playPromoIfOwner(video.id, el, gen);
+        if (playPromise) playPromise.catch(showPlaybackFailure);
         setPlaying(true);
       } else {
         setPausedByUser(true);
@@ -1185,7 +1470,7 @@ function VideoCard({
         setPlaying(false);
       }
     }
-  }, [liked, token, video.id, muted, showPlaybackFailure]);
+  }, [liked, token, video.id, muted, soundLocked, showPlaybackFailure]);
 
   const handleLike = async () => {
     if (!user) { if (!isLoading) setLocation("/auth/login"); return; }
@@ -1211,8 +1496,97 @@ function VideoCard({
     }
   };
 
-  const handleSave = () => {
-    void handleLike();
+  const handleSave = async () => {
+    if (!user) { if (!isLoading) setLocation("/auth/login"); return; }
+    if (isRestricted) { showRestrictionToast(); return; }
+    const wasSaved = saved;
+    if (wasSaved) {
+      markUnsaved(video.id);
+      setSaveCount(c => Math.max(0, c - 1));
+    } else {
+      markSaved(video.id);
+      setSaveCount(c => c + 1);
+    }
+    try {
+      const response = await fetch(`/api/video-saves/${video.id}`, {
+        method: wasSaved ? "DELETE" : "POST",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!response.ok) throw new Error("Save request failed");
+      if (!wasSaved) {
+        fetch("/api/boost-analytics/events", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify({ listingId: video.id, type: "save", source: "promo_feed" }),
+        }).catch(() => {});
+      }
+    } catch {
+      if (wasSaved) { markSaved(video.id); setSaveCount(c => c + 1); }
+      else { markUnsaved(video.id); setSaveCount(c => Math.max(0, c - 1)); }
+    }
+  };
+
+  const handleFollowToggle = async (e?: React.MouseEvent | React.TouchEvent) => {
+    e?.preventDefault();
+    e?.stopPropagation();
+    if (!user) {
+      if (!isLoading) setLocation("/auth/login");
+      return;
+    }
+    if (!token || user.id === video.sellerId) return;
+    const wasFollowing = following;
+    setFollowing(!wasFollowing);
+    try {
+      const response = await fetch(`/api/users/${video.sellerId}/follow`, {
+        method: wasFollowing ? "DELETE" : "POST",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!response.ok) throw new Error("Follow request failed");
+    } catch {
+      setFollowing(wasFollowing);
+      toast({
+        title: t("errors.serverError", { defaultValue: "Something went wrong" }),
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleReport = async (reason: string) => {
+    if (!user) { if (!isLoading) setLocation("/auth/login"); return; }
+    if (!token || reporting) return;
+    setReporting(true);
+    try {
+      const response = await fetch("/api/reports", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          targetType: "listing",
+          targetId: video.id,
+          reason,
+        }),
+      });
+      if (!response.ok) throw new Error("Report failed");
+      setShowReportSheet(false);
+      toast({
+        title: t("videoFeed.reportSubmitted", { defaultValue: "Report submitted" }),
+        description: t("videoFeed.reportThanks", {
+          defaultValue: "Thanks — our team will review this promotional video.",
+        }),
+      });
+    } catch {
+      toast({
+        title: t("errors.serverError", { defaultValue: "Something went wrong" }),
+        variant: "destructive",
+      });
+    } finally {
+      setReporting(false);
+    }
   };
 
   const handleMessageSeller = async () => {
@@ -1238,7 +1612,20 @@ function VideoCard({
       });
       if (!response.ok) throw new Error("Conversation request failed");
       const conversation = await response.json();
-      setLocation(`/messages/${conversation.id}`);
+      const videoUrl = getPublicPromoVideoUrl(video.id, window.location.origin);
+      // Prefill composer — user reviews and sends (never auto-send).
+      storePromoChatDraft(conversation.id, {
+        text: buildPromoChatDraft({
+          videoId: video.id,
+          title: video.title,
+          origin: window.location.origin,
+        }),
+        videoId: video.id,
+        videoTitle: video.title,
+        videoUrl,
+        thumbnailUrl: video.thumbnailUrl ?? null,
+      });
+      setLocation(`/messages/${conversation.id}?composeVideo=${video.id}`);
     } catch {
       toast({
         title: t("errors.serverError"),
@@ -1252,17 +1639,41 @@ function VideoCard({
 
   const handleShare = async () => {
     if (isRestricted) { showRestrictionToast(); return; }
-    const url = `${window.location.origin}/videos?video=${video.id}`;
+    const url = getPublicPromoVideoUrl(video.id, window.location.origin);
+    let sharedOrCopied = false;
     try {
-      if (navigator.share) {
-        await navigator.share({ title: video.title, url });
-      } else {
+      if (typeof navigator.share === "function") {
+        await navigator.share({ title: video.title, text: video.title, url });
+        sharedOrCopied = true;
+      }
+    } catch (err) {
+      // AbortError = user cancelled native sheet — do not fall through to copy.
+      if ((err as DOMException)?.name === "AbortError") return;
+    }
+    if (!sharedOrCopied) {
+      try {
         await navigator.clipboard.writeText(url);
         toast({ title: t("videoFeed.shareLinkCopied") });
+        sharedOrCopied = true;
+      } catch {
+        toast({
+          title: t("videoFeed.shareLinkCopied"),
+          description: url,
+        });
+        sharedOrCopied = true;
       }
-      fetch(`/api/listings/${video.id}/share`, { method: "POST" }).catch(() => {});
-      setShareCount(c => c + 1);
-    } catch { /* user cancelled */ }
+    }
+    if (!sharedOrCopied) return;
+    fetch(`/api/listings/${video.id}/share`, { method: "POST" }).catch(() => {});
+    fetch("/api/boost-analytics/events", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({ listingId: video.id, type: "share", source: "promo_feed" }),
+    }).catch(() => {});
+    setShareCount(c => c + 1);
   };
 
   const handleCommentOpen = () => {
@@ -1272,7 +1683,7 @@ function VideoCard({
   };
 
   const trackBuyClick = useCallback(() => {
-    const headers: Record<string, string> = {};
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
     if (token) headers.Authorization = `Bearer ${token}`;
     const selectedCountry = typeof window !== "undefined"
       ? new URLSearchParams(window.location.search).get("country")
@@ -1281,6 +1692,10 @@ function VideoCard({
     fetch(`/api/videos/${video.id}/buy-click${suffix}`, {
       method: "POST",
       headers,
+      body: JSON.stringify({
+        source: "promo_feed",
+        device: /Mobi|Android/i.test(navigator.userAgent) ? "mobile" : "desktop",
+      }),
     }).catch(() => {});
   }, [token, video.id]);
 
@@ -1288,13 +1703,14 @@ function VideoCard({
     trackBuyClick();
     // Prefer boost-specific WhatsApp number, fall back to seller's profile phone
     const rawPhone = video.sellerWhatsapp || video.sellerPhone || "";
-    const phone = rawPhone.replace(/[^\d+]/g, "").replace(/^\+/, "");
-    if (!phone) return; // no number available — button should be hidden
-    const msg = encodeURIComponent(
-      `Bonjou! Mwen wè videyo pwodwi ou a sou FLEXA MARKET epi mwen enterese. Èske ou disponib?`
-    );
-    window.open(`https://wa.me/${phone}?text=${msg}`, "_blank", "noopener,noreferrer");
-  }, [trackBuyClick, video.sellerWhatsapp, video.sellerPhone]);
+    if (!rawPhone) return;
+    openWhatsAppWithPromoVideo({
+      phone: rawPhone,
+      videoId: video.id,
+      title: video.title,
+      origin: window.location.origin,
+    });
+  }, [trackBuyClick, video.sellerWhatsapp, video.sellerPhone, video.id, video.title]);
 
   if (!video.videoUrl) return null;
 
@@ -1329,10 +1745,14 @@ function VideoCard({
       <video
         ref={(el) => {
           (videoRef as React.MutableRefObject<HTMLVideoElement | null>).current = el;
-          if (el) el.muted = !isAudioUnlocked();
+          // Inactive cards must stay muted even if React mute state is stale from
+          // a prior activation — otherwise a re-render undoes silencePromoVideo
+          // and previous-ad audio leaks while the next card is on screen.
+          if (el) el.muted = isActive ? muted : true;
         }}
         src={video.videoUrl ?? undefined}
         playsInline
+        muted={isActive ? muted : true}
         preload={isActive ? "auto" : isNext ? "metadata" : "none"}
         poster={video.thumbnailUrl ?? generatedThumbnail ?? undefined}
         className={`absolute inset-0 w-full h-full ${isLandscape ? "object-contain" : "object-cover"}`}
@@ -1395,6 +1815,7 @@ function VideoCard({
           className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 bg-black/30 text-white"
           onClick={(e) => {
             e.stopPropagation();
+            if (!isActiveRef.current) return;
             const el = videoRef.current;
             if (!el) return;
             cancelVisualReadinessChecks();
@@ -1405,8 +1826,12 @@ function VideoCard({
             setHasVisibleFrame(false);
             setLoadFailed(false);
             setVideoBuffering(true);
+            const gen = activationGenerationRef.current;
+            claimPromoPlayback(video.id, el, gen);
             el.load();
-            el.play().catch(showPlaybackFailure);
+            const playPromise = playPromoIfOwner(video.id, el, gen);
+            if (playPromise) playPromise.catch(showPlaybackFailure);
+            else showPlaybackFailure();
           }}
           onTouchStart={(e) => e.stopPropagation()}
           onTouchEnd={(e) => e.stopPropagation()}
@@ -1424,6 +1849,12 @@ function VideoCard({
         style={{ height: "120px", background: "linear-gradient(to bottom, rgba(0,0,0,0.45) 0%, transparent 100%)" }}
       />
 
+      {showCountryFlag && video.country && (
+        <span className="absolute left-3 top-3 z-20 inline-flex items-center rounded-full bg-black/55 px-2 py-0.5 text-[11px] font-bold text-white backdrop-blur-sm">
+          {COUNTRY_FLAGS[video.country] ?? "🌍"} {video.country}
+        </span>
+      )}
+
       {/* ── Mute / unmute toggle (top-right) ── */}
       {/* onClick fires once on both desktop (click) and mobile (tap-end), so we      */}
       {/* stop touch propagation without calling the handler — avoiding a double-toggle */}
@@ -1437,25 +1868,29 @@ function VideoCard({
         {muted ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
       </button>
 
-      {/* ── "Tap for sound" hint — only while muted & active, so users discover audio ── */}
-      {muted && isActive && !loadFailed && (
-        <button
-          className="absolute left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 bg-black/55 backdrop-blur-sm rounded-full pl-2.5 pr-3 py-1.5 text-white text-xs font-semibold shadow-lg animate-pulse"
-          style={{ top: "calc(env(safe-area-inset-top, 16px) + 64px)" }}
-          onClick={e => { e.stopPropagation(); handleMuteToggle(); }}
-          onTouchStart={e => e.stopPropagation()}
-          onTouchEnd={e => e.stopPropagation()}
-          aria-label="Unmute"
+      {/* Minimal tap-for-sound when browser blocked unmuted autoplay */}
+      {isActive && soundLocked && muted && !pausedByUser && !loadFailed && (
+        <div
+          className="absolute inset-0 z-[15] flex items-center justify-center pointer-events-none"
+          aria-live="polite"
         >
-          <VolumeX className="h-4 w-4" />
-          {t("videoFeed.tapForSound", { defaultValue: "Tape pou son" })}
-        </button>
+          <div className="flex items-center gap-2 rounded-full bg-black/70 px-4 py-2">
+            <VolumeX className="h-4 w-4 text-white" />
+            <span className="text-sm font-semibold text-white">
+              {t("tr.tapForSound", { defaultValue: "Tap for sound" })}
+            </span>
+          </div>
+        </div>
       )}
 
-      {/* ── Bottom gradient ── */}
+      {/* ── Bottom gradient — light only for caption legibility; video must
+          still read through behind the transparent tab icons. ── */}
       <div
         className="absolute inset-x-0 bottom-0 pointer-events-none"
-        style={{ height: "260px", background: "linear-gradient(to top, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.4) 60%, transparent 100%)" }}
+        style={{
+          height: "100px",
+          background: "linear-gradient(to top, rgba(0,0,0,0.22) 0%, rgba(0,0,0,0.06) 55%, transparent 100%)",
+        }}
       />
 
       {/* ── Pause overlay ── */}
@@ -1480,14 +1915,20 @@ function VideoCard({
       {/* ── Right-side engagement column — pure TikTok style ── */}
       <div
         className="absolute right-2 z-10 flex flex-col items-center gap-3.5"
-        style={{ bottom: "calc(88px + env(safe-area-inset-bottom, 0px))" }}
+        style={{ bottom: `calc(${PROMO_NAV_CONTENT_PX + 36}px + ${FEED_SAFE_BOTTOM})` }}
         onClick={e => e.stopPropagation()}
         onTouchStart={e => e.stopPropagation()}
         onTouchEnd={e => e.stopPropagation()}
       >
-        {/* Seller avatar + follow "+" badge overlapping bottom */}
+        {/* Seller avatar + follow / unfollow badge → video profile */}
         <div className="flex flex-col items-center mb-1">
-          <Link href={`/profile/${video.sellerId}`}>
+          <Link
+            href={`/videos/profile/${video.sellerId}`}
+            onClick={() => {
+              try { videoRef.current?.pause(); } catch { /* ok */ }
+              setPlaying(false);
+            }}
+          >
             <div className="relative">
               <Avatar className="h-12 w-12 border-2 border-white shadow-lg">
                 <AvatarImage src={video.sellerAvatar ?? undefined} />
@@ -1495,33 +1936,22 @@ function VideoCard({
                   {video.sellerName?.[0] ?? "?"}
                 </AvatarFallback>
               </Avatar>
-              {!following && user?.id !== video.sellerId && (
+              {user?.id !== video.sellerId && (
                 <button
                   type="button"
-                  onClick={async e => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    if (!user) {
-                      if (!isLoading) setLocation("/auth/login");
-                      return;
-                    }
-                    if (!token) return;
-                    setFollowing(true);
-                    try {
-                      const response = await fetch(`/api/users/${video.sellerId}/follow`, {
-                        method: "POST",
-                        headers: { Authorization: `Bearer ${token}` },
-                      });
-                      if (!response.ok) throw new Error("Follow request failed");
-                    } catch {
-                      setFollowing(false);
-                    }
-                  }}
-                  className="absolute -bottom-2 left-1/2 -translate-x-1/2 w-5 h-5 bg-primary rounded-full flex items-center justify-center shadow border-[1.5px] border-black active:scale-90 transition-transform z-10"
-                  aria-label={t("videoFeed.follow", { defaultValue: "Swiv" })}
+                  onClick={handleFollowToggle}
+                  className={cn(
+                    "absolute -bottom-2 left-1/2 -translate-x-1/2 w-5 h-5 rounded-full flex items-center justify-center shadow border-[1.5px] border-black active:scale-90 transition-transform z-10",
+                    following ? "bg-white" : "bg-[#FE2C55]",
+                  )}
+                  aria-label={following
+                    ? t("videoFeed.unfollow", { defaultValue: "Unfollow" })
+                    : t("videoFeed.follow", { defaultValue: "Follow" })}
                   data-testid={`button-follow-seller-${video.sellerId}`}
                 >
-                  <span className="text-white text-[11px] font-black leading-none">+</span>
+                  {following
+                    ? <Check className="h-3 w-3 text-black" strokeWidth={3} />
+                    : <span className="text-white text-[11px] font-black leading-none">+</span>}
                 </button>
               )}
             </div>
@@ -1553,12 +1983,14 @@ function VideoCard({
           <span className="text-white text-[12px] font-semibold drop-shadow-md tabular-nums">{formatCount(video.commentCount)}</span>
         </button>
 
-        {/* Save — favorites are the marketplace's persisted saved-items model */}
-        <button type="button" onClick={handleSave} className="flex flex-col items-center gap-0.5 active:scale-90 transition-transform" data-testid={`button-save-video-${video.id}`}>
+        {/* Favorites / Save — persisted promo_video_saves (separate from likes) */}
+        <button type="button" onClick={() => void handleSave()} className="flex flex-col items-center gap-0.5 active:scale-90 transition-transform" data-testid={`button-save-video-${video.id}`}>
           <span className="flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-black/35 backdrop-blur-md">
-            <Bookmark className={cn("h-[25px] w-[25px] transition-colors", liked ? "fill-amber-400 text-amber-400" : "text-white")} />
+            <Bookmark className={cn("h-[25px] w-[25px] transition-colors", saved ? "fill-amber-400 text-amber-400" : "text-white")} />
           </span>
-          <span className="text-[10px] font-semibold text-white drop-shadow-md">{t("videoFeed.save", { defaultValue: "Sove" })}</span>
+          <span className="text-white text-[12px] font-semibold drop-shadow-md tabular-nums">
+            {saveCount > 0 ? formatCount(saveCount) : t("videoFeed.save", { defaultValue: "Save" })}
+          </span>
         </button>
 
         {/* Share */}
@@ -1569,6 +2001,41 @@ function VideoCard({
           <span className="text-white text-[12px] font-semibold drop-shadow-md tabular-nums">{formatCount(shareCount)}</span>
         </button>
 
+        {/* Report */}
+        <button
+          type="button"
+          onClick={() => {
+            if (!user) { if (!isLoading) setLocation("/auth/login"); return; }
+            setShowReportSheet(true);
+          }}
+          className="flex flex-col items-center gap-0.5 active:scale-90 transition-transform"
+          data-testid={`button-report-video-${video.id}`}
+        >
+          <span className="flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-black/35 backdrop-blur-md">
+            <Flag className="h-[22px] w-[22px] text-white" />
+          </span>
+          <span className="text-[10px] font-semibold text-white drop-shadow-md">
+            {t("videoFeed.report", { defaultValue: "Report" })}
+          </span>
+        </button>
+
+        {isVideoAdmin && (
+          <button
+            type="button"
+            onClick={() => {
+              setAdminRejectReason("");
+              setShowAdminModSheet(true);
+            }}
+            className="flex flex-col items-center gap-0.5 active:scale-90 transition-transform"
+            data-testid={`button-admin-mod-video-${video.id}`}
+          >
+            <span className="flex h-11 w-11 items-center justify-center rounded-full border border-red-400/40 bg-red-600/40 backdrop-blur-md">
+              <MoreVertical className="h-[22px] w-[22px] text-white" />
+            </span>
+            <span className="text-[10px] font-semibold text-white drop-shadow-md">Admin</span>
+          </button>
+        )}
+
       </div>
 
       {/* ── Product CTA Card — slides up after 1.5s ── */}
@@ -1576,8 +2043,8 @@ function VideoCard({
         className="absolute left-3 right-16 z-20"
         style={{
           bottom: showWhatsAppOverlay
-            ? "calc(104px + env(safe-area-inset-bottom, 0px))"
-            : "calc(80px + env(safe-area-inset-bottom, 0px))",
+            ? `calc(${PROMO_NAV_CONTENT_PX + 52}px + ${FEED_SAFE_BOTTOM})`
+            : `calc(${PROMO_NAV_CONTENT_PX + 28}px + ${FEED_SAFE_BOTTOM})`,
           opacity: showWhatsAppOverlay ? 1 : 0,
           transform: showWhatsAppOverlay ? "translateY(0px) scale(1)" : "translateY(14px) scale(0.97)",
           transition: "opacity 0.4s cubic-bezier(0.16,1,0.3,1), transform 0.4s cubic-bezier(0.16,1,0.3,1), bottom 0.4s cubic-bezier(0.16,1,0.3,1)",
@@ -1624,7 +2091,7 @@ function VideoCard({
               <Link href={`/listings/${video.id}`} onClick={trackBuyClick}>
                 <span className="flex items-center gap-1.5 bg-primary text-white font-black px-3 py-1.5 rounded-lg shadow-lg text-[11px] leading-none whitespace-nowrap">
                   <ShoppingBag className="h-3 w-3" />
-                  Achte
+                  {t("videoFeed.buy")}
                 </span>
               </Link>
             )}
@@ -1646,14 +2113,20 @@ function VideoCard({
       {/* ── Bottom info overlay — TikTok exact layout ── */}
       <div
         className="absolute bottom-0 left-0 right-14 px-4 z-10"
-        style={{ paddingBottom: "calc(76px + env(safe-area-inset-bottom, 0px))" }}
+        style={{ paddingBottom: `calc(${PROMO_NAV_CONTENT_PX + 24}px + ${FEED_SAFE_BOTTOM})` }}
         onClick={e => e.stopPropagation()}
         onTouchStart={e => e.stopPropagation()}
         onTouchEnd={e => e.stopPropagation()}
       >
-        {/* @username + verified */}
+        {/* @username + verified → video profile */}
         <div className="mb-1 flex items-center gap-2">
-          <Link href={`/profile/${video.sellerId}`}>
+          <Link
+            href={`/videos/profile/${video.sellerId}`}
+            onClick={() => {
+              try { videoRef.current?.pause(); } catch { /* ok */ }
+              setPlaying(false);
+            }}
+          >
             <p className="flex w-fit items-center gap-1.5 text-[15px] font-bold text-white drop-shadow-md">
               @{video.sellerName}
               {video.sellerIsVerified && <BadgeCheck className="h-3.5 w-3.5 shrink-0 text-primary" />}
@@ -1722,13 +2195,149 @@ function VideoCard({
           onClose={() => setShowComments(false)}
         />
       )}
+
+      {/* ── Report sheet ── */}
+      {showReportSheet && (
+        <div
+          className="absolute inset-0 z-40 flex items-end bg-black/55"
+          onClick={() => setShowReportSheet(false)}
+          onTouchStart={e => e.stopPropagation()}
+          onTouchEnd={e => e.stopPropagation()}
+        >
+          <div
+            className="w-full rounded-t-3xl border-t border-white/10 bg-zinc-950 px-4 pt-3 pb-6"
+            style={{ paddingBottom: `calc(16px + ${FEED_SAFE_BOTTOM})` }}
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/20" />
+            <h3 className="mb-1 text-center text-[15px] font-black text-white">
+              {t("videoFeed.reportTitle", { defaultValue: "Report promotional video" })}
+            </h3>
+            <p className="mb-4 text-center text-[12px] text-white/50">
+              {t("videoFeed.reportHint", { defaultValue: "Why are you reporting this video?" })}
+            </p>
+            <div className="space-y-2">
+              {REPORT_REASONS.map(reason => (
+                <button
+                  key={reason}
+                  type="button"
+                  disabled={reporting}
+                  onClick={() => void handleReport(reason)}
+                  className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-left text-[13px] font-semibold text-white/90 active:bg-white/10 disabled:opacity-50"
+                >
+                  {t(`videoFeed.reportReason.${reason}`, { defaultValue: reason })}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowReportSheet(false)}
+              className="mt-3 w-full rounded-xl py-3 text-[13px] font-bold text-white/60"
+            >
+              {t("common.cancel", { defaultValue: "Cancel" })}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ── Admin reject / delete ── */}
+      {showAdminModSheet && (
+        <div
+          className="absolute inset-0 z-40 flex items-end bg-black/55"
+          onClick={() => setShowAdminModSheet(false)}
+          onTouchStart={e => e.stopPropagation()}
+          onTouchEnd={e => e.stopPropagation()}
+        >
+          <div
+            className="w-full rounded-t-3xl border-t border-white/10 bg-zinc-950 px-4 pt-3 pb-6 space-y-3"
+            style={{ paddingBottom: `calc(16px + ${FEED_SAFE_BOTTOM})` }}
+            onClick={e => e.stopPropagation()}
+            data-testid={`admin-mod-sheet-${video.id}`}
+          >
+            <div className="mx-auto mb-1 h-1 w-10 rounded-full bg-white/20" />
+            <h3 className="text-center text-[15px] font-black text-white">
+              {t("videoProfile.rejectTitle", { defaultValue: "Reject video" })} / {t("videoProfile.deleteTitle", { defaultValue: "Delete" })}
+            </h3>
+            <input
+              value={adminRejectReason}
+              onChange={e => setAdminRejectReason(e.target.value)}
+              placeholder={t("videoProfile.rejectReason", { defaultValue: "Reason (required)" })}
+              className="w-full rounded-xl border border-white/15 bg-white/5 px-3 py-2.5 text-sm text-white outline-none"
+              data-testid={`admin-reject-reason-${video.id}`}
+            />
+            <button
+              type="button"
+              disabled={adminModBusy || adminRejectReason.trim().length < 3}
+              className="w-full rounded-xl bg-amber-600 py-3 text-[13px] font-bold text-white disabled:opacity-40"
+              onClick={async () => {
+                setAdminModBusy(true);
+                try {
+                  const res = await fetch(`/api/admin/videos/${video.id}/reject`, {
+                    method: "POST",
+                    headers: {
+                      "Content-Type": "application/json",
+                      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+                    },
+                    body: JSON.stringify({ reason: adminRejectReason.trim() }),
+                  });
+                  if (!res.ok) throw new Error("fail");
+                  toast({ title: t("videoProfile.rejected", { defaultValue: "Video rejected" }) });
+                  setShowAdminModSheet(false);
+                  try { videoRef.current?.pause(); } catch { /* ok */ }
+                } catch {
+                  toast({ title: t("errors.serverError"), variant: "destructive" });
+                } finally {
+                  setAdminModBusy(false);
+                }
+              }}
+            >
+              {t("videoProfile.rejectConfirm", { defaultValue: "Reject" })}
+            </button>
+            <button
+              type="button"
+              disabled={adminModBusy}
+              className="w-full rounded-xl bg-red-700 py-3 text-[13px] font-bold text-white disabled:opacity-40"
+              onClick={async () => {
+                setAdminModBusy(true);
+                try {
+                  const res = await fetch(`/api/admin/videos/${video.id}/delete`, {
+                    method: "POST",
+                    headers: {
+                      "Content-Type": "application/json",
+                      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+                    },
+                    body: JSON.stringify({ confirmTitle: video.title }),
+                  });
+                  if (!res.ok) throw new Error("fail");
+                  toast({ title: t("videoProfile.deleted", { defaultValue: "Video deleted" }) });
+                  setShowAdminModSheet(false);
+                  try { videoRef.current?.pause(); } catch { /* ok */ }
+                } catch {
+                  toast({ title: t("errors.serverError"), variant: "destructive" });
+                } finally {
+                  setAdminModBusy(false);
+                }
+              }}
+            >
+              {t("videoProfile.deleteConfirmBtn", { defaultValue: "Delete" })}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowAdminModSheet(false)}
+              className="w-full rounded-xl py-3 text-[13px] font-bold text-white/60"
+            >
+              {t("common.cancel", { defaultValue: "Cancel" })}
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
 
 // ── Empty state ───────────────────────────────────────────────────────────────
 
-function EmptyFeed({ onBoostClick, purchasesDisabled }: { onBoostClick: () => void; purchasesDisabled: boolean }) {
+function EmptyFeed({ onBoostClick }: { onBoostClick: () => void }) {
   const { t } = useTranslation();
   return (
     <div className="flex flex-col items-center justify-center h-full text-white gap-5 px-8 text-center">
@@ -1737,14 +2346,14 @@ function EmptyFeed({ onBoostClick, purchasesDisabled }: { onBoostClick: () => vo
         <h2 className="text-xl font-black mb-2">{t("videoFeed.emptyTitle")}</h2>
         <p className="text-white/60 text-sm leading-relaxed max-w-xs">{t("videoFeed.emptyDesc")}</p>
       </div>
-      {!purchasesDisabled && <button
+      <button
         type="button"
         onClick={onBoostClick}
         className="flex items-center gap-2 bg-primary text-white font-bold px-6 py-3 rounded-full shadow-xl hover:opacity-90 transition-opacity active:scale-95"
       >
         <Zap className="h-4 w-4" />
         {t("videoFeed.emptyCta")}
-      </button>}
+      </button>
     </div>
   );
 }
@@ -1763,21 +2372,74 @@ interface SideListing {
 
 export default function VideoFeed() {
   const { t } = useTranslation();
-  useSEO({ title: t("tr.promoVideo"), description: t("tr.videoFeedSeoDesc"), path: "/videos" });
+  useSEO({ title: t("tr.promoVideo"), description: t("tr.videoFeedSeoDesc"), path: "/videos/watch" });
   const [, navigate] = useLocation();
-  // Robust "back": return to the previous in-app screen when there is history
-  // (the feed is usually opened from the drawer or a link), otherwise fall back
-  // to the marketplace home. window.history.back() drives wouter via popstate,
-  // and sidesteps any base-path edge cases that could make navigate("/") no-op.
+  // Prefer returning to the Promotional Videos discovery grid (preserving
+  // filter/search). Fall back to history / home when opened from elsewhere.
   const handleBack = useCallback(() => {
-    if (typeof window !== "undefined" && window.history.length > 1) {
-      window.history.back();
-    } else {
-      navigate("/");
-    }
+    const params = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
+    const sort = params?.get("sort");
+    const q = params?.get("q");
+    const discover = new URLSearchParams();
+    if (sort && sort !== "all") discover.set("sort", sort);
+    if (q) discover.set("q", q);
+    const qs = discover.toString();
+    navigate(qs ? `/videos?${qs}` : "/videos");
   }, [navigate]);
-  const { token } = useAuth();
-  const purchasesDisabled = isAndroidApp();
+  const { user, token } = useAuth();
+  const { videoFeedParams, showCountryFlags, isAdminViewer } = useAdminCountry();
+  const { country: shoppingCountry } = useShoppingLocation();
+
+  // Native WebViews allow unmuted autoplay — unlock immediately so cards
+  // never wait on a tap-for-sound permission gate.
+  // Also force html/body/#root black so any system-nav / safe-area bleed
+  // never flashes the marketplace white background under the feed.
+  useEffect(() => {
+    if (isNativeMobileApp()) setAudioUnlocked(true);
+
+    const html = document.documentElement;
+    const body = document.body;
+    const root = document.getElementById("root");
+    const prevHtmlBg = html.style.backgroundColor;
+    const prevBodyBg = body.style.backgroundColor;
+    const prevRootBg = root?.style.backgroundColor ?? "";
+    const prevAndroidBottom = html.style.getPropertyValue("--flexa-android-bottom");
+
+    html.classList.add("video-feed-immersive");
+    html.style.backgroundColor = "#000";
+    body.style.backgroundColor = "#000";
+    if (root) root.style.backgroundColor = "#000";
+    // Android WebViews often report safe-area-inset-bottom as 0 while drawing
+    // behind the system nav — ensure a real black fill under the feed nav.
+    if (isAndroidApp() || /Android/i.test(navigator.userAgent)) {
+      html.style.setProperty("--flexa-android-bottom", "48px");
+    }
+
+    const onVisibility = () => {
+      if (document.hidden) {
+        // App background / tab hide — stop every promo video immediately so
+        // audio cannot continue under the home screen or another route.
+        silenceAllPromoVideos();
+      } else {
+        window.dispatchEvent(new Event("flexa:promo-resume"));
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("pagehide", silenceAllPromoVideos);
+
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("pagehide", silenceAllPromoVideos);
+      silenceAllPromoVideos();
+      html.classList.remove("video-feed-immersive");
+      html.style.backgroundColor = prevHtmlBg;
+      body.style.backgroundColor = prevBodyBg;
+      if (root) root.style.backgroundColor = prevRootBg;
+      if (prevAndroidBottom) html.style.setProperty("--flexa-android-bottom", prevAndroidBottom);
+      else html.style.removeProperty("--flexa-android-bottom");
+    };
+  }, []);
+
   const [videos, setVideos] = useState<VideoItem[]>([]);
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(true);
@@ -1789,9 +2451,7 @@ export default function VideoFeed() {
     try { return sessionStorage.getItem("bw_open_vf") === "1"; } catch { return false; }
   });
   const openWizard = () => {
-    if (purchasesDisabled) return;
-    try { sessionStorage.setItem("bw_open_vf", "1"); } catch { /* ok */ }
-    setWizardOpen(true);
+    navigate("/booster/create");
   };
   const closeWizard = () => {
     try { sessionStorage.removeItem("bw_open_vf"); } catch { /* ok */ }
@@ -1802,6 +2462,8 @@ export default function VideoFeed() {
   const containerRef = useRef<HTMLDivElement>(null);
   const cardRefs = useRef<(HTMLDivElement | null)[]>([]);
   const observerRef = useRef<IntersectionObserver | null>(null);
+  const videosRef = useRef<VideoItem[]>([]);
+  videosRef.current = videos;
   const feedGenerationRef = useRef(0);
   const activeVideoIdRef = useRef<number | null>(null);
   const pendingPreservedActiveIdRef = useRef<number | null>(null);
@@ -1813,10 +2475,66 @@ export default function VideoFeed() {
           return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
         })(),
   );
+  const creatorIdRef = useRef<number | null>(
+    typeof window === "undefined"
+      ? null
+      : (() => {
+          const parsed = parseInt(new URLSearchParams(window.location.search).get("creator") ?? "", 10);
+          return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+        })(),
+  );
   const selectedCountryRef = useRef<string | null>(
     typeof window === "undefined"
       ? null
-      : (new URLSearchParams(window.location.search).get("country")?.trim() || null),
+      : (new URLSearchParams(window.location.search).get("country")?.trim()
+        || videoFeedParams.country
+        || null),
+  );
+  const allCountriesRef = useRef<boolean>(
+    typeof window === "undefined"
+      ? false
+      : ["1", "true", "yes"].includes(
+          (new URLSearchParams(window.location.search).get("allCountries") ?? "").trim().toLowerCase(),
+        ) || videoFeedParams.allCountries === "1",
+  );
+
+  // Keep feed scope synced with centralized admin country selection.
+  const adminScopeKey = `${videoFeedParams.country ?? ""}|${videoFeedParams.allCountries ?? ""}`;
+  const prevAdminScopeKeyRef = useRef(adminScopeKey);
+  useEffect(() => {
+    const url = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
+    const urlCountry = url?.get("country")?.trim() || null;
+    const urlAll = ["1", "true", "yes"].includes(
+      (url?.get("allCountries") ?? "").trim().toLowerCase(),
+    );
+    // Prefer explicit admin context (source of truth). URL deep-links fill gaps.
+    if (videoFeedParams.country) {
+      selectedCountryRef.current = videoFeedParams.country;
+      allCountriesRef.current = false;
+    } else if (videoFeedParams.allCountries === "1") {
+      selectedCountryRef.current = null;
+      allCountriesRef.current = true;
+    } else if (urlCountry || urlAll) {
+      selectedCountryRef.current = urlCountry;
+      allCountriesRef.current = urlAll && !urlCountry;
+    } else if (!user && !isAdminViewer && shoppingCountry) {
+      // Guest browsing country for feed eligibility (server enforces).
+      selectedCountryRef.current = shoppingCountry;
+      allCountriesRef.current = false;
+    } else {
+      selectedCountryRef.current = null;
+      allCountriesRef.current = false;
+    }
+  }, [videoFeedParams.country, videoFeedParams.allCountries, user, isAdminViewer, shoppingCountry]);
+  const feedSortRef = useRef<string>(
+    typeof window === "undefined"
+      ? "all"
+      : (new URLSearchParams(window.location.search).get("sort")?.trim().toLowerCase() || "all"),
+  );
+  const feedSearchRef = useRef<string>(
+    typeof window === "undefined"
+      ? ""
+      : (new URLSearchParams(window.location.search).get("q")?.trim() || ""),
   );
   const initialSelectionAppliedRef = useRef(selectedVideoIdRef.current === null);
 
@@ -1825,8 +2543,20 @@ export default function VideoFeed() {
   //          send them to the API as ?exclude=... to prevent repeats.
   // sessionSeed: random number sent as ?seed=... so the ranking formula
   //              returns a different ordering each time the app is opened.
+  // When opened from the discovery grid, reuse the grid seed so neighbors match.
   const seenIdsRef = useRef<Set<number>>(new Set());
-  const sessionSeedRef = useRef<number>(Math.floor(Math.random() * 1_000_000) + 1);
+  const sessionSeedRef = useRef<number>(
+    (() => {
+      if (typeof window === "undefined") return Math.floor(Math.random() * 1_000_000) + 1;
+      const fromQuery = parseInt(new URLSearchParams(window.location.search).get("seed") ?? "", 10);
+      if (Number.isFinite(fromQuery) && fromQuery > 0) return fromQuery;
+      try {
+        const stored = parseInt(sessionStorage.getItem("fm_video_discover_seed") ?? "", 10);
+        if (Number.isFinite(stored) && stored > 0) return stored;
+      } catch { /* ok */ }
+      return Math.floor(Math.random() * 1_000_000) + 1;
+    })(),
+  );
 
   const buildFeedUrl = useCallback((p: number, replaceAll = false) => {
     const seed = sessionSeedRef.current;
@@ -1835,13 +2565,24 @@ export default function VideoFeed() {
     const excludeList = (!replaceAll && seenIdsRef.current.size > 0)
       ? [...seenIdsRef.current].join(",")
       : "";
-    let url = `/api/videos/feed?page=${p}&limit=10&seed=${seed}`;
+    let url = `/api/videos/feed?page=${p}&limit=10&seed=${seed}&sort=${encodeURIComponent(feedSortRef.current || "all")}`;
+    if (feedSearchRef.current) {
+      url += `&q=${encodeURIComponent(feedSearchRef.current)}`;
+    }
     if (selectedCountryRef.current) {
       url += `&country=${encodeURIComponent(selectedCountryRef.current)}`;
+    }
+    // All Videos / Super Admin global promo view — ignore marketplace country gate.
+    if (allCountriesRef.current) {
+      url += `&allCountries=1`;
     }
     if (excludeList) url += `&exclude=${encodeURIComponent(excludeList)}`;
     if (replaceAll && selectedVideoIdRef.current) {
       url += `&selected=${selectedVideoIdRef.current}`;
+    }
+    // Profile grid handoff: prefer this creator's eligible videos.
+    if (creatorIdRef.current) {
+      url += `&creator=${creatorIdRef.current}`;
     }
     return url;
   }, []);
@@ -1888,6 +2629,13 @@ export default function VideoFeed() {
   }, [token, buildFeedUrl]);
 
   useEffect(() => { fetchPage(1, true); }, [fetchPage]);
+
+  // Refetch when admin switches All ↔ specific country (skip identical first mount).
+  useEffect(() => {
+    if (prevAdminScopeKeyRef.current === adminScopeKey) return;
+    prevAdminScopeKeyRef.current = adminScopeKey;
+    void fetchPage(1, true);
+  }, [adminScopeKey, fetchPage]);
 
   // Fetch sidebar listings for desktop view
   useEffect(() => {
@@ -1941,7 +2689,10 @@ export default function VideoFeed() {
         const countrySuffix = selectedCountryRef.current
           ? `&country=${encodeURIComponent(selectedCountryRef.current)}`
           : "";
-        const res = await fetch(`/api/videos/feed?page=1&limit=10&seed=0${countrySuffix}`, { headers });
+        const allCountriesSuffix = allCountriesRef.current ? `&allCountries=1` : "";
+        const sortSuffix = `&sort=${encodeURIComponent(feedSortRef.current || "all")}`;
+        const qSuffix = feedSearchRef.current ? `&q=${encodeURIComponent(feedSearchRef.current)}` : "";
+        const res = await fetch(`/api/videos/feed?page=1&limit=10&seed=0${sortSuffix}${qSuffix}${countrySuffix}${allCountriesSuffix}`, { headers });
         if (!res.ok) return;
         const data = await res.json();
         if (requestGeneration !== feedGenerationRef.current) return;
@@ -1962,34 +2713,47 @@ export default function VideoFeed() {
     return () => clearInterval(poll);
   }, [token]);
 
-  // IntersectionObserver — track which card is ≥55% visible
+  // IntersectionObserver — pick the MOST visible card (≥55%).
+  // Using "first entry ≥55%" during snap transitions flipped activeIdx rapidly
+  // and left overlapping play() promises on adjacent cards.
+  const intersectionRatiosRef = useRef<Map<Element, number>>(new Map());
   useEffect(() => {
     if (observerRef.current) observerRef.current.disconnect();
+    intersectionRatiosRef.current = new Map();
 
     observerRef.current = new IntersectionObserver(
       entries => {
         for (const entry of entries) {
-          if (entry.isIntersecting && entry.intersectionRatio >= 0.55) {
-            const idx = cardRefs.current.indexOf(entry.target as HTMLDivElement);
-            if (idx >= 0) {
-              setActiveIdx(idx);
-              activeVideoIdRef.current = videos[idx]?.id ?? null;
-              if (idx >= videos.length - 2 && hasMore && !loadingMore) {
-                fetchPage(page + 1);
-              }
-              // Auto-loop: when last video is reached and there are no more pages,
-              // silently restart the feed with a new seed so the scroll never ends.
-              if (idx >= videos.length - 1 && !hasMore && !loadingMore) {
-                sessionSeedRef.current = Math.floor(Math.random() * 1_000_000) + 1;
-                seenIdsRef.current = new Set();
-                fetchPage(1, true);
-                scrollTo(0);
-              }
-            }
+          intersectionRatiosRef.current.set(entry.target, entry.intersectionRatio);
+        }
+        let bestIdx = -1;
+        let bestRatio = 0;
+        cardRefs.current.forEach((el, idx) => {
+          if (!el) return;
+          const ratio = intersectionRatiosRef.current.get(el) ?? 0;
+          if (ratio > bestRatio) {
+            bestRatio = ratio;
+            bestIdx = idx;
           }
+        });
+        if (bestIdx < 0 || bestRatio < 0.55) return;
+
+        const feedVideos = videosRef.current;
+        setActiveIdx(bestIdx);
+        activeVideoIdRef.current = feedVideos[bestIdx]?.id ?? null;
+        if (bestIdx >= feedVideos.length - 2 && hasMore && !loadingMore) {
+          fetchPage(page + 1);
+        }
+        // Auto-loop: when last video is reached and there are no more pages,
+        // silently restart the feed with a new seed so the scroll never ends.
+        if (bestIdx >= feedVideos.length - 1 && !hasMore && !loadingMore) {
+          sessionSeedRef.current = Math.floor(Math.random() * 1_000_000) + 1;
+          seenIdsRef.current = new Set();
+          fetchPage(1, true);
+          scrollTo(0);
         }
       },
-      { threshold: 0.55 },
+      { root: containerRef.current, threshold: [0.25, 0.55, 0.75, 0.9, 1] },
     );
 
     cardRefs.current.forEach(el => { if (el) observerRef.current!.observe(el); });
@@ -1997,8 +2761,10 @@ export default function VideoFeed() {
   }, [videos.length, hasMore, loadingMore, page, fetchPage]);
 
   const scrollTo = (idx: number) => {
+    const container = containerRef.current;
     const el = cardRefs.current[idx];
-    el?.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (!container || !el) return;
+    container.scrollTo({ top: el.offsetTop, behavior: "auto" });
   };
 
   useEffect(() => {
@@ -2046,7 +2812,10 @@ export default function VideoFeed() {
   // ── Loading state ──────────────────────────────────────────────────────────
   if (loadingInitial) {
     return (
-      <div className="flex flex-col items-center justify-center h-full bg-black gap-4">
+      <div
+        className="fixed inset-0 z-[60] flex flex-col items-center justify-center bg-black gap-4"
+        data-testid="video-feed-loading"
+      >
         {/* Transparent header on loading too */}
         <div
           className="absolute inset-x-0 top-0 z-50 flex items-center px-4 gap-3"
@@ -2070,10 +2839,17 @@ export default function VideoFeed() {
 
   // ── Single return — empty + populated share one component tree so the
   //    BoostWizard is never re-mounted when videos.length changes.
+  //    fixed inset-0 paints edge-to-edge over the marketplace shell (TikTok-style).
+  //    Do NOT extend past the viewport with negative bottom / box-shadow fills —
+  //    that clipped the fixed promo nav inside overflow:hidden ancestors on iOS.
+  //    Watch nav is transparent — video paints through the home-indicator zone.
   return (
     <div
-      className={cn("relative h-full", videos.length === 0 ? "flex flex-col bg-black" : "flex")}
-      style={videos.length > 0 ? { background: "#0a0a0a" } : undefined}
+      className={cn(
+        "fixed inset-0 z-[60] bg-black",
+        videos.length === 0 ? "flex flex-col" : "flex",
+      )}
+      data-testid="video-feed-immersive"
     >
 
       {/* ── Empty state ──────────────────────────────────────────────────── */}
@@ -2093,7 +2869,7 @@ export default function VideoFeed() {
             <span className="flex-1 text-white font-bold text-base text-center drop-shadow">{t("videoFeed.title")}</span>
             <div className="w-9 h-9" />
           </div>
-          <EmptyFeed onBoostClick={openWizard} purchasesDisabled={purchasesDisabled} />
+          <EmptyFeed onBoostClick={openWizard} />
         </>
       )}
 
@@ -2235,18 +3011,29 @@ export default function VideoFeed() {
           </button>
         </div>
 
-        {/* Scroll container */}
+        {/* Scroll container — absolute so each card can use 100% of the viewport column.
+            No CSS scroll-behavior:smooth (feels sticky on iOS). Snap = TikTok swipe. */}
         <div
           ref={containerRef}
-          className="h-full overflow-y-scroll scrollbar-none"
-          style={{ scrollSnapType: "y mandatory", scrollBehavior: "smooth" }}
+          className="absolute inset-0 overflow-y-auto overscroll-y-contain touch-pan-y scrollbar-none"
+          style={{
+            scrollSnapType: "y mandatory",
+            WebkitOverflowScrolling: "touch",
+          }}
+          data-testid="video-feed-scroller"
         >
           {videos.map((video, idx) => (
             <div
               key={video.id}
               ref={el => { cardRefs.current[idx] = el; }}
-              className="w-full"
-              style={{ height: "100%", scrollSnapAlign: "start", scrollSnapStop: "always" }}
+              className="relative w-full shrink-0"
+              style={{
+                height: "100%",
+                minHeight: "100%",
+                scrollSnapAlign: "start",
+                scrollSnapStop: "always",
+              }}
+              data-testid={`video-feed-card-${video.id}`}
             >
               <VideoCard
                 video={video}
@@ -2254,6 +3041,7 @@ export default function VideoFeed() {
                 isNext={activeIdx + 1 === idx}
                 onCommentOpen={() => {}}
                 onNext={() => scrollTo(idx + 1)}
+                showCountryFlag={showCountryFlags || isAdminViewer}
               />
             </div>
           ))}
@@ -2276,49 +3064,6 @@ export default function VideoFeed() {
             </div>
           </div>
         )}
-
-        {/* FAB — Add boost */}
-        {!purchasesDisabled && <button
-          type="button"
-          onClick={openWizard}
-          className="absolute z-50 flex items-center justify-center w-12 h-12 bg-primary rounded-full shadow-2xl active:scale-95 transition-transform"
-          style={{
-            right: "16px",
-            bottom: "calc(76px + env(safe-area-inset-bottom, 0px))",
-            boxShadow: "0 0 24px rgba(249,115,22,0.5)",
-          }}
-          aria-label={t("videoFeed.addBoost", { defaultValue: "Ajoute yon videyo" })}
-          data-testid="button-add-video-boost"
-        >
-          <Plus className="h-6 w-6 text-white" />
-        </button>}
-
-        {/* Mobile feed navigation — the global marketplace nav is intentionally hidden on /videos */}
-        <nav
-          className="absolute inset-x-0 bottom-0 z-40 flex items-start justify-around border-t border-white/10 bg-black/80 px-2 pt-2 backdrop-blur-xl lg:hidden"
-          style={{
-            height: "calc(64px + env(safe-area-inset-bottom, 0px))",
-            paddingBottom: "env(safe-area-inset-bottom, 0px)",
-          }}
-          aria-label={t("nav.main", { defaultValue: "Navigasyon prensipal" })}
-        >
-          <button type="button" onClick={() => navigate("/")} className="flex min-w-14 flex-col items-center gap-1 text-white/65" data-testid="nav-video-home">
-            <Home className="h-5 w-5" />
-            <span className="text-[9px] font-semibold">{t("nav.home")}</span>
-          </button>
-          <button type="button" className="flex min-w-14 flex-col items-center gap-1 text-primary" aria-current="page" data-testid="nav-video-feed">
-            <Play className="h-5 w-5 fill-current" />
-            <span className="text-[9px] font-black">{t("tr.promoVideo")}</span>
-          </button>
-          <button type="button" onClick={() => navigate("/saved")} className="flex min-w-14 flex-col items-center gap-1 text-white/65" data-testid="nav-video-saved">
-            <Bookmark className="h-5 w-5" />
-            <span className="text-[9px] font-semibold">{t("nav.saved")}</span>
-          </button>
-          <button type="button" onClick={() => navigate("/messages")} className="flex min-w-14 flex-col items-center gap-1 text-white/65" data-testid="nav-video-messages">
-            <MessageCircle className="h-5 w-5" />
-            <span className="text-[9px] font-semibold">{t("nav.messages")}</span>
-          </button>
-        </nav>
       </div>
 
       {/* ══════════════════════════════════════════════════════════════════════
@@ -2413,6 +3158,11 @@ export default function VideoFeed() {
           </button>
         </div>
       </div>
+
+      {/* Viewport-fixed sibling of the overflow:hidden video column — never nested
+          inside it, or WebKit clips the bar. Transparent on watch so video stays
+          edge-to-edge behind the five tab icons (mockup / TikTok). */}
+      <PromoVideosBottomNav active="discover" onAdd={openWizard} immersive />
 
       <BoostWizard open={wizardOpen} onClose={() => { closeWizard(); fetchPage(1, true); }} />
     </div>

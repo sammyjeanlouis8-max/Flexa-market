@@ -14,7 +14,7 @@ import { useAuth } from "@/contexts/auth";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import {
-  Camera, Check, CheckCircle, Clock, Globe, Loader2,
+  Camera, Check, CheckCircle, Clock, Globe, Loader2, Mail,
   Lock, Phone, Shield, Sparkles, Star, Store, UserPlus, UserX, AlertTriangle,
 } from "lucide-react";
 import { useUpload } from "@workspace/object-storage-web";
@@ -121,7 +121,7 @@ function ChangePasswordCard() {
   };
 
   const handleSubmit = async () => {
-    if (newPassword.length < 6) {
+    if (newPassword.length < 8) {
       toast({ title: t("editProfile.passwordTooShort"), description: t("editProfile.use6chars"), variant: "destructive" });
       return;
     }
@@ -160,7 +160,7 @@ function ChangePasswordCard() {
   };
 
   return (
-    <div className="bg-card border border-border rounded-2xl p-5 mb-4 shadow-sm">
+    <div className="bg-card border border-border rounded-xl p-4 mb-4 shadow-sm">
       <div className="flex items-center justify-between gap-3">
         <div>
           <h2 className="font-bold text-foreground text-base flex items-center gap-1.5">
@@ -214,7 +214,7 @@ function ChangePasswordCard() {
             <Button
               className="w-full font-bold mt-2"
               onClick={handleSubmit}
-              disabled={submitting || !currentPassword || newPassword.length < 6 || newPassword !== confirmPassword}
+              disabled={submitting || !currentPassword || newPassword.length < 8 || newPassword !== confirmPassword}
               data-testid="button-submit-change-password"
             >
               {submitting ? t("editProfile.updating") : t("editProfile.updatePassword")}
@@ -295,7 +295,7 @@ function StoreManagerCard() {
   };
 
   return (
-    <div className="bg-card border border-border rounded-2xl p-5 shadow-sm mb-4">
+    <div className="bg-card border border-border rounded-xl p-4 shadow-sm mb-4">
       <div className="flex items-center gap-2 mb-1">
         <Store className="h-4 w-4 text-primary" />
         <h2 className="font-bold text-foreground text-base">{t("editProfile.localManager")}</h2>
@@ -415,7 +415,7 @@ function PickupHoursCard({ initialSchedule }: { initialSchedule: PickupSlot[] | 
   };
 
   return (
-    <div className="bg-card border border-border rounded-2xl p-5 shadow-sm">
+    <div className="bg-card border border-border rounded-xl p-4 shadow-sm">
       <div className="flex items-center justify-between mb-4">
         <div>
           <h2 className="font-bold text-foreground text-base flex items-center gap-1.5">
@@ -508,6 +508,8 @@ export default function EditProfile() {
   const [newPhone, setNewPhone] = useState("");
   const [otp, setOtp] = useState("");
   const [devCode, setDevCode] = useState<string | null>(null);
+  const [otpChannel, setOtpChannel] = useState<"sms" | "email">("sms");
+  const [otpMaskedEmail, setOtpMaskedEmail] = useState<string | null>(null);
 
   // ── Phone-change state (email OTP flow) ────────────────────────────────────
   const [phoneEditOpen, setPhoneEditOpen]       = useState(false);
@@ -569,6 +571,17 @@ export default function EditProfile() {
   };
 
   useEffect(() => { if (!isLoading && !user) setLocation("/auth/login"); }, [user, isLoading]);
+
+  // Deep-link from Jobs identity gate: /profile/edit?verifyPhone=1
+  useEffect(() => {
+    if (!user) return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("verifyPhone") !== "1") return;
+    setPhoneEditOpen(true);
+    if (user.phone && !user.isPhoneVerified) {
+      setNewPhoneInput(user.phone);
+    }
+  }, [user]);
 
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
@@ -658,18 +671,43 @@ export default function EditProfile() {
   // Map ISO → canonical country name expected by the backend
   const newCountryName = newPhoneIso ? (ISO_TO_COUNTRY[newPhoneIso] ?? selectedCountryInfo?.name ?? "") : "";
 
-  const handleSendOtp = () => {
+  const fullNewPhone = selectedCountryInfo
+    ? `${selectedCountryInfo.dialCode}${newPhone.replace(/\D/g, "")}`
+    : newPhone.trim();
+
+  const handleSendOtp = (channel: "sms" | "email" = "sms") => {
     if (!newPhoneIso || !newPhone.trim()) return;
     sendOtp.mutate(
-      { data: { phone: newPhone.trim(), country: newCountryName } },
+      { data: { phone: fullNewPhone, country: newCountryName, channel } as any },
       {
         onSuccess: (res: any) => {
           setDevCode(res.devCode ?? null);
-          toast({ title: "Code sent! 📱" });
+          setOtpChannel((res?.channel as "sms" | "email") || channel);
+          setOtpMaskedEmail(res?.maskedEmail ?? null);
+          toast({
+            title: channel === "email" || res?.channel === "email"
+              ? t("auth.codeSentEmail", "Code sent by email")
+              : "Code sent! 📱",
+          });
           setChangeStep("otp");
         },
-        onError: (e: any) =>
-          toast({ title: "That number doesn't look right", description: e?.data?.error ?? "Check it and try again", variant: "destructive" }),
+        onError: (e: any) => {
+          const emailFallback = e?.data?.emailFallbackAvailable === true || e?.data?.code === "SMS_UNAVAILABLE";
+          if (channel === "sms" && emailFallback) {
+            setOtpChannel("sms");
+            setChangeStep("otp");
+            toast({
+              title: t("auth.smsUnavailable", "SMS unavailable"),
+              description: t("auth.tryEmailFallback", "We couldn't deliver SMS. Try confirmation by email."),
+            });
+            return;
+          }
+          toast({
+            title: "That number doesn't look right",
+            description: e?.data?.error ?? "Check it and try again",
+            variant: "destructive",
+          });
+        },
       }
     );
   };
@@ -677,7 +715,7 @@ export default function EditProfile() {
   const handleVerifyAndChange = () => {
     if (!newPhoneIso || !newPhone || !otp) return;
     verifyOtp.mutate(
-      { data: { phone: newPhone.trim(), country: newCountryName, code: otp.trim() } },
+      { data: { phone: fullNewPhone, country: newCountryName, code: otp.trim() } },
       {
         onSuccess: (res: any) => {
           changeCountry.mutate(
@@ -686,6 +724,11 @@ export default function EditProfile() {
               onSuccess: () => {
                 toast({ title: t("editProfile.countryUpdated") ?? `Country updated! 🎉`, description: `${newCountryName}` });
                 queryClient.invalidateQueries({ queryKey: getGetMeQueryKey() });
+                // Refresh all discovery surfaces under the new marketplace country.
+                queryClient.invalidateQueries({ predicate: (q) => {
+                  const key = String(q.queryKey?.[0] ?? "");
+                  return key.includes("/api/listings") || key.includes("/api/videos");
+                }});
                 setCountryDialogOpen(false);
                 setChangeStep("select");
                 setNewPhone(""); setOtp(""); setDevCode(null); setNewPhoneIso(null);
@@ -736,21 +779,21 @@ export default function EditProfile() {
   };
 
   return (
-    <div className="max-w-md mx-auto px-4 py-6 pb-16">
+    <div className="max-w-md mx-auto px-3 sm:px-4 py-4 sm:py-5 pb-16">
       <AutoSaveIndicator />
       {user && (
         <button
           onClick={() => setLocation(`/profile/${user.id}`)}
-          className="text-sm text-muted-foreground hover:text-primary mb-5 flex items-center gap-1 transition-colors"
+          className="text-sm text-muted-foreground hover:text-primary mb-4 flex items-center gap-1 transition-colors"
         >
           {t("editProfile.backToProfile")}
         </button>
       )}
 
       {/* ── Hero: Avatar ── */}
-      <div className="flex flex-col items-center mb-8">
+      <div className="flex flex-col items-center mb-5">
         <div className="relative mb-3">
-          <Avatar className="h-32 w-32 ring-4 ring-background shadow-xl">
+          <Avatar className="h-24 w-24 ring-2 ring-background shadow-md">
             <AvatarImage src={avatar || undefined} className="object-cover" />
             <AvatarFallback className="text-5xl font-black bg-primary text-primary-foreground">
               {name?.[0]?.toUpperCase() ?? "?"}
@@ -782,7 +825,7 @@ export default function EditProfile() {
       </div>
 
       {/* ── Profile Strength ── */}
-      <div className="bg-card border border-border rounded-2xl p-5 mb-4 shadow-sm">
+      <div className="bg-card border border-border rounded-xl p-4 mb-4 shadow-sm">
         <div className="flex items-center justify-between mb-3">
           <div>
             <p className="text-xs font-semibold text-muted-foreground uppercase tracking-widest mb-1">{t("editProfile.profileStrength")}</p>
@@ -805,7 +848,7 @@ export default function EditProfile() {
       </div>
 
       {/* ── About You card ── */}
-      <div className="bg-card border border-border rounded-2xl p-5 mb-4 shadow-sm space-y-5">
+      <div className="bg-card border border-border rounded-xl p-4 mb-4 shadow-sm space-y-5">
         <div className="flex items-center justify-between">
           <h2 className="font-bold text-foreground text-base">{t("editProfile.aboutYou")}</h2>
         </div>
@@ -905,7 +948,7 @@ export default function EditProfile() {
       </div>
 
       {/* ── Country & Phone card ── */}
-      <div className={`bg-card border rounded-2xl p-5 mb-4 shadow-sm ${countryLocked ? "border-orange-300 dark:border-orange-700" : "border-border"}`}>
+      <div className={`bg-card border rounded-xl p-4 mb-4 shadow-sm ${countryLocked ? "border-orange-300 dark:border-orange-700" : "border-border"}`}>
         <div className="flex items-start justify-between gap-4">
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 mb-2">
@@ -955,7 +998,7 @@ export default function EditProfile() {
       </div>
 
       {/* ── Phone Number card ── */}
-      <div className="bg-card border border-border rounded-2xl p-5 mb-4 shadow-sm">
+      <div className="bg-card border border-border rounded-xl p-4 mb-4 shadow-sm">
         <div className="flex items-start justify-between gap-4">
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 mb-2">
@@ -976,10 +1019,50 @@ export default function EditProfile() {
             )}
           </div>
           {!phoneEditOpen && (
-            <Button variant="outline" size="sm" onClick={() => setPhoneEditOpen(true)} className="rounded-xl shrink-0">
-              <Phone className="h-3.5 w-3.5 mr-1.5" />
-              {user?.phone ? t("editProfile.change") : t("editProfile.add")}
-            </Button>
+            <div className="flex flex-col items-end gap-2 shrink-0">
+              <Button variant="outline" size="sm" onClick={() => setPhoneEditOpen(true)} className="rounded-xl">
+                <Phone className="h-3.5 w-3.5 mr-1.5" />
+                {user?.phone ? t("editProfile.change") : t("editProfile.add")}
+              </Button>
+              {user?.phone && !user.isPhoneVerified && (
+                <Button
+                  size="sm"
+                  className="rounded-xl h-8 text-xs"
+                  data-testid="button-verify-phone-email"
+                  onClick={async () => {
+                    setPhoneEditOpen(true);
+                    setNewPhoneInput(user.phone || "");
+                    setPhoneSending(true);
+                    try {
+                      const r = await fetch(`${BASE}/api/users/me/phone-verify-request`, {
+                        method: "POST",
+                        headers: { Authorization: authHeader, "Content-Type": "application/json" },
+                        body: JSON.stringify({ phone: user.phone }),
+                      });
+                      const d = await r.json();
+                      if (!r.ok) throw new Error(d.error ?? "Erè");
+                      if (d.alreadyVerified) {
+                        queryClient.invalidateQueries({ queryKey: getGetMeQueryKey() });
+                        toast({ title: t("editProfile.phoneUpdated") });
+                        setPhoneEditOpen(false);
+                        return;
+                      }
+                      setMaskedEmail(d.maskedEmail ?? "");
+                      setPhoneStep("otp");
+                      toast({ title: t("auth.codeSentEmail", "Code sent by email") });
+                    } catch (e: any) {
+                      toast({ title: e?.message ?? "Erè", variant: "destructive" });
+                    } finally {
+                      setPhoneSending(false);
+                    }
+                  }}
+                  disabled={phoneSending}
+                >
+                  <Mail className="h-3.5 w-3.5 mr-1.5" />
+                  {t("auth.confirmViaEmailShort", "Confirm by email")}
+                </Button>
+              )}
+            </div>
           )}
         </div>
 
@@ -989,6 +1072,9 @@ export default function EditProfile() {
               <>
                 <p className="text-xs text-muted-foreground">
                   {t("editProfile.phoneChangeInstructions")}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {t("auth.phoneEmailFallbackHint", "If you don't receive an SMS code, confirmation is sent by email.")}
                 </p>
                 <div className="flex gap-2">
                   <Input
@@ -1051,7 +1137,7 @@ export default function EditProfile() {
       <ChangePasswordCard />
 
       {/* ── Language card ── */}
-      <div className="bg-card border border-border rounded-2xl p-5 shadow-sm mb-4">
+      <div className="bg-card border border-border rounded-xl p-4 shadow-sm mb-4">
         <div className="flex items-center justify-between">
           <div>
             <h2 className="font-bold text-foreground text-base">{t("settings.language")}</h2>
@@ -1119,7 +1205,7 @@ export default function EditProfile() {
                   data-testid="input-new-phone"
                 />
               </div>
-              <Button className="w-full rounded-xl" onClick={handleSendOtp} disabled={sendOtp.isPending || !newPhone.trim()}>
+              <Button className="w-full rounded-xl" onClick={() => handleSendOtp("sms")} disabled={sendOtp.isPending || !newPhone.trim()}>
                 {sendOtp.isPending ? t("editProfile.sending") : t("editProfile.sendCode")}
               </Button>
             </div>
@@ -1128,7 +1214,9 @@ export default function EditProfile() {
           {changeStep === "otp" && (
             <div>
               <p className="text-sm text-muted-foreground mb-4">
-                {t("editProfile.enterCode", { phone: `${selectedCountryInfo?.dialCode} ${newPhone}` })}
+                {otpChannel === "email"
+                  ? t("editProfile.emailCodeInstructions", { email: otpMaskedEmail || t("auth.yourEmail", "your email") })
+                  : t("editProfile.enterCode", { phone: `${selectedCountryInfo?.dialCode} ${newPhone}` })}
               </p>
               {devCode && (
                 <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-xl p-3 mb-4">
@@ -1152,6 +1240,17 @@ export default function EditProfile() {
               >
                 {verifyOtp.isPending || changeCountry.isPending ? t("editProfile.verifying") : t("editProfile.confirmChange")}
               </Button>
+              {otpChannel !== "email" && (
+                <button
+                  type="button"
+                  className="mt-3 w-full text-sm font-semibold text-primary hover:underline disabled:opacity-50"
+                  disabled={sendOtp.isPending}
+                  onClick={() => handleSendOtp("email")}
+                  data-testid="button-country-otp-email"
+                >
+                  {t("auth.confirmViaEmail", "Didn't get SMS? Confirm by email")}
+                </button>
+              )}
             </div>
           )}
         </DialogContent>

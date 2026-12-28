@@ -1,5 +1,12 @@
+import { requireTrustedUploadPath } from "@workspace/object-storage-web";
+import { confirmAiSharing } from "@/lib/aiConsent";
+import { DigitalInvoice } from "@/pages/services/digital/DigitalInvoice";
+import { DigitalPaymentRequest } from "@/pages/services/digital/DigitalPaymentRequest";
+import { digitalPaymentCanPay, parseDigitalPaymentMessage } from "@/lib/digitalPaymentMessage";
+import { DigitalDevisChatCard } from "@/pages/messages/DigitalDevisChatCard";
 import React, { useState, useEffect, useRef, useCallback, type ReactNode } from "react";
 import { useRestriction } from "@/hooks/useRestriction";
+import { isRestrictionError } from "@/lib/restrictionNotice";
 import { RestrictionBanner } from "@/components/RestrictionBanner";
 import { AdminBlockButton } from "@/components/AdminBlockModal";
 import { useLocation } from "wouter";
@@ -7,12 +14,13 @@ import { useTranslation } from "react-i18next";
 import { useToast } from "@/hooks/use-toast";
 import {
   Send, MessageCircle, ArrowLeft, Check, CheckCheck,
-  Plus, Camera, Image, Smile, X, Play, Phone, Video, Mic, Sun, Moon, Copy, Trash2, Globe, Loader2,
+  Plus, Camera, Image, Smile, X, Play, Mic, Sun, Moon, Copy, Trash2, Globe, Loader2,
+  MoreVertical, UserRound, Flag, Ban, ShoppingBag, ChevronRight, BadgeCheck, Scissors,
 } from "lucide-react";
 import { insertEmojiAtCursor } from "@/components/EmojiPickerButton";
 import TikTokEmojiPanel from "@/components/TikTokEmojiPanel";
+import { prefersDesktopFilePicker } from "@/lib/desktopMedia";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
 import {
   useGetConversations, useGetMessages, useSendMessage,
   getGetMessagesQueryKey, getGetMessagesQueryOptions, getGetConversationsQueryKey,
@@ -26,12 +34,87 @@ import { ChatDateDivider } from "@/components/ChatDateDivider";
 import { buildChatTimeline, formatChatTime, sameChatGroup } from "@/lib/chatTimeline";
 import {
   listPendingVoices,
+  recoverStalePendingVoices,
   removePendingVoice,
   savePendingVoice,
   updatePendingVoice,
   type PendingVoiceMessage,
 } from "@/lib/voiceOutbox";
-import { type ChatTheme, type ChatMessage, type Conversation, type MsgType, T } from "./chatTheme";
+import {
+  listPendingMessages,
+  savePendingMessage,
+  updatePendingMessage,
+  removePendingMessage,
+  newClientMessageId,
+  type PendingChatMessage,
+} from "@/lib/messageOutbox";
+import { compressChatImage } from "@/lib/compressChatImage";
+import { publicDisplayName } from "@/lib/publicDisplayName";
+import {
+  musicPauseForInterruption,
+  musicResumeAfterInterruption,
+} from "@/lib/musicFocus";
+import { type ChatTheme, type ChatMessage, type Conversation, type MsgType, T, FLEXA } from "./chatTheme";
+import {
+  clearPromoChatDraft,
+  readPromoChatDraft,
+  type PromoChatDraftPayload,
+} from "@/lib/promoVideoContact";
+import {
+  WHOLESALE_CARD_MESSAGE_TYPE,
+  WHOLESALE_QUOTE_MESSAGE_TYPE,
+  WHOLESALE_PAYMENT_MESSAGE_TYPE,
+  parseWholesaleCard,
+  parseWholesaleQuoteCard,
+  parseWholesalePaymentCard,
+} from "@/lib/wholesaleChatCard";
+import { formatMoney } from "@/lib/wholesaleApi";
+import {
+  consumeWholesaleChatReturn,
+  peekWholesaleChatReturn,
+} from "@/lib/wholesaleNavContext";
+import {
+  SERVICES_CARD_MESSAGE_TYPE,
+  SERVICES_INBOX_LABEL,
+  parseServicesCard,
+} from "@/lib/servicesChatCard";
+import {
+  DIGITAL_SERVICES_CARD_MESSAGE_TYPE,
+  DIGITAL_SERVICES_INBOX_LABEL,
+  digitalServicesCardHref,
+  formatDigitalServicesCardPrice,
+  parseDigitalServicesCard,
+} from "@/lib/digitalServicesChatCard";
+import { consumeServicesChatReturn } from "@/lib/servicesNavContext";
+import {
+  AUTOPARTS_CARD_MESSAGE_TYPE,
+  parseAutopartsCard,
+} from "@/lib/autopartsChatCard";
+import { formatAutopartsPrice } from "@/lib/autopartsApi";
+import { consumeAutopartsChatReturn } from "@/lib/autopartsNavContext";
+import {
+  MARKET_CARD_MESSAGE_TYPE,
+  MARKET_SOURCE_LABEL_EN,
+  formatMarketCardPrice,
+  parseMarketCard,
+} from "@/lib/marketChatCard";
+import {
+  BEAUTY_CARD_MESSAGE_TYPE,
+  BEAUTY_SOURCE_LABEL,
+  parseBeautyCard,
+} from "@/lib/beautyChatCard";
+import {
+  RESTAURANT_CARD_MESSAGE_TYPE,
+  RESTAURANT_SOURCE_LABEL,
+  formatRestaurantCardPrice,
+  parseRestaurantCard,
+} from "@/lib/restaurantChatCard";
+import { consumeBeautyChatReturn } from "@/lib/beautyNavContext";
+import { formatBeautyPrice } from "@/lib/beautyApi";
+import {
+  conversationHeaderAvatarUrl,
+  conversationHeaderTitle,
+} from "@/lib/conversationDisplay";
 
 let _animInjected = false;
 function injectChatAnimations() {
@@ -43,8 +126,19 @@ function injectChatAnimations() {
     @keyframes menuIn { from { transform: scale(0.92) translateY(4px); opacity: 0; } to { transform: scale(1) translateY(0); opacity: 1; } }
     @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
     @keyframes recordWave { from { transform: scaleY(0.55); } to { transform: scaleY(1); } }
+    @keyframes wa-voice-spin {
+      from { transform: rotate(-90deg); }
+      to { transform: rotate(270deg); }
+    }
     .msg-bubble-anim { animation: msgIn 120ms ease-out; }
     .menu-anim { animation: menuIn 100ms ease-out; }
+    /* iOS/WebView: long-press must open our menu, not native blue text handles */
+    .chat-msg-bubble, .chat-msg-bubble * {
+      -webkit-user-select: none !important;
+      user-select: none !important;
+      -webkit-touch-callout: none !important;
+      -webkit-tap-highlight-color: transparent;
+    }
   `;
   document.head.appendChild(el);
 }
@@ -59,37 +153,151 @@ function formatLastSeen(lastSeenAt: string | null, t: (k: string, o?: any) => st
   return t("messages.lastSeenDays", { n: Math.floor(diff / 86400) });
 }
 
-async function uploadMedia(file: Blob, contentType: string, token: string): Promise<string> {
-  const presignRes = await fetch("/api/storage/uploads/request-url", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    body: JSON.stringify({ name: "media", size: file.size, contentType }),
-  });
-  if (!presignRes.ok) {
-    const err = await presignRes.json().catch(() => ({}));
-    throw new Error((err as any).error || "Presign failed");
+function normalizeUploadMime(raw: string, fallback: string): string {
+  const base = String(raw || "").split(";")[0].trim().toLowerCase();
+  // iOS MediaRecorder sometimes labels AAC/M4A voice as video/mp4 or audio/x-m4a.
+  if (base === "video/mp4" || base === "audio/x-m4a" || base === "audio/aac") {
+    return "audio/mp4";
   }
-  const { uploadURL, objectPath } = await presignRes.json();
-  const putRes = await fetch(uploadURL, {
-    method: "PUT",
-    headers: { "Content-Type": contentType, Authorization: `Bearer ${token}` },
-    body: file,
+  if (base === "audio/m4a") return "audio/m4a";
+  if (base.startsWith("audio/") || base.startsWith("image/") || base.startsWith("video/")) {
+    return base;
+  }
+  return fallback;
+}
+
+function isAbortError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const name = (error as { name?: string }).name;
+  return name === "AbortError" || name === "TimeoutError";
+}
+
+function putViaXhr(
+  uploadURL: string,
+  file: Blob,
+  mime: string,
+  token: string,
+  timeoutMs: number,
+  signal?: AbortSignal,
+): Promise<{ url?: string }> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    let settled = false;
+    const finish = (fn: () => void) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      fn();
+    };
+    const timer = window.setTimeout(() => {
+      finish(() => {
+        try { xhr.abort(); } catch { /* ignore */ }
+        reject(new Error("Upload timed out"));
+      });
+    }, timeoutMs);
+
+    const onAbort = () => {
+      finish(() => {
+        try { xhr.abort(); } catch { /* ignore */ }
+        reject(new Error("Upload timed out"));
+      });
+    };
+    if (signal) {
+      if (signal.aborted) {
+        onAbort();
+        return;
+      }
+      signal.addEventListener("abort", onAbort, { once: true });
+    }
+
+    xhr.open("PUT", requireTrustedUploadPath(uploadURL));
+    xhr.setRequestHeader("Content-Type", mime);
+    xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+    xhr.responseType = "json";
+    xhr.onload = () => {
+      finish(() => {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          resolve((xhr.response ?? {}) as { url?: string });
+          return;
+        }
+        const err =
+          (xhr.response && (xhr.response.error || xhr.response.message)) ||
+          `Upload failed (${xhr.status})`;
+        reject(new Error(String(err)));
+      });
+    };
+    xhr.onerror = () => finish(() => reject(new Error("Upload failed")));
+    xhr.onabort = () => finish(() => reject(new Error("Upload timed out")));
+    // XHR sets Content-Length for Blob bodies — fetch often omits it on iOS WKWebView.
+    xhr.send(file);
   });
-  if (!putRes.ok) throw new Error("Upload failed");
-  // The upload proxy returns the real persisted-media URL. Wasabi URLs are
-  // same-origin `/api/storage/...` paths, while legacy Cloudinary responses
-  // may be absolute HTTPS URLs. Do not discard the Wasabi path and fall back
-  // to `objectPath`: that value is only a pre-upload placeholder.
-  try {
-    const data = await putRes.json();
+}
+
+async function uploadMedia(
+  file: Blob,
+  contentType: string,
+  token: string,
+  timeoutMs = 35_000,
+): Promise<string> {
+  if (!file.size || file.size < 1) {
+    throw new Error("Empty media file");
+  }
+  if (!token) {
+    throw new Error("Not signed in");
+  }
+  const mime = normalizeUploadMime(contentType || file.type, "application/octet-stream");
+  const controller = new AbortController();
+  let timeoutId = 0;
+
+  // WKWebView / some Android WebViews ignore fetch AbortSignal on body uploads.
+  // Promise.race guarantees we always settle so the voice queue cannot jam.
+  const hardTimeout = new Promise<never>((_, reject) => {
+    timeoutId = window.setTimeout(() => {
+      try { controller.abort(); } catch { /* ignore */ }
+      reject(new Error("Upload timed out"));
+    }, timeoutMs);
+  });
+
+  const run = async (): Promise<string> => {
+    const presignRes = await fetch("/api/storage/uploads/request-url", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ name: "media", size: file.size, contentType: mime }),
+      signal: controller.signal,
+    });
+    if (!presignRes.ok) {
+      const err = await presignRes.json().catch(() => ({}));
+      throw new Error((err as any).error || "Presign failed");
+    }
+    const { uploadURL, objectPath } = await presignRes.json();
+    const data = await putViaXhr(uploadURL, file, mime, token, timeoutMs, controller.signal);
+    // The upload proxy returns the real persisted-media URL. Wasabi URLs are
+    // same-origin `/api/storage/...` paths, while legacy Cloudinary responses
+    // may be absolute HTTPS URLs. Do not discard the Wasabi path and fall back
+    // to `objectPath`: that value is only a pre-upload placeholder.
     if (
       typeof data?.url === "string" &&
       (/^https:\/\//i.test(data.url) || data.url.startsWith("/api/storage/"))
     ) {
       return data.url;
     }
-  } catch { /* non-JSON response — fall back */ }
-  return `/api/storage/objects${(objectPath as string).replace(/^\/objects/, "")}`;
+    return `/api/storage/objects${(objectPath as string).replace(/^\/objects/, "")}`;
+  };
+
+  // Keep a handle so a late AbortError after timeout cannot become unhandled.
+  const runPromise = run();
+  void runPromise.catch(() => {});
+
+  try {
+    return await Promise.race([runPromise, hardTimeout]);
+  } catch (error) {
+    if (isAbortError(error) || (error instanceof Error && /timed out/i.test(error.message))) {
+      throw new Error("Upload timed out");
+    }
+    throw error;
+  } finally {
+    window.clearTimeout(timeoutId);
+  }
 }
 
 // ─── Context Menu ─────────────────────────────────────────────────────────────
@@ -213,71 +421,86 @@ const WAVE_BARS = [
 // Shared across voice bubbles so starting one pauses the previous recording.
 let _globalAudioEl: HTMLAudioElement | null = null;
 
-// Sub-sampled for playback compactness
-const VOICE_BARS = [
-  0.30,0.72,0.48,1.00,0.65,0.85,0.38,0.90,0.62,0.45,0.78,0.32,
-];
+type VoicePendingPhase = "queued" | "uploading" | "sending" | "waiting" | "failed";
 
 const AudioBubble = React.memo(function AudioBubble({
   src, isMe, theme, timestamp, statusIcon, isListened, onListened,
+  pendingPhase, onCancelPending, onRetryPending, knownDurationSec,
 }: {
   src: string; isMe: boolean; theme: (typeof T)[ChatTheme];
   timestamp: string; statusIcon: React.ReactNode;
   isListened: boolean; onListened?: () => void;
+  /** WhatsApp-style pending send: progress+X replaces play; no status text row. */
+  pendingPhase?: VoicePendingPhase | null;
+  onCancelPending?: () => void;
+  onRetryPending?: () => void;
+  /** Prefer recorded duration when iOS metadata stays at 0:00. */
+  knownDurationSec?: number;
 }) {
   const { t } = useTranslation();
   const audioRef     = useRef<HTMLAudioElement>(null);
   const rafRef       = useRef<number | null>(null);
   const playingRef   = useRef(false);                       // used inside rAF loop
-  const barsRef      = useRef<(HTMLDivElement | null)[]>([]); // direct DOM refs
   const dotRef       = useRef<HTMLDivElement>(null);
   const timeRef      = useRef<HTMLSpanElement>(null);
   const listenedRef  = useRef(false);
   const stallRef     = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [playing,  setPlaying]  = useState(false);
-  const [duration, setDuration] = useState(0);
-  const [fracSnap, setFracSnap] = useState(0); // low-freq React state for time display
+  const [duration, setDuration] = useState(knownDurationSec && knownDurationSec > 0 ? knownDurationSec : 0);
+  const [fracSnap, setFracSnap] = useState(0);
   const [playbackError, setPlaybackError] = useState(false);
+  const [playbackRate, setPlaybackRate] = useState<1 | 1.5 | 2>(1);
+  const fillRef = useRef<HTMLDivElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
+  const inFlight = pendingPhase === "uploading" || pendingPhase === "sending";
+  const pendingFailed = pendingPhase === "failed";
+  const EMERALD = "#065F46";
+  const EMERALD_TRACK = "#D1FAE5";
 
-  const N = VOICE_BARS.length;
+  useEffect(() => {
+    if (knownDurationSec && knownDurationSec > 0 && (!Number.isFinite(duration) || duration <= 0)) {
+      setDuration(knownDurationSec);
+    }
+  }, [knownDurationSec, duration]);
+
+  useEffect(() => {
+    if (audioRef.current) audioRef.current.playbackRate = playbackRate;
+  }, [playbackRate]);
 
   // ── colours ──────────────────────────────────────────────────────────────
-  const PLAYED_COLOR = isMe ? (theme.isDark ? "#86efac" : "#2a76d8") : "#2a76d8";
-  const IDLE_COLOR   = isMe ? (theme.isDark ? "rgba(255,255,255,0.35)" : "#95c389") : (theme.isDark ? "rgba(255,255,255,0.25)" : "rgba(0,0,0,0.18)");
-  const iconColor    = isMe ? (theme.isDark ? "#ffffff" : "#243a31") : theme.textIn;
-  const timeColor    = isMe ? theme.timeOut : theme.timeIn;
-  const micColor     = isMe ? (isListened ? PLAYED_COLOR : (theme.isDark ? "rgba(255,255,255,0.5)" : "rgba(36,58,49,0.5)")) : (theme.isDark ? "rgba(255,255,255,0.4)" : "rgba(0,0,0,0.3)");
+  const PLAYED_COLOR = EMERALD;
+  const IDLE_COLOR   = theme.isDark ? "rgba(255,255,255,0.18)" : EMERALD_TRACK;
+  const iconColor    = "#FFFFFF";
+  const timeColor    = isMe ? (theme.isDark ? "#A7F3D0" : "#064E3B") : theme.timeIn;
 
-  // ── direct-DOM waveform update at 60 fps ─────────────────────────────────
+  // ── direct-DOM linear progress at 60 fps (synced to audio engine) ────────
   const paintFrame = useCallback(() => {
     const el = audioRef.current;
     if (!el) return;
-    const frac = el.duration > 0 ? el.currentTime / el.duration : 0;
+    const frac = el.duration > 0 ? Math.min(1, el.currentTime / el.duration) : 0;
 
-    // Update each bar directly — no React re-render
-    barsRef.current.forEach((bar, i) => {
-      if (!bar) return;
-      // bar i covers the strip [i/N, (i+1)/N)
-      // it becomes fully played once frac > i/N
-      const played = frac > i / N;
-      bar.style.background = played ? PLAYED_COLOR : IDLE_COLOR;
-    });
-
-    // Move the progress dot
+    if (fillRef.current) fillRef.current.style.width = `${frac * 100}%`;
     if (dotRef.current) {
-      dotRef.current.style.left = `calc(${frac * 100}% - 4px)`;
-      dotRef.current.style.opacity = el.duration > 0 ? "1" : "0";
+      dotRef.current.style.left = `calc(${frac * 100}% - 6px)`;
+      dotRef.current.style.opacity = frac > 0 || !el.paused ? "1" : "0";
     }
 
-    // Update time label (cheap string op)
     if (timeRef.current) {
-      const s = el.currentTime;
-      const m2 = Math.floor(s / 60);
-      const s2 = Math.floor(s % 60);
-      timeRef.current.textContent = `${m2}:${s2.toString().padStart(2, "0")}`;
+      const cur = el.currentTime;
+      const tot = el.duration > 0 ? el.duration : duration;
+      const fmt = (s: number) => {
+        if (!isFinite(s) || s < 0) return "0:00";
+        const m2 = Math.floor(s / 60);
+        const s2 = Math.floor(s % 60);
+        return `${m2}:${s2.toString().padStart(2, "0")}`;
+      };
+      timeRef.current.textContent =
+        frac > 0.001 || !el.paused
+          ? `${fmt(cur)} / ${fmt(tot)}`
+          : fmt(tot);
     }
-  }, [N, IDLE_COLOR]);
+  }, [duration]);
 
   const startRaf = useCallback(() => {
     playingRef.current = true;
@@ -295,11 +518,15 @@ const AudioBubble = React.memo(function AudioBubble({
     if (rafRef.current !== null) { cancelAnimationFrame(rafRef.current); rafRef.current = null; }
   }, []);
 
-  // Cleanup on unmount
+  // Cleanup on unmount — release soft music hold if this bubble owned audio focus.
   useEffect(() => {
     return () => {
       stopRaf();
-      if (_globalAudioEl === audioRef.current) _globalAudioEl = null;
+      const owned = _globalAudioEl === audioRef.current;
+      if (owned) {
+        _globalAudioEl = null;
+        musicResumeAfterInterruption("chat-voice-unmount");
+      }
       if (stallRef.current) clearTimeout(stallRef.current);
     };
   }, [stopRaf]);
@@ -318,42 +545,77 @@ const AudioBubble = React.memo(function AudioBubble({
     if (!el) return;
     if (playingRef.current) {
       el.pause();
-    } else {
-      if (_globalAudioEl && _globalAudioEl !== el) _globalAudioEl.pause();
-      _globalAudioEl = el;
-      setPlaybackError(false);
-      if (el.error || el.networkState === HTMLMediaElement.NETWORK_NO_SOURCE) el.load();
-      el.play().catch(() => {
-        setPlaying(false);
-        setPlaybackError(true);
-        if (_globalAudioEl === el) _globalAudioEl = null;
-      });
+      return;
     }
+    if (_globalAudioEl && _globalAudioEl !== el) _globalAudioEl.pause();
+    _globalAudioEl = el;
+    setPlaybackError(false);
+    if (el.error || el.networkState === HTMLMediaElement.NETWORK_NO_SOURCE) el.load();
+    // Finished → restart from beginning on next Play.
+    if (el.ended || (el.duration > 0 && el.currentTime >= el.duration - 0.05)) {
+      el.currentTime = 0;
+      setFracSnap(0);
+      if (fillRef.current) fillRef.current.style.width = "0%";
+    }
+    musicPauseForInterruption("chat-voice-playback");
+    el.play().catch(() => {
+      setPlaying(false);
+      setPlaybackError(true);
+      if (_globalAudioEl === el) _globalAudioEl = null;
+      musicResumeAfterInterruption("chat-voice-playback-error");
+    });
+  };
+
+  const seekFromClientX = (clientX: number) => {
+    const el = audioRef.current;
+    const track = trackRef.current;
+    if (!el || !track || !(el.duration > 0)) return;
+    const rect = track.getBoundingClientRect();
+    const frac = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+    el.currentTime = frac * el.duration;
+    setFracSnap(frac);
+    paintFrame();
   };
 
   const handlePlay = () => {
     setPlaying(true);
     startRaf();
+    // Ensure latch even if play() raced ahead of toggle's soft-pause.
+    musicPauseForInterruption("chat-voice-playback");
     if (!isMe && !isListened && !listenedRef.current) {
       listenedRef.current = true;
       onListened?.();
     }
   };
 
-  const handlePause = () => { setPlaying(false); stopRaf(); paintFrame(); };
+  const handlePause = () => {
+    setPlaying(false);
+    stopRaf();
+    paintFrame();
+    // User paused the voice note (or switched bubbles) — resume music if eligible.
+    musicResumeAfterInterruption("chat-voice-playback-pause");
+  };
 
   const handleEnded = () => {
-    setPlaying(false); stopRaf();
-    setFracSnap(0);
-    // Reset all bars and dot
-    barsRef.current.forEach(b => { if (b) b.style.background = IDLE_COLOR; });
-    if (dotRef.current) dotRef.current.style.left = "calc(0% - 4px)";
+    setPlaying(false);
+    stopRaf();
+    setFracSnap(1);
+    // Keep bar at 100% — do not auto-replay.
+    if (fillRef.current) fillRef.current.style.width = "100%";
+    if (dotRef.current) {
+      dotRef.current.style.left = "calc(100% - 6px)";
+      dotRef.current.style.opacity = "1";
+    }
     if (timeRef.current && audioRef.current) {
       const d = audioRef.current.duration;
-      const m2 = Math.floor(d / 60); const s2 = Math.floor(d % 60);
-      timeRef.current.textContent = `${m2}:${s2.toString().padStart(2, "0")}`;
+      const fmt = (s: number) => {
+        const m2 = Math.floor(s / 60); const s2 = Math.floor(s % 60);
+        return `${m2}:${s2.toString().padStart(2, "0")}`;
+      };
+      timeRef.current.textContent = `${fmt(d)} / ${fmt(d)}`;
     }
     if (_globalAudioEl === audioRef.current) _globalAudioEl = null;
+    musicResumeAfterInterruption("chat-voice-playback-end");
   };
 
   // Stall recovery
@@ -375,94 +637,194 @@ const AudioBubble = React.memo(function AudioBubble({
     return `${m2}:${s2.toString().padStart(2, "0")}`;
   };
 
+  const updateAudioDuration = () => {
+    const actualDuration = audioRef.current?.duration;
+    if (typeof actualDuration === "number" && Number.isFinite(actualDuration) && actualDuration > 0) {
+      setDuration(actualDuration);
+    }
+  };
+
   // ── render ────────────────────────────────────────────────────────────────
   return (
-    <div style={{ padding: "4px 8px 4px 6px", width: "100%", boxSizing: "border-box", display: "flex", flexDirection: "column", justifyContent: "center" }}>
+    <div
+      data-testid="chat-audio-linear"
+      style={{
+        padding: "8px 10px 6px 8px",
+        width: "100%",
+        boxSizing: "border-box",
+        display: "flex",
+        flexDirection: "column",
+        justifyContent: "center",
+        background: isMe ? (theme.isDark ? "rgba(6,95,70,0.25)" : "#ECFDF5") : undefined,
+        borderRadius: 12,
+      }}
+    >
       <audio
         ref={audioRef} src={src} preload="auto"
         onPlaying={handlePlay}
         onPause={handlePause}
         onEnded={handleEnded}
-        onLoadedMetadata={() => { if (audioRef.current) setDuration(audioRef.current.duration); }}
+        onLoadedMetadata={updateAudioDuration}
+        onDurationChange={updateAudioDuration}
         onStalled={handleStall} onSuspend={handleStall}
         onError={() => { setPlaying(false); setPlaybackError(true); stopRaf(); }}
       />
 
-      <div style={{ display: "flex", alignItems: "center", gap: 6, height: 32 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, minHeight: 34 }}>
 
-        {/* ── Play / Pause button — filled circle WhatsApp style ── */}
-        <button
-          type="button" onClick={toggle}
-          aria-label={t(playing ? "messages.voicePause" : "messages.voicePlay")}
+        {/* ── Play / Pause — or WhatsApp upload cancel (progress ring + X) ── */}
+        {inFlight ? (
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); onCancelPending?.(); }}
+            aria-label={t("messages.voiceCancelSend")}
+            title={t("messages.voiceCancelSend")}
+            style={{
+              flexShrink: 0, width: 34, height: 34, borderRadius: "50%",
+              background: "transparent", border: "none", cursor: "pointer", padding: 0,
+              display: "flex", alignItems: "center", justifyContent: "center",
+              position: "relative", color: EMERALD,
+              WebkitTapHighlightColor: "transparent",
+            }}
+          >
+            <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true" style={{ position: "absolute", inset: 0 }}>
+              <circle cx="17" cy="17" r="14" fill="none" stroke={IDLE_COLOR} strokeWidth="2.5" />
+              <circle
+                cx="17" cy="17" r="14" fill="none"
+                stroke={EMERALD}
+                strokeWidth="2.5" strokeLinecap="round"
+                strokeDasharray="66 88" strokeDashoffset="0"
+                style={{ transformOrigin: "17px 17px", animation: "wa-voice-spin 1s linear infinite" }}
+              />
+            </svg>
+            <span style={{
+              width: 22, height: 22, borderRadius: "50%",
+              background: EMERALD,
+              display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1,
+              color: "#fff",
+            }}>
+              <X style={{ width: 13, height: 13 }} strokeWidth={2.75} />
+            </span>
+          </button>
+        ) : (
+          <button
+            type="button" onClick={toggle}
+            data-testid="chat-audio-play"
+            aria-label={t(playing ? "messages.voicePause" : "messages.voicePlay")}
+            style={{
+              flexShrink: 0, width: 34, height: 34, borderRadius: "50%",
+              background: EMERALD,
+              border: "none", cursor: "pointer", padding: 0,
+              display: "flex", alignItems: "center", justifyContent: "center",
+              color: iconColor, transition: "background 0.15s",
+              WebkitTapHighlightColor: "transparent",
+            }}
+          >
+            {playing ? (
+              <span style={{ display: "flex", gap: 2.5, alignItems: "center" }}>
+                <span style={{ width: 3, height: 11, borderRadius: 1.5, background: "currentColor", display: "block" }} />
+                <span style={{ width: 3, height: 11, borderRadius: 1.5, background: "currentColor", display: "block" }} />
+              </span>
+            ) : (
+              <svg width="11" height="13" viewBox="0 0 13 15" fill="currentColor" style={{ marginLeft: 2 }}>
+                <path d="M0 0 L13 7.5 L0 15 Z" />
+              </svg>
+            )}
+          </button>
+        )}
+
+        {/* ── Linear progress bar (no waveform) ── */}
+        <div
+          ref={trackRef}
+          data-testid="chat-audio-progress"
+          role="slider"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(fracSnap * 100)}
+          onClick={(e) => { e.stopPropagation(); seekFromClientX(e.clientX); }}
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+            seekFromClientX(e.clientX);
+          }}
+          onPointerMove={(e) => {
+            if (e.buttons !== 1) return;
+            seekFromClientX(e.clientX);
+          }}
           style={{
-            flexShrink: 0, width: 32, height: 32, borderRadius: "50%",
-            background: isMe ? (theme.isDark ? "rgba(255,255,255,0.2)" : "#c8e6bb") : (theme.isDark ? "rgba(255,255,255,0.1)" : "#ecf0e9"),
-            border: "none", cursor: "pointer", padding: 0,
-            display: "flex", alignItems: "center", justifyContent: "center",
-            color: iconColor, transition: "background 0.15s",
-            WebkitTapHighlightColor: "transparent",
+            flex: 1, minWidth: 48, position: "relative", height: 22,
+            display: "flex", alignItems: "center", cursor: "pointer",
           }}
         >
-          {playing ? (
-            <span style={{ display: "flex", gap: 2.5, alignItems: "center" }}>
-              <span style={{ width: 3, height: 11, borderRadius: 1.5, background: "currentColor", display: "block" }} />
-              <span style={{ width: 3, height: 11, borderRadius: 1.5, background: "currentColor", display: "block" }} />
-            </span>
-          ) : (
-            <svg width="11" height="13" viewBox="0 0 13 15" fill="currentColor" style={{ marginLeft: 2 }}>
-              <path d="M0 0 L13 7.5 L0 15 Z" />
-            </svg>
-          )}
-        </button>
-
-        {/* ── Waveform ── */}
-        <div style={{ flex: 1, minWidth: 24, position: "relative", height: 18 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 1.5, height: "100%", overflow: "hidden" }}>
-            {VOICE_BARS.map((h, i) => (
-              <div
-                key={i}
-                ref={el => { barsRef.current[i] = el; }}
-                style={{
-                  flex: "1 1 0", minWidth: 1.5, borderRadius: 99,
-                  height: `${Math.round(h * 100)}%`,
-                  background: IDLE_COLOR,
-                  // No CSS transition — rAF handles color, transition would lag behind
-                }}
-              />
-            ))}
+          <div style={{
+            width: "100%", height: 4, borderRadius: 2, background: IDLE_COLOR,
+            position: "relative", overflow: "visible",
+          }}>
+            <div
+              ref={fillRef}
+              style={{
+                position: "absolute", left: 0, top: 0, bottom: 0,
+                width: `${fracSnap * 100}%`, borderRadius: 2, background: PLAYED_COLOR,
+              }}
+            />
+            <div
+              ref={dotRef}
+              style={{
+                position: "absolute", top: "50%", transform: "translateY(-50%)",
+                left: "calc(0% - 6px)", opacity: 0,
+                width: 12, height: 12, borderRadius: "50%",
+                background: "#fff", border: `2px solid ${PLAYED_COLOR}`,
+                pointerEvents: "none", boxSizing: "border-box",
+              }}
+            />
           </div>
-          {/* Progress dot */}
-          <div
-            ref={dotRef}
-            style={{
-              position: "absolute", top: "50%", transform: "translateY(-50%)",
-              left: "calc(0% - 4px)", opacity: 0,
-              width: 8, height: 8, borderRadius: "50%",
-              background: PLAYED_COLOR,
-              pointerEvents: "none",
-              boxShadow: `0 1px 3px ${PLAYED_COLOR}80`,
-            }}
-          />
         </div>
 
-        {/* Time + metadata inline */}
         <div style={{ display: "flex", alignItems: "center", gap: 4, flexShrink: 0 }}>
-          <Mic style={{
-            width: 11, height: 11, flexShrink: 0,
-            color: micColor,
-            transition: "color 0.3s",
-          }} />
-          {/* rAF writes here directly; React only sets the initial value */}
+          {!inFlight && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setPlaybackRate((r) => (r === 1 ? 1.5 : r === 1.5 ? 2 : 1));
+              }}
+              aria-label={t("messages.playbackSpeed", { defaultValue: "Playback speed" })}
+              style={{
+                border: "none", cursor: "pointer", borderRadius: 8,
+                padding: "2px 5px", fontSize: 10, fontWeight: 800,
+                background: EMERALD_TRACK,
+                color: "#064E3B", minWidth: 28, minHeight: 22,
+              }}
+            >
+              {playbackRate === 1 ? "1x" : playbackRate === 1.5 ? "1.5x" : "2x"}
+            </button>
+          )}
           <span
             ref={timeRef}
-            style={{ fontSize: 10, color: timeColor, fontVariantNumeric: "tabular-nums", minWidth: 22 }}
+            style={{ fontSize: 10, color: timeColor, fontVariantNumeric: "tabular-nums", minWidth: 44, fontWeight: 700 }}
           >
             {fmtSecs(duration)}
           </span>
           <span style={{ fontSize: 10, color: timeColor, whiteSpace: "nowrap" }}>{timestamp}</span>
-          {statusIcon && (
+          {pendingFailed ? (
+            <button
+              type="button"
+              onClick={(e) => { e.stopPropagation(); onRetryPending?.(); }}
+              aria-label={t("messages.voiceRetry")}
+              title={t("messages.voiceNotSent")}
+              style={{
+                border: "none", cursor: "pointer", padding: 0,
+                width: 16, height: 16, borderRadius: "50%",
+                display: "flex", alignItems: "center", justifyContent: "center",
+                background: theme.isDark ? "#F87171" : "#DC2626",
+                color: "#fff", fontSize: 11, fontWeight: 800, lineHeight: 1,
+              }}
+            >
+              !
+            </button>
+          ) : statusIcon ? (
             <span style={{ display: "flex", alignItems: "center" }}>{statusIcon}</span>
-          )}
+          ) : null}
         </div>
       </div>
       {playbackError && (
@@ -482,16 +844,46 @@ function PendingVoiceBubble({
   theme,
   isSending,
   onRetry,
+  onCancel,
 }: {
   item: PendingVoiceMessage;
   theme: (typeof T)[ChatTheme];
   isSending: boolean;
   onRetry: () => void;
+  onCancel: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const [src, setSrc] = useState("");
-  const failed = !!item.lastError && !isSending;
-  const statusLabel = t(isSending ? "messages.voiceSending" : failed ? "messages.voiceNotSent" : "messages.voiceWaiting");
+  const [staleUpload, setStaleUpload] = useState(false);
+  const offline = typeof navigator !== "undefined" && !navigator.onLine;
+  const status = item.status
+    || (isSending ? (item.mediaUrl ? "sending" : "uploading") : item.lastError ? "failed" : offline ? "waiting_connection" : "queued");
+  // If a WebView upload never settles, surface retry instead of eternal in-flight UI.
+  useEffect(() => {
+    if (status !== "uploading" && status !== "sending") {
+      setStaleUpload(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setStaleUpload(true), 50_000);
+    return () => window.clearTimeout(timer);
+  }, [status, item.id, item.createdAt]);
+  const failed = (status === "failed" && !isSending) || staleUpload;
+  const waiting = status === "waiting_connection" || (offline && !isSending && !failed);
+  const phase: VoicePendingPhase = failed
+    ? "failed"
+    : status === "uploading"
+      ? "uploading"
+      : status === "sending" || isSending
+        ? "sending"
+        : waiting
+          ? "waiting"
+          : "queued";
+  const statusLabel = t(
+    failed ? "messages.voiceNotSent"
+      : phase === "uploading" || phase === "sending" ? "messages.voiceSending"
+        : waiting ? "messages.voiceWaitingConnection"
+          : "messages.voiceWaiting",
+  );
 
   useEffect(() => {
     const objectUrl = URL.createObjectURL(new Blob([item.bytes], { type: item.mimeType }));
@@ -499,10 +891,35 @@ function PendingVoiceBubble({
     return () => URL.revokeObjectURL(objectUrl);
   }, [item.bytes, item.mimeType]);
 
+  // WhatsApp clock while pending — never "Sending…" / "Cancel send" text under the bubble.
+  const clockIcon = (
+    <span
+      title={statusLabel}
+      aria-label={statusLabel}
+      role="status"
+      style={{
+        width: 14, height: 14, borderRadius: "50%",
+        border: `1.5px solid ${theme.timeOut}`,
+        display: "inline-flex", alignItems: "center", justifyContent: "center",
+        position: "relative", boxSizing: "border-box",
+      }}
+    >
+      <span style={{
+        position: "absolute", width: 1.5, height: 4, background: theme.timeOut,
+        top: 2.5, left: "50%", marginLeft: -0.75, borderRadius: 1, transformOrigin: "50% 100%",
+      }} />
+      <span style={{
+        position: "absolute", width: 3.5, height: 1.5, background: theme.timeOut,
+        top: 5.5, left: "50%", marginLeft: -0.5, borderRadius: 1,
+      }} />
+    </span>
+  );
+
   return (
     <div
-      className="msg-bubble-anim"
+      className="msg-bubble-anim chat-msg-bubble"
       style={{ display: "flex", alignItems: "flex-end", width: "100%", overflow: "hidden" }}
+      onContextMenu={(e) => e.preventDefault()}
     >
       <div style={{ flex: 1 }} />
       <div style={{
@@ -514,7 +931,8 @@ function PendingVoiceBubble({
         border: (theme as any).bubbleOutBorder ? `1px solid ${(theme as any).bubbleOutBorder}` : undefined,
         boxShadow: !theme.isDark ? "0 3px 10px rgba(34,55,41,0.055)" : undefined,
         overflow: "hidden",
-        opacity: 0.88,
+        WebkitUserSelect: "none",
+        userSelect: "none",
       }}>
         {src && (
           <AudioBubble
@@ -522,30 +940,13 @@ function PendingVoiceBubble({
             isMe
             theme={theme}
             timestamp={formatChatTime(item.createdAt, i18n.language)}
-            statusIcon={(
-              <span
-                title={statusLabel}
-                aria-label={statusLabel}
-                role="status"
-                style={{ fontSize: 13, lineHeight: 1, color: theme.timeOut }}
-              >
-                {isSending ? <Loader2 aria-hidden="true" className="animate-spin" style={{ width: 11, height: 11 }} /> : failed ? "!" : "◷"}
-              </span>
-            )}
+            statusIcon={failed ? null : clockIcon}
             isListened={false}
+            pendingPhase={phase}
+            onCancelPending={onCancel}
+            onRetryPending={onRetry}
+            knownDurationSec={item.durationSec}
           />
-        )}
-        {failed && (
-          <button type="button" onClick={onRetry}
-            aria-label={`${t("messages.voiceNotSent")}. ${t("messages.voiceRetry")}`}
-            style={{
-              display: "flex", alignItems: "center", justifyContent: "flex-end",
-              width: "100%", minHeight: 36, padding: "2px 10px 7px",
-              border: "none", background: "transparent", cursor: "pointer",
-              color: theme.isDark ? "#FCA5A5" : "#991B1B", fontSize: 11, fontWeight: 600,
-            }}>
-            {t("messages.voiceNotSent")} · {t("messages.voiceRetry")}
-          </button>
         )}
       </div>
     </div>
@@ -582,6 +983,794 @@ function MsgBubble({
     );
   }
 
+  const msgTypeRaw = String(msg.messageType || "");
+  const servicesCard =
+    msgTypeRaw === SERVICES_CARD_MESSAGE_TYPE || msgTypeRaw === "services_card"
+      ? parseServicesCard(msg.content)
+      : null;
+
+  if (servicesCard) {
+    const img = servicesCard.image || msg.imageUrl || msg.mediaUrl || "";
+    const priceLabel =
+      servicesCard.price != null && servicesCard.price > 0 && servicesCard.currency
+        ? `${formatMoney(servicesCard.price, servicesCard.currency)}${
+            servicesCard.priceType === "hourly" ? " / hr" : ""
+          }`
+        : servicesCard.priceType === "quote"
+          ? "Quote"
+          : null;
+    const locationLabel =
+      servicesCard.serviceLocation === "at_customer"
+        ? "At customer"
+        : servicesCard.serviceLocation === "at_business"
+          ? "At business"
+          : servicesCard.serviceLocation === "both"
+            ? "At business or customer"
+            : null;
+    const viewHref = servicesCard.offeringId
+      ? `/services/service/${servicesCard.offeringId}`
+      : `/services/${servicesCard.businessId}`;
+    return (
+      <div
+        className="msg-bubble-anim"
+        style={{ display: "flex", justifyContent: isMe ? "flex-end" : "flex-start", padding: "4px 8px", width: "100%" }}
+        data-testid="services-offering-card"
+      >
+        <div
+          style={{
+            width: "min(280px, 86%)",
+            borderRadius: 14,
+            overflow: "hidden",
+            background: c.isDark ? "#1e293b" : "#fff",
+            border: `1px solid ${c.isDark ? "#334155" : "#E2E8F0"}`,
+            boxShadow: !c.isDark ? "0 4px 14px rgba(15,23,42,0.06)" : undefined,
+          }}
+        >
+          <div style={{ height: 132, background: c.isDark ? "#0f172a" : "#F1F5F4" }}>
+            {img ? (
+              <img src={img} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+            ) : (
+              <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: c.listSub }}>
+                <ShoppingBag style={{ width: 28, height: 28 }} />
+              </div>
+            )}
+          </div>
+          <div style={{ padding: "10px 12px 12px" }}>
+            <p style={{ margin: 0, fontSize: 11, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: FLEXA.greenMid }}>
+              {SERVICES_INBOX_LABEL}
+            </p>
+            <p style={{ margin: "4px 0 0", fontSize: 15, fontWeight: 800, color: c.isDark ? "#F8FAFC" : "#0F172A", lineHeight: 1.25 }}>
+              {servicesCard.title}
+            </p>
+            <p style={{ margin: "4px 0 0", fontSize: 12, color: c.listSub }}>
+              {servicesCard.businessName}
+            </p>
+            {priceLabel && (
+              <p style={{ margin: "6px 0 0", fontSize: 14, fontWeight: 800, color: FLEXA.orange }}>
+                {priceLabel}
+                {servicesCard.priceType && servicesCard.priceType !== "quote" && servicesCard.priceType !== "hourly"
+                  ? ` · ${servicesCard.priceType}`
+                  : ""}
+              </p>
+            )}
+            {locationLabel && (
+              <p style={{ margin: "4px 0 0", fontSize: 12, color: c.listSub }}>{locationLabel}</p>
+            )}
+            <Link href={viewHref} style={{ textDecoration: "none" }}>
+              <span
+                style={{
+                  marginTop: 10,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 2,
+                  minHeight: 36,
+                  padding: "0 12px",
+                  borderRadius: 999,
+                  border: `1.5px solid ${FLEXA.orange}`,
+                  color: FLEXA.orange,
+                  fontSize: 12,
+                  fontWeight: 700,
+                }}
+              >
+                View Service
+                <ChevronRight style={{ width: 14, height: 14 }} />
+              </span>
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const digitalPayment = parseDigitalPaymentMessage(msgTypeRaw, msg.content);
+  if (digitalPayment) {
+    const canPay = digitalPayment.kind === "request" && digitalPaymentCanPay(digitalPayment.status) && !isMe;
+    return (
+      <div
+        className="msg-bubble-anim"
+        style={{ display: "flex", justifyContent: isMe ? "flex-end" : "flex-start", padding: "4px 8px", width: "100%" }}
+      >
+        <DigitalDevisChatCard payment={digitalPayment} canPay={canPay} />
+      </div>
+    );
+  }
+
+  const digitalServicesCard =
+    msgTypeRaw === DIGITAL_SERVICES_CARD_MESSAGE_TYPE ||
+    msgTypeRaw === "digital_services_card" ||
+    msgTypeRaw === "digital_service_card"
+      ? parseDigitalServicesCard(msg.content)
+      : parseDigitalServicesCard(
+          msgTypeRaw === "text" && msg.content?.includes('"digital_service_card"')
+            ? msg.content
+            : null,
+        );
+
+  if (digitalServicesCard) {
+    const img = digitalServicesCard.image || msg.imageUrl || msg.mediaUrl || "";
+    const priceLabel =
+      digitalServicesCard.price != null && digitalServicesCard.price > 0
+        ? formatDigitalServicesCardPrice(
+            digitalServicesCard.price,
+            digitalServicesCard.currency,
+          )
+        : null;
+    const viewHref = digitalServicesCardHref(digitalServicesCard);
+    return (
+      <div
+        className="msg-bubble-anim"
+        style={{ display: "flex", justifyContent: isMe ? "flex-end" : "flex-start", padding: "4px 8px", width: "100%" }}
+        data-testid="digital-service-card"
+      >
+        <div
+          style={{
+            width: "min(280px, 86%)",
+            borderRadius: 14,
+            overflow: "hidden",
+            background: c.isDark ? "#1e293b" : "#fff",
+            border: `1px solid ${c.isDark ? "#334155" : "#E2E8F0"}`,
+            boxShadow: !c.isDark ? "0 4px 14px rgba(15,23,42,0.06)" : undefined,
+          }}
+        >
+          <div style={{ height: 132, background: c.isDark ? "#0f172a" : "#F1F5F4" }}>
+            {img ? (
+              <img src={img} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+            ) : (
+              <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: c.listSub }}>
+                <ShoppingBag style={{ width: 28, height: 28 }} />
+              </div>
+            )}
+          </div>
+          <div style={{ padding: "10px 12px 12px" }}>
+            <p style={{ margin: 0, fontSize: 11, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: FLEXA.greenMid }}>
+              {DIGITAL_SERVICES_INBOX_LABEL}
+            </p>
+            <p style={{ margin: "4px 0 0", fontSize: 15, fontWeight: 800, color: c.isDark ? "#F8FAFC" : "#0F172A", lineHeight: 1.25 }}>
+              {digitalServicesCard.title}
+            </p>
+            {digitalServicesCard.sellerName ? (
+              <p style={{ margin: "4px 0 0", fontSize: 12, color: c.listSub }}>
+                {digitalServicesCard.sellerName}
+              </p>
+            ) : null}
+            {priceLabel ? (
+              <p style={{ margin: "6px 0 0", fontSize: 14, fontWeight: 800, color: FLEXA.orange }}>
+                {priceLabel}
+              </p>
+            ) : null}
+            <Link href={viewHref} style={{ textDecoration: "none" }}>
+              <span
+                style={{
+                  marginTop: 10,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 2,
+                  minHeight: 36,
+                  padding: "0 12px",
+                  borderRadius: 999,
+                  border: `1.5px solid ${FLEXA.orange}`,
+                  color: FLEXA.orange,
+                  fontSize: 12,
+                  fontWeight: 700,
+                }}
+              >
+                {t("services.viewGig", { defaultValue: "View gig" })}
+                <ChevronRight style={{ width: 14, height: 14 }} />
+              </span>
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const restaurantCard =
+    msgTypeRaw === RESTAURANT_CARD_MESSAGE_TYPE || msgTypeRaw === "restaurant_card"
+      ? parseRestaurantCard(msg.content)
+      : parseRestaurantCard(
+          msgTypeRaw === "text" && msg.content?.includes('"restaurant_product_card"')
+            ? msg.content
+            : null,
+        );
+
+  if (restaurantCard) {
+    const img = restaurantCard.image || msg.imageUrl || msg.mediaUrl || "";
+    const priceLabel =
+      restaurantCard.price > 0
+        ? formatRestaurantCardPrice(restaurantCard.price, restaurantCard.currency)
+        : null;
+    const metaBits = [restaurantCard.restaurantName, restaurantCard.city].filter(Boolean);
+    return (
+      <div
+        className="msg-bubble-anim"
+        style={{ display: "flex", justifyContent: isMe ? "flex-end" : "flex-start", padding: "4px 8px", width: "100%" }}
+        data-testid="restaurant-product-card"
+      >
+        <div
+          style={{
+            width: "min(280px, 86%)",
+            borderRadius: 14,
+            overflow: "hidden",
+            background: c.isDark ? "#1e293b" : "#fff",
+            border: `1px solid ${c.isDark ? "#334155" : "#E2E8F0"}`,
+            boxShadow: !c.isDark ? "0 4px 14px rgba(15,23,42,0.06)" : undefined,
+          }}
+        >
+          <div style={{ height: 132, background: c.isDark ? "#0f172a" : "#ECFDF5" }}>
+            {img ? (
+              <img src={img} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+            ) : (
+              <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: "#146C43" }}>
+                <span style={{ fontSize: 28, fontWeight: 800 }}>R</span>
+              </div>
+            )}
+          </div>
+          <div style={{ padding: "10px 12px 12px" }}>
+            <p style={{ margin: 0, fontSize: 11, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: "#146C43" }}>
+              {RESTAURANT_SOURCE_LABEL}
+            </p>
+            <p style={{ margin: "4px 0 0", fontSize: 15, fontWeight: 800, color: c.isDark ? "#F8FAFC" : "#0F172A", lineHeight: 1.25 }}>
+              {restaurantCard.title}
+            </p>
+            {metaBits.length > 0 && (
+              <p style={{ margin: "4px 0 0", fontSize: 12, color: c.listSub }}>
+                {metaBits.join(" · ")}
+              </p>
+            )}
+            {priceLabel && (
+              <p style={{ margin: "6px 0 0", fontSize: 14, fontWeight: 800, color: "#146C43" }}>
+                {priceLabel}
+              </p>
+            )}
+            <Link href={`/restaurant/${restaurantCard.restaurantId}`} style={{ textDecoration: "none" }}>
+              <span
+                style={{
+                  marginTop: 10,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 2,
+                  minHeight: 36,
+                  padding: "0 12px",
+                  borderRadius: 999,
+                  border: "1.5px solid #146C43",
+                  color: "#146C43",
+                  fontSize: 12,
+                  fontWeight: 700,
+                }}
+              >
+                View restaurant
+                <ChevronRight style={{ width: 14, height: 14 }} />
+              </span>
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const beautyCard =
+    msgTypeRaw === BEAUTY_CARD_MESSAGE_TYPE || msgTypeRaw === "beauty_card"
+      ? parseBeautyCard(msg.content)
+      : parseBeautyCard(
+          msgTypeRaw === "text" && msg.content?.includes("[beauty-service:")
+            ? msg.content
+            : null,
+        );
+
+  if (beautyCard) {
+    const img = beautyCard.image || msg.imageUrl || msg.mediaUrl || "";
+    const priceLabel =
+      beautyCard.priceMinor > 0
+        ? formatBeautyPrice(beautyCard.priceMinor / 100, beautyCard.currency)
+        : null;
+    return (
+      <div
+        className="msg-bubble-anim"
+        style={{ display: "flex", justifyContent: isMe ? "flex-end" : "flex-start", padding: "4px 8px", width: "100%" }}
+        data-testid="beauty-service-card"
+      >
+        <div
+          style={{
+            width: "min(280px, 86%)",
+            borderRadius: 14,
+            overflow: "hidden",
+            background: c.isDark ? "#1e293b" : "#fff",
+            border: `1px solid ${c.isDark ? "#334155" : "#E2E8F0"}`,
+            boxShadow: !c.isDark ? "0 4px 14px rgba(15,23,42,0.06)" : undefined,
+          }}
+        >
+          <div style={{ height: 132, background: c.isDark ? "#0f172a" : "#FDF2F8" }}>
+            {img ? (
+              <img src={img} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+            ) : (
+              <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: "#9D174D" }}>
+                <Scissors style={{ width: 28, height: 28 }} />
+              </div>
+            )}
+          </div>
+          <div style={{ padding: "10px 12px 12px" }}>
+            <p style={{ margin: 0, fontSize: 11, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: "#9D174D" }}>
+              {BEAUTY_SOURCE_LABEL}
+            </p>
+            <p style={{ margin: "4px 0 0", fontSize: 15, fontWeight: 800, color: c.isDark ? "#F8FAFC" : "#0F172A", lineHeight: 1.25 }}>
+              {beautyCard.title}
+            </p>
+            <p style={{ margin: "4px 0 0", fontSize: 12, color: c.listSub }}>
+              {beautyCard.businessName}
+              {beautyCard.professionalName ? ` · ${beautyCard.professionalName}` : ""}
+            </p>
+            {priceLabel && (
+              <p style={{ margin: "6px 0 0", fontSize: 14, fontWeight: 800, color: "#9D174D" }}>
+                {priceLabel}
+              </p>
+            )}
+            <p style={{ margin: "4px 0 0", fontSize: 12, color: c.listSub }}>
+              {beautyCard.durationMinutes} min
+            </p>
+            <Link href={`/beauty/service/${beautyCard.serviceId}`} style={{ textDecoration: "none" }}>
+              <span
+                style={{
+                  marginTop: 10,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 2,
+                  minHeight: 36,
+                  padding: "0 12px",
+                  borderRadius: 999,
+                  border: "1.5px solid #9D174D",
+                  color: "#9D174D",
+                  fontSize: 12,
+                  fontWeight: 700,
+                }}
+              >
+                {t("beauty.viewService", { defaultValue: "View Service" })}
+                <ChevronRight style={{ width: 14, height: 14 }} />
+              </span>
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const marketCard =
+    msgTypeRaw === MARKET_CARD_MESSAGE_TYPE || msgTypeRaw === "market_listing_card"
+      ? parseMarketCard(msg.content)
+      : parseMarketCard(msg.content);
+
+  if (marketCard) {
+    const img = marketCard.image || msg.imageUrl || msg.mediaUrl || "";
+    const priceLabel =
+      marketCard.price > 0
+        ? formatMarketCardPrice(marketCard.price, marketCard.currency)
+        : null;
+    const metaBits = [
+      marketCard.condition,
+      marketCard.city,
+      marketCard.sellerName,
+    ].filter(Boolean);
+    return (
+      <div
+        className="msg-bubble-anim"
+        style={{ display: "flex", justifyContent: isMe ? "flex-end" : "flex-start", padding: "4px 8px", width: "100%" }}
+        data-testid="market-product-card"
+      >
+        <div
+          style={{
+            width: "min(280px, 86%)",
+            borderRadius: 14,
+            overflow: "hidden",
+            background: c.isDark ? "#1e293b" : "#fff",
+            border: `1px solid ${c.isDark ? "#334155" : "#E2E8F0"}`,
+            boxShadow: !c.isDark ? "0 4px 14px rgba(15,23,42,0.06)" : undefined,
+          }}
+        >
+          <div style={{ height: 132, background: c.isDark ? "#0f172a" : "#F1F5F4" }}>
+            {img ? (
+              <img src={img} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+            ) : (
+              <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: c.listSub }}>
+                <ShoppingBag style={{ width: 28, height: 28 }} />
+              </div>
+            )}
+          </div>
+          <div style={{ padding: "10px 12px 12px" }}>
+            <p style={{ margin: 0, fontSize: 11, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: FLEXA.orange }}>
+              {t("market.fromFlexaMarket", { defaultValue: MARKET_SOURCE_LABEL_EN })}
+            </p>
+            <p style={{ margin: "4px 0 0", fontSize: 15, fontWeight: 800, color: c.isDark ? "#F8FAFC" : "#0F172A", lineHeight: 1.25 }}>
+              {marketCard.title}
+            </p>
+            {priceLabel && (
+              <p style={{ margin: "6px 0 0", fontSize: 14, fontWeight: 800, color: FLEXA.orange }}>
+                {priceLabel}
+              </p>
+            )}
+            {metaBits.length > 0 && (
+              <p style={{ margin: "4px 0 0", fontSize: 12, color: c.listSub }}>
+                {metaBits.join(" · ")}
+              </p>
+            )}
+            <Link href={`/listings/${marketCard.listingId}`} style={{ textDecoration: "none" }}>
+              <span
+                style={{
+                  marginTop: 10,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 2,
+                  minHeight: 36,
+                  padding: "0 12px",
+                  borderRadius: 999,
+                  border: `1.5px solid ${FLEXA.orange}`,
+                  color: FLEXA.orange,
+                  fontSize: 12,
+                  fontWeight: 700,
+                }}
+              >
+                {t("market.viewListing", { defaultValue: "View listing" })}
+                <ChevronRight style={{ width: 14, height: 14 }} />
+              </span>
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const autopartsCard =
+    msgTypeRaw === AUTOPARTS_CARD_MESSAGE_TYPE || msgTypeRaw === "autoparts_card"
+      ? parseAutopartsCard(msg.content)
+      : null;
+
+  if (autopartsCard) {
+    const img = autopartsCard.image || msg.imageUrl || msg.mediaUrl || "";
+    const priceLabel =
+      autopartsCard.price > 0
+        ? formatAutopartsPrice(autopartsCard.price, autopartsCard.currency)
+        : null;
+    const metaBits = [
+      autopartsCard.brand,
+      autopartsCard.oem ? `OEM ${autopartsCard.oem}` : null,
+      autopartsCard.condition,
+      autopartsCard.storeName,
+    ].filter(Boolean);
+    return (
+      <div
+        className="msg-bubble-anim"
+        style={{ display: "flex", justifyContent: isMe ? "flex-end" : "flex-start", padding: "4px 8px", width: "100%" }}
+        data-testid="autoparts-product-card"
+      >
+        <div
+          style={{
+            width: "min(280px, 86%)",
+            borderRadius: 14,
+            overflow: "hidden",
+            background: c.isDark ? "#1e293b" : "#fff",
+            border: `1px solid ${c.isDark ? "#334155" : "#E2E8F0"}`,
+            boxShadow: !c.isDark ? "0 4px 14px rgba(15,23,42,0.06)" : undefined,
+          }}
+        >
+          <div style={{ height: 132, background: c.isDark ? "#0f172a" : "#F1F5F4" }}>
+            {img ? (
+              <img src={img} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+            ) : (
+              <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: c.listSub }}>
+                <ShoppingBag style={{ width: 28, height: 28 }} />
+              </div>
+            )}
+          </div>
+          <div style={{ padding: "10px 12px 12px" }}>
+            <p style={{ margin: 0, fontSize: 11, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: FLEXA.greenMid }}>
+              {t("autoparts.fromAutoParts", { defaultValue: "From Auto Parts" })}
+            </p>
+            <p style={{ margin: "4px 0 0", fontSize: 15, fontWeight: 800, color: c.isDark ? "#F8FAFC" : "#0F172A", lineHeight: 1.25 }}>
+              {autopartsCard.title}
+            </p>
+            {priceLabel && (
+              <p style={{ margin: "6px 0 0", fontSize: 14, fontWeight: 800, color: FLEXA.orange }}>
+                {priceLabel}
+              </p>
+            )}
+            {metaBits.length > 0 && (
+              <p style={{ margin: "4px 0 0", fontSize: 12, color: c.listSub }}>
+                {metaBits.join(" · ")}
+              </p>
+            )}
+            <Link
+              href={`/autoparts/product/${autopartsCard.listingId}`}
+              style={{ textDecoration: "none" }}
+            >
+              <span
+                style={{
+                  marginTop: 10,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 2,
+                  minHeight: 36,
+                  padding: "0 12px",
+                  borderRadius: 999,
+                  border: `1.5px solid ${FLEXA.orange}`,
+                  color: FLEXA.orange,
+                  fontSize: 12,
+                  fontWeight: 700,
+                }}
+              >
+                {t("autoparts.viewProduct", { defaultValue: "View Product" })}
+                <ChevronRight style={{ width: 14, height: 14 }} />
+              </span>
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const wholesaleQuoteCard =
+    msgTypeRaw === WHOLESALE_QUOTE_MESSAGE_TYPE || msgTypeRaw === "wholesale_quote"
+      ? parseWholesaleQuoteCard(msg.content)
+      : parseWholesaleQuoteCard(msg.content);
+  if (wholesaleQuoteCard && (msgTypeRaw === WHOLESALE_QUOTE_MESSAGE_TYPE || wholesaleQuoteCard.kind === "wholesale_quote_card")) {
+    const firstImg = wholesaleQuoteCard.items[0]?.imageUrl || msg.imageUrl || "";
+    return (
+      <div
+        className="msg-bubble-anim"
+        style={{ display: "flex", justifyContent: isMe ? "flex-end" : "flex-start", padding: "4px 8px", width: "100%" }}
+        data-testid="wholesale-quote-card"
+      >
+        <div
+          style={{
+            width: "min(300px, 90%)",
+            borderRadius: 14,
+            overflow: "hidden",
+            background: c.isDark ? "#1e293b" : "#fff",
+            border: `1px solid ${c.isDark ? "#334155" : "#E2E8F0"}`,
+            padding: 12,
+          }}
+        >
+          <p style={{ margin: 0, fontSize: 11, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: FLEXA.greenMid }}>
+            Wholesale quotation
+          </p>
+          <p style={{ margin: "4px 0 0", fontSize: 14, fontWeight: 800 }}>{wholesaleQuoteCard.publicRef}</p>
+          {wholesaleQuoteCard.supplierName && (
+            <p style={{ margin: "2px 0 0", fontSize: 12, color: c.listSub }}>{wholesaleQuoteCard.supplierName}</p>
+          )}
+          {firstImg ? (
+            <img src={firstImg} alt="" style={{ marginTop: 8, width: "100%", height: 100, objectFit: "cover", borderRadius: 8 }} />
+          ) : null}
+          <ul style={{ margin: "8px 0 0", padding: 0, listStyle: "none" }}>
+            {wholesaleQuoteCard.items.slice(0, 4).map((it, idx) => (
+              <li key={`${it.title}-${idx}`} style={{ fontSize: 12, marginTop: 4, display: "flex", justifyContent: "space-between", gap: 8 }}>
+                <span>{it.quantity}× {it.title}</span>
+                <span style={{ fontWeight: 700 }}>{formatMoney(it.lineSubtotal, wholesaleQuoteCard.currency)}</span>
+              </li>
+            ))}
+          </ul>
+          <div style={{ marginTop: 8, fontSize: 12, color: c.listSub }}>
+            <div>Subtotal {formatMoney(wholesaleQuoteCard.subtotal, wholesaleQuoteCard.currency)}</div>
+            {wholesaleQuoteCard.discountAmount > 0 && <div>Discount −{formatMoney(wholesaleQuoteCard.discountAmount, wholesaleQuoteCard.currency)}</div>}
+            {wholesaleQuoteCard.shippingCost > 0 && <div>Shipping {formatMoney(wholesaleQuoteCard.shippingCost, wholesaleQuoteCard.currency)}</div>}
+            {wholesaleQuoteCard.taxAmount > 0 && <div>Tax {formatMoney(wholesaleQuoteCard.taxAmount, wholesaleQuoteCard.currency)}</div>}
+          </div>
+          <p style={{ margin: "8px 0 0", fontSize: 16, fontWeight: 800, color: FLEXA.orange }}>
+            Total {formatMoney(wholesaleQuoteCard.total, wholesaleQuoteCard.currency)}
+          </p>
+          {wholesaleQuoteCard.expiresAt && (
+            <p style={{ margin: "4px 0 0", fontSize: 11, color: c.listSub }}>
+              Expires {new Date(wholesaleQuoteCard.expiresAt).toLocaleString()}
+            </p>
+          )}
+          <Link href={`/wholesale/quotes/${wholesaleQuoteCard.quotationId}`} style={{ textDecoration: "none" }}>
+            <span
+              style={{
+                marginTop: 10,
+                display: "inline-flex",
+                alignItems: "center",
+                minHeight: 36,
+                padding: "0 12px",
+                borderRadius: 999,
+                border: `1.5px solid ${FLEXA.orange}`,
+                color: FLEXA.orange,
+                fontSize: 12,
+                fontWeight: 700,
+              }}
+            >
+              Open quotation
+            </span>
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  const wholesalePaymentCard =
+    msgTypeRaw === WHOLESALE_PAYMENT_MESSAGE_TYPE || msgTypeRaw === "wholesale_payment_request"
+      ? parseWholesalePaymentCard(msg.content)
+      : parseWholesalePaymentCard(msg.content);
+  if (
+    wholesalePaymentCard &&
+    (msgTypeRaw === WHOLESALE_PAYMENT_MESSAGE_TYPE || wholesalePaymentCard.kind === "wholesale_payment_request_card")
+  ) {
+    return (
+      <div
+        className="msg-bubble-anim"
+        style={{ display: "flex", justifyContent: isMe ? "flex-end" : "flex-start", padding: "4px 8px", width: "100%" }}
+        data-testid="wholesale-payment-card"
+      >
+        <div
+          style={{
+            width: "min(300px, 90%)",
+            borderRadius: 14,
+            background: c.isDark ? "#1e293b" : "#fff",
+            border: `1px solid ${c.isDark ? "#334155" : "#E2E8F0"}`,
+            padding: 12,
+          }}
+        >
+          <p style={{ margin: 0, fontSize: 11, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: FLEXA.greenMid }}>
+            Payment request
+          </p>
+          <p style={{ margin: "4px 0 0", fontSize: 14, fontWeight: 800 }}>{wholesalePaymentCard.publicRef}</p>
+          <p style={{ margin: "2px 0 0", fontSize: 12, color: c.listSub }}>
+            Quote {wholesalePaymentCard.quotationRef}
+            {wholesalePaymentCard.orderRef ? ` · Order ${wholesalePaymentCard.orderRef}` : ""}
+          </p>
+          <p style={{ margin: "10px 0 0", fontSize: 18, fontWeight: 800, color: FLEXA.orange }}>
+            {formatMoney(wholesalePaymentCard.amount, wholesalePaymentCard.currency)}
+          </p>
+          <p style={{ margin: "4px 0 0", fontSize: 12, color: c.listSub }}>
+            Status: {wholesalePaymentCard.status}
+          </p>
+          <Link href={`/wholesale/payments/${wholesalePaymentCard.paymentRequestId}`} style={{ textDecoration: "none" }}>
+            <span
+              style={{
+                marginTop: 10,
+                display: "inline-flex",
+                alignItems: "center",
+                minHeight: 36,
+                padding: "0 12px",
+                borderRadius: 999,
+                background: FLEXA.orange,
+                color: "#fff",
+                fontSize: 12,
+                fontWeight: 700,
+              }}
+            >
+              Pay Now
+            </span>
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  const wholesaleCard =
+    msgTypeRaw === WHOLESALE_CARD_MESSAGE_TYPE || msgTypeRaw === "wholesale_card"
+      ? parseWholesaleCard(msg.content)
+      : parseWholesaleCard(
+          msgTypeRaw === "text" && msg.content?.includes("[wholesale:")
+            ? msg.content
+            : null,
+        );
+
+  if (wholesaleCard) {
+    const img = wholesaleCard.image || msg.imageUrl || msg.mediaUrl || "";
+    const priceLabel =
+      wholesaleCard.unitPrice > 0
+        ? `${formatMoney(wholesaleCard.unitPrice, wholesaleCard.currency)} / ${wholesaleCard.wholesaleUnitType}`
+        : null;
+    return (
+      <div
+        className="msg-bubble-anim"
+        style={{ display: "flex", justifyContent: isMe ? "flex-end" : "flex-start", padding: "4px 8px", width: "100%" }}
+        data-testid="wholesale-product-card"
+      >
+        <div
+          style={{
+            width: "min(280px, 86%)",
+            borderRadius: 14,
+            overflow: "hidden",
+            background: c.isDark ? "#1e293b" : "#fff",
+            border: `1px solid ${c.isDark ? "#334155" : "#E2E8F0"}`,
+            boxShadow: !c.isDark ? "0 4px 14px rgba(15,23,42,0.06)" : undefined,
+          }}
+        >
+          <div style={{ height: 132, background: c.isDark ? "#0f172a" : "#F1F5F4" }}>
+            {img ? (
+              <img src={img} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+            ) : (
+              <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: c.listSub }}>
+                <ShoppingBag style={{ width: 28, height: 28 }} />
+              </div>
+            )}
+          </div>
+          <div style={{ padding: "10px 12px 12px" }}>
+            <p style={{ margin: 0, fontSize: 11, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: FLEXA.greenMid }}>
+              {t("wholesale.cardEyebrow", { defaultValue: "Flexa Wholesale" })}
+            </p>
+            <p style={{ margin: "4px 0 0", fontSize: 15, fontWeight: 800, color: c.isDark ? "#F8FAFC" : "#0F172A", lineHeight: 1.25 }}>
+              {wholesaleCard.title}
+            </p>
+            {priceLabel && (
+              <p style={{ margin: "6px 0 0", fontSize: 14, fontWeight: 800, color: FLEXA.orange }}>
+                {priceLabel}
+              </p>
+            )}
+            <p style={{ margin: "4px 0 0", fontSize: 12, color: c.listSub }}>
+              {t("wholesale.moqLabel", {
+                qty: wholesaleCard.minOrderQty,
+                unit: wholesaleCard.wholesaleUnitType,
+                defaultValue: `MOQ ${wholesaleCard.minOrderQty} ${wholesaleCard.wholesaleUnitType}`,
+              })}
+              {wholesaleCard.qty
+                ? ` · ${t("wholesale.quoteQtyLabel", {
+                    qty: wholesaleCard.qty,
+                    defaultValue: `quote qty ${wholesaleCard.qty}`,
+                  })}`
+                : ""}
+            </p>
+            {(wholesaleCard.supplierName || wholesaleCard.warehouseCity || wholesaleCard.warehouseCountry) && (
+              <p style={{ margin: "4px 0 0", fontSize: 12, color: c.listSub }}>
+                {[wholesaleCard.supplierName, wholesaleCard.warehouseCity, wholesaleCard.warehouseCountry]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+            )}
+            {wholesaleCard.stockQuantity != null ? (
+              <p style={{ margin: "4px 0 0", fontSize: 12, color: c.listSub }}>
+                {t("wholesale.stockLabel", {
+                  qty: wholesaleCard.stockQuantity,
+                  defaultValue: `Stock ${wholesaleCard.stockQuantity}`,
+                })}
+              </p>
+            ) : null}
+            <Link
+              href={`/wholesale/products/${wholesaleCard.productId}`}
+              style={{ textDecoration: "none" }}
+            >
+              <span
+                style={{
+                  marginTop: 10,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 2,
+                  minHeight: 36,
+                  padding: "0 12px",
+                  borderRadius: 999,
+                  border: `1.5px solid ${FLEXA.orange}`,
+                  color: FLEXA.orange,
+                  fontSize: 12,
+                  fontWeight: 700,
+                }}
+              >
+                {t("wholesale.viewProduct", { defaultValue: "View product" })}
+                <ChevronRight style={{ width: 14, height: 14 }} />
+              </span>
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   const mtype = (msg.messageType as MsgType) || (msg.imageUrl ? "image" : "text");
   const mediaUrl = msg.mediaUrl || msg.imageUrl || "";
   const isAudio = mtype === "audio" && !!mediaUrl;
@@ -597,12 +1786,14 @@ function MsgBubble({
     ? `12px 12px ${hasText ? 0 : (isLastInGroup ? TAIL : 12)}px ${hasText ? 0 : 12}px`
     : `12px 12px ${hasText ? 0 : 12}px ${hasText ? 0 : (isLastInGroup ? TAIL : 12)}px`;
 
-  const bubbleBg = isMe ? c.bubbleOut : c.bubbleIn;
-  const bubbleBorder = (c as any)[isMe ? "bubbleOutBorder" : "bubbleInBorder"];
+  const mediaOnly = hasMedia && !hasText;
+  // Image/video-only: no orange/cream frame — media fills the bubble edge-to-edge.
+  const bubbleBg = mediaOnly ? "transparent" : isMe ? c.bubbleOut : c.bubbleIn;
+  const bubbleBorder = mediaOnly ? undefined : (c as any)[isMe ? "bubbleOutBorder" : "bubbleInBorder"];
   const textColor = isMe ? c.textOut : c.textIn;
   const timeColor = isMe ? c.timeOut : c.timeIn;
-  const mediaW = "min(200px, 72vw)";
-  const bubbleMaxW = isAudio ? "min(200px, 85%)" : hasMedia && !hasText ? mediaW : "79%";
+  const mediaW = "min(220px, 72vw)";
+  const bubbleMaxW = isAudio ? "min(200px, 85%)" : mediaOnly ? mediaW : "79%";
 
   const pressStartRef = useRef<{ x: number; y: number } | null>(null);
 
@@ -633,23 +1824,24 @@ function MsgBubble({
     }
   };
 
-  // Read receipt: blue seen, grey sent
+  // Read / delivered / played — only after server confirmation (positive id).
   const StatusIcon = isMe ? (
-    msg.isRead
-      ? <CheckCheck style={{ width: 13, height: 13, color: c.seenColor }} />
-      : isLastSentByMe
-        ? <Check style={{ width: 13, height: 13, color: timeColor }} />
-        : <CheckCheck style={{ width: 13, height: 13, color: timeColor }} />
+    isAudio && msg.isListened
+      ? <span title={t("messages.voicePlayed")} aria-label={t("messages.voicePlayed")} style={{ fontSize: 10, fontWeight: 800, color: c.seenColor }}>♪</span>
+      : msg.isRead
+        ? <CheckCheck style={{ width: 13, height: 13, color: c.seenColor }} aria-label={t("messages.voiceDelivered")} />
+        : <Check style={{ width: 13, height: 13, color: timeColor }} aria-label={t("messages.voiceSent")} />
   ) : null;
 
   return (
     <div
-      className="msg-bubble-anim"
+      className="msg-bubble-anim chat-msg-bubble"
       style={{ display: "flex", alignItems: "flex-end", gap: 4, width: "100%", overflow: "hidden", position: "relative" }}
     >
       {isMe && <div style={{ flex: 1 }} />}
 
       <div
+        className="chat-msg-bubble"
         style={{
           position: "relative",
           display: "flex", flexDirection: "column",
@@ -658,27 +1850,40 @@ function MsgBubble({
           borderRadius: br,
           background: bubbleBg,
           border: bubbleBorder ? `1px solid ${bubbleBorder}` : undefined,
-          boxShadow: !c.isDark ? "0 3px 10px rgba(34,55,41,0.055)" : undefined,
-          overflow: isAudio ? "hidden" : "visible",
+          boxShadow: mediaOnly || c.isDark ? undefined : "0 3px 10px rgba(34,55,41,0.055)",
+          overflow: isAudio || mediaOnly ? "hidden" : "visible",
+          padding: mediaOnly ? 0 : undefined,
           // Allow native vertical scroll even while long-press timer is running
           touchAction: "pan-y",
-        }}
+          WebkitUserSelect: "none",
+          userSelect: "none",
+          WebkitTouchCallout: "none",
+        } as React.CSSProperties}
         onPointerDown={startLongPress}
         onPointerMove={onMoveCheck}
         onPointerUp={cancelLongPress}
         onPointerLeave={cancelLongPress}
         onPointerCancel={cancelLongPress}
         onContextMenu={e => { e.preventDefault(); setShowMenu(true); }}
+        onSelectCapture={e => { e.preventDefault(); }}
       >
-        {/* Admin badge */}
-        {!isMe && msg.senderIsAdmin && (
-          <div style={{ padding: "4px 8px 0", display: "flex", alignItems: "center", gap: 4 }}>
-            <span style={{
-              fontSize: 9, fontWeight: 800, letterSpacing: 0.5, color: "#22D3EE",
-              background: "rgba(34,211,238,0.10)", borderRadius: 4, padding: "1px 5px",
-              border: "1px solid rgba(34,211,238,0.25)", display: "inline-flex", alignItems: "center", gap: 3,
-            }}>
-              🛡 ADM-{String(msg.senderId).padStart(4, "0")}
+        {/* Sender profile name — never internal IDs like ADM-0001 */}
+        {!isMe && (
+          <div style={{ padding: "5px 8px 0", display: "flex", alignItems: "center", gap: 4 }}>
+            <span
+              style={{
+                fontSize: 12,
+                fontWeight: 700,
+                lineHeight: 1.2,
+                color: c.isDark ? "#4ADE80" : "#15803D",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap",
+                maxWidth: "100%",
+              }}
+              data-testid="message-sender-name"
+            >
+              {publicDisplayName(msg.senderName, t("common.user", { defaultValue: "User" }))}
             </span>
           </div>
         )}
@@ -686,16 +1891,18 @@ function MsgBubble({
         {/* Image */}
         {mtype === "image" && mediaUrl && (
           <button
-            type="button" onClick={() => onMediaTap(mediaUrl, "image")}
+            type="button"
+            onClick={() => onMediaTap(mediaUrl, "image")}
+            data-testid="chat-image-message"
             style={{
-              display: "block", padding: 0, border: "none", cursor: "pointer",
-              background: "none", width: mediaW, borderRadius: mediaBR,
-              overflow: "hidden", flexShrink: 0,
+              display: "block", padding: 0, margin: 0, border: "none", cursor: "pointer",
+              background: "transparent", width: mediaW, borderRadius: mediaOnly ? br : mediaBR,
+              overflow: "hidden", flexShrink: 0, lineHeight: 0,
             } as React.CSSProperties}
           >
             <img
               src={mediaUrl} alt="foto" loading="lazy"
-              style={{ display: "block", width: "100%", height: "auto", maxHeight: 200, objectFit: "cover" }}
+              style={{ display: "block", width: "100%", height: "auto", maxHeight: 260, objectFit: "cover", verticalAlign: "top" }}
             />
           </button>
         )}
@@ -742,7 +1949,36 @@ function MsgBubble({
               wordBreak: "break-word", whiteSpace: "pre-wrap",
               color: textColor,
             }}>
-              {translation && !showOriginal ? translation.translatedText : msg.content}
+              {(() => {
+                const raw = translation && !showOriginal ? translation.translatedText : msg.content;
+                const cta = raw.match(/\[([^\]]+)\]\((\/support\/\d+)\)/);
+                if (!cta) return raw;
+                const without = raw.replace(cta[0], "").trimEnd();
+                return (
+                  <>
+                    {without}
+                    <div style={{ marginTop: 10 }}>
+                      <a
+                        href={cta[2]}
+                        style={{
+                          display: "inline-block",
+                          padding: "8px 14px",
+                          borderRadius: 10,
+                          background: isMe ? "rgba(255,255,255,0.18)" : "hsl(152,65%,18%)",
+                          color: "#fff",
+                          fontWeight: 700,
+                          fontSize: 12,
+                          textDecoration: "none",
+                          letterSpacing: "0.02em",
+                        }}
+                        data-testid="message-system-support-cta"
+                      >
+                        {cta[1]}
+                      </a>
+                    </div>
+                  </>
+                );
+              })()}
               {isMe && (
                 <span style={{ float: "right", display: "inline-flex", alignItems: "center", gap: 2, marginLeft: 8, marginTop: 4, transform: "translateY(2px)" }}>
                    <span style={{ fontSize: 9.5, color: timeColor, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
@@ -888,22 +2124,19 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
   onToggleTheme: () => void;
   onBack?: () => void;
 }) {
-  const { user, token, isLoading: authLoading } = useAuth();
+  const { user, token, isLoading: authLoading, refreshUser } = useAuth();
+  const refreshRestrictionRef = useRef(refreshUser);
+  refreshRestrictionRef.current = refreshUser;
   const { isRestricted } = useRestriction();
   const queryClient = useQueryClient();
   const { t } = useTranslation();
   const { toast } = useToast();
   const [, setLocation] = useLocation();
 
-  // ── Hardware / WebView back-button fix ─────────────────────────────────────
-  // Problem: when inside a conversation the WebView may push extra history
-  // entries (media loads, link previews, etc.).  Calling window.history.back()
-  // would traverse those entries rather than returning to /messages.
-  // Solution: push a sentinel entry on mount so the hardware back button
-  // has exactly ONE thing to pop; intercept the resulting popstate event and
-  // navigate directly to /messages via wouter (bypasses the dirty history).
-  // The in-thread ArrowLeft button also calls window.history.back() so both
-  // paths converge through the same handler.
+  // ── Hardware / WebView / browser back ──────────────────────────────────────
+  // Push a sentinel so dirty WebView history does not trap the user.
+  // When chat was opened from Flexa Wholesale, return to that wholesale page
+  // (product + filters) instead of the generic inbox.
   useEffect(() => {
     if (onBack) return;
     const sentinel = { _flexaConvBack: convId };
@@ -913,16 +2146,34 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
     const onPop = () => {
       if (handled) return;
       handled = true;
+      const beautyReturn = consumeBeautyChatReturn();
+      if (beautyReturn) {
+        setLocation(beautyReturn);
+        return;
+      }
+      const autopartsReturn = consumeAutopartsChatReturn();
+      if (autopartsReturn) {
+        setLocation(autopartsReturn);
+        return;
+      }
+      const wholesaleReturn = consumeWholesaleChatReturn();
+      if (wholesaleReturn) {
+        setLocation(wholesaleReturn);
+        return;
+      }
+      const servicesReturn = consumeServicesChatReturn();
+      if (servicesReturn?.href) {
+        setLocation(servicesReturn.href);
+        return;
+      }
       setLocation("/messages");
     };
 
     window.addEventListener("popstate", onPop);
     return () => {
       window.removeEventListener("popstate", onPop);
-      // If the sentinel is still on top (e.g. user navigated away via a Link),
-      // silently pop it so we don't leave garbage in the session history.
       if (window.history.state?._flexaConvBack === convId) {
-        handled = true;            // prevent onPop from firing again
+        handled = true;
         window.history.back();
       }
     };
@@ -930,7 +2181,26 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
   }, [convId, onBack]);
 
   const [text, setText] = useState("");
+  const [promoDraft, setPromoDraft] = useState<PromoChatDraftPayload | null>(null);
   const [showEmojiPanel, setShowEmojiPanel] = useState(false);
+  const [showAttachMenu, setShowAttachMenu] = useState(false);
+  const [attachMenuPos, setAttachMenuPos] = useState<{ left: number; bottom: number } | null>(null);
+  const [showHeaderMenu, setShowHeaderMenu] = useState(false);
+
+  // Prefill composer from promotional-video contact (user reviews before send).
+  useEffect(() => {
+    const draft = readPromoChatDraft(convId);
+    if (!draft) return;
+    setPromoDraft(draft);
+    setText((prev) => (prev.trim() ? prev : draft.text));
+  }, [convId]);
+
+  // Older voice-upload code set the shared `uploading` flag and could leave the
+  // composer stuck on "Uploading..." with + disabled. Reset on thread open.
+  useEffect(() => {
+    setUploading(false);
+  }, [convId]);
+  const [blockingUser, setBlockingUser] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [typingOther, setTypingOther] = useState(false);
   const [otherOnline, setOtherOnline] = useState<boolean | null>(null);
@@ -943,6 +2213,7 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
   const [voiceFinalizing, setVoiceFinalizing] = useState(false);
   const [sendingVoiceId, setSendingVoiceId] = useState<string | null>(null);
   const [pendingVoices, setPendingVoices] = useState<PendingVoiceMessage[]>([]);
+  const [pendingTexts, setPendingTexts] = useState<PendingChatMessage[]>([]);
   const [translations, setTranslations] = useState<Map<number, { translatedText: string; detectedLanguage: string }>>(new Map());
   const [translatingIds, setTranslatingIds] = useState<Set<number>>(new Set());
   const autoTranslatedRef = useRef<Set<number>>(new Set());
@@ -952,12 +2223,15 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
     stream: MediaStream;
     chunks: Blob[];
     recordedMime: string;
+    recordedSecs: number;
     cancelled: boolean;
     failed: boolean;
     finalized: boolean;
     finalize: () => Promise<void>;
   } | null>(null);
   const voiceBusyRef = useRef(false);
+  const cancelledVoiceIdsRef = useRef<Set<string>>(new Set());
+  const voiceFlushGenRef = useRef(0);
 
   useEffect(() => {
     if (!showEmojiPanel) return;
@@ -969,6 +2243,29 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
     document.addEventListener("pointerdown", closeWhenTappingOutside);
     return () => document.removeEventListener("pointerdown", closeWhenTappingOutside);
   }, [showEmojiPanel]);
+
+  useEffect(() => {
+    if (!showAttachMenu) return;
+    const closeWhenTappingOutside = (event: PointerEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("[data-attach-menu], [data-attach-trigger]")) return;
+      setShowAttachMenu(false);
+      setAttachMenuPos(null);
+    };
+    document.addEventListener("pointerdown", closeWhenTappingOutside);
+    return () => document.removeEventListener("pointerdown", closeWhenTappingOutside);
+  }, [showAttachMenu]);
+
+  useEffect(() => {
+    if (!showHeaderMenu) return;
+    const closeWhenTappingOutside = (event: PointerEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("[data-chat-header-menu]")) return;
+      setShowHeaderMenu(false);
+    };
+    document.addEventListener("pointerdown", closeWhenTappingOutside);
+    return () => document.removeEventListener("pointerdown", closeWhenTappingOutside);
+  }, [showHeaderMenu]);
   const voiceQueueBusyRef = useRef(false);
   const recordingTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const recordingBarRefs = useRef<(HTMLSpanElement | null)[]>([]);
@@ -981,6 +2278,7 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const audioCaptureInputRef = useRef<HTMLInputElement>(null);
+  const attachTriggerRef = useRef<HTMLButtonElement>(null);
   const chatInputRef = useRef<HTMLTextAreaElement>(null);
   const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const socket = useSocket();
@@ -989,8 +2287,8 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
     /Android/i.test(navigator.userAgent) ||
     (/FlexaMarket/i.test(navigator.userAgent) && typeof window !== "undefined" && window.innerWidth <= 374)
   );
-  // Warm coral for light mode (matches mockup send button & attach icon), violet for dark
-  const composerActionColor = c.isDark ? "#A5B4FC" : "#df715b";
+  // Flexa orange accents for composer actions
+  const composerActionColor = c.isDark ? "#FB923C" : FLEXA.orange;
 
   useEffect(() => {
     const input = chatInputRef.current;
@@ -1013,14 +2311,15 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
       enabled: !!user && !authLoading && Number.isInteger(convId),
       queryKey: getGetMessagesQueryKey(convId),
       staleTime: 15_000,
-      refetchInterval: 5000,
-      refetchIntervalInBackground: true,
+      // Socket onNewMessage is primary; keep a light safety-net poll.
+      refetchInterval: 30_000,
+      refetchIntervalInBackground: false,
       refetchOnWindowFocus: true,
       refetchOnMount: true,
       // Retry the first request quietly so the conversation can open without
       // exposing a transient error state to the user.
       retry: 2,
-      retryDelay: attemptIndex => Math.min(400 * 2 ** attemptIndex, 1_500),
+      retryDelay: (attemptIndex: number) => Math.min(400 * 2 ** attemptIndex, 1_500),
     },
     request: { timeoutMs: 6_000 },
   });
@@ -1028,16 +2327,32 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
     query: {
       enabled: !!user && !authLoading,
       queryKey: getGetConversationsQueryKey(),
-      refetchInterval: 5000,
-      refetchIntervalInBackground: true,
-      refetchOnWindowFocus: true,
+      // Parent Messages list already polls; avoid a duplicate 5s storm here.
+      refetchInterval: false,
+      refetchIntervalInBackground: false,
+      refetchOnWindowFocus: false,
       refetchOnMount: true,
       retry: 0,
     },
     request: { timeoutMs: 6_000 },
   });
   const conv = convs?.find((cv: any) => cv.id === convId) as Conversation | undefined;
-  const sendMsg = useSendMessage();
+  const isSystemNotifications = conv?.conversationType === "system_notifications";
+  // Abort hung POSTs so outbox rows can flip to "failed" instead of eternal Sending…
+  const { mutate: sendChatMutation } = useSendMessage({ request: { timeoutMs: 20_000 } });
+  const { mutateAsync: sendVoiceMutation } = useSendMessage({ request: { timeoutMs: 20_000 } });
+  const flushLockRef = useRef(false);
+  const inFlightSendIdsRef = useRef(new Set<string>());
+
+  const clearPendingByClientId = useCallback((clientMessageId: string | null | undefined) => {
+    if (!clientMessageId) return;
+    void removePendingMessage(clientMessageId);
+    setPendingTexts(cur => {
+      if (!cur.some(p => p.id === clientMessageId)) return cur;
+      return cur.filter(p => p.id !== clientMessageId);
+    });
+    inFlightSendIdsRef.current.delete(clientMessageId);
+  }, []);
 
   useEffect(() => {
     socket.joinConv(convId);
@@ -1048,6 +2363,8 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
         if (list.find((m: any) => m.id === msg.id)) return list;
         return [...list, msg];
       });
+      // Socket proof of delivery — clear outbox even if HTTP onSuccess never fired.
+      clearPendingByClientId(msg.clientMessageId);
       queryClient.invalidateQueries({ queryKey: getGetConversationsQueryKey() });
       setTimeout(() => scrollToBottom(true), 60);
     });
@@ -1068,7 +2385,7 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
     const unsubTyping = socket.onTyping(({ convId: cid }) => { if (cid === convId) setTypingOther(true); });
     const unsubStop = socket.onStopTyping(({ convId: cid }) => { if (cid === convId) setTypingOther(false); });
     return () => { socket.leaveConv(convId); unsub(); unsubListened(); unsubDeleted(); unsubTyping(); unsubStop(); };
-  }, [convId, queryClient, socket]);
+  }, [clearPendingByClientId, convId, queryClient, socket]);
 
   useEffect(() => {
     const refreshWhenAvailable = () => {
@@ -1141,15 +2458,16 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
   }, [messages]);
 
   // ── Translation helpers ────────────────────────────────────────────────────
-  const translateMessage = useCallback(async (msgId: number) => {
+  const translateMessage = useCallback(async (msgId: number, cachedOnly = false) => {
     if (translatingIds.has(msgId) || translations.has(msgId)) return;
+    if (!cachedOnly && !confirmAiSharing(user?.preferredLanguage || document.documentElement.lang || "en", "translation")) return;
     setTranslatingIds(prev => { const n = new Set(prev); n.add(msgId); return n; });
     try {
       const tk = localStorage.getItem("flexamarket_token") ?? "";
       const res = await fetch(`/api/messages/${msgId}/translate`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${tk}` },
-        body: JSON.stringify({ targetLanguage: user?.preferredLanguage || "en" }),
+        body: JSON.stringify({ targetLanguage: user?.preferredLanguage || "en", aiConsent: cachedOnly ? undefined : "translation-v1" }),
       });
       if (res.ok) {
         const data = await res.json();
@@ -1169,24 +2487,162 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
 
   const doSend = useCallback((body: {
     content?: string; messageType?: MsgType; mediaUrl?: string; imageUrl?: string;
-  }) => {
+    clientMessageId?: string; replyToMessageId?: number;
+  }, opts?: { onFail?: (err: string) => void; onSuccess?: () => void }) => {
     if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
     if (user) socket.emitStopTyping(convId, user.id);
-    sendMsg.mutate({ id: convId, data: body as any }, {
+    sendChatMutation({ id: convId, data: body as any }, {
       onSuccess: () => {
+        opts?.onSuccess?.();
         queryClient.invalidateQueries({ queryKey: getGetMessagesQueryKey(convId) });
         queryClient.invalidateQueries({ queryKey: getGetConversationsQueryKey() });
         setTimeout(() => scrollToBottom(true), 100);
       },
+      onError: (err: any) => {
+        if (isRestrictionError(err)) refreshRestrictionRef.current();
+        opts?.onFail?.(err?.message ?? "Send failed");
+      },
     });
-  }, [convId, queryClient, sendMsg, socket, user]);
+  }, [convId, queryClient, sendChatMutation, socket, user]);
 
-  const sendText = () => {
+  const flushPendingTexts = useCallback(async () => {
+    if (!navigator.onLine || isRestricted) return;
+    if (flushLockRef.current) return;
+    flushLockRef.current = true;
+    try {
+      const items = await listPendingMessages(convId).catch(() => [] as PendingChatMessage[]);
+      setPendingTexts(items);
+      for (const item of items) {
+        if (item.messageType !== "text") continue;
+        if (inFlightSendIdsRef.current.has(item.id)) continue;
+        inFlightSendIdsRef.current.add(item.id);
+        try {
+          await updatePendingMessage(item.id, { status: "sending", attempts: item.attempts + 1 });
+          setPendingTexts((cur) =>
+            cur.map((p) => (p.id === item.id ? { ...p, status: "sending", attempts: item.attempts + 1 } : p)),
+          );
+          await new Promise<void>((resolve, reject) => {
+            let settled = false;
+            const timer = window.setTimeout(() => {
+              if (settled) return;
+              settled = true;
+              reject(new Error("Send timed out"));
+            }, 20_000);
+            sendChatMutation(
+              {
+                id: convId,
+                data: {
+                  content: item.content,
+                  messageType: "text",
+                  clientMessageId: item.id,
+                } as any,
+              },
+              {
+                onSuccess: () => {
+                  if (settled) return;
+                  settled = true;
+                  window.clearTimeout(timer);
+                  resolve();
+                },
+                onError: (e: any) => {
+                  if (settled) return;
+                  settled = true;
+                  window.clearTimeout(timer);
+                  reject(e);
+                },
+              },
+            );
+          });
+          await removePendingMessage(item.id);
+          setPendingTexts((cur) => cur.filter((p) => p.id !== item.id));
+          queryClient.invalidateQueries({ queryKey: getGetMessagesQueryKey(convId) });
+        } catch (e: any) {
+          const restrictionDenied = isRestrictionError(e);
+          if (restrictionDenied) refreshRestrictionRef.current();
+          const errMsg = restrictionDenied ? "USER_RESTRICTED" : e?.message ?? "Waiting for connection";
+          await updatePendingMessage(item.id, {
+            status: "failed",
+            lastError: errMsg,
+          });
+          setPendingTexts((cur) =>
+            cur.map((p) =>
+              p.id === item.id
+                ? { ...p, status: "failed", lastError: errMsg }
+                : p,
+            ),
+          );
+          if (restrictionDenied) break;
+        } finally {
+          inFlightSendIdsRef.current.delete(item.id);
+        }
+      }
+    } finally {
+      flushLockRef.current = false;
+    }
+  }, [convId, queryClient, sendChatMutation, isRestricted]);
+
+  useEffect(() => {
+    listPendingMessages(convId)
+      .then(setPendingTexts)
+      .catch(() => {});
+    void flushPendingTexts();
+    const onOnline = () => void flushPendingTexts();
+    window.addEventListener("online", onOnline);
+    window.addEventListener("focus", onOnline);
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("focus", onOnline);
+    };
+  }, [convId, flushPendingTexts]);
+
+  const sendText = async () => {
     if (!text.trim() || isRestricted) return;
     const content = text.trim();
+    const clientMessageId = newClientMessageId();
     setText("");
     setShowEmojiPanel(false);
-    doSend({ content, messageType: "text" });
+    if (promoDraft) {
+      clearPromoChatDraft(convId);
+      setPromoDraft(null);
+    }
+
+    // Persist first so refresh / offline never loses the draft send
+    try {
+      const queued = await savePendingMessage({
+        id: clientMessageId,
+        conversationId: convId,
+        messageType: "text",
+        content,
+      });
+      setPendingTexts((cur) => [...cur.filter((p) => p.id !== queued.id), queued]);
+      setTimeout(() => scrollToBottom(true), 40);
+    } catch {
+      // IndexedDB unavailable — still attempt live send
+    }
+
+    if (!navigator.onLine) return;
+
+    inFlightSendIdsRef.current.add(clientMessageId);
+    void updatePendingMessage(clientMessageId, { status: "sending" });
+    setPendingTexts((cur) =>
+      cur.map((p) => (p.id === clientMessageId ? { ...p, status: "sending" } : p)),
+    );
+
+    doSend(
+      { content, messageType: "text", clientMessageId },
+      {
+        onSuccess: () => {
+          clearPendingByClientId(clientMessageId);
+        },
+        onFail: (err) => {
+          inFlightSendIdsRef.current.delete(clientMessageId);
+          void updatePendingMessage(clientMessageId, { status: "failed", lastError: err });
+          setPendingTexts((cur) =>
+            cur.map((p) => (p.id === clientMessageId ? { ...p, status: "failed", lastError: err } : p)),
+          );
+        },
+      },
+    );
   };
 
   const stopRecordingTimer = () => {
@@ -1272,6 +2728,8 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
           autoGainControl: true,
         },
       });
+      // Soft-hold Flexa Music while the mic owns audio focus.
+      musicPauseForInterruption("chat-voice-recording");
       const isAppleMobile =
         /iPad|iPhone|iPod/.test(navigator.userAgent) ||
         (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -1289,6 +2747,7 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
         stream: activeStream,
         chunks: [] as Blob[],
         recordedMime,
+        recordedSecs: 0,
         cancelled: false,
         failed: false,
         finalized: false,
@@ -1301,14 +2760,31 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
         session.stream.getTracks().forEach(t => t.stop());
         if (voiceSessionRef.current === session) voiceSessionRef.current = null;
         if (mediaRecorderRef.current === session.recorder) mediaRecorderRef.current = null;
+        musicResumeAfterInterruption(
+          session.cancelled ? "chat-voice-recording-cancel" : "chat-voice-recording-end",
+        );
         try {
           if (session.cancelled || session.failed) return;
-          const blob = new Blob(session.chunks, { type: session.recordedMime });
-          if (blob.size < 100) return;
+          // iOS often emits the last chunk a tick after `stop` — wait briefly.
+          await new Promise((r) => window.setTimeout(r, 80));
+          const blob = new Blob(session.chunks, { type: session.recordedMime || "audio/mp4" });
+          // Reject near-empty captures (header-only) that show 0:00 and never send.
+          if (blob.size < 800 || session.recordedSecs < 1) {
+            toast({ title: t("messages.voiceTooShort", { defaultValue: "Hold a bit longer to record" }), variant: "destructive" });
+            return;
+          }
           try {
             // Persist before uploading so a weak connection cannot destroy the recording.
-            const uploadMime = session.recordedMime.split(";")[0].trim();
-            const queuedVoice = await savePendingVoice({ conversationId: convId, blob, mimeType: uploadMime });
+            const uploadMime = normalizeUploadMime(
+              session.recordedMime,
+              /iPad|iPhone|iPod/.test(navigator.userAgent) ? "audio/mp4" : "audio/webm",
+            );
+            const queuedVoice = await savePendingVoice({
+              conversationId: convId,
+              blob,
+              mimeType: uploadMime,
+              durationSec: Math.max(1, session.recordedSecs),
+            });
             setPendingVoices(current => [...current.filter(item => item.id !== queuedVoice.id), queuedVoice]);
             setTimeout(() => scrollToBottom(true), 50);
             void flushPendingVoices();
@@ -1323,7 +2799,7 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
       };
       session.finalize = finalizeSession;
       voiceSessionRef.current = session;
-      mr.ondataavailable = e => { if (e.data.size > 0) session.chunks.push(e.data); };
+      mr.ondataavailable = e => { if (e.data && e.data.size > 0) session.chunks.push(e.data); };
       mr.onstop = () => { void session.finalize(); };
       mr.onerror = () => {
         session.failed = true;
@@ -1339,98 +2815,221 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
           queueMicrotask(() => { void session.finalize(); });
         }
       };
-      mr.start(100);
+      // Prefer timeslice chunks; iOS may ignore — onstop still fires with full blob.
+      try {
+        mr.start(250);
+      } catch {
+        mr.start();
+      }
       mediaRecorderRef.current = mr;
       setIsRecording(true);
       setRecordingPaused(false);
       setRecordingSecs(0);
+      session.recordedSecs = 0;
       startRecordingMeter(stream);
-      recordingTimerRef.current = setInterval(() => setRecordingSecs(s => s + 1), 1000);
+      recordingTimerRef.current = setInterval(() => {
+        session.recordedSecs += 1;
+        setRecordingSecs(session.recordedSecs);
+      }, 1000);
     } catch {
       stream?.getTracks().forEach(t => t.stop());
       voiceBusyRef.current = false;
       setVoiceFinalizing(false);
       stopRecordingMeter();
+      musicResumeAfterInterruption("chat-voice-recording-error");
       toast({ title: t("messages.micDenied"), variant: "destructive" });
     }
   };
 
-  const sendQueuedVoice = useCallback((body: { messageType: "audio"; mediaUrl: string; content: string }) => new Promise<void>((resolve, reject) => {
-      sendMsg.mutate({ id: convId, data: body as any }, {
-        onSuccess: (createdMessage: any) => {
-            // Put the confirmed message into the cache before removing its local
-            // outbox bubble. This prevents a successful voice send from
-            // disappearing in the gap before the refetch returns.
-            if (createdMessage?.id) {
-              queryClient.setQueryData(getGetMessagesQueryKey(convId), (old: any) => {
-                const list: any[] = Array.isArray(old) ? old : [];
-                return list.some(message => message.id === createdMessage.id)
-                  ? list
-                  : [...list, createdMessage];
-              });
-            }
-            queryClient.invalidateQueries({ queryKey: getGetMessagesQueryKey(convId) });
-            queryClient.invalidateQueries({ queryKey: getGetConversationsQueryKey() });
-            setTimeout(() => scrollToBottom(true), 100);
-            resolve();
-          },
-        onError: reject,
-      });
-    }), [convId, queryClient, sendMsg]);
+  const sendQueuedVoice = useCallback(async (body: {
+    messageType: "audio";
+    mediaUrl: string;
+    content: string;
+    clientMessageId: string;
+  }) => {
+    let timer: number | undefined;
+    try {
+      // Use the stable promise-returning mutation. Its result belongs to this
+      // request even if a text message is sent concurrently.
+      const createdMessage = await Promise.race([
+        sendVoiceMutation({ id: convId, data: body as any }),
+        new Promise<never>((_, reject) => {
+          timer = window.setTimeout(() => reject(new Error("Voice send timed out")), 30_000);
+        }),
+      ]);
+      // Populate the cache before removing the outbox bubble.
+      if (createdMessage?.id) {
+        queryClient.setQueryData(getGetMessagesQueryKey(convId), (old: any) => {
+          const list: any[] = Array.isArray(old) ? old : [];
+          return list.some(message => message.id === createdMessage.id)
+            ? list
+            : [...list, createdMessage];
+        });
+      }
+      queryClient.invalidateQueries({ queryKey: getGetMessagesQueryKey(convId) });
+      queryClient.invalidateQueries({ queryKey: getGetConversationsQueryKey() });
+      setTimeout(() => scrollToBottom(true), 100);
+    } finally {
+      if (timer !== undefined) window.clearTimeout(timer);
+    }
+  }, [convId, queryClient, sendVoiceMutation]);
+
+    const cancelPendingVoiceSend = useCallback(async (id: string) => {
+      cancelledVoiceIdsRef.current.add(id);
+      await removePendingVoice(id).catch(() => {});
+      setPendingVoices((current) => current.filter((voice) => voice.id !== id));
+      if (sendingVoiceId === id) setSendingVoiceId(null);
+      // The current upload retains the lock until it settles. Its cancellation
+      // flag prevents the uploaded media from being sent as a message.
+    }, [sendingVoiceId]);
 
     const flushPendingVoices = useCallback(async () => {
       if (voiceQueueBusyRef.current || isRestricted) return;
+      const gen = ++voiceFlushGenRef.current;
       voiceQueueBusyRef.current = true;
       try {
+        // Unstick rows left as uploading/sending after a WKWebView hang / killed tab.
+        await recoverStalePendingVoices(convId).catch(() => 0);
         const pending = await listPendingVoices(convId);
+        if (gen !== voiceFlushGenRef.current) return;
         setPendingVoices(pending);
-        if (typeof navigator !== "undefined" && !navigator.onLine) return;
+        if (typeof navigator !== "undefined" && !navigator.onLine) {
+          for (const item of pending) {
+            if (item.status !== "waiting_connection") {
+              await updatePendingVoice(item.id, { status: "waiting_connection" }).catch(() => {});
+            }
+          }
+          setPendingVoices((current) =>
+            current.map((voice) => ({ ...voice, status: "waiting_connection" as const })),
+          );
+          return;
+        }
         for (const item of pending) {
+          if (gen !== voiceFlushGenRef.current) return;
+          if (cancelledVoiceIdsRef.current.has(item.id)) {
+            await removePendingVoice(item.id).catch(() => {});
+            continue;
+          }
+          // Skip empty buffers that can never upload (legacy 0:00 stuck notes).
+          if (!item.mediaUrl && (!item.bytes || item.bytes.byteLength < 800)) {
+            await updatePendingVoice(item.id, {
+              status: "failed",
+              lastError: "Recording too short",
+              attempts: item.attempts + 1,
+            }).catch(() => {});
+            setPendingVoices((current) =>
+              current.map((voice) =>
+                voice.id === item.id
+                  ? { ...voice, status: "failed" as const, lastError: "Recording too short" }
+                  : voice,
+              ),
+            );
+            continue;
+          }
           setSendingVoiceId(item.id);
           try {
             let mediaUrl = item.mediaUrl;
             if (!mediaUrl) {
-              setUploading(true);
-              const token = localStorage.getItem("flexamarket_token") ?? "";
-              const blob = new Blob([item.bytes], { type: item.mimeType });
-              mediaUrl = await uploadMedia(blob, item.mimeType, token);
-              await updatePendingVoice(item.id, { mediaUrl });
+              // Do NOT set the shared `uploading` flag here — that disables the
+              // + / gallery composer while a voice retry is in flight.
+              await updatePendingVoice(item.id, { status: "uploading", lastError: undefined });
+              setPendingVoices((current) =>
+                current.map((voice) =>
+                  voice.id === item.id ? { ...voice, status: "uploading", lastError: undefined } : voice,
+                ),
+              );
+              const authToken =
+                token
+                || localStorage.getItem("flexamarket_token")
+                || sessionStorage.getItem("flexamarket_token")
+                || "";
+              const mime = normalizeUploadMime(
+                item.mimeType,
+                /iPad|iPhone|iPod/.test(navigator.userAgent) ? "audio/mp4" : "audio/webm",
+              );
+              // Safari IDB can return a detached/odd buffer view — copy into a fresh Uint8Array.
+              const bytes = new Uint8Array(item.bytes);
+              const blob = new Blob([bytes], { type: mime });
+              if (blob.size < 800) {
+                throw new Error("Recording too short");
+              }
+              mediaUrl = await uploadMedia(blob, mime, authToken);
+              if (gen !== voiceFlushGenRef.current) return;
+              if (cancelledVoiceIdsRef.current.has(item.id)) {
+                await removePendingVoice(item.id).catch(() => {});
+                continue;
+              }
+              await updatePendingVoice(item.id, { mediaUrl, status: "sending" });
+            } else {
+              await updatePendingVoice(item.id, { status: "sending", lastError: undefined });
             }
-            await sendQueuedVoice({ messageType: "audio", mediaUrl, content: "" });
+            // Same clientMessageId on every retry → server dedupes.
+            await sendQueuedVoice({
+              messageType: "audio",
+              mediaUrl,
+              content: "",
+              clientMessageId: item.id,
+            });
+            if (gen !== voiceFlushGenRef.current) return;
+            cancelledVoiceIdsRef.current.delete(item.id);
             await removePendingVoice(item.id);
             setPendingVoices(current => current.filter(voice => voice.id !== item.id));
           } catch (error) {
+            if (gen !== voiceFlushGenRef.current) return;
+            if (cancelledVoiceIdsRef.current.has(item.id)) {
+              await removePendingVoice(item.id).catch(() => {});
+              setPendingVoices((current) => current.filter((voice) => voice.id !== item.id));
+              continue;
+            }
             const failure = {
               attempts: item.attempts + 1,
               lastError: error instanceof Error ? error.message : "Voice delivery failed",
+              status: "failed" as const,
             };
             await updatePendingVoice(item.id, failure).catch(() => {});
             setPendingVoices(current => current.map(voice => voice.id === item.id ? { ...voice, ...failure } : voice));
+            toast({
+              title: t("messages.voiceUploadFailed"),
+              description: failure.lastError,
+              variant: "destructive",
+            });
             break;
           } finally {
-            setSendingVoiceId(null);
-            setUploading(false);
+            if (gen === voiceFlushGenRef.current) setSendingVoiceId(null);
           }
         }
       } catch (error) {
         console.error("Unable to process pending voice messages", error);
       } finally {
-        voiceQueueBusyRef.current = false;
+        if (gen === voiceFlushGenRef.current) {
+          voiceQueueBusyRef.current = false;
+        }
       }
-    }, [convId, isRestricted, sendQueuedVoice]);
+    }, [convId, isRestricted, sendQueuedVoice, t, toast, token]);
 
     useEffect(() => {
-      const wakeQueue = () => { void flushPendingVoices(); };
+      // Do not clear cancelledVoiceIdsRef on every callback identity change —
+      // that re-queues a voice the user just cancelled mid-upload.
+      // Timer, focus and reconnect events may wake the queue while an upload
+      // is still running. The active flush owns the lock until it settles.
+      const wakeQueue = () => {
+        void flushPendingVoices();
+      };
+      const onVisibility = () => {
+        if (document.visibilityState === "visible") wakeQueue();
+      };
       void flushPendingVoices();
       window.addEventListener("online", wakeQueue);
       window.addEventListener("focus", wakeQueue);
-      document.addEventListener("visibilitychange", wakeQueue);
-      const retryTimer = window.setInterval(wakeQueue, 15000);
+      document.addEventListener("visibilitychange", onVisibility);
+      const retryTimer = window.setInterval(wakeQueue, 12_000);
       return () => {
+        voiceFlushGenRef.current += 1;
         window.removeEventListener("online", wakeQueue);
         window.removeEventListener("focus", wakeQueue);
-        document.removeEventListener("visibilitychange", wakeQueue);
+        document.removeEventListener("visibilitychange", onVisibility);
         window.clearInterval(retryTimer);
+        voiceQueueBusyRef.current = false;
       };
     }, [flushPendingVoices]);
 
@@ -1445,7 +3044,17 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
     setVoiceFinalizing(true);
     stopRecordingMeter();
     if (session.recorder.state !== "inactive") {
-      session.recorder.stop();
+      // Flush the final AAC/WebM fragment before stop — critical on iOS WKWebView.
+      try {
+        if (typeof session.recorder.requestData === "function") {
+          session.recorder.requestData();
+        }
+      } catch { /* ignore */ }
+      try {
+        session.recorder.stop();
+      } catch {
+        void session.finalize();
+      }
     } else {
       void session.finalize();
     }
@@ -1461,7 +3070,13 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
     } else if (mr.state === "paused") {
       mr.resume();
       setRecordingPaused(false);
-      recordingTimerRef.current = setInterval(() => setRecordingSecs(s => s + 1), 1000);
+      const session = voiceSessionRef.current;
+      if (session) {
+        recordingTimerRef.current = setInterval(() => {
+          session.recordedSecs += 1;
+          setRecordingSecs(session.recordedSecs);
+        }, 1000);
+      }
     }
   };
 
@@ -1489,8 +3104,21 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
     try {
       for (const file of files) {
         const isVideo = file.type.startsWith("video/");
-        const url = await uploadMedia(file, file.type, tkn);
-        doSend({ messageType: isVideo ? "video" : "image", mediaUrl: url, content: "" });
+        const clientMessageId = newClientMessageId();
+        let uploadBlob: Blob = file;
+        let contentType = file.type || "application/octet-stream";
+        if (!isVideo) {
+          const compressed = await compressChatImage(file);
+          uploadBlob = compressed.blob;
+          contentType = compressed.contentType;
+        }
+        const url = await uploadMedia(uploadBlob, contentType, tkn);
+        doSend({
+          messageType: isVideo ? "video" : "image",
+          mediaUrl: url,
+          content: "",
+          clientMessageId,
+        });
       }
     } catch { alert(t("messages.uploadFailed")); }
     finally { setUploading(false); }
@@ -1505,7 +3133,7 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
       return;
     }
     try {
-      const contentType = file.type || "audio/mp4";
+      const contentType = normalizeUploadMime(file.type || "audio/mp4", "audio/mp4");
       const queuedVoice = await savePendingVoice({
         conversationId: convId,
         blob: file,
@@ -1513,8 +3141,7 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
       });
       setPendingVoices(current => [...current.filter(item => item.id !== queuedVoice.id), queuedVoice]);
       setTimeout(() => scrollToBottom(true), 50);
-      void flushPendingVoices();
-    } catch {
+      void flushPendingVoices();    } catch {
       alert(t("messages.uploadFailed"));
     }
   };
@@ -1533,7 +3160,12 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
   }, [stopRecordingMeter]);
 
   const msgList: ChatMessage[] = Array.isArray(messages) ? (messages as ChatMessage[]) : [];
-  const timeline = buildChatTimeline(msgList, pendingVoices);
+  type TimelinePending = PendingVoiceMessage | (PendingChatMessage & { __text: true });
+  const pendingForTimeline: TimelinePending[] = [
+    ...pendingVoices,
+    ...pendingTexts.map((p) => ({ ...p, __text: true as const })),
+  ];
+  const timeline = buildChatTimeline(msgList, pendingForTimeline);
   // Find the last message sent by me (for status icon)
   let lastSentByMeId: number | null = null;
   for (let i = timeline.length - 1; i >= 0; i--) {
@@ -1544,7 +3176,29 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
     }
   }
 
-  // Auto-translate all incoming text messages to match the user's app language
+  // Reconcile outbox against confirmed server rows (refetch / socket cache).
+  // Clears orphaned "Sending…" bubbles when HTTP success never ran.
+  // eslint-disable-next-line react-hooks/rules-of-hooks
+  useEffect(() => {
+    if (!msgList.length) return;
+    const confirmed = new Set(
+      msgList
+        .map(m => m.clientMessageId)
+        .filter((id): id is string => typeof id === "string" && id.length > 0),
+    );
+    if (!confirmed.size) return;
+    setPendingTexts(cur => {
+      const stuck = cur.filter(p => confirmed.has(p.id));
+      if (!stuck.length) return cur;
+      for (const p of stuck) {
+        void removePendingMessage(p.id);
+        inFlightSendIdsRef.current.delete(p.id);
+      }
+      return cur.filter(p => !confirmed.has(p.id));
+    });
+  }, [msgList]);
+
+  // Only read existing translations automatically. New AI requests need explicit consent.
   // eslint-disable-next-line react-hooks/rules-of-hooks
   useEffect(() => {
     if (!user?.preferredLanguage || !msgList.length) return;
@@ -1552,7 +3206,7 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
     for (const m of received) {
       if (!autoTranslatedRef.current.has(m.id) && !translations.has(m.id)) {
         autoTranslatedRef.current.add(m.id);
-        translateMessage(m.id);
+        translateMessage(m.id, true);
       }
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1585,38 +3239,31 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
     });
   }, [convId, queryClient]);
 
-  // ── iOS safe-area top inset (inline — more reliable than CSS class in WKWebView)
-  // max(env(safe-area-inset-top), var(--sat)) can silently return 0 in some
-  // WKWebView builds. Reading the JS-set CSS variable directly and applying it
-  // as an inline numeric value is guaranteed to win over any CSS rule.
-  const threadHeaderTopPad = (() => {
-    if (typeof document === "undefined") return 8;
-    // Priority 1: injected by the native React Native WebView before page load
+  // Compact header: CSS owns safe-area (env / --sat). Native WebView may set
+  // __flexaNativeSafeTop — only then do we pad inline. Never use UA heuristics
+  // (they doubled the green gap under Safari's Dynamic Island).
+  const nativeSafeTop = (() => {
+    if (typeof window === "undefined") return 0;
     const native = (window as any).__flexaNativeSafeTop;
-    if (typeof native === "number" && native > 0) return native + 8;
-    // Priority 2: --sat set synchronously in index.html bootstrap
-    const v = document.documentElement.style.getPropertyValue("--sat") ||
-              getComputedStyle(document.documentElement).getPropertyValue("--sat");
-    const sat = parseInt(v, 10);
-    if (!isNaN(sat) && sat > 0) return sat + 8;
-    // Priority 3: FlexaMarket WebView UA or standard iOS UA
-    if (/FlexaMarket|iPhone|iPad|iPod/.test(navigator.userAgent)) {
-      return (window.screen.height >= 812 ? 59 : 20) + 8;
-    }
-    return 8;
+    return typeof native === "number" && native > 0 ? native : 0;
   })();
 
   return (
     <ChatViewport background={c.pageBg}>
 
-      {/* ── Thread header — paddingTop applied inline so WKWebView can't ignore it */}
-      <div className="chat-thread-header" style={{
-        display: "flex", alignItems: "center", gap: 11,
-        paddingTop: threadHeaderTopPad,
-        paddingBottom: "11px", paddingLeft: "13px", paddingRight: "13px",
-        borderBottom: `1px solid ${c.headerBorder}`,
-        background: c.headerBg, flexShrink: 0, overflow: "hidden",
-      }}>
+      {/* ── Compact sticky thread header ── */}
+      <div
+        className="chat-thread-header chat-header-safe"
+        style={{
+          borderBottom: `1px solid ${c.headerBorder}`,
+          background: c.headerBg, flexShrink: 0, overflow: "hidden",
+          ...(nativeSafeTop > 0 ? { paddingTop: nativeSafeTop } : null),
+        }}
+      >
+        <div
+          className="chat-thread-header-row"
+          style={{ gap: 10, paddingLeft: 10, paddingRight: 10 }}
+        >
         {/* Back button — always visible.
             Uses window.history.back() to pop the sentinel we pushed on mount.
             The popstate handler then calls setLocation("/messages"), which
@@ -1625,6 +3272,8 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
         <button
           type="button"
           onClick={onBack ?? (() => window.history.back())}
+          aria-label={t("messages.back")}
+          className="chat-touch-btn"
           style={{
             width: 40, height: 40, borderRadius: "50%", background: "transparent",
             border: "none", display: "flex", alignItems: "center", justifyContent: "center",
@@ -1633,65 +3282,120 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
             userSelect: "none",
           } as React.CSSProperties}
         >
-          <ArrowLeft style={{ width: 21, height: 21 }} />
+          <ArrowLeft style={{ width: 20, height: 20 }} />
         </button>
 
       {conv && (<>
 
-          {/* Avatar with rounded-square shape + online indicator — mockup approved style */}
+          {/* Avatar + online indicator from real presence */}
           <Link href={`/profile/${conv.otherUserId}`} style={{ flexShrink: 0 }}>
             <div style={{ position: "relative", cursor: "pointer" }}>
               <div style={{
-                width: 43, height: 43, borderRadius: 14,
+                width: 40, height: 40, borderRadius: "50%",
                 overflow: "hidden", flexShrink: 0,
-                background: "linear-gradient(145deg, #203a4f, #df795e)",
-                boxShadow: "0 4px 10px rgba(37,52,50,0.14)",
+                background: FLEXA.greenMid,
                 display: "flex", alignItems: "center", justifyContent: "center",
+                border: "2px solid rgba(255,255,255,0.25)",
               }}>
-                {conv.otherUserAvatar ? (
+                {(() => {
+                  const headerAvatar = conversationHeaderAvatarUrl(conv);
+                  const headerTitle = conversationHeaderTitle(
+                    conv,
+                    t("common.user", { defaultValue: "User" }),
+                  );
+                  return headerAvatar ? (
                   <img
-                    src={conv.otherUserAvatar}
-                    alt={conv.otherUserName}
+                    src={headerAvatar}
+                    alt={headerTitle}
+                    data-testid="chat-header-module-avatar"
                     style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
                   />
-                ) : (
+                  ) : (
                   <span style={{ color: "#fff", fontWeight: 700, fontSize: 16 }}>
-                    {(conv.otherUserName ?? "?")[0]?.toUpperCase() ?? "?"}
+                    {headerTitle.charAt(0).toUpperCase() || "?"}
                   </span>
-                )}
+                  );
+                })()}
               </div>
-              {/* Online indicator — bottom-right of avatar */}
-              <span style={{
-                position: "absolute", right: -1, bottom: -1,
-                width: 11, height: 11, borderRadius: "50%",
-                background: otherOnline ? c.presenceOn : "transparent",
-                border: otherOnline ? `2px solid ${c.isDark ? c.headerBg : "#fffefa"}` : "none",
-              }} />
-            </div>
-          </Link>
-
-          {/* Name + status */}
-          <Link href={`/profile/${conv.otherUserId}`} style={{ flex: 1, minWidth: 0, textDecoration: "none" }}>
-            <p style={{ margin: 0, fontSize: 15, fontWeight: 700, letterSpacing: "-0.01em", color: c.nameColor, lineHeight: 1.2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-              {conv.otherUserName}
-            </p>
-            <div style={{ display: "flex", alignItems: "center", gap: 5, marginTop: 3 }}>
               {otherOnline && (
-                <span style={{ width: 6, height: 6, borderRadius: "50%", background: c.presenceOn, flexShrink: 0 }} />
+                <span style={{
+                  position: "absolute", right: 0, bottom: 0,
+                  width: 12, height: 12, borderRadius: "50%",
+                  background: c.presenceOn,
+                  border: `2px solid ${c.headerBg}`,
+                }} />
               )}
-              <p style={{ margin: 0, fontSize: 11, lineHeight: 1.3, color: otherOnline ? c.presenceOn : c.presenceOff }}>
-                {otherOnline
-                  ? t("messages.online")
-                  : otherLastSeen
-                    ? formatLastSeen(otherLastSeen, t)
-                    : ""}
-              </p>
             </div>
           </Link>
 
-          {/* Actions — compact (40×40) */}
-          <div className="chat-header-actions" style={{ display: "flex", alignItems: "center", gap: 0, flexShrink: 0 }}>
-            {/* Theme toggle */}
+          {/* Name + verified + status */}
+          <Link href={`/profile/${conv.otherUserId}`} style={{ flex: 1, minWidth: 0, textDecoration: "none" }}>
+            <p style={{
+              margin: 0, fontSize: 15, fontWeight: 700, letterSpacing: "-0.01em",
+              color: c.nameColor, lineHeight: 1.2, overflow: "hidden",
+              textOverflow: "ellipsis", whiteSpace: "nowrap",
+              display: "flex", alignItems: "center", gap: 5,
+            }}>
+              <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
+                {conversationHeaderTitle(
+                  conv,
+                  publicDisplayName(conv.otherUserName, t("common.user", { defaultValue: "User" })),
+                )}
+              </span>
+              {conv.otherUserIsVerified && (
+                <BadgeCheck
+                  aria-label={t("messages.certifiedSeller", { defaultValue: "Verified seller" })}
+                  style={{ width: 16, height: 16, color: "#86EFAC", flexShrink: 0 }}
+                />
+              )}
+            </p>
+            {(conv.conversationType === "services" || conv.servicesBusinessId) ? (
+              <p
+                data-testid="services-chat-header-label"
+                style={{
+                  margin: "2px 0 0", fontSize: 11, lineHeight: 1.2, fontWeight: 600,
+                  color: "#86EFAC",
+                  overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+                }}
+              >
+                {SERVICES_INBOX_LABEL}
+              </p>
+            ) : (conv.conversationType === "beauty" || conv.beautyBusinessId != null) ? (
+              <p
+                style={{
+                  margin: "2px 0 0", fontSize: 11, lineHeight: 1.2, fontWeight: 600,
+                  color: "#F9A8D4",
+                  overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+                }}
+              >
+                {conv.sourceLabel || conv.listingTitle || BEAUTY_SOURCE_LABEL}
+              </p>
+            ) : (
+              <p style={{
+                margin: "2px 0 0", fontSize: 11, lineHeight: 1.2,
+                color:
+                  conv.conversationType === "autoparts" || conv.conversationType === "wholesale"
+                    ? "#A7F3D0"
+                    : otherOnline
+                      ? "#86EFAC"
+                      : "rgba(255,255,255,0.55)",
+                overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+              }}>
+                {conv.conversationType === "autoparts"
+                  ? t("autoparts.fromAutoParts", { defaultValue: "From Auto Parts" })
+                  : conv.conversationType === "wholesale"
+                    ? (conv.listingTitle || "From Flexa Wholesale")
+                    : otherOnline
+                      ? t("messages.online")
+                      : otherLastSeen
+                        ? formatLastSeen(otherLastSeen, t)
+                        : ""}
+              </p>
+            )}
+          </Link>
+
+          {/* Actions — theme + overflow menu (no fake call buttons) */}
+          <div className="chat-header-actions" data-chat-header-menu style={{ display: "flex", alignItems: "center", gap: 0, flexShrink: 0, position: "relative" }}>
             <button
               className="chat-theme-toggle"
               type="button"
@@ -1706,107 +3410,238 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
             >
               {isDarkMode
                 ? <Sun style={{ width: 19, height: 19, color: "#FCD34D" }} />
-                : <Moon style={{ width: 19, height: 19, color: "#818CF8" }} />}
+                : <Moon style={{ width: 19, height: 19, color: "rgba(255,255,255,0.85)" }} />}
             </button>
 
-            {/* Video call */}
-            <button type="button" style={{
-              width: 40, height: 40, borderRadius: "50%", background: "transparent",
-              border: "none", display: "flex", alignItems: "center", justifyContent: "center",
-              cursor: "pointer", flexShrink: 0,
-            }}>
-              <Video style={{ width: 19, height: 19, color: c.iconColor }} />
-            </button>
-
-            {/* Profile */}
-            <Link href={`/profile/${conv.otherUserId}`}>
-              <button type="button" style={{
+            <button
+              type="button"
+              aria-label={t("messages.moreOptions", { defaultValue: "More options" })}
+              aria-expanded={showHeaderMenu}
+              onClick={() => setShowHeaderMenu(v => !v)}
+              style={{
                 width: 40, height: 40, borderRadius: "50%", background: "transparent",
                 border: "none", display: "flex", alignItems: "center", justifyContent: "center",
-                cursor: "pointer", flexShrink: 0,
-              }}>
-                <Phone style={{ width: 19, height: 19, color: c.iconColor }} />
-              </button>
-            </Link>
+                cursor: "pointer", flexShrink: 0, color: c.iconColor,
+              }}
+            >
+              <MoreVertical style={{ width: 19, height: 19 }} />
+            </button>
 
-            {/* Admin block */}
-            {(!!(user as any)?.isAdmin || !!(user as any)?.isSuperAdmin) && (
-              <AdminBlockButton
-                targetUserId={conv.otherUserId}
-                targetUserName={conv.otherUserName}
-                variant="icon"
-              />
+            {showHeaderMenu && (
+              <div
+                role="menu"
+                style={{
+                  position: "absolute", top: 44, right: 0, zIndex: 40,
+                  width: 220, borderRadius: 14,
+                  background: c.contextBg, border: `1px solid ${c.contextBorder}`,
+                  boxShadow: "0 12px 32px rgba(0,0,0,0.18)",
+                  padding: 6,
+                }}
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => { setShowHeaderMenu(false); setLocation(`/profile/${conv.otherUserId}`); }}
+                  style={{
+                    width: "100%", display: "flex", alignItems: "center", gap: 10,
+                    padding: "11px 12px", border: "none", background: "transparent",
+                    borderRadius: 10, cursor: "pointer", color: c.contextText, fontSize: 13, fontWeight: 600,
+                  }}
+                >
+                  <UserRound style={{ width: 16, height: 16 }} />
+                  {t("messages.viewProfile", { defaultValue: "View profile" })}
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => { setShowHeaderMenu(false); setLocation("/report-abuse"); }}
+                  style={{
+                    width: "100%", display: "flex", alignItems: "center", gap: 10,
+                    padding: "11px 12px", border: "none", background: "transparent",
+                    borderRadius: 10, cursor: "pointer", color: c.contextText, fontSize: 13, fontWeight: 600,
+                  }}
+                >
+                  <Flag style={{ width: 16, height: 16 }} />
+                  {t("messages.reportUser", { defaultValue: "Report user" })}
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={blockingUser}
+                  onClick={async () => {
+                    if (!token || !conv) return;
+                    const ok = window.confirm(
+                      t("messages.confirmBlock", {
+                        defaultValue: "Block {{name}}? You will no longer be able to message each other.",
+                        name: publicDisplayName(conv.otherUserName, t("common.user", { defaultValue: "User" })),
+                      }),
+                    );
+                    if (!ok) return;
+                    setBlockingUser(true);
+                    try {
+                      const res = await fetch(`/api/users/${conv.otherUserId}/block`, {
+                        method: "POST",
+                        headers: { Authorization: `Bearer ${token}` },
+                      });
+                      if (!res.ok) throw new Error("block failed");
+                      toast({ title: t("messages.userBlocked", { defaultValue: "User blocked" }) });
+                      setShowHeaderMenu(false);
+                      setLocation("/messages");
+                    } catch {
+                      toast({
+                        title: t("messages.blockFailed", { defaultValue: "Could not block user" }),
+                        variant: "destructive",
+                      });
+                    } finally {
+                      setBlockingUser(false);
+                    }
+                  }}
+                  style={{
+                    width: "100%", display: "flex", alignItems: "center", gap: 10,
+                    padding: "11px 12px", border: "none", background: "transparent",
+                    borderRadius: 10, cursor: blockingUser ? "wait" : "pointer",
+                    color: c.contextDestructive, fontSize: 13, fontWeight: 600,
+                    opacity: blockingUser ? 0.6 : 1,
+                  }}
+                >
+                  <Ban style={{ width: 16, height: 16 }} />
+                  {t("listing.blockUser", { defaultValue: "Block user" })}
+                </button>
+                {(!!(user as any)?.isAdmin || !!(user as any)?.isSuperAdmin) && (
+                  <div style={{ padding: "4px 6px 6px" }}>
+                    <AdminBlockButton
+                      targetUserId={conv.otherUserId}
+                      targetUserName={publicDisplayName(conv.otherUserName, t("common.user", { defaultValue: "User" }))}
+                      variant="icon"
+                    />
+                  </div>
+                )}
+              </div>
             )}
           </div>
         </>)}
+        </div>
       </div>
 
-      {/* Keep the reason for the conversation visible while the thread is open. */}
-      {conv?.listingId && (
-        <Link
-          href={`/listings/${conv.listingId}`}
-          style={{ textDecoration: "none", flexShrink: 0 }}
-        >
+      {String(conv?.conversationType) === "wholesale" && conv && "myRole" in conv && conv.myRole === "seller" && !isRestricted && (
+        <div className="shrink-0 px-3 py-2">
+          <button
+            type="button"
+            data-testid="wholesale-send-quote"
+            onClick={() => setLocation(`/wholesale/devis?conversationId=${convId}&buyerId=${conv.otherUserId}&client=${encodeURIComponent(conv.otherUserName || "")}`)}
+            className="rounded-full bg-emerald-800 px-4 py-2 text-sm font-semibold text-white"
+          >
+            Envoyer un devis
+          </button>
+        </div>
+      )}
+      {String(conv?.conversationType) === "services_digital" && conv && "myRole" in conv && conv.myRole === "seller" && !isRestricted && (
+        <>
+          <DigitalPaymentRequest key={`quote-${convId}`} conversationId={convId} onSent={() => {
+            void refetchMessages();
+            void queryClient.invalidateQueries({ queryKey: getGetConversationsQueryKey() });
+          }} />
+          <DigitalInvoice key={convId} conversationId={convId} onSent={() => {
+            void refetchMessages();
+            void queryClient.invalidateQueries({ queryKey: getGetConversationsQueryKey() });
+          }} />
+        </>
+      )}
+      {/* Compact product / promo-video / services context */}
+      {(conv?.listingId || conv?.servicesBusinessId || conv?.conversationType === "services") && (
+        <div style={{
+          flexShrink: 0,
+          padding: "6px 10px",
+          background: c.msgAreaBg,
+          borderBottom: `1px solid ${c.listBorder}`,
+        }}>
           <div style={{
-            display: "flex", alignItems: "center", gap: 10,
-            padding: "9px 13px",
+            display: "flex", alignItems: "center", gap: 8,
+            padding: "6px 10px",
             background: c.contextBg,
-            borderBottom: `1px solid ${c.contextBorder}`,
+            border: `1px solid ${c.contextBorder}`,
+            borderRadius: 12,
             color: c.contextText,
           }}>
-            <div style={{
-              width: 50, height: 50, borderRadius: 10, overflow: "hidden",
-              flexShrink: 0, background: c.isDark ? "#334155" : "#f1f3ed",
-              display: "flex", alignItems: "center", justifyContent: "center",
-            }}>
-              {conv.listingImage ? (
-                <img
-                  src={conv.listingImage}
-                  alt={conv.listingTitle}
-                  style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
-                />
-              ) : (
-                <span style={{ fontSize: 22 }}>🛍️</span>
-              )}
-            </div>
             <div style={{ minWidth: 0, flex: 1 }}>
-              <p style={{
-                margin: 0, fontSize: 10, fontWeight: 800,
-                letterSpacing: "0.08em", textTransform: "uppercase",
-                color: c.listSub,
-              }}>
-                {t("messages.productContext")}
-              </p>
-              <p style={{
-                margin: "3px 0 0", fontSize: 14, fontWeight: 700,
-                overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
-              }}>
-                {conv.listingTitle}
-              </p>
-              {conv.listingPrice > 0 && (
-                <p style={{ margin: "2px 0 0", fontSize: 12, color: c.listSub }}>
-                  ${Number(conv.listingPrice).toFixed(2)}
-                </p>
-              )}
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <div style={{
+                  width: 36, height: 36, borderRadius: 8, overflow: "hidden",
+                  flexShrink: 0, background: c.isDark ? "#334155" : "#f1f3ed",
+                  display: "flex", alignItems: "center", justifyContent: "center",
+                }}>
+                  {(promoDraft?.thumbnailUrl || conv.listingImage) ? (
+                    <img
+                      src={promoDraft?.thumbnailUrl || conv.listingImage || ""}
+                      alt={conv.listingTitle}
+                      style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
+                    />
+                  ) : conv.listingIsVideoOnly || promoDraft ? (
+                    <Play style={{ width: 18, height: 18, color: c.listSub }} />
+                  ) : (
+                    <ShoppingBag style={{ width: 18, height: 18, color: c.listSub }} />
+                  )}
+                </div>
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <p style={{
+                    margin: 0, fontSize: 14, fontWeight: 700,
+                    overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+                  }}>
+                    {promoDraft?.videoTitle
+                      || (conv.conversationType === "services" || conv.servicesBusinessId
+                        ? SERVICES_INBOX_LABEL
+                        : conv.listingTitle)}
+                  </p>
+                  {(conv.conversationType === "services" || conv.servicesBusinessId) && conv.servicesBusinessName && (
+                    <p style={{ margin: "2px 0 0", fontSize: 12, color: c.listSub }}>
+                      {conv.servicesBusinessName}
+                    </p>
+                  )}
+                  {Number(conv.listingPrice) > 0 && !(conv.conversationType === "services" || conv.servicesBusinessId) && (
+                    <p style={{ margin: "2px 0 0", fontSize: 14, fontWeight: 800, color: FLEXA.orange }}>
+                      ${Number(conv.listingPrice).toFixed(2)}
+                    </p>
+                  )}
+                </div>
+              </div>
             </div>
-            <span aria-hidden="true" style={{ fontSize: 25, lineHeight: 1, color: c.listSub }}>›</span>
+            <Link
+              href={
+                conv.listingIsVideoOnly || promoDraft
+                  ? `/videos/watch?video=${promoDraft?.videoId ?? conv.listingId}`
+                  : (conv.conversationType === "services" || conv.servicesBusinessId)
+                    ? `/services/${conv.servicesBusinessId}`
+                    : `/listings/${conv.listingId}`
+              }
+              style={{ textDecoration: "none", flexShrink: 0 }}
+            >
+              <span style={{
+                display: "inline-flex", alignItems: "center", gap: 2,
+                minHeight: 36, padding: "0 12px",
+                borderRadius: 999,
+                border: `1.5px solid ${FLEXA.orange}`,
+                color: FLEXA.orange, fontSize: 12, fontWeight: 700,
+                whiteSpace: "nowrap",
+              }}>
+                {conv.listingIsVideoOnly || promoDraft
+                  ? t("messages.viewVideo", { defaultValue: "View video" })
+                  : (conv.conversationType === "services" || conv.servicesBusinessId)
+                    ? "View Service"
+                    : t("messages.viewProduct", { defaultValue: "View product" })}
+                <ChevronRight style={{ width: 14, height: 14 }} />
+              </span>
+            </Link>
           </div>
-        </Link>
+        </div>
       )}
 
-      {/* ── Messages scroll area — warm ivory/mint radial gradient background ── */}
+      {/* ── Messages scroll area — clean light / dark surface, no decorative art ── */}
       <div
         ref={msgContainerRef}
         style={{
           flex: 1, overflowY: "auto", overflowX: "hidden",
-          background: c.isDark
-            ? c.pageBg
-            : `radial-gradient(circle at 10% 16%, rgba(241,229,201,0.4), transparent 28%),
-               radial-gradient(circle at 92% 67%, rgba(218,236,225,0.7), transparent 30%),
-               #f8f8f3`,
+          background: c.msgAreaBg,
           position: "relative",
-          // Explicitly tell iOS this container handles vertical pan — prevents
-          // the browser from suspending scroll when a child captures pointerdown
           touchAction: "pan-y",
           overscrollBehavior: "contain",
         } as React.CSSProperties}
@@ -1821,7 +3656,7 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
             <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 12, padding: 24, textAlign: "center" }}>
               <MessageCircle style={{ width: 36, height: 36, color: c.emptyIcon }} />
               <p style={{ color: c.listSub, fontSize: 14, margin: 0, maxWidth: 250 }}>
-                {t("messages.loadError", "Nou pa ka chaje mesaj yo kounye a.")}
+                {t("messages.loadError")}
               </p>
               <button
                 type="button"
@@ -1833,7 +3668,7 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
                   cursor: messagesFetching ? "wait" : "pointer", opacity: messagesFetching ? 0.6 : 1,
                 }}
               >
-                {t("messages.retry", { defaultValue: "Try again", lng: "en" })}
+                {t("messages.retry", { defaultValue: "Try again" })}
               </button>
             </div>
           </div>
@@ -1849,7 +3684,7 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
                 fontSize: 12, textDecoration: "underline", cursor: messagesFetching ? "wait" : "pointer",
               }}
             >
-              {t("messages.refresh", "Pwoblèm koneksyon — chaje ankò")}
+              {t("messages.refresh")}
             </button>
           </div>
         )}
@@ -1862,7 +3697,7 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
           </div>
         )}
 
-        {(msgList.length > 0 || pendingVoices.length > 0) && (
+        {(msgList.length > 0 || pendingVoices.length > 0 || pendingTexts.length > 0) && (
           <div style={{ display: "flex", flexDirection: "column", padding: "18px 14px 12px", maxWidth: 680, margin: "0 auto", boxSizing: "border-box", overflowX: "hidden" }}>
             <div style={{ flex: 1 }} />
             {timeline.map((entry, idx) => {
@@ -1871,15 +3706,49 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
               const startsDay = entry.day != null && entry.day !== prev?.day;
               const isFirstInGroup = !sameChatGroup(prev, entry, Number(user?.id));
               const isLastInGroup = !sameChatGroup(entry, next, Number(user?.id));
+              const isTextPending = entry.kind === "pending" && "__text" in entry.item;
 
               return (
                 <React.Fragment key={entry.key}>
                   {startsDay && <ChatDateDivider createdAt={entry.createdAt} isDark={c.isDark} />}
                   <div style={{ marginTop: startsDay || idx === 0 ? 0 : isFirstInGroup ? 8 : 2 }}>
-                    {entry.kind === "pending" ? (
-                      <PendingVoiceBubble item={entry.item} theme={c}
+                    {entry.kind === "pending" && isTextPending ? (
+                      <div className="msg-bubble-anim" style={{ display: "flex", justifyContent: "flex-end" }}>
+                        <div style={{
+                          maxWidth: "85%", borderRadius: "12px 12px 4px 12px",
+                          background: c.bubbleOut, padding: "8px 12px",
+                          opacity: 0.9, border: (c as any).bubbleOutBorder ? `1px solid ${(c as any).bubbleOutBorder}` : undefined,
+                        }}>
+                          <p style={{ margin: 0, fontSize: 14, color: c.textOut, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
+                            {(entry.item as PendingChatMessage).content}
+                          </p>
+                          <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 6, marginTop: 4 }}>
+                            <span style={{ fontSize: 10, color: c.timeOut }}>
+                              {(entry.item as PendingChatMessage).status === "failed" || !navigator.onLine
+                                ? t("messages.waitingConnection")
+                                : t("messages.sending")}
+                            </span>
+                            {((entry.item as PendingChatMessage).status === "failed" || !navigator.onLine) && (
+                              <button
+                                type="button"
+                                onClick={() => void flushPendingTexts()}
+                                style={{
+                                  border: "none", background: "transparent", cursor: "pointer",
+                                  fontSize: 10, fontWeight: 700, color: c.timeOut, textDecoration: "underline",
+                                  minHeight: 28, padding: "0 4px",
+                                }}
+                              >
+                                {t("messages.voiceRetry")}
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    ) : entry.kind === "pending" ? (
+                      <PendingVoiceBubble item={entry.item as PendingVoiceMessage} theme={c}
                         isSending={sendingVoiceId === entry.item.id}
-                        onRetry={() => void flushPendingVoices()} />
+                        onRetry={() => void flushPendingVoices()}
+                        onCancel={() => void cancelPendingVoiceSend(entry.item.id)} />
                     ) : (
                       <MsgBubble
                         msg={entry.item} isMe={Number(entry.item.senderId) === Number(user?.id)}
@@ -1948,13 +3817,75 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
         borderTop: `1px solid ${c.headerBorder}`,
         paddingTop: "8px", paddingLeft: "10px", paddingRight: "10px",
         /* paddingBottom intentionally omitted — CSS class handles safe-area */
-        maxWidth: "100vw", overflow: "hidden",
+        // overflow must stay visible so the + Camera/Gallery menu is not clipped.
+        maxWidth: "100vw", overflow: "visible",
       }}>
         <input ref={fileInputRef} type="file" accept="image/*,video/*" multiple className="hidden" onChange={handleFileSelect} />
-        <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={handleFileSelect} />
+        {!prefersDesktopFilePicker() && (
+          <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={handleFileSelect} />
+        )}
         <input ref={audioCaptureInputRef} type="file" accept="audio/*" capture className="hidden" onChange={handleAudioCapture} />
 
-            {isRestricted ? (
+        {promoDraft && !isSystemNotifications && (
+          <div
+            style={{
+              display: "flex", alignItems: "center", gap: 8,
+              marginBottom: 8, padding: "8px 10px",
+              borderRadius: 12,
+              background: c.isDark ? "rgba(249,115,22,0.12)" : "rgba(249,115,22,0.08)",
+              border: `1px solid ${c.isDark ? "rgba(249,115,22,0.35)" : "rgba(249,115,22,0.25)"}`,
+            }}
+            data-testid="promo-video-compose-draft"
+          >
+            <div style={{
+              width: 40, height: 40, borderRadius: 8, overflow: "hidden", flexShrink: 0,
+              background: c.isDark ? "#334155" : "#f1f3ed",
+              display: "flex", alignItems: "center", justifyContent: "center",
+            }}>
+              {promoDraft.thumbnailUrl ? (
+                <img src={promoDraft.thumbnailUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+              ) : (
+                <Play style={{ width: 16, height: 16, color: FLEXA.orange }} />
+              )}
+            </div>
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <div style={{ fontSize: 12, fontWeight: 800, color: c.contextText }}>
+                {promoDraft.videoTitle || t("messages.promoVideo", { defaultValue: "Promotional video" })}
+              </div>
+              <div style={{ fontSize: 11, color: c.listSub, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                {promoDraft.videoUrl}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                clearPromoChatDraft(convId);
+                setPromoDraft(null);
+                setText("");
+              }}
+              aria-label={t("common.close", { defaultValue: "Close" })}
+              style={{
+                border: "none", background: "transparent", cursor: "pointer",
+                color: c.listSub, padding: 4,
+              }}
+            >
+              <X style={{ width: 16, height: 16 }} />
+            </button>
+          </div>
+        )}
+
+            {isSystemNotifications ? (
+          <div style={{
+            padding: "10px 12px 14px",
+            textAlign: "center",
+            fontSize: 13,
+            lineHeight: 1.4,
+            color: c.listSub,
+            fontWeight: 600,
+          }}>
+            Official Flexa Market notifications — replies are disabled. Delivery PINs appear here for Haiti domestic orders.
+          </div>
+        ) : isRestricted ? (
           <div style={{ padding: "4px 0" }}><RestrictionBanner action="message" /></div>
         ) : isRecording ? (
           <div style={{
@@ -1964,39 +3895,32 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
             borderRadius: 28, padding: "13px 16px 12px",
             boxShadow: c.isDark ? "none" : "0 2px 10px rgba(15,23,42,0.06)",
           }}>
-            {/* Live recording waveform */}
+            {/* Live recording linear progress (no waveform) */}
             <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
               <span style={{
-                flexShrink: 0, width: 42,
-                color: c.isDark ? "#F8FAFC" : "#111827",
-                fontSize: 19, fontWeight: 500, fontVariantNumeric: "tabular-nums",
+                flexShrink: 0, minWidth: 42,
+                color: c.isDark ? "#A7F3D0" : "#064E3B",
+                fontSize: 16, fontWeight: 700, fontVariantNumeric: "tabular-nums",
               }}>
                 {fmtRecSecs(recordingSecs)}
               </span>
-              <div style={{
-                display: "flex", alignItems: "center", justifyContent: "space-between",
-                gap: 3, height: 46, flex: 1, minWidth: 0, overflow: "hidden",
-              }}>
-                {WAVE_BARS.map((height, i) => (
-                  <span
-                    key={i}
-                    ref={el => { recordingBarRefs.current[i] = el; }}
-                    style={{
-                      width: 3, minWidth: 2, height: "4px",
-                      borderRadius: 99, background: composerActionColor, opacity: recordingPaused ? 0.55 : 0.95,
-                      transformOrigin: "center",
-                      transition: "height 80ms linear, opacity 120ms ease",
-                    }}
-                  />
-                ))}
+              <div
+                data-testid="chat-voice-record-progress"
+                style={{
+                  flex: 1, minWidth: 0, height: 4, borderRadius: 2,
+                  background: c.isDark ? "rgba(255,255,255,0.15)" : "#D1FAE5",
+                  overflow: "hidden",
+                }}
+              >
+                <div style={{
+                  height: "100%",
+                  width: `${Math.min(100, (recordingSecs / 120) * 100)}%`,
+                  borderRadius: 2,
+                  background: "#065F46",
+                  opacity: recordingPaused ? 0.55 : 1,
+                  transition: "width 200ms linear, opacity 120ms ease",
+                }} />
               </div>
-              <span style={{
-                flexShrink: 0, borderRadius: 14, padding: "7px 10px",
-                background: c.isDark ? "rgba(165,180,252,0.14)" : "#EEF3FF",
-                color: composerActionColor, fontSize: 13, fontWeight: 700,
-              }}>
-                1x
-              </span>
             </div>
 
             {/* Recording controls */}
@@ -2007,7 +3931,7 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
               <button
                 type="button"
                 onClick={() => stopVoiceRecording(true)}
-                aria-label={t("messages.deleteRecording", "Efase recording la")}
+                aria-label={t("messages.deleteRecording")}
                 style={{
                   justifySelf: "start", width: 44, height: 44, borderRadius: "50%",
                   background: "none", border: "none", color: composerActionColor,
@@ -2021,8 +3945,8 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
                 type="button"
                 onClick={toggleRecordingPause}
                 aria-label={recordingPaused
-                  ? t("messages.resumeRecording", "Kontinye recording la")
-                  : t("messages.pauseRecording", "Mete recording la sou poz")}
+                  ? t("messages.resumeRecording")
+                  : t("messages.pauseRecording")}
                 style={{
                   justifySelf: "center", width: 58, height: 58, borderRadius: "50%",
                   background: "none", border: `2px solid ${composerActionColor}`,
@@ -2043,7 +3967,7 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
               <button
                 type="button"
                 onClick={() => stopVoiceRecording(false)}
-                aria-label={t("messages.sendVoice", "Voye recording la")}
+                aria-label={t("messages.sendVoice")}
                 style={{
                   justifySelf: "end", width: 58, height: 58, borderRadius: "50%",
                   background: composerActionColor, border: "none", color: "#FFFFFF",
@@ -2063,35 +3987,119 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
             minHeight: isAndroidMobile ? 48 : 53,
           }}>
 
-            {/* Add attachment — rounded circle with warm bg matching mockup */}
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={uploading}
-              aria-label={t("messages.attach", "Ajoute foto oswa videyo")}
-              style={{
-                flexShrink: 0,
-                width: isAndroidMobile ? 36 : 38,
-                height: isAndroidMobile ? 36 : 38,
-                borderRadius: "50%",
-                background: c.isDark ? c.iconActiveBg : "#f0f3ed",
-                border: "none", cursor: "pointer",
-                display: "flex", alignItems: "center", justifyContent: "center",
-                color: composerActionColor, opacity: uploading ? 0.4 : 1,
-              }}
-            >
-              <Plus style={{ width: 22, height: 22, strokeWidth: 1.8 }} />
-            </button>
+            {/* Add attachment — mint-green circle; Camera + Gallery live here (all platforms) */}
+            <div data-attach-menu style={{ position: "relative", flexShrink: 0, zIndex: 30 }}>
+              <button
+                ref={attachTriggerRef}
+                type="button"
+                data-attach-trigger
+                onClick={() => {
+                  setShowEmojiPanel(false);
+                  setShowAttachMenu((open) => {
+                    if (open) {
+                      setAttachMenuPos(null);
+                      return false;
+                    }
+                    const rect = attachTriggerRef.current?.getBoundingClientRect();
+                    if (rect) {
+                      setAttachMenuPos({
+                        left: Math.max(8, rect.left),
+                        bottom: Math.max(8, window.innerHeight - rect.top + 8),
+                      });
+                    } else {
+                      // Fallback: open gallery directly if we cannot place the menu.
+                      fileInputRef.current?.click();
+                      return false;
+                    }
+                    return true;
+                  });
+                }}
+                disabled={uploading}
+                aria-label={t("messages.attach")}
+                aria-expanded={showAttachMenu}
+                style={{
+                  width: 40,
+                  height: 40,
+                  borderRadius: "50%",
+                  background: c.isDark ? c.iconActiveBg : "#D1FAE5",
+                  border: "none", cursor: "pointer",
+                  display: "flex", alignItems: "center", justifyContent: "center",
+                  color: c.isDark ? composerActionColor : FLEXA.green, opacity: uploading ? 0.4 : 1,
+                }}
+              >
+                <Plus style={{ width: 22, height: 22, strokeWidth: 2 }} />
+              </button>
+              {showAttachMenu && attachMenuPos && (
+                <div
+                  role="menu"
+                  data-attach-menu
+                  style={{
+                    position: "fixed",
+                    left: attachMenuPos.left,
+                    bottom: attachMenuPos.bottom,
+                    minWidth: 168,
+                    background: c.isDark ? c.contextBg : "#FFFFFF",
+                    border: `1px solid ${c.isDark ? c.listBorder : "#E5E7EB"}`,
+                    borderRadius: 12,
+                    boxShadow: "0 8px 24px rgba(15, 23, 42, 0.14)",
+                    padding: 6,
+                    zIndex: 1200,
+                  }}
+                >
+                  {!prefersDesktopFilePicker() && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={uploading}
+                    onClick={() => {
+                      setShowAttachMenu(false);
+                      setAttachMenuPos(null);
+                      // Must stay synchronous — iOS only opens the picker in this gesture.
+                      cameraInputRef.current?.click();
+                    }}
+                    style={{
+                      width: "100%", display: "flex", alignItems: "center", gap: 10,
+                      padding: "10px 12px", border: "none", borderRadius: 8,
+                      background: "transparent", cursor: "pointer",
+                      color: c.isDark ? c.inputText : "#0F172A", fontSize: 14, fontWeight: 600,
+                    }}
+                  >
+                    <Camera style={{ width: 18, height: 18, color: composerActionColor }} />
+                    {t("messages.camera")}
+                  </button>
+                  )}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={uploading}
+                    onClick={() => {
+                      setShowAttachMenu(false);
+                      setAttachMenuPos(null);
+                      // Must stay synchronous — iOS only opens the picker in this gesture.
+                      fileInputRef.current?.click();
+                    }}
+                    style={{
+                      width: "100%", display: "flex", alignItems: "center", gap: 10,
+                      padding: "10px 12px", border: "none", borderRadius: 8,
+                      background: "transparent", cursor: "pointer",
+                      color: c.isDark ? c.inputText : "#0F172A", fontSize: 14, fontWeight: 600,
+                    }}
+                  >
+                    <Image style={{ width: 18, height: 18, color: composerActionColor }} />
+                    {t("messages.gallery")}
+                  </button>
+                </div>
+              )}
+            </div>
 
-            {/* Text pill — bordered rounded pill with cream/white background */}
+            {/* Text pill — light-gray field with emoji only (Camera/Gallery on +) */}
             <div style={{
-              minHeight: isAndroidMobile ? 44 : 46, minWidth: 0, flex: 1,
+              minHeight: isAndroidMobile ? 44 : 44, minWidth: 0, flex: 1,
               display: "flex", alignItems: "flex-end",
-              border: `1.5px solid ${c.isDark ? c.listBorder : "#d7ddd7"}`,
-              borderRadius: 24,
-              background: c.isDark ? c.inputBg : "#fff",
-              boxShadow: c.isDark ? "none" : "0 2px 10px rgba(27, 44, 35, 0.05)",
-              padding: "5px 5px 5px 2px",
+              border: `1px solid ${c.isDark ? c.listBorder : "#E5E7EB"}`,
+              borderRadius: 22,
+              background: c.isDark ? c.inputBg : "#F3F4F6",
+              padding: "4px 6px 4px 2px",
             }}>
               <textarea
                 ref={chatInputRef}
@@ -2121,67 +4129,34 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
                   fontFamily: "inherit",
                 }}
               />
-              <div style={{ display: "flex", alignItems: "center", flexShrink: 0, height: 34 }}>
-                <button
-                  type="button"
-                  data-emoji-trigger
-                  onClick={() => {
-                    const next = !showEmojiPanel;
-                    setShowEmojiPanel(next);
-                    if (next) {
-                      chatInputRef.current?.blur();
-                      setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), 60);
-                    } else {
-                      chatInputRef.current?.focus();
-                    }
-                  }}
-                  style={{
-                    width: 34, height: 34, borderRadius: "50%",
-                    background: showEmojiPanel ? "rgba(223,113,91,0.12)" : "none",
-                    border: "none", cursor: "pointer",
-                    display: "flex", alignItems: "center", justifyContent: "center",
-                    color: composerActionColor,
-                  }}
-                  aria-label={t("messages.sticker", "Sticker ak emoji")}
-                >
-                  <Smile style={{ width: 22, height: 22, strokeWidth: 1.8 }} />
-                </button>
-                {!isAndroidMobile && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => cameraInputRef.current?.click()}
-                      disabled={uploading}
-                      aria-label={t("messages.camera", "Pran yon foto")}
-                      style={{
-                        width: 34, height: 34, borderRadius: "50%",
-                        background: "none", border: "none", cursor: "pointer",
-                        display: "flex", alignItems: "center", justifyContent: "center",
-                        color: composerActionColor, opacity: uploading ? 0.4 : 1,
-                      }}
-                    >
-                      <Camera style={{ width: 22, height: 22, strokeWidth: 1.8 }} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => fileInputRef.current?.click()}
-                      disabled={uploading}
-                      aria-label={t("messages.attach", "Chwazi foto oswa videyo")}
-                      style={{
-                        width: 34, height: 34, borderRadius: "50%",
-                        background: "none", border: "none", cursor: "pointer",
-                        display: "flex", alignItems: "center", justifyContent: "center",
-                        color: composerActionColor, opacity: uploading ? 0.4 : 1,
-                      }}
-                    >
-                      <Image style={{ width: 22, height: 22, strokeWidth: 1.8 }} />
-                    </button>
-                  </>
-                )}
-              </div>
+              <button
+                type="button"
+                data-emoji-trigger
+                onClick={() => {
+                  setShowAttachMenu(false);
+                  const next = !showEmojiPanel;
+                  setShowEmojiPanel(next);
+                  if (next) {
+                    chatInputRef.current?.blur();
+                    setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), 60);
+                  } else {
+                    chatInputRef.current?.focus();
+                  }
+                }}
+                style={{
+                  width: 36, height: 36, borderRadius: "50%", flexShrink: 0,
+                  background: showEmojiPanel ? "rgba(249,115,22,0.12)" : "none",
+                  border: "none", cursor: "pointer",
+                  display: "flex", alignItems: "center", justifyContent: "center",
+                  color: composerActionColor,
+                }}
+                aria-label={t("messages.sticker")}
+              >
+                <Smile style={{ width: 22, height: 22, strokeWidth: 1.8 }} />
+              </button>
             </div>
 
-            {/* Send / Mic — coral circle matching mockup */}
+            {/* Send / Mic — orange circle matching mint + (all platforms) */}
             {text.trim() ? (
               <button
                 type="button"
@@ -2189,13 +4164,12 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
                 disabled={uploading}
                 style={{
                   flexShrink: 0,
-                  width: isAndroidMobile ? 41 : 43,
-                  height: isAndroidMobile ? 41 : 43,
+                  width: 40,
+                  height: 40,
                   borderRadius: "50%",
                   background: c.sendBg, border: "none", cursor: "pointer",
                   display: "flex", alignItems: "center", justifyContent: "center",
                   color: "#fff", opacity: uploading ? 0.3 : 1,
-                  boxShadow: c.isDark ? "none" : "0 4px 11px rgba(218,92,71,0.22)",
                 }}
               >
                 <Send style={{ width: 17, height: 17 }} />
@@ -2207,13 +4181,12 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
                 disabled={uploading || voiceFinalizing}
                 style={{
                   flexShrink: 0,
-                  width: isAndroidMobile ? 41 : 43,
-                  height: isAndroidMobile ? 41 : 43,
+                  width: 40,
+                  height: 40,
                   borderRadius: "50%",
                   background: c.sendBg, border: "none", cursor: "pointer",
                   display: "flex", alignItems: "center", justifyContent: "center",
                   color: "#fff", opacity: uploading || voiceFinalizing ? 0.4 : 1,
-                  boxShadow: c.isDark ? "none" : "0 4px 11px rgba(218,92,71,0.22)",
                 }}
                 aria-label={t("messages.recordVoice")}
               >

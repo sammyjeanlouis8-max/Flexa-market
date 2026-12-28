@@ -1,7 +1,8 @@
+import { contactOnlyError, hasContactOnlyListing } from "../lib/contactOnlyCheckout";
 import { Router } from "express";
 import { requireNewSalePayout, NEW_SALE_PAYOUT_ERROR } from "../lib/newSalePayoutPolicy";
 import { db, usersTable, transactionsTable, listingsTable, promoWalletTable, walletTransactionsTable, notificationsTable } from "@workspace/db";
-import { requireAuth } from "../middlewares/auth";
+import { requireAuth, requireAdmin } from "../middlewares/auth";
 import { getStripeClient } from "../lib/stripeClient";
 import { logger } from "../lib/logger";
 import { eq, and, gte, count, avg, sql } from "drizzle-orm";
@@ -9,6 +10,10 @@ import { quoteForListing } from "../lib/commission";
 import type { Request, Response } from "express";
 
 import { resolveDominicanCheckout } from "../lib/dominicanFulfillment";
+import { calculateDeliveryPrice } from "../lib/deliveryPricing";
+import { convertToUsd, getAllRates } from "../lib/exchange-rate";
+
+const FM_DELIVERY_COUNTRIES = new Set(["Haiti", "Dominican Republic"]);
 
 const router = Router();
 
@@ -71,8 +76,8 @@ async function computeEligibility(userId: number): Promise<{
 router.get("/bnpl/settings", async (_req: Request, res: Response): Promise<void> => {
   const fallback = { klarnaEnabled: true, affirmEnabled: true, afterpayEnabled: true, minAmountUsd: 50, maxAmountUsd: 2000, platformFeePct: 3.5 };
   try {
-    const rows = await db.execute(sql.raw(`SELECT * FROM bnpl_settings WHERE id = 1 LIMIT 1`)) as any[];
-    const row = Array.isArray(rows) ? rows[0] : null;
+    const result = await db.execute(sql.raw(`SELECT * FROM bnpl_settings WHERE id = 1 LIMIT 1`));
+    const row = result.rows[0] as Record<string, unknown> | undefined;
 
     if (!row) { res.json(fallback); return; }
 
@@ -80,9 +85,9 @@ router.get("/bnpl/settings", async (_req: Request, res: Response): Promise<void>
       klarnaEnabled: row.klarna_enabled,
       affirmEnabled: row.affirm_enabled,
       afterpayEnabled: row.afterpay_enabled,
-      minAmountUsd: row.min_amount_usd,
-      maxAmountUsd: row.max_amount_usd,
-      platformFeePct: row.platform_fee_pct,
+      minAmountUsd: Number(row.min_amount_usd),
+      maxAmountUsd: Number(row.max_amount_usd),
+      platformFeePct: Number(row.platform_fee_pct),
     });
   } catch (err: any) {
     logger.warn({ err }, "bnpl settings fetch failed");
@@ -117,6 +122,10 @@ router.post("/bnpl/checkout", requireAuth, async (req: any, res: Response): Prom
 
     const [listing] = await db.select().from(listingsTable).where(eq(listingsTable.id, Number(listingId)));
     if (!listing) { res.status(404).json({ error: "Lis pa jwenn" }); return; }
+    if (await hasContactOnlyListing([listing])) {
+      res.status(409).json(contactOnlyError);
+      return;
+    }
     if (listing.status !== "available") { res.status(400).json({ error: "Lis pa disponib" }); return; }
     if (listing.sellerId === req.userId) { res.status(400).json({ error: "Ou pa ka achte pwòp bagay ou" }); return; }
 
@@ -128,15 +137,50 @@ router.post("/bnpl/checkout", requireAuth, async (req: any, res: Response): Prom
       return;
     }
 
-    let safeDeliveryFee = typeof deliveryFeeUsd === "number" && deliveryFeeUsd > 0 ? deliveryFeeUsd : 0;
+    let safeDeliveryFee = 0;
     let safeDeliveryMethod = typeof deliveryMethod === "string" ? deliveryMethod : null;
+    const safePickupCity = typeof deliveryPickupCity === "string" && deliveryPickupCity.trim()
+      ? deliveryPickupCity.trim()
+      : (listing.city || listing.location || null);
     try {
-      const shipping = resolveDominicanCheckout(listing, safeDeliveryMethod);
-      if (shipping) { safeDeliveryFee = shipping.fee; safeDeliveryMethod = shipping.method; }
+      if (safeDeliveryMethod === "motorcycle" || safeDeliveryMethod === "car") {
+        const marketplaceCountry = listing.country ?? "";
+        if (FM_DELIVERY_COUNTRIES.has(marketplaceCountry)) {
+          const exchangeRates = await getAllRates();
+          const listingPriceUsd = convertToUsd(
+            listing.price,
+            listing.currency ?? "USD",
+            exchangeRates.htg.displayRate,
+            exchangeRates.dop.rate,
+          );
+          const pickupCity = safePickupCity || marketplaceCountry;
+          const destCity = typeof shippingCity === "string" && shippingCity.trim()
+            ? shippingCity.trim()
+            : pickupCity;
+          const priced = calculateDeliveryPrice(
+            pickupCity,
+            destCity,
+            marketplaceCountry,
+            safeDeliveryMethod,
+            exchangeRates.htg.displayRate,
+            undefined,
+            false,
+            listingPriceUsd,
+          );
+          safeDeliveryFee = priced.feeUsd;
+        }
+      } else if (safeDeliveryMethod === "pickup" || safeDeliveryMethod === "self") {
+        safeDeliveryFee = 0;
+      } else {
+        const shipping = resolveDominicanCheckout(listing, safeDeliveryMethod);
+        if (shipping) { safeDeliveryFee = shipping.fee; safeDeliveryMethod = shipping.method; }
+      }
     } catch (error) {
       res.status(400).json({ error: (error as Error).message }); return;
     }
-    const safePickupCity = typeof deliveryPickupCity === "string" ? deliveryPickupCity : null;
+    if (!Number.isFinite(safeDeliveryFee) || safeDeliveryFee < 0) {
+      res.status(400).json({ error: "Invalid delivery fee calculation" }); return;
+    }
 
     const quote = await quoteForListing(listing, "stripe", safeDeliveryFee);
     const buyerTotalCents = Math.round(quote.buyerTotal * 100);
@@ -178,7 +222,7 @@ router.post("/bnpl/checkout", requireAuth, async (req: any, res: Response): Prom
         listingId: String(listing.id),
         buyerUserId: String(req.userId),
         sellerUserId: String(listing.sellerId),
-        sellerCardPayoutMethod: "fm_wallet",
+        sellerCardPayoutMethod: requiresStripePayout ? "stripe" : "fm_wallet",
         commissionRate: String(quote.rate),
         buyerFeeRate: String(quote.buyerFeeRate),
         deliveryFeeUsd: String(safeDeliveryFee),
@@ -224,18 +268,21 @@ router.post("/bnpl/checkout", requireAuth, async (req: any, res: Response): Prom
     res.json({ sessionUrl: session.url, sessionId: session.id });
   } catch (err: any) {
     logger.error({ err }, "bnpl checkout failed");
-    res.status(500).json({ error: err.message ?? "Server error" });
+    res.status(500).json({ error: "Could not start BNPL checkout. Please try again." });
   }
 });
 
 // ── PATCH /api/admin/bnpl/settings — admin update ─────────────────────────────
-router.patch("/admin/bnpl/settings", requireAuth, async (req: any, res: Response): Promise<void> => {
+router.patch("/admin/bnpl/settings", requireAuth, requireAdmin, async (req: any, res: Response): Promise<void> => {
   try {
-    const { klarnaEnabled, affirmEnabled, afterpayEnabled, minAmountUsd, maxAmountUsd, platformFeePct } = req.body;
+    const { klarnaEnabled, affirmEnabled, afterpayEnabled, minAmountUsd, maxAmountUsd, platformFeePct } = req.body ?? {};
+    const safeMin = Number.isFinite(Number(minAmountUsd)) && Number(minAmountUsd) > 0 ? Number(minAmountUsd) : 50;
+    const safeMax = Number.isFinite(Number(maxAmountUsd)) && Number(maxAmountUsd) >= safeMin ? Number(maxAmountUsd) : Math.max(2000, safeMin);
+    const safeFee = Number.isFinite(Number(platformFeePct)) && Number(platformFeePct) >= 0 && Number(platformFeePct) <= 50 ? Number(platformFeePct) : 3.5;
 
-    await db.execute(sql.raw(`
+    await db.execute(sql`
       INSERT INTO bnpl_settings (id, klarna_enabled, affirm_enabled, afterpay_enabled, min_amount_usd, max_amount_usd, platform_fee_pct, updated_at)
-      VALUES (1, ${klarnaEnabled ? "true" : "false"}, ${affirmEnabled ? "true" : "false"}, ${afterpayEnabled ? "true" : "false"}, ${Number(minAmountUsd) || 50}, ${Number(maxAmountUsd) || 2000}, ${Number(platformFeePct) || 3.5}, NOW())
+      VALUES (1, ${Boolean(klarnaEnabled)}, ${Boolean(affirmEnabled)}, ${Boolean(afterpayEnabled)}, ${safeMin}, ${safeMax}, ${safeFee}, NOW())
       ON CONFLICT (id) DO UPDATE SET
         klarna_enabled = EXCLUDED.klarna_enabled,
         affirm_enabled = EXCLUDED.affirm_enabled,
@@ -244,7 +291,7 @@ router.patch("/admin/bnpl/settings", requireAuth, async (req: any, res: Response
         max_amount_usd = EXCLUDED.max_amount_usd,
         platform_fee_pct = EXCLUDED.platform_fee_pct,
         updated_at = NOW()
-    `));
+    `);
 
     res.json({ success: true });
   } catch (err: any) {
@@ -254,18 +301,19 @@ router.patch("/admin/bnpl/settings", requireAuth, async (req: any, res: Response
 });
 
 // ── GET /api/admin/bnpl/analytics — BNPL transaction overview ─────────────────
-router.get("/admin/bnpl/analytics", requireAuth, async (req: any, res: Response): Promise<void> => {
+router.get("/admin/bnpl/analytics", requireAuth, requireAdmin, async (req: any, res: Response): Promise<void> => {
   try {
-    const [stats] = await db.execute(sql.raw(`
+    const statsResult = await db.execute(sql.raw(`
       SELECT
         COUNT(*) FILTER (WHERE payment_method LIKE 'bnpl%') AS total_count,
         SUM(amount) FILTER (WHERE payment_method LIKE 'bnpl%' AND payment_status = 'paid') AS total_volume,
         COUNT(*) FILTER (WHERE payment_method LIKE 'bnpl%' AND payment_status = 'paid') AS paid_count,
         COUNT(*) FILTER (WHERE payment_method LIKE 'bnpl%' AND payment_status = 'pending') AS pending_count
       FROM transactions
-    `)) as any;
+    `));
+    const statsRow = statsResult.rows[0] as Record<string, unknown> | undefined;
 
-    const recent = await db.execute(sql.raw(`
+    const recentResult = await db.execute(sql.raw(`
       SELECT t.id, t.amount, t.payment_method, t.payment_status, t.order_status, t.created_at,
              u.name AS buyer_name, l.title AS listing_title
       FROM transactions t
@@ -274,9 +322,9 @@ router.get("/admin/bnpl/analytics", requireAuth, async (req: any, res: Response)
       WHERE t.payment_method LIKE 'bnpl%'
       ORDER BY t.created_at DESC
       LIMIT 50
-    `)) as any[];
+    `));
 
-    res.json({ stats: stats ?? {}, transactions: recent ?? [] });
+    res.json({ stats: statsRow ?? {}, transactions: recentResult.rows ?? [] });
   } catch (err: any) {
     req.log.error({ err }, "admin bnpl analytics failed");
     res.status(500).json({ error: "Server error" });

@@ -1,26 +1,50 @@
+import { activeAudienceLimit, IMAGE_DRAFT_METHOD, IMPRESSIONS_PER_USD, isProductPhotoDraft, productBoostPhoto } from "../lib/nativeProductBoost";
+import { musicEnabled, musicUnavailable } from "../lib/musicFeature";
+import { webBoostCheckout, CampaignConflict, lockBoostListing } from "../lib/boostCheckout";
 import { Router } from "express";
 import { db, listingsTable, boostsTable, transactionsTable, notificationsTable, usersTable, platformSettingsTable, promoWalletTable, walletTransactionsTable } from "@workspace/db";
 import { eq, and, desc, sql, isNotNull, isNull, ne, gt, lte, or } from "drizzle-orm";
 import { deductWalletHybrid } from "./wallet";
-import { requireAuth, optionalAuth, requireNotRestricted, requireCardNotBlocked } from "../middlewares/auth";
+import { requireAuth, optionalAuth, requireNotRestricted, requireCardNotBlocked, getRole, hasRole } from "../middlewares/auth";
+import { getAdminScopeCountries, hasGlobalCountryAdminScope } from "../lib/adminScope";
 import {
   VALID_PLANS, VALID_PAY_METHODS, PLAN_META, HAITI_DEPARTMENTS, VALID_RADIUS_KM,
-  getAllowedMethods, validateAudience, validateBudget, estimateReach,
+  getAllowedMethods, validateAudience, validateBudget, countEligibleAudienceUsers,
+  dailyBudgetFromTotal, LARGE_BOOST_BUDGET_USD,
+  NATIVE_VIDEO_BOOST_PLANS, validateNativeVideoBoostPricing,
+  nativeVideoBoostPlanIdForProduct,
   type Plan, type PayMethod,
 } from "../lib/boostTargeting";
+import { nativeCampaignPayment, cancellationCreditUsd, isNativeStorePayment } from "../lib/storePurchasePolicy";
+import { verifyNativeVideoBoostPurchase, isVideoDraft } from "../lib/nativeVideoBoostPurchase";
 import { getStripeClient } from "../lib/stripeClient";
 import { handleCheckoutCompleted } from "./stripeCheckout";
 import { logger } from "../lib/logger";
 import { extractWasabiKey } from "../lib/s3";
 import { verifyAndCanonicalizeBoostVideoUrl } from "../lib/boostVideoAsset";
+import {
+  buildBoostGpsFix,
+  isInterstitialEligibleForGeoPlaces,
+  listingAudienceFieldsForActivation,
+  resolveBoostInitiateGeo,
+  resolveInterstitialViewerScope,
+} from "../lib/boostDelivery";
+import {
+  enqueueMediaReview,
+  isMediaPubliclyAllowed,
+} from "../lib/mediaReviewService";
 
 /**
  * Resolve a stored boostVideoUrl to a playable URL.
  * Wasabi URLs are routed through the same-origin Range endpoint.
  * Unresolvable objectPath session IDs (/objects/uploads/…) return null.
  */
-async function resolveBoostVideoUrl(raw: string | null): Promise<string | null> {
+async function resolveBoostVideoUrl(
+  raw: string | null,
+  opts: { bypassPublicGate?: boolean } = {},
+): Promise<string | null> {
     if (!raw) return null;
+    if (!opts.bypassPublicGate && !(await isMediaPubliclyAllowed(raw))) return null;
     if (raw.startsWith("/objects/") || raw.startsWith("/api/storage/objects/")) {
       return null;
     }
@@ -30,6 +54,17 @@ async function resolveBoostVideoUrl(raw: string | null): Promise<string | null> 
     }
     return raw;
     }
+
+async function enqueueBoostVideo(ownerId: number, listingId: number, videoUrl: string | null) {
+  if (!videoUrl) return;
+  void enqueueMediaReview({
+    ownerId,
+    scope: "boost_video",
+    entityId: listingId,
+    assetUrl: videoUrl,
+    mediaType: "video",
+  }).catch((err) => logger.warn({ err, listingId }, "enqueue boost video failed"));
+}
 
 const BOOST_BASE_URL = (() => {
   if (process.env.FRONTEND_URL) return process.env.FRONTEND_URL;
@@ -46,8 +81,168 @@ router.get("/boost/methods", requireAuth, async (req, res): Promise<void> => {
     allowedMethods: getAllowedMethods(country),
     haitiDepartments: country === "Haiti" ? HAITI_DEPARTMENTS : null,
     validRadiusKm: VALID_RADIUS_KM,
+    // Web / listing boost catalog (unchanged).
     plans: Object.entries(PLAN_META).map(([id, m]) => ({ id, days: m.days, basePrice: m.basePrice })),
+    // Native Boost Video fixed IAP catalog (does not alter web pricing).
+    nativeVideoPlans: Object.entries(NATIVE_VIDEO_BOOST_PLANS).map(([id, m]) => ({
+      id,
+      days: m.days,
+      basePrice: m.amountUsd,
+      amountUsd: m.amountUsd,
+      iapProductId: m.iapProductId,
+      label: m.label,
+    })),
   });
+});
+
+/** Quote + IAP product mapping for native video boosts (store billing). */
+router.post("/boost/native-video/quote", requireAuth, async (req, res): Promise<void> => {
+  const check = validateNativeVideoBoostPricing({
+    planId: req.body?.planId ?? req.body?.plan,
+    budget: req.body?.budget,
+    durationDays: req.body?.durationDays,
+  });
+  if (!check.ok) {
+    res.status(400).json({ error: check.error, code: "NATIVE_VIDEO_BOOST_PRICING" });
+    return;
+  }
+  res.json({
+    pricingChannel: "native_video",
+    planId: check.planId,
+    durationDays: check.days,
+    amountUsd: check.amountUsd,
+    currency: "USD",
+    iapProductId: check.iapProductId,
+    paymentRequirement: "apple_or_google_iap",
+    note: "Native video boosts must use App Store / Google Play in-app purchase for the matched SKU. Wallet checkout is not permitted on store builds.",
+  });
+});
+
+/** Activate a draft Video Boost after a verified StoreKit / Play purchase. */
+router.post("/boost/native-video/activate", requireAuth, requireNotRestricted, async (req, res): Promise<void> => {
+  const userId = req.user!.id;
+  const boostId = Number(req.body?.boostId);
+  const productId = typeof req.body?.productId === "string" ? req.body.productId.trim() : "";
+  const transactionId = typeof req.body?.transactionId === "string" ? req.body.transactionId.trim() : "";
+  const planId = nativeVideoBoostPlanIdForProduct(productId);
+  if (!Number.isSafeInteger(boostId) || boostId <= 0 || !planId || !transactionId) {
+    res.status(400).json({ error: "A draft campaign and Video Boost product are required." });
+    return;
+  }
+
+  const [boost] = await db.select().from(boostsTable).where(eq(boostsTable.id, boostId));
+  if (!boost || boost.userId !== userId) {
+    res.status(404).json({ error: "Campaign not found" });
+    return;
+  }
+  const wasSandbox = boost.paymentStatus === "sandbox" && boost.paymentMethod === "iap_sandbox";
+  if (wasSandbox || (boost.paymentStatus === "paid" && boost.campaignStatus === "active")) {
+    if (boost.paymentRef !== transactionId || boost.plan !== planId) {
+      res.status(409).json({ error: "Campaign already paid with another transaction." });
+      return;
+    }
+    res.json({ boostId: boost.id, listingId: boost.listingId, status: wasSandbox ? "sandbox" : "active" });
+    return;
+  }
+  const terms = NATIVE_VIDEO_BOOST_PLANS[planId];
+  const photoDraft = isProductPhotoDraft(boost, planId, terms);
+  if (!photoDraft && !isVideoDraft(boost, planId)) {
+    res.status(409).json({ error: "A matching draft campaign is required." });
+    return;
+  }
+  const verified = await verifyNativeVideoBoostPurchase({ userId, productId, transactionId });
+  if (!verified.ok) {
+    const status = verified.reason === "unconfigured" ? 503 : verified.reason === "upstream" ? 502 : 402;
+    res.status(status).json({ error: verified.error, code: verified.reason });
+    return;
+  }
+
+  if (verified.transactionId) {
+    const [used] = await db
+      .select({ id: boostsTable.id })
+      .from(boostsTable)
+      .where(eq(boostsTable.paymentRef, verified.transactionId));
+    if (used && used.id !== boost.id) {
+      res.status(409).json({ error: "This store purchase was already used for another campaign." });
+      return;
+    }
+  }
+
+  if (!verified.sandbox && boost.videoUrl && boost.listingId) {
+    const review = await enqueueMediaReview({
+      ownerId: userId,
+      entityId: boost.listingId,
+      scope: "boost_video",
+      assetUrl: boost.videoUrl,
+      mediaType: "video",
+    });
+    if (review.status === "rejected") {
+      res.status(409).json({ error: "Video rejected" });
+      return;
+    }
+  }
+
+  const startsAt = new Date();
+  const expiresAt = new Date(startsAt.getTime() + NATIVE_VIDEO_BOOST_PLANS[planId].days * 86_400_000);
+  const audienceFields = listingAudienceFieldsForActivation(boost);
+
+  const activated = await db.transaction(async (tx) => {
+    const listing = await lockBoostListing(tx, boost.listingId, userId);
+    const photo = photoDraft ? productBoostPhoto(listing, userId, boost.audienceCountry) : null;
+    if (photoDraft && !photo) return false;
+    const [updated] = await tx
+      .update(boostsTable)
+      .set({
+        plan: planId,
+        ...nativeCampaignPayment(verified.sandbox, verified.grossUsd),
+        budget: NATIVE_VIDEO_BOOST_PLANS[planId].amountUsd,
+        durationDays: NATIVE_VIDEO_BOOST_PLANS[planId].days,
+        paymentRef: verified.transactionId,
+        startsAt,
+        expiresAt,
+      })
+      .where(and(eq(boostsTable.id, boost.id), eq(boostsTable.userId, userId),
+        eq(boostsTable.paymentStatus, "draft"), eq(boostsTable.campaignStatus, "draft"),
+        eq(boostsTable.plan, planId), eq(boostsTable.listingId, boost.listingId),
+        photoDraft
+          ? and(eq(boostsTable.paymentMethod, IMAGE_DRAFT_METHOD), eq(boostsTable.adFormat, "image"),
+              eq(boostsTable.budget, terms.amountUsd), eq(boostsTable.durationDays, terms.days),
+              isNull(boostsTable.videoUrl))
+          : and(eq(boostsTable.videoUrl, boost.videoUrl!), eq(boostsTable.adFormat, "video")),
+        isNull(boostsTable.paymentRef)))
+      .returning({ id: boostsTable.id });
+    if (!updated) return false;
+    // Keep the receipt for safe retries without advertising a test campaign.
+    if (verified.sandbox) return true;
+    if (boost.listingId) {
+      await tx
+        .update(listingsTable)
+        .set({
+          isBoosted: true,
+          boostStartAt: startsAt,
+          boostExpiresAt: expiresAt,
+          boostVideoUrl: boost.videoUrl,
+          boostImageUrl: photo,
+          boostAdFormat: photoDraft ? "image" : "video",
+          boostDailyBudget: dailyBudgetFromTotal(terms.amountUsd, planId),
+          ...(photoDraft ? { boostCtaType: "buy_now", boostExternalLink: null,
+            boostWhatsappNumber: null, boostCtaText: null } : {}),
+          ...audienceFields,
+          boostDurationDays: NATIVE_VIDEO_BOOST_PLANS[planId].days,
+        })
+        .where(eq(listingsTable.id, boost.listingId));
+    }
+    return true;
+  }).catch(err => {
+    if (err instanceof CampaignConflict || (err?.cause ?? err)?.constraint === "boosts_payment_ref_unique_idx") return false;
+    throw err;
+  });
+  if (!activated) {
+    res.status(409).json({ error: "Campaign or payment changed. Refresh and retry." });
+    return;
+  }
+
+  res.json({ boostId: boost.id, listingId: boost.listingId, status: verified.sandbox ? "sandbox" : "active" });
 });
 
 router.post("/boost/estimate", requireAuth, async (req, res): Promise<void> => {
@@ -63,18 +258,63 @@ router.post("/boost/estimate", requireAuth, async (req, res): Promise<void> => {
   if (!audienceCheck.ok) { res.status(400).json({ error: audienceCheck.error }); return; }
   const budgetCheck = validateBudget(req.body.budget, plan);
   if (!budgetCheck.ok) { res.status(400).json({ error: budgetCheck.error }); return; }
+  const budget = budgetCheck.budget;
+  const durationDays = PLAN_META[plan].days;
+  const dailyBudget = dailyBudgetFromTotal(budget, plan);
+  const activeOnly = req.body.activeOnly === true;
+  let eligibleUsers = 0;
+  try {
+    const counted = await countEligibleAudienceUsers(db, usersTable, audienceCheck.audience,
+      activeOnly ? { days: durationDays, sellerId: req.user!.id } : undefined);
+    eligibleUsers = counted.eligibleUsers;
+  } catch (err) {
+    logger.warn({ err }, "boost/estimate audience count failed");
+    eligibleUsers = 0;
+  }
+  if (activeOnly) {
+    const activeReach = activeAudienceLimit(eligibleUsers, budget);
+    res.json({ activeReach, estimatedReach: activeReach ?? 0, durationDays, budget, dailyBudget,
+      platformFeeUsd: 0, amountPayable: budget, reachSource: "recent_activity" });
+    return;
+  }
   res.json({
-    estimatedReach: estimateReach(budgetCheck.budget, plan, audienceCheck.audience),
-    durationDays: PLAN_META[plan].days,
-    budget: budgetCheck.budget,
+    /** Real eligible Flexa Market users matching this geo audience (Postgres). */
+    estimatedReach: eligibleUsers,
+    eligibleUsers,
+    reachSource: "users",
+    durationDays,
+    budget,
+    dailyBudget,
+    platformFeeUsd: 0,
+    amountPayable: budget,
+    largeBudget: budgetCheck.largeBudget,
+    // Reach is eligible-user count only — never a guarantee of views, clicks, or sales.
+    estimateDisclaimer:
+      "Estimated eligible audience from real Flexa Market users. Views, clicks, and sales are not guaranteed.",
   });
 });
 
 router.post("/listings/:id/boost/initiate", requireAuth, requireNotRestricted, requireCardNotBlocked, async (req, res): Promise<void> => {
+  if (!webBoostCheckout(req)) {
+    res.status(403).json({ code: "BOOST_UNAVAILABLE", error: "Paid boosts are unavailable in this app." });
+    return;
+  }
   const listingId = parseInt(String(req.params.id), 10);
   const [listing] = await db.select().from(listingsTable).where(eq(listingsTable.id, listingId));
   if (!listing) { res.status(404).json({ error: "Listing not found" }); return; }
   if (listing.sellerId !== req.userId) { res.status(403).json({ error: "Forbidden" }); return; }
+  // Boosts/ads only for publicly discoverable (published) listings — no platform bypass.
+  if (
+    listing.status !== "available" ||
+    listing.moderationStatus !== "approved" ||
+    ["suspended", "archived", "rejected", "pending_review"].includes((listing as any).lifecycleStatus ?? "")
+  ) {
+    res.status(403).json({
+      error: "Only approved, published listings can be boosted.",
+      code: "LISTING_NOT_ELIGIBLE_FOR_BOOST",
+    });
+    return;
+  }
   const isAdmin = !!req.user?.isSuperAdmin;
 
   // Guard against double-submit: if there is already a boost for this listing
@@ -112,25 +352,54 @@ router.post("/listings/:id/boost/initiate", requireAuth, requireNotRestricted, r
     }
   }
 
-  // Admins can boost for any country; non-admins are locked to their own.
+  // Admins can boost for any country; non-admins are locked to their account country.
   const audienceCountry = isAdmin
     ? (typeof req.body.audience?.country === "string" ? req.body.audience.country : req.user?.country)
     : req.user?.country;
 
-  // Force state + city from the seller's own profile for non-admins so that
-  // every boost is automatically geo-targeted to the seller's actual region.
-  const forcedState = isAdmin
-    ? (typeof req.body.audience?.state === "string" ? req.body.audience.state : req.user?.state ?? null)
-    : req.user?.state ?? null;
-  const forcedCity = isAdmin
-    ? (typeof req.body.audience?.city === "string" ? req.body.audience.city : req.user?.location ?? null)
-    : req.user?.location ?? null;
+  // Custom / map targeting: honor wizard selections (department, cities, radius).
+  // Advantage+ (automatic): country-wide — never pin to the seller's home geo.
+  const audienceType =
+    req.body.audience?.audienceType === "custom" ? "custom" : "advantage_plus";
+  const bodyState =
+    typeof req.body.audience?.state === "string" ? req.body.audience.state.trim() : "";
+  const bodyStates = Array.isArray(req.body.audience?.states)
+    ? (req.body.audience.states as unknown[])
+        .filter((s): s is string => typeof s === "string" && s.trim().length > 0)
+        .map((s) => s.trim())
+    : [];
+  const bodyCity =
+    typeof req.body.audience?.city === "string" ? req.body.audience.city.trim() : "";
+  const bodyCities = Array.isArray(req.body.audience?.cities)
+    ? (req.body.audience.cities as unknown[]).filter((c): c is string => typeof c === "string" && c.trim().length > 0)
+    : [];
+
+  const initiateGeo = resolveBoostInitiateGeo({
+    audienceType,
+    bodyState,
+    bodyStates,
+    bodyCity,
+    bodyCities,
+    // Custom only: admins may fall back to their profile region; merchants must pick.
+    fallbackState: audienceType === "custom" && isAdmin ? (req.user?.state ?? null) : null,
+    fallbackCity: null,
+  });
+  const resolvedState = initiateGeo.state;
+  const resolvedCity = initiateGeo.city;
 
   const audienceBody = {
     ...req.body.audience,
+    audienceType,
     country: audienceCountry,
-    state: forcedState,
-    city: forcedCity,
+    // Advantage+: force country-wide even if the client still sends home geo.
+    state: resolvedState,
+    states: audienceType === "custom"
+      ? (bodyStates.length > 0 ? bodyStates : (bodyState ? undefined : req.body.audience?.states))
+      : [],
+    city: resolvedCity,
+    cities: audienceType === "custom"
+      ? (bodyCities.length > 0 ? bodyCities : (initiateGeo.cities ?? req.body.audience?.cities))
+      : [],
   };
   const audienceCheck = validateAudience(audienceBody, audienceCountry);
   if (!audienceCheck.ok) { res.status(400).json({ error: audienceCheck.error }); return; }
@@ -140,8 +409,20 @@ router.post("/listings/:id/boost/initiate", requireAuth, requireNotRestricted, r
   const audience = audienceCheck.audience;
   const budget = budgetCheck.budget;
   const planMeta = PLAN_META[plan];
+  const dailyBudget = dailyBudgetFromTotal(budget, plan);
   const expiresAt = new Date(Date.now() + planMeta.days * 24 * 60 * 60 * 1000);
-  const reach = estimateReach(budget, plan, audience);
+  let reach = 0;
+  try {
+    reach = (await countEligibleAudienceUsers(db, usersTable, audience)).eligibleUsers;
+  } catch (err) {
+    logger.warn({ err }, "boost/initiate audience count failed");
+  }
+  if (budgetCheck.largeBudget) {
+    logger.warn(
+      { userId: req.userId, listingId, budget, threshold: LARGE_BOOST_BUDGET_USD },
+      "Large booster budget submitted",
+    );
+  }
 
   // Optional promo video normalized by the authenticated Boost upload pipeline.
   // Stored immediately so value survives an abandoned payment.
@@ -165,9 +446,10 @@ router.post("/listings/:id/boost/initiate", requireAuth, requireNotRestricted, r
       }
     }
   }
-  await db.update(listingsTable)
+  if (paymentMethod !== "wallet") await db.update(listingsTable)
     .set({ boostVideoUrl: videoUrl })
     .where(eq(listingsTable.id, listingId));
+  await enqueueBoostVideo(req.userId!, listingId, videoUrl);
 
   const [boost] = await db.insert(boostsTable).values({
     listingId,
@@ -175,6 +457,8 @@ router.post("/listings/:id/boost/initiate", requireAuth, requireNotRestricted, r
     plan,
     price: budget,
     budget,
+    dailyBudget,
+    durationDays: planMeta.days,
     estimatedReach: reach,
     audienceType: audience.audienceType ?? "advantage_plus",
     audienceName: audience.audienceName ?? null,
@@ -184,25 +468,32 @@ router.post("/listings/:id/boost/initiate", requireAuth, requireNotRestricted, r
     audienceCities: audience.cities ?? null,
     audienceNeighborhood: audience.neighborhood ?? null,
     audienceRadiusKm: audience.radiusKm ?? null,
+    audienceInterests: audience.interests ?? null,
     audienceAgeMin: audience.ageMin ?? 18,
     audienceAgeMax: audience.ageMax ?? 65,
     audienceGender: audience.gender ?? "all",
     objective: audience.objective ?? "auto",
+    videoUrl,
     paymentMethod,
     paymentStatus: "pending",
     expiresAt,
   }).returning();
 
-  // Sync audience to listing for feed targeting
-  await db.update(listingsTable).set({
+  // Paid wallet activation applies the audience inside the debit transaction.
+  if (paymentMethod !== "wallet") await db.update(listingsTable).set({
     boostAudienceCountry: audience.country,
+    boostAudienceState: audience.state ?? null,
     boostAudienceCities: audience.cities ?? null,
     boostAudienceCity: audience.city ?? null,
+    boostAudienceNeighborhood: audience.neighborhood ?? null,
+    boostAudienceRadiusKm: audience.radiusKm ?? null,
+    boostAudienceInterests: audience.interests ?? null,
     boostAudienceAgeMin: audience.ageMin ?? null,
     boostAudienceAgeMax: audience.ageMax ?? null,
     boostAudienceGender: audience.gender ?? "all",
     boostAudienceObjective: audience.objective ?? "auto",
     boostAudienceType: audience.audienceType ?? "advantage_plus",
+    boostDailyBudget: dailyBudget,
   }).where(eq(listingsTable.id, listingId));
 
   // ── Wallet instant pay (promo-first, then real balance) ──────────────────
@@ -220,7 +511,41 @@ router.post("/listings/:id/boost/initiate", requireAuth, requireNotRestricted, r
       return;
     }
 
-    const result = await deductWalletHybrid(req.userId!, budget, `Boost ${plan} pou lis #${listingId}`, "boost_debit", req.userId!);
+    const paymentRef = `WBOOST-${boost.id}-${Date.now()}`;
+    let result;
+    try {
+      result = await deductWalletHybrid(req.userId!, budget, `Boost ${plan} pou lis #${listingId}`, "boost_debit", req.userId!, async (tx) => {
+        await lockBoostListing(tx, listingId, req.userId!);
+        await tx.update(boostsTable).set({ paymentStatus: "paid", paymentRef }).where(eq(boostsTable.id, boost.id));
+        const activatedAudience = listingAudienceFieldsForActivation({
+          audienceType: audience.audienceType,
+          audienceCountry: audience.country,
+          audienceState: audience.state,
+          audienceCity: audience.city,
+          audienceCities: audience.cities,
+          audienceNeighborhood: audience.neighborhood,
+          audienceRadiusKm: audience.radiusKm,
+        });
+        await tx.update(listingsTable).set({
+          isBoosted: true,
+          boostVideoUrl: videoUrl,
+          boostStartAt: new Date(),
+          boostExpiresAt: expiresAt,
+          ...activatedAudience,
+          boostAudienceType: audience.audienceType ?? "advantage_plus",
+          boostAudienceInterests: audience.interests ?? null,
+          boostAudienceAgeMin: audience.ageMin ?? null,
+          boostAudienceAgeMax: audience.ageMax ?? null,
+          boostAudienceGender: audience.gender ?? "all",
+          boostAudienceObjective: audience.objective ?? "auto",
+          boostDailyBudget: dailyBudget,
+        }).where(eq(listingsTable.id, listingId));
+      });
+    } catch (err) {
+      await db.update(boostsTable).set({ paymentStatus: "pending" }).where(and(eq(boostsTable.id, boost.id), eq(boostsTable.paymentStatus, "processing")));
+      if (err instanceof CampaignConflict) { res.status(409).json({ error: err.message }); return; }
+      throw err;
+    }
 
     if (!result.ok) {
       // Deduction failed — roll back processing status so the seller can try again
@@ -238,22 +563,6 @@ router.post("/listings/:id/boost/initiate", requireAuth, requireNotRestricted, r
       return;
     }
 
-    const paymentRef = `WBOOST-${boost.id}-${Date.now()}`;
-    await db.update(boostsTable).set({ paymentStatus: "paid", paymentRef }).where(eq(boostsTable.id, boost.id));
-    await db.update(listingsTable).set({
-      isBoosted: true,
-      boostStartAt: new Date(),
-      boostExpiresAt: expiresAt,
-      boostAudienceCountry: audience.country,
-      boostAudienceCities: audience.cities ?? null,
-      boostAudienceCity: audience.city ?? null,
-      boostAudienceAgeMin: audience.ageMin ?? null,
-      boostAudienceAgeMax: audience.ageMax ?? null,
-      boostAudienceGender: audience.gender ?? "all",
-      boostAudienceObjective: audience.objective ?? "auto",
-      boostAudienceType: audience.audienceType ?? "advantage_plus",
-    }).where(eq(listingsTable.id, listingId));
-
     await db.insert(notificationsTable).values({
       userId: req.userId!, actorId: req.userId!, type: "boost_approved", listingId,
     }).catch(() => {});
@@ -264,7 +573,12 @@ router.post("/listings/:id/boost/initiate", requireAuth, requireNotRestricted, r
       plan: boost.plan,
       price: boost.price,
       budget,
+      dailyBudget,
+      durationDays: planMeta.days,
+      platformFeeUsd: 0,
+      amountPayable: budget,
       estimatedReach: reach,
+      largeBudget: budgetCheck.largeBudget,
       audience,
       paymentMethod: "wallet",
       paymentRef,
@@ -287,6 +601,11 @@ router.post("/listings/:id/boost/initiate", requireAuth, requireNotRestricted, r
     plan: boost.plan,
     price: boost.price,
     budget: boost.budget,
+    dailyBudget,
+    durationDays: planMeta.days,
+    platformFeeUsd: 0,
+    amountPayable: budget,
+    largeBudget: budgetCheck.largeBudget,
     estimatedReach: boost.estimatedReach,
     audience,
     paymentMethod: boost.paymentMethod,
@@ -296,6 +615,10 @@ router.post("/listings/:id/boost/initiate", requireAuth, requireNotRestricted, r
 });
 
 router.post("/listings/:id/boost/confirm", requireAuth, async (req, res): Promise<void> => {
+  if (!webBoostCheckout(req)) {
+    res.status(403).json({ code: "BOOST_UNAVAILABLE", error: "Paid boosts are unavailable in this app." });
+    return;
+  }
   const listingId = parseInt(String(req.params.id), 10);
   const [listing] = await db.select().from(listingsTable).where(eq(listingsTable.id, listingId));
   if (!listing) { res.status(404).json({ error: "Listing not found" }); return; }
@@ -366,114 +689,368 @@ router.post("/listings/:id/boost/confirm", requireAuth, async (req, res): Promis
  * Random boost-ad video. Returned to a marketplace visitor after they have
  * been browsing for ~10s; the client renders it as a brief autoplay overlay.
  *
- * Selection rules:
- *  - Listing is currently boosted, status = available, and has a video URL.
- *  - boostExpiresAt is in the future.
- *  - Audience country, when set on the boost, must match the viewer's
- *    country; if the boost has no country target, anyone is eligible.
- *  - The signed-in viewer never sees their own listings.
+ * Selection rules (same eligibility for merchant and admin creators):
+ *  - Listing is currently boosted with playable video or image creative.
+ *  - Start/expiry windows, moderation, and lifecycle gates.
+ *  - Country scope from resolveViewerScope (?country= / allCountries= for admin preview).
+ *  - Advantage+ = country-wide (ignore stale department/city pins).
+ *  - Custom targeting = department/city match for regular customers.
+ *  - Viewer never sees their own listings.
  *
- * Picks one row at random with `ORDER BY random() LIMIT 1`.
+ * Picks randomly; retries once if the chosen creative URL cannot be resolved.
  */
 router.get("/boost/random-video", optionalAuth, async (req, res): Promise<void> => {
-  const isSuperAdmin = !!req.user?.isSuperAdmin;
-  // All admins see the full boost-video inventory; marketplace users stay scoped
-  // to the boost's audience country, state, and city.
-  const skipCountryFilter = isSuperAdmin;
-  const adminScopeCountry = (req.user as any)?.adminScopeCountry as string | null | undefined;
-  const viewerCountry = isSuperAdmin
-    ? (adminScopeCountry ?? req.user?.country ?? null)
-    : (req.user?.country ?? null);
-  const viewerState   = req.user?.state    ?? null;
-  const viewerCity    = req.user?.location ?? null;
+  const requestedCountry = typeof req.query.country === "string" ? req.query.country.trim() : "";
+  const forceAllCountries = ["1", "true", "yes"].includes(
+    String(req.query.allCountries ?? "").trim().toLowerCase(),
+  );
+  // Optional regional preview (when admin UI supports dept/commune pickers).
+  const previewState =
+    typeof req.query.state === "string" ? req.query.state.trim() : "";
+  const previewCity =
+    typeof req.query.city === "string" ? req.query.city.trim() : "";
+
+  const role = getRole(req.user);
+  const isSuperAdmin = role === "superadmin";
+  const isAdmin = hasRole(req.user, "admin") && !isSuperAdmin;
+  const isGlobalCountryAdmin = isAdmin && !!req.user && hasGlobalCountryAdminScope(req.user);
+  const scope = resolveInterstitialViewerScope({
+    requestedCountry,
+    forceAllCountries,
+    cfIpCountry: String(req.headers["cf-ipcountry"] ?? ""),
+    user: req.user
+      ? {
+          country: req.user.country,
+          state: req.user.state,
+          location: req.user.location,
+          isSuperAdmin: !!req.user.isSuperAdmin,
+          isAdmin: !!req.user.isAdmin,
+          role,
+        }
+      : null,
+    assignedAdminCountries: isAdmin && req.user ? getAdminScopeCountries(req.user) : [],
+    isGlobalCountryAdmin,
+  });
+  const allowedCountries = scope.visibleCountries;
+  const skipCountryFilter = scope.globalCountryAccess;
+  const isAdminViewer = scope.isAdminViewer;
+  // Admin country preview must not use the admin's registered home geo.
+  // Regional filters apply for regular customers, or when preview state/city is set.
+  const viewerState = isAdminViewer
+    ? (previewState || null)
+    : (previewState || scope.state || null);
+  const viewerCity = isAdminViewer
+    ? (previewCity || null)
+    : (previewCity || scope.city || null);
+  const applyRegionalFilters = !isAdminViewer || !!previewState || !!previewCity;
   const viewerId = req.userId ?? -1;
+  const viewerLatRaw = parseFloat(String(req.query.lat ?? ""));
+  const viewerLngRaw = parseFloat(String(req.query.lng ?? ""));
+  const viewerLat = Number.isFinite(viewerLatRaw) ? viewerLatRaw : null;
+  const viewerLng = Number.isFinite(viewerLngRaw) ? viewerLngRaw : null;
+  const gpsAllowedRaw = String(req.query.gpsAllowed ?? req.query.gps ?? "").trim().toLowerCase();
+  const gpsAllowed =
+    gpsAllowedRaw === ""
+      ? viewerLat != null && viewerLng != null
+      : ["1", "true", "yes"].includes(gpsAllowedRaw);
+  const accuracyMRaw = parseFloat(String(req.query.accuracyM ?? req.query.accuracy ?? ""));
+  const capturedAtRaw = parseFloat(String(req.query.capturedAt ?? ""));
+  const viewerCountry =
+    (allowedCountries.length === 1 ? allowedCountries[0] : null) ||
+    req.user?.country ||
+    null;
+  // Never use stored profile lat/lng as a live GPS proof — only explicit request telemetry.
+  const viewerGps = buildBoostGpsFix({
+    allowed: gpsAllowed,
+    lat: viewerLat,
+    lng: viewerLng,
+    accuracyM: Number.isFinite(accuracyMRaw) ? accuracyMRaw : null,
+    capturedAt: Number.isFinite(capturedAtRaw) ? capturedAtRaw : Date.now(),
+    countryHint: viewerCountry,
+  });
 
   const now = new Date();
-  const conds = [
-    eq(listingsTable.isBoosted, true),
-    or(eq(listingsTable.status, "available"), eq(listingsTable.status, "hidden")),
-    isNotNull(listingsTable.boostVideoUrl),
-    gt(listingsTable.boostExpiresAt, now),
-    // NULL boostStartAt is treated as "already started" for backward-compat with
-    // boosts that were activated before the boostStartAt column was added.
-    sql`(${listingsTable.boostStartAt} IS NULL OR ${listingsTable.boostStartAt} <= ${now.toISOString()})`,
-    ne(listingsTable.sellerId, viewerId),
-    ...(req.userId ? [sql`NOT EXISTS (SELECT 1 FROM user_blocks ub WHERE ub.blocker_id = ${req.userId} AND ub.blocked_id = ${listingsTable.sellerId})`] : []),
-    ...(req.userId ? [sql`NOT EXISTS (
-      SELECT 1 FROM user_blocks ub
-      WHERE ub.blocker_id = ${req.userId} AND ub.blocked_id = ${listingsTable.sellerId}
-    )`] : []),
-    // Admins and super-admins bypass the country filter for full-market visibility.
-    // Regular users must match their country; unauthenticated → sql`false` (no match).
-    ...(skipCountryFilter ? [] : [
-      viewerCountry
-        ? sql`(lower(COALESCE(NULLIF(${listingsTable.boostAudienceCountry}, ''), ${listingsTable.country})) = ${viewerCountry.toLowerCase()} OR ${listingsTable.boostAudienceCountry} = 'ALL')`
-        : sql`false`,
-    ]),
-    // State isolation: only exclude when viewer has a known state AND boost targets
-    // a different state. If viewer has no state, we cannot confirm mismatch → show all.
-    ...(!skipCountryFilter && viewerState
-      ? [or(
-          isNull(listingsTable.boostAudienceState),
-          sql`lower(${listingsTable.boostAudienceState}) = ${viewerState.toLowerCase()}`,
-        )]
-      : []),
-    // City isolation: same inclusive logic.
-    ...(!skipCountryFilter && viewerCity
-      ? [or(
-          isNull(listingsTable.boostAudienceCity),
-          sql`lower(${listingsTable.boostAudienceCity}) = ${viewerCity.toLowerCase()}`,
-        )]
-      : []),
-  ];
+  const excludeRaw = String(req.query.exclude ?? "");
+  const excludeIds = excludeRaw
+    .split(",")
+    .map((s) => parseInt(s, 10))
+    .filter((n) => Number.isFinite(n) && n > 0)
+    .slice(0, 20);
+  // Flexa Music ad breaks require a playable video with audio — never image-only.
+  const requireAudio = ["1", "true", "yes"].includes(
+    String(req.query.requireAudio ?? req.query.videoOnly ?? "").trim().toLowerCase(),
+  );
+  if (requireAudio && req.query.requireAudio != null && !musicEnabled()) return musicUnavailable(res);
 
-  const [row] = await db
-    .select({
-      id: listingsTable.id,
-      title: listingsTable.title,
-      price: listingsTable.price,
-      images: listingsTable.images,
-      boostVideoUrl: listingsTable.boostVideoUrl,
-      sellerId: listingsTable.sellerId,
-      sellerName: usersTable.name,
-      boostCtaType: listingsTable.boostCtaType,
-      boostExternalLink: listingsTable.boostExternalLink,
-      boostWhatsappNumber: listingsTable.boostWhatsappNumber,
-      boostCtaText: listingsTable.boostCtaText,
-      status: listingsTable.status,
-    })
-    .from(listingsTable)
-    .leftJoin(usersTable, eq(listingsTable.sellerId, usersTable.id))
-    .where(and(...conds))
-    .orderBy(sql`random()`)
-    .limit(1);
+  // Hard-exclude is only for dead-creative retries (extraExclude). Client
+  // `exclude` is a soft preference: never-seen first, then least-recently shown.
+  // Creator role (Seller / Admin / Super Admin) must not affect ranking.
+  const buildConds = (extraExclude: number[] = []) => {
+    const excluded = [...extraExclude];
+    return [
+      eq(listingsTable.isBoosted, true),
+      or(
+        and(eq(listingsTable.status, "available"), sql`(${listingsTable.stockQuantity} IS NULL OR ${listingsTable.stockQuantity} > 0)`),
+        and(eq(listingsTable.status, "hidden"), eq(listingsTable.price, 0)),
+      ),
+      sql`EXISTS (
+        SELECT 1 FROM boosts campaign WHERE campaign.listing_id = ${listingsTable.id}
+          AND campaign.payment_status = 'paid' AND campaign.expires_at > NOW()
+          AND (campaign.starts_at IS NULL OR campaign.starts_at <= NOW())
+          AND coalesce(campaign.campaign_status, 'pending') NOT IN ('paused', 'cancelled', 'completed', 'draft')
+      )`,
+      eq(listingsTable.moderationStatus, "approved"),
+      sql`coalesce(${listingsTable.lifecycleStatus}, 'published') NOT IN ('draft', 'suspended', 'archived', 'rejected')`,
+      ...(requireAudio
+        ? [
+            isNotNull(listingsTable.boostVideoUrl) as any,
+            sql`coalesce(${listingsTable.boostAdFormat}, 'video') <> 'image'`,
+          ]
+        : [or(isNotNull(listingsTable.boostVideoUrl), isNotNull(listingsTable.boostImageUrl)) as any]),
+      gt(listingsTable.boostExpiresAt, now),
+      sql`(${listingsTable.boostStartAt} IS NULL OR ${listingsTable.boostStartAt} <= ${now.toISOString()})`,
+      ne(listingsTable.sellerId, viewerId),
+      ...(excluded.length > 0
+        ? [sql`${listingsTable.id} NOT IN (${sql.join(excluded.map((id) => sql`${id}`), sql`, `)})`]
+        : []),
+      ...(req.userId ? [sql`NOT EXISTS (
+        SELECT 1 FROM user_blocks ub
+        WHERE (ub.blocker_id = ${req.userId} AND ub.blocked_id = ${listingsTable.sellerId})
+           OR (ub.blocked_id = ${req.userId} AND ub.blocker_id = ${listingsTable.sellerId})
+      )`] : []),
+      // Country gate — browsing country ∩ campaign target countries.
+      // - Audience null/empty/ALL → listing.country must match (ALL is never cross-border).
+      // - Explicit multi-country audience (comma/pipe) → eligible in each listed country.
+      // Guests get CF/browsing country via resolveInterstitialViewerScope.
+      ...(skipCountryFilter ? [] : [
+        allowedCountries.length > 0 && !allowedCountries.includes("__denied__")
+          ? sql`(
+              (
+                (
+                  ${listingsTable.boostAudienceCountry} IS NULL
+                  OR btrim(${listingsTable.boostAudienceCountry}) = ''
+                  OR upper(btrim(${listingsTable.boostAudienceCountry})) = 'ALL'
+                )
+                AND lower(${listingsTable.country}) in (${sql.join(
+                  allowedCountries.map(c => sql`${c.toLowerCase()}`),
+                  sql`, `,
+                )})
+              )
+              OR (
+                ${listingsTable.boostAudienceCountry} IS NOT NULL
+                AND btrim(${listingsTable.boostAudienceCountry}) <> ''
+                AND upper(btrim(${listingsTable.boostAudienceCountry})) <> 'ALL'
+                AND (
+                  lower(btrim(${listingsTable.boostAudienceCountry})) in (${sql.join(
+                    allowedCountries.map(c => sql`${c.toLowerCase()}`),
+                    sql`, `,
+                  )})
+                  OR EXISTS (
+                    SELECT 1
+                    FROM unnest(regexp_split_to_array(${listingsTable.boostAudienceCountry}, '[,|]')) AS audience_part
+                    WHERE lower(btrim(audience_part)) = 'all'
+                       OR lower(btrim(audience_part)) in (${sql.join(
+                         allowedCountries.map(c => sql`${c.toLowerCase()}`),
+                         sql`, `,
+                       )})
+                  )
+                )
+              )
+            )`
+          : sql`false`,
+      ]),
+      // Regional geo: only for Custom campaigns. Advantage+ / null type = country-wide
+      // (also heals older merchant campaigns that were wrongly pinned to seller home).
+      // Department + commune (city) targeting is respected when configured.
+      ...(applyRegionalFilters && viewerState
+        ? [sql`(
+            coalesce(${listingsTable.boostAudienceType}, 'advantage_plus') <> 'custom'
+            OR ${listingsTable.boostAudienceState} IS NULL
+            OR lower(btrim(${listingsTable.boostAudienceState})) = ${viewerState.toLowerCase()}
+            OR EXISTS (
+              SELECT 1
+              FROM unnest(string_to_array(${listingsTable.boostAudienceState}, ',')) AS s(val)
+              WHERE lower(btrim(s.val)) = ${viewerState.toLowerCase()}
+            )
+          )`]
+        : []),
+      ...(applyRegionalFilters && viewerCity
+        ? [sql`(
+            coalesce(${listingsTable.boostAudienceType}, 'advantage_plus') <> 'custom'
+            OR (
+              (lower(${listingsTable.boostAudienceCity}) = ${viewerCity.toLowerCase()})
+              OR EXISTS (
+                SELECT 1 FROM unnest(${listingsTable.boostAudienceCities}) AS target_city
+                WHERE lower(target_city) = ${viewerCity.toLowerCase()}
+              )
+              OR (
+                ${listingsTable.boostAudienceCity} IS NULL
+                AND COALESCE(cardinality(${listingsTable.boostAudienceCities}), 0) = 0
+              )
+            )
+          )`]
+        : []),
+    ];
+  };
 
-  if (!row) {
+  // Soft-rank only when the client sent a non-empty exclude history.
+  // Ordering by a bare SQL literal `0` + random() throws in production
+  // (HTTP 500) and silently kills first-visit automatic boosts.
+  const rotationPreferSql =
+    excludeIds.length > 0
+      ? sql`CASE ${sql.join(
+          excludeIds.map(
+            (id, i) =>
+              // excludeIds are most-recent-first: newest gets the worst rank.
+              sql`WHEN ${listingsTable.id} = ${id} THEN ${excludeIds.length - i}`,
+          ),
+          sql` `,
+        )} ELSE 0 END`
+      : null;
+
+  try {
+    const pickCandidates = async (extraExclude: number[] = [], limit = 24) => {
+      // Soft-rank by viewer rotation history, then random. Pull a batch so we can
+      // apply structured places / radius / polygon filters in application code.
+      const base = db
+        .select({
+          id: listingsTable.id,
+          title: listingsTable.title,
+          price: listingsTable.price,
+          images: listingsTable.images,
+          boostVideoUrl: listingsTable.boostVideoUrl,
+          boostImageUrl: listingsTable.boostImageUrl,
+          boostAdFormat: listingsTable.boostAdFormat,
+          boostAudienceType: listingsTable.boostAudienceType,
+          boostAudienceCountry: listingsTable.boostAudienceCountry,
+          boostAudienceState: listingsTable.boostAudienceState,
+          boostAudienceCity: listingsTable.boostAudienceCity,
+          boostAudienceCities: listingsTable.boostAudienceCities,
+          boostAudienceInterests: listingsTable.boostAudienceInterests,
+          boostAudienceRadiusKm: listingsTable.boostAudienceRadiusKm,
+          sellerId: listingsTable.sellerId,
+          sellerName: usersTable.name,
+          boostCtaType: listingsTable.boostCtaType,
+          boostExternalLink: listingsTable.boostExternalLink,
+          boostWhatsappNumber: listingsTable.boostWhatsappNumber,
+          boostCtaText: listingsTable.boostCtaText,
+          status: listingsTable.status,
+        })
+        .from(listingsTable)
+        .leftJoin(usersTable, eq(listingsTable.sellerId, usersTable.id))
+        .where(and(...buildConds(extraExclude)));
+
+      const ordered = rotationPreferSql
+        ? base.orderBy(rotationPreferSql, sql`random()`)
+        : base.orderBy(sql`random()`);
+
+      return ordered.limit(limit);
+    };
+
+    const geoFilter = <T extends {
+      boostAudienceType: string | null;
+      boostAudienceCountry?: string | null;
+      boostAudienceState: string | null;
+      boostAudienceCity: string | null;
+      boostAudienceCities: string[] | null;
+      boostAudienceInterests: string[] | null;
+      boostAudienceRadiusKm: number | null;
+    }>(rows: T[]): T[] => {
+      if (!applyRegionalFilters) return rows;
+      const decisionNow = Date.now();
+      return rows.filter((row) =>
+        isInterstitialEligibleForGeoPlaces({
+          audienceType: row.boostAudienceType,
+          boostAudienceCountry: row.boostAudienceCountry ?? viewerCountry,
+          boostAudienceInterests: row.boostAudienceInterests,
+          boostAudienceRadiusKm: row.boostAudienceRadiusKm,
+          boostAudienceState: row.boostAudienceState,
+          boostAudienceCity: row.boostAudienceCity,
+          boostAudienceCities: row.boostAudienceCities,
+          viewer: {
+            country: viewerCountry,
+            state: viewerState,
+            city: viewerCity,
+            lat: viewerLat,
+            lng: viewerLng,
+          },
+          gps: viewerGps,
+          now: decisionNow,
+        }),
+      );
+    };
+
+    const pickRow = async (extraExclude: number[] = []) => {
+      const candidates = await pickCandidates(extraExclude);
+      const eligible = geoFilter(candidates);
+      return eligible[0] ?? null;
+    };
+
+    let row = await pickRow();
+    if (!row) {
+      res.set("Cache-Control", "no-store");
+      res.json({ listing: null });
+      return;
+    }
+
     res.set("Cache-Control", "no-store");
-    res.json({ listing: null });
-    return;
-  }
+    let resolvedBoostVideoUrl = await resolveBoostVideoUrl(row.boostVideoUrl);
+    let adFormat =
+      row.boostAdFormat === "image" || (!resolvedBoostVideoUrl && row.boostImageUrl)
+        ? "image"
+        : "video";
 
-  res.set("Cache-Control", "no-store");
-  const resolvedBoostVideoUrl = await resolveBoostVideoUrl(row.boostVideoUrl);
-  res.json({
-    listing: {
-      id: row.id,
-      title: row.title,
-      price: row.price,
-      thumbnail: row.images?.[0] ?? null,
-      boostVideoUrl: resolvedBoostVideoUrl,
-      sellerName: row.sellerName,
-      boostCtaType: row.boostCtaType ?? null,
-      boostExternalLink: row.boostExternalLink ?? null,
-      boostWhatsappNumber: row.boostWhatsappNumber ?? null,
-      boostCtaText: row.boostCtaText ?? null,
-      // Video-only boosts use a ghost listing (status=hidden) so the overlay
-      // knows not to show a "View Product" CTA that leads to a dead page.
-      status: row.status,
-      isVideoOnly: row.status === "hidden",
-    },
-  });
+    // Creative URL dead → try one more eligible ad instead of returning empty.
+    if (adFormat === "video" && !resolvedBoostVideoUrl) {
+      const retry = await pickRow([row.id]);
+      if (!retry) {
+        res.json({ listing: null });
+        return;
+      }
+      row = retry;
+      resolvedBoostVideoUrl = await resolveBoostVideoUrl(row.boostVideoUrl);
+      adFormat =
+        row.boostAdFormat === "image" || (!resolvedBoostVideoUrl && row.boostImageUrl)
+          ? "image"
+          : "video";
+      if (adFormat === "video" && !resolvedBoostVideoUrl) {
+        res.json({ listing: null });
+        return;
+      }
+    }
+
+    // Music playback path: never return image-only creatives.
+    if (requireAudio && (adFormat !== "video" || !resolvedBoostVideoUrl)) {
+      res.json({ listing: null });
+      return;
+    }
+
+    res.json({
+      listing: {
+        id: row.id,
+        title: row.title,
+        price: row.price,
+        thumbnail: row.boostImageUrl || row.images?.[0] || null,
+        boostVideoUrl: resolvedBoostVideoUrl,
+        boostImageUrl: row.boostImageUrl ?? null,
+        adFormat,
+        sellerName: row.sellerName,
+        sellerId: row.sellerId,
+        boostCtaType: row.boostCtaType ?? null,
+        boostExternalLink: row.boostExternalLink ?? null,
+        boostWhatsappNumber: row.boostWhatsappNumber ?? null,
+        boostCtaText: row.boostCtaText ?? null,
+        status: row.status,
+        isVideoOnly: row.status === "hidden",
+      },
+    });
+  } catch (err) {
+    // Soft-fail: never 500 the interstitial path — Layout silently drops !ok.
+    req.log?.error?.({ err }, "boost/random-video failed");
+    logger.error({ err }, "boost/random-video failed");
+    res.set("Cache-Control", "no-store");
+    res.status(200).json({ listing: null });
+  }
 });
 
 /**
@@ -483,6 +1060,10 @@ router.get("/boost/random-video", optionalAuth, async (req, res): Promise<void> 
  * Returns 402 with INSUFFICIENT_WALLET code + listingId if funds are low.
  */
 router.post("/boost/video-only", requireAuth, requireNotRestricted, requireCardNotBlocked, async (req, res): Promise<void> => {
+  if (!webBoostCheckout(req)) {
+    res.status(403).json({ code: "BOOST_UNAVAILABLE", error: "Paid boosts are unavailable in this app." });
+    return;
+  }
   const isAdmin = !!req.user?.isSuperAdmin;
 
   // Regular users must have a country on their profile.
@@ -526,11 +1107,21 @@ router.post("/boost/video-only", requireAuth, requireNotRestricted, requireCardN
   const planMeta = PLAN_META[plan];
   const rawBudget = req.body.budget;
   const budgetCheck = validateBudget(rawBudget ?? planMeta.basePrice, plan);
-  const budget = budgetCheck.ok ? budgetCheck.budget : planMeta.basePrice;
+  if (!budgetCheck.ok) { res.status(400).json({ error: "Invalid budget" }); return; }
+  const budget = budgetCheck.budget;
+  const dailyBudget = dailyBudgetFromTotal(budget, plan);
   const expiresAt = new Date(Date.now() + planMeta.days * 24 * 60 * 60 * 1000);
-  const reach = estimateReach(budget, plan, {
-    country, state, city, audienceType: "advantage_plus", ageMin, ageMax, gender, objective: "auto",
-  });
+  let reach = 0;
+  try {
+    reach = (await countEligibleAudienceUsers(db, usersTable, {
+      country, state, city, audienceType: "advantage_plus", ageMin, ageMax, gender, objective: "auto",
+    })).eligibleUsers;
+  } catch (err) {
+    logger.warn({ err }, "boost/video-only audience count failed");
+  }
+  if (budgetCheck.ok && budgetCheck.largeBudget) {
+    logger.warn({ userId: req.userId, budget, threshold: LARGE_BOOST_BUDGET_USD }, "Large video-only booster budget");
+  }
 
   // Create ghost listing (status=hidden so it won't appear in browse).
   // Ghost listing must have a real country (not "ALL") for DB constraints.
@@ -552,14 +1143,18 @@ router.post("/boost/video-only", requireAuth, requireNotRestricted, requireCardN
     boostWhatsappNumber: whatsappNumber,
     boostCtaText: ctaText,
   }).returning();
+  await enqueueBoostVideo(req.userId!, listing.id, videoUrl);
 
-  // Create boost record
+  // Create boost record — store campaign video on the boost so two campaigns
+  // on the same listing can keep different creatives.
   const [boost] = await db.insert(boostsTable).values({
     listingId: listing.id,
     userId: req.userId!,
     plan,
     price: budget,
     budget,
+    dailyBudget,
+    durationDays: planMeta.days,
     estimatedReach: reach,
     audienceType: "advantage_plus",
     audienceName: null,
@@ -576,10 +1171,37 @@ router.post("/boost/video-only", requireAuth, requireNotRestricted, requireCardN
     paymentMethod: "wallet",
     paymentStatus: "pending",
     expiresAt,
+    videoUrl,
   }).returning();
 
   // Attempt wallet deduction (promo-first, then real balance)
-  const result = await deductWalletHybrid(req.userId!, budget, `Video-only boost #${listing.id}`, "boost_debit", req.userId!);
+  const paymentRef = `WBOOST-${boost.id}-${Date.now()}`;
+  let result;
+  try {
+    result = await deductWalletHybrid(req.userId!, budget, `Video-only boost #${listing.id}`, "boost_debit", req.userId!, async (tx) => {
+      await lockBoostListing(tx, listing.id, req.userId!);
+      await tx.update(boostsTable).set({ paymentStatus: "paid", paymentRef }).where(eq(boostsTable.id, boost.id));
+      await tx.update(listingsTable).set({
+        isBoosted: true,
+        boostStartAt: new Date(),
+        boostExpiresAt: expiresAt,
+        boostAudienceCountry: country,
+        boostAudienceState: state,
+        boostAudienceCities: city ? [city] : null,
+        boostAudienceCity: city,
+        boostAudienceAgeMin: ageMin,
+        boostAudienceAgeMax: ageMax,
+        boostAudienceGender: gender,
+        boostAudienceObjective: "auto",
+        boostAudienceType: "advantage_plus",
+        boostDailyBudget: dailyBudget,
+      }).where(eq(listingsTable.id, listing.id));
+    });
+  } catch (err) {
+
+    if (err instanceof CampaignConflict) { res.status(409).json({ error: err.message }); return; }
+    throw err;
+  }
 
   if (!result.ok) {
     const total = result.promoBalance + result.realBalance;
@@ -595,24 +1217,6 @@ router.post("/boost/video-only", requireAuth, requireNotRestricted, requireCardN
     });
     return;
   }
-
-  // Activate boost
-  const paymentRef = `WBOOST-${boost.id}-${Date.now()}`;
-  await db.update(boostsTable).set({ paymentStatus: "paid", paymentRef }).where(eq(boostsTable.id, boost.id));
-  await db.update(listingsTable).set({
-    isBoosted: true,
-    boostStartAt: new Date(),
-    boostExpiresAt: expiresAt,
-    boostAudienceCountry: country,
-    boostAudienceState: state,
-    boostAudienceCities: city ? [city] : null,
-    boostAudienceCity: city,
-    boostAudienceAgeMin: ageMin,
-    boostAudienceAgeMax: ageMax,
-    boostAudienceGender: gender,
-    boostAudienceObjective: "auto",
-    boostAudienceType: "advantage_plus",
-  }).where(eq(listingsTable.id, listing.id));
 
   await db.insert(notificationsTable).values({
     userId: req.userId!, actorId: req.userId!, type: "boost_approved", listingId: listing.id,
@@ -637,6 +1241,10 @@ router.post("/boost/video-only", requireAuth, requireNotRestricted, requireCardN
  * the checkout.session.completed webhook which auto-activates the boost.
  */
 router.post("/listings/:id/boost/stripe-checkout", requireAuth, requireCardNotBlocked, async (req, res): Promise<void> => {
+  if (!webBoostCheckout(req)) {
+    res.status(403).json({ code: "BOOST_UNAVAILABLE", error: "Paid boosts are unavailable in this app." });
+    return;
+  }
   const listingId = parseInt(String(req.params.id), 10);
   const boostId   = parseInt(String(req.body.boostId ?? "0"), 10);
   if (!boostId) { res.status(400).json({ error: "boostId required" }); return; }
@@ -661,8 +1269,23 @@ router.post("/listings/:id/boost/stripe-checkout", requireAuth, requireCardNotBl
 
     const planDays = boost.plan.includes("7") ? 7 : boost.plan.includes("3") ? 3 : 1;
 
+    const [boostBuyer] = await db.select().from(usersTable).where(eq(usersTable.id, req.userId!));
+    const { getOrCreateStripeCustomer } = await import("../lib/stripeCustomer");
+    const { modernCheckoutSessionExtras } = await import("../lib/stripePaymentCapabilities");
+    const customerId = boostBuyer
+      ? await getOrCreateStripeCustomer(stripe, {
+        id: boostBuyer.id,
+        email: boostBuyer.email,
+        name: boostBuyer.name,
+        stripeCustomerId: boostBuyer.stripeCustomerId,
+      })
+      : undefined;
+    const modern = customerId
+      ? modernCheckoutSessionExtras({ customerId, allowSaveCard: true })
+      : { payment_method_types: ["card", "link"] as ("card" | "link")[] };
+
     const session = await stripe.checkout.sessions.create({
-      payment_method_types: ["card"],
+      ...modern,
       mode: "payment",
       line_items: [{
         quantity: 1,
@@ -683,6 +1306,8 @@ router.post("/listings/:id/boost/stripe-checkout", requireAuth, requireCardNotBl
         listingId:   String(listingId),
         buyerUserId: String(req.userId),
       },
+    }, {
+      idempotencyKey: `boost-checkout-${boost.id}-${amountCents}`,
     });
 
     res.json({ url: session.url, sessionId: session.id });
@@ -711,7 +1336,7 @@ router.get("/listings/:id/boosts", requireAuth, async (req, res): Promise<void> 
 
 /**
  * GET /api/boost/my-active
- * Returns the authenticated seller's current and expired boosts with promo video.
+ * Returns the authenticated seller's current and expired product and video boosts.
  * Expired videos are owner-only here; public feeds still require an active boost.
  */
 router.get("/boost/my-active", requireAuth, async (req, res): Promise<void> => {
@@ -733,6 +1358,8 @@ router.get("/boost/my-active", requireAuth, async (req, res): Promise<void> => {
       boostId: boostsTable.id,
       plan: boostsTable.plan,
       budget: boostsTable.budget,
+      dailyBudget: boostsTable.dailyBudget,
+      durationDays: boostsTable.durationDays,
     })
     .from(boostsTable)
     .innerJoin(
@@ -743,7 +1370,7 @@ router.get("/boost/my-active", requireAuth, async (req, res): Promise<void> => {
       and(
         eq(boostsTable.userId, userId),
         eq(boostsTable.paymentStatus, "paid"),
-        isNotNull(listingsTable.boostVideoUrl),
+        eq(listingsTable.sellerId, userId),
       ),
     )
     .orderBy(desc(boostsTable.createdAt));
@@ -757,23 +1384,39 @@ router.get("/boost/my-active", requireAuth, async (req, res): Promise<void> => {
     return true;
   });
 
-  const boostVideoUrls = await Promise.all(ownerRows.map(r => resolveBoostVideoUrl(r.boostVideoUrl)));
-  const boosts = ownerRows.map((r, i) => ({
-    listingId: r.listingId,
-    title: r.title,
-    price: r.price,
-    thumbnail: r.images?.[0] ?? null,
-    boostVideoUrl: boostVideoUrls[i],
-    boostStartAt: r.boostStartAt?.toISOString() ?? null,
-    boostExpiresAt: r.boostExpiresAt?.toISOString() ?? null,
-    viewCount: r.viewCount,
-    impressions: r.impressions ?? 0,
-    clicks: r.clicks ?? 0,
-    boostId: r.boostId,
-    plan: r.plan,
-    budget: r.budget,
-    isExpired: !r.boostExpiresAt || r.boostExpiresAt <= now,
-  }));
+  // Delivery pacing uses ~200 impressions per $1 of budget.
+  const boostVideoUrls = await Promise.all(
+    ownerRows.map((r) => resolveBoostVideoUrl(r.boostVideoUrl, { bypassPublicGate: true })),
+  );
+  const boosts = ownerRows.map((r, i) => {
+    const budget = Number(r.budget ?? 0);
+    const impressions = r.impressions ?? 0;
+    const estimatedSpentUsd = Math.min(
+      budget,
+      Math.round((impressions / IMPRESSIONS_PER_USD) * 100) / 100,
+    );
+    const remainingBudgetUsd = Math.max(0, Math.round((budget - estimatedSpentUsd) * 100) / 100);
+    return {
+      listingId: r.listingId,
+      title: r.title,
+      price: r.price,
+      thumbnail: r.images?.[0] ?? null,
+      boostVideoUrl: boostVideoUrls[i],
+      boostStartAt: r.boostStartAt?.toISOString() ?? null,
+      boostExpiresAt: r.boostExpiresAt?.toISOString() ?? null,
+      viewCount: r.viewCount,
+      impressions,
+      clicks: r.clicks ?? 0,
+      boostId: r.boostId,
+      plan: r.plan,
+      budget,
+      dailyBudget: r.dailyBudget ?? null,
+      durationDays: r.durationDays ?? null,
+      estimatedSpentUsd,
+      remainingBudgetUsd,
+      isExpired: !r.boostExpiresAt || r.boostExpiresAt <= now,
+    };
+  });
   res.json({ boosts });
 });
 
@@ -812,13 +1455,22 @@ router.patch("/boost/:boostId/video", requireAuth, async (req, res): Promise<voi
   await db.update(listingsTable)
     .set({ boostVideoUrl: videoUrl })
     .where(eq(listingsTable.id, boost.listingId));
+  await enqueueBoostVideo(userId, boost.listingId, videoUrl);
 
-  res.json({ ok: true, boostVideoUrl: videoUrl });
+  // Public clients only receive the URL once the exact version is approved.
+  const publicUrl = videoUrl && (await isMediaPubliclyAllowed(videoUrl))
+    ? await resolveBoostVideoUrl(videoUrl)
+    : null;
+  res.json({
+    ok: true,
+    boostVideoUrl: publicUrl,
+    mediaReviewStatus: videoUrl ? "pending" : null,
+  });
 });
 
 /**
  * POST /api/boost/:boostId/cancel
- * Cancels an active paid boost and issues a prorated refund to the user's FM Wallet.
+ * Stops the campaign. Only eligible non-store payments can receive a prorated wallet credit.
  */
 router.post("/boost/:boostId/cancel", requireAuth, async (req, res): Promise<void> => {
   const userId = req.userId!;
@@ -845,7 +1497,7 @@ router.post("/boost/:boostId/cancel", requireAuth, async (req, res): Promise<voi
   const remainingMs = Math.max(0, expiresAt.getTime() - now.getTime());
   const refundRatio = totalMs > 0 ? remainingMs / totalMs : 0;
   const budget = boost.budget ?? boost.price ?? 0;
-  const refundUsd = parseFloat((budget * refundRatio).toFixed(2));
+  const refundUsd = cancellationCreditUsd(boost.paymentMethod, budget, refundRatio);
 
   let cancelled = false;
   await db.transaction(async (tx) => {
@@ -910,7 +1562,9 @@ router.post("/boost/:boostId/cancel", requireAuth, async (req, res): Promise<voi
       title: "Boost anile",
       message: refundUsd > 0
         ? `Boost ou a pou "${listing.title}" anile. $${refundUsd.toFixed(2)} retounen sou FM Wallet ou.`
-        : `Boost ou a pou "${listing.title}" anile.`,
+        : isNativeStorePayment(boost.paymentMethod)
+          ? `Boost ou a pou "${listing.title}" anile. Pou mande yon ranbousman, kontakte boutik kote w te fè acha a.`
+          : `Boost ou a pou "${listing.title}" anile.`,
       data: JSON.stringify({ listingId: boost.listingId, refundUsd }),
       isRead: false,
     } as any);

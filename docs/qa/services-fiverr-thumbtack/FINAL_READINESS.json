@@ -1,0 +1,81 @@
+{
+  "module": "Flexa Services",
+  "branch": "cursor/services-fiverr-thumbtack-9bb2",
+  "pr": "https://github.com/sammyjeanlouis8-max/Flexa-market/pull/584",
+  "generatedAt": "2026-12-09T17:16:28.765268+00:00",
+  "constraints": [
+    "NO_NEW_BUILD",
+    "NO_OTA",
+    "NO_DEPLOYMENT",
+    "NO_SUBSCRIPTION_CHANGES"
+  ],
+  "readinessPercent": 88,
+  "requirements": {
+    "1_home": "PASS \u2014 Local/Digital chips, search, filters, pros, Add service above fold",
+    "2_pro_profile": "PASS \u2014 onboarding + center settings: photo, radius, hours, address, services",
+    "3_photo_pickers": "PASS \u2014 NativePhotoField mobile, WasabiPhotoField/file picker web",
+    "4_local_vs_digital": "PASS in code \u2014 matchesServiceGeography; live digital worldwide blocked until deploy",
+    "5_client_flows": "PASS \u2014 detail, quote/book, contact; local quote E2E accepted",
+    "6_owner_crud": "PASS \u2014 web+native edit/activate/delete",
+    "7_identity": "PASS \u2014 existing verification + confidential docs",
+    "8_admin": "PASS \u2014 moderation + reports tab wired; models panel",
+    "9_no_beauty_dup": "PASS \u2014 beauty types forbidden; legacy /services/barbershop \u2192 /beauty/barbershop",
+    "10_pro_max_design": "PASS \u2014 Flexa green compact CTAs (logo still wrench mark in shell)",
+    "11_i18n": "PASS \u2014 EN/FR/HT/ES dual-mode keys; beauty copy cleaned",
+    "12_tests": "PARTIAL \u2014 unit CTA + local quote E2E PASS; digital delivery BLOCKED on live API"
+  },
+  "passed": [
+    "Hub Local/Digital above fold + Add service",
+    "Local quote #3 accepted $75 after reconnect",
+    "Private residential address off public profile",
+    "Haiti local listing visible; beauty/barbershop redirected to S\u00e9duire Beauty",
+    "Admin reports endpoint reachable (0 open)",
+    "servicesOfferingCta vitest 5/5",
+    "CI green on prior commits"
+  ],
+  "failed_or_blocked": [
+    {
+      "test": "Digital listing publish on live API",
+      "status": "BLOCKED",
+      "step": "PATCH /services/digital/listings/:id",
+      "reason": "Live API returns 500 (undefined SQL binds). Fixed in PR; needs deploy."
+    },
+    {
+      "test": "Digital order \u2192 deliver \u2192 open file",
+      "status": "BLOCKED",
+      "step": "POST /services/digital/orders then PATCH status",
+      "reason": "Live API keeps pending_payment + DIGITAL_CHECKOUT_DISABLED. PR starts in_progress + downloadUrl/presign."
+    },
+    {
+      "test": "iOS/Android device E2E",
+      "status": "BLOCKED",
+      "reason": "NO NEW BUILD / NO OTA this cycle \u2014 native code parity on branch only"
+    }
+  ],
+  "remaining": [
+    "Deploy/merge PR for digital worldwide browse + order delivery to work on production",
+    "Native device verification after next OTA/build cycle",
+    "Seller module entitlement still blocks some create paths for unpaid sellers (existing gate; no subscription changes)"
+  ],
+  "modifiedFilesThisTurn": [
+    "artifacts/marketplace/src/pages/FlexaServices.tsx",
+    "artifacts/marketplace/src/pages/services/center/Services.tsx",
+    "artifacts/marketplace/src/pages/services/center/Settings.tsx",
+    "artifacts/marketplace/src/pages/services/Onboarding.tsx",
+    "artifacts/marketplace/src/pages/services/digital/DigitalServiceSell.tsx",
+    "artifacts/marketplace/src/pages/AdminServices.tsx",
+    "artifacts/marketplace/src/pages/services/CategoryDiscover.tsx",
+    "artifacts/marketplace/src/lib/servicesApi.ts",
+    "artifacts/marketplace/src/i18n/servicesLocales.ts",
+    "artifacts/mobile/app/services/barbershop.tsx",
+    "artifacts/mobile/app/services/studio.tsx",
+    "artifacts/mobile/app/services/center-settings.tsx"
+  ],
+  "evidence": [
+    "/opt/cursor/artifacts/services-fiverr-thumbtack/01-mobile-hub-local-digital.png",
+    "/opt/cursor/artifacts/services-fiverr-thumbtack/03-quote-accepted.png",
+    "/opt/cursor/artifacts/services-fiverr-thumbtack/04-digital-order-blocked-pending-payment.png",
+    "/opt/cursor/artifacts/services-fiverr-thumbtack/05-hub-add-service.png",
+    "/opt/cursor/artifacts/services-fiverr-thumbtack/06-digital-sell-publish.png"
+  ]
+}

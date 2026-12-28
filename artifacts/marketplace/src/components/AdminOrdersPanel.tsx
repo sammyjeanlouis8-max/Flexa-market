@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useRef, useState, useEffect, useCallback } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -45,7 +45,9 @@ const FILTER_OPTIONS = [
 
 const ACTIVE_STATUSES = ["ready_to_ship", "shipped", "in_transit", "arrived"];
 
-export default function AdminOrdersPanel() {
+export default function AdminOrdersPanel({ allowCancel = false, country }: { allowCancel?: boolean; country?: string | null }) {
+  const [page, setPage] = useState(0);
+  const version = useRef(0);
   const { toast } = useToast();
   const [orders, setOrders] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
@@ -57,19 +59,23 @@ export default function AdminOrdersPanel() {
   const [copiedCode, setCopiedCode] = useState<number | null>(null);
 
   const load = useCallback(async () => {
+    const request = ++version.current;
     setLoading(true);
     try {
-      const params = new URLSearchParams({ limit: "100" });
+      const params = new URLSearchParams({ limit: "100", offset: String(page * 100) });
+      if (country) params.set("country", country);
       if (filter !== "all") params.set("status", filter);
       if (search.trim()) params.set("search", search.trim());
       const data = await apiFetch<any[]>(`/api/admin/orders-overview?${params}`);
-      setOrders(data);
+      if (request === version.current) setOrders(data);
     } catch {
+      if (request !== version.current) return;
+      setOrders([]);
       toast({ title: "Erè", description: "Pa ka chaje oder yo", variant: "destructive" });
     } finally {
-      setLoading(false);
+      if (request === version.current) setLoading(false);
     }
-  }, [filter, search, toast]);
+  }, [filter, search, toast, page, country]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -80,7 +86,7 @@ export default function AdminOrdersPanel() {
   };
 
   const doCancel = async () => {
-    if (!cancelTarget) return;
+    if (!allowCancel || !cancelTarget) return;
     setCancelling(true);
     try {
       await apiFetch(`/api/admin/orders/${cancelTarget.id}/cancel`, { method: "POST" });
@@ -121,7 +127,7 @@ export default function AdminOrdersPanel() {
           <Input
             placeholder="BZH-000025, non achte, tit pwodui..."
             value={search}
-            onChange={e => setSearch(e.target.value)}
+            onChange={e => { setPage(0); setSearch(e.target.value); }}
             onKeyDown={e => e.key === "Enter" && load()}
             className="pl-9 text-sm"
           />
@@ -130,7 +136,7 @@ export default function AdminOrdersPanel() {
           {FILTER_OPTIONS.map(f => (
             <button
               key={f.value}
-              onClick={() => setFilter(f.value)}
+              onClick={() => { setPage(0); setFilter(f.value); }}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                 filter === f.value
                   ? "bg-primary text-primary-foreground"
@@ -144,6 +150,11 @@ export default function AdminOrdersPanel() {
       </div>
 
       {/* Orders */}
+      <div className="flex items-center justify-between">
+        <Button disabled={loading || !page} onClick={() => setPage(page - 1)}>Anvan</Button>
+        <span>{page + 1}</span>
+        <Button disabled={loading || orders.length < 100} onClick={() => setPage(page + 1)}>Apre</Button>
+      </div>
       {loading ? (
         <div className="py-16 text-center text-muted-foreground text-sm">Ap chaje...</div>
       ) : orders.length === 0 ? (
@@ -153,7 +164,7 @@ export default function AdminOrdersPanel() {
           {orders.map(order => {
             const statusMeta = STATUS_LABELS[order.orderStatus] ?? { label: order.orderStatus, color: "bg-gray-500" };
             const isExpanded = expanded === order.id;
-            const canCancel = !["cancelled", "completed", "return_refunded"].includes(order.orderStatus);
+            const canCancel = allowCancel && !["cancelled", "completed", "return_refunded", "delivered"].includes(order.orderStatus) && !["completed", "delivered"].includes(order.delivery?.status);
             const deliveryMeta = order.delivery
               ? (DELIVERY_STATUS[order.delivery.status] ?? { label: order.delivery.status, color: "bg-gray-500" })
               : null;
@@ -375,7 +386,7 @@ export default function AdminOrdersPanel() {
       )}
 
       {/* Cancel confirmation dialog */}
-      <Dialog open={!!cancelTarget} onOpenChange={v => !v && setCancelTarget(null)}>
+      <Dialog open={allowCancel && !!cancelTarget} onOpenChange={v => !v && setCancelTarget(null)}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-red-600">

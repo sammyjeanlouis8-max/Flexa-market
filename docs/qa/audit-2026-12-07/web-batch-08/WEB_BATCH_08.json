@@ -1,0 +1,344 @@
+{
+  "generatedAt": "2026-12-07T20:11:59.635603+00:00",
+  "batch": "WEB_BATCH_08",
+  "tier": "http_smoke_not_workflow",
+  "counts": {
+    "PASS": 37
+  },
+  "total": 37,
+  "results": [
+    {
+      "path": "/market",
+      "status": 200,
+      "ms": 75,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "smokeOnly": true,
+      "notes": "<!DOCTYPE html>"
+    },
+    {
+      "path": "/market/search?q=phone",
+      "status": 200,
+      "ms": 123,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "smokeOnly": true,
+      "notes": "<!DOCTYPE html>"
+    },
+    {
+      "path": "/sell",
+      "status": 200,
+      "ms": 81,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "smokeOnly": true,
+      "notes": "<!DOCTYPE html>"
+    },
+    {
+      "path": "/messages",
+      "status": 200,
+      "ms": 48,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "smokeOnly": true,
+      "notes": "<!DOCTYPE html>"
+    },
+    {
+      "path": "/profile",
+      "status": 200,
+      "ms": 47,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "smokeOnly": true,
+      "notes": "<!DOCTYPE html>"
+    },
+    {
+      "path": "/orders",
+      "status": 200,
+      "ms": 127,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "smokeOnly": true,
+      "notes": "<!DOCTYPE html>"
+    },
+    {
+      "path": "/favorites",
+      "status": 200,
+      "ms": 73,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "smokeOnly": true,
+      "notes": "<!DOCTYPE html>"
+    },
+    {
+      "path": "/music",
+      "status": 200,
+      "ms": 51,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "smokeOnly": true,
+      "notes": "<!DOCTYPE html>"
+    },
+    {
+      "path": "/music/library",
+      "status": 200,
+      "ms": 47,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "smokeOnly": true,
+      "notes": "<!DOCTYPE html>"
+    },
+    {
+      "path": "/music/upload",
+      "status": 200,
+      "ms": 186,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "smokeOnly": true,
+      "notes": "<!DOCTYPE html>"
+    },
+    {
+      "path": "/jobs",
+      "status": 200,
+      "ms": 42,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "smokeOnly": true,
+      "notes": "<!DOCTYPE html>"
+    },
+    {
+      "path": "/jobs/browse",
+      "status": 200,
+      "ms": 54,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "smokeOnly": true,
+      "notes": "<!DOCTYPE html>"
+    },
+    {
+      "path": "/jobs/post",
+      "status": 200,
+      "ms": 146,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "smokeOnly": true,
+      "notes": "<!DOCTYPE html>"
+    },
+    {
+      "path": "/services",
+      "status": 200,
+      "ms": 52,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "smokeOnly": true,
+      "notes": "<!DOCTYPE html>"
+    },
+    {
+      "path": "/services/browse",
+      "status": 200,
+      "ms": 57,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "smokeOnly": true,
+      "notes": "<!DOCTYPE html>"
+    },
+    {
+      "path": "/beauty",
+      "status": 200,
+      "ms": 43,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "smokeOnly": true,
+      "notes": "<!DOCTYPE html>"
+    },
+    {
+      "path": "/beauty/browse",
+      "status": 200,
+      "ms": 47,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "smokeOnly": true,
+      "notes": "<!DOCTYPE html>"
+    },
+    {
+      "path": "/wholesale",
+      "status": 200,
+      "ms": 153,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "smokeOnly": true,
+      "notes": "<!DOCTYPE html>"
+    },
+    {
+      "path": "/wholesale/browse",
+      "status": 200,
+      "ms": 61,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "smokeOnly": true,
+      "notes": "<!DOCTYPE html>"
+    },
+    {
+      "path": "/restaurants",
+      "status": 200,
+      "ms": 48,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "smokeOnly": true,
+      "notes": "<!DOCTYPE html>"
+    },
+    {
+      "path": "/restaurants/browse",
+      "status": 200,
+      "ms": 56,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "smokeOnly": true,
+      "notes": "<!DOCTYPE html>"
+    },
+    {
+      "path": "/autoparts",
+      "status": 200,
+      "ms": 103,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "smokeOnly": true,
+      "notes": "<!DOCTYPE html>"
+    },
+    {
+      "path": "/autoparts/browse",
+      "status": 200,
+      "ms": 112,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "smokeOnly": true,
+      "notes": "<!DOCTYPE html>"
+    },
+    {
+      "path": "/livrezon",
+      "status": 200,
+      "ms": 46,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "smokeOnly": true,
+      "notes": "<!DOCTYPE html>"
+    },
+    {
+      "path": "/booster",
+      "status": 200,
+      "ms": 121,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "smokeOnly": true,
+      "notes": "<!DOCTYPE html>"
+    },
+    {
+      "path": "/referral",
+      "status": 200,
+      "ms": 118,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "smokeOnly": true,
+      "notes": "<!DOCTYPE html>"
+    },
+    {
+      "path": "/support",
+      "status": 200,
+      "ms": 62,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "smokeOnly": true,
+      "notes": "<!DOCTYPE html>"
+    },
+    {
+      "path": "/help",
+      "status": 200,
+      "ms": 46,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "smokeOnly": true,
+      "notes": "<!DOCTYPE html>"
+    },
+    {
+      "path": "/admin",
+      "status": 200,
+      "ms": 49,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "smokeOnly": true,
+      "notes": "<!DOCTYPE html>"
+    },
+    {
+      "path": "/admin/wallet-monitor",
+      "status": 200,
+      "ms": 60,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "smokeOnly": true,
+      "notes": "<!DOCTYPE html>"
+    },
+    {
+      "path": "/tv",
+      "status": 200,
+      "ms": 50,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "smokeOnly": true,
+      "notes": "<!DOCTYPE html>"
+    },
+    {
+      "path": "/login",
+      "status": 200,
+      "ms": 43,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "smokeOnly": true,
+      "notes": "<!DOCTYPE html>"
+    },
+    {
+      "path": "/register",
+      "status": 200,
+      "ms": 126,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "smokeOnly": true,
+      "notes": "<!DOCTYPE html>"
+    },
+    {
+      "path": "/privacy",
+      "status": 200,
+      "ms": 41,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "smokeOnly": true,
+      "notes": "<!DOCTYPE html>"
+    },
+    {
+      "path": "/terms",
+      "status": 200,
+      "ms": 47,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "smokeOnly": true,
+      "notes": "<!DOCTYPE html>"
+    },
+    {
+      "path": "/checkout",
+      "status": 200,
+      "ms": 57,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "smokeOnly": true,
+      "notes": "<!DOCTYPE html>"
+    },
+    {
+      "path": "/cart",
+      "status": 200,
+      "ms": 61,
+      "verdict": "PASS",
+      "ct": "text/html",
+      "smokeOnly": true,
+      "notes": "<!DOCTYPE html>"
+    }
+  ]
+}

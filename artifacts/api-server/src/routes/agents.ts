@@ -156,7 +156,10 @@ router.post("/agents/:userId/start-chat", requireAuth, requireNotRestricted, asy
   const agentUserId = parseInt(String(req.params.userId), 10);
   const myUserId = req.userId!;
   if (isNaN(agentUserId)) { res.status(400).json({ error: "Invalid agent userId" }); return; }
-  if (agentUserId === myUserId) { res.status(400).json({ error: "Cannot chat with yourself" }); return; }
+  if (agentUserId === myUserId) {
+    res.status(400).json({ error: "Cannot chat with yourself", code: "SELF_INTERACTION_NOT_ALLOWED" });
+    return;
+  }
 
   // Verify the agent is approved
   const [agentApp] = await db

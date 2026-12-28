@@ -10,7 +10,6 @@ import { useUpload } from "@workspace/object-storage-web";
 import { useAuth } from "@/contexts/auth";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
-import { isAndroidApp } from "@/lib/androidPurchasePolicy";
 import { BoostVideoUploadError } from "@/lib/boostVideoUpload";
 import { startVideoUpload } from "@/lib/videoUploadQueue";
 import { VideoUploadChooser } from "@/components/VideoUploadCenter";
@@ -29,11 +28,11 @@ interface UserListing { id: number; title: string; price: number; images: string
 interface Category { id: number; name: string; }
 interface Props { open: boolean; onClose: () => void; }
 
-const MAX_VIDEO_SECONDS = 300;
+const MAX_VIDEO_SECONDS = 120; // Booster Pro: max 2 minutes
 const MAX_VIDEO_BYTES = 300 * 1024 * 1024; // matches Wasabi/server normalization cap
-const MIN_BUDGET = 5;
-const MAX_BUDGET = 500;
-const DEFAULT_BUDGET = 12.99;
+const MIN_BUDGET = 2;
+const BUDGET_PRESETS = [2, 5, 10, 20, 50, 100] as const;
+const DEFAULT_BUDGET = 10;
 
 function toStorageUrl(path: string): string {
   if (!path) return "";
@@ -52,7 +51,6 @@ export default function BoostWizard({ open, onClose }: Props) {
   const { toast } = useToast();
   const [, setLocation] = useLocation();
   const { uploadFile } = useUpload();
-  const purchasesDisabled = isAndroidApp();
 
   const [step, setStep] = useState<Step>(() => {
     if (open) {
@@ -142,20 +140,22 @@ export default function BoostWizard({ open, onClose }: Props) {
     } catch { /* sessionStorage unavailable */ }
   }, [open, step, boostType, videoUrl]);
 
-  // Reset on close
+  // Reset on close — keep videoUrl when an upload is still in flight so the
+  // global VideoUploadCenter can re-attach the completed asset later.
   useEffect(() => {
     if (!open) {
       setStep("type");
       setBoostType(null);
       setSelectedListing(null);
       setVideoUploadError(null);
+      const keepVideo = videoUploading || !!videoUrl;
       try {
         sessionStorage.removeItem("bw_step");
         sessionStorage.removeItem("bw_type");
-        sessionStorage.removeItem("bw_video_url");
+        if (!keepVideo) sessionStorage.removeItem("bw_video_url");
       } catch { /* ok */ }
       if (videoObjectUrl) URL.revokeObjectURL(videoObjectUrl);
-      setVideoUrl(null);
+      if (!keepVideo) setVideoUrl(null);
       setVideoObjectUrl(null);
       setNewTitle(""); setNewPrice(""); setNewDesc(""); setCreatedListingId(null);
       setNewCondition("new"); setNewLocation(""); setNewStock("");
@@ -245,6 +245,7 @@ export default function BoostWizard({ open, onClose }: Props) {
     return startVideoUpload(file, token, {
       ownerId: user.id,
       purpose: "boost",
+      returnPath: typeof window !== "undefined" ? `${window.location.pathname}${window.location.search}` : undefined,
       onProgress: setUploadPercent,
     });
   }, [token, user]);
@@ -288,7 +289,7 @@ export default function BoostWizard({ open, onClose }: Props) {
           if (["VIDEO_TYPE_UNSUPPORTED", "VIDEO_CONVERSION_FAILED"].includes(code))
             return t("boost.videoConversionFailed", { defaultValue: "Format vidéo non supporté. Utilisez MP4 ou MOV." });
           if (code === "VIDEO_DURATION_EXCEEDED")
-            return t("boost.videoTooLong", { defaultValue: "Video must be 5 minutes or shorter." });
+            return t("boost.videoTooLong", { defaultValue: "Video cannot exceed 2 minutes." });
           if (["UPLOAD_SERVICE_STARTING", "VIDEO_STORAGE_UNAVAILABLE", "VIDEO_STORAGE_FAILED", "CHUNK_STORAGE_FAILED"].includes(code))
             return t("boost.videoStorageFailed", { defaultValue: "Stockage vidéo indisponible. Réessayez dans quelques secondes." });
           if (code === "UPLOAD_INCOMPLETE" || code === "CHUNK_SIZE_INVALID")
@@ -402,9 +403,8 @@ export default function BoostWizard({ open, onClose }: Props) {
     }
   };
 
-  // Confirm & Boost
+  // Confirm & Boost (wallet debit — same backend as iOS / mobile web)
   const handleConfirm = async () => {
-    if (purchasesDisabled) return;
     if (!videoUrl) {
       toast({ title: t("boostWizard.errorVideoRequired"), variant: "destructive" }); return;
     }
@@ -486,7 +486,6 @@ export default function BoostWizard({ open, onClose }: Props) {
   };
 
   const handleTypeSelect = (type: BoostType) => {
-    if (purchasesDisabled) return;
     setBoostType(type);
     setAudienceCountry(user?.country ?? "Haiti");
     if (type === "existing") setStep("select");
@@ -495,17 +494,6 @@ export default function BoostWizard({ open, onClose }: Props) {
   };
 
   if (!open) return null;
-
-  if (purchasesDisabled) {
-    return (
-      <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 p-4">
-        <div className="w-full max-w-sm rounded-2xl border bg-card p-6 text-center shadow-2xl">
-          <p className="text-sm font-medium">{t("androidPurchasePolicy.unavailable")}</p>
-          <Button className="mt-5 w-full" variant="outline" onClick={onClose}>{t("common.close", "Close")}</Button>
-        </div>
-      </div>
-    );
-  }
 
   // Shared video upload UI block
   const VideoUploadBlock = (
@@ -536,8 +524,11 @@ export default function BoostWizard({ open, onClose }: Props) {
               <Loader2 className="h-7 w-7 text-white animate-spin" />
               <div className="w-full">
                 <div className="flex justify-between text-white text-xs mb-1.5 font-medium">
-                  <span>{t("boostWizard.uploadingVideo")}</span>
-                  <span>{uploadPercent}%</span>
+                  <span>
+                    {uploadPercent < 100
+                      ? t("boost.videoUploadingPct", { percent: uploadPercent, defaultValue: "Uploading video: {{percent}}%" })
+                      : t("boost.videoProcessing", { defaultValue: "Processing video…" })}
+                  </span>
                 </div>
                 <div className="w-full bg-white/20 rounded-full h-2 overflow-hidden">
                   <div
@@ -1295,42 +1286,53 @@ export default function BoostWizard({ open, onClose }: Props) {
                 </div>
               )}
 
-              {/* Budget slider */}
-              <div className="rounded-xl border border-border bg-muted/30 px-4 py-3.5 space-y-2.5">
+              {/* Flexible budget presets */}
+              <div className="rounded-xl border border-border bg-muted/30 px-4 py-3.5 space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-medium text-muted-foreground">{t("boostWizard.confirmBudgetLabel")}</span>
                   <span className="text-sm font-bold text-primary">${budget.toFixed(2)}</span>
                 </div>
-                <input
-                  type="range"
+                <div className="flex flex-wrap gap-2">
+                  {BUDGET_PRESETS.map((amount) => (
+                    <button
+                      key={amount}
+                      type="button"
+                      onClick={() => setBudget(amount)}
+                      className={cn(
+                        "min-h-10 px-3 rounded-full text-xs font-semibold border transition-colors",
+                        Math.abs(budget - amount) < 0.001
+                          ? "bg-[hsl(152,65%,18%)] text-white border-transparent"
+                          : "bg-card text-foreground border-border",
+                      )}
+                    >
+                      ${amount}
+                    </button>
+                  ))}
+                </div>
+                <Input
+                  type="number"
+                  inputMode="decimal"
                   min={MIN_BUDGET}
-                  max={MAX_BUDGET}
-                  step={0.5}
+                  step="0.01"
                   value={budget}
-                  onChange={e => setBudget(parseFloat(e.target.value))}
-                  className="w-full h-2 accent-primary cursor-pointer"
+                  onChange={(e) => {
+                    const parsed = parseFloat(e.target.value);
+                    if (Number.isFinite(parsed)) setBudget(Math.round(parsed * 100) / 100);
+                  }}
+                  className="h-11 text-center font-bold"
+                  aria-label={t("boostWizard.confirmBudgetLabel")}
                 />
-                <div className="flex items-center justify-between text-[10px] text-muted-foreground">
-                  <span>${MIN_BUDGET}</span>
-                  <span className="text-center flex items-center gap-1">
-                    {isEstimating
-                      ? <span className="animate-pulse">{t("boostWizard.confirmViewsLoading")}</span>
-                      : estimatedViews != null
-                        ? <span className="font-semibold text-foreground">~{estimatedViews.toLocaleString()} {t("boostWizard.confirmViewsUnit")}</span>
-                        : null}
-                  </span>
-                  <span>${MAX_BUDGET}</span>
-                </div>
-                <p className="text-[10px] text-muted-foreground text-center">{t("boostWizard.confirmBudgetHelp")}</p>
+                <p className="text-[10px] text-muted-foreground text-center">
+                  {t("boostWizard.confirmBudgetHelp")}
+                </p>
+                <p className="text-[10px] text-muted-foreground text-center">
+                  {isEstimating
+                    ? t("boostWizard.confirmViewsLoading")
+                    : estimatedViews != null
+                      ? `~${estimatedViews.toLocaleString()} ${t("boostWizard.confirmViewsUnit")} (${t("boost.noGuarantees")})`
+                      : t("boost.noGuarantees")}
+                </p>
               </div>
-
-              {/* Low-budget warning */}
-              {budget < 15 && (
-                <div className="flex items-center gap-2 px-3 py-2.5 rounded-xl bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800/40">
-                  <AlertCircle className="h-4 w-4 text-amber-500 shrink-0" />
-                  <p className="text-xs text-amber-700 dark:text-amber-300">{t("boostWizard.lowBudgetWarning")}</p>
-                </div>
-              )}
 
               <div className="rounded-xl border border-border bg-muted/30 overflow-hidden divide-y divide-border/60">
                 {[
@@ -1350,6 +1352,8 @@ export default function BoostWizard({ open, onClose }: Props) {
                       }]
                     : []),
                   { label: t("boostWizard.confirmDuration"), value: t("boostWizard.confirm7days") },
+                  { label: t("boost.estimatedDailyBudget"), value: `$${(Math.round((budget / 7) * 100) / 100).toFixed(2)}` },
+                  { label: t("boost.platformFees"), value: "$0.00" },
                   { label: t("boostWizard.confirmCountry"), value: audienceCountry || user?.country || "—" },
                   ...(audienceCity && boostType !== "video_only" ? [{ label: t("boostWizard.confirmCity"), value: audienceCity }] : []),
                   ...(boostType === "video_only" ? [
@@ -1357,7 +1361,7 @@ export default function BoostWizard({ open, onClose }: Props) {
                     { label: t("boostWizard.confirmAge"), value: `${audienceAgeMin}–${audienceAgeMax} ans` },
                     ...(audienceCity ? [{ label: t("boostWizard.confirmCity"), value: audienceCity }] : []),
                   ] : []),
-                  { label: t("boostWizard.confirmPrice"), value: `$${budget.toFixed(2)}` },
+                  { label: t("boost.amountPayable"), value: `$${budget.toFixed(2)}` },
                 ].map(row => (
                   <div key={row.label} className="flex items-center justify-between px-3.5 py-2.5">
                     <span className="text-xs text-muted-foreground">{row.label}</span>

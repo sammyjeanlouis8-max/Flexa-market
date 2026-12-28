@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { cleanListingImageUrls, resolveListingImageUrl } from "./listingImages";
+import { cleanListingImageUrls, resolveListingImageUrl } from "./listingImages.ts";
 
 assert.equal(resolveListingImageUrl(null), undefined);
 assert.equal(resolveListingImageUrl(""), undefined);

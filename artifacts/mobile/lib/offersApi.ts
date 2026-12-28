@@ -10,6 +10,8 @@ export type Offer = {
   status: string;
   counterAmount?: number | null;
   counterMessage?: string | null;
+  listingPrice?: number | null;
+  listingCurrency?: string;
   listingTitle?: string | null;
   listingImage?: string | null;
   buyerName?: string | null;

@@ -2,12 +2,14 @@ import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
+import { useLanguage } from "@/context/LanguageContext";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { fetchSellerProfile, fetchWarehouses, patchSellerProfile } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 export default function SellerOnboardingScreen() {
+  const { t } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
   const [businessName, setBusinessName] = useState("");
@@ -66,7 +68,7 @@ export default function SellerOnboardingScreen() {
 
   return (
     <WholesaleGate>
-      <WholesaleShell title="Seller onboarding" subtitle="Business profile + verified depot required to sell">
+      <WholesaleShell title={t("wholesale_titleOnboarding") || "Seller onboarding"} subtitle={t("wholesale_subtitleOnboarding") || "Business profile + verified depot required to sell"}>
         {loading ? (
           <ActivityIndicator color={T.accent} />
         ) : (

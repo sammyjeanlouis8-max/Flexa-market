@@ -6,6 +6,7 @@ import {
   decodeFeedCursor,
   diversifyProducts,
   encodeFeedCursor,
+  injectFreshExploration,
   mixHomePicks,
   normalizeSearchText,
   parseFeedMode,
@@ -64,7 +65,37 @@ describe("calculateRecommendationScore", () => {
       negativeFeedbackPenalty: 1,
     });
     expect(high).toBeGreaterThan(penalized);
-    expect(high).toBe(53);
+    // search 22 + category 14 + favorite 10
+    expect(high).toBe(46);
+  });
+});
+
+describe("injectFreshExploration", () => {
+  it("weaves newest listings into early slots after optional pins", () => {
+    const page = [
+      { id: 1 }, // pin (own)
+      { id: 10 },
+      { id: 11 },
+      { id: 12 },
+      { id: 13 },
+    ];
+    const fresh = [{ id: 182 }, { id: 181 }, { id: 180 }];
+    const out = injectFreshExploration(page, fresh, { maxFresh: 2, limit: 5, pinCount: 1 });
+    expect(out[0].id).toBe(1);
+    expect(out.map((x) => x.id)).toContain(182);
+    expect(out.map((x) => x.id)).toContain(181);
+    expect(new Set(out.map((x) => x.id)).size).toBe(out.length);
+  });
+
+  it("skips fresh ids already on the page", () => {
+    const page = [{ id: 182 }, { id: 10 }, { id: 11 }];
+    const out = injectFreshExploration(page, [{ id: 182 }, { id: 99 }], {
+      maxFresh: 2,
+      limit: 3,
+      pinCount: 0,
+    });
+    expect(out.map((x) => x.id)).toContain(99);
+    expect(out.filter((x) => x.id === 182)).toHaveLength(1);
   });
 });
 

@@ -10,6 +10,7 @@ import { useAuth } from "@/contexts/auth";
 import { useShoppingLocation } from "@/contexts/shopping-location";
 import { HomeProductCard } from "@/components/HomeProductCard";
 import PromoVideoPoster from "@/components/PromoVideoPoster";
+import { resolveListingProductVideoUrl } from "@/lib/boostedDealVideo";
 import MarketHeroCarousel, { type MarketBanner } from "@/components/home/MarketHeroCarousel";
 import { getOfficialFallbackBanners, repairHeroImageUrl } from "@/lib/marketHeroBanners";
 import {
@@ -21,7 +22,6 @@ import {
   selectHomePromoVideos,
 } from "@/lib/boostAdControls";
 import { getOrCreateBoostGuestId } from "@/lib/boostAdRotation";
-import { resolveListingProductVideoUrl } from "@/lib/boostedDealVideo";
 import { isActivelyBoosted, getTodaysDealSlotCount, selectTodaysDealSlots } from "@/lib/todaysDeals";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -55,6 +55,7 @@ import { COUNTRY_FLAGS, SUPPORTED_COUNTRIES, citiesFor } from "@/lib/countries";
 import { parseAdminScopeCountriesList } from "@/lib/adminCountryAccess";
 import { useAdminCountry } from "@/contexts/admin-country";
 import { formatPrice } from "@/lib/currency";
+import { normalizeShoppingCountry } from "@/lib/shoppingLocation";
 
 function formatPriceHome(listing: { price: number; country?: string | null; currency?: string | null }) {
   return formatPrice(listing.price, listing.country, listing.currency);
@@ -164,7 +165,6 @@ type PromoFillProduct = {
   title: string;
   imageUrl: string;
   formattedPrice: string;
-  videoUrl?: string | null;
   sponsored?: boolean;
   onOpen: () => void;
 };
@@ -406,7 +406,6 @@ function VideoPromoSection({
               imageUrl={product.imageUrl}
               formattedPrice={product.formattedPrice}
               title={product.title}
-              videoUrl={product.videoUrl}
               sponsored={product.sponsored}
               onOpen={product.onOpen}
               testId={`promo-fill-${product.id}`}
@@ -637,7 +636,6 @@ export default function Home() {
           title: listing.title,
           imageUrl: listing.images?.find((image) => image && image.trim()) || "",
           formattedPrice: formatPriceHome(listing),
-          videoUrl: resolveListingProductVideoUrl(listing),
           sponsored: isActivelyBoosted(listing),
           onOpen: () => setLocation(`/listings/${listing.id}`),
         })),
@@ -652,7 +650,14 @@ export default function Home() {
       if (!l.isBoosted) return false;
       if (activeCategory && l.categorySlug !== activeCategory) return false;
       if (l.boostExpiresAt && new Date(l.boostExpiresAt).getTime() <= Date.now()) return false;
-      if (!isAdmin && activeCountry && l.country && l.country !== activeCountry) return false;
+      if (
+        !isAdmin &&
+        activeCountry &&
+        l.country &&
+        (normalizeShoppingCountry(l.country) ?? l.country) !== (normalizeShoppingCountry(activeCountry) ?? activeCountry)
+      ) {
+        return false;
+      }
       return true;
     }),
     [allListings, activeCategory, activeCountry, isAdmin],

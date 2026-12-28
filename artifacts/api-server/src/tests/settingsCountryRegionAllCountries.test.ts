@@ -28,7 +28,10 @@ describe("Super Admin All Countries on Country & Region", () => {
   it("native settings already offers All Countries for Super Admin", () => {
     expect(mobileSettingsSrc).toMatch(/MARKETPLACE_ALL_COUNTRIES/);
     expect(mobileSettingsSrc).toMatch(/settings-country-all/);
-    expect(mobileSettingsSrc).toMatch(/All Countries/);
+    expect(mobileSettingsSrc).toContain('t("settings_allCountries")');
+    const labels = readFileSync(join(here, "../../../mobile/locales/extraEn.ts"), "utf8");
+    expect(labels).toContain('settings_allCountries: "All Countries"');
+    expect(mobileSettingsSrc).toContain('await setCountry(MARKETPLACE_ALL_COUNTRIES)');
     expect(mobileSettingsSrc).toMatch(/canAllCountries/);
   });
 });

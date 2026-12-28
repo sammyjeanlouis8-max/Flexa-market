@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { WHOLESALE_FR } from "../../../mobile/locales/wholesaleFr";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "../../..");
@@ -35,8 +36,11 @@ describe("wholesale Alibaba parity — Local + depot-first", () => {
     expect(nativeShell).toMatch(/key: "local"/);
     expect(nativeShell).toMatch(/wholesale-nav-local-market/);
     expect(nativeShell).toMatch(/router\.replace\("\/\(tabs\)"/);
-    expect(nativeShell).toMatch(/fallback: "Accueil"/);
-    expect(nativeShell).toMatch(/fallback: "Commandes"/);
+    expect(nativeShell).toContain("tx(tab.labelKey, tab.fallback)");
+    expect(nativeShell).toContain('labelKey: "wholesale_tabHome"');
+    expect(nativeShell).toContain('labelKey: "wholesale_tabOrders"');
+    expect(WHOLESALE_FR.wholesale_tabHome).toBe("Accueil");
+    expect(WHOLESALE_FR.wholesale_tabOrders).toBe("Commandes");
   });
 
   it("web seller hard-gates publish behind verified depot", () => {

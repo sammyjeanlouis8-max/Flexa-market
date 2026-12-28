@@ -10,7 +10,7 @@ import {
   startModuleReviewClock,
 } from "../lib/modulePublicationReview";
 
-describe("module publication 16-minute auto-review clock", () => {
+describe("module publication 5-minute auto-review clock", () => {
   const t0 = new Date("2026-06-01T12:00:00.000Z");
 
   beforeEach(() => {
@@ -21,7 +21,7 @@ describe("module publication 16-minute auto-review clock", () => {
     resetModuleReviewClock();
   });
 
-  it("starts under_review with autoApproveAt exactly +16 minutes", () => {
+  it("starts under_review with autoApproveAt exactly +5 minutes", () => {
     const clock = startModuleReviewClock(t0);
     expect(clock.status).toBe("under_review");
     expect(clock.reviewStatus).toBe("under_review");
@@ -32,14 +32,14 @@ describe("module publication 16-minute auto-review clock", () => {
     expect(clock.rejectionReason).toBeNull();
   });
 
-  it("stays under_review at 15:59 and is due at 16:00", () => {
+  it("stays under_review at 4:59 and is due at 5:00", () => {
     const submittedAt = t0;
     const autoApproveAt = computeModuleAutoApproveAt(submittedAt, t0);
 
-    const almost = new Date(autoApproveAt.getTime() - 1000); // 15:59
+    const almost = new Date(autoApproveAt.getTime() - 1000); // 4:59
     expect(isModuleReviewDue(autoApproveAt, almost)).toBe(false);
 
-    const exact = new Date(autoApproveAt.getTime()); // 16:00
+    const exact = new Date(autoApproveAt.getTime()); // 5:00
     expect(isModuleReviewDue(autoApproveAt, exact)).toBe(true);
 
     const after = new Date(autoApproveAt.getTime() + 1);

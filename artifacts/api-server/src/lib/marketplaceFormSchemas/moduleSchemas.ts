@@ -1091,7 +1091,106 @@ export const MARKETPLACE_MODULE_SCHEMAS: MarketplaceFormSchema[] = [
   }
 ];
 
-export const WHOLESALE_FORM_SLUGS = ["food-beverages", "agriculture-fresh", "clothing-footwear", "beauty-personal-care", "electronics-accessories", "household-cleaning", "construction-hardware", "automotive-parts", "industrial-equipment", "packaging-supplies", "office-school", "health-medical"] as const;
-export const RESTAURANT_MENU_FORM_SLUGS = ["food", "beverages", "desserts", "combos", "breakfast", "sides"] as const;
+export const WHOLESALE_FORM_SLUGS = [
+  "food-beverages",
+  "agriculture-fresh",
+  "clothing-footwear",
+  "beauty-personal-care",
+  "electronics-accessories",
+  "household-cleaning",
+  "construction-hardware",
+  "automotive-parts",
+  "industrial-equipment",
+  "packaging-supplies",
+  "office-school",
+  "health-medical",
+  "restaurant-supplies",
+] as const;
+
+export const RESTAURANT_MENU_FORM_SLUGS = [
+  "food",
+  "beverages",
+  "desserts",
+  "combos",
+  "breakfast",
+  "sides",
+  "appetizers",
+  "main-dishes",
+  "rice-dishes",
+  "chicken",
+  "beef",
+  "pork",
+  "seafood",
+  "vegetarian",
+  "fast-food",
+  "sandwiches",
+  "pizza",
+  "salads",
+  "local-specialties",
+] as const;
+
 export const BEAUTY_FORM_SLUGS = ["barbershop", "beauty-studio", "braids-locs", "nail-studio", "makeup-studio", "spa-massage", "lashes-brows", "skin-care", "wigs-extensions", "bridal-beauty", "waxing-studio", "mobile-beauty"] as const;
 export const AUTOPARTS_FORM_SLUGS = ["engine", "tires", "braking", "batteries", "transmission", "suspension", "lighting", "body", "filters", "electrical", "interior", "tools", "accessories", "cooling", "exhaust", "steering", "fuel", "wipers", "lubricants", "other"] as const;
+
+const EXTRA_RESTAURANT_MENU_SLUGS = [
+  "appetizers",
+  "main-dishes",
+  "rice-dishes",
+  "chicken",
+  "beef",
+  "pork",
+  "seafood",
+  "vegetarian",
+  "fast-food",
+  "sandwiches",
+  "pizza",
+  "salads",
+  "local-specialties",
+] as const;
+
+function buildRestaurantMenuSchema(categorySlug: string): MarketplaceFormSchema {
+  return {
+    version: MARKETPLACE_FORM_SCHEMA_VERSION,
+    module: "restaurant",
+    categorySlug,
+    purpose: "menu_item",
+    titleKey: `form.restaurant.menu_item.${categorySlug.replace(/-/g, "_")}`,
+    fields: [
+      { key: "ingredients", type: "textarea", labelKey: "form.ingredients", required: true },
+      { key: "portionSize", type: "text", labelKey: "form.portionSize", required: true },
+      { key: "prepMinutes", type: "number", labelKey: "form.prepMinutes", required: true, min: 1, max: 240 },
+      { key: "allergens", type: "textarea", labelKey: "form.allergens" },
+      { key: "availableOptions", type: "textarea", labelKey: "form.availableOptions" },
+      { key: "name", type: "text", labelKey: "form.name", required: true },
+      { key: "description", type: "textarea", labelKey: "form.description", required: true },
+      { key: "currency", type: "select", labelKey: "form.currency", required: true, options: [{ value: "USD", labelKey: "form.opt.USD" }, { value: "HTG", labelKey: "form.opt.HTG" }, { value: "DOP", labelKey: "form.opt.DOP" }, { value: "CAD", labelKey: "form.opt.CAD" }, { value: "EUR", labelKey: "form.opt.EUR" }] },
+      { key: "priceMinor", type: "currency_amount", labelKey: "form.priceMinor", required: true, currencyField: "currency" },
+      { key: "defaultAvailable", type: "boolean", labelKey: "form.defaultAvailable", required: true },
+    ],
+  };
+}
+
+MARKETPLACE_MODULE_SCHEMAS.push(
+  {
+    version: MARKETPLACE_FORM_SCHEMA_VERSION,
+    module: "wholesale",
+    categorySlug: "restaurant-supplies",
+    purpose: "publish",
+    titleKey: "form.wholesale.publish.restaurant_supplies",
+    fields: [
+      { key: "supplyType", type: "select", labelKey: "form.supplyType", required: true, options: [{ value: "kitchen_equipment", labelKey: "form.opt.kitchen_equipment" }, { value: "disposables", labelKey: "form.opt.disposables" }, { value: "spices_sauces", labelKey: "form.opt.spices_sauces" }, { value: "catering", labelKey: "form.opt.catering" }, { value: "other", labelKey: "form.opt.other" }] },
+      { key: "packSize", type: "text", labelKey: "form.packSize", required: true },
+      { key: "brand", type: "text", labelKey: "form.brand" },
+      { key: "title", type: "text", labelKey: "form.title", required: true },
+      { key: "description", type: "textarea", labelKey: "form.description", required: true },
+      { key: "sku", type: "text", labelKey: "form.sku" },
+      { key: "stockQuantity", type: "number", labelKey: "form.stockQuantity", required: true, min: 0, max: 10000000 },
+      { key: "minOrderQty", type: "number", labelKey: "form.minOrderQty", required: true, min: 1, max: 1000000 },
+      { key: "wholesaleUnitType", type: "select", labelKey: "form.wholesaleUnitType", required: true, options: [{ value: "dozen", labelKey: "form.opt.dozen" }, { value: "carton", labelKey: "form.opt.carton" }, { value: "box", labelKey: "form.opt.box" }, { value: "bag", labelKey: "form.opt.bag" }, { value: "bundle", labelKey: "form.opt.bundle" }, { value: "case", labelKey: "form.opt.case" }, { value: "pallet", labelKey: "form.opt.pallet" }, { value: "bulk", labelKey: "form.opt.bulk" }, { value: "custom", labelKey: "form.opt.custom" }] },
+      { key: "itemsPerPackage", type: "number", labelKey: "form.itemsPerPackage", required: true, min: 1, max: 100000 },
+      { key: "currency", type: "select", labelKey: "form.currency", required: true, options: [{ value: "USD", labelKey: "form.opt.USD" }, { value: "HTG", labelKey: "form.opt.HTG" }, { value: "DOP", labelKey: "form.opt.DOP" }, { value: "CAD", labelKey: "form.opt.CAD" }, { value: "EUR", labelKey: "form.opt.EUR" }] },
+      { key: "priceMinor", type: "currency_amount", labelKey: "form.priceMinor", required: true, currencyField: "currency" },
+    ],
+  },
+  ...EXTRA_RESTAURANT_MENU_SLUGS.map(buildRestaurantMenuSchema),
+);

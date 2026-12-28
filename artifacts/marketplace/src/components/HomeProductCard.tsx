@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ImgHTMLAttributes } from "react";
-import { ImageIcon, Zap } from "lucide-react";
+import { ImageIcon, Volume2, VolumeX, Zap } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { listingImageProps } from "@/lib/listingImage";
 import {
@@ -41,6 +41,8 @@ export function HomeProductCard({
   const { t } = useTranslation();
   const [failed, setFailed] = useState(false);
   const [videoFailed, setVideoFailed] = useState(false);
+  const [userUnmuted, setUserUnmuted] = useState(false);
+  const [isPlaying, setIsPlaying] = useState(false);
   const mediaRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const imgProps = listingImageProps({ priority, variant: "card" });
@@ -50,6 +52,8 @@ export function HomeProductCard({
 
   useEffect(() => {
     setVideoFailed(false);
+    setUserUnmuted(false);
+    setIsPlaying(false);
   }, [playableVideo]);
 
   useEffect(() => {
@@ -61,18 +65,26 @@ export function HomeProductCard({
     let visible = false;
     const sync = () => {
       if (visible && !document.hidden && isGridVideoAutoplayEnabled()) {
-        void requestGridVideoPlay(vid);
+        // Autoplay always starts muted; preserveMuteState keeps an explicit unmute.
+        const preserveMuteState = !vid.muted;
+        void requestGridVideoPlay(vid, { preserveMuteState }).then(() => {
+          setIsPlaying(!vid.paused);
+        });
       } else {
         releaseGridVideo(vid);
+        setIsPlaying(false);
+        setUserUnmuted(false);
       }
     };
 
     const obs = new IntersectionObserver(
       ([entry]) => {
-        visible = !!entry?.isIntersecting && entry.intersectionRatio >= GRID_VIDEO_VISIBILITY_THRESHOLD;
+        visible =
+          !!entry?.isIntersecting &&
+          (entry.intersectionRatio ?? 0) >= GRID_VIDEO_VISIBILITY_THRESHOLD;
         sync();
       },
-      { threshold: [0, GRID_VIDEO_VISIBILITY_THRESHOLD, 0.5, 0.75, 1] },
+      { threshold: [0, GRID_VIDEO_VISIBILITY_THRESHOLD, 0.75, 1] },
     );
     obs.observe(root);
 
@@ -83,8 +95,16 @@ export function HomeProductCard({
       obs.disconnect();
       document.removeEventListener("visibilitychange", onVisibility);
       releaseGridVideo(vid);
+      setIsPlaying(false);
     };
   }, [hasProductVideo, playableVideo]);
+
+  useEffect(() => {
+    const vid = videoRef.current;
+    if (!vid || !hasProductVideo) return;
+    // Shopper gesture only — never autoplay with sound.
+    vid.muted = !userUnmuted;
+  }, [userUnmuted, hasProductVideo]);
 
   return (
     <button
@@ -115,17 +135,46 @@ export function HomeProductCard({
               ref={videoRef}
               src={playableVideo!}
               className="fm-home-video"
-              muted
+              muted={!userUnmuted}
               playsInline
               loop
               preload="metadata"
               poster={showImg ? imageUrl : undefined}
+              onPlay={() => setIsPlaying(true)}
+              onPause={() => setIsPlaying(false)}
               onError={() => {
                 setVideoFailed(true);
                 releaseGridVideo(videoRef.current);
+                setIsPlaying(false);
               }}
               data-testid={testId ? `${testId}-video` : "home-product-video"}
             />
+            {isPlaying ? (
+              <span
+                className="fm-home-video-mute"
+                role="button"
+                tabIndex={0}
+                aria-label={userUnmuted ? "Mute video" : "Unmute video"}
+                data-testid={testId ? `${testId}-mute` : "home-product-video-mute"}
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setUserUnmuted((v) => !v);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key !== "Enter" && e.key !== " ") return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setUserUnmuted((v) => !v);
+                }}
+              >
+                {userUnmuted ? (
+                  <Volume2 className="h-3 w-3" aria-hidden />
+                ) : (
+                  <VolumeX className="h-3 w-3" aria-hidden />
+                )}
+              </span>
+            ) : null}
           </>
         ) : showImg ? (
           <img

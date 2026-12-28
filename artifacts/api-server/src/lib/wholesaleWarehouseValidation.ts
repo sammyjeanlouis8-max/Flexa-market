@@ -260,11 +260,13 @@ export function isWarehouseCompleteForAutoApprove(row: {
   email?: string | null;
   phone?: string | null;
 }): boolean {
+  const city = String(row.city ?? "").trim();
+  if (!city) return false;
   const check = validateWarehouse(
     {
       name: row.name ?? "",
       country: row.country ?? "",
-      city: row.city ?? "",
+      city,
       address: row.address ?? "",
       email: row.email ?? "",
       phone: row.phone ?? "",

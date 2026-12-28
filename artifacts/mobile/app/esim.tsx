@@ -16,7 +16,7 @@ export default function EsimDeferredScreen() {
   return (
     <View style={[styles.root, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 24 }]}>
       <View style={styles.topBar}>
-        <Pressable testID="auto-esim-c4076e92"
+        <Pressable hitSlop={4} testID="auto-esim-c4076e92"
           style={styles.back}
           onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
         >

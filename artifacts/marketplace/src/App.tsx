@@ -1,3 +1,4 @@
+import {HandoffInbox} from "@/components/Handoff";
 import { Fragment } from "react";
 import { useMusicConfiguration, useMusicStatus } from "@/lib/musicFeature";
 import { lazy, Suspense, useEffect, useRef } from "react";
@@ -49,9 +50,9 @@ const SetNewPassword   = lazy(() => import("@/pages/auth/SetNewPassword"));
 const DriverSelfieMobile = lazy(() => import("@/pages/DriverSelfieMobile"));
 const Home               = lazy(() => import("@/pages/Home"));
 const BoostedDealPreview = lazy(() => import("@/pages/dev/BoostedDealPreview"));
-const HomeGridVideoPreview = lazy(() => import("@/pages/dev/HomeGridVideoPreview"));
 const FlexaControlPreview = lazy(() => import("@/pages/dev/FlexaControlPreview"));
 const CheckoutRedesignPreview = lazy(() => import("@/pages/dev/CheckoutRedesignPreview"));
+const HomeGridVideoPreview = lazy(() => import("@/pages/dev/HomeGridVideoPreview"));
 const Search             = lazy(() => import("@/pages/Search"));
 const MarketMapPage      = lazy(() => import("@/pages/MarketMap"));
 const ListingDetail      = lazy(() => import("@/pages/ListingDetail"));
@@ -211,6 +212,7 @@ const WholesaleAdminWarehouses       = lazy(() => import("@/pages/wholesale/Whol
 const WholesaleDeals                 = lazy(() => import("@/pages/wholesale/WholesaleDeals"));
 const WholesaleQuoteDetail           = lazy(() => import("@/pages/wholesale/WholesaleQuoteDetail"));
 const WholesaleSellerQuotations      = lazy(() => import("@/pages/wholesale/WholesaleSellerQuotations"));
+const WholesaleChatDevis             = lazy(() => import("@/pages/wholesale/WholesaleChatDevis"));
 const WholesalePaymentCheckout       = lazy(() => import("@/pages/wholesale/WholesalePaymentCheckout"));
 const WholesaleTerms                 = lazy(() => import("@/pages/wholesale/WholesaleTerms"));
 const WholesaleOrderDetail           = lazy(() => import("@/pages/wholesale/WholesaleOrders"));
@@ -243,6 +245,7 @@ const FlexaRestaurant                = lazy(() => import("@/pages/FlexaRestauran
 const RestaurantDiscover             = lazy(() => import("@/pages/restaurant/Discover"));
 const RestaurantMapPage              = lazy(() => import("@/pages/restaurant/RestaurantMap"));
 const RestaurantDetail               = lazy(() => import("@/pages/restaurant/RestaurantDetail"));
+const RestaurantDishDetail           = lazy(() => import("@/pages/restaurant/DishDetail"));
 const RestaurantAdd                  = lazy(() => import("@/pages/restaurant/AddRestaurant"));
 const RestaurantOwnerDashboard       = lazy(() => import("@/pages/restaurant/OwnerDashboard"));
 const RestaurantOwnerSettings        = lazy(() => import("@/pages/restaurant/OwnerSettings"));
@@ -317,6 +320,7 @@ const AdminHomeBanners               = lazy(() => import("@/pages/AdminHomeBanne
 const AdminSystemHealth              = lazy(() => import("@/pages/AdminSystemHealth"));
 const AdminEmergency                 = lazy(() => import("@/pages/AdminEmergency"));
 const AdminGlobalSearch              = lazy(() => import("@/pages/AdminGlobalSearch"));
+const AdminAccessCenter = lazy(() => import("@/pages/AdminAccessCenter"));
 const AdminMfaSetup                  = lazy(() => import("@/pages/AdminMfaSetup"));
 const AdminFinanceReconciliation     = lazy(() => import("@/pages/AdminFinanceReconciliation"));
 const AdminDeliveryLive              = lazy(() => import("@/pages/AdminDeliveryLive"));
@@ -325,6 +329,8 @@ const AdminAuditExport               = lazy(() => import("@/pages/AdminAuditExpo
 const DigitalServicesHome            = lazy(() => import("@/pages/services/digital/DigitalServicesHome"));
 const DigitalServiceDetail           = lazy(() => import("@/pages/services/digital/DigitalServiceDetail"));
 const DigitalServiceSell             = lazy(() => import("@/pages/services/digital/DigitalServiceSell"));
+const DigitalDevis                   = lazy(() => import("@/pages/services/digital/DigitalDevis"));
+const DigitalDevisPay                = lazy(() => import("@/pages/services/digital/DigitalDevisPay"));
 const DigitalOrders                  = lazy(() => import("@/pages/services/digital/DigitalOrders"));
 const DigitalProviderProfile         = lazy(() => import("@/pages/services/digital/DigitalProviderProfile"));
 const FlexaAutoparts                 = lazy(() => import("@/pages/FlexaAutoparts"));
@@ -457,10 +463,10 @@ function LayoutRoutes() {
           <Route path="/auth/set-new-password" component={SetNewPassword} />
           <Route path="/" component={Home} />
           <Route path="/dev/boosted-deal-preview" component={BoostedDealPreview} />
-          <Route path="/dev/home-grid-video-preview" component={HomeGridVideoPreview} />
           <Route path="/dev/settings-quick-actions-preview" component={DevSettingsQuickActionsPreview} />
           <Route path="/dev/flexa-control-preview" component={FlexaControlPreview} />
           <Route path="/dev/checkout-redesign-preview" component={CheckoutRedesignPreview} />
+          <Route path="/dev/home-grid-video-preview" component={HomeGridVideoPreview} />
           <Route path="/search" component={Search} />
           <Route path="/map" component={MarketMapPage} />
           <Route path="/listings/create">
@@ -676,6 +682,7 @@ function LayoutRoutes() {
             <Route path="/wholesale/seller/profile" component={WholesaleSellerProfile} />
             <Route path="/wholesale/quotes/:id" component={WholesaleQuoteDetail} />
             <Route path="/wholesale/seller/quotations" component={WholesaleSellerQuotations} />
+            <Route path="/wholesale/devis" component={WholesaleChatDevis} />
             <Route path="/wholesale/payments/:id" component={WholesalePaymentCheckout} />
             <Route path="/wholesale/terms" component={WholesaleTerms} />
             <Route path="/wholesale/orders/:id" component={WholesaleOrderDetail} />
@@ -738,6 +745,7 @@ function LayoutRoutes() {
             <Route path="/restaurant/home-kitchens" component={HomeKitchenCategoryPage} />
             <Route path="/restaurant/bakeries" component={BakeryCategoryPage} />
             <Route path="/restaurant/catering" component={CateringCategoryPage} />
+            <Route path="/restaurant/:restaurantId/dish/:dishId" component={RestaurantDishDetail} />
             <Route path="/restaurant/:id" component={RestaurantDetail} />
             <Route path="/restaurant" component={FlexaRestaurant} />
             <Route path="/beauty/center/:businessId/services" component={BeautyCenterServices} />
@@ -793,6 +801,8 @@ function LayoutRoutes() {
             <Route path="/services/studio" component={ServicesStudioRedirectPage} />
             <Route path="/services/barbershop" component={ServicesBarbershopRedirectPage} />
             <Route path="/services/digital/sell" component={DigitalServiceSell} />
+            <Route path="/services/digital/devis" component={DigitalDevis} />
+            <Route path="/services/digital/devis-pay" component={DigitalDevisPay} />
             <Route path="/services/digital/orders/:id" component={DigitalOrders} />
             <Route path="/services/digital/orders" component={DigitalOrders} />
             <Route path="/services/digital/:id" component={DigitalServiceDetail} />
@@ -840,6 +850,7 @@ function LayoutRoutes() {
             <Route path="/admin/system-health" component={AdminSystemHealth} />
             <Route path="/admin/emergency" component={AdminEmergency} />
             <Route path="/admin/search" component={AdminGlobalSearch} />
+            <Route path="/admin/access" component={AdminAccessCenter} />
             <Route path="/admin/mfa" component={AdminMfaSetup} />
             <Route path="/admin/finance" component={AdminFinanceReconciliation} />
             <Route path="/admin/delivery/live" component={AdminDeliveryLive} />
@@ -1029,6 +1040,7 @@ function App() {
             <FavoritesProvider>
             <VideoSavesProvider>
               <BroadcastProvider>
+                  <HandoffInbox/>
                 <UploadBoundary>
                   <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
                     <AuthIntentResume />

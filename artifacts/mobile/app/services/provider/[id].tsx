@@ -1,3 +1,4 @@
+import { DigitalSafetyActions } from "@/components/DigitalSafetyActions";
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -14,7 +15,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { ServicesFeedCard } from "@/components/services/ServicesFeedCard";
+import { DigitalMarketplaceCard } from "@/components/services/DigitalMarketplaceCard";
 import { ServicesShell } from "@/components/services/ServicesShell";
 import { useGigFavorites } from "@/components/services/GigFavorites";
 import { useAuth } from "@/context/AuthContext";
@@ -62,6 +63,9 @@ export default function DigitalProviderProfileScreen() {
   const { token, user } = useAuth();
   const router = useRouter();
   const { width } = useWindowDimensions();
+  const serviceColumns = width >= 900 ? 3 : 2;
+  const serviceGap = 10;
+  const serviceCardWidth = Math.floor((width - 32 - serviceGap * (serviceColumns - 1)) / serviceColumns);
   const params = useLocalSearchParams<{ id?: string; tab?: string }>();
   const routeKey = String(params.id || "").trim();
   const initialTab = (String(params.tab || "services") as TabKey) || "services";
@@ -176,7 +180,12 @@ export default function DigitalProviderProfileScreen() {
   }
 
   async function onShare() {
-    const url = `https://flexamarket.com${sharePath}`;
+    // Prefer first published gig OG card when available (shows cover image).
+    const gigId =
+      gigs.find((g) => String(g.status) === "published")?.id || gigs[0]?.id || null;
+    const url = gigId
+      ? `https://flexamarket.com/api/og/services/digital/${gigId}`
+      : `https://flexamarket.com${sharePath}`;
     try {
       await Share.share({
         message: `${profile?.displayName || "Flexa Services"} — ${url}`,
@@ -321,6 +330,7 @@ export default function DigitalProviderProfileScreen() {
             </Pressable>
             {isOwner ? (
               <Pressable
+                hitSlop={6}
                 style={styles.coverCam}
                 onPress={() => router.push("/services/provider/edit" as any)}
                 testID="provider-cover-edit"
@@ -345,13 +355,14 @@ export default function DigitalProviderProfileScreen() {
             {!isOwner ? (
               <View style={styles.actionBtns}>
                 <Pressable
+                  hitSlop={2}
                   style={[styles.iconBtn, favorited && styles.iconBtnOn]}
                   onPress={() => providerId > 0 && toggleProviderFavorite(providerId)}
                   testID="provider-favorite"
                 >
                   <Feather name="heart" size={20} color={favorited ? C.white : C.green} />
                 </Pressable>
-                <Pressable style={styles.iconBtn} onPress={() => void onShare()} testID="provider-share">
+                <Pressable hitSlop={2} style={styles.iconBtn} onPress={() => void onShare()} testID="provider-share">
                   <Feather name="share" size={20} color={C.green} />
                 </Pressable>
               </View>
@@ -451,25 +462,55 @@ export default function DigitalProviderProfileScreen() {
                     {t("services_noDigitalListings") || "No services published yet."}
                   </Text>
                 ) : (
-                  gigs.map((g) => (
-                    <ServicesFeedCard
-                      key={g.id}
-                      id={g.id}
-                      title={g.title}
-                      imageUrl={g.coverImage}
-                      formattedPrice={formatDigitalStartingPrice(g)}
-                      hideProviderHeader
-                      onOpen={() => router.push(`/services/digital/${g.id}` as any)}
-                      onEdit={
-                        isOwner
-                          ? () => router.push(`/services/digital/sell?id=${g.id}` as any)
-                          : undefined
-                      }
-                      onDelete={isOwner ? () => confirmDeleteGig(g) : undefined}
-                      onMenu={isOwner ? () => ownerGigMenu(g) : undefined}
-                      testID={`provider-service-${g.id}`}
-                    />
-                  ))
+                  <View style={styles.serviceGrid}>
+                    {gigs.map((g) => (
+                      <View
+                        key={g.id}
+                        style={[styles.serviceCard, { width: serviceCardWidth }]}
+                        testID={`provider-service-${g.id}`}
+                      >
+                        <DigitalMarketplaceCard
+                          id={g.id}
+                          width={serviceCardWidth}
+                          title={g.title}
+                          imageUrl={g.coverImage}
+                          formattedPrice={formatDigitalStartingPrice(g)}
+                          rating={g.avgRating}
+                          reviewCount={g.reviewCount}
+                          providerName={profile.displayName}
+                          providerAvatarUrl={profile.avatarUrl}
+                          onOpen={() => router.push(`/services/digital/${g.id}` as any)}
+                        />
+                        <Text style={styles.servicePriceLine} numberOfLines={1}>
+                          {t("services_startingFromShort") || "À partir de"} {formatDigitalStartingPrice(g)}
+                        </Text>
+                        {isOwner ? (
+                          <View style={styles.serviceOwnerRow}>
+                            <Pressable
+                              style={styles.serviceEdit}
+                              onPress={() => router.push(`/services/digital/sell?id=${g.id}` as any)}
+                              testID={`provider-service-edit-${g.id}`}
+                            >
+                              <Feather name="edit-2" size={12} color={C.green} />
+                              <Text style={styles.serviceEditText} numberOfLines={1}>
+                                {t("services_editShort") || "Modifier"}
+                              </Text>
+                            </Pressable>
+                            <Pressable
+                              style={styles.serviceDelete}
+                              onPress={() => confirmDeleteGig(g)}
+                              testID={`provider-service-delete-${g.id}`}
+                            >
+                              <Feather name="trash-2" size={12} color="#b91c1c" />
+                              <Text style={styles.serviceDeleteText} numberOfLines={1}>
+                                {t("common_delete") || "Supprimer"}
+                              </Text>
+                            </Pressable>
+                          </View>
+                        ) : null}
+                      </View>
+                    ))}
+                  </View>
                 )}
               </View>
             ) : null}
@@ -666,6 +707,7 @@ export default function DigitalProviderProfileScreen() {
               </View>
             ) : null}
           </View>
+          {profile && !isOwner ? <DigitalSafetyActions sellerId={providerId} /> : null}
         </ScrollView>
       )}
 
@@ -790,6 +832,47 @@ const styles = StyleSheet.create({
   tabText: { fontSize: 13, fontWeight: "700", color: C.ink },
   tabTextOn: { color: C.white },
   tabBody: { paddingHorizontal: 16, paddingTop: 16 },
+  serviceGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  serviceCard: {
+    backgroundColor: C.white,
+    borderRadius: 14,
+    paddingBottom: 8,
+  },
+  servicePriceLine: {
+    marginTop: 6,
+    paddingHorizontal: 2,
+    fontSize: 12,
+    fontWeight: "800",
+    color: C.green,
+  },
+  serviceOwnerRow: { marginTop: 6, flexDirection: "row", gap: 6 },
+  serviceEdit: {
+    flex: 1,
+    minHeight: 30,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: C.green,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 4,
+    paddingHorizontal: 6,
+  },
+  serviceEditText: { color: C.green, fontWeight: "800", fontSize: 11 },
+  serviceDelete: {
+    flex: 1,
+    minHeight: 30,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: "#FECACA",
+    backgroundColor: "#FEF2F2",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 4,
+    paddingHorizontal: 6,
+  },
+  serviceDeleteText: { color: "#b91c1c", fontWeight: "800", fontSize: 11 },
   mesServicesRow: {
     flexDirection: "row",
     alignItems: "center",

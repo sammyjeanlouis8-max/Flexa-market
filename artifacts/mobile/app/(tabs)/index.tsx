@@ -4,7 +4,7 @@
  * No secondary product strip / quick-entry row (Orders & Favorites live in Account).
  */
 import { Feather } from "@expo/vector-icons";
-import { ResizeMode, Video } from "expo-av";
+import { Audio, ResizeMode, Video } from "expo-av";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -15,6 +15,10 @@ import {
   AppState,
   Dimensions,
   FlatList,
+  Modal,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -24,6 +28,9 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import { addFavorite } from "@/lib/favoritesApi";
+import { blockUser } from "@/lib/engagementApi";
+import { reportListing } from "@/lib/videosApi";
 import { HomeProductCard } from "@/components/HomeProductCard";
 import { SearchBar } from "@/components/SearchBar";
 import { SkeletonCard } from "@/components/SkeletonCard";
@@ -43,12 +50,13 @@ import {
   recordListingBoostImpression,
   type Listing,
 } from "@/lib/api";
+import { hasMinRole } from "@/lib/adminAccess";
 import { FEED_TABS, WHY_REASON_LABELS, type FeedMode } from "@/lib/feedModes";
 import { getOrCreateBoostGuestId } from "@/lib/boostGuestId";
 import { COUNTRY_FLAGS } from "@/lib/countries";
 import { useTabContentPaddingBottom } from "@/hooks/useTabContentInsets";
 import { getGridMetrics } from "@/lib/getGridMetrics";
-import { resolveMediaUrl } from "@/lib/mediaUrl";
+import { resolveMediaUrl, toPlayableVideoUrl } from "@/lib/mediaUrl";
 import { planBoosts } from "@/lib/planBoosts";
 import {
   fetchVideosFeed,
@@ -57,6 +65,8 @@ import {
   type PromoVideo,
 } from "@/lib/videosApi";
 
+/** Approx. scroll Y past which the 3-up promo strip leaves the viewport. */
+const PROMO_STRIP_SCROLL_AWAY_Y = 240;
 type Category = {
   id: number | string;
   name: string;
@@ -68,7 +78,7 @@ const FOREST = "#146C43";
 const MINT = "#ECFDF5";
 const FEED_ACCENT = "#00583B";
 
-/** Homepage promo cell: fire impression only after ≥50% visible for ≥1s. */
+/** Homepage promo cell: fire impression after ≥50% visible ≥1s; muted loop while in view. */
 function HomePromoVideoCell({
   video,
   badgeLabel,
@@ -90,30 +100,46 @@ function HomePromoVideoCell({
   const firedRef = useRef(alreadyImpressed);
   const videoRef = useRef<Video>(null);
   const [posterFailed, setPosterFailed] = useState(false);
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const [inView, setInView] = useState(false);
+  const [appActive, setAppActive] = useState(AppState.currentState === "active");
   const posterUri = resolvePromoVideoPoster(video);
-  // Always keep the Video Promo tile — still poster when present, else first frame.
-  const useVideoFrame = !posterUri || posterFailed;
+  const playableUrl = toPlayableVideoUrl(video.videoUrl) || video.videoUrl?.trim() || "";
+  // Always keep the Video Promo tile — muted loop when URL exists; poster otherwise.
+  const canPlay = Boolean(playableUrl) && failedUrl !== playableUrl;
+  const shouldPlay = canPlay && inView && appActive && impressionsEnabled;
+  useEffect(() => { setPosterFailed(false); }, [posterUri]);
 
   useEffect(() => {
-    if (!impressionsEnabled || firedRef.current) return;
+    const sub = AppState.addEventListener("change", (next) => {
+      setAppActive(next === "active");
+    });
+    return () => sub.remove();
+  }, []);
+
+  // iOS silent switch must not block muted in-tile product/promo loops.
+  useEffect(() => {
+    if (!shouldPlay) return;
+    void Audio.setAudioModeAsync({ playsInSilentModeIOS: true }).catch(() => {});
+  }, [shouldPlay]);
+  useEffect(() => {
     const tickMs = 250;
     const interval = setInterval(() => {
-      if (firedRef.current) {
-        clearInterval(interval);
-        return;
-      }
       cellRef.current?.measureInWindow((_x, y, width, height) => {
-        if (!width || !height || firedRef.current) return;
+        if (!width || !height) return;
         const screenH = Dimensions.get("window").height;
         const visible = Math.max(0, Math.min(y + height, screenH) - Math.max(y, 0));
         const ratio = visible / height;
-        if (ratio >= 0.5) {
+        const nowInView = ratio >= 0.5;
+        setInView(nowInView);
+
+        if (!impressionsEnabled || firedRef.current) return;
+        if (nowInView) {
           const next = (visibleMsRef.current.get(video.id) || 0) + tickMs;
           visibleMsRef.current.set(video.id, next);
           if (next >= 1000) {
             firedRef.current = true;
             visibleMsRef.current.delete(video.id);
-            clearInterval(interval);
             onImpressed(video.id);
           }
         } else {
@@ -138,23 +164,24 @@ function HomePromoVideoCell({
         onPress={onOpen}
         testID={`home-promo-video-${video.id}`}
       >
-        {useVideoFrame && video.videoUrl ? (
+        {canPlay ? (
           <Video
             ref={videoRef}
-            source={{ uri: video.videoUrl }}
+            source={{ uri: playableUrl }}
             style={promoStyles.poster}
             resizeMode={ResizeMode.COVER}
-            shouldPlay={false}
-            onLoad={() => {
-              // Seek only after the source loads. Never play during feed startup.
-              void videoRef.current?.setPositionAsync(0).catch(() => {});
-            }}
+            shouldPlay={shouldPlay}
             isMuted
-            isLooping={false}
+            isLooping
             useNativeControls={false}
+            usePoster={Boolean(posterUri) && !posterFailed}
+            posterSource={posterUri && !posterFailed ? { uri: posterUri } : undefined}
+            posterStyle={promoStyles.poster}
             pointerEvents="none"
+            onError={() => setFailedUrl(playableUrl)}
+            testID={`home-promo-video-${video.id}-player`}
           />
-        ) : posterUri ? (
+        ) : posterUri && !posterFailed ? (
           <Image
             source={{ uri: posterUri }}
             style={promoStyles.poster}
@@ -165,9 +192,11 @@ function HomePromoVideoCell({
         ) : (
           <View style={[promoStyles.poster, { backgroundColor: "#1A1A1A" }]} />
         )}
-        <View style={promoStyles.play} pointerEvents="none">
-          <Feather name="play" size={22} color="#FFFFFF" />
-        </View>
+        {!shouldPlay ? (
+          <View style={promoStyles.play} pointerEvents="none">
+            <Feather name="play" size={22} color="#FFFFFF" />
+          </View>
+        ) : null}
         <Text style={promoStyles.badge} pointerEvents="none">
           {badgeLabel}
         </Text>
@@ -178,16 +207,27 @@ function HomePromoVideoCell({
 
 function formatPrice(listing: Listing) {
   const n = Number(listing.price || 0);
-  const cur = listing.currency === "HTG" ? "G" : listing.currency === "DOP" ? "RD$" : "$";
-  return `${cur}${n.toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
+  const currency = listing.currency?.toUpperCase() || "USD";
+  return `${n.toLocaleString(undefined, { maximumFractionDigits: 2 })} ${currency}`;
 }
+
+const categoryLabels: Record<string, string[]> = {
+  "Appliances": ["Électroménager", "Aparèy kay", "Electrodomésticos"],
+  "Art & Collectibles": ["Art et collections", "Atizay ak koleksyon", "Arte y colecciones"],
+  "Baby & Kids": ["Bébé et enfants", "Tibebe ak timoun", "Bebés y niños"],
+  "Beauty & Health": ["Beauté et santé", "Bote ak sante", "Belleza y salud"],
+  "Books & Education": ["Livres et éducation", "Liv ak edikasyon", "Libros y educación"],
+  "Electronics": ["Électronique", "Elektwonik", "Electrónica"],
+  "Fashion": ["Mode", "Mòd", "Moda"],
+  "Food & Agriculture": ["Alimentation et agriculture", "Manje ak agrikilti", "Alimentos y agricultura"],
+};
 
 export default function HomeTab() {
   const router = useRouter();
   const { token, user } = useAuth();
   const { t, lang } = useLanguage();
   const { country, isAllCountries, isReady } = useMarketplace();
-  const { width: windowWidth } = useWindowDimensions();
+  const { width: windowWidth, fontScale } = useWindowDimensions();
   const gridMetrics = useMemo(() => getGridMetrics(windowWidth), [windowWidth]);
 
   const [query, setQuery] = useState("");
@@ -205,35 +245,71 @@ export default function HomeTab() {
   const [paginationError, setPaginationError] = useState<string | null>(null);
   const requestVersion = useRef(0);
   const loadingMoreRef = useRef(false);
-  /** Listing ids currently ≥50% visible — drives muted in-grid product video. */
-  const [visibleProductIds, setVisibleProductIds] = useState<Set<number>>(() => new Set());
+  /**
+   * Single listing id eligible for muted in-grid product video.
+   * Covers promo-strip fillers (web Today's Picks) + FlatList tiles.
+   * Sticky: keep the current id while it stays viewable (reduces flicker).
+   */
+  const [activeProductVideoId, setActiveProductVideoId] = useState<number | null>(null);
+  const homeScrollYRef = useRef(0);
+  const homePromoFillersRef = useRef<Listing[]>([]);
+  const pickFirstListingVideoId = useCallback((rows: Listing[]) => {
+    for (const row of rows) {
+      if (row?.id != null && toPlayableVideoUrl(row.listingVideoUrl)) {
+        return Number(row.id);
+      }
+    }
+    return null;
+  }, []);
   const onViewableProductsChanged = useRef(
     ({ viewableItems }: { viewableItems: Array<{ item?: Listing; isViewable?: boolean }> }) => {
-      const next = new Set<number>();
-      for (const row of viewableItems) {
-        if (!row?.isViewable || row.item?.id == null) continue;
-        next.add(Number(row.item.id));
-      }
-      setVisibleProductIds((prev) => {
-        if (prev.size === next.size) {
-          let same = true;
-          for (const id of next) {
-            if (!prev.has(id)) {
-              same = false;
-              break;
-            }
-          }
-          if (same) return prev;
+      const videoRows = viewableItems.filter(
+        (row) =>
+          row?.isViewable &&
+          row.item?.id != null &&
+          !!toPlayableVideoUrl(row.item.listingVideoUrl),
+      );
+      setActiveProductVideoId((prev) => {
+        if (prev != null && videoRows.some((row) => Number(row.item!.id) === prev)) {
+          return prev;
         }
-        return next;
+        if (videoRows.length) {
+          const next = Number(videoRows[0]!.item!.id);
+          return prev === next ? prev : next;
+        }
+        // FlatList viewability ignores ListHeaderComponent — restore promo-strip
+        // product video while the strip is still on screen (web Today's Picks).
+        if (homeScrollYRef.current < PROMO_STRIP_SCROLL_AWAY_Y) {
+          const fillerId = (() => {
+            for (const row of homePromoFillersRef.current) {
+              if (row?.id != null && toPlayableVideoUrl(row.listingVideoUrl)) {
+                return Number(row.id);
+              }
+            }
+            return null;
+          })();
+          return prev === fillerId ? prev : fillerId;
+        }
+        return prev === null ? prev : null;
       });
     },
   ).current;
   const productViewabilityConfig = useRef({
-    itemVisiblePercentThreshold: 50,
+    itemVisiblePercentThreshold: 60,
     minimumViewTime: 120,
+    waitForInteraction: false,
   }).current;
 
+  // Leaving Accueil must stop in-grid autoplay (tab bar keeps the screen mounted).
+  useFocusEffect(
+    useCallback(() => {
+      void Audio.setAudioModeAsync({ playsInSilentModeIOS: true }).catch(() => {});
+      return () => setActiveProductVideoId(null);
+    }, []),
+  );
+
+  // Staff / All Countries use discovery — start on Nouveautés so new same-country
+  // posts are not buried under a misleading "Pour toi" tab label.
   const [feedMode, setFeedMode] = useState<FeedMode>("for_you");
   const [feedProducts, setFeedProducts] = useState<Listing[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
@@ -259,9 +335,18 @@ export default function HomeTab() {
   const promoVisibleMs = useRef<Map<number, number>>(new Map());
 
   const filtered = Boolean(submittedQuery.trim() || activeCategory);
+  // Match web Home: staff/admins use discovery (Featured / PROMAX), not Pour toi.
+  // Otherwise Super Admin sees a personalized mix that hides newly published products
+  // that already appear on flexamarket.com Featured Products.
+  const isStaffHome = hasMinRole(user, "admin");
   const usePersonalizedFeed = Boolean(
-    token && user && isReady && !filtered && !isAllCountries,
+    token && user && isReady && !filtered && !isAllCountries && !isStaffHome,
   );
+
+  useEffect(() => {
+    if (!(isStaffHome || isAllCountries)) return;
+    setFeedMode((current) => (current === "for_you" ? "newest" : current));
+  }, [isStaffHome, isAllCountries]);
 
   const baseRows = useMemo(() => {
     // Prefer personalized pages, but never strand the home grid on an empty
@@ -441,23 +526,31 @@ export default function HomeTab() {
     [lang, t],
   );
 
+  const [menu, setMenu] = useState<{ title: string; actions: {
+    text: string; style?: string; onPress?: () => void;
+  }[] } | null>(null);
   const openProductMenu = useCallback(
     (item: Listing) => {
       if (!token) {
         router.push("/auth/login");
         return;
       }
-      Alert.alert(item.title, undefined, [
+      const fail = () => Alert.alert(t("services_genericError"));
+      const report = (reason: string) => {
+        void reportListing(item.id, reason, { token })
+          .then(() => Alert.alert(t("product_reported"))).catch(fail);
+      };
+      setMenu({ title: item.title, actions: [
         {
           text: t("market_addToFavorites"),
-          onPress: () =>
-            router.push({ pathname: "/listing/[id]", params: { id: String(item.id) } }),
+          onPress: () => void addFavorite(item.id, { token })
+            .then(() => Alert.alert(t("product_saved"))).catch(fail),
         },
         {
           text: t("market_shareProduct"),
           onPress: () => {
             void Share.share({
-              message: `${item.title} — https://flexamarket.com/listing/${item.id}`,
+              message: `${item.title} — https://flexamarket.com/api/og/${item.id}`,
             }).catch(() => {});
           },
         },
@@ -491,17 +584,32 @@ export default function HomeTab() {
         },
         {
           text: t("market_reportProduct"),
-          onPress: () =>
-            router.push({ pathname: "/listing/[id]", params: { id: String(item.id) } }),
+          onPress: () => Alert.alert(t("market_reportProduct"), item.title, [
+            { text: t("product_fraud"), onPress: () => report("Suspected scam or fraud") },
+            { text: t("product_abuse"), onPress: () => report("Inappropriate or abusive content") },
+            { text: t("cancel"), style: "cancel" },
+          ]),
         },
         {
           text: t("market_whyThisProduct"),
           onPress: () => explainWhy(item),
         },
+        ...(item.sellerId && item.sellerId !== user?.id ? [{
+          text: t("product_blockSeller"), style: "destructive",
+          onPress: () => Alert.alert(t("product_blockSeller"), item.sellerName ?? "", [
+            { text: t("cancel"), style: "cancel" },
+            { text: t("product_blockSeller"), style: "destructive", onPress: () => {
+              void blockUser(item.sellerId!, token).then(() => {
+                setListings(prev => prev.filter(row => row.sellerId !== item.sellerId));
+                setFeedProducts(prev => prev.filter(row => row.sellerId !== item.sellerId));
+              }).catch(fail);
+            } },
+          ]),
+        }] : []),
         { text: t("cancel") || "Cancel", style: "cancel" },
-      ]);
+      ] });
     },
-    [token, t, router, explainWhy],
+    [token, t, router, explainWhy, user?.id],
   );
 
   const loadHomePromos = useCallback(
@@ -575,17 +683,24 @@ export default function HomeTab() {
 
   // Fill only empty promo slots with products. Do NOT exclude products whose
   // numeric id collides with a video id — they are separate entity spaces.
+  // Prefer listings that already have a product video so the strip matches web
+  // Today's Picks muted autoplay (TikTok Shop).
   const homePromoFillers = useMemo(() => {
     const remainingSlots = Math.max(0, 3 - homePromoVideos.length);
     if (remainingSlots === 0) return [];
     const seen = new Set<number>();
-    return homeRows
-      .filter((item) => {
-        if (seen.has(item.id)) return false;
-        seen.add(item.id);
-        return true;
-      })
-      .slice(0, remainingSlots);
+    const unique = homeRows.filter((item) => {
+      if (seen.has(item.id)) return false;
+      seen.add(item.id);
+      return true;
+    });
+    const withVideo: Listing[] = [];
+    const withoutVideo: Listing[] = [];
+    for (const item of unique) {
+      if (toPlayableVideoUrl(item.listingVideoUrl)) withVideo.push(item);
+      else withoutVideo.push(item);
+    }
+    return [...withVideo, ...withoutVideo].slice(0, remainingSlots);
   }, [homePromoVideos.length, homeRows]);
 
   const homePromoFillerIds = useMemo(
@@ -593,6 +708,45 @@ export default function HomeTab() {
     [homePromoFillers],
   );
 
+  homePromoFillersRef.current = homePromoFillers;
+
+  // Seed autoplay without waiting for a FlatList scroll — promo fillers live in
+  // ListHeaderComponent and never appear in onViewableItemsChanged.
+  useEffect(() => {
+    const fillerVideoId = pickFirstListingVideoId(homePromoFillers);
+    if (fillerVideoId != null && homeScrollYRef.current < PROMO_STRIP_SCROLL_AWAY_Y) {
+      setActiveProductVideoId((prev) => prev ?? fillerVideoId);
+      return;
+    }
+    const feedRows = homeRows.filter((item) => !homePromoFillerIds.has(item.id));
+    const feedVideoId = pickFirstListingVideoId(feedRows);
+    if (feedVideoId != null) {
+      setActiveProductVideoId((prev) => prev ?? feedVideoId);
+    }
+  }, [homePromoFillers, homeRows, homePromoFillerIds, pickFirstListingVideoId]);
+
+  const onHomeScroll = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      const y = event.nativeEvent.contentOffset.y;
+      homeScrollYRef.current = y;
+      if (y < PROMO_STRIP_SCROLL_AWAY_Y) {
+        const fillerVideoId = pickFirstListingVideoId(homePromoFillersRef.current);
+        // Prefer strip product video while the strip is on screen (web Today's Picks).
+        if (fillerVideoId != null) {
+          setActiveProductVideoId((prev) =>
+            prev === fillerVideoId ? prev : fillerVideoId,
+          );
+        }
+        return;
+      }
+      setActiveProductVideoId((prev) => {
+        if (prev == null) return prev;
+        if (homePromoFillerIds.has(prev)) return null;
+        return prev;
+      });
+    },
+    [homePromoFillerIds, pickFirstListingVideoId],
+  );
   const count = filtered ? 0 : slides.length;
 
   const hero = count ? slides[slide % count] : undefined;
@@ -945,7 +1099,7 @@ export default function HomeTab() {
           <View style={[promoStyles.placeholder, { width: "46%", height: 18 }]} />
           <View style={styles.catGrid}>
             {Array.from({ length: 8 }, (_, i) => (
-              <View key={i} style={styles.catTile}>
+              <View key={i} style={[styles.catTile, (windowWidth < 360 || fontScale > 1.15) && { width: "32%" }]}>
                 <View style={[styles.catTileIconWrap, promoStyles.placeholder]} />
                 <View style={[promoStyles.placeholder, { width: "70%", height: 11 }]} />
               </View>
@@ -956,7 +1110,7 @@ export default function HomeTab() {
         <View style={styles.section}>
           <View style={styles.sectionHead}>
             <Text style={styles.sectionTitle}>{t("market_shopByCategory")}</Text>
-            <Pressable testID="auto-index-1eeb6e8c" onPress={() => router.push("/search")} style={styles.seeAll}>
+            <Pressable testID="auto-index-1eeb6e8c" onPress={() => router.navigate({ pathname: "/search", params: { category: "all", browseIntent: String(Date.now()) } } as any)} style={styles.seeAll}>
               <Text style={styles.seeAllText}>{t("seeAll")}</Text>
               <Feather name="chevron-right" size={14} color={colors.flexaGreen} />
             </Pressable>
@@ -966,16 +1120,16 @@ export default function HomeTab() {
               <Pressable
                 testID={`home-cat-${cat.slug}`}
                 key={String(cat.id)}
-                style={styles.catTile}
+                style={[styles.catTile, (windowWidth < 360 || fontScale > 1.15) && { width: "32%" }]}
                 onPress={() => {
-                  router.push({ pathname: "/search", params: { category: cat.slug } } as any);
+                  router.navigate({ pathname: "/search", params: { category: cat.slug, browseIntent: String(Date.now()) } } as any);
                 }}
               >
                 <View style={styles.catTileIconWrap}>
                   <Text style={styles.catTileIcon}>{cat.icon || "📦"}</Text>
                 </View>
                 <Text style={styles.catTileName} numberOfLines={2}>
-                  {cat.name}
+                  {cat.slug === "real-estate" ? t("market.real-estate") : categoryLabels[cat.name]?.[["fr", "ht", "es"].indexOf(lang)] ?? cat.name}
                 </Text>
               </Pressable>
             ))}
@@ -1006,10 +1160,12 @@ export default function HomeTab() {
             <View key={`promo-fill-${item.id}`} style={promoStyles.cell}>
               <HomeProductCard
                 imageUrl={resolveMediaUrl(item.images?.[0]) || ""}
+                moreImages={item.images?.slice(1).map(url => resolveMediaUrl(url) || "")}
+                city={item.city}
                 formattedPrice={formatPrice(item)}
                 title={item.title}
-                videoUrl={resolveMediaUrl(item.listingVideoUrl) || null}
-                videoActive
+                videoUrl={toPlayableVideoUrl(item.listingVideoUrl) || null}
+                videoActive={activeProductVideoId === item.id}
                 imageOnly
                 sponsored={item.isBoosted === true}
                 onOpen={() =>
@@ -1077,7 +1233,7 @@ export default function HomeTab() {
 
       {feedError && usePersonalizedFeed && homeRows.length === 0 ? (
         <View style={{ gap: 8, paddingBottom: 4 }}>
-          <Text style={styles.error}>{feedError}</Text>
+          <Text style={styles.error}>{t("market_feedUnavailable")}</Text>
           <Pressable
             onPress={() => {
               resetFeedSession();
@@ -1091,21 +1247,51 @@ export default function HomeTab() {
         </View>
       ) : null}
 
-      {error ? <Text style={styles.error}>{error}</Text> : null}
+      {error && homeRows.some(item => !homePromoFillerIds.has(item.id)) ? (
+        <Text style={styles.error}>{t("market_loadRetryHint")}</Text>
+      ) : null}
     </View>
   );
 
   return (
     <View style={styles.root}>
+      <Modal transparent visible={!!menu} animationType="none" onRequestClose={() => setMenu(null)}>
+        <View style={{ flex: 1, justifyContent: "flex-end", backgroundColor: "#0006" }}>
+          <Pressable style={{ flex: 1 }} accessibilityLabel={t("cancel")} onPress={() => setMenu(null)} />
+          <ScrollView style={{ maxHeight: "85%", backgroundColor: "white", borderRadius: 18 }}
+            contentContainerStyle={{ padding: 20, paddingBottom: 44 }}>
+            <Text style={styles.sectionTitle} numberOfLines={2}>{menu?.title}</Text>
+            {menu?.actions.map(action => (
+              <Pressable key={action.text} accessibilityRole="button"
+                style={{ minHeight: 48, justifyContent: "center" }}
+                onPress={() => { setMenu(null); action.onPress?.(); }}>
+                <Text style={{ fontSize: 17, color: action.style === "destructive" ? "#b91c1c" : FOREST }}>{action.text}</Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        </View>
+      </Modal>
       <View style={styles.homeChrome} testID="home-sticky-chrome">
         <AppHeader />
         <View style={styles.stickySearch} testID="home-sticky-search">
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <View style={{ flex: 1 }}>
           <SearchBar
             value={query}
             onChangeText={setQuery}
             onSubmit={runSearch}
             placeholder={t("market_searchPlaceholder") || "Search products..."}
           />
+          </View>
+      <Pressable
+        style={styles.fab}
+        onPress={() => router.push("/calculator")}
+        accessibilityLabel="CalcAI"
+        testID="fab-calcai"
+      >
+        <Feather name="cpu" size={22} color="#FFFFFF" />
+      </Pressable>
+          </View>
         </View>
       </View>
       {(loading || (feedLoading && usePersonalizedFeed && feedProducts.length === 0))
@@ -1143,16 +1329,21 @@ export default function HomeTab() {
           initialNumToRender={8}
           maxToRenderPerBatch={8}
           windowSize={7}
-          removeClippedSubviews
+          updateCellsBatchingPeriod={50}
+          removeClippedSubviews={Platform.OS === "android"}
           viewabilityConfig={productViewabilityConfig}
           onViewableItemsChanged={onViewableProductsChanged}
+          onScroll={onHomeScroll}
+          scrollEventThrottle={16}
           renderItem={({ item }) => (
             <HomeProductCard
               imageUrl={resolveMediaUrl(item.images?.[0]) || ""}
+                moreImages={item.images?.slice(1).map(url => resolveMediaUrl(url) || "")}
+                city={item.city}
               formattedPrice={formatPrice(item)}
               title={item.title}
-              videoUrl={resolveMediaUrl(item.listingVideoUrl) || null}
-              videoActive={visibleProductIds.has(item.id)}
+              videoUrl={toPlayableVideoUrl(item.listingVideoUrl) || null}
+              videoActive={activeProductVideoId === item.id}
               width={gridMetrics.cardWidth}
               sponsored={item.isBoosted === true}
               onMenuPress={
@@ -1204,7 +1395,7 @@ export default function HomeTab() {
               <ActivityIndicator style={{ marginVertical: 16 }} color={colors.flexaGreen} />
             ) : paginationError ? (
               <View style={{ paddingVertical: 16, alignItems: "center", gap: 8 }}>
-                <Text style={styles.error}>{paginationError}</Text>
+                <Text style={styles.error}>{t("market_moreUnavailable")}</Text>
                 <Pressable
                   onPress={() => void loadMore()}
                   style={styles.emptyCta}
@@ -1228,7 +1419,7 @@ export default function HomeTab() {
                 </Text>
                 <Text style={styles.empty}>
                   {error
-                    ? error
+                    ? t("market_loadRetryHint")
                     : (t("market_noListingsCountry") || "No products for {country}.").replace(
                         "{country}",
                         isAllCountries ? (t("market_allCountries") || "All Countries") : country,
@@ -1256,14 +1447,7 @@ export default function HomeTab() {
         />
       )}
 
-      <Pressable
-        style={styles.fab}
-        onPress={() => router.push("/calculator")}
-        accessibilityLabel="CalcAI"
-        testID="fab-calcai"
-      >
-        <Feather name="cpu" size={22} color="#FFFFFF" />
-      </Pressable>
+
     </View>
   );
 }
@@ -1484,11 +1668,11 @@ const styles = StyleSheet.create({
   },
   catTileIcon: { fontSize: 18 },
   catTileName: {
-    fontSize: 9,
+    fontSize: 12,
     fontWeight: "600",
     textAlign: "center",
     color: "#334155",
-    lineHeight: 11,
+    lineHeight: 16,
   },
   signInBanner: {
     flexDirection: "row",
@@ -1540,13 +1724,9 @@ const styles = StyleSheet.create({
   },
   skeletons: { flex: 1 },
   fab: {
-    position: "absolute",
-    right: 10,
-    // Keep FAB clear of the 2×2 product meta on short viewports
-    bottom: 88,
-    width: 46,
-    height: 46,
-    borderRadius: 23,
+    height: 48,
+    width: 48,
+    borderRadius: 24,
     backgroundColor: colors.flexaOrange,
     alignItems: "center",
     justifyContent: "center",

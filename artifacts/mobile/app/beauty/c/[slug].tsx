@@ -1,7 +1,7 @@
 import { Feather } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import * as Location from "expo-location";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Image,
@@ -18,10 +18,17 @@ import { BeautyCountryPicker } from "@/components/beauty/BeautyCountryPicker";
 import { BeautyShell } from "@/components/beauty/BeautyShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { networkErrorLabel } from "@/lib/i18nLabel";
 import { useMarketplace } from "@/context/MarketplaceContext";
-import { hasMinRole } from "@/lib/adminAccess";
 import { beautyCategoryBySlug } from "@/lib/beautyCategoriesCatalog";
-import { fetchBeautyBusinesses, type BeautyBusiness } from "@/lib/beautyApi";
+import {
+  addBeautyFavorite,
+  fetchBeautyBusinesses,
+  fetchBeautyFavorites,
+  removeBeautyFavorite,
+  type BeautyBusiness,
+} from "@/lib/beautyApi";
+import { resolveBeautyBrowseCountry } from "@/lib/beautyBrowseCountry";
 import { beautyTheme as T } from "@/lib/beautyTheme";
 
 export default function BeautyCategorySlugScreen() {
@@ -36,14 +43,10 @@ export default function BeautyCategorySlugScreen() {
   const insets = useSafeAreaInsets();
   const { slug } = useLocalSearchParams<{ slug?: string }>();
   const cat = beautyCategoryBySlug(String(slug || ""));
-  const staffBrowse = hasMinRole(user, "moderator");
-  // Staff: marketplace picker (incl. All Countries). Shoppers: profile country wins.
-  const browseCountry = staffBrowse && isAllCountries
-    ? undefined
-    : (
-      staffBrowse ? marketCountry || user?.country : user?.country || marketCountry
-    )?.trim() || undefined;
-  const allCountries = !!(staffBrowse && isAllCountries);
+  const requestVersion = useRef(0);
+  const browse = resolveBeautyBrowseCountry({ user, marketCountry });
+  const browseCountry = browse.country;
+  const allCountries = browse.allCountries;
 
   const goAdd = useCallback(() => {
     if (!token) {
@@ -63,9 +66,11 @@ export default function BeautyCategorySlugScreen() {
   const [homeService, setHomeService] = useState(() => !!beautyCategoryBySlug(String(slug || ""))?.mobileDelivery);
   const [openNow, setOpenNow] = useState(false);
   const [rows, setRows] = useState<BeautyBusiness[]>([]);
+  const [favoriteIds, setFavoriteIds] = useState<number[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [rawError, setError] = useState<string | null>(null);
+  const error = networkErrorLabel(rawError, t);
   const [lat, setLat] = useState<number | null>(null);
   const [lng, setLng] = useState<number | null>(null);
   const filtersActive = openNow || homeService || minRating > 0 || !!q.trim();
@@ -91,33 +96,35 @@ export default function BeautyCategorySlugScreen() {
   }, []);
 
   const load = useCallback(async () => {
+    const version = ++requestVersion.current;
     setLoading(true);
     setError(null);
     try {
-      setRows(
-        await fetchBeautyBusinesses(
-          {
-            q: q.trim() || undefined,
-            country: browseCountry,
-            allCountries,
-            categorySlug: cat?.slug,
-            openNow: openNow || undefined,
-            homeService: homeService || undefined,
-            minRating: minRating > 0 ? minRating : undefined,
-            nearby: lat != null && lng != null,
-            radiusKm: lat != null && lng != null ? 40 : undefined,
-            lat: lat ?? undefined,
-            lng: lng ?? undefined,
-            sortBy: lat != null && lng != null ? "distance" : "rating",
-          },
-          { token },
-        ),
+      const list = await fetchBeautyBusinesses(
+        {
+          q: q.trim() || undefined,
+          country: browseCountry,
+          allCountries,
+          categorySlug: cat?.slug,
+          openNow: openNow || undefined,
+          homeService: homeService || undefined,
+          minRating: minRating > 0 ? minRating : undefined,
+          nearby: lat != null && lng != null,
+          radiusKm: lat != null && lng != null ? 40 : undefined,
+          lat: lat ?? undefined,
+          lng: lng ?? undefined,
+          sortBy: lat != null && lng != null ? "distance" : "rating",
+        },
+        { token },
       );
+      if (version !== requestVersion.current) return;
+      setRows(list);
     } catch (e: any) {
+      if (version !== requestVersion.current) return;
       setError(e?.message || t("beauty_loadError"));
       setRows([]);
     } finally {
-      setLoading(false);
+      if (version === requestVersion.current) setLoading(false);
     }
   }, [token, browseCountry, allCountries, q, cat?.slug, openNow, homeService, minRating, lat, lng, t]);
 
@@ -127,6 +134,39 @@ export default function BeautyCategorySlugScreen() {
     }, 200);
     return () => clearTimeout(id);
   }, [load]);
+
+  useEffect(() => {
+    if (!token) {
+      setFavoriteIds([]);
+      return;
+    }
+    let cancelled = false;
+    fetchBeautyFavorites({ token })
+      .then((list) => {
+        if (!cancelled) setFavoriteIds(list.map((row) => row.id));
+      })
+      .catch(() => {
+        if (!cancelled) setFavoriteIds([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [token]);
+
+  async function toggleFavorite(id: number) {
+    if (!token) {
+      router.push("/auth/login" as any);
+      return;
+    }
+    const saved = favoriteIds.includes(id);
+    setFavoriteIds((prev) => (saved ? prev.filter((item) => item !== id) : [...prev, id]));
+    try {
+      if (saved) await removeBeautyFavorite(id, { token });
+      else await addBeautyFavorite(id, { token });
+    } catch {
+      setFavoriteIds((prev) => (saved ? [...prev, id] : prev.filter((item) => item !== id)));
+    }
+  }
 
   const title = cat ? (t(cat.labelKey) !== cat.labelKey ? t(cat.labelKey) : cat.slug) : tx("beauty_tabDiscover", "Discover");
   const subtitle = cat?.mobileDelivery
@@ -159,7 +199,7 @@ export default function BeautyCategorySlugScreen() {
         />
 
         <BeautyCountryPicker
-          value={isAllCountries ? marketCountry : browseCountry}
+          value={browse.allCountries ? "__ALL__" : browseCountry}
           onChange={(c) => {
             void setCountry(c);
           }}
@@ -245,39 +285,55 @@ export default function BeautyCategorySlugScreen() {
             </Pressable>
           </View>
         ) : (
-          rows.map((r) => (
-            <Pressable testID="auto-slug-b0f7161b"
-              key={r.id}
-              style={styles.card}
-              onPress={() => router.push(`/beauty/${r.id}` as any)}
-            >
-              <View style={styles.row}>
-                <View style={styles.thumb}>
-                  {r.coverUrl || r.logoUrl ? (
-                    <Image
-                      source={{ uri: (r.coverUrl || r.logoUrl) as string }}
-                      style={styles.thumbImg}
-                    />
-                  ) : null}
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.title}>{r.name}</Text>
-                  <Text style={styles.muted}>
+          <View style={styles.grid} testID="beauty-listing-grid">
+            {rows.map((r) => {
+              const open = !!r.openNow;
+              const saved = favoriteIds.includes(r.id);
+              return (
+                <Pressable
+                  key={r.id}
+                  style={styles.card}
+                  onPress={() => router.push(`/beauty/${r.id}` as any)}
+                  testID={`beauty-card-${r.id}`}
+                >
+                  <View style={styles.photo}>
+                    {r.coverUrl || r.logoUrl ? (
+                      <Image source={{ uri: (r.coverUrl || r.logoUrl) as string }} style={styles.thumbImg} />
+                    ) : null}
+                    <View style={[styles.badge, open ? styles.badgeOpen : styles.badgeClosed]}>
+                      <Text style={styles.badgeText}>
+                        {open ? tx("beauty_openBadge", "Ouvert") : tx("beauty_closed", "Fermé")}
+                      </Text>
+                    </View>
+                    <Pressable
+                      style={styles.heart}
+                      onPress={() => void toggleFavorite(r.id)}
+                      testID={`beauty-card-favorite-${r.id}`}
+                    >
+                      <Feather name="heart" size={14} color={saved ? T.primary : T.ink} />
+                    </Pressable>
+                  </View>
+                  <Text style={styles.title} numberOfLines={1}>{r.name}</Text>
+                  <Text style={styles.muted} numberOfLines={1}>
                     {(r.avgRating ?? 0) > 0 ? `★ ${(r.avgRating ?? 0).toFixed(1)} · ` : ""}
-                    {r.openNow ? tx("beauty_openNow", "Open now") : tx("beauty_closed", "Closed")}
-                    {` · ${r.city}`}
-                    {r.homeServiceAvailable ? ` · ${tx("beauty_homeService", "Mobile")}` : ""}
+                    {r.city}
                   </Text>
-                  <Pressable testID="auto-slug-847ce765"
+                  {r.homeServiceAvailable ? (
+                    <Text style={styles.muted} numberOfLines={1}>
+                      {tx("beauty_homeMobile", "À domicile / mobile")}
+                    </Text>
+                  ) : null}
+                  <Pressable
                     style={styles.book}
                     onPress={() => router.push(`/beauty/book?businessId=${r.id}` as any)}
+                    testID={`beauty-card-book-${r.id}`}
                   >
-                    <Text style={styles.bookText}>{tx("beauty_book", "Book")}</Text>
+                    <Text style={styles.bookText}>{tx("beauty_book", "Réserver")}</Text>
                   </Pressable>
-                </View>
-              </View>
-            </Pressable>
-          ))
+                </Pressable>
+              );
+            })}
+          </View>
         )}
       </ScrollView>
 
@@ -321,34 +377,56 @@ const styles = StyleSheet.create({
   chipOn: { backgroundColor: T.rose, borderColor: T.rose },
   chipText: { fontSize: 12, fontWeight: "700", color: T.ink },
   chipTextOn: { color: T.white },
+  grid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   card: {
+    width: "48%",
+    flexGrow: 1,
     backgroundColor: T.white,
-    borderRadius: 14,
-    padding: 12,
-    marginBottom: 8,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
+    borderRadius: 16,
+    padding: 8,
+    marginBottom: 4,
   },
-  row: { flexDirection: "row", gap: 12 },
-  thumb: {
-    width: 72,
-    height: 72,
+  photo: {
+    height: 118,
     borderRadius: 12,
-    backgroundColor: "rgba(139,69,87,0.08)",
+    backgroundColor: "rgba(0,88,59,0.08)",
     overflow: "hidden",
+    marginBottom: 8,
   },
   thumbImg: { width: "100%", height: "100%" },
-  title: { fontWeight: "800", color: T.ink, fontSize: 15 },
+  badge: {
+    position: "absolute",
+    left: 8,
+    top: 8,
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  badgeOpen: { backgroundColor: "#039855" },
+  badgeClosed: { backgroundColor: "#344054" },
+  badgeText: { color: "#fff", fontSize: 10, fontWeight: "800" },
+  heart: {
+    position: "absolute",
+    right: 8,
+    top: 8,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: "rgba(255,255,255,0.95)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  title: { fontWeight: "800", color: T.ink, fontSize: 14 },
   muted: { color: T.muted, fontSize: 12, marginTop: 2 },
   book: {
-    alignSelf: "flex-start",
     marginTop: 8,
     backgroundColor: T.rose,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
+    borderRadius: 999,
+    minHeight: 36,
+    alignItems: "center",
+    justifyContent: "center",
   },
-  bookText: { color: T.white, fontWeight: "800", fontSize: 12 },
+  bookText: { color: T.white, fontWeight: "800", fontSize: 13 },
   empty: {
     backgroundColor: T.white,
     borderRadius: 14,

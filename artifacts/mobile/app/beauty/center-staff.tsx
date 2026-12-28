@@ -5,6 +5,8 @@ import {
   ActivityIndicator,
   Alert,
   Image,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -33,7 +35,7 @@ const MINT = "#ECFDF5";
 const ORANGE = "#F97316";
 
 export default function BeautyCenterStaffScreen() {
-  const { t } = useLanguage();
+  const { t, tx } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
   const params = useLocalSearchParams<{ businessId?: string }>();
@@ -43,6 +45,7 @@ export default function BeautyCenterStaffScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [editingProId, setEditingProId] = useState<number | null>(null);
   const [fullName, setFullName] = useState("");
   const [role, setRole] = useState("staff");
   const [photoUrls, setPhotoUrls] = useState<string[]>([]);
@@ -68,20 +71,39 @@ export default function BeautyCenterStaffScreen() {
   );
 
   async function addStaff() {
-    if (!token || !fullName.trim()) return;
+    if (!token) return;
+    if (!fullName.trim()) {
+      setError(tx("beauty_staffNameRequired", "Enter the professional's name."));
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
-      const created = await createBeautyProfessional(
-        businessId,
-        {
-          fullName: fullName.trim(),
-          role: role.trim() || "staff",
-          photoUrl: photoUrls[0] || undefined,
-        },
-        { token },
-      );
-      setStaff((prev) => [...prev, created]);
+      if (editingProId != null) {
+        const updated = await updateBeautyProfessional(
+          businessId,
+          editingProId,
+          {
+            fullName: fullName.trim(),
+            role: role.trim() || "staff",
+            photoUrl: photoUrls[0] || undefined,
+          },
+          { token },
+        );
+        setStaff((prev) => prev.map((p) => (p.id === editingProId ? updated : p)));
+        setEditingProId(null);
+      } else {
+        const created = await createBeautyProfessional(
+          businessId,
+          {
+            fullName: fullName.trim(),
+            role: role.trim() || "staff",
+            photoUrl: photoUrls[0] || undefined,
+          },
+          { token },
+        );
+        setStaff((prev) => [...prev, created]);
+      }
       setFullName("");
       setRole("staff");
       setPhotoUrls([]);
@@ -126,6 +148,11 @@ export default function BeautyCenterStaffScreen() {
 
   return (
     <BeautyShell title={t("beauty_staff")} subtitle={t("beauty_staffManage")} scroll={false}>
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        keyboardVerticalOffset={Platform.OS === "ios" ? 90 : 0}
+      >
       <ScrollView
         keyboardShouldPersistTaps="handled"
         refreshControl={
@@ -175,7 +202,26 @@ export default function BeautyCenterStaffScreen() {
         ) : null}
 
         <View style={styles.form}>
-          <Text style={styles.label}>{t("beauty_addStaff")}</Text>
+          <View style={styles.rowBetween}>
+            <Text style={styles.label}>
+              {editingProId != null ? tx("beauty_staffEdit", "Edit professional") : t("beauty_addStaff")}
+            </Text>
+            {editingProId != null ? (
+              <Pressable
+                onPress={() => {
+                  setEditingProId(null);
+                  setFullName("");
+                  setRole("staff");
+                  setPhotoUrls([]);
+                  setError(null);
+                }}
+              >
+                <Text style={{ color: FOREST, fontWeight: "800", fontSize: 12 }}>
+                  {tx("beauty_staffCancelEdit", "Cancel edit")}
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
           <TextInput
             style={styles.input}
             value={fullName}
@@ -243,19 +289,20 @@ export default function BeautyCenterStaffScreen() {
                   {
                     key: "photos",
                     onPress: () => {
-                      // Re-open form with existing photo for replace via update
+                      setEditingProId(pro.id);
                       setFullName(pro.fullName);
                       setRole(pro.role || "staff");
                       setPhotoUrls(pro.photoUrl ? [pro.photoUrl] : []);
+                      setError(null);
                     },
                   },
                   {
                     key: "delete",
                     onPress: () =>
-                      Alert.alert(t("beauty_deleteModel") || "Delete model?", pro.fullName, [
-                        { text: "Cancel", style: "cancel" },
+                      Alert.alert(tx("beauty_deleteStaffConfirm", "Delete professional?"), pro.fullName, [
+                        { text: tx("common_cancel", "Cancel"), style: "cancel" },
                         {
-                          text: "Delete",
+                          text: tx("common_delete", "Delete"),
                           style: "destructive",
                           onPress: () => {
                             void (async () => {
@@ -263,6 +310,12 @@ export default function BeautyCenterStaffScreen() {
                               try {
                                 await deleteBeautyProfessional(businessId, pro.id, { token });
                                 setStaff((prev) => prev.filter((p) => p.id !== pro.id));
+                                if (editingProId === pro.id) {
+                                  setEditingProId(null);
+                                  setFullName("");
+                                  setRole("staff");
+                                  setPhotoUrls([]);
+                                }
                               } catch (e: any) {
                                 setError(e?.message || t("beauty_saveFailed"));
                               }
@@ -278,6 +331,7 @@ export default function BeautyCenterStaffScreen() {
           </>
         )}
       </ScrollView>
+      </KeyboardAvoidingView>
     </BeautyShell>
   );
 }

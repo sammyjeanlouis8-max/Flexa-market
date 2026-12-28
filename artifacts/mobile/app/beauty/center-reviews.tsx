@@ -5,6 +5,8 @@ import React, { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -103,7 +105,13 @@ export default function BeautyCenterReviewsScreen() {
 
   return (
     <BeautyShell title={t("beauty_reviews") || "Reviews"} scroll={false}>
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        keyboardVerticalOffset={Platform.OS === "ios" ? 90 : 0}
+      >
       <ScrollView
+        keyboardShouldPersistTaps="handled"
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -239,8 +247,8 @@ export default function BeautyCenterReviewsScreen() {
                     placeholderTextColor={T.muted}
                   />
                   <Pressable
-                    style={[styles.btn, busyId === r.id && { opacity: 0.6 }]}
-                    disabled={busyId === r.id}
+                    style={[styles.btn, (busyId === r.id || !replyMap[r.id]?.trim()) && { opacity: 0.6 }]}
+                    disabled={busyId === r.id || !replyMap[r.id]?.trim()}
                     onPress={() => void sendReply(r.id)}
                   >
                     <Feather name="send" size={14} color={T.white} />
@@ -252,6 +260,7 @@ export default function BeautyCenterReviewsScreen() {
           ))
         )}
       </ScrollView>
+      </KeyboardAvoidingView>
     </BeautyShell>
   );
 }

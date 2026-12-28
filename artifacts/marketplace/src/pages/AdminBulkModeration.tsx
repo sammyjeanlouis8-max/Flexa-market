@@ -14,21 +14,15 @@ export default function AdminBulkModeration() {
   const [idsRaw, setIdsRaw] = useState("");
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<string | null>(null);
-
-  const parseIds = () =>
-    [...new Set(
-      idsRaw
-        .split(/[\s,;]+/)
-        .map((s) => parseInt(s.trim(), 10))
-        .filter((n) => Number.isFinite(n) && n > 0),
-    )].slice(0, 100);
+  const [result, setResult] = useState<{ message: string; complete: boolean } | null>(null);
 
   const run = async (action: "approve" | "reject" | "suspend") => {
     if (!token) return;
-    const ids = parseIds();
-    if (!ids.length) {
-      toast({ title: "Add listing IDs", variant: "destructive" });
+    const values = idsRaw.split(/[\s,;]+/).filter(Boolean);
+    const ids = [...new Set(values.map(Number))];
+    if (!ids.length || ids.length > 100 || values.some(value => !/^\d+$/.test(value)) ||
+        ids.some(id => !Number.isSafeInteger(id) || id <= 0)) {
+      toast({ title: "Enter 1 to 100 valid listing IDs", variant: "destructive" });
       return;
     }
     if ((action === "reject" || action === "suspend") && reason.trim().length < 3) {
@@ -38,12 +32,18 @@ export default function AdminBulkModeration() {
     setBusy(true);
     setResult(null);
     try {
-      const res = await apiFetch<{ ok: number; total: number }>(`/api/admin/moderation/bulk`, {
+      const res = await apiFetch<{ ok: number; total: number; results: Array<{ id: number; ok: boolean }> }>(`/api/admin/moderation/bulk`, {
         method: "POST",
         body: JSON.stringify({ action, ids, reason: reason.trim() }),
       });
-      setResult(`${action}: ${res.ok}/${res.total} succeeded`);
-      toast({ title: "Bulk moderation applied" });
+      const failed = res.results.filter(row => !row.ok).map(row => row.id);
+      const complete = res.ok === res.total && failed.length === 0;
+      const message = `${action}: ${res.ok}/${res.total} succeeded` +
+        (failed.length ? ". Failed IDs: " + failed.join(", ") : "");
+      setResult({ message, complete });
+      setIdsRaw(failed.join(", "));
+      toast({ title: complete ? "Bulk moderation applied" : "Review incomplete", description: message,
+        variant: complete ? "default" : "destructive" });
     } catch (e: any) {
       toast({ title: "Bulk failed", description: e?.message || "Try again", variant: "destructive" });
     } finally {
@@ -64,7 +64,7 @@ export default function AdminBulkModeration() {
       </div>
 
       <Textarea
-        value={idsRaw}
+        disabled={busy} value={idsRaw}
         onChange={(e) => setIdsRaw(e.target.value)}
         placeholder="Listing IDs — comma or newline separated"
         className="min-h-[120px]"
@@ -79,7 +79,7 @@ export default function AdminBulkModeration() {
         <Button disabled={busy} variant="destructive" onClick={() => void run("reject")}>Reject</Button>
         <Button disabled={busy} variant="outline" onClick={() => void run("suspend")}>Suspend</Button>
       </div>
-      {result ? <p className="text-sm font-medium text-emerald-700">{result}</p> : null}
+      {result ? <p role="status" className={result.complete ? "text-emerald-700" : "text-destructive"}>{result.message}</p> : null}
     </div>
   );
 }

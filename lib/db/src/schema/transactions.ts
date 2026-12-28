@@ -18,6 +18,9 @@ export const transactionsTable = pgTable("transactions", {
   description: text("description"),
 
   // Shipping address captured at checkout
+  handoffDoor: boolean("handoff_door").default(false),
+  handoffUnit: text("handoff_unit"),
+  handoffInstructions: text("handoff_instructions"),
   shippingName: text("shipping_name"),
   shippingPhone: text("shipping_phone"),
   shippingEmail: text("shipping_email"),

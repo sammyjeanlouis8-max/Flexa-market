@@ -1,3 +1,4 @@
+import { useLanguage } from "@/context/LanguageContext";
 /**
  * Help Center — FAQ categories + deep links to support / legal / settings.
  */
@@ -34,91 +35,96 @@ const TONE_BG = {
   rose: { bg: "#FFF1F2", fg: "#E11D48" },
 } as const;
 
-const CATEGORIES: Category[] = [
-  {
-    icon: "package",
-    title: "Orders & delivery",
-    tone: "blue",
-    articles: [
-      { title: "Place an order", href: "/orders" },
-      { title: "Track a delivery", href: "/track" },
-      { title: "Returns & refunds", href: "/legal/refund-policy" },
-      { title: "Open a support ticket", href: "/support" },
-    ],
-  },
-  {
-    icon: "credit-card",
-    title: "Payments & orders",
-    tone: "emerald",
-    articles: [
-      { title: "How card checkout works", href: "/settings/payments" },
-      { title: "My orders", href: "/orders" },
-      { title: "Wholesale (chat purchase)", href: "/wholesale" },
-      { title: "Subscription plans", href: "/subscription" },
-    ],
-  },
-  {
-    icon: "zap",
-    title: "Boost & selling",
-    tone: "amber",
-    articles: [
-      { title: "My boosts", href: "/my-boosts" },
-      { title: "Create a listing", href: "/sell" },
-      { title: "Seller policy", href: "/legal/seller-policy" },
-      { title: "Subscription plans", href: "/subscription" },
-    ],
-  },
-  {
-    icon: "user",
-    title: "Account & security",
-    tone: "violet",
-    articles: [
-      { title: "Security settings", href: "/settings/security" },
-      { title: "Forgot password", href: "/auth/forgot-password" },
-      { title: "Delete my account", href: "/delete-account" },
-      { title: "Privacy policy", href: "/legal/privacy" },
-    ],
-  },
-  {
-    icon: "shield",
-    title: "Safety",
-    tone: "rose",
-    articles: [
-      { title: "Safety tips", href: "/legal/safety" },
-      { title: "Community guidelines", href: "/legal/community-guidelines" },
-      { title: "Talk to FlexaBot", href: "/chatbot" },
-      { title: "Human support", href: "/support" },
-    ],
-  },
-];
+function helpContent(t: (key: string) => string) {
+  const CATEGORIES: Category[] = [
+    {
+      icon: "package",
+      title: t("guest_delivery"),
+      tone: "blue",
+      articles: [
+        { title: t("guest_place"), href: "/orders" },
+        { title: t("guest_follow"), href: "/track" },
+        { title: t("guest_refund"), href: "/legal/refund-policy" },
+        { title: t("guest_ticket"), href: "/support" },
+      ],
+    },
+    {
+      icon: "credit-card",
+      title: t("guest_payments"),
+      tone: "emerald",
+      articles: [
+        { title: t("guest_card"), href: "/settings/payments" },
+        { title: t("guest_orders"), href: "/orders" },
+        { title: t("guest_wholesale"), href: "/wholesale" },
+        { title: t("guest_plans"), href: "/subscription" },
+      ],
+    },
+    {
+      icon: "zap",
+      title: t("guest_selling"),
+      tone: "amber",
+      articles: [
+        { title: t("guest_boosts"), href: "/my-boosts" },
+        { title: t("guest_listing"), href: "/sell" },
+        { title: t("guest_policy"), href: "/legal/seller-policy" },
+        { title: t("guest_plans"), href: "/subscription" },
+      ],
+    },
+    {
+      icon: "user",
+      title: t("guest_account"),
+      tone: "violet",
+      articles: [
+        { title: t("guest_settings"), href: "/settings/security" },
+        { title: t("guest_forgot"), href: "/auth/forgot-password" },
+        { title: t("guest_delete"), href: "/delete-account" },
+        { title: t("guest_privacy"), href: "/legal/privacy" },
+      ],
+    },
+    {
+      icon: "shield",
+      title: t("guest_safety"),
+      tone: "rose",
+      articles: [
+        { title: t("guest_tips"), href: "/legal/safety" },
+        { title: t("guest_rules"), href: "/legal/community-guidelines" },
+        { title: t("guest_talk"), href: "/chatbot" },
+        { title: t("guest_human"), href: "/support" },
+      ],
+    },
+  ];
 
-const FAQ = [
-  {
-    q: "How do I track my order?",
-    a: "Open Track from the menu and enter your FM- tracking number, or open the order in My Orders.",
-  },
-  {
-    q: "What is the seller commission?",
-    a: "Flexa Market typically takes 7% of the sale price (seller receives 93%), unless a commission promo applies.",
-  },
-  {
-    q: "How do I contact support?",
-    a: "Use Support to open a ticket, or ask FlexaBot for quick answers. Agents reply in-app.",
-  },
-  {
-    q: "How do I delete my account?",
-    a: "Go to Delete Account, confirm with your password. Data is anonymized; some records are kept for legal reasons.",
-  },
-];
+  const FAQ = [
+    {
+      q: t("guest_orderQ"),
+      a: t("guest_orderA"),
+    },
+    {
+      q: t("guest_feeQ"),
+      a: t("guest_feeA"),
+    },
+    {
+      q: t("guest_helpQ"),
+      a: t("guest_helpA"),
+    },
+    {
+      q: t("guest_deleteQ"),
+      a: t("guest_deleteA"),
+    },
+  ];
 
-const QUICK = [
-  { label: "Support", icon: "message-circle" as const, href: "/support", filled: true },
-  { label: "FlexaBot", icon: "cpu" as const, href: "/chatbot", filled: false },
-  { label: "Track", icon: "map-pin" as const, href: "/track", filled: false },
-];
+  const QUICK = [
+    { label: t("guest_support"), icon: "message-circle" as const, href: "/support", filled: true },
+    { label: "FlexaBot", icon: "cpu" as const, href: "/chatbot", filled: false },
+    { label: t("guest_shortTrack"), icon: "map-pin" as const, href: "/track", filled: false },
+  ];
+  return { CATEGORIES, FAQ, QUICK };
+}
 
 export default function HelpCenterScreen() {
   const router = useRouter();
+  const { t } = useLanguage();
+  const { CATEGORIES, FAQ, QUICK } = useMemo(() => helpContent(t), [t]);
   const [query, setQuery] = useState("");
   const [openFaq, setOpenFaq] = useState<number | null>(0);
 
@@ -129,11 +135,11 @@ export default function HelpCenterScreen() {
       ...c,
       articles: c.articles.filter((a) => a.title.toLowerCase().includes(q) || c.title.toLowerCase().includes(q)),
     })).filter((c) => c.articles.length > 0 || c.title.toLowerCase().includes(q));
-  }, [query]);
+  }, [query, CATEGORIES]);
 
   return (
     <View style={styles.root}>
-      <AppHeader title="Help Center" showBack />
+      <AppHeader title={t("guest_center")} showBack />
       <ScrollView contentContainerStyle={styles.content}>
         <LinearGradient
           colors={[FOREST, FOREST_DARK]}
@@ -141,16 +147,16 @@ export default function HelpCenterScreen() {
           end={{ x: 1, y: 1 }}
           style={styles.hero}
         >
-          <Text style={styles.heroEyebrow}>Support</Text>
-          <Text style={styles.heroTitle}>How can we help?</Text>
-          <Text style={styles.heroSub}>Browse topics or search for an answer.</Text>
+          <Text style={styles.heroEyebrow}>{t("guest_support")}</Text>
+          <Text style={styles.heroTitle}>{t("guest_how")}</Text>
+          <Text style={styles.heroSub}>{t("guest_browse")}</Text>
           <View style={styles.search}>
             <Feather name="search" size={18} color="#64748B" />
             <TextInput
               style={styles.searchInput}
               value={query}
               onChangeText={setQuery}
-              placeholder="Search help…"
+              placeholder={t("guest_search")}
               placeholderTextColor="#94A3B8"
             />
             {query.length > 0 ? (

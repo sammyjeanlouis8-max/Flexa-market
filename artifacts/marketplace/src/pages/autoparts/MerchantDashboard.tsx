@@ -65,12 +65,12 @@ export default function AutopartsMerchantDashboardPage() {
     };
   }, []);
 
-  const active = stores.find((s) => s.status === "approved" || s.status === "active") || stores[0];
+  const active = stores.find((s) => s.status === "approved") || stores[0];
 
   return (
     <AutopartsPageGate requireAuth>
       <AutopartsShell
-        title={t("autoparts.merchantTitle", { defaultValue: "Autoparts Center" })}
+        title={t("nav.myAccount", { defaultValue: "My Account" })}
         subtitle={t("autoparts.merchantSubtitle", {
           defaultValue: "Gérez votre boutique et votre inventaire.",
         })}
@@ -98,7 +98,7 @@ export default function AutopartsMerchantDashboardPage() {
                 href="/autoparts/register"
                 className="inline-flex h-11 items-center justify-center rounded-xl bg-[#105D33] px-5 text-sm font-bold text-white shadow-sm hover:bg-[#0d4c29]"
               >
-                {t("autoparts.register", { defaultValue: "S'inscrire" })}
+                {t("autoparts.register", { defaultValue: "Add Store" })}
               </Link>
             }
           />
@@ -121,6 +121,7 @@ export default function AutopartsMerchantDashboardPage() {
               </div>
             </div>
 
+            {active.status === "approved" ? (
             <Link
               href={`/autoparts/merchant/add-product?storeId=${active.id}`}
               className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#F97316] px-4 text-sm font-bold text-white shadow-sm hover:bg-[#ea6c0f] sm:w-auto"
@@ -128,6 +129,7 @@ export default function AutopartsMerchantDashboardPage() {
               <Plus className="h-4 w-4" />
               {t("autoparts.addProduct", { defaultValue: "Ajouter un produit" })}
             </Link>
+            ) : null}
 
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
               <ActionTile

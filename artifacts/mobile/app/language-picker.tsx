@@ -52,7 +52,7 @@ export default function LanguagePickerScreen() {
   return (
     <View style={[styles.root, { paddingTop: insets.top + 8 }]}>
       <View style={styles.topBar}>
-        <Pressable testID="auto-language-picker-62ef9fd6"
+        <Pressable hitSlop={4} testID="auto-language-picker-62ef9fd6"
           style={styles.back}
           onPress={() => (router.canGoBack() ? router.back() : router.replace("/settings"))}
         >

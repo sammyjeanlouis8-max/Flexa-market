@@ -3,10 +3,13 @@
  * purpose=listing → server normalizes to H.264 MP4 + asset proof for listingVideoUrl.
  */
 import { getApiBase } from "./api";
+import { openChunkSource } from "./chunkSource";
 
-const CHUNK_SIZE = 5 * 1024 * 1024;
+/** Must equal the server's CHUNK_SIZE_BYTES (api-server routes/storage.ts). */
+const CHUNK_SIZE = 8 * 1024 * 1024;
 /** Client-side cap — must stay ≤ server listing video limit. */
 export const LISTING_VIDEO_MAX_BYTES = 100 * 1024 * 1024;
+export const LISTING_VIDEO_MIN_SECONDS = 9;
 export const LISTING_VIDEO_MAX_SECONDS = 120;
 
 type Auth = { token: string };
@@ -42,14 +45,14 @@ export async function uploadListingProductVideo(
   },
 ): Promise<string> {
   if (opts.signal?.aborted) throw new Error("Upload cancelled");
-  const info = await fetch(localUri);
-  const blob = await info.blob();
-  const totalBytes = blob.size;
+  // Streams the file chunk by chunk (no full-video Blob in memory).
+  const source = await openChunkSource(localUri);
+  const totalBytes = source.size;
   if (totalBytes < 1) throw new Error("Video file is empty.");
   if (totalBytes > LISTING_VIDEO_MAX_BYTES) {
     throw new Error("Video must be 100 MB or smaller.");
   }
-  const contentType = opts.contentType || blob.type || "video/mp4";
+  const contentType = opts.contentType || source.type || "video/mp4";
   if (!/^(video\/(mp4|quicktime|mov)|application\/octet-stream)/i.test(contentType) && !contentType.startsWith("video/")) {
     throw new Error("Only MP4 and MOV videos are supported.");
   }
@@ -71,8 +74,7 @@ export async function uploadListingProductVideo(
   for (let index = 0; index < totalChunks; index += 1) {
     if (opts.signal?.aborted) throw new Error("Upload cancelled");
     const start = index * CHUNK_SIZE;
-    const chunk = blob.slice(start, start + CHUNK_SIZE);
-    const buf = await chunk.arrayBuffer();
+    const buf = await source.read(start, CHUNK_SIZE);
     const res = await fetch(
       `${getApiBase()}/storage/uploads/chunk/${init.uploadId}/${index}`,
       {
@@ -98,7 +100,8 @@ export async function uploadListingProductVideo(
     return finalized.url;
   }
 
-  for (let i = 0; i < 60; i += 1) {
+  // Server-side H.264 normalization can queue behind other uploads: wait up to ~6 min.
+  for (let i = 0; i < 180; i += 1) {
     if (opts.signal?.aborted) throw new Error("Upload cancelled");
     await new Promise((r) => setTimeout(r, 2000));
     const status = await apiJson<{ status?: string; url?: string }>(

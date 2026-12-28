@@ -253,7 +253,7 @@ export default function ServicesCenterSettingsScreen() {
           <Text style={styles.hint}>
             {getApiBase()
               ? t("services_payoutsBody") ||
-                "Complete Stripe Connect in-app. Wallet / MonCash are not available in the store app."
+                "Complete Stripe Connect setup to receive payouts directly to your bank account."
               : ""}
           </Text>
 

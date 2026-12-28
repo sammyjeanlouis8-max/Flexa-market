@@ -1,7 +1,13 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { clearStoredToken, getStoredToken, setStoredToken } from "@/lib/secureToken";
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { isOwnerSuperAdminEmail } from "@/lib/ownerEmails";
 import { identifyRevenueCatUser, logoutRevenueCat } from "@/lib/revenueCat";
+import {
+  clearLocalPushState,
+  setActivePushUser,
+  unregisterExpoPushToken,
+} from "@/lib/pushPrep";
 
 import { getBaseUrl as resolveApiBaseUrl } from "@/lib/apiBase";
 
@@ -29,6 +35,9 @@ export interface User {
   isAdmin?: boolean;
   isSuperAdmin?: boolean;
   isAdminSuspended?: boolean;
+  isRestricted?: boolean;
+  restrictedUntil?: string | null;
+  restrictionReason?: string | null;
   adminSuspendedUntil?: string | null;
   adminScopeCountry?: string | null;
   adminScopeCountries?: string | null;
@@ -91,50 +100,79 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [token, setToken] = useState<string | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const tokenRef = useRef<string | null>(null);
+
+  // Ignore a late bootstrap or /auth/me response from a previous session.
+  const sessionVersion = useRef(0);
 
   const applyUser = useCallback((next: User | null) => {
     const elevated = next ? elevateOwnerUser(next) : null;
     setUser(elevated);
+    setActivePushUser(elevated?.id ?? null);
     void cacheUser(elevated);
   }, []);
 
+  const logout = useCallback(async () => {
+    const current = tokenRef.current;
+    const version = ++sessionVersion.current;
+    tokenRef.current = null;
+    setToken(null);
+    applyUser(null);
+    // Invalidate the saved session immediately. Push cleanup can need retries,
+    // so give it the captured JWT without delaying local sign-out.
+    await Promise.all([
+      clearStoredToken(TOKEN_KEY),
+      AsyncStorage.multiRemove([USER_CACHE_KEY, "flexamarket_admin_country"]).catch(() => {}),
+      logoutRevenueCat().catch(() => {}),
+      unregisterExpoPushToken(current).catch(() => {}),
+    ]);
+    if (version === sessionVersion.current) await clearLocalPushState().catch(() => {});
+  }, [applyUser]);
+
   const fetchUser = useCallback(
     async (t: string) => {
+      if (tokenRef.current !== t) return null;
+      const version = sessionVersion.current;
       try {
         const res = await fetch(`${getBaseUrl()}/auth/me`, {
           headers: { Authorization: `Bearer ${t}` },
         });
         if (res.ok) {
           const data = (await res.json()) as User;
+          if (version !== sessionVersion.current) return null;
           applyUser(data);
           void identifyRevenueCatUser(data.id).catch(() => {
             /* RevenueCat native mismatch must never block auth / OTA */
           });
           return data;
         }
-        if (res.status === 401) {
-          // Only a definitive invalid-token response may destroy the saved
-          // session. Temporary server/proxy errors must leave the user signed in.
-          await AsyncStorage.multiRemove([TOKEN_KEY, USER_CACHE_KEY]);
-          setToken(null);
-          applyUser(null);
+        if (res.status === 401 && version === sessionVersion.current) {
+          await logout();
         }
       } catch {
-        // network error — keep token + cached user, retry later
+        // A transient network error must not destroy the stored session.
       }
       return null;
     },
-    [applyUser],
+    [applyUser, logout],
   );
 
   useEffect(() => {
+    const version = sessionVersion.current;
     (async () => {
       try {
-        const [[, stored], [, cached]] = await AsyncStorage.multiGet([TOKEN_KEY, USER_CACHE_KEY]);
-        if (stored) {
+        const [stored, cached] = await Promise.all([
+          getStoredToken(TOKEN_KEY),
+          AsyncStorage.getItem(USER_CACHE_KEY),
+        ]);
+        if (stored && version === sessionVersion.current) {
+          tokenRef.current = stored;
           setToken(stored);
           const cachedUser = parseCachedUser(cached);
-          if (cachedUser) setUser(cachedUser);
+          if (cachedUser) {
+            setUser(cachedUser);
+            setActivePushUser(cachedUser.id);
+          }
           await fetchUser(stored);
         }
       } catch {
@@ -147,7 +185,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const login = useCallback(
     async (newToken: string, seedUser?: User | null) => {
-      await AsyncStorage.setItem(TOKEN_KEY, newToken);
+      const version = ++sessionVersion.current;
+      const previous = tokenRef.current;
+      const switching = previous !== newToken;
+      if (switching) {
+        tokenRef.current = null;
+        setToken(null);
+        applyUser(null);
+      }
+      // Do not let a cached profile from account A accompany account B's JWT.
+      // Queue the storage operation before yielding to push cleanup or logout.
+      await Promise.all([
+        setStoredToken(TOKEN_KEY, newToken),
+        previous && switching ? unregisterExpoPushToken(previous).catch(() => {}) : undefined,
+      ]);
+      if (version !== sessionVersion.current) return;
+      if (previous && switching) await clearLocalPushState().catch(() => {});
+      if (version !== sessionVersion.current) return;
+      tokenRef.current = newToken;
       setToken(newToken);
       if (seedUser && typeof seedUser.id === "number") {
         applyUser(seedUser);
@@ -156,13 +211,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     },
     [applyUser, fetchUser],
   );
-
-  const logout = useCallback(async () => {
-    await logoutRevenueCat();
-    await AsyncStorage.multiRemove([TOKEN_KEY, USER_CACHE_KEY, "flexamarket_admin_country"]);
-    setToken(null);
-    applyUser(null);
-  }, [applyUser]);
 
   const refreshUser = useCallback(async () => {
     if (token) await fetchUser(token);

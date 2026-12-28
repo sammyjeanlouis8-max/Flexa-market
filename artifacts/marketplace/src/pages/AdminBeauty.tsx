@@ -1,3 +1,5 @@
+import CatalogCategories from "@/components/admin/CatalogCategories";
+import { saveBeautyAdminCategories } from "@/lib/beautyApi";
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "wouter";
 import { useTranslation } from "react-i18next";
@@ -51,6 +53,7 @@ export default function AdminBeauty() {
   const { t } = useTranslation();
   const { user } = useAuth();
   const isSa = isSuperAdminUser(user as any);
+  const canManage = isSa || isAdminUser(user as any);
   const canModerate = canModerateBeauty(user);
   const [tab, setTab] = useState<Tab>("applications");
   const [overview, setOverview] = useState<BeautyAdminOverview | null>(null);
@@ -69,9 +72,15 @@ export default function AdminBeauty() {
   const [statusFilter, setStatusFilter] = useState("submitted");
   const [modelFilter, setModelFilter] = useState("under_review");
 
+  const [unavailable, setUnavailable] = useState<string[]>([]);
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
+    const failed = new Set<string>();
+    const unavailableList = (section: string) => {
+      failed.add(section);
+      return [];
+    };
     try {
       const [ov, biz, svc] = await Promise.all([
         fetchBeautyAdminOverview(),
@@ -85,11 +94,11 @@ export default function AdminBeauty() {
       // Identity / countries / categories stay Super Admin–gated on the API.
       if (isSa) {
         const [cats, countriesRows, idv, reps, logs] = await Promise.all([
-          fetchBeautyAdminCategories().catch(() => []),
-          fetchBeautyAdminCountries().catch(() => []),
-          fetchBeautyAdminIdentityPending().catch(() => []),
-          fetchBeautyAdminReports().catch(() => []),
-          fetchBeautyAdminAudit().catch(() => []),
+          fetchBeautyAdminCategories().catch(() => unavailableList("categories")),
+          fetchBeautyAdminCountries().catch(() => unavailableList("countries")),
+          fetchBeautyAdminIdentityPending().catch(() => unavailableList("identity")),
+          fetchBeautyAdminReports().catch(() => unavailableList("reports")),
+          fetchBeautyAdminAudit().catch(() => unavailableList("audit")),
         ]);
         setCategories(cats);
         setCountries(countriesRows);
@@ -98,13 +107,15 @@ export default function AdminBeauty() {
         setAudit(logs);
       } else {
         const [reps, logs] = await Promise.all([
-          fetchBeautyAdminReports().catch(() => []),
-          fetchBeautyAdminAudit().catch(() => []),
+          fetchBeautyAdminReports().catch(() => unavailableList("reports")),
+          fetchBeautyAdminAudit().catch(() => unavailableList("audit")),
         ]);
         setReports(reps);
         setAudit(logs);
       }
+      setUnavailable([...failed]);
     } catch (e) {
+      setUnavailable(["overview"]);
       setError(e instanceof Error ? e.message : "Error");
     } finally {
       setLoading(false);
@@ -220,12 +231,12 @@ export default function AdminBeauty() {
   }
 
   async function rejectAllModels() {
-    const reason = window.prompt("Reject ALL models — reason (required):")?.trim();
+    const reason = window.prompt("Reject pending models — reason (required):")?.trim();
     if (!reason) return;
-    if (!window.confirm("Reject every non-deleted under_review and approved model?")) return;
+    if (!window.confirm("Reject up to 500 pending models across all countries?")) return;
     setBusy("model-reject-all");
     try {
-      const result = await rejectAllBeautyAdminServices({ reason, scope: "all" });
+      const result = await rejectAllBeautyAdminServices({ reason, scope: "under_review" });
       setError(null);
       window.alert(`Rejected ${result.rejected} of ${result.attempted} models.`);
       await load();
@@ -237,13 +248,14 @@ export default function AdminBeauty() {
   }
 
   async function deleteAllModels() {
-    if (!window.confirm("Delete ALL models? This soft-deletes every non-deleted beauty model/service.")) {
+    if (!window.confirm("Archive up to 500 rejected models across all countries?")) {
       return;
     }
-    const reason = window.prompt("Delete-all reason (optional):")?.trim() || "Deleted by admin";
+    const reason = window.prompt("Reason for archiving rejected items (required)")?.trim();
+    if (!reason) return;
     setBusy("model-delete-all");
     try {
-      const result = await deleteAllBeautyAdminServices({ reason, scope: "all" });
+      const result = await deleteAllBeautyAdminServices({ reason, scope: "rejected" });
       window.alert(`Deleted ${result.deleted} of ${result.attempted} models.`);
       await load();
     } catch (e) {
@@ -299,11 +311,17 @@ export default function AdminBeauty() {
         ))}
       </div>
 
+      {!loading && unavailable.length > 0 && (
+        <div role="alert" className="my-3 rounded-xl border border-amber-400 bg-amber-50 p-3 text-sm text-amber-950">
+          Could not refresh {unavailable.join(", ")}. Data may be incomplete.
+          <button type="button" className="ml-3 font-semibold underline" onClick={() => void load()}>Retry</button>
+        </div>
+      )}
       {error && (
         <p className="mt-3 text-sm font-semibold text-[hsl(0,55%,40%)]">{error}</p>
       )}
 
-      {loading ? (
+      {unavailable.includes(tab) || unavailable.includes("overview") ? null : loading ? (
         <p className="mt-6 text-sm text-muted-foreground">{t("beauty.loading")}</p>
       ) : (
         <div className="mt-4 space-y-3">
@@ -358,7 +376,7 @@ export default function AdminBeauty() {
                       </div>
                     </div>
                     <div className="mt-2 flex flex-wrap gap-1.5">
-                      {[
+                      {canManage && [
                         ["approve", t("beauty.approve")],
                         ["reject", t("beauty.reject")],
                         ["additional_info", t("beauty.additionalInfo")],
@@ -396,22 +414,22 @@ export default function AdminBeauty() {
                   <option value="approved">Approved</option>
                   <option value="rejected">Rejected</option>
                 </select>
-                <button
+                {isSa && <><button
                   type="button"
-                  disabled={busy === "model-reject-all"}
+                  disabled={!!busy}
                   onClick={() => void rejectAllModels()}
                   className="rounded-lg border border-[hsl(0,40%,80%)] px-2.5 py-1.5 text-[11px] font-bold text-[hsl(0,50%,40%)]"
                 >
-                  Reject all
+                  Reject pending
                 </button>
                 <button
                   type="button"
-                  disabled={busy === "model-delete-all"}
+                  disabled={!!busy}
                   onClick={() => void deleteAllModels()}
                   className="rounded-lg bg-[hsl(0,55%,42%)] px-2.5 py-1.5 text-[11px] font-bold text-white"
                 >
-                  Delete all
-                </button>
+                  Archive rejected
+                </button></>}
               </div>
               {models.length === 0 ? (
                 <p className="text-sm text-muted-foreground">No models.</p>
@@ -454,14 +472,14 @@ export default function AdminBeauty() {
                         >
                           Reject
                         </button>
-                        <button
+                        {canManage && <button
                           type="button"
                           disabled={busy === `model-delete-${m.id}` || m.status === "deleted"}
                           onClick={() => void deleteModel(m.id)}
                           className="rounded-lg bg-[hsl(0,55%,42%)] px-2 py-1 text-[11px] font-bold text-white disabled:opacity-40"
                         >
                           Delete
-                        </button>
+                        </button>}
                       </div>
                     </div>
                   </article>
@@ -569,21 +587,8 @@ export default function AdminBeauty() {
             </div>
           )}
 
-          {tab === "categories" && (
-            <div className="space-y-2">
-              {categories.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No categories.</p>
-              ) : (
-                categories.map((c) => (
-                  <div key={c.id} className="rounded-xl border border-[hsl(350,20%,88%)] bg-white px-3 py-2.5 text-sm">
-                    <p className="font-bold">{c.nameEn}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {c.slug} · {c.kind} · {c.isActive === false ? "inactive" : "active"}
-                    </p>
-                  </div>
-                ))
-              )}
-            </div>
+          {isSa && tab === "categories" && (
+            <CatalogCategories rows={categories} save={saveBeautyAdminCategories} reload={load} />
           )}
 
           {tab === "countries" && (

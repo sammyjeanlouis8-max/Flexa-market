@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { exists, readText } from "../lib/fs.mjs";
 
 /**
@@ -55,13 +56,28 @@ export function checkSecurityInfra() {
     evidence: "No neon.tech hardcoding in api-server entry / db client",
   });
 
+  // Live probe is best-effort; do not fail the gate on transient network issues.
+  let healthStatus = "MANUAL_REVIEW";
+  let healthEvidence =
+    "Could not probe production /api/healthz from this runner — confirm DO App Platform healthy before store submit.";
+  const healthProbe = spawnSync(
+    "curl",
+    ["-fsS", "--max-time", "8", "-H", "accept: application/json", "https://flexamarket.com/api/healthz"],
+    { encoding: "utf8" },
+  );
+  if (healthProbe.status === 0 && /"status"\s*:\s*"ok"/i.test(healthProbe.stdout || "")) {
+    healthStatus = "PASS";
+    healthEvidence = `GET https://flexamarket.com/api/healthz → ${(healthProbe.stdout || "").trim().slice(0, 120)}`;
+  } else if ((healthProbe.stdout || healthProbe.stderr || "").trim()) {
+    healthEvidence = `Health probe non-ok: ${(healthProbe.stderr || healthProbe.stdout || "").trim().slice(0, 200)}`;
+  }
   findings.push({
     id: "infra.do_health_live",
     title: "Production API health reachable (flexamarket.com)",
-    status: "MANUAL_REVIEW",
+    status: healthStatus,
     severity: "medium",
     category: "infra",
-    evidence: "CI may probe read-only /api/health; full DO/Wasabi credentials stay out of git.",
+    evidence: healthEvidence,
     remediation: "Confirm DO App Platform + managed Postgres + Wasabi buckets healthy before store submit.",
     blocksRelease: false,
   });
@@ -78,19 +94,31 @@ export function checkSecurityInfra() {
     files: ["artifacts/mobile/components/shell/AppDrawer.tsx"],
   });
 
-  const identityDocs = /identity|idv|id.?verif/i.test(
-    readText("artifacts/api-server/src/routes/admin.ts")?.slice(0, 5000) || "",
-  );
+  const kycSrc = readText("artifacts/api-server/src/routes/kyc.ts") || "";
+  const storageSrc = readText("artifacts/api-server/src/routes/storage.ts") || "";
+  const kycListGated = /\/admin\/kyc[\s\S]{0,80}requireAdmin|requireAdmin[\s\S]{0,80}\/admin\/kyc/.test(kycSrc)
+    || /router\.get\("\/admin\/kyc",\s*requireAdmin/.test(kycSrc);
+  const kycDocsSuperAdmin = /\/admin\/kyc\/:userId\/documents[\s\S]{0,60}requireSuperAdmin|requireSuperAdmin[\s\S]{0,80}documents/.test(kycSrc)
+    || /router\.get\("\/admin\/kyc\/:userId\/documents",\s*requireSuperAdmin/.test(kycSrc);
+  const kycDecideGated = /router\.patch\("\/admin\/kyc\/:userId\/decide",\s*requireAdmin/.test(kycSrc);
+  const storageKycSuperAdmin = /key\.startsWith\("kyc\/"\)[\s\S]{0,160}superadmin/i.test(storageSrc);
+  const storagePrivatePrefixes = /PRIVATE_DEDICATED_DOC_PREFIXES[\s\S]{0,200}seller-idv\//.test(storageSrc);
+  const identityStaffGated =
+    kycListGated && kycDocsSuperAdmin && kycDecideGated && storageKycSuperAdmin && storagePrivatePrefixes;
   findings.push({
     id: "sec.identity_docs_staff_gated",
     title: "Identity / verification admin surfaces are staff-gated (code presence)",
-    status: "MANUAL_REVIEW",
+    status: identityStaffGated ? "PASS" : "MANUAL_REVIEW",
     severity: "high",
     category: "security",
-    evidence: identityDocs
-      ? "Admin routes reference identity — confirm requireAdmin/requireRole on every document download path."
+    evidence: identityStaffGated
+      ? "KYC list/decide requireAdmin; KYC document download requireSuperAdmin; storage proxy blocks private IDV prefixes and gates kyc/ to superadmin."
       : "Could not auto-prove identity doc routes; human review of IDV endpoints required.",
-    blocksRelease: true,
+    files: [
+      "artifacts/api-server/src/routes/kyc.ts",
+      "artifacts/api-server/src/routes/storage.ts",
+    ],
+    blocksRelease: !identityStaffGated,
   });
 
   return findings;

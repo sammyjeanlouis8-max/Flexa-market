@@ -18,7 +18,7 @@ import { AUTOPARTS_CATEGORIES } from "../lib/autopartsCategoriesCatalog";
 
 describe("marketplaceFormSchemas global coverage", () => {
   it("covers every official wholesale category with a publish schema", () => {
-    expect(WHOLESALE_FORM_SLUGS).toHaveLength(12);
+    expect(WHOLESALE_FORM_SLUGS).toHaveLength(13);
     expect(WHOLESALE_CATEGORIES.map((c) => c.slug).sort()).toEqual([...WHOLESALE_FORM_SLUGS].sort());
     for (const slug of WHOLESALE_FORM_SLUGS) {
       expect(getMarketplaceFormSchema({ module: "wholesale", categorySlug: slug, purpose: "publish" })).toBeTruthy();
@@ -26,7 +26,7 @@ describe("marketplaceFormSchemas global coverage", () => {
   });
 
   it("covers every official restaurant menu category", () => {
-    expect(RESTAURANT_MENU_FORM_SLUGS).toHaveLength(6);
+    expect(RESTAURANT_MENU_FORM_SLUGS).toHaveLength(19);
     expect(RESTAURANT_MENU_CATEGORIES.map((c) => c.slug).sort()).toEqual([...RESTAURANT_MENU_FORM_SLUGS].sort());
     for (const slug of RESTAURANT_MENU_FORM_SLUGS) {
       expect(

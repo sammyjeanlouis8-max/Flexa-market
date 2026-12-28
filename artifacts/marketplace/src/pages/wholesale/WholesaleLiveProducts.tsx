@@ -22,10 +22,12 @@ export function WholesaleLiveProductsPage({
   subtitleKey,
   category,
   country,
+  city,
   stats,
   emptyTitle,
   emptyBody,
   badge,
+  requireAdmin = false,
 }: {
   title?: string;
   titleKey?: string;
@@ -33,10 +35,12 @@ export function WholesaleLiveProductsPage({
   subtitleKey?: string;
   category?: string;
   country?: string;
+  city?: string;
   stats?: Array<{ label: string; labelKey?: string; value: string | number }>;
   emptyTitle?: string;
   emptyBody?: string;
   badge?: string | ((p: WholesaleProduct) => string | undefined);
+  requireAdmin?: boolean;
 }) {
   const { t } = useTranslation();
   const [products, setProducts] = useState<WholesaleProduct[]>([]);
@@ -55,7 +59,7 @@ export function WholesaleLiveProductsPage({
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    fetchWholesaleProducts({ category, country, limit: 40 })
+    fetchWholesaleProducts({ category, country, city, limit: 40 })
       .then((rows) => {
         if (!cancelled) {
           setProducts(rows);
@@ -71,10 +75,10 @@ export function WholesaleLiveProductsPage({
     return () => {
       cancelled = true;
     };
-  }, [category, country]);
+  }, [category, country, city]);
 
   return (
-    <WholesalePageGate>
+    <WholesalePageGate requireAuth={requireAdmin} requireAdmin={requireAdmin}>
       <WholesaleShell title={resolvedTitle} subtitle={resolvedSubtitle}>
         {stats && stats.length > 0 && (
           <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">

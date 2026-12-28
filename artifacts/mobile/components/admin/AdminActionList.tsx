@@ -1,12 +1,18 @@
+import {AdminHandoffs} from "@/components/Handoff";
+import { CatalogReviewButton } from "@/components/admin/CatalogReview";
+import { ListingDecisions } from "@/components/admin/ListingDecisions";
+import { moderationSummary, visibleListingIds } from "@/lib/adminModeration";
 import { useMusicEnabled } from "@/lib/musicFeature";
 /**
  * Shared Flexa Control module list with real /api/admin/* reads & writes.
  */
 import { Feather } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter, useLocalSearchParams } from "expo-router";
+import { forceReviewCopy } from "@/lib/forceReviewCopy";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Image,
   Alert,
   Pressable,
   RefreshControl,
@@ -19,35 +25,46 @@ import {
 import { useAuth } from "@/context/AuthContext";
 import { useAdminControl } from "@/context/AdminControlContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { useTheme } from "@/context/ThemeContext";
+import { adminSurface } from "@/lib/adminTheme";
 import { AdminPushNotificationsPanel } from "@/components/admin/AdminPushNotificationsPanel";
 import { apiRequest, formatWhen, money } from "@/lib/request";
 import colors from "@/constants/colors";
-import { AdminListingPhotoGallery } from "@/components/admin/AdminListingPhotoGallery";
+import { Blank, ControlSheet, Heading, SearchField, Segments, TileIcon, useControlUI } from "./ControlUI";
+import { ModuleMetric } from "./ModuleMetric";
+import { Avatar, ListingRecord, MoneyRecord, Status } from "./ControlRecords";
+import { amountText } from "@/lib/controlDesign";
+import { MORE_MODULES, adminPathAllowed } from "@/lib/adminModules";
 import {
   AdminPromoVideoPlayer,
   AdminPromoVideoThumbRow,
 } from "@/components/admin/AdminPromoVideoPlayer";
 
 function ActionChip({
+  wide,
   label,
   tone = "neutral",
   onPress,
   disabled,
 }: {
+  wide?: boolean;
   label: string;
   tone?: "neutral" | "danger" | "ok";
   onPress: () => void;
   disabled?: boolean;
 }) {
-  const bg = tone === "danger" ? "#FEE2E2" : tone === "ok" ? "#DCFCE7" : "#F1F5F9";
-  const fg = tone === "danger" ? "#B91C1C" : tone === "ok" ? "#166534" : "#334155";
+  const c = useControlUI();
+  const bg=tone==="ok"?"#096841":tone==="danger"?c.card:c.chip;
+  const fg=tone==="ok"?"#fff":tone==="danger"?c.danger:c.text;
   return (
     <Pressable
-      style={[styles.chip, { backgroundColor: bg }, disabled && { opacity: 0.45 }]}
+      accessibilityRole="button" accessibilityState={{ disabled: !!disabled }}
+      style={[baseStyles.chip,wide&&{flex:1,flexDirection:"row",gap:7,minHeight:50}, { backgroundColor: bg,borderWidth:1,borderColor:tone==="danger"?fg:bg }, disabled && { opacity: 0.45 }]}
       onPress={onPress}
       disabled={disabled}
     >
-      <Text style={[styles.chipText, { color: fg }]}>{label}</Text>
+      {wide&&<Feather name={tone==="ok"?"check":"x"} color={fg} size={18}/>}
+      <Text style={[baseStyles.chipText,wide&&{fontSize:16,flexShrink:1}, { color: fg }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -98,26 +115,73 @@ export type ModuleKind =
   | "stripe" | "activity" | "ai"
   | "generic";
 
-export function AdminActionList({
+export function AdminActionList(props: { slug?:string; kind: ModuleKind; title: string; emptyHint?: string }) {
+  const { effectiveCountry } = useAdminControl();
+  // Scope changes invalidate page offsets, pending reviews and the previous result set.
+  return <ScopedActionList key={JSON.stringify([props.kind, effectiveCountry])} {...props} />;
+}
+
+function ScopedActionList({
   kind,
+  slug,
   title,
   emptyHint,
 }: {
   kind: ModuleKind;
+  slug?:string;
   title: string;
   emptyHint?: string;
 }) {
+  const ui=useControlUI();
+  const moduleKey=slug??kind;
+  const def=MORE_MODULES.find(m=>m.slug===moduleKey);
+  const [selected,setSelected]=useState<number|null>(null);
+  const [filter,setFilter]=useState(kind==="moderation"?"pending":"all");
+  const [bulk,setBulk]=useState(false);
+  const [rejectNotes,setRejectNotes]=useState<Record<string,string>>({});
   const enabled = useMusicEnabled();
+  const { isDark } = useTheme();
+  const surface = adminSurface(isDark);
+  const styles = useMemo(() => ({
+    ...baseStyles,
+    ...StyleSheet.create({
+      rowTitle:{...baseStyles.rowTitle,color:surface.text},
+      row:{...baseStyles.row,borderColor:surface.border,backgroundColor:surface.card,gap:12},
+      stat:{...baseStyles.stat,borderColor:surface.border,backgroundColor:surface.card},
+      statValue:{...baseStyles.statValue,color:ui.green},
+      statLabel:{...baseStyles.statLabel,color:surface.muted},
+      meta: { ...baseStyles.meta, color: surface.muted },
+      scope: { ...baseStyles.scope, color: surface.muted },
+      empty: { ...baseStyles.empty, color: surface.muted },
+      note: { ...baseStyles.note, color: surface.muted },
+      sectionHeading: { ...baseStyles.sectionHeading, color: surface.text },
+      input: { ...baseStyles.input, color: surface.text, backgroundColor: surface.input, borderColor: surface.border },
+    }),
+  }), [surface.muted, surface.text, surface.border, surface.input]);
   const router = useRouter();
-  const { token } = useAuth();
-  const { t } = useLanguage();
-  const { isAdmin, isSuperAdmin, effectiveCountry, me, period, setPeriod } = useAdminControl();
+  const { token,user } = useAuth();
+  const { t, lang } = useLanguage();
+  const forceCopy = forceReviewCopy(lang);
+  const { reviewId: rawReviewId } = useLocalSearchParams<{reviewId?: string}>();
+  const reviewId = typeof rawReviewId === "string" && /^[1-9][0-9]*$/.test(rawReviewId) ? rawReviewId : "";
+  const [forceNotes, setForceNotes] = useState<Record<number,string>>({});
+  const moderationUi = lang === "fr" ? ["Bloquer le compte", "Suspendre le compte", "Expliquez clairement le motif (10–500 caractères).", "Motif obligatoire", "Durée en jours (1–3650)", "Annuler", "Confirmer le blocage", "Confirmer la suspension"] : lang === "ht" ? ["Bloke kont", "Sispann kont", "Eksplike rezon an klè (10–500 karaktè).", "Rezon obligatwa", "Kantite jou (1–3650)", "Anile", "Konfime blokaj", "Konfime sispansyon"] : lang === "es" ? ["Bloquear cuenta", "Suspender cuenta", "Explique claramente el motivo (10–500 caracteres).", "Motivo obligatorio", "Duración en días (1–3650)", "Cancelar", "Confirmar bloqueo", "Confirmar suspensión"] : ["Block account", "Suspend account", "Enter a clear reason (10–500 characters).", "Reason required", "Duration in days (1–3650)", "Cancel", "Confirm block", "Confirm suspension"];
+  const { role, can, isAdmin, isSuperAdmin, effectiveCountry, me, period, setPeriod } = useAdminControl();
+  const finance=isSuperAdmin || (role==="admin" && !!user?.isAdmin && can("payments"));
   const [items, setItems] = useState<any[]>([]);
   const [extra, setExtra] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [userModeration, setUserModeration] = useState<{ id: number; name: string; action: "ban" | "restrict" } | null>(null);
+  const [userModerationReason, setUserModerationReason] = useState("");
+  const [userModerationDays, setUserModerationDays] = useState("7");
+  function openUserModeration(u: any, action: "ban" | "restrict") {
+    setUserModerationReason("");
+    setUserModerationDays("7");
+    setUserModeration({ id: u.id, name: u.name || u.email, action });
+  }
   const [note, setNote] = useState<string | null>(null);
   const [watchingBoost, setWatchingBoost] = useState<{
     id: number;
@@ -126,6 +190,9 @@ export function AdminActionList({
     posterUrl?: string | null;
   } | null>(null);
   const [searchQ, setSearchQ] = useState("");
+  const [listQuery, setListQuery] = useState("");
+  const [moduleSection, setModuleSection] = useState<string | null>(null);
+  const [listPage, setListPage] = useState(1);
   const [mfaCode, setMfaCode] = useState("");
   const [emergencyConfirm, setEmergencyConfirm] = useState("");
   const [importQ, setImportQ] = useState("");
@@ -143,8 +210,9 @@ export function AdminActionList({
   const revision = useRef(0);
   const [activityId, setActivityId] = useState<number | null>(null);
   const [page, setPage] = useState(1);
+  const serverList = kind === "moderation" || kind === "audit-logs";
   const load = useCallback(
-    async (mode: "initial" | "refresh" = "initial") => {
+    async (mode: "initial" | "refresh" | "poll" = "initial") => {
       const version = ++revision.current;
       if (!token) return;
       // Never fetch wallet/fintech admin APIs from the store binary.
@@ -162,8 +230,8 @@ export function AdminActionList({
         return;
       }
       if (mode === "refresh") setRefreshing(true);
-      else setLoading(true);
-      setNote(null);
+      else if (mode === "initial") setLoading(true);
+      if (mode !== "poll") setNote(null);
       try {
         const failed: string[] = [];
         function missing(section: string) {
@@ -205,8 +273,10 @@ export function AdminActionList({
             break;
           }
           case "moderation": {
-            const res = await apiRequest<any>(join("/admin/moderation?limit=50"), { token });
-            next = Array.isArray(res) ? res : res.items ?? res.reports ?? [];
+            const res = await apiRequest<any>(join(`/admin/moderation?status=${filter}&limit=25&page=${page}`), { token });
+            if (!Array.isArray(res.items)) throw new Error("Invalid moderation response");
+            next = res.items;
+            extraData = { total: res.total };
             break;
           }
           case "stripe": {
@@ -218,7 +288,7 @@ export function AdminActionList({
           }
           case "payments":
           case "refunds": {
-            const path = `/admin/payments?limit=50&offset=${(page-1)*50}${kind === "refunds" ? "&status=refunded" : ""}`;
+            const path = `/admin/payments?limit=50&offset=${(page-1)*50}${kind === "refunds" ? "&status=refunded" : filter==="all"?"":"&status="+filter}`;
             const res = await apiRequest<any>(join(path), { token });
             if (!Array.isArray(res)) throw new Error("Invalid payment response");
             next = res;
@@ -237,7 +307,8 @@ export function AdminActionList({
           case "promo-videos": {
             // Admin promo video moderation uses /admin/boosts (same as web AdminModerationCenter).
             const res = await apiRequest<any>(join("/admin/boosts?limit=50"), { token });
-            next = Array.isArray(res) ? res : res.boosts ?? res.items ?? [];
+            const rows = Array.isArray(res) ? res : res.boosts ?? res.items ?? [];
+            next = rows.filter((row: any) => row.hasVideo || row.boostVideoUrl || row.playUrl || row.videoUrl || row.listingBoostVideoUrl);
             break;
           }
           case "operations": {
@@ -252,10 +323,10 @@ export function AdminActionList({
             break;
           }
           case "team": {
-            const res = await apiRequest<any>("/admin/users?limit=100&admins=1", { token }).catch(
+            const res = await apiRequest<any>("/admin/admins", { token }).catch(
               () => apiRequest<any>("/admin/users?limit=100", { token }),
             );
-            const all = Array.isArray(res) ? res : res.users ?? res.items ?? [];
+            const all = Array.isArray(res) ? res : res.users ?? res.items ?? res.admins ?? [];
             next = all.filter(
               (u: any) => u.isAdmin || u.isSuperAdmin || ["admin", "superadmin", "moderator", "support"].includes(String(u.role || "").toLowerCase()),
             );
@@ -269,7 +340,13 @@ export function AdminActionList({
           case "orders": {
             const rows = await apiRequest<any>(join(`/admin/orders-overview?limit=50&offset=${(page-1)*50}`), {token});
             if (!Array.isArray(rows) || rows.some(row => !row.orderRef)) throw new Error("Invalid order response");
-            next = rows;
+            const seen = new Set<number>();
+            next = rows.filter((row) => {
+              const id = Number(row.id);
+              if (!Number.isFinite(id) || seen.has(id)) return false;
+              seen.add(id);
+              return true;
+            });
             break;
           }
           case "analytics": {
@@ -283,9 +360,9 @@ export function AdminActionList({
             break;
           }
           case "deliveries": {
-            const res = await apiRequest<any>(join("/admin/delivery/list?limit=50"), { token }).catch(
+            const res = await apiRequest<any>(join(`/admin/delivery/list?limit=50${reviewId ? "&reviewId="+reviewId : ""}`), { token }).catch(
               () =>
-                apiRequest<any>(join("/admin/deliveries?limit=50"), { token }).catch(() => null),
+                apiRequest<any>(join(`/admin/deliveries?limit=50${reviewId ? "&reviewId="+reviewId : ""}`), { token }).catch(() => null),
             );
             if (!res) {
               setNote("Deliveries endpoint returned no data for this role/scope.");
@@ -329,6 +406,12 @@ export function AdminActionList({
             break;
           }
           case "music": {
+            if (!enabled) {
+              next = [];
+              extraData = null;
+              setNote("Flexa Music is temporarily disabled.");
+              break;
+            }
 
             const [res, stats, storage, musicReports, artists, playlists, providers] = await Promise.all([
               apiRequest<any>("/admin/music?limit=100", { token }),
@@ -365,8 +448,10 @@ export function AdminActionList({
             break;
           }
           case "audit-logs": {
-            const res = await apiRequest<any>("/admin/audit-logs?limit=50", { token });
-            next = Array.isArray(res) ? res : res.logs ?? res.items ?? [];
+            const res = await apiRequest<any>(`/admin/audit-logs?limit=25&page=${page}`, { token });
+            if (!Array.isArray(res.logs)) throw new Error("Invalid audit response");
+            extraData = { total: res.total };
+            next = res.logs;
             break;
           }
           case "vip": {
@@ -395,7 +480,7 @@ export function AdminActionList({
             break;
           }
           case "flagged": {
-            const res = await apiRequest<any>("/admin/users?limit=100", { token });
+            const res = await apiRequest<any>(join("/admin/users?limit=100"), { token });
             const all = Array.isArray(res) ? res : res.users ?? res.items ?? [];
             next = all.filter(
               (u: any) =>
@@ -486,10 +571,6 @@ export function AdminActionList({
               sellers,
               pendingDepots,
               reports: reportsRes,
-              openReports:
-                reportsRes?.overview?.openReports ??
-                reportsRes?.overview?.openDisputes ??
-                0,
             };
             next = [
               {
@@ -500,7 +581,7 @@ export function AdminActionList({
               {
                 id: "sellers",
                 label: "SELLERS",
-                value: overview?.sellers ?? sellers.length ?? "—",
+                value: overview?.sellers ?? (sellersRes ? sellers.length : "—"),
               },
               {
                 id: "depots",
@@ -510,7 +591,7 @@ export function AdminActionList({
               {
                 id: "pending-depots",
                 label: "PENDING DEPOTS",
-                value: overview?.warehouses?.pending ?? pendingDepots.length ?? "—",
+                value: overview?.warehouses?.pending ?? (warehousesRes ? pendingDepots.length : "—"),
               },
               ...pendingDepots.slice(0, 30),
               ...sellers.slice(0, 40),
@@ -525,93 +606,104 @@ export function AdminActionList({
             break;
           }
           case "beauty": {
-            const [bizRes, overview, reports, categories, countries, identity] = await Promise.all([
+            const [bizRes, overview, reports, categories, countries, identity, services, appointments] = await Promise.all([
               apiRequest<any>(join("/beauty/admin/businesses?limit=50"), { token }).catch(() => missing("businesses")),
               apiRequest<any>(join("/beauty/admin/overview"), { token }).catch(() => missing("overview")),
               apiRequest<any>(join("/beauty/admin/reports?limit=20"), { token }).catch(() => missing("reports")),
-              apiRequest<any>(join("/beauty/admin/categories"), { token }).catch(() => missing("categories")),
-              apiRequest<any>(join("/beauty/admin/countries"), { token }).catch(() => missing("countries")),
-              apiRequest<any>(join("/beauty/admin/identity/pending"), { token }).catch(() => missing("pending")),
+              isSuperAdmin ? apiRequest<any>(join("/beauty/admin/categories"), { token }).catch(() => missing("categories")) : Promise.resolve(null),
+              isSuperAdmin ? apiRequest<any>(join("/beauty/admin/countries"), { token }).catch(() => missing("countries")) : Promise.resolve(null),
+              isSuperAdmin ? apiRequest<any>(join("/beauty/admin/identity/pending"), { token }).catch(() => missing("pending")) : Promise.resolve(null),
+              apiRequest<any>(join("/beauty/admin/services"), { token }).catch(() => missing("services")),
+              isSuperAdmin ? apiRequest<any>(join("/beauty/admin/appointments"), { token }).catch(() => missing("appointments")) : Promise.resolve(null),
             ]);
-            const businesses = Array.isArray(bizRes)
+            const businessesRaw = Array.isArray(bizRes)
               ? bizRes
               : bizRes?.businesses ?? bizRes?.items ?? [];
+            const businesses = businessesRaw;
             const reportRows = Array.isArray(reports) ? reports : reports?.reports ?? [];
             const categoryRows = Array.isArray(categories) ? categories : categories?.categories ?? [];
-            const countryRows = Array.isArray(countries) ? countries : countries?.countries ?? [];
+            const countryRows = (Array.isArray(countries) ? countries : countries?.countries ?? []).filter((c:any) => c.enabled === true || c.status === "enabled" || c.status === "approved");
             const identityRows = Array.isArray(identity)
               ? identity
               : identity?.submissions ?? [];
-            extraData = { overview, reports: reportRows, categories: categoryRows, countries: countryRows, identity: identityRows };
+            extraData = { overview, reports: reportRows, categories: categoryRows, countries: countryRows, identity: identityRows, services: services?.services ?? [], appointments: appointments?.appointments ?? [] };
             next = [
               {
                 id: "businesses",
-                label: "BUSINESSES",
-                value: overview?.businesses?.total ?? overview?.businesses ?? businesses.length ?? "—",
+                label: overview?.businesses?.total > businesses.length ? "BUSINESSES · PARTIAL LIST" : "BUSINESSES",
+                value: overview?.businesses?.total ?? (bizRes ? businesses.length : "—"),
               },
               {
                 id: "pending",
                 label: "PENDING",
-                value: overview?.businesses?.submitted ?? overview?.pending ?? businesses.filter((b: any) => b.status === "submitted").length ?? "—",
+                value: overview?.businesses?.submitted ?? (bizRes ? businesses.filter((b: any) => ["submitted","under_review"].includes(b.status)).length : "—"),
               },
-              { id: "identity", label: "IDV QUEUE", value: identityRows.length || "—" },
-              { id: "reports", label: "REPORTS", value: reportRows.length || overview?.openReports || "—" },
-              { id: "categories", label: "CATEGORIES", value: categoryRows.length || "—" },
+              { id: "services", label: "SERVICES (LOADED)", value: services ? services.services?.length ?? 0 : "—" },
+              { id: "appointments", label: "APPOINTMENTS (LOADED)", value: appointments ? appointments.appointments?.length ?? 0 : "—" },
+              { id: "identity", label: "IDV QUEUE", value: identity ? identityRows.length : "—" },
+              { id: "reports", label: "REPORTS (LOADED)", value: reports ? reportRows.length : "—" },
+              { id: "categories", label: "CATEGORIES", value: categories ? categoryRows.length : "—" },
               {
                 id: "countries",
                 label: "COUNTRIES ON",
-                value: countryRows.filter((c: any) => c.enabled || c.status === "enabled" || c.status === "approved").length || countryRows.length || "—",
+                value: countries ? countryRows.length : "—",
               },
-              ...businesses.slice(0, 30),
+              ...businesses,
             ];
             break;
           }
           case "services": {
-            const [bizRes, overview, live, reports, categories, countries] = await Promise.all([
+            const [bizRes, overview, live, reports, categories, countries, offerings, bookings] = await Promise.all([
               apiRequest<any>(join("/services/admin/businesses?limit=50"), { token }).catch(() => missing("businesses")),
               apiRequest<any>(join("/services/admin/overview"), { token }).catch(() => missing("overview")),
               apiRequest<any>(join("/services/admin/live-monitoring"), { token }).catch(() => missing("live-monitoring")),
               apiRequest<any>(join("/services/admin/reports?limit=20"), { token }).catch(() => missing("reports")),
               apiRequest<any>(join("/services/admin/categories"), { token }).catch(() => missing("categories")),
               apiRequest<any>(join("/services/admin/countries"), { token }).catch(() => missing("countries")),
+              isSuperAdmin ? apiRequest<any>(join("/services/admin/offerings"), { token }).catch(() => missing("offerings")) : Promise.resolve(null),
+              isSuperAdmin ? apiRequest<any>(join("/services/admin/bookings"), { token }).catch(() => missing("bookings")) : Promise.resolve(null),
             ]);
             const businesses = Array.isArray(bizRes)
               ? bizRes
               : bizRes?.businesses ?? bizRes?.items ?? [];
-            const liveCounts = live?.counts || live?.summary || {};
             const reportRows = Array.isArray(reports) ? reports : reports?.reports ?? [];
             const categoryRows = Array.isArray(categories) ? categories : categories?.categories ?? [];
-            const countryRows = Array.isArray(countries) ? countries : countries?.countries ?? [];
-            extraData = { overview, live, reports: reportRows, categories: categoryRows, countries: countryRows };
+            const countryRows = (Array.isArray(countries) ? countries : countries?.countries ?? []).filter((c:any) => c.enabled === true || c.status === "enabled" || c.status === "approved");
+            extraData = { overview, live, reports: reportRows, categories: categoryRows, countries: countryRows, local: offerings?.offerings?.filter((r:any)=>r.serviceLocation!=="remote") ?? [], digital: offerings?.offerings?.filter((r:any)=>r.serviceLocation==="remote") ?? [], bookings: bookings?.bookings ?? [] };
             next = [
               {
                 id: "providers",
-                label: "PROVIDERS",
-                value: overview?.businesses ?? overview?.total ?? businesses.length ?? "—",
+                label: overview?.businesses?.total > businesses.length ? "PROVIDERS · PARTIAL LIST" : "PROVIDERS",
+                value: overview?.businesses?.total ?? (bizRes ? businesses.length : "—"),
               },
               {
                 id: "pending",
                 label: "PENDING",
-                value: overview?.pending ?? businesses.filter((b: any) => b.status === "pending").length ?? "—",
+                value: overview?.businesses?.submitted ?? (bizRes ? businesses.filter((b: any) => ["pending","submitted","under_review"].includes(b.status)).length : "—"),
               },
               {
                 id: "live",
-                label: "LIVE JOBS",
-                value: liveCounts.active ?? liveCounts.inProgress ?? (live?.bookings || []).length ?? "—",
+                label: "LIVE JOBS (LOADED)",
+                value: live ? (live.bookings ?? []).length : "—",
               },
               {
                 id: "alerts",
-                label: "SAFETY ALERTS",
-                value: liveCounts.safetyAlerts ?? (live?.alerts || []).length ?? "—",
+                label: "SAFETY ALERTS (LOADED)",
+                value: live ? (live.alerts ?? []).length : "—",
               },
-              { id: "reports", label: "REPORTS", value: reportRows.length || overview?.reports || "—" },
-              { id: "categories", label: "CATEGORIES", value: categoryRows.length || "—" },
+              { id: "reports", label: "REPORTS (LOADED)", value: reports ? reportRows.length : "—" },
+              { id: "categories", label: "CATEGORIES", value: categories ? categoryRows.length : "—" },
               {
                 id: "countries",
                 label: "COUNTRIES ON",
-                value: countryRows.filter((c: any) => c.enabled || c.status === "enabled").length || countryRows.length || "—",
+                value: countries ? countryRows.length : "—",
               },
-              ...businesses.slice(0, 30),
+              ...(isSuperAdmin ? [
+                { id: "local", label: "LOCAL SERVICES (LOADED)", value: offerings ? extraData.local.length : "—" },
+                { id: "digital", label: "DIGITAL SERVICES (LOADED)", value: offerings ? extraData.digital.length : "—" },
+                { id: "bookings", label: "BOOKINGS (LOADED)", value: bookings ? extraData.bookings.length : "—" },
+              ] : []),
+              ...businesses,
             ];
             break;
           }
@@ -641,34 +733,26 @@ export function AdminActionList({
             break;
           }
           case "autoparts": {
-            const [res, reports, audit] = await Promise.all([
-              apiRequest<any>(join("/autoparts/admin/stores?limit=50"), { token }).catch(
-                () => { missing("stores"); return apiRequest<any>(join("/autoparts/admin/metrics"), { token }); },
-              ),
-              apiRequest<any>(join("/autoparts/admin/reports"), { token }).catch(() => missing("reports")),
-              apiRequest<any>(join("/autoparts/admin/audit"), { token }).catch(() => missing("audit")),
+            const [res, metrics, catalog, reports, audit] = await Promise.all([
+              apiRequest<any>(join("/autoparts/admin/stores?limit=50"), { token }).catch(() => missing("stores")),
+              apiRequest<any>(join("/autoparts/admin/metrics"), { token }).catch(() => missing("metrics")),
+              apiRequest<any>(join("/autoparts/admin/catalog"), { token }).catch(() => missing("catalog")),
+              isSuperAdmin && !effectiveCountry ? apiRequest<any>("/autoparts/admin/reports", { token }).catch(() => missing("reports")) : Promise.resolve(null),
+              isSuperAdmin && !effectiveCountry ? apiRequest<any>("/autoparts/admin/audit", { token }).catch(() => missing("audit")) : Promise.resolve(null),
             ]);
-            if (Array.isArray(res)) next = res;
-            else if (Array.isArray(res?.stores)) next = res.stores;
-            else if (Array.isArray(res?.items)) next = res.items;
-            else {
-              extraData = res;
-              next = [
-                { id: "stores", label: "STORES", value: res?.stores ?? res?.storeCount ?? "—" },
-                { id: "catalog", label: "CATALOG", value: res?.catalog ?? res?.parts ?? "—" },
-                { id: "pending", label: "PENDING", value: res?.pending ?? "—" },
-                {
-                  id: "reports",
-                  label: "REPORTS QUEUE",
-                  value: Array.isArray(reports?.reports) ? reports.reports.length : "—",
-                },
-                {
-                  id: "audit",
-                  label: "AUDIT LOGS",
-                  value: Array.isArray(audit?.logs) ? audit.logs.length : "—",
-                },
-              ];
-            }
+            const stores = Array.isArray(res) ? res : res?.stores ?? res?.items ?? [];
+            const catalogRows = catalog?.products ?? [];
+            extraData = { catalog: catalogRows, reports: reports?.reports ?? [], audit: audit?.logs ?? [] };
+            next = [
+              { id: "stores", label: metrics?.stores?.total > stores.length ? "STORES · PARTIAL LIST" : "STORES", value: metrics?.stores?.total ?? (res ? stores.length : "—") },
+              { id: "pending", label: "PENDING", value: metrics?.stores?.submitted ?? (res ? stores.filter((r:any)=>["submitted","under_review"].includes(r.status)).length : "—") },
+              { id: "catalog", label: metrics?.catalog?.total > catalogRows.length ? "CATALOG · PARTIAL LIST" : "CATALOG", value: metrics?.catalog?.total ?? (catalog ? catalogRows.length : "—") },
+              ...(isSuperAdmin && !effectiveCountry ? [
+                { id: "reports", label: "REPORTS QUEUE", value: reports?.reports?.length ?? "—" },
+                { id: "audit", label: "AUDIT LOGS", value: audit?.logs?.length ?? "—" },
+              ] : []),
+              ...stores,
+            ];
             break;
           }
           case "system-health": {
@@ -701,7 +785,10 @@ export function AdminActionList({
           case "mfa": {
             const res = await apiRequest<any>("/admin/mfa/status", { token });
             extraData = res;
-            next = [{ id: "status", label: res?.enabled ? "MFA enabled" : "MFA not enrolled" }];
+            next = [{
+              id: "status",
+              label: res?.enabled ? "MFA enabled" : res?.enrolled ? "MFA enrolled, not enabled" : "MFA not enrolled",
+            }];
             break;
           }
           case "finance": {
@@ -738,13 +825,14 @@ export function AdminActionList({
         setRefreshing(false);
       }
     },
-    [token, kind, countryQs, effectiveCountry, isSuperAdmin, period, page, activityId],
+    [token, kind, filter, countryQs, effectiveCountry, isSuperAdmin, period, page, activityId, enabled, reviewId],
   );
 
   useEffect(() => {
     void load();
-    return () => { revision.current++; };
-  }, [load]);
+    const timer = kind === "deliveries" || kind === "delivery-live" ? setInterval(() => void load("poll"), 15000) : undefined;
+    return () => { if(timer) clearInterval(timer); revision.current++; };
+  }, [load, kind]);
 
   useEffect(() => {
     setImportHits([]);
@@ -752,6 +840,44 @@ export function AdminActionList({
     setImportQ("");
     setPlaylistTitle("");
   }, [kind]);
+
+  useEffect(() => {
+    setListQuery("");
+    setListPage(1);
+  }, [kind, effectiveCountry]);
+
+  const listKinds = useMemo(() => new Set([
+    "users", "listings", "moderation", "boosts", "support", "promo-videos", "deliveries",
+    "driver-applications", "reports", "appeals", "flagged", "live-support", "security",
+    "audit-logs", "activity", "team", "vip", "delivery-live","orders","payments","stripe","refunds",
+  ]), []);
+  const filteredItems = useMemo(() => {
+    if (!listKinds.has(kind)) return items;
+    const q = listQuery.trim().toLowerCase();
+    const matches=kind==="listings"&&filter!=="all"?items.filter(row=>row.moderationStatus===filter):
+      (kind==="boosts"||kind==="promo-videos")&&filter!=="all"?items.filter(row=>String(row.status||row.reviewStatus)==filter):items;
+    if(!q)return matches;
+    return matches.filter((row) => JSON.stringify(row).toLowerCase().includes(q));
+  }, [items, kind, filter, listKinds, listQuery]);
+  const amounts=["orders","payments","stripe","refunds"].includes(kind);
+  const pageSize = amounts?50:25;
+  const visibleItems = useMemo(() => {
+    if (!listKinds.has(kind)) return items;
+    const start = (listPage - 1) * pageSize;
+    return filteredItems.slice(start, start + pageSize);
+  }, [filteredItems, items, kind, listKinds, listPage]);
+  const listPageCount = Math.max(1, Math.ceil(filteredItems.length / pageSize));
+
+  useEffect(()=>{if(listPage>listPageCount)setListPage(listPageCount)},[listPage,listPageCount]);
+  function changeFilter(next:string){
+    if(filter===next || busyId)return;
+    setSelected(null);setBulk(false);setItems([]);setExtra(null);setPage(1);setListPage(1);setFilter(next);
+  }
+  const visibleIds = kind === "moderation" ? visibleListingIds(visibleItems) : [];
+  const pages = Math.max(1, Math.ceil((extra?.total ?? 0) / pageSize));
+  useEffect(() => {
+    if (serverList && extra?.total != null && page > pages) setPage(pages);
+  }, [serverList, extra, page, pages]);
 
   const [review, setReview] = useState<{id:number; refund:boolean} | null>(null);
   const [reference, setReference] = useState("");
@@ -776,17 +902,24 @@ export function AdminActionList({
         actionPending.current = true;
         setBusyId(key);
         try {
-          await apiRequest(path, {
+          const result = await apiRequest(path, {
             token,
             method: opts.method || "POST",
             body: opts.body,
           });
+          setSelected(null);
+          if (key.startsWith("user-moderation-")) setUserModeration(null);
           if (key.startsWith("payment-")) {
             setReview(null);
             setCode("");
           }
           await load("refresh");
-          Alert.alert("Saved", "Action completed.");
+          if (key === "bulk-mod") {
+            const summary = moderationSummary(result, (opts.body as { ids: number[] }).ids.length);
+            Alert.alert(summary.title, summary.message);
+          } else {
+            Alert.alert("Saved", "Action completed.");
+          }
         } catch (e) {
           Alert.alert("Action failed", e instanceof Error ? e.message : "Try again");
         } finally {
@@ -805,6 +938,36 @@ export function AdminActionList({
     },
     [token, load],
   );
+
+  function deliveryReviewActions(d: any) {
+    const eligible = ["picked_up","on_the_way","arrived","buyer_absent"].includes(d.status);
+    const review = d.forceReview;
+    return <>
+      {(d.pickupPhotoUrl || d.dropoffPhotoUrl) && <View style={{ flexDirection:"row", gap:8, flexWrap:"wrap" }}>
+        {[d.pickupPhotoUrl,d.dropoffPhotoUrl].map((uri: string | null, i: number) => uri ?
+          <Image key={i} source={{uri}} accessibilityLabel={i === 0 ? "Pickup proof" : "Delivery proof"} resizeMode="contain"
+            style={{width:140,height:140,borderRadius:8,backgroundColor:surface.input}} /> : null)}
+      </View>}
+      {review && <View style={{gap:4,paddingVertical:8}}>
+        <Text style={styles.rowTitle}>{review.status === "requested" ? forceCopy[2] : review.status === "processing" ? forceCopy[3] : review.status === "closed" ? forceCopy[8] : forceCopy[4]}</Text>
+        {review.requestedBy ? <Text style={styles.meta}>{forceCopy[5]}: {review.requestedBy} · {formatWhen(review.requestedAt)}</Text> : null}
+        {review.reason ? <Text style={[styles.meta,{color:surface.text}]}>{review.reason}</Text> : null}
+        {review.claimedBy ? <Text style={styles.meta}>{forceCopy[6]}: {review.claimedBy} · {formatWhen(review.claimedAt)}</Text> : null}
+      </View>}
+      {isAdmin && eligible && !review && <View style={{gap:8}}>
+        <TextInput style={styles.input} value={forceNotes[d.id] || ""} onChangeText={value => setForceNotes(notes => ({...notes,[d.id]:value}))}
+          placeholder={forceCopy[1]} placeholderTextColor={surface.muted} maxLength={600} multiline accessibilityLabel={forceCopy[1]}/>
+        <ActionChip label={forceCopy[0]} tone="ok" disabled={(forceNotes[d.id] || "").trim().length < 5 || busyId === `del-${d.id}`}
+          onPress={() => void runAction(`del-${d.id}`, `/admin/deliveries/${d.id}/force-review`, {body:{reason:(forceNotes[d.id] || "").trim()}})} />
+      </View>}
+      {isSuperAdmin && <View style={styles.actions}>
+        {eligible && review?.status === "requested" && <ActionChip label={forceCopy[7]} tone="ok" disabled={busyId === `del-${d.id}`}
+          onPress={() => void runAction(`del-${d.id}`, `/admin/deliveries/${d.id}/force-complete`, {method:"POST",body:{},confirm:`${forceCopy[7]} #${d.id}?`})}/>}
+        {["waiting","driver_assigned"].includes(d.status) && <ActionChip label={lang==="ht"?"Anile":lang==="fr"?"Annuler":lang==="es"?"Cancelar":"Cancel"} tone="danger" disabled={busyId === `del-${d.id}`}
+          onPress={() => void runAction(`del-${d.id}`, `/admin/deliveries/${d.id}/cancel`, {method:"POST",body:{reason:"Cancelled from native Flexa Control"},confirm:`Cancel delivery #${d.id} and refund buyer?`})}/>}
+      </View>}
+    </>;
+  }
 
   const searchMusicImport = useCallback(
     async (provider: "jamendo" | "pixabay") => {
@@ -870,8 +1033,7 @@ export function AdminActionList({
         <View style={styles.head}>
           <Text style={styles.title}>{title}</Text>
           <Text style={styles.scope}>
-            Wallet, MonCash, FM Card, cash-agent, and loan tooling are not available in the App Store /
-            Google Play app. Use Flexa Control on the website.
+            Wallet, card, cash-agent, and loan operations are restricted from this mobile console.
           </Text>
           <Pressable
             testID="admin-action-store-blocked-back"
@@ -885,44 +1047,28 @@ export function AdminActionList({
     );
   }
 
+  const titleBar=<View style={styles.head}>
+    <Heading title={ui.tr(moduleKey,title)} icon={["listings","moderation","payments","orders","analytics"].includes(kind)?undefined:def?.icon}/>
+    {["ai","stripe","audit-logs"].includes(kind) ? <Text style={styles.scope}>{ui.tr("global")}</Text> :
+      !effectiveCountry && me?.scopeLevel && <Text style={styles.scope}>{me.scopeLevel}</Text>}
+  </View>;
   if (kind === "push-notifications") {
-    return (
-      <View style={styles.root} testID="admin-push-notifications-module">
-        <View style={styles.head}>
-          <Text style={styles.title}>{title}</Text>
-          {effectiveCountry ? (
-            <Text style={styles.scope}>Scope: {effectiveCountry}</Text>
-          ) : me ? (
-            <Text style={styles.scope}>
-              Scope: {me.scopeLevel || "global"} · {me.role}
-            </Text>
-          ) : null}
-        </View>
-        <AdminPushNotificationsPanel />
-      </View>
-    );
+    return <View style={styles.root} testID="admin-push-notifications-module">{titleBar}<AdminPushNotificationsPanel/></View>;
   }
-
   return (
-    <View style={styles.root}>
-      <View style={styles.head}>
-        <Text style={styles.title}>{title}</Text>
-        {["ai","stripe"].includes(kind) ? <Text style={styles.scope}>Global</Text> : effectiveCountry ? (
-          <Text style={styles.scope}>Scope: {effectiveCountry}</Text>
-        ) : me ? (
-          <Text style={styles.scope}>
-            Scope: {me.scopeLevel || "global"} · {me.role}
-          </Text>
-        ) : null}
-      </View>
-
+    <View style={[styles.root, { backgroundColor: surface.bg }]}>
+      {titleBar}
+      {isAdmin && (kind === "wholesale" || kind === "beauty" || kind === "services" || kind === "autoparts" || kind === "restaurants") && (
+        <View style={{ paddingHorizontal: 14 }}><CatalogReviewButton module={kind === "restaurants" ? "restaurant" : kind} country={effectiveCountry} /></View>
+      )}
       {loading && !refreshing ? (
         <View style={styles.center}>
           <ActivityIndicator color={colors.flexaGreen} />
         </View>
       ) : (
         <ScrollView
-          contentContainerStyle={{ padding: 16, paddingBottom: 40 }}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={styles.content}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -944,17 +1090,36 @@ export function AdminActionList({
             <ActionChip label="Retry" onPress={() => void load()} />
           </View>}
           {note ? <Text style={styles.note}>{note}</Text> : null}
+          {listKinds.has(kind) ? (
+            <View style={{ gap: 8, marginBottom: 10 }}>
+              <SearchField value={listQuery} onChange={value=>{setListQuery(value);setListPage(1);}}
+                placeholder={ui.tr(kind==="listings"?"findListing":serverList||amounts?"findPage":"find")}/>
+              {["listings","boosts","promo-videos"].includes(kind) && <View style={styles.grid}>
+                {["all",...Array.from(new Set(items.map(row=>String(kind==="listings"?row.moderationStatus:row.status||row.reviewStatus||"")).filter(Boolean))).slice(0,5)].map(status=><ModuleMetric key={status}
+                  label={`${ui.tr(status,status)} · ${ui.tr("onPage","loaded")}`}
+                  value={status==="all"?items.length:items.filter(row=>String(kind==="listings"?row.moderationStatus:row.status||row.reviewStatus||"")===status).length}
+                  onPress={()=>{setFilter(status);setListPage(1);setSelected(null);}}/> )}
+              </View>}
+              {kind==="listings"&&<Segments choices={["all","pending","approved","rejected"]} value={filter} change={changeFilter}/>}
+              {kind==="moderation"&&<Segments choices={["pending","approved","rejected"]} value={filter} change={changeFilter}/>}
+              {kind==="payments"&&<Segments choices={["all","pending","completed","refunded"]} value={filter} change={changeFilter}/>}
+              <Text style={styles.meta}>
+                {filteredItems.length} · {ui.tr(moduleKey,title)}
+                {serverList && extra ? ` on this page · ${extra.total} total` : null}
+                {filteredItems.length > pageSize ? ` · page ${listPage} of ${listPageCount}` : ""}
+              </Text>
+            </View>
+          ) : null}
 
-          {kind === "analytics" && <View style={styles.actions}>
-            {(["today","7d","30d","year"] as const).map(value =>
-              <ActionChip key={value} label={value} tone={period === value ? "ok" : "neutral"} onPress={() => setPeriod(value)} />)}
+          {kind === "analytics" && <View style={{marginBottom:14}}>
+            <Segments filled choices={["today","7d","30d","year"] as const} value={period} change={setPeriod}/>
           </View>}
           {kind === "analytics" && extra?.summary ? (
             <View style={styles.grid}>
               {Object.entries(extra.summary)
                 .map(([k, v]) => (
                   <View key={k} style={styles.stat}>
-                    <Text style={styles.statLabel}>{k}</Text>
+                    <Text style={styles.statLabel}>{k.replace(/([a-z])([A-Z])/g,"$1 $2").replace(/^./,x=>x.toUpperCase())}</Text>
                     <Text style={styles.statValue}>{String(v)}</Text>
                   </View>
                 ))}
@@ -962,8 +1127,8 @@ export function AdminActionList({
           ) : null}
 
           {kind === "operations"
-            ? items.map((it) => (
-                <View key={it.id} style={styles.card}>
+            ? visibleItems.map((it) => (
+                <View key={it.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
                   <Text style={styles.statLabel}>{it.label}</Text>
                   <Text style={styles.statValue}>{String(it.value)}</Text>
                 </View>
@@ -981,24 +1146,40 @@ export function AdminActionList({
                   <>
                     <View style={styles.grid}>
                       {stats.map((it) => (
-                        <View key={it.id} style={styles.stat} testID={`admin-wholesale-stat-${it.id}`}>
-                          <Text style={styles.statLabel}>{it.label}</Text>
-                          <Text style={styles.statValue}>{String(it.value)}</Text>
-                        </View>
+                        <ModuleMetric key={it.id} label={it.label} value={it.value} testID={`admin-wholesale-stat-${it.id}`}
+                          icon={it.id==="products"?"package":it.id==="sellers"?"users":it.id==="depots"?"box":"clock"} pending={it.id==="pending-depots"}
+                          onPress={isAdmin ? () => {
+                            const path = it.id==="products" ? "products" : it.id==="sellers" ? "sellers" : "warehouses";
+                            const params = new URLSearchParams(effectiveCountry ? {country: effectiveCountry} : {});
+                            if (it.id==="pending-depots") params.set("status","pending");
+                            else if (it.id==="depots") params.set("status","all");
+                            router.push(`/wholesale/admin/${path}?${params}` as any);
+                          } : undefined}/>
                       ))}
                     </View>
 
+                    {isAdmin && ["products","sellers","warehouses",...(isSuperAdmin && !effectiveCountry ? ["categories","countries"] : []),"reports","flags","chats"].map(path=><Pressable key={path} accessibilityRole="button" style={styles.row} onPress={()=>router.push(`/wholesale/admin/${path}${effectiveCountry ? "?country="+encodeURIComponent(effectiveCountry) : ""}` as any)}>
+                      <TileIcon name={path==="products"?"package":path==="sellers"?"users":"grid"}/><Text style={[styles.rowTitle,{flex:1}]}>{t(({products:"wholesale_titleAdminProducts",sellers:"wholesale_titleAdminSellers",warehouses:"wholesale_titleAdminDepots",categories:"wholesale_titleAdminCategories",countries:"wholesale_titleAdminCountries",reports:"wholesale_titleAdminReports",flags:"wholesale_titleAdminFlags",chats:"wholesale_titleAdminChats"} as Record<string,string>)[path]) || path}</Text><Feather name="chevron-right" size={18} color={ui.muted}/>
+                    </Pressable>)}
+                    <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                      <Text style={[styles.rowTitle, { color: surface.text }]}>{t("wholesale_subtitleAdminReports")}</Text>
+                      <Text style={styles.meta}>
+                        {t("wholesale_openReports")} · {extra?.reports?.overview?.openReports ?? "—"}{"  "}
+                        {t("wholesale_openDisputes")} · {extra?.reports?.overview?.openDisputes ?? "—"}
+                      </Text>
+                      <ActionChip label={t("wholesale_titleAdminReports")} onPress={() => router.push("/wholesale/admin/reports")} />
+                    </View>
                     <Text style={styles.sectionHeading}>Pending depots</Text>
                     {depots.length === 0 ? (
-                      <View style={styles.card} testID="admin-wholesale-depots-empty">
+                      <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]} testID="admin-wholesale-depots-empty">
                         <Text style={styles.meta}>
                           Pending seller warehouses will appear here for verification.
                         </Text>
                       </View>
                     ) : (
                       depots.map((w) => (
-                        <View key={`depot-${w.id}`} style={styles.card} testID={`admin-wholesale-depot-${w.id}`}>
-                          <Text style={styles.rowTitle}>{w.name}</Text>
+                        <View key={`depot-${w.id}`} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]} testID={`admin-wholesale-depot-${w.id}`}>
+                          <Text style={[styles.rowTitle, { color: surface.text }]}>{w.name}</Text>
                           <Text style={styles.meta}>
                             {w.sellerName || "—"} · {[w.city, w.country].filter(Boolean).join(", ") || "—"} ·{" "}
                             {w.status}
@@ -1039,7 +1220,7 @@ export function AdminActionList({
 
                     <Text style={styles.sectionHeading}>Sellers</Text>
                     {sellers.length === 0 ? (
-                      <View style={styles.card} testID="admin-wholesale-sellers-empty">
+                      <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]} testID="admin-wholesale-sellers-empty">
                         <Text style={styles.meta}>
                           No seller queue — verified wholesale sellers from live warehouse review will
                           appear here.
@@ -1049,10 +1230,10 @@ export function AdminActionList({
                       sellers.map((s) => (
                         <View
                           key={`seller-${s.id ?? s.sellerId}`}
-                          style={styles.card}
+                          style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}
                           testID={`admin-wholesale-seller-${s.id ?? s.sellerId}`}
                         >
-                          <Text style={styles.rowTitle}>
+                          <Text style={[styles.rowTitle, { color: surface.text }]}>
                             {s.name || s.sellerName || `Seller #${s.sellerId ?? s.id}`}
                           </Text>
                           <Text style={styles.meta}>
@@ -1070,18 +1251,34 @@ export function AdminActionList({
               })()
             : null}
 
-          {kind === "beauty" ||
-          kind === "services" ||
-          kind === "restaurants" ||
-          kind === "autoparts"
-            ? items.map((it, i) => {
-                if (it.label != null && it.value != null && !it.name && !it.businessName && !it.email) {
-                  return (
-                    <View key={it.id ?? i} style={styles.card}>
-                      <Text style={styles.statLabel}>{it.label}</Text>
-                      <Text style={styles.statValue}>{String(it.value)}</Text>
-                    </View>
-                  );
+          {["beauty","services","autoparts"].includes(kind) && (() => {
+            const metrics = items.filter(it=>it.label!=null && it.value!=null && !it.name && !it.businessName && !it.email);
+            const details = moduleSection==="live" ? extra?.live?.bookings : moduleSection==="alerts" ? extra?.live?.alerts : extra?.[moduleSection ?? ""];
+            const hasBusinesses = !moduleSection || ["businesses","providers","stores","pending"].includes(moduleSection);
+            return <>
+              <View style={styles.grid}>{metrics.map(it=><ModuleMetric key={it.id} label={it.label} value={it.value}
+                pending={it.id==="pending" || it.id==="alerts"} icon={it.id==="pending"?"clock":it.id==="reports"?"flag":it.id==="catalog"?"package":"grid"}
+                onPress={it.value !== "—" ? ()=>{setModuleSection(it.id);setListQuery("");} : undefined}/>)}</View>
+              {!!moduleSection && <Pressable accessibilityRole="button" style={styles.row} onPress={()=>{setModuleSection(null);setListQuery("");}}>
+                <Feather name="arrow-left" size={18} color={ui.green}/><Text style={styles.rowTitle}>{ui.tr("all")}</Text><Text style={styles.meta}>{metrics.find(it=>it.id===moduleSection)?.label}</Text>
+              </Pressable>}
+              <SearchField value={listQuery} onChange={setListQuery} placeholder={ui.tr("find")}/>
+              {!hasBusinesses && (Array.isArray(details) ? details.filter((row:any)=>!listQuery||[row.id,row.name,row.title,row.businessName,row.serviceName,row.country,row.status,row.reason,row.type,row.canonicalName].filter(Boolean).join(" ").toLowerCase().includes(listQuery.toLowerCase())).map((row:any,i:number)=>
+                <View key={String(row.id??i)} style={styles.row}><TileIcon name="file-text"/><View style={{flex:1,minWidth:0}}>
+                  <Text style={styles.rowTitle}>{row.name||row.businessName||row.serviceName||row.bookingRef||row.title||row.canonicalName||row.label||row.reason||row.type||`#${row.id??i+1}`}</Text>
+                  <Text style={styles.meta}>{[row.country||row.countryCode,row.city,row.status||row.verificationStatus,row.createdAt?formatWhen(row.createdAt):null].filter(Boolean).join(" · ")}</Text>
+                </View></View>) : <Text style={styles.empty}>{ui.tr("unavailable","Unavailable")}</Text>)}
+            </>;
+          })()}
+
+          {kind === "beauty" || kind === "services" || kind === "autoparts" || kind === "restaurants"
+            ? items.filter(it=>kind==="restaurants" || (!(it.label!=null && it.value!=null && !it.name && !it.businessName && !it.email)
+              && (!moduleSection || ["businesses","providers","stores","pending"].includes(moduleSection))
+              && (moduleSection!=="pending" || ["pending","submitted","under_review","pending_review"].includes(String(it.status||it.applicationStatus||it.reviewStatus||"")))
+              && (!listQuery || JSON.stringify(it).toLowerCase().includes(listQuery.toLowerCase()))))
+              .map((it, i) => {
+                if (kind === "restaurants" && it.label != null && it.value != null && !it.name && !it.businessName && !it.email && !it.href) {
+                  return <ModuleMetric key={it.id??i} label={it.label} value={it.value}/>;
                 }
                 const title =
                   it.name ||
@@ -1107,21 +1304,23 @@ export function AdminActionList({
                   return (
                     <Pressable
                       key={it.id ?? i}
-                      style={styles.card}
+                      style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}
                       onPress={() => router.push("/admin/restaurants" as any)}
                     >
-                      <Text style={styles.rowTitle}>Open Restaurant Management</Text>
+                      <Text style={[styles.rowTitle, { color: surface.text }]}>Open Restaurant Management</Text>
                       <Text style={styles.meta}>Native Super Admin · identity · moderation</Text>
                     </Pressable>
                   );
                 }
                 return (
-                  <View key={it.id ?? i} style={styles.card}>
-                    <Text style={styles.rowTitle}>{title}</Text>
+                  <View key={it.id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                    <View style={styles.record}><TileIcon name={def?.icon??"shopping-bag"}/>
+                      <View style={{flex:1}}><Text style={styles.rowTitle}>{title}</Text><Status value={status}/></View>
+                    </View>
                     <Text style={styles.meta}>
-                      {status} · {it.country || it.city || "—"} · #{it.id ?? "—"}
+                      {it.country || it.city || "—"} · #{it.id ?? "—"}
                     </Text>
-                    {decidePath ? (
+                    {decidePath && (kind === "beauty" ? isAdmin : isSuperAdmin) ? (
                       <View style={styles.actions}>
                         <ActionChip
                           label="Approve"
@@ -1172,13 +1371,14 @@ export function AdminActionList({
             : null}
 
           {kind === "users"
-            ? items.map((u) => (
-                <View key={u.id} style={styles.card}>
-                  <Text style={styles.rowTitle}>{u.name || u.email}</Text>
+            ? visibleItems.map((u) => (
+                <View key={u.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <View style={styles.record}><Avatar name={u.name||u.email||"?"} uri={u.avatar}/><Text style={styles.rowTitle}>{u.name || u.email}</Text></View>
                   <Text style={styles.meta}>
                     {u.email} · {u.country || "—"} · {u.role || "user"}
                     {u.isBanned ? " · banned" : ""}
                   </Text>
+                  <AccountModerationStatus user={u} />
                   <View style={styles.actions}>
                     {u.isBanned ? (
                       <ActionChip
@@ -1196,26 +1396,13 @@ export function AdminActionList({
                         label="Ban"
                         tone="danger"
                         disabled={busyId === `u-${u.id}` || !isAdmin}
-                        onPress={() =>
-                          void runAction(`u-${u.id}`, `/admin/users/${u.id}/ban`, {
-                            body: { reason: "Banned from native Flexa Control" },
-                            confirm: `Ban ${u.email || u.name}?`,
-                          })
-                        }
+                        onPress={() => openUserModeration(u, "ban")}
                       />
                     )}
                     <ActionChip
                       label={u.isRestricted ? "Unrestrict" : "Restrict"}
                       disabled={busyId === `u-${u.id}`}
-                      onPress={() =>
-                        void runAction(
-                          `u-${u.id}`,
-                          `/admin/users/${u.id}/${u.isRestricted ? "unrestrict" : "restrict"}`,
-                          u.isRestricted
-                            ? {}
-                            : { body: { reason: "Restricted from native Flexa Control" } },
-                        )
-                      }
+                      onPress={() => u.isRestricted ? void runAction(`u-${u.id}`, `/admin/users/${u.id}/unrestrict`) : openUserModeration(u, "restrict")}
                     />
                     <ActionChip
                       label={u.isVerified ? "Unverify" : "Verify"}
@@ -1233,20 +1420,23 @@ export function AdminActionList({
             : null}
 
           {kind === "listings"
-            ? items.map((l) => (
-                <View key={l.id} style={styles.card} testID={`admin-listings-card-${l.id}`}>
-                  <Text style={styles.rowTitle}>{l.title || `Listing #${l.id}`}</Text>
+            ? visibleItems.map((l) => (
+                <ListingRecord key={l.id} row={l} testID={`admin-listings-card-${l.id}`} open={selected===l.id}
+                   select={()=>setSelected(l.id)} close={()=>setSelected(null)}>
                   <Text style={styles.meta}>
-                    #{l.id} · {l.country || "—"} · {l.status || "—"} · {money(l.price)}
+                    #{l.id} · {l.country || "—"} · {ui.tr(l.status||"—")}
                     {l.isBoosted ? " · boosted" : ""}
                     {l.isFeatured ? " · featured" : ""}
                   </Text>
-                  <AdminListingPhotoGallery
-                    listingId={Number(l.id)}
-                    images={l.images}
-                    testID={`admin-listings-gallery-${l.id}`}
-                  />
+                  {isAdmin && <ListingDecisions
+                    id={Number(l.id)}
+                    title={l.title || "#" + l.id}
+                    rejected={l.moderationStatus === "rejected"}
+                    disabled={busyId != null}
+                    onComplete={()=>{setSelected(null);void load("refresh");}}
+                  />}
                   <View style={styles.actions}>
+                    {isAdmin && <>
                     <ActionChip
                       label={t("admin_listings_feature") || "Feature"}
                       tone="ok"
@@ -1280,6 +1470,7 @@ export function AdminActionList({
                         })
                       }
                     />
+                    </>}
                     <ActionChip
                       label={t("admin_listings_suspend") || "Suspend"}
                       tone="danger"
@@ -1304,85 +1495,93 @@ export function AdminActionList({
                     />
                     <ActionChip
                       label={t("admin_listings_open") || "Open"}
-                      onPress={() => router.push(`/listing/${l.id}`)}
+                      onPress={()=>{setSelected(null);router.push(`/listing/${l.id}`);}}
                     />
                   </View>
-                </View>
+                </ListingRecord>
               ))
             : null}
 
-          {kind === "moderation" ? (
+          {kind === "moderation" && items.length > 0 ? (
             <>
-              <View style={styles.card}>
-                <Text style={styles.rowTitle}>Bulk actions (visible queue)</Text>
-                <View style={styles.actions}>
+              {filter==="pending"&&<Pressable style={[styles.row,{alignItems:"center"}]} accessibilityRole="button"
+                onPress={()=>setBulk(!bulk)} accessibilityState={{expanded:bulk}}>
+                <TileIcon name="check-square"/>
+                <Text style={[styles.rowTitle,{flex:1}]}>{ui.lang==="ht"?"Aksyon pou tout anons ki parèt yo":"Bulk review"} · {visibleIds.length}</Text>
+                <Feather name={bulk?"chevron-up":"chevron-down"} color={ui.green} size={18}/>
+              </Pressable>}
+              {bulk&&filter==="pending"&&<View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                <Text style={[styles.rowTitle, { color: surface.text }]}>Review visible listings · {visibleIds.length}</Text>
+                <TextInput accessibilityLabel="Rezon rejè a" style={[styles.input,{color:surface.text}]} multiline maxLength={450} placeholderTextColor={surface.muted} placeholder="Eksplike rezon rejè a ak sa machann nan dwe korije" value={rejectNotes["bulk"]??""} onChangeText={value=>setRejectNotes(prev=>({...prev,["bulk"]:value}))}/>
+                    <View style={styles.actions}>
                   <ActionChip
                     label="Approve all shown"
                     tone="ok"
-                    disabled={busyId === "bulk-mod" || items.length === 0}
+                    disabled={!!busyId || refreshing || !visibleIds.length}
                     onPress={() =>
                       void runAction("bulk-mod", "/admin/moderation/bulk", {
                         method: "POST",
                         body: {
                           action: "approve",
-                          ids: items.map((m) => m.listingId ?? m.id).filter(Boolean).slice(0, 100),
+                          ids: visibleIds,
                         },
-                        confirm: `Approve ${Math.min(items.length, 100)} listings?`,
+                        confirm: `Approve ${visibleIds.length} visible ${visibleIds.length === 1 ? "listing" : "listings"}?`,
                       })
                     }
                   />
                   <ActionChip
                     label="Reject all shown"
                     tone="danger"
-                    disabled={busyId === "bulk-mod" || items.length === 0}
+                    disabled={!rejectNotes["bulk"]?.trim() || !!busyId || refreshing || !visibleIds.length}
                     onPress={() =>
                       void runAction("bulk-mod", "/admin/moderation/bulk", {
                         method: "POST",
                         body: {
                           action: "reject",
-                          ids: items.map((m) => m.listingId ?? m.id).filter(Boolean).slice(0, 100),
-                          reason: "Bulk rejected from native Flexa Control",
+                          ids: visibleIds,
+                          reason: rejectNotes["bulk"]?.trim(),
                         },
-                        confirm: `Reject ${Math.min(items.length, 100)} listings?`,
+                        confirm: `Reject ${visibleIds.length} visible ${visibleIds.length === 1 ? "listing" : "listings"}?`,
                       })
                     }
                   />
                 </View>
-              </View>
-              {items.map((m, i) => {
+              </View>}
+              {visibleItems.map((m, i) => {
                 const id = m.listingId ?? m.id;
                 return (
-                  <View key={m.id ?? i} style={styles.card}>
-                    <Text style={styles.rowTitle}>
-                      {m.title || m.reason || `Listing #${id}`}
-                    </Text>
+                  <ListingRecord key={m.id??i} row={m} open={selected===id} select={()=>setSelected(id)} close={()=>setSelected(null)}>
                     <Text style={styles.meta}>
-                      #{id} · {m.moderationStatus || m.status || "pending"} ·{" "}
+                      #{id} ·{" "}
                       {formatWhen(m.createdAt)}
                       {m.moderationReason || m.aiReason
                         ? ` · ${m.moderationReason || m.aiReason}`
                         : ""}
                     </Text>
-                    <View style={styles.actions}>
-                      <ActionChip
-                        label="Approve"
+                    {filter==="pending"&&<>
+                    <TextInput accessibilityLabel="Rezon rejè a" style={[styles.input,{color:surface.text}]} multiline maxLength={450} placeholderTextColor={surface.muted} placeholder="Eksplike rezon rejè a ak sa machann nan dwe korije" value={rejectNotes[String(id)]??""} onChangeText={value=>setRejectNotes(prev=>({...prev,[String(id)]:value}))}/>
+                    <View style={[styles.actions,{flexDirection:"row-reverse"}]}>
+                      <ActionChip wide
+                        label={ui.tr("approve")}
                         tone="ok"
-                        disabled={!id || busyId === `m-${id}`}
+                        disabled={!id || !!busyId || refreshing}
                         onPress={() => void runAction(`m-${id}`, `/admin/moderation/${id}/approve`)}
                       />
-                      <ActionChip
-                        label="Reject"
+                      <ActionChip wide
+                        label={ui.tr("reject")}
                         tone="danger"
-                        disabled={!id || busyId === `m-${id}`}
+                        disabled={!rejectNotes[String(id)]?.trim() || !id || !!busyId || refreshing}
                         onPress={() =>
                           void runAction(`m-${id}`, `/admin/moderation/${id}/reject`, {
-                            body: { reason: "Rejected from native Flexa Control" },
+                            body: { reason: rejectNotes[String(id)]?.trim() },
                             confirm: "Reject this listing?",
                           })
                         }
                       />
+                    </View></>}
+                    <View style={styles.actions}>
                       <ActionChip
-                        label="Suspend"
+                        label={t("admin_listings_suspend") || "Suspend"}
                         tone="danger"
                         disabled={!id || busyId === `m-sus-${id}`}
                         onPress={() =>
@@ -1393,8 +1592,8 @@ export function AdminActionList({
                           })
                         }
                       />
-                      <ActionChip
-                        label="Boost 7d"
+                      {isAdmin && <ActionChip
+                        label={t("admin_listings_boost7d") || "Boost 7d"}
                         tone="ok"
                         disabled={!id || !isAdmin || busyId === `m-boost-${id}`}
                         onPress={() =>
@@ -1403,30 +1602,43 @@ export function AdminActionList({
                             body: { days: 7 },
                           })
                         }
-                      />
+                      />}
                     </View>
-                  </View>
+                  </ListingRecord>
                 );
               })}
             </>
           ) : null}
 
-          {kind === "orders" && items.map(order => (
-            <View key={order.id} style={styles.card}>
-              <Text style={styles.rowTitle}>{order.orderRef} · {order.orderStatus}</Text>
-              <Text style={styles.meta}>{order.listingTitle} · {order.listingCountry}</Text>
-              <Text style={styles.meta}>{order.paymentMethod} · {formatWhen(order.createdAt)}</Text>
+          {kind === "orders" && visibleItems.map(order => (
+            <View key={order.id} style={[styles.card,{backgroundColor:surface.card,borderColor:surface.border}]}>
+              <View style={styles.record}>
+                <TileIcon name="box"/>
+                <View style={{flex:1}}>
+                  <Text style={styles.rowTitle}>{order.orderRef}</Text>
+                  <Status value={order.orderStatus||"—"}/>
+                </View>
+              </View>
+              <Text style={styles.rowTitle}>{order.listingTitle || "Listing title unavailable"}</Text>
+              <Text style={styles.meta}>{order.listingCountry || "—"} · {order.paymentMethod} · {formatWhen(order.createdAt)}</Text>
             </View>
           ))}
-          {["payments","refunds","stripe"].includes(kind) && items.map(p => (
-            <View key={p.id} style={styles.card}>
-              <Text style={styles.rowTitle}>#{p.id} · {p.type} · {p.status}</Text>
-              <Text style={styles.meta}>{p.currency} {Number(kind === "stripe" ? p.amountCents / 100 : p.amount).toFixed(2)} · {formatWhen(p.createdAt)}</Text>
-              {kind === "payments" && isAdmin && p.status === "pending" &&
+          {["payments","refunds","stripe"].includes(kind) && visibleItems.map(p => (
+            <React.Fragment key={p.id}>
+              <MoneyRecord title={p.listingTitle || p.userName || ui.tr("payments")+" #"+p.id}
+                subtitle={"#"+p.id+" · "+(p.paymentMethod||p.type||"—")} name={p.userName}
+                status={p.paymentStatus||p.status||"—"}
+                amount={amountText(kind==="stripe"?p.amountCents/100:p.amount,p.currency||"USD")}
+                onPress={()=>setSelected(p.id)}/>
+              {selected===p.id&&<ControlSheet title={ui.tr("paymentDetail")} close={()=>{setSelected(null);setReview(null);setCode("");setReason("");setReference("");}}>
+              <Text style={styles.rowTitle}>{p.listingTitle || `Payment #${p.id}`} · {p.paymentStatus || p.status || "—"}</Text>
+              <Text style={styles.statValue}>{amountText(kind==="stripe"?p.amountCents/100:p.amount,p.currency||"USD")}</Text>
+              <Text style={styles.meta}>#{p.id} · {p.paymentMethod || p.type || "—"} · {formatWhen(p.createdAt)}</Text>
+              {kind === "payments" && finance && p.status === "pending" &&
                 <ActionChip label={p.stripeManaged ? "Check with Stripe" : "Review receipt"} onPress={() => reviewPayment(p.id,false)} />}
               {kind === "payments" && isSuperAdmin && p.status === "completed" && p.stripeManaged === false && Number(p.amount) > 0 &&
                 <ActionChip label="Record offline refund" tone="danger" onPress={() => reviewPayment(p.id,true)} />}
-              {kind === "payments" && review?.id === p.id && <View style={styles.card}>
+              {kind === "payments" && finance && review?.id === p.id && <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
                 {review?.refund && <Text style={styles.meta}>Only record funds already returned. This action does not transfer money.</Text>}
                 {!p.stripeManaged && <>
                   <TextInput style={styles.input} placeholder="Receipt reference" value={reference} onChangeText={setReference} maxLength={100} />
@@ -1445,32 +1657,33 @@ export function AdminActionList({
                 </View>
               </View>}
               {kind === "payments" && isSuperAdmin && p.stripeManaged &&
-                <ActionChip label="Stripe transactions" onPress={() => router.push("/admin/stripe-transactions" as any)} />}
-            </View>
+                <ActionChip label="Stripe transactions" onPress={()=>{setSelected(null);router.push("/admin/stripe-transactions" as any);}} />}
+              </ControlSheet>}
+            </React.Fragment>
           ))}
           {["orders","stripe","payments","refunds"].includes(kind) && <View style={styles.actions}>
             <ActionChip label="Previous" disabled={page === 1} onPress={() => setPage(page - 1)} />
             <Text style={styles.meta}>{page}</Text>
             <ActionChip label="Next" disabled={kind === "stripe" ? !(page < extra?.totalPages) : items.length < 50} onPress={() => setPage(page + 1)} />
           </View>}
-          {kind === "ai" && extra && <View style={styles.card}>
-            <Text style={styles.rowTitle}>{extra.primaryProvider} · {extra.activeModel}</Text>
+          {kind === "ai" && extra && <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+            <Text style={[styles.rowTitle, { color: surface.text }]}>{extra.primaryProvider} · {extra.activeModel}</Text>
             <Text style={styles.meta}>AI {extra.masterEnabled ? "enabled" : "disabled"}</Text>
             <Text style={styles.meta}>Gemini · {extra.geminiConfigured ? "configured" : "unavailable"}</Text>
           </View>}
           {kind === "activity" && <>
             {activityId != null && <ActionChip label="All users" onPress={() => setActivityId(null)} />}
             {extra && <Text style={styles.meta}>Recent listings {extra.listings} · Purchases {extra.purchases} · Sales {extra.sales}</Text>}
-            {items.map((row,i) => <View key={row.id ?? i} style={styles.card}>
+            {visibleItems.map((row,i) => <View key={row.id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
               {activityId == null ? <ActionChip label={row.name || `User #${row.id}`} onPress={() => setActivityId(row.id)} /> :
                 <Text style={styles.meta}>{formatWhen(row.createdAt)} · {row.browser || row.device || "Sign-in"}</Text>}
             </View>)}
           </>}
 
           {kind === "boosts"
-            ? items.map((b) => (
-                <View key={b.id} style={styles.card}>
-                  <Text style={styles.rowTitle}>
+            ? visibleItems.map((b) => (
+                <View key={b.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>
                     Boost #{b.id} · listing {b.listingId ?? "—"}
                   </Text>
                   <Text style={styles.meta}>
@@ -1499,14 +1712,15 @@ export function AdminActionList({
             : null}
 
           {kind === "support" || kind === "live-support"
-            ? items.map((t) => (
+            ? visibleItems.map((t) => (
                 <Pressable
                   key={t.id}
                   style={styles.row}
                   onPress={() => router.push(`/admin/support/${t.id}` as any)}
                 >
+                  <TileIcon name="message-square"/>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.rowTitle}>
+                    <Text style={[styles.rowTitle, { color: surface.text }]}>
                       #{t.ticketRef || t.id} · {t.subject}
                     </Text>
                     <Text style={styles.meta}>
@@ -1519,15 +1733,15 @@ export function AdminActionList({
             : null}
 
           {kind === "promo-videos"
-            ? items.map((v, i) => {
+            ? visibleItems.map((v, i) => {
                 const id = v.id ?? v.boostId;
                 const playUrl =
                   v.boostVideoUrl || v.playUrl || v.videoUrl || v.listingBoostVideoUrl || null;
                 const hasVideo = !!(v.hasVideo || playUrl);
                 const poster = v.posterUrl || v.listingImage || (Array.isArray(v.images) ? v.images[0] : null);
                 return (
-                  <View key={id ?? i} style={styles.card} testID={`admin-promo-card-${id}`}>
-                    <Text style={styles.rowTitle}>
+                  <View key={id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]} testID={`admin-promo-card-${id}`}>
+                    <Text style={[styles.rowTitle, { color: surface.text }]}>
                       {v.title || v.listingTitle || `Boost campaign #${id}`}
                     </Text>
                     <Text style={styles.meta}>
@@ -1538,6 +1752,7 @@ export function AdminActionList({
                       boostId={Number(id)}
                       hasVideo={hasVideo}
                       posterUrl={poster}
+                        videoUrl={playUrl}
                       onWatch={() =>
                         setWatchingBoost({
                           id: Number(id),
@@ -1594,9 +1809,9 @@ export function AdminActionList({
           ) : null}
 
           {kind === "team"
-            ? items.map((u) => (
-                <View key={u.id} style={styles.card}>
-                  <Text style={styles.rowTitle}>{u.name || u.email}</Text>
+            ? visibleItems.map((u) => (
+                <View key={u.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <View style={styles.record}><Avatar name={u.name||u.email||"?"} uri={u.avatar}/><Text style={styles.rowTitle}>{u.name || u.email}</Text></View>
                   <Text style={styles.meta}>
                     {u.role || (u.isSuperAdmin ? "superadmin" : "admin")} ·{" "}
                     {u.adminScopeCountry || u.country || "global"}
@@ -1606,9 +1821,9 @@ export function AdminActionList({
             : null}
 
           {kind === "security"
-            ? items.map((log, i) => (
-                <View key={log.id ?? i} style={styles.card}>
-                  <Text style={styles.rowTitle}>{log.action || log.type || "Action"}</Text>
+            ? visibleItems.map((log, i) => (
+                <View key={log.id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>{log.action || log.type || "Action"}</Text>
                   <Text style={styles.meta}>
                     {log.actorEmail || log.userId || "—"} · {formatWhen(log.createdAt)}
                   </Text>
@@ -1616,50 +1831,25 @@ export function AdminActionList({
               ))
             : null}
 
+{kind==="deliveries"?<AdminHandoffs/>:null}
+          {kind==="deliveries" && reviewId ? <ActionChip label={`#${reviewId} · ${ui.tr("deliveries")} ×`} onPress={()=>router.replace("/admin/deliveries" as any)}/> : null}
           {kind === "deliveries"
-            ? items.map((d, i) => (
-                <View key={d.id ?? i} style={styles.card}>
-                  <Text style={styles.rowTitle}>
-                    Delivery #{d.id} · {d.status || "—"}
-                  </Text>
+            ? visibleItems.map((d, i) => (
+                <View key={d.id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <View style={styles.record}><TileIcon name="truck"/><Text style={styles.rowTitle}>{ui.tr("deliveries")} #{d.id}</Text><Status value={d.status||"—"}/></View>
                   <Text style={styles.meta}>
                     {d.driverName || d.driver?.name || "No driver"} ·{" "}
                     {d.country || "—"} · {formatWhen(d.createdAt)}
                   </Text>
-                  <View style={styles.actions}>
-                    <ActionChip
-                      label="Force complete"
-                      tone="ok"
-                      disabled={!isAdmin || busyId === `del-${d.id}`}
-                      onPress={() =>
-                        void runAction(`del-${d.id}`, `/admin/deliveries/${d.id}/force-complete`, {
-                          method: "POST",
-                          body: {},
-                          confirm: `Force-complete delivery #${d.id}?`,
-                        })
-                      }
-                    />
-                    <ActionChip
-                      label="Cancel"
-                      tone="danger"
-                      disabled={!isAdmin || busyId === `del-${d.id}`}
-                      onPress={() =>
-                        void runAction(`del-${d.id}`, `/admin/deliveries/${d.id}/cancel`, {
-                          method: "POST",
-                          body: { reason: "Cancelled from native Flexa Control" },
-                          confirm: `Cancel delivery #${d.id} and refund buyer?`,
-                        })
-                      }
-                    />
-                  </View>
+                  {deliveryReviewActions(d)}
                 </View>
               ))
             : null}
 
           {kind === "loans"
-            ? items.map((loan) => (
-                <View key={loan.id} style={styles.card}>
-                  <Text style={styles.rowTitle}>
+            ? visibleItems.map((loan) => (
+                <View key={loan.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>
                     Loan #{loan.id} · {loan.userName || loan.email || `user ${loan.userId}`}
                   </Text>
                   <Text style={styles.meta}>
@@ -1699,14 +1889,14 @@ export function AdminActionList({
           {kind === "flex-card" ? (
             <>
               {extra?.totalOutstandingUsd != null ? (
-                <View style={styles.card}>
+                <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
                   <Text style={styles.statLabel}>Total outstanding</Text>
                   <Text style={styles.statValue}>{money(extra.totalOutstandingUsd)}</Text>
                 </View>
               ) : null}
-              {items.map((u) => (
-                <View key={u.userId ?? u.id} style={styles.card}>
-                  <Text style={styles.rowTitle}>{u.name || u.email || `User ${u.userId ?? u.id}`}</Text>
+              {visibleItems.map((u) => (
+                <View key={u.userId ?? u.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>{u.name || u.email || `User ${u.userId ?? u.id}`}</Text>
                   <Text style={styles.meta}>
                     Debt {money(u.debtUsd ?? u.outstandingUsd ?? u.balance ?? 0)}
                     {u.isBlocked ? " · blocked" : ""}
@@ -1767,9 +1957,9 @@ export function AdminActionList({
                   ) : null}
                 </View>
               ) : null}
-              {items.map((tx, i) => (
-                <View key={tx.id ?? i} style={styles.card}>
-                  <Text style={styles.rowTitle}>
+              {visibleItems.map((tx, i) => (
+                <View key={tx.id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>
                     {tx.type || tx.direction || "Tx"} · {money(tx.amountUsd ?? tx.amount ?? 0)}
                   </Text>
                   <Text style={styles.meta}>
@@ -1781,9 +1971,9 @@ export function AdminActionList({
           ) : null}
 
           {kind === "driver-applications"
-            ? items.map((app) => (
-                <View key={app.id} style={styles.card}>
-                  <Text style={styles.rowTitle}>
+            ? visibleItems.map((app) => (
+                <View key={app.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>
                     {app.name || app.fullName || app.email || `Driver #${app.id}`}
                   </Text>
                   <Text style={styles.meta}>
@@ -1820,9 +2010,9 @@ export function AdminActionList({
             : null}
 
           {kind === "agent-applications"
-            ? items.map((app) => (
-                <View key={app.id} style={styles.card}>
-                  <Text style={styles.rowTitle}>
+            ? visibleItems.map((app) => (
+                <View key={app.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>
                     {app.name || app.businessName || app.email || `Agent #${app.id}`}
                   </Text>
                   <Text style={styles.meta}>
@@ -1860,8 +2050,8 @@ export function AdminActionList({
           {kind === "tv" ? (
             <>
               {(isAdmin || isSuperAdmin) ? (
-                <View style={styles.card}>
-                  <Text style={styles.rowTitle}>Import CMS</Text>
+                <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>Import CMS</Text>
                   <TextInput
                     value={importQ}
                     onChangeText={setImportQ}
@@ -1943,8 +2133,8 @@ export function AdminActionList({
                 </View>
               ) : null}
               {(isAdmin || isSuperAdmin) ? (
-                <View style={styles.card}>
-                  <Text style={styles.rowTitle}>Broadcast control</Text>
+                <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>Broadcast control</Text>
                   <Text style={styles.meta}>
                     State {extra?.viewers?.state || "—"} · viewers {extra?.viewers?.viewerCount ?? "—"}
                   </Text>
@@ -1986,8 +2176,8 @@ export function AdminActionList({
                 </View>
               ) : null}
               {(extra?.series as any[] | undefined)?.length ? (
-                <View style={styles.card}>
-                  <Text style={styles.rowTitle}>Series</Text>
+                <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>Series</Text>
                   {(extra.series as any[]).slice(0, 12).map((s) => (
                     <View key={s.id} style={{ marginTop: 8, gap: 6 }}>
                       <Text style={styles.meta}>
@@ -2023,9 +2213,9 @@ export function AdminActionList({
                   ))}
                 </View>
               ) : null}
-              {items.map((p, i) => (
-                <View key={p.id ?? i} style={styles.card}>
-                  <Text style={styles.rowTitle}>{p.title || p.name || `Program #${p.id}`}</Text>
+              {visibleItems.map((p, i) => (
+                <View key={p.id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>{p.title || p.name || `Program #${p.id}`}</Text>
                   <Text style={styles.meta}>
                     {p.type || p.category || "—"} · {p.isActive === false ? "inactive" : "active"}
                     {p.isFeatured ? " · featured" : ""} · {formatWhen(p.createdAt)}
@@ -2101,10 +2291,10 @@ export function AdminActionList({
 
           {kind === "music" ? (
             <>
-              {!enabled && <Text style={styles.rowTitle}>Flexa Music is temporarily disabled.</Text>}
+              {!enabled && <Text style={[styles.rowTitle, { color: surface.text }]}>Flexa Music is temporarily disabled.</Text>}
               {extra?.stats || extra?.storage || extra?.providers ? (
-                <View style={styles.card}>
-                  <Text style={styles.rowTitle}>Music KPIs</Text>
+                <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>Music KPIs</Text>
                   <Text style={styles.meta}>
                     Impressions {extra?.stats?.total_valid_impressions ?? "—"}
                     {" · "}Pending storage {extra?.storage?.pending_count ?? extra?.storage?.pendingCount ?? "—"}
@@ -2122,8 +2312,8 @@ export function AdminActionList({
                 </View>
               ) : null}
               {enabled && (isAdmin || isSuperAdmin) ? (
-                <View style={styles.card}>
-                  <Text style={styles.rowTitle}>Import CMS</Text>
+                <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>Import CMS</Text>
                   <TextInput
                     value={importQ}
                     onChangeText={setImportQ}
@@ -2195,8 +2385,8 @@ export function AdminActionList({
                 </View>
               ) : null}
               {enabled && (isAdmin || isSuperAdmin) ? (
-                <View style={styles.card}>
-                  <Text style={styles.rowTitle}>Create playlist</Text>
+                <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>Create playlist</Text>
                   <TextInput
                     value={playlistTitle}
                     onChangeText={setPlaylistTitle}
@@ -2220,8 +2410,8 @@ export function AdminActionList({
                 </View>
               ) : null}
               {enabled && (isAdmin || isSuperAdmin) ? (
-                <View style={styles.card}>
-                  <Text style={styles.rowTitle}>Bulk queue</Text>
+                <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>Bulk queue</Text>
                   <View style={styles.actions}>
                     <ActionChip
                       label="Approve all pending"
@@ -2247,8 +2437,8 @@ export function AdminActionList({
                 </View>
               ) : null}
               {(extra?.playlists as any[] | undefined)?.length ? (
-                <View style={styles.card}>
-                  <Text style={styles.rowTitle}>Playlists</Text>
+                <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>Playlists</Text>
                   {(extra.playlists as any[]).slice(0, 10).map((pl) => (
                     <View key={pl.id} style={{ marginTop: 8, gap: 6 }}>
                       <Text style={styles.meta}>
@@ -2285,8 +2475,8 @@ export function AdminActionList({
                 </View>
               ) : null}
               {(extra?.artists as any[] | undefined)?.length ? (
-                <View style={styles.card}>
-                  <Text style={styles.rowTitle}>Artists</Text>
+                <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>Artists</Text>
                   {(extra.artists as any[]).slice(0, 12).map((a, i) => {
                     const name = a.artist || a.name || a.artistName || `Artist ${i}`;
                     const verified = !!(a.is_verified || a.isVerified || a.is_artist_verified);
@@ -2316,8 +2506,8 @@ export function AdminActionList({
                 </View>
               ) : null}
               {(extra?.reports as any[] | undefined)?.length ? (
-                <View style={styles.card}>
-                  <Text style={styles.rowTitle}>Music reports</Text>
+                <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>Music reports</Text>
                   {(extra.reports as any[]).slice(0, 8).map((r) => (
                     <View key={r.id} style={{ marginTop: 8, gap: 6 }}>
                       <Text style={styles.meta}>
@@ -2362,9 +2552,9 @@ export function AdminActionList({
                   ))}
                 </View>
               ) : null}
-              {items.map((t, i) => (
-                <View key={t.id ?? i} style={styles.card}>
-                  <Text style={styles.rowTitle}>{t.title || t.name || `Track #${t.id}`}</Text>
+              {visibleItems.map((t, i) => (
+                <View key={t.id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>{t.title || t.name || `Track #${t.id}`}</Text>
                   <Text style={styles.meta}>
                     {t.artist || "—"} ·{" "}
                     {t.is_active === false || t.isActive === false ? "pending/inactive" : "active"}
@@ -2474,9 +2664,9 @@ export function AdminActionList({
           ) : null}
 
           {kind === "audit-logs"
-            ? items.map((l, i) => (
-                <View key={l.id ?? i} style={styles.card}>
-                  <Text style={styles.rowTitle}>{l.action || "Action"}</Text>
+            ? visibleItems.map((l, i) => (
+                <View key={l.id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>{l.actionType || l.action || "Action"}</Text>
                   <Text style={styles.meta}>
                     {l.actorName || l.adminName || `admin #${l.actorId ?? l.adminId ?? "—"}`} · {l.targetType || "—"}{" "}
                     {l.targetId != null ? `#${l.targetId}` : ""} · {formatWhen(l.createdAt)}
@@ -2487,9 +2677,9 @@ export function AdminActionList({
             : null}
 
           {kind === "vip"
-            ? items.map((s, i) => (
-                <View key={s.id ?? s.userId ?? i} style={styles.card}>
-                  <Text style={styles.rowTitle}>
+            ? visibleItems.map((s, i) => (
+                <View key={s.id ?? s.userId ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>
                     {s.userName || s.email || `User ${s.userId}`} · {s.plan || s.status || "VIP"}
                   </Text>
                   <Text style={styles.meta}>
@@ -2516,15 +2706,15 @@ export function AdminActionList({
 
           {kind === "rates" ? (
             <>
-              {items.map((row) => (
-                <View key={row.id} style={styles.card}>
+              {visibleItems.map((row) => (
+                <View key={row.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
                   <Text style={styles.statLabel}>{row.label}</Text>
                   <Text style={styles.statValue}>{String(row.value)}</Text>
                 </View>
               ))}
               {isSuperAdmin ? (
-                <View style={styles.card}>
-                  <Text style={styles.rowTitle}>Update HTG rate</Text>
+                <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>Update HTG rate</Text>
                   <RatesCompose
                     busy={busyId === "rates"}
                     initialRate={extra?.rateHtgToUsd}
@@ -2551,9 +2741,9 @@ export function AdminActionList({
           ) : null}
 
           {kind === "reports"
-            ? items.map((r, i) => (
-                <View key={r.id ?? i} style={styles.card}>
-                  <Text style={styles.rowTitle}>
+            ? visibleItems.map((r, i) => (
+                <View key={r.id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>
                     {r.reason || r.type || `Report #${r.id}`} · {r.status || "open"}
                   </Text>
                   <Text style={styles.meta}>
@@ -2593,9 +2783,9 @@ export function AdminActionList({
             : null}
 
           {kind === "appeals"
-            ? items.map((a, i) => (
-                <View key={a.id ?? i} style={styles.card}>
-                  <Text style={styles.rowTitle}>
+            ? visibleItems.map((a, i) => (
+                <View key={a.id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>
                     Appeal #{a.id} · {a.status || "open"}
                   </Text>
                   <Text style={styles.meta}>
@@ -2638,14 +2828,19 @@ export function AdminActionList({
             : null}
 
           {kind === "flagged"
-            ? items.map((u) => (
-                <View key={u.id} style={styles.card}>
-                  <Text style={styles.rowTitle}>{u.name || u.email}</Text>
+            ? visibleItems.map((u) => (
+                <View key={u.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <View style={styles.record}><Avatar name={u.name||u.email||"?"} uri={u.avatar}/><Text style={styles.rowTitle}>{u.name || u.email}</Text></View>
                   <Text style={styles.meta}>
                     {u.email} · {u.isBanned ? "banned" : ""} {u.isRestricted ? "restricted" : ""}{" "}
                     {u.isFlagged || u.flagged ? "flagged" : ""}
                   </Text>
+                  <AccountModerationStatus user={u} />
                   <View style={styles.actions}>
+                    {!u.isBanned && !u.isRestricted && <>
+                      <ActionChip label="Ban" tone="danger" disabled={!!busyId || !isAdmin} onPress={() => openUserModeration(u, "ban")} />
+                      <ActionChip label="Restrict" disabled={!!busyId} onPress={() => openUserModeration(u, "restrict")} />
+                    </>}
                     {u.isBanned ? (
                       <ActionChip
                         label="Unban"
@@ -2673,8 +2868,8 @@ export function AdminActionList({
             : null}
 
           {kind === "broadcast-email" ? (
-            <View style={styles.card}>
-              <Text style={styles.rowTitle}>Compose broadcast email</Text>
+            <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+              <Text style={[styles.rowTitle, { color: surface.text }]}>Compose broadcast email</Text>
               <BroadcastEmailCompose
                 disabled={!isSuperAdmin}
                 busy={busyId === "bemail"}
@@ -2703,8 +2898,8 @@ export function AdminActionList({
           ) : null}
 
           {kind === "broadcast-sms" ? (
-            <View style={styles.card}>
-              <Text style={styles.rowTitle}>Compose broadcast SMS</Text>
+            <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+              <Text style={[styles.rowTitle, { color: surface.text }]}>Compose broadcast SMS</Text>
               <BroadcastSmsCompose
                 disabled={!isSuperAdmin}
                 busy={busyId === "bsms"}
@@ -2734,16 +2929,16 @@ export function AdminActionList({
 
           {kind === "system-health" ? (
             <>
-              <View style={styles.card}>
+              <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
                 <Text style={styles.statLabel}>Status</Text>
                 <Text style={styles.statValue}>{String(extra?.status || "—").toUpperCase()}</Text>
                 <Text style={styles.meta}>
                   Online {extra?.onlineUsers ?? "—"} · Sockets {extra?.activeSockets ?? "—"}
                 </Text>
               </View>
-              {items.map((c) => (
-                <View key={c.id} style={styles.card}>
-                  <Text style={styles.rowTitle}>
+              {visibleItems.map((c) => (
+                <View key={c.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>
                     {c.ok ? "OK" : "DOWN"} · {c.label}
                   </Text>
                   <Text style={styles.meta}>
@@ -2756,8 +2951,8 @@ export function AdminActionList({
 
           {kind === "emergency" ? (
             <>
-              <View style={styles.card}>
-                <Text style={styles.rowTitle}>Confirm phrase</Text>
+              <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                <Text style={[styles.rowTitle, { color: surface.text }]}>Confirm phrase</Text>
                 <TextInput
                   style={styles.input}
                   value={emergencyConfirm}
@@ -2766,9 +2961,9 @@ export function AdminActionList({
                   autoCapitalize="characters"
                 />
               </View>
-              {items.map((row) => (
-                <View key={row.id} style={styles.card}>
-                  <Text style={styles.rowTitle}>{row.label}</Text>
+              {visibleItems.map((row) => (
+                <View key={row.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>{row.label}</Text>
                   <Text style={styles.meta}>{row.on ? "ON" : "OFF"}</Text>
                   <View style={styles.actions}>
                     <ActionChip
@@ -2795,7 +2990,7 @@ export function AdminActionList({
 
           {kind === "global-search" ? (
             <>
-              <View style={styles.card}>
+              <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
                 <TextInput
                   style={styles.input}
                   value={searchQ}
@@ -2816,7 +3011,12 @@ export function AdminActionList({
                             `/admin/global-search?q=${encodeURIComponent(searchQ.trim())}`,
                             { token: token! },
                           );
-                          setItems(res?.results ?? []);
+                          const results = Array.isArray(res?.results) ? res.results : [];
+                          setItems(results.flatMap((hit:{href?:string;bucket:string;id:number})=>{
+                            const href=hit.bucket==="orders"?"/admin/orders?orderId="+hit.id:String(hit.href??"");
+                            const target=href.split("?")[0];
+                            return adminPathAllowed(target,role,can) && (target!=="/admin/music" || enabled) ? [{...hit,href}]:[];
+                          }));
                           setNote(null);
                         } catch (e) {
                           Alert.alert("Search failed", e instanceof Error ? e.message : "Try again");
@@ -2828,17 +3028,17 @@ export function AdminActionList({
                   />
                 </View>
               </View>
-              {items.map((h, i) => (
+              {visibleItems.map((h, i) => (
                 <Pressable
                   key={`${h.bucket}-${h.id}-${i}`}
-                  style={styles.card}
+                  style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}
                   onPress={() => {
                     const href = String(h.href || "");
                     if (href.startsWith("/admin/")) router.push(href as any);
                   }}
                 >
                   <Text style={styles.meta}>{String(h.bucket || "").toUpperCase()}</Text>
-                  <Text style={styles.rowTitle}>{h.title}</Text>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>{h.title}</Text>
                   {h.subtitle ? <Text style={styles.meta}>{h.subtitle}</Text> : null}
                 </Pressable>
               ))}
@@ -2846,9 +3046,9 @@ export function AdminActionList({
           ) : null}
 
           {kind === "mfa" ? (
-            <View style={styles.card}>
-              <Text style={styles.rowTitle}>
-                {extra?.enabled ? "MFA enabled" : "MFA not enrolled"}
+            <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+              <Text style={[styles.rowTitle, { color: surface.text }]}>
+                {extra?.enabled ? "MFA enabled" : extra?.enrolled ? "MFA enrolled, not enabled" : "MFA not enrolled"}
               </Text>
               {extra?.note ? <Text style={styles.meta}>{extra.note}</Text> : null}
               {!extra?.enabled ? (
@@ -2908,14 +3108,14 @@ export function AdminActionList({
 
           {kind === "finance" ? (
             <>
-              <View style={styles.card}>
+              <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
                 <Text style={styles.statLabel}>Pending escrow releases</Text>
                 <Text style={styles.statValue}>{extra?.pendingEscrowReleases ?? "—"}</Text>
                 <Text style={styles.meta}>{extra?.note || "30-day native currency buckets"}</Text>
               </View>
-              {items.map((b, i) => (
-                <View key={`${b.paymentMethod}-${b.paymentStatus}-${b.currency}-${i}`} style={styles.card}>
-                  <Text style={styles.rowTitle}>
+              {visibleItems.map((b, i) => (
+                <View key={`${b.paymentMethod}-${b.paymentStatus}-${b.currency}-${i}`} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>
                     {b.paymentMethod || "—"} · {b.paymentStatus || "—"}
                   </Text>
                   <Text style={styles.meta}>
@@ -2928,47 +3128,22 @@ export function AdminActionList({
 
           {kind === "delivery-live" ? (
             <>
-              <View style={styles.card}>
-                <Text style={styles.rowTitle}>Live ops</Text>
+              <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                <Text style={[styles.rowTitle, { color: surface.text }]}>Live ops</Text>
                 <Text style={styles.meta}>
                   Waiting {extra?.waiting ?? "—"} · In progress {extra?.inProgress ?? "—"}
                 </Text>
               </View>
-              {items.map((d, i) => (
-                <View key={d.id ?? i} style={styles.card}>
-                  <Text style={styles.rowTitle}>
+              {visibleItems.map((d, i) => (
+                <View key={d.id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>
                     #{d.id} · {d.status || "—"}
                   </Text>
                   <Text style={styles.meta}>
                     {[d.city, d.country].filter(Boolean).join(", ") || "—"}
                     {d.driverId ? ` · driver #${d.driverId}` : " · no driver"}
                   </Text>
-                  <View style={styles.actions}>
-                    <ActionChip
-                      label="Force complete"
-                      tone="ok"
-                      disabled={!isAdmin || busyId === `del-${d.id}`}
-                      onPress={() =>
-                        void runAction(`del-${d.id}`, `/admin/deliveries/${d.id}/force-complete`, {
-                          method: "POST",
-                          body: {},
-                          confirm: `Force-complete #${d.id}?`,
-                        })
-                      }
-                    />
-                    <ActionChip
-                      label="Cancel"
-                      tone="danger"
-                      disabled={!isAdmin || busyId === `del-${d.id}`}
-                      onPress={() =>
-                        void runAction(`del-${d.id}`, `/admin/deliveries/${d.id}/cancel`, {
-                          method: "POST",
-                          body: { reason: "Cancelled from live ops" },
-                          confirm: `Cancel #${d.id}?`,
-                        })
-                      }
-                    />
-                  </View>
+                  {deliveryReviewActions(d)}
                 </View>
               ))}
             </>
@@ -2992,14 +3167,57 @@ export function AdminActionList({
           kind !== "mfa" &&
           kind !== "finance" &&
           kind !== "delivery-live" &&
-          kind !== "audit-logs" &&
           kind !== "generic" ? (
-            <Text style={styles.empty}>{emptyHint || "No records for this module."}</Text>
+            <Blank message={kind==="moderation"?ui.tr("none"):emptyHint||ui.tr("none")}/>
+          ) : null}
+          {listKinds.has(kind) && !!items.length && !filteredItems.length && (
+            <Blank icon="search" message={ui.tr("none")}/>
+          )}
+          {serverList && extra && pages > 1 ? (
+            <View style={styles.pager}>
+              <ActionChip label="Previous" disabled={page <= 1 || !!busyId} onPress={() => setPage(page - 1)} />
+              <Text style={{ color: surface.text }}>{page} / {pages}</Text>
+              <ActionChip label="Next" disabled={page >= pages || !!busyId} onPress={() => setPage(page + 1)} />
+            </View>
+          ) : null}
+          {listKinds.has(kind) && filteredItems.length > pageSize ? (
+            <View style={styles.actions}>
+              <ActionChip label="Previous" disabled={listPage <= 1} onPress={() => setListPage((p) => Math.max(1, p - 1))} />
+              <ActionChip label="Next" disabled={listPage >= listPageCount} onPress={() => setListPage((p) => Math.min(listPageCount, p + 1))} />
+            </View>
           ) : null}
         </ScrollView>
       )}
+      {userModeration && <ControlSheet title={moderationUi[userModeration.action === "ban" ? 0 : 1]} close={() => { if (!busyId) setUserModeration(null); }}>
+        <Text style={styles.rowTitle}>{userModeration.name}</Text>
+        <Text style={styles.meta}>{moderationUi[2]}</Text>
+        <TextInput style={[styles.input, { color: surface.text }]} accessibilityLabel="Account moderation reason" placeholder={moderationUi[3]} placeholderTextColor={surface.muted} multiline maxLength={500} value={userModerationReason} onChangeText={setUserModerationReason} editable={!busyId} />
+        {userModeration.action === "restrict" && <>
+          <Text style={styles.meta}>{moderationUi[4]}</Text>
+          <TextInput style={[styles.input, { color: surface.text }]} accessibilityLabel="Suspension days" keyboardType="number-pad" maxLength={4} value={userModerationDays} onChangeText={setUserModerationDays} editable={!busyId} />
+        </>}
+        <View style={styles.actions}>
+          <ActionChip label={moderationUi[5]} disabled={!!busyId} onPress={() => setUserModeration(null)} />
+          <ActionChip label={moderationUi[userModeration.action === "ban" ? 6 : 7]} tone="danger" disabled={!!busyId || userModerationReason.trim().length < 10 || (userModeration.action === "restrict" && (!Number.isInteger(Number(userModerationDays)) || Number(userModerationDays) < 1 || Number(userModerationDays) > 3650))} onPress={() => void runAction(`user-moderation-${userModeration.id}`, `/admin/users/${userModeration.id}/${userModeration.action}`, { body: { reason: userModerationReason.trim(), ...(userModeration.action === "restrict" ? { durationDays: Number(userModerationDays) } : {}) } })} />
+        </View>
+      </ControlSheet>}
     </View>
   );
+}
+
+function AccountModerationStatus({ user }: { user: any }) {
+  const { lang } = useLanguage();
+  const { isDark } = useTheme();
+  const surface = adminSurface(isDark);
+  const words = lang === "fr" ? ["Bloqué", "Suspendu", "Signalé — à vérifier", "Aucun motif enregistré — à vérifier", "Jusqu’au"] : lang === "ht" ? ["Bloke", "Sispann", "Siyale — pou revize", "Pa gen rezon anrejistre — verifye", "Jiska"] : lang === "es" ? ["Bloqueado", "Suspendido", "Marcado — por revisar", "Sin motivo registrado — revisar", "Hasta"] : ["Blocked", "Suspended", "Flagged — review only", "No recorded reason — review required", "Until"];
+  if (!user.isBanned && !user.isRestricted && !user.isFlagged && !user.flagged) return null;
+  const label = words[user.isBanned ? 0 : user.isRestricted ? 1 : 2];
+  const reason = user.isRestricted && !user.isBanned ? user.restrictionReason : user.flagReason;
+  return <View style={{ gap: 4 }}>
+    <Text style={{ color: surface.text, fontWeight: "700" }}>{label}</Text>
+    <Text style={{ color: surface.muted }}>{reason || words[3]}</Text>
+    {user.isRestricted && user.restrictedUntil ? <Text style={{ color: surface.muted }}>{words[4]}: {formatWhen(user.restrictedUntil)}</Text> : null}
+  </View>;
 }
 
 function RatesCompose({
@@ -3018,7 +3236,7 @@ function RatesCompose({
   return (
     <View style={{ gap: 8 }}>
       <TextInput
-        style={styles.input}
+        style={baseStyles.input}
         value={rate}
         onChangeText={setRate}
         placeholder="HTG → USD rate"
@@ -3056,14 +3274,14 @@ function BroadcastEmailCompose({
   return (
     <View style={{ gap: 8 }}>
       <TextInput
-        style={styles.input}
+        style={baseStyles.input}
         value={subject}
         onChangeText={setSubject}
         placeholder="Subject"
         editable={!disabled}
       />
       <TextInput
-        style={[styles.input, { minHeight: 88, textAlignVertical: "top" }]}
+        style={[baseStyles.input, { minHeight: 88, textAlignVertical: "top" }]}
         value={htmlBody}
         onChangeText={setHtmlBody}
         placeholder="HTML / message body"
@@ -3071,7 +3289,7 @@ function BroadcastEmailCompose({
         editable={!disabled}
       />
       <TextInput
-        style={styles.input}
+        style={baseStyles.input}
         value={testEmail}
         onChangeText={setTestEmail}
         placeholder="Optional test email (sends only there)"
@@ -3109,7 +3327,7 @@ function BroadcastSmsCompose({
   return (
     <View style={{ gap: 8 }}>
       <TextInput
-        style={[styles.input, { minHeight: 72, textAlignVertical: "top" }]}
+        style={[baseStyles.input, { minHeight: 72, textAlignVertical: "top" }]}
         value={message}
         onChangeText={setMessage}
         placeholder="SMS message"
@@ -3117,7 +3335,7 @@ function BroadcastSmsCompose({
         editable={!disabled}
       />
       <TextInput
-        style={styles.input}
+        style={baseStyles.input}
         value={testPhone}
         onChangeText={setTestPhone}
         placeholder="Optional test phone"
@@ -3139,10 +3357,13 @@ function BroadcastSmsCompose({
   );
 }
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   root: { flex: 1 },
-  head: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4 },
-  title: { fontSize: 20, fontWeight: "900", color: "#0F172A" },
+  record: { flexDirection:"row",gap:12,alignItems:"center" },
+  head: { width: "100%", maxWidth: 820, alignSelf: "center", paddingHorizontal: 16, paddingVertical: 12 },
+  content: { width: "100%", maxWidth: 820, alignSelf: "center", paddingHorizontal: 16, paddingBottom: 40 },
+  pager: { flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "space-between", alignItems: "center", marginVertical: 12 },
+  title: { fontSize: 20, fontWeight: "800", color: "#0F172A" },
   scope: { color: "#64748B", fontSize: 12, marginTop: 2 },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
   banner: { backgroundColor: "#FEF2F2", padding: 10, borderRadius: 10, marginBottom: 10 },
@@ -3152,7 +3373,7 @@ const styles = StyleSheet.create({
   sectionHeading: {
     marginTop: 8,
     marginBottom: 8,
-    fontSize: 13,
+    fontSize: 18,
     fontWeight: "800",
     color: "#0F172A",
     letterSpacing: 0.2,
@@ -3161,45 +3382,47 @@ const styles = StyleSheet.create({
   stat: {
     width: "47%",
     backgroundColor: "#fff",
-    borderRadius: 12,
+    borderRadius: 15,
     borderWidth: 1,
     borderColor: "#E2E8F0",
     padding: 12,
   },
-  statLabel: { color: "#94A3B8", fontSize: 11, fontWeight: "800" },
-  statValue: { marginTop: 4, fontSize: 20, fontWeight: "900", color: "#0F172A" },
+  statLabel: { color: "#536071", fontSize: 13, fontWeight: "600" },
+  statValue: { marginTop: 4, fontSize: 20, fontWeight: "800", color: "#0F172A" },
   card: {
     backgroundColor: "#fff",
-    borderRadius: 12,
+    borderRadius: 15,
     borderWidth: 1,
     borderColor: "#E2E8F0",
-    padding: 12,
-    marginBottom: 8,
-    gap: 6,
+    padding: 14,
+    marginBottom: 12,
+    gap: 8,
   },
   row: {
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: "#fff",
-    borderRadius: 12,
+    borderRadius: 15,
     borderWidth: 1,
     borderColor: "#E2E8F0",
     padding: 12,
     marginBottom: 8,
   },
-  rowTitle: { fontWeight: "700", color: "#0F172A" },
-  meta: { color: "#64748B", fontSize: 12, marginTop: 2 },
-  actions: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 4 },
-  chip: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999 },
-  chipText: { fontSize: 12, fontWeight: "700" },
+  rowTitle: { fontSize: 16, lineHeight: 22, flexShrink: 1, fontWeight: "700", color: "#0F172A" },
+  meta: { color: "#64748B", fontSize: 13, lineHeight: 19, marginTop: 2 },
+  actions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 6 },
+  chip: { minHeight: 44, minWidth: 44, maxWidth: "100%", justifyContent: "center", alignItems: "center", paddingHorizontal: 14, paddingVertical: 9, borderRadius: 11 },
+  chipText: { textAlign: "center", fontSize: 13, fontWeight: "700" },
   input: {
     borderWidth: 1,
     borderColor: "#E2E8F0",
     borderRadius: 10,
     paddingHorizontal: 12,
+    minHeight: 46,
+    fontSize: 16,
     paddingVertical: 10,
     backgroundColor: "#fff",
     color: "#0F172A",
   },
-  empty: { color: "#94A3B8", marginTop: 12 },
+  empty: { color: "#475569", marginTop: 12, fontSize: 14, lineHeight: 20 },
 });

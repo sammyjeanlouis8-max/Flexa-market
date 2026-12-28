@@ -1,5 +1,5 @@
 /**
- * 16-minute automatic publication review for Flexa modules:
+ * 5-minute automatic publication review for Flexa modules:
  * Wholesale, Restaurant, Séduire Beauty, Flexa Services, Auto Parts.
  *
  * Draft / autosave never starts the clock — only an accepted Publish/Submit
@@ -7,7 +7,7 @@
  * applies while status is still `under_review` (admin reject wins races).
  */
 
-export const MODULE_AUTO_REVIEW_MS = 16 * 60 * 1000;
+export const MODULE_AUTO_REVIEW_MS = 5 * 60 * 1000;
 
 export type ModulePublicationKey =
   | "wholesale"

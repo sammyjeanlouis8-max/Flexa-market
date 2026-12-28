@@ -4,6 +4,8 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -93,6 +95,10 @@ export default function BeautyCenterSettingsScreen() {
 
   async function save() {
     if (!biz || !token) return;
+    if (!String(biz.name || "").trim() || String(biz.name || "").trim().length < 2) {
+      setMessage(t("beauty_onboardingRequired") || "Business name must be at least 2 characters.");
+      return;
+    }
     setSaving(true);
     setMessage(null);
     try {
@@ -122,6 +128,11 @@ export default function BeautyCenterSettingsScreen() {
 
   return (
     <BeautyShell title={t("beauty_settings") || "Settings"} scroll={false}>
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        keyboardVerticalOffset={Platform.OS === "ios" ? 90 : 0}
+      >
       <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
         <Pressable testID="auto-center-settings-0ce31d23"
           onPress={() =>
@@ -261,7 +272,7 @@ export default function BeautyCenterSettingsScreen() {
               <Text style={[styles.section, { marginTop: 14 }]}>{t("beauty_payoutsTitle") || "Payouts"}</Text>
               <Text style={styles.muted}>
                 {t("beauty_payoutsBody") ||
-                  "Complete Stripe Connect in-app to receive booking payments. Wallet / MonCash are not available in the store app."}
+                  "Complete Stripe Connect setup to receive booking payouts directly to your bank account."}
               </Text>
               <Pressable
                 testID="beauty-stripe-connect"
@@ -305,6 +316,7 @@ export default function BeautyCenterSettingsScreen() {
           </>
         )}
       </ScrollView>
+      </KeyboardAvoidingView>
     </BeautyShell>
   );
 }

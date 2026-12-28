@@ -23,6 +23,14 @@ export const MUSIC_REPORT_REASONS = [
   "Other violations",
 ] as const;
 
+async function digitalSeller(id: number) {
+  const result = await db.execute(sql`SELECT seller_id FROM digital_service_listings WHERE id = ${id}`);
+  const sellerId = Number(result.rows[0]?.seller_id);
+  if (!sellerId) return undefined;
+  const [seller] = await db.select().from(usersTable).where(eq(usersTable.id, sellerId));
+  return seller;
+}
+
 router.post("/reports", requireAuth, async (req, res): Promise<void> => {
   const body = req.body as { targetType?: string; targetId?: number; reason?: string };
   const rawType = String(body?.targetType || "");
@@ -31,7 +39,21 @@ router.post("/reports", requireAuth, async (req, res): Promise<void> => {
   if (!musicEnabled() && musicReport(rawType)) return musicUnavailable(res);
   const isMusicTrackReport = MUSIC_TRACK_REPORT_TYPES.has(rawType);
   const isJobReport = rawType === "job" || rawType === "jobs";
-  const parsed = isCommentReport || isMusicTrackReport || isJobReport
+  const isDigital = rawType === "digital_listing";
+  let provider: typeof usersTable.$inferSelect | undefined;
+  if (isDigital) {
+    if (!Number.isSafeInteger(body.targetId) || Number(body.targetId) <= 0 ||
+      typeof body.reason !== "string" || !body.reason.trim() || body.reason.length > 500) {
+      res.status(400).json({ error: "Invalid digital service report" });
+      return;
+    }
+    provider = await digitalSeller(body.targetId!);
+    if (!provider || provider.id === req.userId) {
+      res.status(400).json({ error: "Invalid digital service" });
+      return;
+    }
+  }
+  const parsed = isDigital || isCommentReport || isMusicTrackReport || isJobReport
     ? {
         success: true as const,
         data: {
@@ -77,7 +99,8 @@ router.post("/reports", requireAuth, async (req, res): Promise<void> => {
   }).returning();
   // Staff recipients are computed from the target geography, not reporter geography.
   let target: typeof usersTable.$inferSelect | undefined;
-  if (report.targetType === "user") [target] = await db.select().from(usersTable).where(eq(usersTable.id, report.targetId));
+  if (isDigital) target = provider;
+  else if (report.targetType === "user") [target] = await db.select().from(usersTable).where(eq(usersTable.id, report.targetId));
   else if (report.targetType === "listing") {
     const [listing] = await db.select().from(listingsTable).where(eq(listingsTable.id, report.targetId));
     if (listing?.country) target = { ...(req.user!), country: listing.country, location: listing.city };
@@ -137,7 +160,10 @@ router.get("/admin/reports", requireRole("moderator"), async (req, res): Promise
   for (const r of rows) {
     if (musicReport(r.reports.targetType) && !["admin", "superadmin"].includes(getRole(req.user))) continue;
     let visible = false;
-    if (r.reports.targetType === "user") {
+    if (r.reports.targetType === "digital_listing") {
+      const provider = await digitalSeller(r.reports.targetId);
+      visible = !!req.user!.isSuperAdmin || (!!provider && userInAdminScope(req.user!, provider));
+    } else if (r.reports.targetType === "user") {
       const [target] = await db.select().from(usersTable).where(eq(usersTable.id, r.reports.targetId));
       visible = !!target && userInAdminScope(req.user!, target);
     } else if (r.reports.targetType === "listing") {

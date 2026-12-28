@@ -105,7 +105,8 @@ test("Upload supports cover plus, album, progress, draft", () => {
 test("root layout registers music profile route", () => {
   const root = read("app/_layout.tsx");
   assert.match(root, /name="music\/profile"/);
-  assert.match(root, /MusicMiniPlayer|GlobalMiniPlayer/);
+  assert.match(root, /<MusicChrome/);
+  assert.match(read("components/music/MusicChrome.tsx"), /<GlobalMiniPlayer/);
   assert.match(root, /MusicPlayerProvider/);
-  assert.match(root, /hydrateMusicPlayer/);
+  assert.match(read("context/MusicPlayerContext.tsx"), /hydrateMusicPlayer\(\{ autoplay: false/);
 });

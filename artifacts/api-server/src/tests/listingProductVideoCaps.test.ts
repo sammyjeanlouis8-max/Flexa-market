@@ -1,5 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resolveSellerEntitlement } from "../lib/sellerPlans";
+
+beforeEach(() => { vi.stubEnv("FLEXA_SELLER_SUBSCRIPTIONS", "1"); });
+afterEach(() => { vi.unstubAllEnvs(); });
 
 describe("listing product video entitlements", () => {
   it("Business / Professional plans enable free product video", () => {

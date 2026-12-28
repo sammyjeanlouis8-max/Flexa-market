@@ -2,6 +2,7 @@ import { useFocusEffect } from "expo-router";
 import React, { useCallback, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
+import { useLanguage } from "@/context/LanguageContext";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { fetchSellerTeam, inviteSellerTeamMember, removeSellerTeamMember } from "@/lib/wholesaleApi";
@@ -10,6 +11,7 @@ import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 type Row = Awaited<ReturnType<typeof fetchSellerTeam>>[number];
 
 export default function SellerTeamScreen() {
+  const { t } = useLanguage();
   const { token } = useAuth();
   const [rows, setRows] = useState<Row[]>([]);
   const [email, setEmail] = useState("");
@@ -44,7 +46,7 @@ export default function SellerTeamScreen() {
 
   return (
     <WholesaleGate>
-      <WholesaleShell title="Team" subtitle="Invite staff to help manage wholesale depots">
+      <WholesaleShell title={t("wholesale_titleTeam") || "Team"} subtitle={t("wholesale_subtitleTeam") || "Invite staff to help manage wholesale depots"}>
         <View style={styles.invite}>
           <TextInput
             style={styles.input}

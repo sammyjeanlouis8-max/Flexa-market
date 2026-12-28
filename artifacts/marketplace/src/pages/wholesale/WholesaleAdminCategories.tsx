@@ -1,32 +1,21 @@
-import { useEffect, useState } from "react";
-import { WholesaleSimplePage } from "@/pages/wholesale/WholesaleSimplePage";
+import { useState } from "react";
 import { fetchWholesaleAdminCategories } from "@/lib/wholesaleApi";
+import { WholesaleAdminList } from "./WholesaleAdminList";
 
 export default function WholesaleAdminCategories() {
-  const [items, setItems] = useState<Array<{ title: string; meta: string }>>([]);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    void fetchWholesaleAdminCategories()
-      .then((rows) =>
-        setItems(
-          rows.map((r) => ({
-            title: r.category,
-            meta: `${r.active} active`,
-          })),
-        ),
-      )
-      .catch((e) => setError(e?.message || "Failed"));
-  }, []);
-
+  const [page, setPage] = useState(1);
   return (
-    <WholesaleSimplePage
+    <WholesaleAdminList
       titleKey="wholesale.adminCategories"
       subtitleKey="wholesale.adminSubtitle"
-      requireAuth
-      items={items}
+      load={() => fetchWholesaleAdminCategories(page)}
+      pagination={{ page, setPage, pages: data => data.rows.length ? page + Number(data.hasMore) : Math.max(1, page - 1) }}
+      items={({ rows }) => rows.map(r => ({
+        title: r.category,
+        meta: `${r.active} active`,
+      }))}
       emptyTitle="No admin category stats"
-      emptyBody={error || "Category administration uses live catalog data. Fake category counts are removed."}
+      emptyBody="No category activity has been recorded."
     />
   );
 }

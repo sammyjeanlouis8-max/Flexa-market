@@ -24,26 +24,28 @@ export default function AdminGlobalSearch() {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
+    setHits([]);
+    setError(null);
+    setLoading(false);
     if (!token || q.trim().length < 2) {
-      setHits([]);
       return;
     }
+    const controller = new AbortController();
     const handle = window.setTimeout(async () => {
       setLoading(true);
       setError(null);
       try {
         const res = await apiFetch<{ results: Hit[] }>(
-          `/api/admin/global-search?q=${encodeURIComponent(q.trim())}`,
+          `/api/admin/global-search?q=${encodeURIComponent(q.trim())}`, { signal: controller.signal },
         );
-        setHits(res.results || []);
+        if (!controller.signal.aborted) setHits(res.results || []);
       } catch (e: any) {
-        setError(e?.message || "Search failed");
-        setHits([]);
+        if (!controller.signal.aborted) { setError(e?.message || "Search failed"); setHits([]); }
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     }, 280);
-    return () => window.clearTimeout(handle);
+    return () => { window.clearTimeout(handle); controller.abort(); };
   }, [q, token]);
 
   return (
@@ -56,7 +58,7 @@ export default function AdminGlobalSearch() {
           <h1 className="flex items-center gap-2 text-xl font-bold">
             <Search className="h-5 w-5 text-[var(--flexa-green)]" /> Global Search
           </h1>
-          <p className="text-sm text-muted-foreground">Users, listings, orders, deliveries, and reports.</p>
+          <p className="text-sm text-muted-foreground">Search permitted records. Some categories require Super Admin access.</p>
         </div>
 
         <Input

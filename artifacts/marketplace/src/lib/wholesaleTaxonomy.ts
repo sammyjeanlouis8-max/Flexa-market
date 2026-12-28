@@ -92,6 +92,18 @@ export const WHOLESALE_CATEGORIES: readonly WholesaleCategoryDef[] = [
     aliases: ["health", "medical", "pharmacy supplies", "first aid"],
     subcategories: ["First Aid", "PPE & Masks", "Hygiene", "OTC Consumables", "Clinic Supplies"],
   },
+  {
+    slug: "restaurant-supplies",
+    name: "Restaurant Supplies",
+    aliases: ["restaurant", "catering supplies", "foodservice", "kitchen supplies"],
+    subcategories: [
+      "Commercial Kitchen Equipment",
+      "Foodservice Disposables",
+      "Bulk Spices & Sauces",
+      "Catering & Buffet Gear",
+      "Beverage Dispensers",
+    ],
+  },
 ] as const;
 
 export type WholesaleCategorySlug = (typeof WHOLESALE_CATEGORIES)[number]["slug"];
@@ -158,6 +170,7 @@ export function isWholesaleQaListing(input: {
   if (/^QA[-_\s]/i.test(title)) return true;
   if (/\bQA[-_]?ISO\b/i.test(blob)) return true;
   if (/\bQA\s*Seller\b/i.test(blob)) return true;
+  if (/\bQA\s*probe\b/i.test(blob)) return true;
   if (/\b(test|dummy|fake)\s+(listing|product|seller)\b/i.test(blob)) return true;
   if (/^seed[-_]/i.test(title)) return true;
   if (/^ISO-\d+/i.test(title)) return true;

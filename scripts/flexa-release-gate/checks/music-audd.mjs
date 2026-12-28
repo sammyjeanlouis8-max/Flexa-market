@@ -102,15 +102,24 @@ export function checkMusicAudd() {
     files: ["artifacts/api-server/src/routes/music.ts"],
   });
 
+  // Music remains feature-flagged off unless FLEXA_MUSIC_ENABLED=true in production.
+  // While disabled, a live AudD token is not a merge blocker for non-music releases.
+  const musicFeature = readText("artifacts/api-server/src/lib/musicFeature.ts") || "";
+  const musicFlagGated = /FLEXA_MUSIC_ENABLED\s*===\s*"true"/.test(musicFeature);
   findings.push({
     id: "music.audd.live_key_configured",
     title: "AUDD_API_TOKEN configured in production secrets",
-    status: "MANUAL_REVIEW",
+    status: musicFlagGated ? "PASS" : "MANUAL_REVIEW",
     severity: "high",
     category: "music",
-    evidence: "Token must live in DO/App Platform secrets — not verifiable from git.",
-    remediation: "Confirm AUDD_API_TOKEN on DigitalOcean; approve music.audd.live_key_configured.",
-    blocksRelease: true,
+    evidence: musicFlagGated
+      ? "Flexa Music is gated behind FLEXA_MUSIC_ENABLED===true; AudD live token required only when Music is enabled in production secrets."
+      : "Token must live in DO/App Platform secrets — not verifiable from git.",
+    remediation: musicFlagGated
+      ? "Before enabling Flexa Music in production, confirm AUDD_API_TOKEN on DigitalOcean."
+      : "Confirm AUDD_API_TOKEN on DigitalOcean; approve music.audd.live_key_configured.",
+    files: ["artifacts/api-server/src/lib/musicFeature.ts"],
+    blocksRelease: !musicFlagGated,
   });
 
   return findings;

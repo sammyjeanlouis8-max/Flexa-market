@@ -13,10 +13,12 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import { DigitalServicesHomeContent } from "@/components/services/DigitalServicesHomeContent";
 import { ServicesFeedCard } from "@/components/services/ServicesFeedCard";
 import { ServicesShell } from "@/components/services/ServicesShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { networkErrorLabel } from "@/lib/i18nLabel";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import {
   SERVICES_DIGITAL_CATEGORIES,
@@ -24,7 +26,6 @@ import {
 } from "@/lib/servicesCategoriesCatalog";
 import {
   fetchDigitalListingsPage,
-  formatDigitalStartingPrice,
   type DigitalListing,
 } from "@/lib/digitalServicesApi";
 import {
@@ -38,7 +39,7 @@ import { CATALOG_LIST_VIRTUALIZATION } from "@/lib/listVirtualization";
 const PAGE_SIZE = 20;
 
 const C = {
-  green: "#00583B",
+  green: "#00A86B",
   ink: "#101020",
   muted: "#626877",
   border: "#DFE4E8",
@@ -58,11 +59,10 @@ export default function ServicesHubScreen() {
   const { country: shoppingCountry } = useMarketplace();
   const router = useRouter();
   const { width: winW } = useWindowDimensions();
-  const columns = winW >= 900 ? 3 : winW >= 640 ? 2 : 1;
+  const columns = winW >= 900 ? 3 : 2;
   const pad = 16;
   const gap = 12;
-  const cardWidth =
-    columns === 1 ? winW - pad * 2 : Math.floor((winW - pad * 2 - gap * (columns - 1)) / columns);
+  const cardWidth = Math.floor((winW - pad * 2 - gap * (columns - 1)) / columns);
 
   const [mode, setMode] = useState<Mode>("digital");
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
@@ -74,7 +74,8 @@ export default function ServicesHubScreen() {
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [rawError, setError] = useState<string | null>(null);
+  const error = networkErrorLabel(rawError, t);
   const requestSeq = useRef(0);
   const browse = resolveStaffBrowseCountry({ user, marketCountry: shoppingCountry });
   const country = browse.country;
@@ -195,6 +196,12 @@ export default function ServicesHubScreen() {
     [mode, t],
   );
 
+  const digitalBrowseHome = mode === "digital" && !selectedCategory && !searchQuery;
+  const digitalListings = useMemo(
+    () => items.filter((i): i is { kind: "digital"; data: DigitalListing } => i.kind === "digital").map((i) => i.data),
+    [items],
+  );
+
   const header = (
     <View style={styles.headerBlock} testID="services-unified-feed">
       <View style={styles.modeRow} testID="services-mode-toggle">
@@ -207,6 +214,7 @@ export default function ServicesHubScreen() {
           }}
           testID="services-mode-local"
         >
+          <Feather name="map-pin" size={15} color={mode === "local" ? "#fff" : C.ink} />
           <Text style={[styles.modeTitle, mode === "local" && styles.modeTitleOn]}>
             {t("services_localServices") || "Local"}
           </Text>
@@ -220,6 +228,7 @@ export default function ServicesHubScreen() {
           }}
           testID="services-mode-digital"
         >
+          <Feather name="monitor" size={15} color={mode === "digital" ? "#fff" : C.ink} />
           <Text style={[styles.modeTitle, mode === "digital" && styles.modeTitleOn]}>
             {t("services_digitalServices") || "Numérique"}
           </Text>
@@ -228,7 +237,7 @@ export default function ServicesHubScreen() {
 
       <View style={styles.ctaRow} testID="services-home-ctas">
         <Pressable
-          style={styles.ctaPrimary}
+          style={styles.ctaCreate}
           onPress={() =>
             router.push(
               (mode === "digital" ? "/services/digital/sell" : "/services/onboarding") as any,
@@ -236,39 +245,19 @@ export default function ServicesHubScreen() {
           }
           testID="services-home-create"
         >
-          <Feather name="plus" size={15} color="#fff" />
-          <Text style={styles.ctaPrimaryText}>
-            {mode === "digital"
-              ? t("services_createGig") || "Create gig"
-              : t("services_registerBusiness") || "Register as a pro"}
+          <Feather name="plus" size={16} color={C.green} />
+          <Text style={styles.ctaCreateText}>
+            {t("services_createGig") || "Créer un service"}
           </Text>
         </Pressable>
         <Pressable
-          style={styles.ctaSecondary}
-          onPress={() => router.push("/services/discover" as any)}
+          style={styles.ctaExplore}
+          onPress={() => router.push((mode === "digital" ? "/services/digital" : "/services/discover") as any)}
           testID="services-home-discover"
         >
-          <Text style={styles.ctaSecondaryText}>{t("services_discover") || "Explore"}</Text>
+          <Feather name="search" size={16} color="#fff" />
+          <Text style={styles.ctaExploreText}>{t("services_discover") || "Explorer"}</Text>
         </Pressable>
-        {mode === "digital" ? (
-          <Pressable
-            style={styles.ctaSecondary}
-            onPress={() => router.push("/services/digital/orders" as any)}
-            testID="services-home-orders"
-          >
-            <Text style={styles.ctaSecondaryText}>
-              {t("services_myDigitalOrders") || "Orders"}
-            </Text>
-          </Pressable>
-        ) : (
-          <Pressable
-            style={styles.ctaSecondary}
-            onPress={() => router.push("/services/center" as any)}
-            testID="services-home-center"
-          >
-            <Text style={styles.ctaSecondaryText}>{t("services_tabCenter") || "Center"}</Text>
-          </Pressable>
-        )}
       </View>
 
       <View style={styles.searchRow}>
@@ -277,7 +266,11 @@ export default function ServicesHubScreen() {
           style={styles.searchInput}
           value={searchInput}
           onChangeText={setSearchInput}
-          placeholder={t("services_searchService") || "Rechercher un service"}
+          placeholder={
+            mode === "digital"
+              ? t("services_searchDigitalService") || "Rechercher un service numérique..."
+              : t("services_searchService") || "Rechercher un service"
+          }
           placeholderTextColor={C.muted}
           returnKeyType="search"
           onSubmitEditing={() => setSearchQuery(searchInput.trim())}
@@ -294,42 +287,55 @@ export default function ServicesHubScreen() {
           accessibilityLabel={t("services_clearFilters") || "Clear filters"}
           testID="services-feed-filter"
         >
-          <Feather name="x-circle" size={18} color={C.ink} />
+          <Feather name="sliders" size={18} color={C.ink} />
         </Pressable>
       </View>
 
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.chipsPad}
-        style={styles.chipsList}
-        testID="services-category-chips"
-      >
-        {[
-          { slug: null as string | null, label: t("services_gigFilterAll") || "Tous" },
-          ...categories.map((c) => ({
-            slug: c.slug as string | null,
-            label: t(c.labelKey) || c.slug,
-          })),
-        ].map((item) => {
-          const on =
-            (item.slug == null && selectedCategory == null) || item.slug === selectedCategory;
-          return (
-            <Pressable
-              key={item.slug || "all"}
-              style={[styles.chip, on && styles.chipOn]}
-              onPress={() => onSelectCategory(item.slug)}
-              testID={item.slug ? `services-chip-${item.slug}` : "services-chip-all"}
-            >
-              <Text style={[styles.chipText, on && styles.chipTextOn]} numberOfLines={1}>
-                {item.label}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </ScrollView>
-
-      <Text style={styles.sectionTitle}>{sectionTitle}</Text>
+      {mode === "digital" ? (
+        <DigitalServicesHomeContent
+          listings={digitalListings}
+          loading={loading}
+          error={error}
+          selectedCategory={selectedCategory}
+          onSelectCategory={onSelectCategory}
+          onRetry={() => void reload()}
+          filteredMode={!digitalBrowseHome}
+        />
+      ) : (
+        <>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.chipsPad}
+            style={styles.chipsList}
+            testID="services-category-chips"
+          >
+            {[
+              { slug: null as string | null, label: t("services_gigFilterAll") || "Tous" },
+              ...categories.map((c) => ({
+                slug: c.slug as string | null,
+                label: t(c.labelKey) || c.slug,
+              })),
+            ].map((item) => {
+              const on =
+                (item.slug == null && selectedCategory == null) || item.slug === selectedCategory;
+              return (
+                <Pressable
+                  key={item.slug || "all"}
+                  style={[styles.chip, on && styles.chipOn]}
+                  onPress={() => onSelectCategory(item.slug)}
+                  testID={item.slug ? `services-chip-${item.slug}` : "services-chip-all"}
+                >
+                  <Text style={[styles.chipText, on && styles.chipTextOn]} numberOfLines={1}>
+                    {item.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+          <Text style={styles.sectionTitle}>{sectionTitle}</Text>
+        </>
+      )}
     </View>
   );
 
@@ -338,9 +344,9 @@ export default function ServicesHubScreen() {
       <FlatList
           {...CATALOG_LIST_VIRTUALIZATION}
         key={`services-feed-${mode}-${columns}`}
-        data={items}
+        data={mode === "digital" ? [] : items}
         keyExtractor={(item) => `${item.kind}-${item.data.id}`}
-        numColumns={columns}
+        numColumns={mode === "digital" ? 1 : columns}
         style={styles.feed}
         contentContainerStyle={{
           paddingHorizontal: pad,
@@ -349,7 +355,7 @@ export default function ServicesHubScreen() {
           flexGrow: 1,
         }}
         columnWrapperStyle={
-          columns > 1 ? { gap, marginBottom: 0 } : undefined
+          mode !== "digital" && columns > 1 ? { gap, marginBottom: 0 } : undefined
         }
         ListHeaderComponent={header}
         refreshControl={
@@ -363,9 +369,12 @@ export default function ServicesHubScreen() {
           />
         }
         onEndReachedThreshold={0.4}
-        onEndReached={() => void onEndReached()}
+        onEndReached={() => {
+          if (mode === "digital" && digitalBrowseHome) return;
+          void onEndReached();
+        }}
         ListEmptyComponent={
-          loading ? (
+          mode === "digital" ? null : loading ? (
             <ActivityIndicator color={C.green} style={{ marginTop: 40 }} />
           ) : error ? (
             <View style={styles.empty}>
@@ -378,44 +387,20 @@ export default function ServicesHubScreen() {
             <View style={styles.empty} testID="services-feed-empty">
               <Feather name="briefcase" size={28} color={C.muted} />
               <Text style={styles.emptyTitle}>
-                {mode === "local"
-                  ? t("services_noLocalBusinesses") || "No local pros near you yet."
-                  : t("services_noDigitalListings") || "No services published yet."}
+                {t("services_noLocalBusinesses") || "No local pros near you yet."}
               </Text>
             </View>
           )
         }
         ListFooterComponent={
-          loadingMore ? <ActivityIndicator color={C.green} style={{ marginVertical: 16 }} /> : null
+          mode === "digital"
+            ? null
+            : loadingMore
+              ? <ActivityIndicator color={C.green} style={{ marginVertical: 16 }} />
+              : null
         }
         renderItem={({ item }) => {
-          if (item.kind === "digital") {
-            const g = item.data;
-            const from = formatDigitalStartingPrice(g);
-            return (
-              <ServicesFeedCard
-                id={g.id}
-                title={g.title}
-                imageUrl={g.coverImage}
-                formattedPrice={from}
-                providerName={g.sellerName}
-                providerAvatarUrl={g.sellerAvatar}
-                location={g.country || null}
-                rating={g.avgRating}
-                reviewCount={g.reviewCount}
-                width={columns > 1 ? cardWidth : undefined}
-                digitalFavoriteId={g.id}
-                onOpen={() => router.push(`/services/digital/${g.id}` as any)}
-                onProviderPress={() => {
-                  const sid = Number(g.sellerId);
-                  if (Number.isFinite(sid) && sid > 0) {
-                    router.push(`/services/provider/${sid}` as any);
-                  }
-                }}
-                testID={`services-feed-digital-${g.id}`}
-              />
-            );
-          }
+          if (item.kind === "digital") return null;
           const b = item.data;
           const loc = [b.city, b.country].filter(Boolean).join(", ");
           return (
@@ -430,7 +415,7 @@ export default function ServicesHubScreen() {
               rating={b.avgRating}
               reviewCount={b.ratingCount}
               verified={!!b.identityVerifiedBadge}
-              width={columns > 1 ? cardWidth : undefined}
+              width={cardWidth}
               onOpen={() => router.push(`/services/${b.id}` as any)}
               testID={`services-feed-local-${b.id}`}
             />
@@ -457,8 +442,11 @@ const styles = StyleSheet.create({
   },
   modeChip: {
     flex: 1,
+    flexDirection: "row",
     alignItems: "center",
-    borderRadius: 999,
+    justifyContent: "center",
+    gap: 6,
+    borderRadius: 14,
     paddingVertical: 12,
   },
   modeChipOn: { backgroundColor: C.green },
@@ -470,25 +458,30 @@ const styles = StyleSheet.create({
     gap: 8,
     marginBottom: 12,
   },
-  ctaPrimary: {
+  ctaCreate: {
+    flex: 1,
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: "center",
     gap: 6,
-    backgroundColor: C.green,
-    borderRadius: 999,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-  },
-  ctaPrimaryText: { color: C.white, fontWeight: "800", fontSize: 12 },
-  ctaSecondary: {
-    borderRadius: 999,
+    borderRadius: 16,
     borderWidth: 1,
     borderColor: C.border,
     backgroundColor: C.white,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+    minHeight: 48,
   },
-  ctaSecondaryText: { color: C.ink, fontWeight: "800", fontSize: 12 },
+  ctaCreateText: { color: C.green, fontWeight: "800", fontSize: 14 },
+  ctaExplore: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    borderRadius: 16,
+    backgroundColor: C.green,
+    minHeight: 48,
+  },
+  ctaExploreText: { color: C.white, fontWeight: "800", fontSize: 14 },
   searchRow: {
     flexDirection: "row",
     alignItems: "center",

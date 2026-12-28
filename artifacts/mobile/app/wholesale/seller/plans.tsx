@@ -2,6 +2,7 @@ import { useFocusEffect } from "expo-router";
 import React, { useCallback, useState } from "react";
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
+import { useLanguage } from "@/context/LanguageContext";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { fetchSellerProfile, patchSellerProfile } from "@/lib/wholesaleApi";
@@ -12,18 +13,19 @@ const PLANS = [
   {
     id: "growth",
     title: "Growth",
-    meta: "Paid plan unavailable in App Store / Play until IAP is enabled",
+    meta: "Paid tier unavailable for direct purchase in this view",
     selectable: false,
   },
   {
     id: "pro",
     title: "Pro",
-    meta: "Paid plan unavailable in App Store / Play until IAP is enabled",
+    meta: "Paid tier unavailable for direct purchase in this view",
     selectable: false,
   },
 ] as const;
 
 export default function SellerPlansScreen() {
+  const { t } = useLanguage();
   const { token } = useAuth();
   const [plan, setPlan] = useState("free");
   const [loading, setLoading] = useState(true);
@@ -49,8 +51,8 @@ export default function SellerPlansScreen() {
     if (!token) return;
     if (!selectable) {
       Alert.alert(
-        "Unavailable in app",
-        "Paid wholesale plans cannot be purchased in the App Store / Google Play app until in-app purchases are enabled.",
+        "Plan preview",
+        "Only the Free wholesale plan is currently selectable in this view.",
       );
       return;
     }
@@ -69,8 +71,8 @@ export default function SellerPlansScreen() {
   return (
     <WholesaleGate>
       <WholesaleShell
-        title="Plans"
-        subtitle="Free plan selectable in-app · paid tiers blocked pending IAP"
+        title={t("wholesale_titlePlans") || "Plans"}
+        subtitle={t("wholesale_subtitlePlans") || "Manage your active wholesale plan tier"}
       >
         {loading ? (
           <ActivityIndicator color={T.accent} />

@@ -63,6 +63,11 @@ export const listingsTable = pgTable("listings", {
   moderationSource: text("moderation_source"),
   moderatedAt: timestamp("moderated_at", { withTimezone: true }),
   moderatedBy: integer("moderated_by"),
+  /**
+   * When set on a pending listing, the AI rapid-review sweep may auto-approve
+   * (or reject clear high-risk) once this timestamp is due (5–10 min window).
+   */
+  autoApproveAt: timestamp("auto_approve_at", { withTimezone: true }),
   /** allowed | requires_review | prohibited — durable eligibility class */
   eligibilityClass: text("eligibility_class").notNull().default("allowed"),
   /**
@@ -124,6 +129,7 @@ export const listingsTable = pgTable("listings", {
   listingsCountryIdx: index("listings_country_idx").on(t.country),
   listingsCreatedIdx: index("listings_created_at_idx").on(t.createdAt),
   listingsModerationIdx: index("listings_moderation_status_idx").on(t.moderationStatus),
+  listingsAutoApproveIdx: index("listings_auto_approve_at_idx").on(t.autoApproveAt),
   listingsBoostedIdx: index("listings_is_boosted_idx").on(t.isBoosted),
   // Composite index for the Video Promotions feed:
   //   WHERE is_boosted=true AND boost_expires_at > NOW() AND country=$X

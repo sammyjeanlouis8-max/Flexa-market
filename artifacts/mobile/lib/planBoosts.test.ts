@@ -73,6 +73,17 @@ function make(id: number, opts: Partial<Item> = {}): Item {
   assert.ok(mixed.slides.every((s) => s.country === "Haiti"));
   assert.ok(mixed.rows.every((r) => r.country === "Haiti"));
 
+  // HT alias must not wipe Haiti listings (native vs web country codes).
+  const htAlias = planBoosts(
+    [],
+    [make(182, { country: "Haiti" }), make(183, { country: "HT" })],
+    "HT",
+    hasImage,
+    "2026-03-08",
+  );
+  assert.equal(htAlias.rows.length, 2);
+  assert.ok(htAlias.rows.some((r) => r.id === 182));
+
   // Ordinary products never appear as hero slides
   const organicOnly = planBoosts([], [make(70), make(71)], "Haiti", hasImage, "2026-03-08");
   assert.equal(organicOnly.slides.length, 0);

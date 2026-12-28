@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { useTranslation } from "react-i18next";
 import {
@@ -103,18 +104,45 @@ function daysUntil(iso: string | null): number | null {
   return Math.max(0, Math.ceil((new Date(iso).getTime() - Date.now()) / 86_400_000));
 }
 
+const launchNotice: Record<string, string> = {
+  en: "During launch, you can post unlimited listings in all seller modules without a subscription. Boost is billed separately.",
+  ht: "Pandan lansman an, ou ka pibliye san limit nan tout modil vandè yo san abònman. Boost peye apa.",
+  fr: "Pendant le lancement, publiez sans limite dans tous les modules vendeurs sans abonnement. Boost reste payant.",
+  es: "Durante el lanzamiento, publica sin límites en todos los módulos de venta sin suscripción. Boost se cobra aparte.",
+};
+
 export default function Subscription() {
+  const { t } = useTranslation();
+  const policy = useQuery({
+    queryKey: ["/api/subscription/policy"],
+    staleTime: 0,
+    retry: 1,
+    queryFn: async ({ signal }) => {
+      const response = await fetch("/api/subscription/policy", { signal, cache: "no-store" });
+      if (!response.ok) throw new Error("Seller policy unavailable");
+      const { sellerSubscriptionsEnabled } = await response.json();
+      if (typeof sellerSubscriptionsEnabled !== "boolean") throw new Error("Invalid seller policy");
+      return sellerSubscriptionsEnabled;
+    },
+  });
+  if (policy.isError) return (
+    <div className="p-6 text-center" role="alert">
+      <p>{t("subscription.loadFailed")}</p>
+      <Button onClick={() => void policy.refetch()}>{t("subscription.retry")}</Button>
+    </div>
+  );
+  if (policy.data == null) return <p className="p-6 text-center" role="status">{t("subscription.loadingPlans")}</p>;
   const embedded =
     areNativeDigitalPurchasesDisabled() ||
     (typeof window !== "undefined" &&
       ((window as any).__flexaPlatform === "ios" || !!(window as any).ReactNativeWebView));
-  return !embedded && import.meta.env.VITE_FLEXA_WEB_PLANS === "1" ? (
+  return policy.data && !embedded && import.meta.env.VITE_FLEXA_WEB_PLANS === "1" ? (
     <WebSellerPlans />
   ) : (
-    <LegacySubscription />
+    <LegacySubscription enabled={policy.data} />
   );
 }
-function LegacySubscription() {
+function LegacySubscription({ enabled }: { enabled: boolean }) {
   const [, setLocation] = useLocation();
   const { user, token } = useAuth();
   const { toast } = useToast();
@@ -186,7 +214,7 @@ function LegacySubscription() {
       const identifiedUserId = Number((event as CustomEvent).detail?.userId);
       if (!user?.id || identifiedUserId !== Number(user.id)) return;
       setIapIdentified(true);
-      postIap({ type: "IAP_GET_PRODUCTS" });
+      if (enabled) postIap({ type: "IAP_GET_PRODUCTS" });
     };
     const onLoggedOut = () => setIapIdentified(false);
     window.addEventListener("IAP_IDENTIFIED", onIdentified);
@@ -202,7 +230,7 @@ function LegacySubscription() {
       window.removeEventListener("IAP_PURCHASE_RESULT", onResult);
       window.removeEventListener("IAP_RESTORE_RESULT", onResult);
     };
-  }, [isIosApp, postIap, toast, user?.id]);
+  }, [enabled, isIosApp, postIap, toast, user?.id]);
 
   useEffect(() => {
     const sessionId = params.get("session_id");
@@ -542,7 +570,7 @@ function LegacySubscription() {
 
       {/* ── Page content ────────────────────────────────────────────────── */}
       <div className="px-4 pt-4">
-      {((isAndroidApp() && (!androidBilling.enabled || androidBilling.state.status !== "ready")) || (isIosApp && !legacyAppleProductsReady)) && (
+      {enabled && ((isAndroidApp() && (!androidBilling.enabled || androidBilling.state.status !== "ready")) || (isIosApp && !legacyAppleProductsReady)) && (
         <div className="mb-6 rounded-xl border border-border bg-muted/40 px-4 py-4 text-center text-sm font-medium">
           {isAndroidApp() ? t("subscription.android.update") : t("androidPurchasePolicy.unavailable")}
           {isAndroidApp() && <Button variant="ghost" size="sm" onClick={androidBilling.retry}>{t("subscription.android.retry")}</Button>}
@@ -604,7 +632,13 @@ function LegacySubscription() {
       )}
 
       {/* ── Page header ───────────────────────────────────────────────────── */}
-      {!isIosApp && <div className="text-center mb-8">
+      {!enabled && (
+        <div className="mb-6 rounded-xl border border-primary/20 bg-primary/5 p-5 text-center">
+          <h1 className="text-xl font-semibold">{t("subscription.title")}</h1>
+          <p className="mx-auto mt-2 max-w-lg">{launchNotice[lang.slice(0, 2)] ?? launchNotice.en}</p>
+        </div>
+      )}
+      {enabled && !isIosApp && <div className="text-center mb-8">
         <p className="inline-flex items-center gap-1.5 text-xs font-medium text-primary bg-primary/8 px-2.5 py-1 rounded-full mb-3">
           <Crown className="h-3 w-3" />
           {t("subscription.badge")}
@@ -614,7 +648,7 @@ function LegacySubscription() {
       </div>}
 
       {/* ── Active subscription status bar ────────────────────────────────── */}
-      {user && mySub && mySub.plan !== "basic" && (
+      {user && mySub && mySub.plan !== "basic" && (enabled || !!mySub.stripeSubscriptionId) && (
         <div className={`mb-6 rounded-xl border px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-3 ${
           isGrace
             ? "border-amber-400/50 bg-amber-50/60 dark:bg-amber-950/20"
@@ -685,7 +719,7 @@ function LegacySubscription() {
           {!isExpired && (
             <div className="flex items-center gap-2 shrink-0">
               {mySub.cancelAtPeriodEnd ? (
-                purchasesDisabled ? null : (
+                !enabled || purchasesDisabled ? null : (
                 <Button size="sm" variant="outline" className="h-7 text-xs gap-1" onClick={handleUncancel} disabled={uncancelLoading}>
                   {uncancelLoading ? <Loader2 className="h-3 w-3 animate-spin" /> : <RefreshCw className="h-3 w-3" />}
                   {t("subscription.reactiveBtn")}
@@ -725,6 +759,7 @@ function LegacySubscription() {
         </div>
       )}
 
+      {enabled && <>
       {/* Grace-expired basic user notice */}
       {!purchasesDisabled && user && mySub && mySub.plan === "basic" && isExpired && (
         <div className="mb-5 rounded-xl border border-red-300/60 bg-red-50/50 dark:bg-red-950/20 dark:border-red-800/40 px-4 py-3 flex items-start gap-2.5">
@@ -936,6 +971,7 @@ function LegacySubscription() {
           );
         })}
       </div>
+      </>}
       {isAndroidApp() && <div className="mt-6 flex justify-center">
         <Button variant="ghost" size="sm" disabled={androidBilling.busy || !androidBilling.enabled || !androidBilling.state.identified} onClick={androidBilling.restore}>
           <RotateCcw className="h-3.5 w-3.5 mr-1.5" />{t("subscription.android.restore")}
@@ -950,7 +986,7 @@ function LegacySubscription() {
       )}
 
       {/* ── Visibility chart ──────────────────────────────────────────────── */}
-      {!isIosApp && !isAndroidApp() && <div className="mt-8 bg-card border border-border rounded-xl p-4">
+      {enabled && !isIosApp && !isAndroidApp() && <div className="mt-8 bg-card border border-border rounded-xl p-4">
         <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-4 flex items-center gap-1.5">
           <Eye className="h-3.5 w-3.5" />
           {t("subscription.visTitle")}
@@ -974,7 +1010,7 @@ function LegacySubscription() {
       </div>}
 
       {/* ── FAQ ───────────────────────────────────────────────────────────── */}
-      {!purchasesDisabled && <div className="mt-5 border border-border rounded-xl overflow-hidden divide-y divide-border">
+      {enabled && !purchasesDisabled && <div className="mt-5 border border-border rounded-xl overflow-hidden divide-y divide-border">
         {[
           { q: t("subscription.faq1Q"), a: t("subscription.faq1A", { days: 5 }) },
           { q: t("subscription.faq2Q"), a: t("subscription.faq2A") },
@@ -1019,7 +1055,7 @@ function LegacySubscription() {
       </Dialog>}
 
       {/* ── Payment method picker dialog ──────────────────────────────────── */}
-      {!purchasesDisabled && <Dialog open={payMethodOpen} onOpenChange={v => { if (!walletLoading && !subscribing) setPayMethodOpen(v); }}>
+      {enabled && !purchasesDisabled && <Dialog open={payMethodOpen} onOpenChange={v => { if (!walletLoading && !subscribing) setPayMethodOpen(v); }}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-base">

@@ -1,3 +1,5 @@
+import { checkDelivery, handoffFields } from "../lib/handoffPolicy";
+import { verifiedListingPhotos } from "../lib/verifiedListingPhotos";
 import { marketLimitPayload } from "../lib/webPlans";
 import { contactOnlyError, hasContactOnlyListing } from "../lib/contactOnlyCheckout";
 import { createHash } from "node:crypto";
@@ -29,6 +31,12 @@ import { sendExpoPushToUser, sendNewOrderAlertsForSeller } from "../lib/expo-pus
 import { emitListingEngagement } from "../lib/socketServer";
 import { queueNewListingPush } from "../lib/listing-notifications";
 import { cleanListingImages, hasUsableListingImage, keepPublicListingsWithPhotos, listingHasUsableImageSql } from "../lib/listingMedia";
+import {
+  isQaListing,
+  publicListingNotQaSql,
+  publicSellerPhone,
+  trimListingText,
+} from "../lib/publicListingHygiene";
 import { enqueueListingHeroImageEval } from "../lib/marketHeroImageEval";
 import { getEmergencyBlock } from "../lib/emergencyControls";
 import {
@@ -46,6 +54,7 @@ import {
   paginateLegacyPage,
   pinPromaxFreshItems,
   orderPromaxItems,
+  scopePromaxSnapshotGroups,
   type PromaxGroup,
 } from "../lib/promaxRotation";
 import {
@@ -66,6 +75,7 @@ import {
   diversifyProducts,
   encodeFeedCursor,
   escapeIlikePattern,
+  injectFreshExploration,
   mixHomePicks,
   parseFeedMode,
   RECOMMENDATION_WEIGHTS,
@@ -79,6 +89,8 @@ import {
   filterPublicMediaUrls,
   isMediaPubliclyAllowed,
 } from "../lib/mediaReviewService";
+import { notifySellerListingModeration } from "../lib/listingModerationNotify";
+import { startListingAiReviewClock } from "../lib/listingAiAutoReview";
 import {
   getAdminScopeCities,
   hasGlobalCountryAdminScope,
@@ -90,6 +102,63 @@ import {
   listingCountryMatchesViewer,
   marketplaceCountrySqlCondition,
 } from "../lib/marketplaceCountryEligibility";
+
+/** First Home page: weave brand-new same-country listings so every shopper sees them. */
+async function pinSameCountryFreshOnDiscoveryPage<T extends { id: number }>(
+  pageListings: T[],
+  opts: {
+    pageNum: number;
+    limitNum: number;
+    marketCountry: string | null;
+    formatFresh: (
+      row: {
+        listings: typeof listingsTable.$inferSelect;
+        users: typeof usersTable.$inferSelect | null;
+        categories: typeof categoriesTable.$inferSelect | null;
+        subcategories: typeof subcategoriesTable.$inferSelect | null;
+      },
+    ) => Promise<T>;
+  },
+): Promise<T[]> {
+  if (opts.pageNum !== 1 || !opts.marketCountry || opts.limitNum < 1) {
+    return pageListings;
+  }
+  const since = new Date(Date.now() - 7 * 86_400_000);
+  const freshRows = await db
+    .select({
+      listings: listingsTable,
+      users: usersTable,
+      categories: categoriesTable,
+      subcategories: subcategoriesTable,
+    })
+    .from(listingsTable)
+    .innerJoin(usersTable, eq(listingsTable.sellerId, usersTable.id))
+    .leftJoin(categoriesTable, eq(listingsTable.categoryId, categoriesTable.id))
+    .leftJoin(subcategoriesTable, eq(listingsTable.subcategoryId, subcategoriesTable.id))
+    .where(
+      and(
+        eq(listingsTable.status, "available"),
+        eq(listingsTable.moderationStatus, "approved"),
+        listingHasUsableImageSql(),
+        publicListingNotQaSql(),
+        or(isNull(listingsTable.stockQuantity), gt(listingsTable.stockQuantity, 0))!,
+        marketplaceCountrySqlCondition(listingsTable.country, opts.marketCountry) as any,
+        sql`coalesce(${listingsTable.lifecycleStatus}, 'published') NOT IN ('suspended','archived','deleted','rejected','sold','draft')`,
+        gte(listingsTable.createdAt, since),
+      ),
+    )
+    .orderBy(desc(listingsTable.createdAt), desc(listingsTable.id))
+    .limit(8);
+
+  if (!freshRows.length) return pageListings;
+  const formatted = await Promise.all(freshRows.map((row) => opts.formatFresh(row)));
+  const fresh = keepPublicListingsWithPhotos(formatted as Array<T & { images?: unknown }>) as T[];
+  return injectFreshExploration(pageListings, fresh, {
+    maxFresh: 4,
+    limit: opts.limitNum,
+    pinCount: 0,
+  });
+}
 
 const CITIES_BY_COUNTRY: Record<string, string[]> = {
   Haiti: ["Port-au-Prince","Cap-Haïtien","Pétion-Ville","Delmas","Carrefour","Jacmel","Les Cayes","Gonaïves","Jérémie","Port-de-Paix"],
@@ -343,7 +412,7 @@ async function formatListing(
   }
       return {
     id: listing.id,
-    title: listing.title,
+    title: trimListingText(listing.title),
     description: listing.description,
     price: listing.price,
     currency: (listing.currency ?? "USD") as "USD" | "HTG" | "DOP",
@@ -396,7 +465,14 @@ async function formatListing(
     sellerAvatar: sellerAvatarOut,
     sellerRating: seller.rating,
     sellerIsVerified: seller.isVerified,
-    sellerPhone: seller.phone ?? null,
+    sellerPhone: publicSellerPhone(seller.phone, {
+      listing: {
+        subcategorySlug: subcat?.slug ?? null,
+        subcategory: subcat?.name ?? null,
+        categorySlug: cat?.slug ?? null,
+        category: cat?.name ?? null,
+      },
+    }),
     sellerSubscriptionPlan: (() => {
       const plan = seller.subscriptionPlan ?? "basic";
       const expired = seller.subscriptionExpiresAt && new Date(seller.subscriptionExpiresAt) < new Date();
@@ -423,7 +499,7 @@ async function formatListing(
 
 router.get("/listings", optionalAuth, async (req, res): Promise<void> => {
   try {
-  const { q, category, subcategory, minPrice, maxPrice, condition, location, city, country: countryRaw, boosted, scope, hourKey, promaxDemotedIds, promaxDemotionsPinned, promaxFreshIds, promaxFreshIdsPinned, promaxResolvedScope, promaxDisabled, page = "1", limit = "20" } = req.query as Record<string, string>;
+  const { q, category, subcategory, minPrice, maxPrice, condition, location, city, country: countryRaw, boosted, scope, hourKey, promaxDemotedIds, promaxDemotionsPinned, promaxFreshIds, promaxFreshIdsPinned, promaxResolvedScope, promaxDisabled, catalogBrowse, page = "1", limit = "20" } = req.query as Record<string, string>;
   const country = canonicalizeMarketplaceCountry(countryRaw) ?? "";
   const pageNum = parseInt(page, 10) || 1;
   const limitNum = Math.min(parseInt(limit, 10) || 20, 50);
@@ -435,6 +511,7 @@ router.get("/listings", optionalAuth, async (req, res): Promise<void> => {
     eq(listingsTable.moderationStatus, "approved"),
     sql`coalesce(${listingsTable.lifecycleStatus}, 'published') NOT IN ('suspended', 'archived')`,
     listingHasUsableImageSql(),
+    publicListingNotQaSql(),
     or(isNull(listingsTable.stockQuantity), gt(listingsTable.stockQuantity, 0)) as any,
   ];
   excludeBlockedSellers(baseConditions, req.userId);
@@ -472,7 +549,7 @@ router.get("/listings", optionalAuth, async (req, res): Promise<void> => {
   const requestedHourKey = typeof hourKey === "string" && hourKey.trim() ? hourKey.trim() : undefined;
   const promaxResolution = await getPromaxOrderMetadataForHour(requestedHourKey);
   const promaxOrder = promaxResolution.order;
-  const promaxSnapshot = promaxDisabled === "1" || promaxDisabled === "true"
+  const promaxSnapshot = catalogBrowse === "1" || promaxDisabled === "1" || promaxDisabled === "true"
     ? null
     : promaxResolution.snapshot;
   if (!promaxSnapshot && requestedHourKey) {
@@ -663,9 +740,18 @@ router.get("/listings", optionalAuth, async (req, res): Promise<void> => {
   // feed. If the current snapshot is unavailable during startup/generation,
   // preserve the normal legacy query order and pagination instead of making
   // products disappear behind a 503.
+  // Same-country fresh pin: profile country when admin browses "All Countries".
+  const freshPinCountry =
+    effectiveCountry || canonicalizeMarketplaceCountry(req.user?.country) || null;
+  // Fresh discovery pins belong on the open Home feed only. A category, search,
+  // or other browse filter must not pull in products from outside that filter.
+  const pinFreshDiscovery = catalogBrowse !== "1" && !(
+    q || category || subcategory || minPrice || maxPrice || condition || location || city || boosted === "true"
+  );
+
   if (!promaxSnapshot) {
     const legacyPage = paginateLegacyPage(rows, pageNum, limitNum);
-    const listings = keepPublicListingsWithPhotos(
+    let listings = keepPublicListingsWithPhotos(
       await Promise.all(legacyPage.items.map((row) =>
         formatListing(row.listings, row.users!, row.categories, row.subcategories, geoUser, {
           distanceKm: row.distanceKm,
@@ -675,6 +761,18 @@ router.get("/listings", optionalAuth, async (req, res): Promise<void> => {
         }),
       )),
     );
+    if (pinFreshDiscovery) listings = await pinSameCountryFreshOnDiscoveryPage(listings, {
+      pageNum,
+      limitNum,
+      marketCountry: freshPinCountry,
+      formatFresh: (row) =>
+        formatListing(row.listings, row.users!, row.categories, row.subcategories, geoUser, {
+          distanceKm: null,
+          proximityLevel: scoreToLevel(0),
+          promaxGroup: deriveLegacyPromaxGroup(isActiveVip(row.users ?? {}, promaxNow)),
+          promaxPosition: null,
+        }),
+    });
     res.json({
       listings,
       total: legacyPage.total,
@@ -720,12 +818,13 @@ router.get("/listings", optionalAuth, async (req, res): Promise<void> => {
     );
     return { id: row.listings.id, group, legacyPosition, row };
   }), promaxSnapshot);
+  const eligibleListingIds = new Set(rows.map((row) => row.listings.id));
   rows = ordered.map((entry, position) => {
     promaxDisplayPositions.set(entry.id, position);
     return entry.row;
   }).slice(offset, offset + limitNum);
 
-  const listings = keepPublicListingsWithPhotos(
+  let listings = keepPublicListingsWithPhotos(
     await Promise.all(rows.map(r =>
       (() => {
         const activeBoost = isActiveBoost(r.listings, promaxNow);
@@ -748,6 +847,18 @@ router.get("/listings", optionalAuth, async (req, res): Promise<void> => {
       })()
     )),
   );
+  if (pinFreshDiscovery) listings = await pinSameCountryFreshOnDiscoveryPage(listings, {
+    pageNum,
+    limitNum,
+    marketCountry: freshPinCountry,
+    formatFresh: (row) =>
+      formatListing(row.listings, row.users!, row.categories, row.subcategories, geoUser, {
+        distanceKm: null,
+        proximityLevel: scoreToLevel(0),
+        promaxGroup: deriveLegacyPromaxGroup(isActiveVip(row.users ?? {}, promaxNow)),
+        promaxPosition: null,
+      }),
+  });
   res.json({
     listings,
     total,
@@ -760,15 +871,12 @@ router.get("/listings", optionalAuth, async (req, res): Promise<void> => {
       return snapshot
         ? {
             hourKey: snapshot.hourKey,
-            demotedListingIds: [...demotedListingIds],
+            demotedListingIds: [...demotedListingIds].filter((id) => eligibleListingIds.has(id)),
             demotionsPinned: true,
-            freshListingIds: pinnedFresh.freshIds,
+            freshListingIds: pinnedFresh.freshIds.filter((id) => eligibleListingIds.has(id)),
             freshIdsPinned: true,
             resolvedScope: effectiveScope,
-            groups: snapshot.groups.map((group) => ({
-              key: group.key,
-              listingIds: group.listingIds,
-            })),
+            groups: scopePromaxSnapshotGroups(snapshot.groups, eligibleListingIds),
           }
         : null;
     })(),
@@ -781,7 +889,7 @@ router.get("/listings", optionalAuth, async (req, res): Promise<void> => {
 
 router.get("/listings/trending", optionalAuth, async (req, res): Promise<void> => {
   try {
-  const conditions = [eq(listingsTable.status, "available"), eq(listingsTable.moderationStatus, "approved"), sql`coalesce(${listingsTable.lifecycleStatus}, 'published') NOT IN ('suspended', 'archived')`, listingHasUsableImageSql(), or(isNull(listingsTable.stockQuantity), gt(listingsTable.stockQuantity, 0)) as any];
+  const conditions = [eq(listingsTable.status, "available"), eq(listingsTable.moderationStatus, "approved"), sql`coalesce(${listingsTable.lifecycleStatus}, 'published') NOT IN ('suspended', 'archived')`, listingHasUsableImageSql(), publicListingNotQaSql(), or(isNull(listingsTable.stockQuantity), gt(listingsTable.stockQuantity, 0)) as any];
   excludeBlockedSellers(conditions, req.userId);
   const isAdmin = hasRole(req.user, "admin");
   const requestedCountry =
@@ -837,7 +945,7 @@ router.get("/listings/trending", optionalAuth, async (req, res): Promise<void> =
 
 router.get("/listings/foryou", optionalAuth, async (req, res): Promise<void> => {
   try {
-  const conditions = [eq(listingsTable.status, "available"), eq(listingsTable.moderationStatus, "approved"), sql`coalesce(${listingsTable.lifecycleStatus}, 'published') NOT IN ('suspended', 'archived')`, listingHasUsableImageSql(), or(isNull(listingsTable.stockQuantity), gt(listingsTable.stockQuantity, 0)) as any];
+  const conditions = [eq(listingsTable.status, "available"), eq(listingsTable.moderationStatus, "approved"), sql`coalesce(${listingsTable.lifecycleStatus}, 'published') NOT IN ('suspended', 'archived')`, listingHasUsableImageSql(), publicListingNotQaSql(), or(isNull(listingsTable.stockQuantity), gt(listingsTable.stockQuantity, 0)) as any];
   excludeBlockedSellers(conditions, req.userId);
   const isAdmin = hasRole(req.user, "admin");
   const requestedCountry =
@@ -902,7 +1010,7 @@ router.get("/listings/foryou", optionalAuth, async (req, res): Promise<void> => 
 
 router.get("/listings/featured", optionalAuth, async (req, res): Promise<void> => {
   try {
-  const conditions = [eq(listingsTable.status, "available"), eq(listingsTable.isBoosted, true), eq(listingsTable.moderationStatus, "approved"), listingHasUsableImageSql(), or(isNull(listingsTable.stockQuantity), gt(listingsTable.stockQuantity, 0)) as any];
+  const conditions = [eq(listingsTable.status, "available"), eq(listingsTable.isBoosted, true), eq(listingsTable.moderationStatus, "approved"), listingHasUsableImageSql(), publicListingNotQaSql(), or(isNull(listingsTable.stockQuantity), gt(listingsTable.stockQuantity, 0)) as any];
   excludeBlockedSellers(conditions, req.userId);
   const isAdmin = hasRole(req.user, "admin");
   const requestedCountry =
@@ -976,6 +1084,7 @@ router.get("/listings/boosted-feed", optionalAuth, async (req, res): Promise<voi
     eq(listingsTable.status, "available"),
     eq(listingsTable.moderationStatus, "approved"),
     listingHasUsableImageSql(),
+    publicListingNotQaSql(),
     or(isNull(listingsTable.stockQuantity), gt(listingsTable.stockQuantity, 0)) as any,
     sql`${listingsTable.boostExpiresAt} > NOW()` as any,
     sql`${listingsTable.sellerId} != ${req.userId}` as any,
@@ -1164,9 +1273,13 @@ router.post("/listings", requireAuth, requireListingPublicationAccess, async (re
     res.status(400).json({ error: field ? `${field}: ${msg}` : msg });
     return;
   }
-   const imageUrls = cleanListingImages(parsed.data.images);
-   if (imageUrls.length < 1 || !hasUsableListingImage(imageUrls)) {
-     res.status(400).json({ error: "At least one valid product photo is required." });
+  if (!Number.isFinite(parsed.data.price) || parsed.data.price <= 0) {
+    res.status(400).json({ error: "Enter a positive product price." });
+    return;
+  }
+  const imageUrls = await verifiedListingPhotos(parsed.data.images, req.userId!);
+  if (!imageUrls) {
+    res.status(400).json({ error: "At least one valid product photo is required." });
     return;
   }
 
@@ -1349,6 +1462,10 @@ router.post("/listings", requireAuth, requireListingPublicationAccess, async (re
     || verification.verificationDecision === "CORRECTION_REQUIRED"
     || verification.verificationDecision === "REJECTED"
   ) {
+    if (verification.verificationDecision === "REJECTED") {
+      await notifySellerListingModeration({ sellerId: req.userId!, listingId: null, listingTitle: trimListingText(parsed.data.title),
+        event:"rejected", code:eligibility.rejectionCode, reason:eligibility.reason, flags:eligibility.flags });
+    }
     res.status(400).json({
       error: eligibility.reason,
       code: eligibility.rejectionCode || verification.verificationDecision,
@@ -1359,7 +1476,9 @@ router.post("/listings", requireAuth, requireListingPublicationAccess, async (re
     return;
   }
 
-  const moderationStatus = eligibility.decision;
+  // Eligible new listings must pass the scheduled review before becoming public.
+  const scheduled = eligibility.decision==="approved" && eligibility.publishStatus==="available" && eligibility.lifecycleOnInsert==="published";
+  const moderationStatus = scheduled ? "pending" : eligibility.decision;
   const insertStatus = eligibility.publishStatus;
 
   // Derive state from city if not explicitly provided
@@ -1368,7 +1487,7 @@ router.post("/listings", requireAuth, requireListingPublicationAccess, async (re
   // Quota only when this insert would create an active Market listing.
   const lifecycle = String(eligibility.lifecycleOnInsert || "");
   const willBeActive =
-    moderationStatus === "approved" &&
+    eligibility.decision === "approved" &&
     insertStatus === "available" &&
     lifecycle !== "suspended" &&
     lifecycle !== "archived";
@@ -1404,8 +1523,12 @@ router.post("/listings", requireAuth, requireListingPublicationAccess, async (re
           throw err;
         }
       }
+      const aiReviewClock =
+        moderationStatus === "pending" ? startListingAiReviewClock() : { autoApproveAt: null };
       const [row] = await tx.insert(listingsTable).values({
         ...parsed.data,
+        title: trimListingText(parsed.data.title),
+        description: String(parsed.data.description ?? "").trim(),
         currency: listingCurrency,
         ...(canonicalListingVideoUrl ? { listingVideoUrl: canonicalListingVideoUrl } : {}),
         images: imageUrls,
@@ -1425,8 +1548,9 @@ router.post("/listings", requireAuth, requireListingPublicationAccess, async (re
         moderationFlags: eligibility.flags,
         moderationSource: eligibility.source === "policy" ? "rules" : eligibility.source,
         moderatedAt: new Date(),
+        autoApproveAt: aiReviewClock.autoApproveAt,
         eligibilityClass: eligibility.eligibilityClass.toLowerCase(),
-        lifecycleStatus: eligibility.lifecycleOnInsert,
+        lifecycleStatus: scheduled?"pending_review":eligibility.lifecycleOnInsert,
         rejectionCode: eligibility.rejectionCode,
       }).returning();
       return row;
@@ -1551,6 +1675,22 @@ router.post("/listings", requireAuth, requireListingPublicationAccess, async (re
         listingId: listing.id,
       })));
     }
+    // Seller: Message System + bell — under review / rejected (localized).
+    await notifySellerListingModeration({
+      sellerId: req.userId!,
+      listingId: listing.id,
+      listingTitle: listing.title,
+      event: moderationStatus === "rejected" ? "rejected" : "pending",
+      reason: eligibility.reason,
+    });
+  } else {
+    // Auto-approved on create — confirm in Message System too.
+    await notifySellerListingModeration({
+      sellerId: req.userId!,
+      listingId: listing.id,
+      listingTitle: listing.title,
+      event: "approved",
+    });
   }
 
   let subcat: { name: string; slug: string } | null = null;
@@ -1563,9 +1703,9 @@ router.post("/listings", requireAuth, requireListingPublicationAccess, async (re
   res.status(201).json({
     ...formatted,
     verification: {
-      decision: verification.verificationDecision,
+      decision: scheduled?"UNDER_REVIEW":verification.verificationDecision,
       suggestions: verification.suggestions,
-      allowsPublication: verification.allowsPublication,
+      allowsPublication: !scheduled&&verification.allowsPublication,
       mode: verification.mode,
       categoryRecommendationMandatory: false,
       challengeAllowed: true,
@@ -1848,8 +1988,8 @@ router.get("/listings/personalized", requireAuth, async (req, res): Promise<void
         .where(
           and(
             inArray(listingsTable.id, [...signalWeights.keys()]),
-            eq(listingsTable.country, market),
             ne(listingsTable.sellerId, uid),
+            marketplaceCountrySqlCondition(listingsTable.country, market) as any,
           ),
         );
       for (const item of sources) {
@@ -1897,14 +2037,16 @@ router.get("/listings/personalized", requireAuth, async (req, res): Promise<void
         )!,
     );
 
+    // Include the viewer's own listings so a seller can confirm a new post on Home
+    // ("Pour toi"). Diversity still caps how many consecutive cards share a seller.
     const baseConditions = [
       eq(listingsTable.status, "available"),
       eq(listingsTable.moderationStatus, "approved"),
       listingHasUsableImageSql(),
+      publicListingNotQaSql(),
       or(isNull(listingsTable.stockQuantity), gt(listingsTable.stockQuantity, 0))!,
       marketplaceCountrySqlCondition(listingsTable.country, market) as any,
-      ne(listingsTable.sellerId, uid),
-      sql`${listingsTable.lifecycleStatus} NOT IN ('deleted','suspended','archived','rejected','sold')`,
+      sql`coalesce(${listingsTable.lifecycleStatus}, 'published') NOT IN ('deleted','suspended','archived','rejected','sold')`,
     ];
     if (categoryFilter) {
       baseConditions.push(
@@ -2046,11 +2188,12 @@ router.get("/listings/personalized", requireAuth, async (req, res): Promise<void
       });
       ranked = mixHomePicks(promo.map(wrap), popular.map(wrap), [], offset + limit + 10);
     } else {
-      // for_you — continuous personalized mix
+      // for_you — continuous personalized mix (larger recent pool so new posts
+      // surface for other accounts whose interests don't match yet).
       const [rows, popular, recent] = await Promise.all([
         matchFilter ? candidates("match", poolSize) : Promise.resolve([] as CandidateRow[]),
         candidates("popular", Math.min(60, poolSize)),
-        candidates("new", Math.min(40, poolSize)),
+        candidates("new", Math.min(80, poolSize)),
       ]);
 
       const maxInterest = Math.max(1, ...[...interests.values(), 1]);
@@ -2107,20 +2250,38 @@ router.get("/listings/personalized", requireAuth, async (req, res): Promise<void
         categoryId: row.listings.categoryId,
       });
 
-      // Build a long mixed stream then slice by cursor offset.
+      // Pin within the recent pool only. Keep the same ordering on every
+      // cursor page so a pinned listing cannot reappear on the next page.
+      const recentCutoff = new Date(rankingNow.getTime() - 7 * 86_400_000);
+      const ownRecent = await selectPersonalized()
+        .where(and(
+          ...baseConditions,
+          eq(listingsTable.sellerId, uid),
+          gte(listingsTable.createdAt, recentCutoff),
+        ))
+        .orderBy(desc(listingsTable.createdAt), desc(listingsTable.id))
+        .limit(1);
+      const countryRecent = [...ownRecent, ...recent].map(wrap);
+      const matchPool = matches.map((m) => wrap(m.row));
+      const popularPool = popular.map(wrap);
+      // Diversify within sources before mixing. Reordering the combined
+      // stream across page boundaries can change quotas and duplicate IDs.
       ranked = mixHomePicks(
-        matches.map((m) => wrap(m.row)),
-        popular.map(wrap),
-        recent.map(wrap),
+        diversifyProducts(matchPool, matchPool.length),
+        diversifyProducts(popularPool, popularPool.length),
+        diversifyProducts(countryRecent, countryRecent.length),
         offset + limit + 20,
       );
     }
 
-    const pageSlice = diversifyProducts(
-      ranked.slice(offset),
-      limit,
-      ranked.slice(Math.max(0, offset - 5), offset),
-    );
+    const pageSlice = mode === "for_you"
+      ? ranked.slice(offset, offset + limit)
+      : diversifyProducts(
+          ranked.slice(offset),
+          limit,
+          ranked.slice(Math.max(0, offset - 5), offset),
+        );
+
     const nextOffset = offset + pageSlice.length;
     const hasMore = nextOffset < ranked.length && pageSlice.length > 0;
     const nextCursor = hasMore
@@ -2272,7 +2433,12 @@ router.get("/listings/:id", optionalAuth, async (req, res): Promise<void> => {
      res.status(404).json({ error: "Listing not found" });
      return;
    }
-   if (!hasUsableListingImage(row.listings.images) && !isAdminD) {
+   // Owners must still open their own listing to replace a missing photo.
+   if (!hasUsableListingImage(row.listings.images) && !isAdminD && !isOwnerD) {
+    res.status(404).json({ error: "Listing not found" });
+    return;
+  }
+   if (isQaListing({ ...row.listings, sellerName: row.users?.name }) && !isAdminD && !isOwnerD) {
     res.status(404).json({ error: "Listing not found" });
     return;
   }
@@ -2353,7 +2519,17 @@ router.get("/listings/:id", optionalAuth, async (req, res): Promise<void> => {
   const base = await formatListing(row.listings, row.users!, row.categories, row.subcategories, geoUserD, {
     includeUnapprovedMedia: isOwnerDetail || isStaffDetail,
   });
-  res.json({ ...base, isFavorited, isOwner: isOwnerDetail, sellerMonCashNumber });
+  res.json({
+    ...base,
+    sellerPhone: publicSellerPhone(row.users?.phone, {
+      isOwner: isOwnerDetail,
+      isStaff: isStaffDetail,
+      listing: base,
+    }),
+    isFavorited,
+    isOwner: isOwnerDetail,
+    sellerMonCashNumber,
+  });
   } catch (err: any) {
     req.log.error({ err }, "GET LISTING BY ID ERROR");
     if (!res.headersSent) res.status(500).json({ error: "Failed to load listing. Please try again." });
@@ -2375,8 +2551,12 @@ async function updateListingHandler(req: any, res: any): Promise<void> {
     res.status(400).json({ error: field ? `${field}: ${msg}` : msg });
     return;
   }
-  const updatedImages = cleanListingImages(parsed.data.images ?? existing.images ?? []);
-  if (!hasUsableListingImage(updatedImages)) {
+  if (parsed.data.price != null && (!Number.isFinite(parsed.data.price) || parsed.data.price <= 0)) {
+    res.status(400).json({ error: "Enter a positive product price." });
+    return;
+  }
+  const updatedImages = await verifiedListingPhotos(parsed.data.images ?? existing.images ?? [], req.userId!, existing.images ?? []);
+  if (!updatedImages) {
     res.status(400).json({ error: "A listing must keep at least one product photo." });
     return;
   }
@@ -2455,8 +2635,8 @@ async function updateListingHandler(req: any, res: any): Promise<void> {
     return;
   }
 
-  const nextTitle = parsed.data.title ?? existing.title;
-  const nextDescription = parsed.data.description ?? existing.description;
+  const nextTitle = trimListingText(parsed.data.title ?? existing.title);
+  const nextDescription = String(parsed.data.description ?? existing.description ?? "").trim();
   const taxonomyPatch = parsed.data as typeof parsed.data & {
     categoryId?: number;
     subcategoryId?: number | null;
@@ -2515,6 +2695,10 @@ async function updateListingHandler(req: any, res: any): Promise<void> {
       || verification.verificationDecision === "CORRECTION_REQUIRED"
       || verification.verificationDecision === "REJECTED"
     ) {
+      if (verification.verificationDecision === "REJECTED") {
+        await notifySellerListingModeration({ sellerId: existing.sellerId, listingId: null, listingTitle: nextTitle,
+          event:"rejected", code:eligibility.rejectionCode, reason:eligibility.reason, flags:eligibility.flags });
+      }
       res.status(400).json({
         error: eligibility.reason,
         code: eligibility.rejectionCode || verification.verificationDecision,
@@ -2532,6 +2716,10 @@ async function updateListingHandler(req: any, res: any): Promise<void> {
       moderationFlags: eligibility.flags,
       moderationSource: eligibility.source === "policy" ? "rules" : eligibility.source,
       moderatedAt: new Date(),
+      autoApproveAt:
+        eligibility.decision === "pending"
+          ? startListingAiReviewClock().autoApproveAt
+          : null,
       eligibilityClass: eligibility.eligibilityClass.toLowerCase(),
       lifecycleStatus: eligibility.lifecycleOnInsert,
       rejectionCode: eligibility.rejectionCode,
@@ -2549,6 +2737,8 @@ async function updateListingHandler(req: any, res: any): Promise<void> {
   try {
     [listing] = await db.update(listingsTable).set({
       ...parsed.data,
+      ...(parsed.data.title !== undefined ? { title: nextTitle } : {}),
+      ...(parsed.data.description !== undefined ? { description: nextDescription } : {}),
       ...(parsed.data.images !== undefined ? { images: updatedImages } : {}),
       ...(canonicalListingVideoUrl !== undefined ? { listingVideoUrl: canonicalListingVideoUrl } : {}),
       country: updatedCountry || null,
@@ -2579,6 +2769,26 @@ async function updateListingHandler(req: any, res: any): Promise<void> {
       imageUrls: imagesChanged ? updatedImages : undefined,
       listingVideoUrl: videoChanged ? listing.listingVideoUrl : undefined,
     }).catch((err) => logger.warn({ err, listingId: listing.id }, "enqueue listing media failed"));
+  }
+
+  if (contentChanged && eligibilityPatch.moderationStatus) {
+    const event =
+      eligibilityPatch.moderationStatus === "rejected"
+        ? "rejected"
+        : eligibilityPatch.moderationStatus === "pending"
+          ? "pending"
+          : eligibilityPatch.moderationStatus === "approved"
+            ? "approved"
+            : null;
+    if (event) {
+      await notifySellerListingModeration({
+        sellerId: listing.sellerId,
+        listingId: listing.id,
+        listingTitle: listing.title,
+        event,
+        reason: event === "rejected" ? String(eligibilityPatch.moderationReason || "") : undefined,
+      });
+    }
   }
 
   const [seller] = await db.select().from(usersTable).where(eq(usersTable.id, listing.sellerId));
@@ -2642,8 +2852,8 @@ router.post("/listings/:id/resubmit", requireAuth, requireListingPublicationAcce
     res.status(403).json({ error: "Suspended listings cannot be resubmitted by the seller." });
     return;
   }
-  const images = cleanListingImages(existing.images ?? []);
-  if (images.length < 1 || !hasUsableListingImage(images)) {
+  const images = await verifiedListingPhotos(existing.images ?? [], req.userId!, existing.images ?? []);
+  if (!images) {
     res.status(400).json({ error: "Add at least one valid product photo before resubmitting." });
     return;
   }
@@ -2671,6 +2881,10 @@ router.post("/listings/:id/resubmit", requireAuth, requireListingPublicationAcce
     || verification.verificationDecision === "REJECTED"
     || eligibility.rejectionCode === "VALIDATION_FAILED"
   ) {
+    if (verification.verificationDecision === "REJECTED") {
+      await notifySellerListingModeration({ sellerId: existing.sellerId, listingId: null, listingTitle: existing.title,
+        event:"rejected", code:eligibility.rejectionCode, reason:eligibility.reason, flags:eligibility.flags });
+    }
     res.status(400).json({
       error: eligibility.reason,
       code: eligibility.rejectionCode || verification.verificationDecision,
@@ -2690,6 +2904,10 @@ router.post("/listings/:id/resubmit", requireAuth, requireListingPublicationAcce
       moderationFlags: eligibility.flags,
       moderationSource: eligibility.source === "policy" ? "rules" : eligibility.source,
       moderatedAt: new Date(),
+      autoApproveAt:
+        eligibility.decision === "pending"
+          ? startListingAiReviewClock().autoApproveAt
+          : null,
       eligibilityClass: eligibility.eligibilityClass.toLowerCase(),
       lifecycleStatus: eligibility.lifecycleOnInsert,
       rejectionCode: eligibility.rejectionCode,
@@ -2709,6 +2927,29 @@ router.post("/listings/:id/resubmit", requireAuth, requireListingPublicationAcce
       return;
     }
     throw updateErr;
+  }
+  if (eligibility.decision === "pending") {
+    await notifySellerListingModeration({
+      sellerId: listing.sellerId,
+      listingId: listing.id,
+      listingTitle: listing.title,
+      event: "pending",
+    });
+  } else if (eligibility.decision === "approved") {
+    await notifySellerListingModeration({
+      sellerId: listing.sellerId,
+      listingId: listing.id,
+      listingTitle: listing.title,
+      event: "approved",
+    });
+  } else if (eligibility.decision === "rejected") {
+    await notifySellerListingModeration({
+      sellerId: listing.sellerId,
+      listingId: listing.id,
+      listingTitle: listing.title,
+      event: "rejected",
+      reason: eligibility.reason,
+    });
   }
   const [seller] = await db.select().from(usersTable).where(eq(usersTable.id, listing.sellerId));
   const formatted = await formatListing(listing, seller, cat ?? null, subcat);
@@ -3144,6 +3385,8 @@ router.post("/listings/:id/purchase", requireAuth, async (req, res): Promise<voi
   let safeDeliveryFee = rawDeliveryFee !== null && rawDeliveryFee > 0 && rawDeliveryFee < 500 ? rawDeliveryFee : 0;
   let deliveryMethodForTx = typeof req.body?.deliveryMethod === "string" ? req.body.deliveryMethod : null;
   try {
+    const personalFee = checkDelivery(listing,deliveryMethodForTx, req.body?.shippingCountry);
+    if(personalFee!==null) safeDeliveryFee=personalFee;
     const shipping = resolveDominicanCheckout(listing, deliveryMethodForTx);
     if (shipping) { safeDeliveryFee = shipping.fee; deliveryMethodForTx = shipping.method; }
   } catch (error) {
@@ -3267,6 +3510,7 @@ router.post("/listings/:id/purchase", requireAuth, async (req, res): Promise<voi
         buyerFeeAmount: commission.buyerFeeAmount,
         // Delivery fee — charged to buyer at checkout; paid to driver on delivery
         deliveryFeeUsd: safeDeliveryFee > 0 ? safeDeliveryFee : null,
+        ...handoffFields(deliveryMethodForTx,req.body),
         deliveryMethod: deliveryMethodForTx,
         deliveryPickupCity: deliveryPickupCityForTx,
         deliveryDestCity: shippingCity ?? null,
@@ -3364,12 +3608,6 @@ router.post("/listings/:id/purchase", requireAuth, async (req, res): Promise<voi
   const sellerPushBody = requiresManualVerification
     ? `New ${paymentMethod.toUpperCase()} order for "${listing.title}" — wait for payment verification before shipping.`
     : `You received a new order for "${listing.title}". Get the package ready!`;
-  void sendPushToUser(listing.sellerId, {
-    title: requiresManualVerification ? "Order pending payment verification" : "🛍️ New Order Received!",
-    body: sellerPushBody,
-    url: insertedTxId ? `/orders/${insertedTxId}` : "/sales",
-    tag: `new-order-${insertedTxId ?? Date.now()}`,
-  });
   void sendNewOrderAlertsForSeller(listing.sellerId, {
     title: requiresManualVerification ? "Order pending payment verification" : "🛍️ New Order Received!",
     body: sellerPushBody,
@@ -3621,6 +3859,10 @@ router.patch("/listings/:id/restock", requireAuth, requireNotRestricted, async (
   const newQty = currentQty + add;
   const willActivate = existing.status === "sold";
   if (willActivate) {
+    if (!await verifiedListingPhotos(existing.images, req.userId!, existing.images ?? [])) {
+      res.status(400).json({ error: "Upload a valid product photo before restocking." });
+      return;
+    }
     const acceptLang = String(req.headers["accept-language"] || "").split(",")[0] || "en";
     const quota = await assertCanActivateMarketListing({
       sellerId: req.userId!,

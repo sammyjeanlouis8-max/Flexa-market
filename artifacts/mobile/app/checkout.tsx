@@ -103,21 +103,21 @@ export default function CheckoutScreen() {
           <View style={styles.heroCard}>
             <View style={styles.heroDecorA} />
             <View style={styles.heroDecorB} />
-            <Text style={styles.heroEyebrow}>{t("market_orderSummary") || "ORDER SUMMARY"}</Text>
+            <Text style={styles.heroEyebrow}>{t("market_orderSummary")}</Text>
             {currencyTotals.map((row) => (
               <Text key={row.currency} style={styles.heroTotal} testID={`checkout-total-${row.currency}`}>
                 {formatCompactAmount(row.total, row.currency)}
               </Text>
             ))}
             <Text style={styles.heroMeta}>
-              {checkoutItems.length} item{checkoutItems.length === 1 ? "" : "s"} · pay each with card
+              {checkoutItems.length} {checkoutItems.length === 1 ? t("market_checkoutOne") : t("market_checkoutMany")}
             </Text>
           </View>
         ) : null}
 
         <View style={styles.trustStrip}>
           <Feather name="lock" size={14} color={colors.flexaEmerald} />
-          <Text style={styles.trustText}>Secure Stripe payment · encrypted checkout</Text>
+          <Text style={styles.trustText}>{t("cart_secureStripe")}</Text>
           <Feather name="shield" size={14} color={colors.flexaGreen} />
         </View>
 
@@ -126,7 +126,7 @@ export default function CheckoutScreen() {
             <View style={styles.sectionIcon}>
               <Feather name="credit-card" size={16} color={colors.flexaGreen} />
             </View>
-            <Text style={styles.sectionTitle}>How checkout works</Text>
+            <Text style={styles.sectionTitle}>{t("market_checkoutHow")}</Text>
           </View>
           <Text style={styles.bannerText}>{t("market_checkoutSequentialNote")}</Text>
 
@@ -144,23 +144,27 @@ export default function CheckoutScreen() {
           ) : (
             checkoutItems.map((item, index) => (
               <View key={item.listingId} style={styles.itemCard}>
-                <View style={styles.itemIndex}>
-                  <Text style={styles.itemIndexText}>{index + 1}</Text>
-                </View>
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={styles.itemTitle} numberOfLines={2}>
-                    {item.title}
-                  </Text>
-                  <Text style={styles.itemMeta}>
-                    {t("market_qty")} {item.quantity}
-                    {" · "}
-                    {formatCompactAmount(
-                      Number(item.price) * item.quantity,
-                      item.currency || "USD",
-                    )}
-                  </Text>
+                <View style={styles.itemDetails}>
+                  <View style={styles.itemIndex}>
+                    <Text style={styles.itemIndexText}>{index + 1}</Text>
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={styles.itemTitle} numberOfLines={2}>
+                      {item.title}
+                    </Text>
+                    <Text style={styles.itemMeta}>
+                      {t("market_qty")} {item.quantity}
+                      {" · "}
+                      {formatCompactAmount(
+                        Number(item.price) * item.quantity,
+                        item.currency || "USD",
+                      )}
+                    </Text>
+                  </View>
                 </View>
                 <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t("market_payWithCard") + " · " + item.title}
                   style={styles.payBtn}
                   onPress={() => payItem(item.listingId, item.quantity)}
                   testID={`checkout-pay-${item.listingId}`}
@@ -241,7 +245,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  sectionTitle: { fontSize: 16, fontWeight: "800", color: colors.light.text },
+  sectionTitle: { flexShrink: 1, fontSize: 16, fontWeight: "800", color: colors.light.text },
   bannerText: { fontSize: 13, lineHeight: 19, color: colors.light.mutedForeground, fontWeight: "600" },
   multiHint: {
     flexDirection: "row",
@@ -262,9 +266,8 @@ const styles = StyleSheet.create({
     textAlign: "center",
     paddingVertical: 12,
   },
+  itemDetails: { flexDirection: "row", alignItems: "center", gap: 10 },
   itemCard: {
-    flexDirection: "row",
-    alignItems: "center",
     gap: 10,
     backgroundColor: colors.light.secondary,
     borderRadius: 14,
@@ -285,10 +288,14 @@ const styles = StyleSheet.create({
   itemTitle: { fontSize: 14, fontWeight: "800", color: colors.light.text },
   itemMeta: { fontSize: 12, color: colors.light.mutedForeground, marginTop: 4, fontWeight: "600" },
   payBtn: {
+    alignItems: "center",
+    justifyContent: "center",
+    minHeight: 48,
     backgroundColor: colors.flexaGreen,
     borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 10,
   },
-  payBtnText: { color: colors.light.primaryForeground, fontWeight: "800", fontSize: 11 },
+  payBtnText: {
+    textAlign: "center", color: colors.light.primaryForeground, fontWeight: "800", fontSize: 15},
 });

@@ -12,14 +12,21 @@ const mobileDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..
 const testsDir = path.join(mobileDir, "tests");
 
 const PREFLIGHT_TESTS = [
+  "controlDesign.test.js",
+  "nativeModuleRefinement.test.ts",
+  "searchCatalog.test.ts",
   "walletRemovalNative.test.js",
   "permissionsNative.test.js",
+  "wholesaleRelease.test.mjs",
   "i18nCoverage.test.js",
+  "coreNativeFlowI18n.test.js",
   "supportChatNoVoice.test.js",
   "voiceMessagingNative.test.js",
   "nativePolicy.test.js",
   "criticalNativeDeepLinks.test.js",
   "nativeCartCheckout.test.js",
+  "nativeTouchLayout.test.js",
+  "marketOfferPricing.test.js",
   "nativeMarketplace.test.js",
   "phase3MigrationInventory.test.js",
   "phase3bWalletAddressesProfileStripe.test.js",
@@ -31,6 +38,7 @@ const PREFLIGHT_TESTS = [
   "autopartsPremiumSellerOnboardingOta.test.js",
   "nativePhotoPickerAutoparts.test.js",
   "restaurantCheckoutCart.test.js",
+  "restaurantDishDetails.test.js",
   "nativeScreensI18n.test.js",
   "webviewPolicy.test.ts",
   "galleryArrowNav.test.js",
@@ -45,9 +53,12 @@ const PREFLIGHT_TESTS = [
   "ownerPdpActionsCompactOta.test.js",
   "messageSystemFlexaLogoOta.test.js",
   "wholesaleB2bQuantities.test.js",
+  "wholesaleStoreLayout.test.ts",
   "wholesaleNativeBackButton.test.js",
   "storeComplianceGaps.test.js",
+  "videoBoostPurchasePreview.test.js",
   "storeReviewRegression.test.js",
+  "sellerSubscriptionView.test.ts",
   "restaurantNativeUltraProMax.test.js",
   "chatImageBubbleNoBorderOta.test.js",
   "voiceLinearProgressOta.test.js",
@@ -56,6 +67,13 @@ const PREFLIGHT_TESTS = [
   "promoVideoTikTokNative.test.js",
   "restaurantQaIsoHide.test.js",
   "shipmentTrackingNative.test.js",
+  "homeProductVideoAutoplay.test.js",
+  "uploadChunkSizeParity.test.js",
+  "secureTokenStorage.test.js",
+  "crashReporting.test.js",
+  "chunkSource.test.js",
+  "iosReviewReadiness.test.js",
+  "digitalDevisNative.test.js",
 ];
 
 const available = new Set(readdirSync(testsDir));
@@ -111,8 +129,12 @@ for (const name of queue) {
 
 const libSmoke = [
   "lib/nativePath.test.ts",
+  "lib/serviceChatDraft.test.ts",
+  "lib/listingImages.test.ts",
+  "lib/mediaUrl.test.ts",
   "lib/planBoosts.test.ts",
   "lib/flexaCurrency.test.ts",
+  "lib/digitalServiceDetailCopy.test.ts",
 ];
 let libPassed = 0;
 for (const rel of libSmoke) {

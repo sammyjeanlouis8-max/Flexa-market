@@ -25,7 +25,8 @@
       "env": {
         "NODE_ENV": "production",
         "EXPO_PUBLIC_DOMAIN": "flexamarket.com",
-        "EXPO_PUBLIC_OTA_CHANNEL": "preview"
+        "EXPO_PUBLIC_OTA_CHANNEL": "preview",
+        "EXPO_PUBLIC_SENTRY_DSN": "https://2856d4cf90237ab949185bc54e3fadd8@o4512642912944128.ingest.us.sentry.io/4512642947940352"
       }
     },
     "preview-testflight": {
@@ -43,7 +44,8 @@
       "env": {
         "NODE_ENV": "production",
         "EXPO_PUBLIC_DOMAIN": "flexamarket.com",
-        "EXPO_PUBLIC_OTA_CHANNEL": "preview"
+        "EXPO_PUBLIC_OTA_CHANNEL": "preview",
+        "EXPO_PUBLIC_SENTRY_DSN": "https://2856d4cf90237ab949185bc54e3fadd8@o4512642912944128.ingest.us.sentry.io/4512642947940352"
       }
     },
     "production": {
@@ -59,7 +61,8 @@
       "autoIncrement": true,
       "env": {
         "EXPO_PUBLIC_DOMAIN": "flexamarket.com",
-        "EXPO_PUBLIC_OTA_CHANNEL": "production"
+        "EXPO_PUBLIC_OTA_CHANNEL": "production",
+        "EXPO_PUBLIC_SENTRY_DSN": "https://2856d4cf90237ab949185bc54e3fadd8@o4512642912944128.ingest.us.sentry.io/4512642947940352"
       }
     }
   },

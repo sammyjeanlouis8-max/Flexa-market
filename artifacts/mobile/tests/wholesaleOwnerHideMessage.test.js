@@ -23,12 +23,15 @@ describe("wholesale owner PDP hides self-message CTAs", () => {
     assert.match(src, /testID="wholesale-pdp-edit"/);
     assert.match(src, /testID="wholesale-request-quote"/);
     assert.match(src, /testID="wholesale-chat-seller"/);
-    // Buyer Message CTA must sit in the non-owner branch after isOwner ternary.
-    const afterOwnerGate = src.split(/\) : isOwner \? \(/)[1] || "";
-    const buyerBranch = afterOwnerGate.split(/\) : \(/)[1] || "";
+    const guard = src.indexOf("{!ownershipPending && !isOwner && !unavailable ?");
+    const owner = src.indexOf(") : isOwner ? (");
+    assert.ok(guard > 0 && owner > guard);
+    const buyerBranch = src.slice(guard,src.indexOf("{showQuoteForm && !isOwner",guard));
     assert.match(buyerBranch, /testID="wholesale-chat-seller"/);
     assert.match(buyerBranch, /testID="wholesale-request-quote"/);
-    const ownerBranch = afterOwnerGate.split(/\) : \(/)[0] || "";
+    const ownerBranch = src.slice(owner);
+    assert.equal(src.match(/testID="wholesale-chat-seller"/g)?.length,1);
+    assert.equal(src.match(/testID="wholesale-request-quote"/g)?.length,1);
     assert.doesNotMatch(ownerBranch, /testID="wholesale-chat-seller"/);
     assert.doesNotMatch(ownerBranch, /testID="wholesale-request-quote"/);
   });

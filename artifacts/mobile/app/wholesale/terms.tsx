@@ -1,16 +1,18 @@
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
+import { useLanguage } from "@/context/LanguageContext";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 /** LEGAL REVIEW REQUIRED — draft operational terms, not counsel-approved escrow/Trade Assurance. */
 export default function WholesaleTermsScreen() {
+  const { t } = useLanguage();
   return (
     <WholesaleGate>
       <WholesaleShell
-        title="Wholesale Terms"
-        subtitle="Draft for business/legal review — not Trade Assurance"
+        title={t("wholesale_titleTerms") || "Wholesale Terms"}
+        subtitle={t("wholesale_subtitleTerms") || "Draft for business/legal review — not Trade Assurance"}
       >
         <View style={styles.banner}>
           <Text style={styles.bannerText}>
@@ -19,7 +21,7 @@ export default function WholesaleTermsScreen() {
         </View>
         {[
           ["Quotation validity", "Quotes expire at the stated date and cannot be paid after expiry without a revision."],
-          ["Payment obligations", "Pay only via Flexa-supported methods shown in the app (Stripe card on iOS/Android). Never send card numbers in chat. Wallet, MonCash, and FM Card are not available in the store app."],
+          ["Payment obligations", "Pay only via supported Flexa methods shown on the order screen (Stripe card after quote acceptance). Never send card numbers in chat. Wallet, MonCash, and FM Card are not available on mobile."],
           ["Supplier responsibilities", "Honor accepted quotes; no silent edits after acceptance."],
           ["Delivery", "Estimates are commercial, not platform-guaranteed transit times."],
           ["Cancellation / refunds", "Follow order status rules. No guaranteed refund program unless contractually live."],

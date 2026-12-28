@@ -23,6 +23,9 @@ assert.equal(
 assert.equal(mapWebPathToNative("https://example.com/x"), null);
 assert.equal(mapWebPathToNative("/search?category=auto-parts"), "/search?category=auto-parts");
 
+assert.equal(mapWebPathToNative("/admin/live-support?thread=81"), "/admin/support/81");
+assert.equal(mapWebPathToNative("/admin/live-support?thread=invalid"), "/admin");
+assert.equal(mapWebPathToNative("/admin/deliveries?reviewId=81"), "/admin/deliveries?reviewId=81");
 console.log("nativePath.test.ts OK");
 
 for (const path of ["/music", "/music/upload", "/music/play/1", "https://flexamarket.com/music/earnings"]) {

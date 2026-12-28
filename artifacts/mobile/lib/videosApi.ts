@@ -607,5 +607,6 @@ export function sellerHandle(name?: string | null, sellerId?: number | null): st
 }
 
 export function buildPromoShareUrl(listingId: number): string {
-  return `https://flexamarket.com/videos/watch?selected=${listingId}`;
+  // OG card URL — WhatsApp shows listing photo; humans redirect to watch page.
+  return `https://flexamarket.com/api/og/video/${listingId}`;
 }

@@ -1,8 +1,10 @@
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
+import { Audio, ResizeMode, Video } from "expo-av";
 import { router } from "expo-router";
-import React from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
+  AppState,
   Pressable,
   StyleSheet,
   Text,
@@ -16,7 +18,7 @@ import {
 } from "@/constants/layoutMetrics";
 import { useLanguage } from "@/context/LanguageContext";
 import type { Listing } from "@/lib/api";
-import { resolveMediaUrl } from "@/lib/mediaUrl";
+import { resolveMediaUrl, toPlayableVideoUrl } from "@/lib/mediaUrl";
 
 interface ListingCardProps {
   item: Listing;
@@ -24,6 +26,8 @@ interface ListingCardProps {
   isFavorited?: boolean;
   priceOnly?: boolean;
   width?: number;
+  /** When true, muted-loop the seller product video (search / category grids). */
+  videoActive?: boolean;
 }
 
 export function ListingCard({
@@ -32,6 +36,7 @@ export function ListingCard({
   isFavorited = false,
   priceOnly = false,
   width,
+  videoActive = false,
 }: ListingCardProps) {
   const { t } = useLanguage();
   const { width: winW } = useWindowDimensions();
@@ -44,10 +49,59 @@ export function ListingCard({
       : homeImageHeight(winW);
 
   const imageUri = resolveMediaUrl(item.images?.[0]);
+  const playableVideo = toPlayableVideoUrl(item.listingVideoUrl) || undefined;
+  const videoRef = useRef<Video>(null);
+  const [appActive, setAppActive] = useState(AppState.currentState === "active");
+  const [userUnmuted, setUserUnmuted] = useState(false);
+  const [isPlaying, setIsPlaying] = useState(false);
+  /** Mount one native player only for the active autoplay tile. */
+  const mountPlayer = Boolean(playableVideo) && videoActive;
+  const shouldPlay = mountPlayer && appActive;
   const price = Number(item.price || 0);
   const currency =
     item.currency === "HTG" ? "G" : item.currency === "DOP" ? "RD$" : "$";
   const imgCount = item.images?.length ?? 0;
+
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (next) => {
+      setAppActive(next === "active");
+    });
+    return () => sub.remove();
+  }, []);
+
+  useEffect(() => {
+    setUserUnmuted(false);
+    setIsPlaying(false);
+  }, [playableVideo]);
+
+  useEffect(() => {
+    const player = videoRef.current;
+    if (!player || !mountPlayer) return;
+    void player.setIsMutedAsync(!userUnmuted).catch(() => {});
+  }, [userUnmuted, mountPlayer]);
+
+  useEffect(() => {
+    if (!shouldPlay) return;
+    void Audio.setAudioModeAsync({ playsInSilentModeIOS: true }).catch(() => {});
+  }, [shouldPlay]);
+
+  useEffect(() => {
+    if (mountPlayer) return;
+    const player = videoRef.current;
+    if (!player) return;
+    void player.pauseAsync().catch(() => {});
+    void player.unloadAsync().catch(() => {});
+    setIsPlaying(false);
+  }, [mountPlayer]);
+
+  useEffect(() => {
+    return () => {
+      const player = videoRef.current;
+      if (!player) return;
+      void player.pauseAsync().catch(() => {});
+      void player.unloadAsync().catch(() => {});
+    };
+  }, []);
 
   const openListing = () => {
     const id = String(item.id);
@@ -90,6 +144,50 @@ export function ListingCard({
             <Feather name="image" size={28} color="#94a3b8" />
           </View>
         )}
+        {mountPlayer ? (
+          <Video
+            ref={videoRef}
+            source={{ uri: playableVideo! }}
+            style={StyleSheet.absoluteFillObject}
+            resizeMode={ResizeMode.COVER}
+            isMuted={!userUnmuted}
+            isLooping
+            shouldPlay={shouldPlay}
+            usePoster={Boolean(imageUri)}
+            posterSource={imageUri ? { uri: imageUri } : undefined}
+            pointerEvents="none"
+            onPlaybackStatusUpdate={(st) => {
+              if (!st.isLoaded) return;
+              if (st.isPlaying) setIsPlaying(true);
+              else if (!st.isBuffering) setIsPlaying(false);
+            }}
+            testID={`listing-card-${item.id}-video`}
+          />
+        ) : null}
+        {playableVideo && !mountPlayer ? (
+          <View pointerEvents="none" style={styles.videoBadge}>
+            <Feather name="play" size={10} color="#FFFFFF" />
+          </View>
+        ) : null}
+        {mountPlayer && isPlaying ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={userUnmuted ? "Mute video" : "Unmute video"}
+            hitSlop={8}
+            onPress={(e) => {
+              e?.stopPropagation?.();
+              setUserUnmuted((v) => !v);
+            }}
+            style={styles.muteBtn}
+            testID={`listing-card-${item.id}-mute`}
+          >
+            <Feather
+              name={userUnmuted ? "volume-2" : "volume-x"}
+              size={12}
+              color="#FFFFFF"
+            />
+          </Pressable>
+        ) : null}
         {item.isBoosted === true ? (
           <View pointerEvents="none" style={styles.boostBadge}>
             <Feather name="zap" size={11} color="#FFFFFF" />
@@ -214,6 +312,30 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     zIndex: 6,
+  },
+  muteBtn: {
+    position: "absolute",
+    right: 8,
+    bottom: 8,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: "rgba(15, 23, 42, 0.55)",
+    alignItems: "center",
+    justifyContent: "center",
+    zIndex: 6,
+  },
+  videoBadge: {
+    position: "absolute",
+    right: 8,
+    bottom: 8,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: "rgba(249, 115, 22, 0.92)",
+    alignItems: "center",
+    justifyContent: "center",
+    zIndex: 5,
   },
   // Home Alibaba density — title + bold price; Add to Cart lives on PDP only
   info: { gap: 1 },

@@ -16,6 +16,10 @@ import {
   type ServicesOfferingCardPayload,
 } from "@/lib/servicesChatCard";
 import {
+  parseDigitalServicesCard,
+  type DigitalServiceCardPayload,
+} from "@/lib/digitalServicesChatCard";
+import {
   parseWholesaleCard,
   parseWholesalePaymentCard,
   parseWholesaleQuoteCard,
@@ -39,6 +43,7 @@ export type ChatProductPreview = {
     | "wholesale_payment"
     | "autoparts"
     | "services"
+    | "digital_services"
     | "beauty"
     | "market"
     | "restaurant";
@@ -148,6 +153,27 @@ function fromServices(card: ServicesOfferingCardPayload): ChatProductPreview {
   };
 }
 
+function fromDigitalServices(card: DigitalServiceCardPayload): ChatProductPreview {
+  return {
+    module: "digital_services",
+    id: card.listingId || card.sellerId,
+    eyebrow: "Flexa Services",
+    title: card.title,
+    imageUri: resolveMediaUrl(card.image) ?? null,
+    priceLabel:
+      card.price != null && card.currency
+        ? money(card.price, card.currency)
+        : card.price != null
+          ? money(card.price, "USD")
+          : null,
+    metaLabel: card.sellerName || null,
+    href:
+      card.listingId != null && card.listingId > 0
+        ? `/services/digital/${card.listingId}`
+        : `/services/provider/${card.sellerId}`,
+  };
+}
+
 function fromBeauty(card: BeautyServiceCardPayload): ChatProductPreview {
   const major = (card.priceMinor || 0) / 100;
   return {
@@ -206,6 +232,8 @@ export function parseChatProductPreview(
   if (autoparts) return fromAutoparts(autoparts);
   const services = parseServicesCard(content);
   if (services) return fromServices(services);
+  const digital = parseDigitalServicesCard(content);
+  if (digital) return fromDigitalServices(digital);
   const beauty = parseBeautyCard(content);
   if (beauty) return fromBeauty(beauty);
   const market = parseMarketCard(content);

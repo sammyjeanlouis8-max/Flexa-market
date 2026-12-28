@@ -12,7 +12,7 @@ export type WeightedSearchTerm = {
   weight: number;
 };
 
-/** Organic mix targets — 70% personalized / 20% popular / 10% recent. */
+/** Home organic slots when all three sources have distinct candidates. */
 export const ORGANIC_FEED_MIX = {
   personalized: 0.7,
   popular: 0.2,
@@ -162,15 +162,17 @@ function safeScore(value: number): number {
 }
 
 export function calculateRecommendationScore(signals: RecommendationSignals): number {
+  // Freshness is weighted higher so newly published products climb for
+  // viewers whose interests don't yet match the listing category.
   const score =
-    safeScore(signals.searchRelevance) * 25
-    + safeScore(signals.categoryInterest) * 18
+    safeScore(signals.searchRelevance) * 22
+    + safeScore(signals.categoryInterest) * 14
     + safeScore(signals.cartInterest) * 12
     + safeScore(signals.favoriteInterest) * 10
     + safeScore(signals.purchaseInterest) * 8
     + safeScore(signals.brandInterest) * 7
     + safeScore(signals.proximityScore) * 8
-    + safeScore(signals.freshnessScore) * 7
+    + safeScore(signals.freshnessScore) * 14
     + safeScore(signals.popularityScore) * 5
     - safeScore(signals.repetitionPenalty) * 25
     - safeScore(signals.negativeFeedbackPenalty) * 50;
@@ -226,7 +228,7 @@ export function diversifyProducts<T extends DiverseListing>(
 
 /**
  * Mix personalized / popular / recent with configurable page size.
- * Pattern (~70/20/10): [P,P,Pop,P,P,P,Pop,P,P,R] repeating.
+ * With enough distinct items, each ten have seven matches, two popular and one recent.
  * Music and home both depend on default limit=20.
  */
 export function mixHomePicks<T extends { id: number }>(
@@ -252,11 +254,55 @@ export function mixHomePicks<T extends { id: number }>(
     return false;
   }
 
+  const slots = [0, 0, 2, 0, 1, 0, 0, 0, 1, 0];
   for (let n = 0; n < max; n++) {
-    const slot = matched.length ? [0, 0, 1, 0, 0, 0, 1, 0, 0, 2][n % 10] : (n % 2) + 1;
-    if (!(take(slot) || take((n % 2) + 1) || take(2 - (n % 2)) || take(0))) break;
+    const slot = matched.length ? slots[n % slots.length] : (n % 2) + 1;
+    if (!(take(slot) || take(2) || take(1) || take(0))) break;
   }
   return result;
+}
+
+/**
+ * First-page exploration: weave newest marketplace listings into early slots
+ * so brand-new posts are visible to other accounts (not only the seller / interest matches).
+ * `pinCount` keeps seller own-pins (or other reserved prefix) at the front.
+ */
+export function injectFreshExploration<T extends { id: number }>(
+  page: T[],
+  fresh: T[],
+  opts: { maxFresh?: number; limit?: number; pinCount?: number } = {},
+): T[] {
+  const maxFresh = Math.max(0, Math.floor(opts.maxFresh ?? 4));
+  const limit = Math.max(0, Math.floor((opts.limit ?? page.length) || 20));
+  const pinCount = Math.min(Math.max(0, Math.floor(opts.pinCount ?? 0)), page.length);
+  if (!maxFresh || !fresh.length || limit === 0) return page.slice(0, limit);
+
+  const pins = page.slice(0, pinCount);
+  const rest = page.slice(pinCount);
+  const used = new Set(page.map((p) => p.id));
+  const inject = fresh.filter((f) => !used.has(f.id)).slice(0, maxFresh);
+  if (!inject.length) return page.slice(0, limit);
+
+  const woven: T[] = [];
+  let ii = 0;
+  let ri = 0;
+  while (pins.length + woven.length < limit && (ri < rest.length || ii < inject.length)) {
+    // fresh, rest, rest, fresh, …
+    if (ii < inject.length && woven.length % 3 === 0) {
+      woven.push(inject[ii++]);
+      continue;
+    }
+    if (ri < rest.length) {
+      woven.push(rest[ri++]);
+      continue;
+    }
+    if (ii < inject.length) {
+      woven.push(inject[ii++]);
+      continue;
+    }
+    break;
+  }
+  return [...pins, ...woven].slice(0, limit);
 }
 
 /** Encode a stable opaque cursor bound to user / mode / country / session. */

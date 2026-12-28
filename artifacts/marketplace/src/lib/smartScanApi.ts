@@ -144,7 +144,8 @@ function normalizeResult(data: any, mode: SmartScanMode, query?: string): SmartS
 
   return {
     mode,
-    query: query || data.query || data.keywords || undefined,
+    query: query || (typeof data.query === "string" ? data.query : data.query?.q || data.query?.oem)
+      || data.keywords || data.ai?.keywords || undefined,
     decodedValue: data.decodedValue || data.identifier?.value || query || null,
     matches,
     message: data.message || data.note,
@@ -175,9 +176,11 @@ export async function smartScanQr(payload: string): Promise<SmartScanResult> {
   return normalizeResult(data, "qr", payload);
 }
 
-export async function smartScanPhoto(file: Blob, filename = "scan.jpg"): Promise<SmartScanResult> {
+export async function smartScanPhoto(file: Blob, aiConsent: "photo-v1", filename = "scan.jpg", autoParts = false): Promise<SmartScanResult> {
   const form = new FormData();
   // Backend expects multipart field name `image`.
+  form.append("aiConsent", aiConsent);
+  if (autoParts) form.append("module", "autoparts");
   form.append("image", file, filename);
   const res = await fetch("/api/smart-scan/photo", {
     method: "POST",

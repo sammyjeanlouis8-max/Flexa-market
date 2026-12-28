@@ -98,6 +98,7 @@ export default function BoostRenewScreen() {
     <View style={[styles.root, { paddingTop: insets.top }]} testID="boost-renew-screen">
       <View style={styles.header}>
         <Pressable
+          hitSlop={4}
           onPress={() => (router.canGoBack() ? router.back() : router.replace("/my-videos" as any))}
           style={styles.back}
           testID="boost-renew-back"
@@ -187,7 +188,7 @@ export default function BoostRenewScreen() {
             <Feather name="info" size={16} color="#0369A1" />
             <Text style={styles.noteText}>
               {t("boost_policyShort") ||
-                "Paid boosts are unavailable in the store app (digital goods policy)."}
+                "Paid boost purchases are unavailable in this app right now."}
             </Text>
           </View>
 

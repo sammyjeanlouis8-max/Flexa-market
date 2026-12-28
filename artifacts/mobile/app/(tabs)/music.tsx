@@ -270,7 +270,7 @@ export default function MusicTab() {
                               <Feather name="play" size={14} color={musicTheme.white} />
                               <Text style={styles.playBtnText}>{t("music_play")}</Text>
                             </Pressable>
-                            <Pressable testID="auto-music-e721ff97"
+                            <Pressable hitSlop={6} testID="auto-music-e721ff97"
                               style={styles.favBtn}
                               onPress={() => void toggleFavorite(track)}
                               accessibilityLabel={t("music_favorite")}

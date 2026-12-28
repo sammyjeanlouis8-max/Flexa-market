@@ -5,6 +5,7 @@
  */
 import { Router, type Request, type Response } from "express";
 import multer from "multer";
+import { legacyPhotoHelp } from "../lib/legacyAi";
 import { and, desc, eq, ilike, or, sql } from "drizzle-orm";
 import {
   db,
@@ -626,6 +627,17 @@ router.post(
     const country = requireMarketplaceCountry(req, res);
     if (country === null && !(req.user?.isSuperAdmin || req.user?.isAdmin)) return;
 
+    if (req.body?.aiConsent !== "photo-v1") {
+      // Legacy clients render the error field verbatim. Do not return fake matches
+      // or fetch/store the image when the user has not authorized AI sharing.
+      res.status(403).json({
+        code: "AI_CONSENT_REQUIRED",
+        error: req.body?.aiConsent === undefined
+          ? legacyPhotoHelp(req.user?.preferredLanguage)
+          : "Confirm AI sharing first.",
+      });
+      return;
+    }
     const wasabiKeyRaw = String(req.body?.wasabiKey || req.body?.imageKey || "").trim();
 
     if (!req.file && !wasabiKeyRaw) {

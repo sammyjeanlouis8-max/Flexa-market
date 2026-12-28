@@ -150,21 +150,7 @@ export async function ensureAutopartsCategories() {
       .from(autopartsCategoriesTable)
       .where(eq(autopartsCategoriesTable.slug, cat.slug))
       .limit(1);
-    if (row) {
-      await db
-        .update(autopartsCategoriesTable)
-        .set({
-          nameEn: cat.nameEn,
-          nameFr: cat.nameFr,
-          nameHt: cat.nameHt,
-          nameEs: cat.nameEs,
-          sortOrder: cat.sortOrder,
-          imageUrl: cat.imageUrl,
-          isActive: true,
-          updatedAt: new Date(),
-        })
-        .where(eq(autopartsCategoriesTable.id, row.id));
-    } else {
+    if (!row) {
       await db.insert(autopartsCategoriesTable).values({
         slug: cat.slug,
         nameEn: cat.nameEn,
@@ -174,7 +160,7 @@ export async function ensureAutopartsCategories() {
         sortOrder: cat.sortOrder,
         imageUrl: cat.imageUrl,
         isActive: true,
-      });
+      }).onConflictDoNothing();
     }
   }
 }

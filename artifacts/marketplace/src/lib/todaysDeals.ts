@@ -114,7 +114,23 @@ export function selectTodaysDealSlots<T extends TodaysDealCandidate>(
   const eligible = candidates.filter((listing) => {
     if (!isEligibleDealListing(listing)) return false;
     if (activeCategory && listing.categorySlug && listing.categorySlug !== activeCategory) return false;
-    if (!skipCountry && activeCountry && listing.country && listing.country !== activeCountry) return false;
+    if (!skipCountry && activeCountry && listing.country) {
+      const listingCanon = String(listing.country).trim().toLowerCase();
+      const activeCanon = String(activeCountry).trim().toLowerCase();
+      const aliases: Record<string, string> = {
+        ht: "haiti",
+        hti: "haiti",
+        "haïti": "haiti",
+        ayiti: "haiti",
+        us: "usa",
+        "united states": "usa",
+        do: "dominican republic",
+        dom: "dominican republic",
+      };
+      const a = aliases[listingCanon] ?? listingCanon;
+      const b = aliases[activeCanon] ?? activeCanon;
+      if (a !== b) return false;
+    }
     return true;
   });
 

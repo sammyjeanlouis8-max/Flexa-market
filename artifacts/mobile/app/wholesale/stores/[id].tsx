@@ -20,6 +20,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { blockUser, reportContent } from "@/lib/engagementApi";
+import { resolveStaffBrowseCountry } from "@/lib/staffBrowseCountry";
 import {
   fetchStore,
   requestWholesaleQuote,
@@ -38,6 +39,8 @@ export default function WholesaleStoreScreen() {
   const { token, user } = useAuth();
   const { t } = useLanguage();
   const { country } = useMarketplace();
+  const browse = resolveStaffBrowseCountry({ user, marketCountry: country });
+  const browseCountry = browse.allCountries ? undefined : browse.country;
   const router = useRouter();
   const isOwner = Boolean(user?.id) && Number(user!.id) === Number(sellerId);
   const [sellerName, setSellerName] = useState("");
@@ -70,7 +73,7 @@ export default function WholesaleStoreScreen() {
   const primaryWarehouse = warehouses[0] || null;
   const city = primaryWarehouse?.city || null;
   const verified = warehouses.some((w) => w.verificationStatus === "verified");
-  const showAddProduct = isOwner && tab === "products";
+  const showAddProduct = isOwner && tab === "products" && products.length > 0;
 
   const currentRequest = useRef<AbortController | null>(null);
   const load = useCallback(async (nextOffset = 0, append = false) => {
@@ -90,7 +93,8 @@ export default function WholesaleStoreScreen() {
         token,
         signal: controller.signal,
         // Owner store: no shopping-country filter so multi-country listings stay visible.
-        country: isOwner ? undefined : (user?.country || country || undefined),
+        // Visitors/staff: same country as Accueil (marketplace switcher for Moderator+).
+        country: isOwner ? undefined : browseCountry,
         limit,
         offset: nextOffset,
       });
@@ -115,7 +119,7 @@ export default function WholesaleStoreScreen() {
         setLoadingMore(false);
       }
     }
-  }, [token, sellerId, user?.country, country, isOwner]);
+  }, [token, sellerId, browseCountry, isOwner]);
 
   useFocusEffect(useCallback(() => {
     void load(0, false);
@@ -275,7 +279,7 @@ export default function WholesaleStoreScreen() {
                   >
                     <Feather name="home" size={14} color={WHOLESALE_COLORS.primary} />
                     <Text style={styles.outlineBtnText}>
-                      {t("wholesale_myWarehouses") || "Gérer les entrepôts"}
+                      {t("wholesale_myWarehouses") || "Manage warehouses"}
                     </Text>
                   </Pressable>
                 </View>
@@ -303,10 +307,10 @@ export default function WholesaleStoreScreen() {
                       {t("wholesale_requestQuote") || "Request a quote"}
                     </Text>
                   </Pressable>
-                  <Pressable style={styles.iconAction} onPress={() => requireAuth() && router.push("/wholesale/favorites")} testID="wholesale-store-favorite">
+                  <Pressable hitSlop={6} style={styles.iconAction} onPress={() => requireAuth() && router.push("/wholesale/favorites")} testID="wholesale-store-favorite">
                     <Feather name="heart" size={16} color={WHOLESALE_COLORS.primary} />
                   </Pressable>
-                  <Pressable style={styles.iconAction} onPress={() => void onShare()} testID="wholesale-store-share">
+                  <Pressable hitSlop={6} style={styles.iconAction} onPress={() => void onShare()} testID="wholesale-store-share">
                     <Feather name="share-2" size={16} color={WHOLESALE_COLORS.primary} />
                   </Pressable>
                 </View>
@@ -407,13 +411,13 @@ export default function WholesaleStoreScreen() {
                 <View style={styles.productsHeader}>
                   <Text style={styles.productsHeading}>
                     {isOwner
-                      ? (t("wholesale_myProducts") || "Mes produits")
-                      : (t("wholesale.home.products") || "Produits")}
+                      ? (t("wholesale_myProducts") || "My products")
+                      : (t("wholesale.home.products") || "Products")}
                   </Text>
                   {showAddProduct ? (
                     <Pressable
                       accessibilityRole="button"
-                      accessibilityLabel="Ajouter un produit"
+                      accessibilityLabel={t("wholesale_addProduct")}
                       hitSlop={6}
                       onPress={() => router.push("/wholesale/seller/new")}
                       style={styles.addProductButton}
@@ -421,7 +425,7 @@ export default function WholesaleStoreScreen() {
                     >
                       <Feather name="plus" size={16} color="#FFFFFF" />
                       <Text style={styles.addProductLabel}>
-                        {t("wholesale.home.add") || t("wholesale_addProduct") || "Ajouter"}
+                        {t("wholesale.home.add") || t("wholesale_addProduct") || "Add"}
                       </Text>
                     </Pressable>
                   ) : null}
@@ -437,8 +441,8 @@ export default function WholesaleStoreScreen() {
                   isStoreOwner={isOwner}
                   empty={
                     isOwner
-                      ? (t("wholesale_ownerEmptyProducts") || "Vous n’avez pas encore publié de produit.")
-                      : (t("wholesale_noSearchMatches") || "Aucun produit disponible.")
+                      ? (t("wholesale_ownerEmptyProducts") || "You have not published a product yet.")
+                      : (t("wholesale_noSearchMatches") || "No products match your search.")
                   }
                   hasMore={hasMore}
                   loadingMore={loadingMore}
@@ -446,13 +450,14 @@ export default function WholesaleStoreScreen() {
                 />
                 {isOwner && products.length === 0 && !loading ? (
                   <Pressable
-                    style={styles.addProductButton}
+                    style={[styles.addProductButton, { alignSelf: "center", marginTop: 16 }]}
                     onPress={() => router.push("/wholesale/seller/new")}
+                    accessibilityRole="button"
                     testID="wholesale-store-empty-add"
                   >
                     <Feather name="plus" size={16} color="#FFFFFF" />
                     <Text style={styles.addProductLabel}>
-                      {t("wholesale_addProduct") || "+ Ajouter un produit"}
+                      {t("wholesale_addProduct") || "+ Add a product"}
                     </Text>
                   </Pressable>
                 ) : null}
@@ -489,7 +494,7 @@ export default function WholesaleStoreScreen() {
             {tab === "warehouses" ? (
               <View style={styles.panel} testID="wholesale-store-warehouses">
                 <Text style={styles.panelTitle}>
-                  {t("wholesale.home.warehouses") || "Entrepôts"}
+                  {t("wholesale.home.warehouses") || "Warehouses"}
                 </Text>
                 {warehouses.length === 0 ? (
                   <Text style={styles.panelBody}>
@@ -526,7 +531,7 @@ export default function WholesaleStoreScreen() {
                   >
                     <Feather name="plus" size={16} color="#fff" />
                     <Text style={styles.addProductLabel}>
-                      {t("wholesale_addWarehouse") || "Ajouter un entrepôt"}
+                      {t("wholesale_addWarehouse") || "Add warehouse"}
                     </Text>
                   </Pressable>
                 ) : null}
@@ -643,7 +648,7 @@ const styles = StyleSheet.create({
     backgroundColor: WHOLESALE_COLORS.primary,
     borderRadius: 24,
     paddingHorizontal: 14,
-    minHeight: 36,
+    minHeight: 44,
   },
   primaryBtnText: { color: "#fff", fontWeight: "700", fontSize: 13 },
   outlineBtn: {
@@ -654,7 +659,7 @@ const styles = StyleSheet.create({
     borderColor: WHOLESALE_COLORS.primary,
     borderRadius: 24,
     paddingHorizontal: 14,
-    minHeight: 36,
+    minHeight: 44,
     backgroundColor: WHOLESALE_COLORS.white,
   },
   outlineBtnText: { color: WHOLESALE_COLORS.primary, fontWeight: "700", fontSize: 13 },
@@ -691,7 +696,7 @@ const styles = StyleSheet.create({
   },
   tabChip: {
     paddingHorizontal: 14,
-    minHeight: 36,
+    minHeight: 44,
     borderRadius: 18,
     borderWidth: 1,
     borderColor: WHOLESALE_COLORS.border,
@@ -706,6 +711,8 @@ const styles = StyleSheet.create({
   tabChipText: { fontSize: 13, fontWeight: "600", color: "#344054" },
   tabChipTextOn: { color: "#fff", fontWeight: "700" },
   productsHeader: {
+    flexWrap: "wrap",
+    gap: 8,
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
@@ -724,7 +731,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 5,
     paddingHorizontal: 14,
-    minHeight: 36,
+    minHeight: 44,
     alignSelf: "flex-start",
   },
   addProductLabel: {

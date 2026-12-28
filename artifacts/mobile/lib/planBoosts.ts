@@ -10,6 +10,50 @@ type Row = {
   isBoosted?: boolean;
 };
 
+/** Keep in sync with MarketplaceContext aliases — HT vs Haiti must not drop cards. */
+const COUNTRY_ALIASES: Record<string, string> = {
+  ht: "Haiti",
+  hti: "Haiti",
+  haiti: "Haiti",
+  "haïti": "Haiti",
+  ayiti: "Haiti",
+  do: "Dominican Republic",
+  dom: "Dominican Republic",
+  "dominican republic": "Dominican Republic",
+  "république dominicaine": "Dominican Republic",
+  "republique dominicaine": "Dominican Republic",
+  "república dominicana": "Dominican Republic",
+  "republica dominicana": "Dominican Republic",
+  dominicana: "Dominican Republic",
+  us: "USA",
+  usa: "USA",
+  "u.s.": "USA",
+  "u.s.a.": "USA",
+  "united states": "USA",
+  "united states of america": "USA",
+  etazini: "USA",
+  "états-unis": "USA",
+  "etats-unis": "USA",
+  "estados unidos": "USA",
+};
+
+function canonCountry(raw: string | null | undefined): string {
+  const trimmed = String(raw || "").trim();
+  if (!trimmed) return "";
+  return COUNTRY_ALIASES[trimmed.toLowerCase()] ?? trimmed;
+}
+
+function sameMarketplaceCountry(
+  listingCountry: string | null | undefined,
+  viewerCountry: string | null,
+): boolean {
+  if (viewerCountry == null) return true;
+  const a = canonCountry(listingCountry);
+  const b = canonCountry(viewerCountry);
+  if (!a || !b) return false;
+  return a === b;
+}
+
 /** Fair daily rotation so the same campaigns are not always first. */
 function dayRotate<T extends { id: number }>(items: T[], dayKey: string): T[] {
   if (items.length <= 1) return items;
@@ -29,7 +73,7 @@ export function planBoosts<T extends Row>(
   hasImage: (row: T) => boolean,
   dayKey: string = new Date().toISOString().slice(0, 10),
 ) {
-  const allowed = (p: T) => country === null || p.country === country;
+  const allowed = (p: T) => sameMarketplaceCountry(p.country, country);
 
   const seen = new Set<number>();
 

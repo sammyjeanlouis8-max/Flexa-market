@@ -1,3 +1,4 @@
+import { wholesaleStoreColumns, wholesaleStoreCardWidth, wholesaleStockState } from "@/lib/wholesaleHomeLayout";
 import React, { useMemo, useState } from "react";
 import { Image } from "expo-image";
 import {
@@ -34,7 +35,7 @@ type StorefrontProduct = {
   formattedPrice: string;
   minimumOrder: number;
   category?: string | null;
-  stockLabel?: string | null;
+  stockQuantity?: number | null;
 };
 
 type StorefrontProps = {
@@ -66,8 +67,10 @@ export function WarehouseStorefront({
   onLoadMore,
   error,
 }: StorefrontProps) {
-  const { width } = useWindowDimensions();
-  const columns = width >= 900 ? 4 : width >= 600 ? 3 : 2;
+  const { width, fontScale } = useWindowDimensions();
+  const [measuredWidth, setMeasuredWidth] = useState(0);
+  const available = Math.max(1, (measuredWidth || width) - 24);
+  const columns = wholesaleStoreColumns(available, products.length, fontScale);
   const [q, setQ] = useState("");
   const [category, setCategory] = useState<string>("all");
 
@@ -88,11 +91,12 @@ export function WarehouseStorefront({
     });
   }, [products, q, category]);
 
-  const cardWidth = `${(100 - (columns - 1) * 2) / columns}%` as `${number}%`;
+  const cardWidth = wholesaleStoreCardWidth(available, columns);
 
   return (
     <FlatList
           {...CATALOG_LIST_VIRTUALIZATION}
+      onLayout={e => setMeasuredWidth(Math.floor(e.nativeEvent.layout.width))}
       style={styles.screen}
       data={filtered}
       key={`cols-${columns}`}
@@ -193,31 +197,35 @@ export function WarehouseStorefront({
           ) : null}
         </View>
       }
-      renderItem={({ item }) => (
+      renderItem={({ item }) => {
+        const stock = wholesaleStockState(item.stockQuantity, item.minimumOrder);
+        return (
         <Pressable
           onPress={() => onProduct(item.id)}
-          style={[styles.productCard, { width: cardWidth }]}
+          accessibilityRole="button"
+          style={[styles.productCard, { width: cardWidth }, (columns === 1 || filtered.length === 1) && { marginHorizontal: "auto" }]}
           testID={`wholesale-storefront-product-${item.id}`}
         >
           <Image
             recyclingKey={`ws-sf-${item.id}`}
             source={{ uri: item.imageUrl || "https://via.placeholder.com/300?text=Flexa" }}
             style={styles.productImage}
-            contentFit="cover"
+            contentFit="contain"
             cachePolicy="memory-disk"
           />
           <View style={styles.productBody}>
             <Text numberOfLines={2} style={styles.productTitle}>
               {item.title}
             </Text>
-            <Text style={[styles.price, { color: orange }]}>{item.formattedPrice}</Text>
+            <Text style={[styles.price, { color: "#005C40" }]}>{item.formattedPrice}</Text>
             <Text style={styles.minOrder}>
               {t("wholesale_minimumOrder") || t("wholesale_minOrder") || "Min. order"}: {item.minimumOrder}
             </Text>
-            {item.stockLabel ? <Text style={styles.stock}>{item.stockLabel}</Text> : null}
+            {stock && <Text style={[styles.stock, { color: stock.color }]}>{t(stock.key)}</Text>}
           </View>
         </Pressable>
-      )}
+        );
+      }}
       ListFooterComponent={
         loadingMore ? <ActivityIndicator color={orange} style={{ marginVertical: 12 }} /> : null
       }
@@ -280,13 +288,13 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
     borderRadius: 999,
     backgroundColor: "#EEEEEE",
-    minHeight: 36,
+    minHeight: 44,
     justifyContent: "center",
   },
   chipText: { fontSize: 12, fontWeight: "700", color: "#333333" },
   chipTextOn: { color: "#FFFFFF" },
   sectionTitle: { fontSize: 16, fontWeight: "700", marginBottom: 10, color: "#222222" },
-  productRow: { paddingHorizontal: 8, columnGap: "2%", justifyContent: "flex-start" },
+  productRow: { paddingHorizontal: 12, columnGap: 12, justifyContent: "flex-start" },
   productCard: {
     backgroundColor: "#FFFFFF",
     borderRadius: 12,
@@ -294,11 +302,11 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   productImage: { width: "100%", aspectRatio: 1, backgroundColor: "#EEEEEE" },
-  productBody: { padding: 6 },
-  productTitle: { fontSize: 11, color: "#222222", fontWeight: "600" },
-  price: { fontWeight: "700", fontSize: 13, marginTop: 3 },
-  minOrder: { fontSize: 10, color: "#666666", marginTop: 2 },
-  stock: { fontSize: 10, color: "#15803D", marginTop: 2, fontWeight: "600" },
+  productBody: { padding: 10 },
+  productTitle: { fontSize: 14, color: "#222222", fontWeight: "600" },
+  price: { fontWeight: "800", fontSize: 17, marginTop: 3 },
+  minOrder: { fontSize: 12, color: "#666666", marginTop: 2 },
+  stock: { fontSize: 13, marginTop: 2, fontWeight: "600" },
   error: { color: "#B91C1C", paddingHorizontal: 12, marginBottom: 8 },
   empty: { color: "#666666", paddingHorizontal: 12, marginBottom: 12 },
 });

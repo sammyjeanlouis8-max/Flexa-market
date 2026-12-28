@@ -1,4 +1,5 @@
 /** Flexa Services client API — mirrors restaurantApi auth / parse patterns. */
+import { readShoppingLocation } from "@/lib/shoppingLocation";
 
 /** Known demo samples that must never appear on Accueil / Top rated. */
 const SERVICES_DEMO_SAMPLE_NAMES = ["Delmas Plumbing Pro"] as const;
@@ -444,8 +445,16 @@ function normalizeServicesBusiness(raw: ServicesBusiness & {
   };
 }
 
+function servicesDetailCountry(country?: string | null): string {
+  const raw = String(country || "").trim();
+  if (/^(usa|us|united states|united states of america)$/i.test(raw)) return "United States";
+  return raw;
+}
+
 export async function fetchServicesBusiness(id: number): Promise<ServicesBusiness> {
-  const res = await fetch(`/api/services/businesses/${id}`, { headers: authHeaders() });
+  const country = servicesDetailCountry(readShoppingLocation()?.country);
+  const suffix = country ? `?country=${encodeURIComponent(country)}` : "";
+  const res = await fetch(`/api/services/businesses/${id}${suffix}`, { headers: authHeaders() });
   const data = await parseJson<{ business: ServicesBusiness & {
     offerings?: ServicesOffering[];
     staff?: ServicesProfessional[];
@@ -620,7 +629,7 @@ export async function createServicesOffering(
   businessId: number,
   body: Record<string, unknown>,
 ): Promise<ServicesOffering> {
-  const res = await fetch(`/api/services/my-businesses/${businessId}/services`, {
+  const res = await fetch(`/api/services/my-businesses/${businessId}/${body.categorySlug ? "offerings" : "services"}`, {
     method: "POST",
     headers: authHeaders(),
     body: JSON.stringify(body),

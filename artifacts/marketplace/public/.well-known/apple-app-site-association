@@ -1,0 +1,16 @@
+{
+  "applinks": {
+    "apps": [],
+    "details": [
+      {
+        "appID": "D782MM56VY.com.flexamarket.mobile",
+        "paths": [
+          "/wholesale/products/*",
+          "/api/og/wholesale/*",
+          "/listings/*",
+          "/music/play/*"
+        ]
+      }
+    ]
+  }
+}

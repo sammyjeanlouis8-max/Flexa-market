@@ -19,6 +19,7 @@ describe("optional product video", () => {
     assert.match(src, /sell-replace-video/);
     assert.match(src, /sell-remove-video/);
     assert.match(src, /uploadListingProductVideo/);
+    assert.match(src, /pickOrRecordProductVideo/);
     assert.match(src, /listingVideoUrl/);
     // Photos still max 5 and video does not share that counter
     assert.match(src, /images\.length < 5/);
@@ -30,12 +31,36 @@ describe("optional product video", () => {
     assert.match(src, /LISTING_VIDEO_MAX_BYTES = 100 \* 1024 \* 1024/);
     assert.match(src, /LISTING_VIDEO_MAX_SECONDS = 120/);
     assert.match(src, /purpose:\s*"listing"/);
+    // Must not call Blob.arrayBuffer directly (missing on Hermes → "undefined is not a function").
+    assert.match(src, /await openChunkSource\(/);
+    assert.doesNotMatch(src, /chunk\.arrayBuffer\(\)/);
   });
 
-  it("server caps listing videos at 120s and 100MB", () => {
+  it("product video uses videos-only library with 9–120s window (crash-safe)", () => {
+    const src = read(mobile, "lib/mediaPicker.ts");
+    assert.match(src, /pickVideosFromLibrary/);
+    assert.match(src, /pickOrRecordProductVideo/);
+    assert.match(src, /PRODUCT_VIDEO_MIN_SECONDS = 9/);
+    assert.match(src, /PRODUCT_VIDEO_MAX_SECONDS = 120/);
+    // Videos-only avoids mixed images+videos picker crashes on some iOS builds.
+    assert.match(src, /mediaTypes:\s*\["videos"\]/);
+    assert.match(src, /requireVideo:\s*true/);
+    assert.match(src, /ActionSheetIOS/);
+    assert.doesNotMatch(src, /await import\(["']react-native["']\)/);
+    const sell = read(mobile, "app/(tabs)/sell.tsx");
+    assert.match(sell, /playableVideoUri \?/);
+    assert.match(sell, /toPlayableVideoUrl/);
+    assert.match(sell, /onError/);
+    const upload = read(mobile, "lib/uploadListingProductVideo.ts");
+    assert.match(upload, /LISTING_VIDEO_MIN_SECONDS = 9/);
+  });
+
+  it("server caps listing videos at 9–120s and 100MB", () => {
     const src = read(api, "src/routes/storage.ts");
     assert.match(src, /MAX_MARKETPLACE_VIDEO_SECONDS = 120/);
+    assert.match(src, /MIN_LISTING_VIDEO_SECONDS = 9/);
     assert.match(src, /MAX_LISTING_VIDEO_BYTES = 100 \* 1024 \* 1024/);
+    assert.match(src, /assertVideoDurationInRange/);
   });
 
   it("chunk-init enforces videoEnabled for listing purpose uploads", () => {
@@ -65,6 +90,15 @@ describe("optional product video", () => {
       const src = read(mobile, `locales/${loc}.ts`);
       assert.match(src, /sell_productVideo:/);
       assert.match(src, /sell_addVideo:/);
+      assert.match(src, /sell_uploadingVideo:/);
+      assert.match(src, /sell_preparingVideo:/);
     }
+  });
+
+  it("Sell upload progress uses tx so raw keys never leak", () => {
+    const src = read(mobile, "app/(tabs)/sell.tsx");
+    assert.match(src, /tx\("sell_uploadingVideo"/);
+    assert.match(src, /tx\("sell_preparingVideo"/);
+    assert.doesNotMatch(src, /t\("sell_uploadingVideo"\)\s*\|\|/);
   });
 });

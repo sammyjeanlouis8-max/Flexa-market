@@ -14,6 +14,7 @@ describe("restaurants routes smoke", () => {
 
   it("exposes core free-launch endpoints", () => {
     for (const path of [
+      '"/restaurants/browse-categories"',
       '"/restaurants/launch"',
       '"/restaurants/mine"',
       '"/restaurants/me/orders"',
@@ -31,8 +32,20 @@ describe("restaurants routes smoke", () => {
     expect(routes).toContain("assertIdentityImageBuffer");
     expect(routes).toContain("resolveIdentityStatus");
     expect(routes).toContain("identity_submitted");
+    expect(routes).toContain("notifyRestaurantReview");
+    expect(routes).toContain("limitModuleWrites");
+    expect(routes).toContain("Completed order required for dish comments");
+    expect(routes).toContain("Order this dish before commenting");
     // Express 5 / path-to-regexp rejects :id(\\d+) at boot — never ship that form.
     expect(routes).not.toMatch(/:id\(\\/);
+  });
+
+  it("wires 5-minute identity auto-approve + Message System review notices", () => {
+    const index = readFileSync(resolve(__dirname, "../index.ts"), "utf8");
+    expect(index).toContain("sweepRestaurantIdentityAutoReviews");
+    expect(routes).toContain('kind: "identity"');
+    expect(routes).toContain('kind: "publication"');
+    expect(routes).toContain('event: finalStatus === "verified" ? "approved" : "pending"');
   });
 
   it("gates restaurant module behind staff preview until public launch", () => {

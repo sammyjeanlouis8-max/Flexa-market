@@ -1,3 +1,4 @@
+import { DishCategoryFields } from "@/components/marketplace/DishCategoryFields";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useMemo, useState } from "react";
 import {
@@ -18,6 +19,7 @@ import { RestaurantShell } from "@/components/restaurant/RestaurantShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { defaultCurrencyForCountry } from "@/lib/flexaCurrency";
+import { RESTAURANT_MENU_CATEGORIES } from "@/lib/restaurantMenuCategoriesCatalog";
 import { isHttpsImageUrl } from "@/lib/nativePhotoPicker";
 import {
   addDailyMenuItem,
@@ -26,6 +28,7 @@ import {
   fetchRestaurant,
 } from "@/lib/restaurantApi";
 import { restaurantTheme as T } from "@/lib/restaurantTheme";
+import { WEEKDAY_CHOICES } from "@/lib/restaurantAvailability";
 
 function parsePrice(raw: string): number | null {
   const amount = Number(String(raw || "").trim().replace(",", "."));
@@ -34,7 +37,7 @@ function parsePrice(raw: string): number | null {
 }
 
 export default function OwnerMenuCreateScreen() {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const tx = (key: string, fallback: string) => {
     const value = t(key);
     return !value || value === key ? fallback : value;
@@ -46,6 +49,8 @@ export default function OwnerMenuCreateScreen() {
 
   const [category, setCategory] = useState("");
   const [categoryOptions, setCategoryOptions] = useState<string[]>([]);
+  const [menuCategory, setMenuCategory] = useState("food");
+  const [attributes, setAttributes] = useState<Record<string, unknown>>({});
   const [formName, setFormName] = useState("");
   const [formDescription, setFormDescription] = useState("");
   const [formPrice, setFormPrice] = useState("");
@@ -55,7 +60,10 @@ export default function OwnerMenuCreateScreen() {
   const [formAllergens, setFormAllergens] = useState("");
   const [availableFrom, setAvailableFrom] = useState("08:00");
   const [availableUntil, setAvailableUntil] = useState("20:00");
+  const [recurringWeekdays, setRecurringWeekdays] = useState<number[]>([]);
   const [publicationCountry, setPublicationCountry] = useState("Haiti");
+  const submitting = React.useRef(false);
+  const savedModel = React.useRef<{ key: string; dish: Awaited<ReturnType<typeof createDishModel>> } | null>(null);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -66,13 +74,17 @@ export default function OwnerMenuCreateScreen() {
         fetchDishModels(restaurantId, { token }).catch(() => []),
         fetchRestaurant(restaurantId, { token }).catch(() => null),
       ]);
+      const official = RESTAURANT_MENU_CATEGORIES.map((c) =>
+        lang === "fr" ? c.nameFr : lang === "ht" ? c.nameHt : lang === "es" ? c.nameEs : c.nameEn,
+      );
       const cats = Array.from(
-        new Set(
-          models
+        new Set([
+          ...official,
+          ...models
             .map((d) => String((d as { category?: string | null }).category || "").trim())
             .filter(Boolean),
-        ),
-      ).sort((a, b) => a.localeCompare(b));
+        ]),
+      );
       setCategoryOptions(cats);
       if (restaurant?.country) {
         setPublicationCountry(restaurant.country);
@@ -83,7 +95,7 @@ export default function OwnerMenuCreateScreen() {
     } catch {
       /* meta is optional */
     }
-  }, [restaurantId, token]);
+  }, [restaurantId, token, lang]);
 
   useFocusEffect(
     useCallback(() => {
@@ -117,24 +129,30 @@ export default function OwnerMenuCreateScreen() {
       return;
     }
 
+    if (submitting.current) return;
+    submitting.current = true;
     setCreating(true);
     setError(null);
     setFormPhotoError(false);
     try {
-      const dish = await createDishModel(
-        restaurantId,
-        {
+      const payload = {
           name: formName.trim(),
           description: formDescription.trim(),
           price: formPriceAmount,
           currency: formCurrency,
           photos: validFormPhotos.slice(0, 8),
           allergens: formAllergens.trim(),
-          category: category.trim() || null,
+          category: menuCategory,
+          categorySlug: menuCategory,
+          categoryAttributes: attributes,
+          requireCategoryForm: true,
           defaultAvailable: true,
-        },
-        { token },
-      );
+        };
+      const key = JSON.stringify([restaurantId, payload]);
+      const dish = savedModel.current?.key === key
+        ? savedModel.current.dish
+        : await createDishModel(restaurantId, payload, { token });
+      savedModel.current = {key, dish};
       await addDailyMenuItem(
         restaurantId,
         {
@@ -145,9 +163,10 @@ export default function OwnerMenuCreateScreen() {
           price: dish.price,
           currency: dish.currency || formCurrency,
           allergens: dish.allergens,
-          category: category.trim() || null,
+          category: category.trim() || menuCategory,
           availableFrom: availableFrom.trim(),
           availableUntil: availableUntil.trim(),
+          recurringWeekdays,
         },
         { token },
       );
@@ -157,7 +176,7 @@ export default function OwnerMenuCreateScreen() {
         [{ text: "OK", onPress: () => router.back() }],
       );
     } catch (e: any) {
-      if (e?.code === "DUPLICATE_DAILY_MENU_ITEM" || e?.status === 409) {
+      if (e?.code === "DUPLICATE_DAILY_MENU_ITEM") {
         setError(
           tx(
             "restaurant_duplicateOnMenu",
@@ -171,6 +190,7 @@ export default function OwnerMenuCreateScreen() {
         );
       }
     } finally {
+      submitting.current = false;
       setCreating(false);
     }
   }
@@ -224,7 +244,8 @@ export default function OwnerMenuCreateScreen() {
         />
 
         <Text style={styles.label}>{tx("restaurant_dishName", "Name")}</Text>
-        <TextInput
+        <DishCategoryFields slug={menuCategory} select={setMenuCategory} values={attributes} onChange={setAttributes} />
+          <TextInput
           value={formName}
           onChangeText={setFormName}
           placeholder={tx("restaurant_dishNamePlaceholder", "e.g. Griot with rice")}
@@ -317,6 +338,27 @@ export default function OwnerMenuCreateScreen() {
             cancelLabel={tx("common_cancel", "Cancel")}
             confirmLabel={tx("common_save", "Save")}
           />
+        </View>
+        <Text style={styles.label}>{tx("restaurant_availableDays", "Available days")}</Text>
+        <View style={styles.chipRowContent}>
+          {WEEKDAY_CHOICES.map((day) => {
+            const on = recurringWeekdays.includes(day.id);
+            const label = lang === "ht" ? day.ht : lang === "es" ? day.es : lang === "en" ? day.en : day.fr;
+            return (
+              <Pressable
+                key={day.id}
+                style={[styles.chip, on && styles.chipOn]}
+                onPress={() =>
+                  setRecurringWeekdays((prev) =>
+                    prev.includes(day.id) ? prev.filter((d) => d !== day.id) : [...prev, day.id],
+                  )
+                }
+                testID={`restaurant-menu-weekday-${day.id}`}
+              >
+                <Text style={[styles.chipText, on && styles.chipTextOn]}>{label}</Text>
+              </Pressable>
+            );
+          })}
         </View>
 
         <Pressable

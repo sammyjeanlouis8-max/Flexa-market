@@ -69,12 +69,23 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Build workspace libs (declarations)
         run: pnpm run typecheck:libs
+      - name: Payment and push safety regressions (mock services/database)
+        run: |
+          node --test \
+            artifacts/api-server/src/lib/digitalChatRefundRetry.test.cjs \
+            artifacts/api-server/src/lib/expoPushDeliverySafety.test.cjs \
+            artifacts/api-server/src/lib/wholesaleRefundRetry.test.cjs \
+            artifacts/api-server/src/lib/restaurantReservationRefund.test.cjs
       - name: API vitest regressions + smokes
         working-directory: artifacts/api-server
         run: |
           files=()
           for f in \
             src/tests/usersMeRoute.test.ts \
+            src/tests/accountSharingPolicy.test.ts \
+            src/tests/accountModerationReviewOnly.test.ts \
+            src/tests/authRegisterValidation.test.ts \
+            src/tests/restrictionSupportAccess.test.ts \
             src/tests/walletMonitorSchema.test.ts \
             src/tests/walletMonitorAdminOnly.test.ts \
             src/tests/translationTimeout.test.ts \
@@ -84,7 +95,17 @@ jobs:
             src/tests/beautyRoutes.smoke.test.ts \
             src/tests/autoparts.smoke.test.ts \
             src/tests/adminSecurityP0.test.ts \
-            src/tests/androidDigitalPurchaseGuard.test.ts
+            src/tests/adminOperationalScope.test.ts \
+            src/tests/adminDeliveryForceReview.test.ts \
+            src/tests/androidDigitalPurchaseGuard.test.ts \
+            src/tests/digitalChatPayment.test.ts \
+            src/tests/digitalChatPaymentMethods.test.ts \
+            src/tests/digitalOrderSettlement.test.ts \
+            src/tests/digitalCategoryMatch.test.ts \
+            src/tests/restaurantReservationFlow.test.ts \
+            src/tests/restaurantReservationPayment.test.ts \
+            src/tests/adminUsersCountryReadOnly.test.ts \
+            src/tests/digitalServicesChatUi.smoke.test.ts
           do
             [ -f "$f" ] && files+=("$f")
           done
@@ -188,6 +209,9 @@ jobs:
           if [ "${{ steps.mkt_tsc.outcome }}" != "success" ]; then
             echo "::warning::Marketplace typecheck failed — baseline debt (duplicate i18n keys / lib dist). i18n key script remains."
           fi
+      - name: Product grid video playback regression
+        working-directory: artifacts/marketplace
+        run: node --experimental-strip-types --test src/lib/gridVideoAutoplay.test.js
       - name: Admin i18n keys present
         run: |
           python3 <<'PY'
@@ -211,3 +235,97 @@ jobs:
               sys.exit(0)
           print("adminNav keys OK", len(keys))
           PY
+
+  api-disposable-postgres:
+    name: API money and reservation integration (disposable PostgreSQL)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: flexa_qa
+          POSTGRES_PASSWORD: local-ci-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d flexa_qa"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      DATABASE_URL: postgresql://postgres:local-ci-only@127.0.0.1:5432/flexa_qa
+      SESSION_SECRET: qa-only-not-a-production-secret
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run typecheck:libs
+      - name: Prepare isolated schema
+        run: pnpm --filter @workspace/db exec drizzle-kit push
+      - name: Run startup migrations without starting workers
+        working-directory: artifacts/api-server
+        env:
+          FLEXA_DISPOSABLE_DB_SETUP: "1"
+        run: pnpm exec vitest run src/tests/disposableDbSetup.test.ts --testTimeout 180000
+      - name: API database integration and quote money tests
+        working-directory: artifacts/api-server
+        env:
+          RESTAURANT_DB_TEST: "1"
+          FLEXA_ACCOUNT_SHARING_DB_TEST: "1"
+          FLEXA_DELIVERY_REVIEW_DB_TEST: "1"
+        run: |
+          pnpm exec vitest run --no-file-parallelism --hookTimeout 90000 --testTimeout 45000 \
+            src/tests/accountSharing.integration.test.ts \
+            src/tests/deliveryForceReview.integration.test.ts \
+            src/tests/restaurantReservationFlow.test.ts \
+            src/tests/quoteMoneyBugs.integration.test.ts \
+            src/tests/sellerSalesReport.test.ts \
+            src/tests/sellerSettlementDb.test.ts \
+            src/tests/controlPayouts.test.ts \
+            src/tests/wholesaleSellerSettingsEdit.test.ts \
+            src/tests/wholesaleShowStockRedaction.test.ts \
+            src/tests/wholesaleSearchIntegrityGroupsCD.test.ts
+
+  account-sharing-web-visual:
+    name: Account sharing web visual (mock API)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @workspace/marketplace run build
+      - name: Install browser for isolated web QA
+        run: |
+          python -m pip install playwright==1.52.0
+          python -m playwright install --with-deps chromium
+      - name: Register separate accounts on the same browser device
+        env:
+          QA_SCREENSHOTS: ${{ runner.temp }}/flexa-sharing-screenshots
+        run: |
+          python scripts/qa/web-account-sharing-smoke.py
+          python scripts/qa/web-admin-access-smoke.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: account-sharing-web-screenshots
+          path: ${{ runner.temp }}/flexa-sharing-screenshots
+          if-no-files-found: warn

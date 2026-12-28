@@ -56,7 +56,7 @@ function useAdminRoleFlags() {
       ? "Super Admin"
       : role === "moderator"
         ? "Moderator"
-        : "Admin",
+        : role === "support" ? "Support" : "Admin",
   };
 }
 
@@ -70,7 +70,7 @@ function AdminSidebarNav() {
     return ADMIN_NAV_GROUPS.map((g) => ({
       ...g,
       items: g.items.filter((item) => {
-        if (isSupport && !["/admin/live-support", "/admin/support"].includes(item.href)) return false;
+        if (isSupport && !["/admin/live-support", "/admin/support", "/admin/access"].includes(item.href)) return false;
         if (item.superAdminOnly && !isSuperAdmin) return false;
         if (item.hideFromModerator && isModerator) return false;
         return true;
@@ -111,7 +111,7 @@ function AdminTopBar() {
   const { t } = useTranslation();
   const { theme, setTheme } = useTheme();
   const { token } = useAuth();
-  const { displayName, roleLabel } = useAdminRoleFlags();
+  const { displayName, roleLabel, isSupport, isModerator } = useAdminRoleFlags();
   const [location, setLocation] = useLocation();
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifItems, setNotifItems] = useState<Array<{ id: number; title: string; body?: string; href?: string; createdAt?: string }>>([]);
@@ -123,7 +123,8 @@ function AdminTopBar() {
       window.matchMedia("(prefers-color-scheme: dark)").matches);
 
   useEffect(() => {
-    if (!notifOpen || !token) return;
+    if (!notifOpen || !token || isSupport) return;
+    setNotifItems([]);
     let cancelled = false;
     setNotifLoading(true);
     void apiFetch<{ items: typeof notifItems }>("/api/admin/notifications/feed?limit=15")
@@ -139,7 +140,7 @@ function AdminTopBar() {
     return () => {
       cancelled = true;
     };
-  }, [notifOpen, token]);
+  }, [notifOpen, token, isSupport]);
 
   const handleBack = useCallback(() => {
     // Mobile Safari often reports history.length > 1 even on a deep-link
@@ -220,7 +221,7 @@ function AdminTopBar() {
             <LayoutDashboard className="h-5 w-5" />
           </Link>
         </Button>
-        <Button
+        {!isSupport && <Button
           asChild
           variant="ghost"
           size="icon"
@@ -231,8 +232,8 @@ function AdminTopBar() {
           <Link href="/admin/search">
             <Search className="h-4 w-4" />
           </Link>
-        </Button>
-        <div className="relative">
+        </Button>}
+        {!isSupport && <div className="relative">
           <Button
             type="button"
             variant="ghost"
@@ -273,7 +274,7 @@ function AdminTopBar() {
                 )}
               </div>
               <Link
-                href="/admin/security"
+                href={isModerator ? "/admin/audit" : "/admin/security"}
                 className="block border-t px-3 py-2 text-center text-xs font-semibold text-[var(--flexa-green)]"
                 onClick={() => setNotifOpen(false)}
               >
@@ -281,7 +282,7 @@ function AdminTopBar() {
               </Link>
             </div>
           ) : null}
-        </div>
+        </div>}
         <Button
           type="button"
           variant="ghost"

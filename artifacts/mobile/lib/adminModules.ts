@@ -281,6 +281,7 @@ export const COMMAND_MODULES: AdminModuleDef[] = [
     slug: "finance",
     title: "Finance reconciliation",
     desc: "Buckets + CSV export",
+    perm: "finance",
     href: "/admin/finance",
     icon: "dollar-sign",
     color: "#0F766E",
@@ -312,6 +313,7 @@ export const COMMAND_MODULES: AdminModuleDef[] = [
 
 export const MORE_MODULES: AdminModuleDef[] = [
   ...COMMAND_MODULES,
+  { slug: "access", title: "Access center", desc: "Role, geographic scope and permissions", href: "/admin/access", icon: "shield", color: "#086841", minRole: "support" },
   {
     slug: "signalements",
     title: "Signalements",

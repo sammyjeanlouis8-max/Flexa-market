@@ -47,6 +47,7 @@ export default function AdminMore() {
   }, [isAdmin, isSuperAdmin]);
 
   const items: MoreItem[] = [
+    { href: "/admin/access", title: t("adminAccess.title"), desc: t("adminAccess.permissions"), icon: Shield },
     {
       href: "/admin/users",
       title: t("adminNav.users", { defaultValue: "Users" }),

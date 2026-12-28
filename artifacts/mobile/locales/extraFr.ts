@@ -1643,6 +1643,8 @@ export const EXTRA_FR: Record<string, string> = {
   market_noListingsCountry: "Aucun produit pour {country}. Essayez un autre pays ou parcourez les catégories.",
   market_similarProducts: "Produits similaires",
   chat_typeMessage: "Écrire un message",
+  chat_slideToCancel: "Glissez pour annuler",
+  chat_holdToRecord: "Maintenez pour enregistrer, relâchez pour envoyer",
   market_boostedFilter: "Flexa Picks / Boostés",
   market_globalSearchActive: "Recherche globale dans les modules Flexa",
   market_catalogLoadMore: "Afficher plus",

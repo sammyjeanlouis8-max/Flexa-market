@@ -419,6 +419,12 @@ export default function AdminUserDetails({ userId }: { userId: number }) {
         </div>
       </div>
 
+      {(status === "blocked" || status === "suspended") && <div className="mx-4 mt-4 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:bg-amber-950 dark:text-amber-100">
+        <div className="font-semibold">{status === "blocked" ? "Block reason" : "Suspension reason"}</div>
+        <div className="mt-1">{(status === "blocked" ? detail.overview.blockReason : detail.overview.restriction?.reason) || "No recorded reason — review required"}</div>
+        {status === "suspended" && detail.overview.restriction?.until && <div className="mt-1">Until: {new Date(detail.overview.restriction.until).toLocaleString()}</div>}
+      </div>}
+
       {/* Actions */}
       {!isSystem && (
         <div className="mt-4 flex gap-2 px-4">
@@ -707,7 +713,8 @@ export default function AdminUserDetails({ userId }: { userId: number }) {
           </p>
           <textarea
             className="mt-2 min-h-[80px] w-full rounded-xl border border-border bg-background px-3 py-2 text-sm"
-            placeholder="Reason (required)"
+            placeholder="Clear reason (10–500 characters)"
+            maxLength={500}
             value={blockReason}
             onChange={(e) => setBlockReason(e.target.value)}
             data-testid="admin-user-block-reason"
@@ -716,7 +723,7 @@ export default function AdminUserDetails({ userId }: { userId: number }) {
             <Button variant="outline" onClick={() => setBlockOpen(false)}>Cancel</Button>
             <Button
               variant="destructive"
-              disabled={busy || blockReason.trim().length < 3}
+              disabled={busy || blockReason.trim().length < 10}
               onClick={() => runAction(async () => {
                 await adminFetch(token, `/api/admin/users/${userId}/ban`, {
                   method: "POST",
@@ -749,14 +756,15 @@ export default function AdminUserDetails({ userId }: { userId: number }) {
           />
           <textarea
             className="mt-2 min-h-[80px] w-full rounded-xl border border-border bg-background px-3 py-2 text-sm"
-            placeholder="Reason (required)"
+            placeholder="Clear reason (10–500 characters)"
+            maxLength={500}
             value={suspendReason}
             onChange={(e) => setSuspendReason(e.target.value)}
           />
           <DialogFooter>
             <Button variant="outline" onClick={() => setSuspendOpen(false)}>Cancel</Button>
             <Button
-              disabled={busy || suspendReason.trim().length < 3 || !(parseInt(suspendDays, 10) > 0)}
+              disabled={busy || suspendReason.trim().length < 10 || !Number.isInteger(Number(suspendDays)) || Number(suspendDays) < 1 || Number(suspendDays) > 3650}
               onClick={() => runAction(async () => {
                 await adminFetch(token, `/api/admin/users/${userId}/restrict`, {
                   method: "POST",

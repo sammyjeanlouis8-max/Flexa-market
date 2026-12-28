@@ -142,11 +142,11 @@ export default function RestaurantMyOrdersScreen() {
             </View>
             <View style={styles.statTile}>
               <Text style={styles.statVal}>{summary.active}</Text>
-              <Text style={styles.statLabel}>Active</Text>
+              <Text style={styles.statLabel}>{t("restaurant_activeOrdersLabel")}</Text>
             </View>
             <View style={styles.statTile}>
               <Text style={styles.statVal}>{summary.completed}</Text>
-              <Text style={styles.statLabel}>{t("beauty_past") || "Completed"}</Text>
+              <Text style={styles.statLabel}>{t("restaurant_completedOrdersLabel")}</Text>
             </View>
           </View>
         ) : null}
@@ -180,13 +180,13 @@ export default function RestaurantMyOrdersScreen() {
                   </View>
                   <Text style={styles.title}>#{o.id}</Text>
                 </View>
-                <Text style={styles.badge}>{statusLabel(o.status)}</Text>
+                <Text style={styles.badge}>{statusLabel(o.status, t)}</Text>
               </View>
               <View style={styles.metaRow}>
                 <Feather name="dollar-sign" size={13} color={T.muted} />
                 <Text style={styles.muted}>
-                  {formatMoney(o.total, o.currency)} · {o.fulfillment}
-                  {o.paymentStatus ? ` · ${o.paymentStatus}` : ""}
+                  {formatMoney(o.total, o.currency)} · {t(o.fulfillment === "delivery" ? "restaurant_delivery" : "restaurant_pickup")}
+                  {o.paymentStatus ? ` · ${statusLabel(o.paymentStatus, t)}` : ""}
                 </Text>
               </View>
               <View style={styles.metaRow}>

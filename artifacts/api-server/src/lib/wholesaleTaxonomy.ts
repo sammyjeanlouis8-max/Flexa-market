@@ -172,6 +172,7 @@ export function isWholesaleQaListing(input: {
   if (/\bQA[-_]?ISO\b/i.test(blob)) return true;
   if (/\bQA\s*Seller\b/i.test(blob)) return true;
   if (/\bQA[-_]?WH\b/i.test(blob)) return true;
+  if (/\bQA\s*probe\b/i.test(blob)) return true;
   if (/\b(test|dummy|fake)\s+(listing|product|seller)\b/i.test(blob)) return true;
   if (/^seed[-_]/i.test(title)) return true;
   if (/^ISO-\d+/i.test(title)) return true;

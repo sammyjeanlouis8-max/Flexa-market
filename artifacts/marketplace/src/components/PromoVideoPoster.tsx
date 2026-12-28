@@ -9,6 +9,11 @@ interface PromoVideoPosterProps {
   className?: string;
 }
 
+/**
+ * Home Video Promo media: muted looping playback while in view.
+ * Falls back to a still poster when the clip is off-screen or unavailable.
+ * Tap handling stays on the parent Link (opens /videos).
+ */
 export default function PromoVideoPoster({
   videoUrl,
   thumbnailUrl,
@@ -20,39 +25,81 @@ export default function PromoVideoPoster({
   const captureStartedRef = useRef(false);
   const frameCallbackRef = useRef<number | null>(null);
   const captureTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [inView, setInView] = useState(false);
   const [shouldCapture, setShouldCapture] = useState(false);
+  const [videoFailed, setVideoFailed] = useState(false);
+  const [isPlaying, setIsPlaying] = useState(false);
   const initialPoster = thumbnailUrl ?? cloudinaryVideoPoster(videoUrl);
   const [storedPoster, setStoredPoster] = useState(initialPoster);
   const [capturedPoster, setCapturedPoster] = useState<string | null>(null);
   const posterUrl = storedPoster ?? capturedPoster;
+  const playable = Boolean(videoUrl?.trim()) && !videoFailed;
 
   useEffect(() => {
     setStoredPoster(thumbnailUrl ?? cloudinaryVideoPoster(videoUrl));
     setCapturedPoster(null);
+    setVideoFailed(false);
+    setIsPlaying(false);
     captureStartedRef.current = false;
   }, [thumbnailUrl, videoUrl]);
 
   useEffect(() => {
-    if (posterUrl || !videoUrl) return;
     const root = rootRef.current;
-    if (!root || !("IntersectionObserver" in window)) {
-      setShouldCapture(true);
+    if (!root || typeof IntersectionObserver === "undefined") {
+      setInView(true);
+      if (!posterUrl && videoUrl) setShouldCapture(true);
       return;
     }
 
     const observer = new IntersectionObserver(
-      entries => {
-        if (!entries.some(entry => entry.isIntersecting)) return;
-        setShouldCapture(true);
-        observer.disconnect();
+      (entries) => {
+        const entry = entries[0];
+        const visible =
+          !!entry?.isIntersecting && (entry.intersectionRatio ?? 0) >= 0.35;
+        setInView(visible);
+        if (visible && !posterUrl && videoUrl) setShouldCapture(true);
       },
-      { rootMargin: "160px" },
+      { threshold: [0, 0.35, 0.5, 1], rootMargin: "80px" },
     );
     observer.observe(root);
     return () => observer.disconnect();
   }, [posterUrl, videoUrl]);
 
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !playable) return;
+
+    if (inView && !document.hidden) {
+      video.muted = true;
+      void video
+        .play()
+        .then(() => setIsPlaying(true))
+        .catch(() => setIsPlaying(false));
+      return;
+    }
+
+    video.pause();
+    setIsPlaying(false);
+  }, [inView, playable, videoUrl]);
+
+  useEffect(() => {
+    const onVisibility = () => {
+      const video = videoRef.current;
+      if (!video || !playable) return;
+      if (document.hidden || !inView) {
+        video.pause();
+        setIsPlaying(false);
+        return;
+      }
+      video.muted = true;
+      void video.play().then(() => setIsPlaying(true)).catch(() => setIsPlaying(false));
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, [inView, playable]);
+
   const capture = useCallback((video: HTMLVideoElement) => {
+    if (posterUrl) return true;
     const frame = captureVideoPosterFrame(video, 320, 568);
     if (!frame) return false;
     if (captureTimeoutRef.current) {
@@ -60,12 +107,11 @@ export default function PromoVideoPoster({
       captureTimeoutRef.current = null;
     }
     setCapturedPoster(frame);
-    video.pause();
     return true;
-  }, []);
+  }, [posterUrl]);
 
   const startCapture = useCallback((video: HTMLVideoElement) => {
-    if (captureStartedRef.current || posterUrl) return;
+    if (captureStartedRef.current || posterUrl || playable) return;
     captureStartedRef.current = true;
     video.muted = true;
     captureTimeoutRef.current = setTimeout(() => {
@@ -83,7 +129,6 @@ export default function PromoVideoPoster({
       .then(() => {
         const frameAwareVideo = video as HTMLVideoElement & {
           requestVideoFrameCallback?: (callback: () => void) => number;
-          cancelVideoFrameCallback?: (id: number) => void;
         };
         if (frameAwareVideo.requestVideoFrameCallback) {
           frameCallbackRef.current = frameAwareVideo.requestVideoFrameCallback(() => {
@@ -101,7 +146,7 @@ export default function PromoVideoPoster({
         }
         video.pause();
       });
-  }, [capture, posterUrl]);
+  }, [capture, posterUrl, playable]);
 
   useEffect(() => {
     return () => {
@@ -120,7 +165,12 @@ export default function PromoVideoPoster({
   }, []);
 
   return (
-    <div ref={rootRef} className={`absolute inset-0 overflow-hidden bg-zinc-950 ${className}`}>
+    <div
+      ref={rootRef}
+      className={`absolute inset-0 overflow-hidden bg-zinc-950 ${className}`}
+      data-promo-autoplay={playable ? "true" : "false"}
+      data-promo-playing={isPlaying ? "true" : "false"}
+    >
       <div
         className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-4 text-center"
         style={{
@@ -152,7 +202,29 @@ export default function PromoVideoPoster({
         />
       )}
 
-      {!posterUrl && videoUrl && shouldCapture && (
+      {playable && (
+        <video
+          ref={videoRef}
+          src={videoUrl!}
+          muted
+          playsInline
+          loop
+          preload="metadata"
+          poster={posterUrl ?? undefined}
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+          data-testid="home-promo-video-player"
+          onPlay={() => setIsPlaying(true)}
+          onPause={() => setIsPlaying(false)}
+          onError={() => {
+            setVideoFailed(true);
+            setIsPlaying(false);
+            videoRef.current?.pause();
+          }}
+        />
+      )}
+
+      {!playable && !posterUrl && videoUrl && shouldCapture && (
         <video
           ref={videoRef}
           src={videoUrl}

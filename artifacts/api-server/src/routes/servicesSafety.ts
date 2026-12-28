@@ -1,3 +1,4 @@
+import { selectedCatalogCountries, serviceBookingFilter, serviceAlertFilter } from "../lib/catalogScope";
 /**
  * Flexa Services SAFETY + verification + live monitoring API.
  */
@@ -726,6 +727,9 @@ router.delete("/services/bookings/:id/live-location", requireServicesAuthAccess,
 /* ─── Admin live monitoring ──────────────────────────────────────────────── */
 
 router.get("/services/admin/live-monitoring", requireAdminOrModerator, async (req, res): Promise<void> => {
+  const countries = selectedCatalogCountries(req.user!, req.query.country);
+  const bookingScope = serviceBookingFilter(countries);
+  const alertScope = serviceAlertFilter(countries);
   const statusFilter = req.query.status ? String(req.query.status).split(",").map((s) => s.trim()).filter(Boolean) : null;
   const alertStatus = req.query.alertStatus ? String(req.query.alertStatus) : null;
   const q = req.query.q ? String(req.query.q).trim() : "";
@@ -749,7 +753,7 @@ router.get("/services/admin/live-monitoring", requireAdminOrModerator, async (re
     customerId: servicesBookingsTable.customerId,
     serviceNameSnapshot: servicesBookingsTable.serviceNameSnapshot,
   }).from(servicesBookingsTable)
-    .where(inArray(servicesBookingsTable.status, liveStatuses))
+    .where(and(bookingScope, inArray(servicesBookingsTable.status, liveStatuses)))
     .orderBy(desc(servicesBookingsTable.startsAt))
     .limit(200);
 
@@ -766,20 +770,20 @@ router.get("/services/admin/live-monitoring", requireAdminOrModerator, async (re
     arrived: sql<number>`count(*) FILTER (WHERE status IN ('arrived','checked_in'))::int`,
     inProgress: sql<number>`count(*) FILTER (WHERE status = 'in_progress')::int`,
     disputed: sql<number>`count(*) FILTER (WHERE status = 'disputed')::int`,
-  }).from(servicesBookingsTable);
+  }).from(servicesBookingsTable).where(bookingScope);
 
   let openAlertsQuery = db.select({
     c: sql<number>`count(*)::int`,
   }).from(servicesSafetyAlertsTable).where(
-    inArray(servicesSafetyAlertsTable.status, ["open", "acknowledged", "investigating", "escalated"]),
+    and(alertScope, inArray(servicesSafetyAlertsTable.status, ["open", "acknowledged", "investigating", "escalated"])),
   );
   const [openAlerts] = await openAlertsQuery;
 
   const alerts = await db.select().from(servicesSafetyAlertsTable)
     .where(
-      alertStatus
+      and(alertScope, alertStatus
         ? eq(servicesSafetyAlertsTable.status, alertStatus)
-        : inArray(servicesSafetyAlertsTable.status, ["open", "acknowledged", "investigating", "escalated"]),
+        : inArray(servicesSafetyAlertsTable.status, ["open", "acknowledged", "investigating", "escalated"])),
     )
     .orderBy(desc(servicesSafetyAlertsTable.createdAt))
     .limit(100);

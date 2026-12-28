@@ -223,16 +223,19 @@ export function formatBeautyTime(
 ): string {
   const tz = timezone && String(timezone).trim() ? String(timezone) : undefined;
   try {
-    return new Intl.DateTimeFormat(locale || undefined, {
-      timeZone: tz,
-      dateStyle: opts?.dateStyle,
-      timeStyle: opts?.timeStyle ?? "short",
-      hour: opts?.timeStyle ? undefined : "2-digit",
-      minute: opts?.timeStyle ? undefined : "2-digit",
-    }).format(new Date(isoDate));
+    const formatOpts: Intl.DateTimeFormatOptions = { timeZone: tz };
+    if (opts?.dateStyle || opts?.timeStyle) {
+      if (opts.dateStyle) formatOpts.dateStyle = opts.dateStyle;
+      if (opts.timeStyle) formatOpts.timeStyle = opts.timeStyle;
+    } else {
+      formatOpts.hour = "2-digit";
+      formatOpts.minute = "2-digit";
+    }
+    return new Intl.DateTimeFormat(locale || undefined, formatOpts).format(new Date(isoDate));
   } catch {
     try {
       return new Date(isoDate).toLocaleString(locale || undefined, {
+        timeZone: tz,
         hour: "2-digit",
         minute: "2-digit",
       });

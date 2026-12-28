@@ -17,7 +17,7 @@ import {
   ScanSearch,
   Search,
   ShoppingCart,
-  Store,
+  User,
 } from "lucide-react";
 import type { AutopartsListing } from "@/lib/autopartsApi";
 import "./autoparts-desktop.css";
@@ -29,25 +29,16 @@ export type ApDesktopCategory = {
   href: string;
 };
 
-export type ApDesktopVehicle = {
-  year: string;
-  make: string;
-  model: string;
-  engine: string;
-};
-
 type Props = {
   logoUrl?: string;
   bannerUrl: string;
   categories: ApDesktopCategory[];
   products: AutopartsListing[];
-  vehicleOptions: Record<keyof ApDesktopVehicle, string[]>;
   favoriteIds: number[];
   onFavorite: (id: number) => void;
   formatPrice: (listing: AutopartsListing) => string;
   loadingProducts?: boolean;
-  /** Parent loads dependent model options when make changes. */
-  onVehicleMakeChange?: (make: string) => void;
+  retryProducts?: () => void;
 };
 
 const NAV: Array<{ labelKey: string; fallback: string; href: string; page: string }> = [
@@ -64,23 +55,15 @@ export function AutoPartsDesktopHome({
   bannerUrl,
   categories,
   products,
-  vehicleOptions,
   favoriteIds,
   onFavorite,
   formatPrice,
   loadingProducts,
-  onVehicleMakeChange,
+  retryProducts,
 }: Props) {
   const { t } = useTranslation();
   const [location, setLocation] = useLocation();
   const [query, setQuery] = useState("");
-  const [vehicle, setVehicle] = useState<ApDesktopVehicle>({
-    year: "",
-    make: "",
-    model: "",
-    engine: "",
-  });
-
   const activePage = useMemo(() => {
     if (location.startsWith("/autoparts/categories") || location.startsWith("/autoparts/product/")) return "products";
     if (location.startsWith("/autoparts/garage")) return "garage";
@@ -90,30 +73,10 @@ export function AutoPartsDesktopHome({
     return "home";
   }, [location]);
 
-  function updateVehicle(key: keyof ApDesktopVehicle, value: string) {
-    const fields: (keyof ApDesktopVehicle)[] = ["year", "make", "model", "engine"];
-    const next = { ...vehicle, [key]: value };
-    fields.slice(fields.indexOf(key) + 1).forEach((field) => {
-      next[field] = "";
-    });
-    setVehicle(next);
-    if (key === "make") onVehicleMakeChange?.(value);
-  }
-
-  function goFindParts() {
-    const params = new URLSearchParams();
-    if (vehicle.make) params.set("make", vehicle.make);
-    if (vehicle.model) params.set("model", vehicle.model);
-    if (vehicle.year) params.set("year", vehicle.year);
-    if (vehicle.engine) params.set("engine", vehicle.engine);
-    const qs = params.toString();
-    setLocation(qs ? `/autoparts/categories?${qs}` : "/autoparts/garage");
-  }
-
   function goSearch(e?: React.FormEvent) {
     e?.preventDefault();
     const q = query.trim();
-    setLocation(q ? `/autoparts/categories?q=${encodeURIComponent(q)}` : "/autoparts/categories");
+    setLocation(q ? `/autoparts/categories?search=1&q=${encodeURIComponent(q)}` : "/autoparts/categories?search=1");
   }
 
   const sidebarCats = categories.slice(0, 14);
@@ -150,6 +113,10 @@ export function AutoPartsDesktopHome({
         </form>
 
         <div className="ap-header-actions">
+          <Link href="/autoparts/merchant" className="ap-mobile-account" data-testid="autoparts-mobile-account" aria-label={t("nav.myAccount", { defaultValue: "My Account" })}>
+            <User size={19} />
+            <span>{t("nav.myAccount", { defaultValue: "My Account" })}</span>
+          </Link>
           <Link href="/autoparts/orders">
             <Package size={19} />
             <span>{t("autoparts.trackOrder", { defaultValue: "Track Order" })}</span>
@@ -182,9 +149,10 @@ export function AutoPartsDesktopHome({
             {t(item.labelKey, { defaultValue: item.fallback })}
           </Link>
         ))}
-        <Link href="/autoparts/register" className="ap-btn ap-primary ap-seller">
-          <Store size={16} />
-          {t("autoparts.becomeSeller", { defaultValue: "Become a Seller" })}
+        <Link href="/messages">{t("nav.messages", { defaultValue: "Messages" })}</Link>
+        <Link href="/autoparts/merchant" className="ap-btn ap-primary ap-seller">
+          <User size={16} />
+          {t("nav.myAccount", { defaultValue: "My Account" })}
         </Link>
       </nav>
 
@@ -227,58 +195,17 @@ export function AutoPartsDesktopHome({
             </div>
           </section>
 
-          <div className="ap-tools">
-            <section className="ap-garage" data-testid="autoparts-shop-by-vehicle">
-              <h3>
-                <Car size={19} />
-                {t("autoparts.garageFindParts", {
-                  defaultValue: "My Garage – Find Compatible Parts",
-                })}
-              </h3>
-              <div className="ap-vehicle-fields">
-                {(["year", "make", "model", "engine"] as const).map((field, index, fields) => (
-                  <select
-                    key={field}
-                    aria-label={field}
-                    value={vehicle[field]}
-                    disabled={index > 0 && !vehicle[fields[index - 1]]}
-                    onChange={(e) => updateVehicle(field, e.target.value)}
-                    data-testid={`autoparts-vehicle-${field}`}
-                  >
-                    <option value="">
-                      {t(`autoparts.vehicle${field[0].toUpperCase()}${field.slice(1)}`, {
-                        defaultValue: field.charAt(0).toUpperCase() + field.slice(1),
-                      })}
-                    </option>
-                    {(vehicleOptions[field] || []).map((value) => (
-                      <option key={value} value={value}>
-                        {value}
-                      </option>
-                    ))}
-                  </select>
-                ))}
-                <button
-                  type="button"
-                  className="ap-btn ap-primary"
-                  disabled={!vehicle.year || !vehicle.make || !vehicle.model}
-                  onClick={goFindParts}
-                  data-testid="autoparts-find-parts"
-                >
-                  {t("autoparts.findParts", { defaultValue: "Find Parts" })}
-                </button>
-              </div>
-            </section>
-
+          <div className="ap-tools ap-tools-search-only">
             <div className="ap-smart-tools" data-testid="autoparts-scan-actions">
-              <Link href="/smart-scan?mode=photo">
+              <Link href="/smart-scan?mode=photo&module=autoparts">
                 <Camera size={24} />
                 {t("autoparts.searchByPhoto", { defaultValue: "Photo Search" })}
               </Link>
-              <Link href="/smart-scan?mode=code">
+              <Link href="/smart-scan?mode=code&module=autoparts">
                 <ScanBarcode size={24} />
                 {t("autoparts.scanBarcodeQr", { defaultValue: "Barcode/QR" })}
               </Link>
-              <Link href="/smart-scan?mode=manual">
+              <Link href="/smart-scan?mode=manual&module=autoparts">
                 <ScanSearch size={24} />
                 {t("autoparts.oemSearch", { defaultValue: "OEM Search" })}
               </Link>
@@ -311,6 +238,11 @@ export function AutoPartsDesktopHome({
             </div>
             {loadingProducts ? (
               <div className="ap-empty">{t("common.loading", { defaultValue: "Loading…" })}</div>
+            ) : retryProducts ? (
+              <div className="ap-empty" role="alert">
+                {t("autoparts.loadError", { defaultValue: "Could not load parts." })}{" "}
+                <button type="button" onClick={retryProducts}>{t("common.retry", { defaultValue: "Retry" })}</button>
+              </div>
             ) : products.length === 0 ? (
               <div className="ap-empty" data-testid="autoparts-products-empty">
                 {t("autoparts.emptyProductsBody", { defaultValue: "No parts available." })}

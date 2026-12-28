@@ -367,7 +367,7 @@ const styles = StyleSheet.create({
   tabs: { flexDirection: "row", gap: 8, paddingHorizontal: 16 },
   tab: {
     flex: 1,
-    height: 40,
+    minHeight: 48,
     borderRadius: 10,
     backgroundColor: "#fff",
     borderWidth: 1,
@@ -394,7 +394,7 @@ const styles = StyleSheet.create({
   pay: { marginTop: 8, fontWeight: "800", color: colors.flexaGreen, fontSize: 16 },
   btn: {
     marginTop: 12,
-    height: 42,
+    minHeight: 48,
     borderRadius: 10,
     backgroundColor: colors.flexaGreen,
     alignItems: "center",

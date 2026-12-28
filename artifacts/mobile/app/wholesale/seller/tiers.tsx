@@ -2,12 +2,14 @@ import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
+import { useLanguage } from "@/context/LanguageContext";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { fetchWholesaleProducts, formatMoney, type WholesaleProduct } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 export default function VolumePricingScreen() {
+  const { t } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
   const [rows, setRows] = useState<WholesaleProduct[]>([]);
@@ -32,7 +34,7 @@ export default function VolumePricingScreen() {
 
   return (
     <WholesaleGate>
-      <WholesaleShell title="Volume pricing" subtitle="Tier prices by MOQ — edit on each product">
+      <WholesaleShell title={t("wholesale_titleVolumePricing") || "Volume pricing"} subtitle={t("wholesale_subtitleVolumePricing") || "Tier prices by MOQ — edit on each product"}>
         {loading ? (
           <ActivityIndicator color={T.accent} />
         ) : error ? (

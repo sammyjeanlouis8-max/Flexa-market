@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
 import {
   countriesMatch,
   isWarehouseBuyerVisible,
@@ -6,6 +8,8 @@ import {
   parsePagination,
   resolveBuyerCountry,
 } from "../lib/wholesaleCountry";
+
+const repoRoot = path.resolve(import.meta.dirname, "../../../..");
 
 describe("wholesale country helpers", () => {
   it("normalizes whitespace", () => {
@@ -79,6 +83,49 @@ describe("wholesale country helpers", () => {
         admin: true,
       }).country,
     ).toBe("Haiti");
+  });
+
+  it("lets country-switching staff honor selected marketplace country over profile", () => {
+    // Admin in Dominican Republic picks Haiti in the marketplace switcher.
+    expect(
+      resolveBuyerCountry({
+        queryCountry: "Haiti",
+        profileCountry: "Dominican Republic",
+        admin: true,
+      }).country,
+    ).toBe("Haiti");
+
+    // Super Admin picks Dominican Republic while profile stays Haiti.
+    expect(
+      resolveBuyerCountry({
+        queryCountry: "Dominican Republic",
+        profileCountry: "Haiti",
+        admin: true,
+      }).country,
+    ).toBe("Dominican Republic");
+
+    // Regular buyer still cannot spoof via query.
+    expect(
+      resolveBuyerCountry({
+        queryCountry: "Haiti",
+        profileCountry: "Dominican Republic",
+        admin: false,
+      }).country,
+    ).toBe("Dominican Republic");
+  });
+
+  it("wires product/warehouse browse to staff country switchers (not Super Admin only)", () => {
+    const api = fs.readFileSync(
+      path.join(repoRoot, "artifacts/api-server/src/routes/wholesale.ts"),
+      "utf8",
+    );
+    expect(api).toContain("canWholesaleStaffBrowseCountry");
+    expect(api).toContain('hasRole(user as any, "moderator")');
+    expect(api).toMatch(/admin:\s*staffBrowse\s*&&\s*!mine/);
+    expect(api).toMatch(/admin:\s*!mine\s*&&\s*\(adminAll\s*\|\|\s*staffBrowse\)/);
+    // Buyers stay locked; staff Accueil still uses verified-depot production rules.
+    expect(api).toContain("buyerVisibleWarehouseConds");
+    expect(api).toContain("buyerVerifiedWarehouseConds");
   });
 });
 

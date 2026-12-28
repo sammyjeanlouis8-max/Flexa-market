@@ -31,12 +31,10 @@ test("Native Autoparts PDP has gallery, buy-now checkout, fitment, report/block"
   assert.doesNotMatch(pdp, /VIN decode awaits the next native build/);
 });
 
-test("Seller center is honest about deferred Store billing", () => {
+test("Seller center links to verified access without hardcoded trial dates", () => {
   const center = read("app/autoparts/center.tsx");
-  assert.match(center, /autoparts-billing-deferred/);
-  assert.match(center, /subscriptionStatus|autoparts_subscriptionStatus/);
-  assert.doesNotMatch(center, /autoparts_analytics/);
-  assert.match(center, /StoreKit|Play Billing|native store build/i);
+  assert.match(center, /href: "\/subscription"/);
+  assert.doesNotMatch(center, /autoparts_analytics|subscriptionTrialNote|subscriptionBillingDeferred|store.subscriptionPlan/);
 });
 
 test("Garage uses curated selectors + VIN decode + delete; offers accept seller quotes", () => {

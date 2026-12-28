@@ -1,4 +1,7 @@
-import { useState, useMemo, useEffect, useCallback, useRef } from "react";
+import { newCheckoutAttempt } from "@/lib/checkoutAttempt";
+import { quoteCart, shippingStreet } from "@/lib/cartQuote";
+import { useQuery } from "@tanstack/react-query";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation } from "wouter";
 import { useTranslation } from "react-i18next";
@@ -6,7 +9,7 @@ import {
   Trash2, ShoppingBag, ChevronDown, ChevronUp,
   Shield, Truck, CreditCard, CheckSquare, Square,
   ChevronRight, SlidersHorizontal, Tag, X, Package,
-  CheckCircle, MapPin, Phone, User, Bike, Loader2, Info,
+  MapPin, Phone, User, Bike, Loader2, Info,
 } from "lucide-react";
 import { useCart, CartItem } from "@/contexts/cart";
 import { useAuth } from "@/contexts/auth";
@@ -16,6 +19,7 @@ import { cartTotalsByCurrency, formatCompactAmount } from "@/lib/flexaCurrency";
 import { readSavedCheckoutAddress, saveCheckoutAddress } from "@/lib/savedCheckoutAddress";
 import { fetchUserAddresses, persistCheckoutAddress } from "@/lib/userAddressesApi";
 import {
+  remainingCartIds,
   saveCartStripeQueue,
   type CartStripeQueueItem,
 } from "@/lib/cartStripeQueue";
@@ -33,57 +37,21 @@ function groupBySeller(items: CartItem[]): { sellerId: number; items: CartItem[]
 
 const QTY_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 20, 25, 30];
 
-/* ── Delivery fee preview per seller group ── */
-interface GroupDeliveryFee {
-  sellerId: number;
-  feeUsd: number;
-  loading: boolean;
-  pickupCity: string;
-}
 
-async function fetchGroupDeliveryFee(
-  items: CartItem[],
-  buyerCity: string,
-  token: string | null,
-): Promise<{ sellerId: number; feeUsd: number; pickupCity: string }[]> {
-  if (!buyerCity.trim() || !token) return [];
-  const results: { sellerId: number; feeUsd: number; pickupCity: string }[] = [];
-  const sellerIds = [...new Set(items.map(i => i.sellerId))];
-  for (const sellerId of sellerIds) {
-    const groupItems = items.filter(i => i.sellerId === sellerId);
-    const listingId = groupItems[0]?.listingId;
-    if (!listingId) continue;
-    try {
-      const res = await fetch(
-        `/api/delivery/calculate-price?listingId=${listingId}&buyerCity=${encodeURIComponent(buyerCity)}&method=motorcycle`,
-        { headers: { Authorization: `Bearer ${token}` } },
-      );
-      if (!res.ok) continue;
-      const d = await res.json();
-      results.push({ sellerId, feeUsd: d.feeUsd ?? 0, pickupCity: d.sellerCity ?? "" });
-    } catch { /* skip */ }
-  }
-  return results;
-}
+const usd = (cents: number) => `USD ${(cents / 100).toFixed(2)}`;
 
 /* ── Checkout modal ── */
-interface CheckoutOrder { txId: number; sellerId: number; amount: number; deliveryFee?: number; title: string }
-
 function CheckoutModal({
   selectedItems,
-  total,
-  deliveryFees,
   user,
   token,
-  onSuccess,
+  onExpired,
   onClose,
 }: {
   selectedItems: CartItem[];
-  total: number;
-  deliveryFees: GroupDeliveryFee[];
   user: { id?: number; name?: string; phone?: string | null; location?: string | null; country?: string | null } | null;
   token: string | null;
-  onSuccess: (orders: CheckoutOrder[], deliveryTotal: number) => void;
+  onExpired: () => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -98,9 +66,15 @@ function CheckoutModal({
   const [savedAddressId, setSavedAddressId] = useState<number | null>(null);
   const [addressHydrated, setAddressHydrated] = useState(false);
   useEffect(() => {
-    if (!token) return;
+    if (!token) { onExpired(); return; }
+    let active = true;
+    const timeout = setTimeout(() => {
+      active = false;
+      setAddressHydrated(true);
+    }, 10000);
     void fetchUserAddresses(token, "delivery")
       .then(({ defaultAddress }) => {
+        if (!active) return;
         if (!defaultAddress) {
           setAddressHydrated(true);
           return;
@@ -115,7 +89,9 @@ function CheckoutModal({
         setCountry(defaultAddress.country);
         setAddressHydrated(true);
       })
-      .catch(() => setAddressHydrated(true));
+      .catch(() => { if (active) setAddressHydrated(true); })
+      .finally(() => clearTimeout(timeout));
+    return () => { active = false; clearTimeout(timeout); };
   }, [token]);
 
   /** Save valid address on blur / continue even if cart checkout is abandoned later. */
@@ -144,21 +120,46 @@ function CheckoutModal({
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [requiresItemCheckout, setRequiresItemCheckout] = useState(false);
+  const [destination, setDestination] = useState("");
+  const currentDestination = JSON.stringify([city.trim(), country.trim()]);
+  useEffect(() => {
+    const timer = setTimeout(() => setDestination(currentDestination), 350);
+    return () => clearTimeout(timer);
+  }, [currentDestination]);
+  const ready = !!token && addressHydrated && !!city.trim() && !!country.trim()
+    && selectedItems.length > 0 && destination === currentDestination;
+  const estimate = useQuery({
+    queryKey: ["market-cart-quote", user?.id, currentDestination,
+      selectedItems.map(i => [i.listingId, i.quantity ?? 1])],
+    enabled: ready,
+    retry: false,
+    staleTime: 0,
+    refetchInterval: 240000,
+    queryFn: ({ signal }) => quoteCart(selectedItems, city, country, token!, signal),
+  });
+  useEffect(() => {
+    if (ready && !estimate.isFetching && estimate.error?.message === "AUTH_REQUIRED") onExpired();
+  }, [ready, estimate.isFetching, estimate.error]);
+  const quote = ready && !estimate.isFetching && !estimate.isError ? estimate.data : undefined;
+  const describeError = (message: string) => message
+    .replace(/OUT_OF_STOCK|INSUFFICIENT_STOCK|SINGLE_QUANTITY_ONLY|INVALID_QUANTITY/g, t("cart.quantityUnavailable"))
+    .replace("Shipping country must match listing country", t("cart.countryMismatch"))
+    .replace("Total changed. Review your cart before paying.", t("cart.quoteChanged"));
+  const quoteUnavailable = !quote?.lines.length;
   /** Pro Max: cart checkout is Stripe-only (one session per listing; resume queue after success). */
   const payMethod = "stripe" as const;
   const [stripeProgress, setStripeProgress] = useState<string | null>(null);
   const submitLock = useRef(false);
+  const [checkoutAttemptId] = useState(newCheckoutAttempt);
 
   const groups = groupBySeller(selectedItems);
-  const deliveryTotal = deliveryFees.reduce((s, d) => s + d.feeUsd, 0);
-  // $0.50 referral surcharge for referred buyers on orders > $14.99
-  const cartReferralFee = (user as any)?.referredByUserId && total > 14.99 ? 0.50 : 0;
-  const grandTotal = total + deliveryTotal + cartReferralFee;
 
   const handleStripeSequential = async () => {
-    if (!token) return;
-    const queueItems: CartStripeQueueItem[] = selectedItems.map((item) => ({
+    if (!token || !user?.id) { onExpired(); return; }
+    if (!quote?.lines.length) return;
+    const queueItems: CartStripeQueueItem[] = selectedItems.map((item, index) => ({
+      expectedTotalCents: quote.lines[index]!.total,
+      deliveryMethod:quote.lines[index]!.deliveryMethod,
       listingId: item.listingId,
       sellerId: item.sellerId,
       quantity: item.quantity ?? 1,
@@ -168,19 +169,11 @@ function CheckoutModal({
     const shipping = {
       shippingName: name.trim(),
       shippingPhone: phone.trim(),
-      shippingStreet: street.trim(),
+      shippingStreet: shippingStreet(street, apartment),
       shippingCity: city.trim(),
       shippingRegion: region.trim() || undefined,
       shippingCountry: country.trim() || user?.country || undefined,
     };
-    // Persist full queue before first redirect so /checkout/success can continue.
-    saveCartStripeQueue({
-      items: queueItems,
-      index: 0,
-      shipping,
-      deliveryMethod: "motorcycle",
-      savedAt: Date.now(),
-    });
 
     const item = selectedItems[0]!;
     setStripeProgress(
@@ -197,20 +190,33 @@ function CheckoutModal({
       body: JSON.stringify({
         listingId: item.listingId,
         quantity: item.quantity ?? 1,
+        checkoutAttemptId,
+        expectedTotalCents: quote.lines[0]!.total,
         ...shipping,
-        deliveryMethod: "motorcycle",
+        deliveryMethod: quote.lines[0]!.deliveryMethod,
       }),
     });
+    if (res.status === 401) { onExpired(); return; }
     const data = await res.json();
-    if (!res.ok || !data.url) {
+    if (!res.ok || !data.url || !data.sessionId) {
       throw new Error(data.error || t("cart.stripeCheckoutFailed", { defaultValue: "Stripe checkout failed" }));
     }
+    // Persist full queue before first redirect so /checkout/success can continue.
+    if (!saveCartStripeQueue({
+      sessionId: data.sessionId,
+      buyerId: user.id,
+      items: queueItems,
+      index: 0,
+      shipping,
+      deliveryMethod: quote.lines[0]!.deliveryMethod,
+      savedAt: Date.now(),
+    })) throw new Error(t("cart.storageRequired"));
     window.location.assign(data.url as string);
   };
 
   const handleConfirm = async () => {
     if (submitLock.current || loading) return;
-    if (!name.trim() || !phone.trim() || !city.trim() || !street.trim() || !region.trim()) {
+    if (!name.trim() || !phone.trim() || !city.trim() || !street.trim() || !region.trim() || !country.trim()) {
       setError(t("cart.requiredFields")); return;
     }
     submitLock.current = true;
@@ -220,8 +226,11 @@ function CheckoutModal({
     try {
       saveCartAddressNow();
       await handleStripeSequential();
-    } catch {
-      setError(t("cart.networkError"));
+    } catch (err) {
+      setError(err instanceof Error && !(err instanceof TypeError) ? describeError(err.message) : t("cart.networkError"));
+      setStripeProgress(null);
+      void estimate.refetch();
+
     } finally {
       setLoading(false);
       submitLock.current = false;
@@ -242,7 +251,7 @@ function CheckoutModal({
               {t(selectedItems.length === 1 && groups.length === 1 ? "cart.itemsSellers" : "cart.itemsSellers_plural", {
                 items: selectedItems.length,
                 sellers: groups.length,
-              })} · ${grandTotal.toFixed(2)}
+              })} {quote && usd(quote.total)}
             </p>
           </div>
           <button type="button" onClick={onClose} disabled={loading} className="w-9 h-9 rounded-xl flex items-center justify-center" style={{ background: "#f1f5f9" }} aria-label={t("cart.closeCheckout")}>
@@ -255,29 +264,27 @@ function CheckoutModal({
           <div className="space-y-2">
             <p className="text-[10px] font-black text-gray-500 uppercase tracking-wide">{t("cart.orderSummary")}</p>
             {groups.map(({ sellerId, items }) => {
-              const df = deliveryFees.find(d => d.sellerId === sellerId);
-              const groupTotal = items.reduce((s, i) => s + i.price * (i.quantity ?? 1), 0);
+
               return (
                 <div key={sellerId} className="flex items-center gap-3 p-3 rounded-2xl" style={{ background: "#f8fafc", border: `1px solid ${border}` }}>
                   <div className="w-8 h-8 rounded-xl flex items-center justify-center" style={{ background: "#fff7ed" }}>
                     <Package className="h-4 w-4" style={{ color: purple }} />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className="text-xs font-bold text-gray-900 truncate">{items.map(i => i.title).join(", ")}</p>
-                    <p className="text-[10px] text-gray-500">{t("cart.atikCount", { count: items.length, amount: groupTotal.toFixed(2) })}</p>
-                    {df && df.pickupCity && (
-                      <p className="text-[10px] text-blue-600 mt-0.5 flex items-center gap-1">
-                        <MapPin className="h-2.5 w-2.5" /> {df.pickupCity}
-                      </p>
-                    )}
+
+                    {items.map(item => {
+                      const line = quote?.lines.find(l => l.listingId === item.listingId);
+                      return <p key={item.listingId} className="text-xs text-gray-600">
+                        {item.title} × {item.quantity ?? 1} · {line ? usd(line.total) : "…"}
+                      </p>;
+                    })}
+
                   </div>
                   <div className="text-right">
                     <div className="flex items-center gap-1 text-[10px] font-bold text-blue-600 bg-blue-50 px-2 py-1 rounded-lg">
                       <Bike className="h-3 w-3" /> {t("cart.motorcycle")}
                     </div>
-                    {df && (
-                      <p className="text-[10px] font-bold text-amber-600 mt-1">{t("cart.shipFee", { amount: df.feeUsd.toFixed(2) })}</p>
-                    )}
+
                   </div>
                 </div>
               );
@@ -305,7 +312,8 @@ function CheckoutModal({
                 <span className="text-gray-400">{f.icon}</span>
                 <input
                   value={f.value}
-                  onChange={e => f.set(e.target.value)}
+                  disabled={!addressHydrated || loading}
+                  onChange={e => { setError(""); f.set(e.target.value); }}
                   onBlur={saveCartAddressNow}
                   placeholder={f.label}
                   autoComplete={f.autoComplete}
@@ -319,37 +327,33 @@ function CheckoutModal({
           {/* Price breakdown */}
           <div className="rounded-xl p-3.5 space-y-2" style={{ background: "#f8fafc", border: `1px solid ${border}` }}>
             <p className="text-[10px] font-black text-gray-500 uppercase tracking-wide mb-2">{t("cart.priceSummary")}</p>
+            {quote ? <>
             <div className="flex justify-between text-sm">
               <span className="text-gray-600">{t("cart.productsCount", { count: selectedItems.length })}</span>
-              <span className="font-bold text-gray-900 tabular-nums">${total.toFixed(2)}</span>
+              <span>{usd(quote.product)}</span>
             </div>
-            {groups.map(({ sellerId, items }) => {
-              const df = deliveryFees.find(d => d.sellerId === sellerId);
-              if (!df) return null;
-              return (
-                <div key={sellerId} className="flex justify-between text-sm">
-                  <span className="text-gray-500 text-xs flex items-center gap-1">
-                    <Bike className="h-3 w-3 text-blue-500" />
-                    {t("cart.deliveryLabel")} · {items[0]?.title?.slice(0, 18)}{items[0]?.title?.length > 18 ? "…" : ""}
-                    {df.loading && <Loader2 className="h-3 w-3 animate-spin" />}
-                  </span>
-                  <span className="font-bold text-blue-600">+${df.feeUsd.toFixed(2)}</span>
-                </div>
-              );
-            })}
-            {cartReferralFee > 0 && (
-              <div className="flex justify-between text-sm">
-                <span className="text-gray-500 text-xs">{t("cart.referralFee")}</span>
-                <span className="font-bold text-orange-500 tabular-nums">+${cartReferralFee.toFixed(2)}</span>
+            {quote.lines.map(line => (
+              <div key={line.listingId} className="flex justify-between gap-2 text-sm">
+                <span className="truncate">{t("cart.deliveryLabel")} · {line.title}</span>
+                <span className="whitespace-nowrap">{usd(line.delivery)}</span>
               </div>
-            )}
+            ))}
+            <div className="flex justify-between text-sm">
+              <span>{t("listing.checkoutBuyerFee")}</span>
+              <span>{usd(quote.fees)}</span>
+            </div>
+
             <div className="border-t pt-2 mt-1 flex justify-between" style={{ borderColor: border }}>
               <span className="font-black text-gray-900 text-sm">{t("cart.estimatedTotal")}</span>
-              <span className="font-black text-lg tabular-nums" style={{ color: purple }}>${grandTotal.toFixed(2)}</span>
+              <span className="font-black">{usd(quote.total)}</span>
             </div>
-            <p className="text-[10px] text-muted-foreground leading-snug pt-1">
-              {t("cart.finalAmountNote")}
-            </p>
+            </> : ready && estimate.isError ? (
+              <div role="alert" className="text-sm text-red-700">
+                {estimate.error instanceof TypeError ? t("cart.networkError") : describeError(estimate.error?.message || t("cart.networkError"))}
+                <button type="button" className="ml-2 underline" onClick={() => void estimate.refetch()}>{t("common.tryAgain")}</button>
+              </div>
+            ) : <p>{!city.trim() || !country.trim() ? t("cart.addCityForEstimate") : t("cart.estimatingDelivery")}</p>}
+
           </div>
 
           {/* Payment: Stripe card only — sequential per listing with resume queue after success */}
@@ -377,26 +381,16 @@ function CheckoutModal({
           {stripeProgress && (
             <p className="text-xs font-semibold text-indigo-700 text-center" data-testid="cart-stripe-progress">{stripeProgress}</p>
           )}
-          {requiresItemCheckout && (
-            <div className="space-y-2" data-testid="cart-individual-shipping-links">
-              {selectedItems.map(item => (
-                <Link key={item.listingId} href={`/listings/${item.listingId}`}
-                  className="block rounded-xl border p-3 text-sm font-semibold text-primary underline">
-                  {item.title} →
-                </Link>
-              ))}
-            </div>
-          )}
 
           {/* Total + confirm */}
           <div className="space-y-2 pb-2">
             <button
               type="button"
               onClick={handleConfirm}
-              disabled={loading || requiresItemCheckout}
+              disabled={loading || quoteUnavailable}
               data-testid="button-cart-place-order"
               className="w-full h-11 rounded-xl font-bold text-white text-sm transition-all active:scale-[0.98] disabled:opacity-60"
-              style={loading || requiresItemCheckout ? { background: "#e2e8f0", color: "#94a3b8", cursor: "not-allowed" } : {
+              style={loading || quoteUnavailable ? { background: "#e2e8f0", color: "#94a3b8", cursor: "not-allowed" } : {
                 background: payMethod === "stripe"
                   ? "linear-gradient(135deg, #635BFF 0%, #4F46E5 100%)"
                   : "linear-gradient(135deg, #f97316 0%, #ea580c 100%)",
@@ -407,9 +401,9 @@ function CheckoutModal({
             >
               {loading
                 ? <span className="flex items-center justify-center gap-2"><Loader2 className="h-4 w-4 animate-spin" /> {t("cart.processing")}</span>
-                : payMethod === "stripe"
-                  ? t("cart.placeOrderStripe", { amount: grandTotal.toFixed(2), defaultValue: `Pay with card · $${grandTotal.toFixed(2)}` })
-                  : t("cart.placeOrderWallet", { amount: grandTotal.toFixed(2) })
+                : quote?.lines[0] ? `${t("cart.stripeCard", { defaultValue: "Stripe" })} · ${usd(quote.lines[0].total)}`
+                  : t("cart.confirmOrder")
+
               }
             </button>
           </div>
@@ -419,109 +413,18 @@ function CheckoutModal({
   );
 }
 
-/* ── Success screen ── */
-function SuccessScreen({ orders, deliveryTotal, onDone }: { orders: CheckoutOrder[]; deliveryTotal: number; onDone: () => void }) {
-  const { t } = useTranslation();
-  const [, setLocation] = useLocation();
-  const purple = "#f97316";
-  const groups = useMemo(() => {
-    const map = new Map<number, CheckoutOrder[]>();
-    for (const o of orders) {
-      const g = map.get(o.sellerId) ?? [];
-      g.push(o);
-      map.set(o.sellerId, g);
-    }
-    return Array.from(map.values());
-  }, [orders]);
-
-  const productTotal = orders.reduce((s, o) => s + o.amount, 0);
-  const grandTotal = productTotal + deliveryTotal;
-
-  return (
-    <div className="min-h-screen flex flex-col items-center justify-center px-5 py-10 text-center" style={{ background: "#f8fafc" }}>
-      <div className="w-16 h-16 rounded-full flex items-center justify-center mb-4" style={{ background: "linear-gradient(135deg, #d1fae5, #a7f3d0)" }}>
-        <CheckCircle className="h-8 w-8 text-emerald-600" />
-      </div>
-      <p className="font-black text-xl text-gray-900 mb-1">{t("cart.orderConfirmed")}</p>
-      <p className="text-sm text-gray-500 mb-2">
-        {t(orders.length === 1 && groups.length === 1 ? "cart.itemsSellers" : "cart.itemsSellers_plural", {
-          items: orders.length,
-          sellers: groups.length,
-        })}
-      </p>
-      {deliveryTotal > 0 && (
-        <p className="text-xs text-blue-700 font-semibold mb-5 bg-blue-50 px-3 py-1.5 rounded-full">
-          {t("cart.deliveryLabel")} ${deliveryTotal.toFixed(2)} · {groups.length} {t("cart.motorcycle")}
-        </p>
-      )}
-
-      <div className="w-full max-w-sm space-y-2 mb-6">
-        {orders.map(o => (
-          <div key={o.txId} className="flex items-center gap-3 p-3 rounded-xl text-left" style={{ background: "#ffffff", border: "1px solid #e2e8f0" }}>
-            <div className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0" style={{ background: "#fff7ed" }}>
-              <Package className="h-4 w-4" style={{ color: purple }} />
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-bold text-gray-900 truncate">{o.title}</p>
-              <p className="text-xs text-gray-500 tabular-nums">
-                #{o.txId} · ${o.amount.toFixed(2)}
-                {(o.deliveryFee ?? 0) > 0 && <span className="text-blue-500"> {t("cart.shipFee", { amount: (o.deliveryFee ?? 0).toFixed(2) })}</span>}
-              </p>
-            </div>
-            <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-1 rounded-md">{t("cart.paid")}</span>
-          </div>
-        ))}
-      </div>
-
-      <div className="w-full max-w-sm rounded-xl p-3.5 mb-5 space-y-2 text-left" style={{ background: "#fff", border: "1px solid #e2e8f0" }}>
-        <div className="flex justify-between text-sm">
-          <span className="text-gray-500">{t("cart.products")}</span>
-          <span className="font-bold tabular-nums">${productTotal.toFixed(2)}</span>
-        </div>
-        {deliveryTotal > 0 && (
-          <div className="flex justify-between text-sm">
-            <span className="text-gray-500">{t("cart.deliveryLabel")}</span>
-            <span className="font-bold text-blue-600 tabular-nums">${deliveryTotal.toFixed(2)}</span>
-          </div>
-        )}
-        <div className="border-t pt-2 flex justify-between">
-          <span className="font-black text-gray-900">{t("cart.totalPaid")}</span>
-          <span className="font-black text-lg tabular-nums" style={{ color: purple }}>${grandTotal.toFixed(2)}</span>
-        </div>
-      </div>
-
-      <div className="flex gap-2.5 w-full max-w-sm">
-        <button
-          type="button"
-          onClick={() => setLocation("/orders")}
-          className="flex-1 h-11 rounded-xl font-bold text-sm text-white"
-          style={{ background: "linear-gradient(135deg, #f97316, #ea580c)" }}
-        >
-          {t("cart.viewOrders")}
-        </button>
-        <button
-          type="button"
-          onClick={onDone}
-          className="flex-1 h-11 rounded-xl font-bold text-sm text-gray-700"
-          style={{ background: "#f1f5f9", border: "1px solid #e2e8f0" }}
-        >
-          {t("cart.continueShopping")}
-        </button>
-      </div>
-    </div>
-  );
-}
-
-/* ══════════════════════════════════════════════════════════ */
-/* ── Main Cart page ── */
-/* ══════════════════════════════════════════════════════════ */
 export default function Cart() {
   const { t } = useTranslation();
-  const { user, isLoading } = useAuth();
+  const { user, isLoading, token, logout } = useAuth();
   const { requireAuth } = useAuthRequired();
   const [, setLocation] = useLocation();
   const { items, removeItem, clearCart, updateQuantity } = useCart();
-  const token = typeof window !== "undefined" ? localStorage.getItem("flexamarket_token") : null;
+  const onExpired = () => {
+    setShowCheckout(false);
+    logout();
+    const next = "/cart?checkout=1&ids=" + [...selected].join(",");
+    setLocation("/auth/login?next=" + encodeURIComponent(next));
+  };
 
   const [selected, setSelected] = useState<Set<number>>(() => new Set(items.map(i => i.listingId)));
   const [showClearConfirm, setShowClearConfirm] = useState(false);
@@ -529,19 +432,12 @@ export default function Cart() {
   const [promoNote, setPromoNote] = useState(false);
   const [activeFilter, setActiveFilter] = useState<"all" | "selected">("all");
   const [showCheckout, setShowCheckout] = useState(false);
-  const [successOrders, setSuccessOrders] = useState<CheckoutOrder[] | null>(null);
-  const [successDeliveryTotal, setSuccessDeliveryTotal] = useState(0);
-
-  // Delivery fees per seller group (loaded when user city is known)
-  const [deliveryFees, setDeliveryFees] = useState<GroupDeliveryFee[]>([]);
-  const [deliveryFeesLoading, setDeliveryFeesLoading] = useState(false);
-
   // Guests may view a local cart; checkout requires authentication.
   useEffect(() => {
     if (isLoading || user) return;
     const sp = new URLSearchParams(window.location.search);
     if (sp.get("checkout") === "1") {
-      requireAuth({ action: "checkout", next: "/cart?checkout=1" });
+      requireAuth({ action: "checkout", next: "/cart?" + sp.toString() });
     }
   }, [user, isLoading, requireAuth]);
 
@@ -549,10 +445,21 @@ export default function Cart() {
     if (!user || isLoading) return;
     const sp = new URLSearchParams(window.location.search);
     if (sp.get("checkout") === "1" && items.length > 0) {
-      window.history.replaceState(null, "", "/cart");
+      if (!token) { onExpired(); return; }
+      if (sp.get("remaining") === "1" || sp.has("ids")) {
+        const requested = sp.get("remaining") === "1"
+          ? remainingCartIds(user.id)
+          : (sp.get("ids") ?? "").split(",").map(Number);
+        const ids = requested.filter(id => items.some(i => i.listingId === id));
+        window.history.replaceState(null, "", "/cart");
+        setSelected(new Set(ids));
+        if (!ids.length) return;
+      } else {
+        window.history.replaceState(null, "", "/cart");
+      }
       setShowCheckout(true);
     }
-  }, [user, isLoading, items.length]);
+  }, [user, isLoading, items.length, token]);
 
   useEffect(() => {
     setSelected(prev => {
@@ -563,36 +470,7 @@ export default function Cart() {
     });
   }, [items]);
 
-  // Auto-fetch delivery fees when user has a location
-  const buyerCity = user?.location ?? "";
   const selectedItems = items.filter(i => selected.has(i.listingId));
-
-  const refreshDeliveryFees = useCallback(async (city: string, selItems: CartItem[]) => {
-    if (!city || selItems.length === 0 || !token) { setDeliveryFees([]); return; }
-    setDeliveryFeesLoading(true);
-    const sellerIds = [...new Set(selItems.map(i => i.sellerId))];
-    // Mark loading state
-    setDeliveryFees(sellerIds.map(sid => ({ sellerId: sid, feeUsd: 0, loading: true, pickupCity: "" })));
-    const results = await fetchGroupDeliveryFee(selItems, city, token);
-    setDeliveryFees(results.map(r => ({ ...r, loading: false })));
-    setDeliveryFeesLoading(false);
-  }, [token]);
-
-  useEffect(() => {
-    refreshDeliveryFees(buyerCity, selectedItems);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [buyerCity, selected.size, items.length]);
-
-  // Show success screen after successful checkout
-  if (successOrders) {
-    return (
-      <SuccessScreen
-        orders={successOrders}
-        deliveryTotal={successDeliveryTotal}
-        onDone={() => { clearCart(); setSuccessOrders(null); setLocation("/"); }}
-      />
-    );
-  }
 
   const allSelected = items.length > 0 && selected.size === items.length;
   const toggleAll = () => setSelected(allSelected ? new Set() : new Set(items.map(i => i.listingId)));
@@ -605,15 +483,12 @@ export default function Cart() {
   };
   const handleClearAll = () => { clearCart(); setSelected(new Set()); setShowClearConfirm(false); };
 
-  const currencyTotals = useMemo(() => cartTotalsByCurrency(selectedItems.map(item => ({ ...item, quantity: item.quantity ?? 1 }))), [selectedItems]);
-  const subtotal = useMemo(() => selectedItems.reduce((s, i) => s + i.price * (i.quantity ?? 1), 0), [selectedItems]);
-  const total = subtotal;
-  const deliveryTotal = deliveryFees.filter(d => !d.loading).reduce((s, d) => s + d.feeUsd, 0);
-  const grandTotal = total + deliveryTotal;
+  const currencyTotals = cartTotalsByCurrency(selectedItems.map(item => ({ ...item, quantity: item.quantity ?? 1 })));
+  const subtotalLabel = currencyTotals.map(row => formatCompactAmount(row.total, row.currency)).join(" + ");
 
   const displayItems = activeFilter === "selected" ? items.filter(i => selected.has(i.listingId)) : items;
   const groups = groupBySeller(displayItems);
-  const sellerCount = useMemo(() => new Set(selectedItems.map(i => i.sellerId)).size, [selectedItems]);
+  const sellerCount = new Set(selectedItems.map(i => i.sellerId)).size;
 
   /* ── Styles ── */
   const bg = "#f8fafc";
@@ -641,11 +516,7 @@ export default function Cart() {
             }
           </button>
           <span className="text-xs font-bold text-gray-900">{t("cart.selectAll")}</span>
-          {subtotal > 0 && (
-            <p className="text-[11px] truncate flex-1" style={{ color: muted }}>
-              {t("cart.bnplTeaser", { amount: (total / 3).toFixed(2) })}
-            </p>
-          )}
+
           <button
             onClick={() => setShowClearConfirm(true)}
             className="flex-shrink-0 w-8 h-8 flex items-center justify-center rounded-xl"
@@ -710,18 +581,8 @@ export default function Cart() {
           )}
 
           {groups.map(({ sellerId, items: groupItems }, gi) => {
-            const df = deliveryFees.find(d => d.sellerId === sellerId);
-            const shippingLabel = df?.loading
-              ? t("cart.estimatingDelivery")
-              : df?.pickupCity
-                ? (!df.loading && df.feeUsd > 0
-                  ? t("cart.cityFee", { city: df.pickupCity, amount: df.feeUsd.toFixed(2) })
-                  : !df.loading && df.feeUsd === 0
-                    ? t("cart.cityFree", { city: df.pickupCity })
-                    : df.pickupCity)
-                : buyerCity
-                  ? t("cart.deliveryFeePending")
-                  : t("cart.addCityForEstimate");
+            const shippingLabel = t("cart.deliveryFeePending");
+
             return (
               <div key={sellerId} className="mb-1.5">
                 {/* Seller header */}
@@ -733,7 +594,7 @@ export default function Cart() {
                   <span className="text-[11px] font-semibold text-green-800 truncate flex-1">
                     {shippingLabel}
                   </span>
-                  {df?.loading && <Loader2 className="h-3 w-3 animate-spin flex-shrink-0" style={{ color: muted }} />}
+
                 </div>
 
                 {groupItems.map(item => {
@@ -792,13 +653,13 @@ export default function Cart() {
                             </span>
                             {qty > 1 && (
                               <span className="text-[11px] font-semibold tabular-nums" style={{ color: muted }}>
-                                ×{qty} = ${(item.price * qty).toFixed(2)}
+                                ×{qty} = {formatPrice(item.price * qty, item.country, item.currency)}
                               </span>
                             )}
                           </div>
                           <div className="flex items-center justify-between mt-2">
                             <span className="text-[10px] font-semibold" style={{ color: muted }}>
-                              {t("cart.itemTotal")} <span className="tabular-nums" style={{ color: "#0f172a" }}>${(item.price * qty).toFixed(2)}</span>
+                              {t("cart.itemTotal")} <span className="tabular-nums" style={{ color: "#0f172a" }}>{formatPrice(item.price * qty, item.country, item.currency)}</span>
                             </span>
                             <div className="relative">
                               <label className="sr-only" htmlFor={`cart-qty-${item.listingId}`}>{t("cart.quantity")}</label>
@@ -910,41 +771,12 @@ export default function Cart() {
                   <span className="font-bold text-gray-900 tabular-nums">
                     {currencyTotals[0]
                       ? formatCompactAmount(currencyTotals[0].total, currencyTotals[0].currency)
-                      : `$${subtotal.toFixed(2)}`}
+                      : "—"}
                   </span>
                 )}
               </div>
-              {currencyTotals.length > 1 ? (
-                <p className="text-[11px] text-amber-700">
-                  {t("cart.mixedCurrencies", {
-                    defaultValue: "Mixed currencies — totals stay separate (no automatic conversion).",
-                  })}
-                </p>
-              ) : null}
-              {sellerCount > 1 && (
-                <div className="flex justify-between text-sm">
-                  <span style={{ color: muted }}>{t("cart.separateDelivery", { count: sellerCount })}</span>
-                  <span className="text-[11px] font-bold text-blue-600">{t("cart.perSeller")}</span>
-                </div>
-              )}
-              {deliveryFees.length > 0 && deliveryFees.map(df => (
-                <div key={df.sellerId} className="flex justify-between text-sm">
-                  <span style={{ color: muted }} className="flex items-center gap-1">
-                    <Bike className="h-3 w-3 text-blue-500" />
-                    {t("cart.deliverySeller", { id: df.sellerId })}
-                    {df.loading && <Loader2 className="h-3 w-3 animate-spin" />}
-                  </span>
-                  <span className="font-bold text-blue-600 tabular-nums">
-                    {df.loading ? "…" : `+$${df.feeUsd.toFixed(2)}`}
-                  </span>
-                </div>
-              ))}
-              <div className="flex justify-between text-xs py-2" style={{ borderTop: `1px solid ${border}` }}>
-                <span className="font-black text-gray-900">{t("cart.estimatedTotal")}</span>
-                <span className="font-black text-base tabular-nums" style={{ color: forest }}>
-                  {deliveryFeesLoading ? <Loader2 className="h-4 w-4 animate-spin inline" /> : `$${grandTotal.toFixed(2)}`}
-                </span>
-              </div>
+              <p className="text-xs">{t("cart.deliveryFeePending")}</p>
+
             </div>
           )}
 
@@ -961,11 +793,9 @@ export default function Cart() {
               </span>
             )}
             <div className="flex items-center gap-1.5 ml-auto">
-              <span className="text-lg font-black text-gray-900 tabular-nums">
-                {deliveryFeesLoading
-                  ? <Loader2 className="h-5 w-5 animate-spin inline" style={{ color: forest }} />
-                  : `$${grandTotal.toFixed(2)}`
-                }
+              <span className="text-sm text-right font-black text-gray-900 tabular-nums">
+                {subtotalLabel || "—"}
+
               </span>
               {summaryExpanded
                 ? <ChevronDown className="h-4 w-4" style={{ color: muted }} />
@@ -982,17 +812,18 @@ export default function Cart() {
                 if (!user) {
                   requireAuth({
                     action: "checkout",
-                    next: "/cart?checkout=1",
+                    next: "/cart?checkout=1&ids=" + [...selected].join(","),
                     title: t("authGate.signInToContinue", { defaultValue: "Sign in to continue" }),
                   });
                   return;
                 }
+                if (!token) { onExpired(); return; }
                 setShowCheckout(true);
               }}
-              disabled={selectedItems.length === 0 || (!!user && deliveryFeesLoading)}
+              disabled={selectedItems.length === 0}
               data-testid="button-proceed-checkout"
               className="w-full flex items-center justify-center gap-2 px-4 h-11 rounded-xl font-bold text-sm transition-all active:scale-[0.98] disabled:opacity-60"
-              style={selectedItems.length === 0 || deliveryFeesLoading ? {
+              style={selectedItems.length === 0 ? {
                 background: "#e2e8f0", color: "#94a3b8", cursor: "not-allowed",
               } : {
                 background: forestBtn,
@@ -1002,14 +833,11 @@ export default function Cart() {
             >
               {selectedItems.length === 0 ? (
                 <span>{t("cart.selectToCheckout")}</span>
-              ) : deliveryFeesLoading ? (
-                <span className="flex items-center justify-center gap-2">
-                  <Loader2 className="h-4 w-4 animate-spin" /> {t("cart.estimatingDelivery")}
-                </span>
+
               ) : (
                 <>
                   <span>{t("cart.orderButton", { count: selectedItems.length })}</span>
-                  <span className="opacity-90 tabular-nums">${grandTotal.toFixed(2)}</span>
+
                 </>
               )}
             </button>
@@ -1022,16 +850,10 @@ export default function Cart() {
       {showCheckout && user && createPortal(
         <CheckoutModal
           selectedItems={selectedItems}
-          total={total}
-          deliveryFees={deliveryFees}
+
           user={user}
           token={token}
-          onSuccess={(orders, deliveryTot) => {
-            setShowCheckout(false);
-            clearCart();
-            setSuccessDeliveryTotal(deliveryTot);
-            setSuccessOrders(orders);
-          }}
+          onExpired={onExpired}
           onClose={() => setShowCheckout(false)}
         />,
         document.body

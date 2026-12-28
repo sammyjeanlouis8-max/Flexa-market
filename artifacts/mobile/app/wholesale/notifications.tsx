@@ -2,9 +2,11 @@ import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
+import { useLanguage } from "@/context/LanguageContext";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import {
+  acceptSellerTeamInvite,
   fetchWholesaleNotifications,
   markWholesaleNotificationsRead,
 } from "@/lib/wholesaleApi";
@@ -13,6 +15,7 @@ import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 type N = Awaited<ReturnType<typeof fetchWholesaleNotifications>>["notifications"][number];
 
 export default function WholesaleNotificationsScreen() {
+  const { t } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
   const [rows, setRows] = useState<N[]>([]);
@@ -44,8 +47,8 @@ export default function WholesaleNotificationsScreen() {
   return (
     <WholesaleGate>
       <WholesaleShell
-        title="Notifications"
-        subtitle="Wholesale quotes, deals, and depot updates"
+        title={t("wholesale_titleNotifications") || "Notifications"}
+        subtitle={t("wholesale_subtitleNotifications") || "Wholesale quotes, deals, and depot updates"}
         headerRight={
           <Pressable testID="auto-notifications-c0121e98" onPress={() => void markAll()}>
             <Text style={styles.mark}>Mark all read</Text>
@@ -61,14 +64,26 @@ export default function WholesaleNotificationsScreen() {
         ) : (
           <View style={styles.list}>
             {rows.map((n) => (
-              <Pressable testID="auto-notifications-0a7ac559"
-                key={n.id}
-                style={[styles.row, !n.readAt && styles.unread]}
-                onPress={() => n.href && router.push(n.href as any)}
-              >
-                <Text style={styles.title}>{n.title}</Text>
-                <Text style={styles.meta}>{n.body}</Text>
-              </Pressable>
+              <View key={n.id} style={[styles.row, !n.readAt && styles.unread]}>
+                <Pressable testID="auto-notifications-0a7ac559"
+                  onPress={() => n.href && router.push(n.href as any)}
+                >
+                  <Text style={styles.title}>{n.title}</Text>
+                  <Text style={styles.meta}>{n.body}</Text>
+                </Pressable>
+                {n.kind === "wholesale_team_invite" && !n.readAt ? (
+                  <Pressable
+                    onPress={() =>
+                      token
+                        && void acceptSellerTeamInvite({ token, inviteId: n.id })
+                          .then(load)
+                          .catch((e: any) => setError(e?.message || "Could not accept invite"))
+                    }
+                  >
+                    <Text style={styles.mark}>Accept invite</Text>
+                  </Pressable>
+                ) : null}
+              </View>
             ))}
           </View>
         )}

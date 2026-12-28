@@ -124,23 +124,7 @@ export async function presentMarketPayment(input: {
     }
   }
 
-  const base = (process.env.EXPO_PUBLIC_WEB_ORIGIN || "https://flexamarket.com").replace(/\/$/, "");
-  const url = input.listingId
-    ? `${base}/listings/${input.listingId}`
-    : `${base}/cart`;
-  try {
-    await WebBrowser.openBrowserAsync(url, {
-      enableDefaultShareMenuItem: false,
-      showInRecents: true,
-    });
-    return {
-      status: "pending_verification",
-      message: "Opened web checkout fallback. Confirm payment under Orders.",
-    };
-  } catch (e: any) {
-    return {
-      status: "unavailable",
-      message: e?.message || "PaymentSheet unavailable and no hosted fallback",
-    };
-  }
+  // Let the caller create a hosted session with a known order ID. Opening
+  // a generic product page would detach any payment from this checkout.
+  return { status: "unavailable", message: "PaymentSheet unavailable" };
 }

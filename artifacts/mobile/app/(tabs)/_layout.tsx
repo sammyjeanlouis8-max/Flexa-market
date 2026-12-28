@@ -2,7 +2,7 @@ import { useMusicEnabled } from "@/lib/musicFeature";
 import { Feather } from "@expo/vector-icons";
 import { Tabs } from "expo-router";
 import React, { useEffect, useMemo, useState } from "react";
-import { Dimensions, Text, View } from "react-native";
+import { useWindowDimensions, Text, View } from "react-native";
 import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
@@ -13,21 +13,20 @@ import {
 } from "@/hooks/useTabContentInsets";
 import { fetchUnreadCount } from "@/lib/chatApi";
 
-const NARROW = Dimensions.get("window").width < 360;
-
 function TabLabel({ label, color }: { label: string; color: string }) {
+  const { width } = useWindowDimensions();
   return (
     <Text
       style={{
         color,
-        fontSize: NARROW ? 9 : 10,
+        fontSize: width < 360 ? 11 : 12,
         fontWeight: "700",
         textAlign: "center",
-        maxWidth: NARROW ? 64 : 72,
+        maxWidth: "100%",
       }}
       numberOfLines={1}
       adjustsFontSizeToFit
-      minimumFontScale={0.75}
+      minimumFontScale={0.9}
     >
       {label}
     </Text>
@@ -84,9 +83,9 @@ export default function TabLayout() {
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: colors.flexaGreen,
-        tabBarInactiveTintColor: "#94A3B8",
+        tabBarInactiveTintColor: "#475569",
         tabBarStyle,
-        tabBarAllowFontScaling: false,
+        tabBarAllowFontScaling: true,
         tabBarItemStyle: { paddingVertical: 2 },
       }}
     >
@@ -113,9 +112,9 @@ export default function TabLayout() {
           tabBarLabel: ({ color }) => <TabLabel label={t("tabMessages")} color={color} />,
           tabBarBadge: unread > 0 ? (unread > 99 ? "99+" : unread) : undefined,
           tabBarBadgeStyle: {
-            backgroundColor: colors.flexaOrange,
+            backgroundColor: "#C2410C",
             color: "#FFFFFF",
-            fontSize: 10,
+            fontSize: 11,
             fontWeight: "800",
           },
           tabBarIcon: ({ color, size }) => (
@@ -141,7 +140,7 @@ export default function TabLayout() {
         name="profile"
         options={{
           title: t("tabAccount"),
-          tabBarLabel: ({ color }) => <TabLabel label={t("tabAccount")} color={color} />,
+          tabBarLabel: ({ color }) => <TabLabel label={t("sAccount")} color={color} />,
           tabBarIcon: ({ color, size }) => <Feather name="user" color={color} size={size} />,
         }}
       />

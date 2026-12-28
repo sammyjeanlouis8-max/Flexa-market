@@ -50,6 +50,15 @@ export function resolveWholesaleAllowedPaymentMethods(input: {
   };
 }
 
+/** FM Card wallet is USD. Non-USD quotes must not offer it. */
+export function wholesaleMethodsForCurrency(
+  methods: Array<"stripe" | "fm_card">,
+  currency?: string | null,
+): Array<"stripe" | "fm_card"> {
+  if (String(currency || "").toUpperCase() === "USD") return methods;
+  return methods.filter((method) => method !== "fm_card");
+}
+
 export function assertWholesalePaymentMethodAllowed(
   method: string,
   allowed: Array<"stripe" | "fm_card">,

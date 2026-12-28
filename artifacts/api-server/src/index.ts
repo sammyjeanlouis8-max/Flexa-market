@@ -1,3 +1,6 @@
+import { sweepDigitalOrderSettlements } from "./lib/digitalOrderSettlement";
+import {flushHandoffs} from "./lib/handoffJobs";
+import {flushForceReviewEvents} from "./lib/deliveryForceReview";
 import { musicEnabled } from "./lib/musicFeature";
 import { createServer } from "http";
 import app from "./app";
@@ -11,6 +14,7 @@ import { runBoostExpiryJob } from "./routes/boost";
 import { runMusicMonthlyReminder } from "./routes/music";
 import { runStaleDriverAssignmentJob } from "./routes/delivery";
 import { runListingMediaCleanup } from "./lib/listingMedia";
+import { runPublicCatalogCleanup } from "./lib/publicCatalogCleanup";
 
 
 import { ensureBoostVideoUploadSchema, runStartupMigrations } from "./lib/migrations";
@@ -30,6 +34,7 @@ import { startPromaxRotationWorker } from "./lib/promaxRotation";
 import { sweepMediaReviews } from "./lib/mediaReviewService";
 import { sweepModulePublicationReviews } from "./lib/modulePublicationReviewSweep";
 import { sweepListingAiAutoReviews } from "./lib/listingAiAutoReviewSweep";
+import { retryPendingRestaurantReservationRefunds } from "./lib/restaurantStripe";
 import { sweepRestaurantIdentityAutoReviews } from "./lib/restaurantIdentityAutoReviewSweep";
 import { startServicesSafetyMonitor } from "./lib/servicesSafetyMonitor";
 import { ensureAutopartsCategories } from "./lib/autoparts";
@@ -111,6 +116,29 @@ httpServer.listen(port, () => {
       // Reset isBoosted flag + clear boost fields for expired boosts every 5 minutes
       setInterval(() => { runBoostExpiryJob().catch(() => {}); }, 5 * 60 * 1000);
       runBoostExpiryJob().catch(() => {});
+      // Retry only explicitly cancelled reservations with unresolved payments.
+      let reservationRefundSweepRunning = false;
+      const reconcileReservationRefunds = async () => {
+        if (reservationRefundSweepRunning) return;
+        reservationRefundSweepRunning = true;
+        try { await retryPendingRestaurantReservationRefunds(); }
+        catch (err) { logger.error({ err }, "Reservation refund sweep failed"); }
+        finally { reservationRefundSweepRunning = false; }
+      };
+      setInterval(() => { void reconcileReservationRefunds(); }, 5 * 60 * 1000).unref();
+      void reconcileReservationRefunds();
+      if (process.env.DIGITAL_SERVICE_PAYOUTS_ENABLED === "true") {
+        let digitalSettlementRunning = false;
+        const settleDigitalOrders = async () => {
+          if (digitalSettlementRunning) return;
+          digitalSettlementRunning = true;
+          try { await sweepDigitalOrderSettlements(); }
+          catch (err) { logger.error({ err }, "Digital settlement sweep failed"); }
+          finally { digitalSettlementRunning = false; }
+        };
+        setInterval(() => { void settleDigitalOrders(); }, 5 * 60 * 1000).unref();
+        void settleDigitalOrders();
+      }
       // Return abandoned driver assignments to the pool after 60 minutes
       setInterval(() => {
         runStaleDriverAssignmentJob()
@@ -129,6 +157,8 @@ httpServer.listen(port, () => {
           if (count > 0) logger.warn({ count }, "Legacy listings without images were removed");
         })
         .catch((err) => logger.error({ err }, "Listing media cleanup failed"));
+      runPublicCatalogCleanup()
+        .catch((err) => logger.error({ err }, "Public catalog cleanup failed"));
     });
     // Run loan repayment job every hour
     setInterval(() => { runLoanRepaymentJob().catch(() => {}); }, 60 * 60 * 1000);
@@ -136,7 +166,7 @@ httpServer.listen(port, () => {
     // Auto-reject admin test loan applications after 24h
     setInterval(() => { runLoanAdminRejectionJob().catch(() => {}); }, 60 * 60 * 1000);
     runLoanAdminRejectionJob().catch(() => {});
-    // AI Guardian — auto-block high-risk users every 30 min
+    // AI Guardian — flag high-risk accounts for administrator review every 30 min
     setInterval(() => { runHighRiskAutoBlock().catch(() => {}); }, 30 * 60 * 1000);
     runHighRiskAutoBlock().catch(() => {});
     // AI Guardian — Claude activity monitor every 2 hours
@@ -154,12 +184,15 @@ httpServer.listen(port, () => {
     // Restaurant identity: auto-approve after 5-minute review window
     setInterval(() => { sweepRestaurantIdentityAutoReviews().catch(() => {}); }, 60_000);
     sweepRestaurantIdentityAutoReviews().catch(() => {});
-    // Market listings: AI rapid review auto-approve (5–10 minute window)
+    // Market listings: AI rapid review auto-approve (16 minute review)
     setInterval(() => { sweepListingAiAutoReviews().catch(() => {}); }, 60_000);
     sweepListingAiAutoReviews().catch(() => {});
     logger.info("API server ready");
       startAfterShipPollingWorker();
       startSettlementRecoveryWorker();
+      setInterval(flushHandoffs,60_000).unref();
+      setInterval(flushForceReviewEvents,30_000).unref();
+      flushForceReviewEvents();
       startServicesSafetyMonitor();
 
     // ── Graceful shutdown ──────────────────────────────────────────────────

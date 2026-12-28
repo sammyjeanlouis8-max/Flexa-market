@@ -36,6 +36,7 @@ export default function RestaurantOrders() {
   const search = useSearch();
   const restaurantId = Number(new URLSearchParams(search).get("rid"));
   const [orders, setOrders] = useState<Order[]>([]);
+  const [refunding, setRefunding] = useState(false);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>("all");
   const [pinDraft, setPinDraft] = useState<Record<number, string>>({});
@@ -78,13 +79,15 @@ export default function RestaurantOrders() {
   }
 
   async function refund(id: number) {
+    if (refunding || !window.confirm(t("restaurant.refundQuestion") + " #" + id)) return;
+    setRefunding(true);
     setMsg(null);
     try {
       const updated = await refundRestaurantOrder(id, "Owner refund");
       setOrders((prev) => prev.map((o) => (o.id === id ? updated : o)));
     } catch (e) {
       setMsg(e instanceof Error ? e.message : "Refund failed");
-    }
+    } finally { setRefunding(false); }
   }
 
   return (
@@ -157,18 +160,14 @@ export default function RestaurantOrders() {
                       <Action onClick={() => setStatus(o.id, "rejected")} label={t("restaurant.reject", { defaultValue: "Reject" })} danger />
                     </>
                   )}
-                  {["confirmed", "preparing", "ready_for_pickup"].includes(o.status) && (
-                    <>
-                      {["confirmed", "preparing"].includes(o.status) && (
-                        <Action onClick={() => setStatus(o.id, "preparing")} label={t("restaurant.orderPreparing")} />
-                      )}
-                      {o.fulfillment === "pickup" && o.status !== "ready_for_pickup" && (
-                        <Action onClick={() => setStatus(o.id, "ready_for_pickup")} label={t("restaurant.orderReadyPickup")} primary />
-                      )}
-                      {o.fulfillment === "delivery" && (
-                        <Action onClick={() => setStatus(o.id, "out_for_delivery")} label={t("restaurant.orderOutForDelivery")} primary />
-                      )}
-                    </>
+                  {o.status === "confirmed" && (
+                    <Action onClick={() => setStatus(o.id, "preparing")} label={t("restaurant.orderPreparing")} primary />
+                  )}
+                  {o.status === "preparing" && o.fulfillment === "pickup" && (
+                    <Action onClick={() => setStatus(o.id, "ready_for_pickup")} label={t("restaurant.orderReadyPickup")} primary />
+                  )}
+                  {o.status === "preparing" && o.fulfillment === "delivery" && (
+                    <Action onClick={() => setStatus(o.id, "out_for_delivery")} label={t("restaurant.orderOutForDelivery")} primary />
                   )}
                   {["confirmed", "preparing", "ready_for_pickup", "out_for_delivery"].includes(o.status)
                     && (o.fulfillment === "delivery" || o.deliveryMethod === "merchant")
@@ -223,8 +222,8 @@ export default function RestaurantOrders() {
                   {o.status === "delivered" && (
                     <Action onClick={() => setStatus(o.id, "completed")} label={t("restaurant.orderCompleted")} primary />
                   )}
-                  {["rejected", "canceled", "completed", "delivered"].includes(o.status) && (
-                    <Action onClick={() => refund(o.id)} label={t("restaurant.orderRefundPending", { defaultValue: "Refund" })} danger />
+                  {o.paymentStatus === "paid" && ["rejected", "canceled", "completed", "delivered", "order_placed", "confirmed"].includes(o.status) && (
+                    <Action onClick={() => refund(o.id)} label={t("restaurant.refundAction")} danger />
                   )}
                 </div>
               </li>

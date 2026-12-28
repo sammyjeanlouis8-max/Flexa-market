@@ -944,7 +944,7 @@ router.get("/videos/feed", optionalAuth, async (req, res): Promise<void> => {
         sellerAvatar:     r.sellerAvatar ?? null,
         sellerIsVerified: r.sellerIsVerified ?? false,
         sellerWhatsapp:   r.boostWhatsappNumber ?? null,
-        sellerPhone:      r.sellerPhone ?? null,
+        sellerPhone:      null,
         sellerIsFollowing: r.sellerId ? followedSellerIds.has(r.sellerId) : false,
         viewCount:        r.viewCount,
         likeCount:        r.favoriteCount,

@@ -132,7 +132,7 @@ export default function AdminModerationScreen() {
   return (
     <View style={[styles.root, { paddingTop: insets.top + 8, backgroundColor: c.background }]} testID="admin-moderation">
       <View style={styles.topBar}>
-        <Pressable testID="auto-admin-moderation-908d766e" onPress={() => router.back()} style={styles.back}>
+        <Pressable hitSlop={4} testID="auto-admin-moderation-908d766e" onPress={() => router.back()} style={styles.back}>
           <Feather name="arrow-left" size={20} color={c.foreground} />
         </Pressable>
         <View style={{ flex: 1 }}>
@@ -252,7 +252,7 @@ const styles = StyleSheet.create({
   meta: { fontSize: 12, color: "#64748B", fontWeight: "600" },
   risk: { fontSize: 11, color: "#C2410C", fontWeight: "700", textTransform: "capitalize" },
   actions: { flexDirection: "row", gap: 8 },
-  btn: { flex: 1, height: 40, borderRadius: 10, alignItems: "center", justifyContent: "center" },
+  btn: { flex: 1, minHeight: 48, borderRadius: 10, alignItems: "center", justifyContent: "center" },
   approveBtn: { backgroundColor: "#146C43" },
   rejectBtn: { backgroundColor: "#FEF2F2", borderWidth: 1, borderColor: "#FECACA" },
   btnText: { color: "#fff", fontWeight: "800", fontSize: 13 },

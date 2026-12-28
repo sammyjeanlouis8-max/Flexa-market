@@ -1,5 +1,12 @@
+import { requireTrustedUploadPath } from "@workspace/object-storage-web";
+import { confirmAiSharing } from "@/lib/aiConsent";
+import { DigitalInvoice } from "@/pages/services/digital/DigitalInvoice";
+import { DigitalPaymentRequest } from "@/pages/services/digital/DigitalPaymentRequest";
+import { digitalPaymentCanPay, parseDigitalPaymentMessage } from "@/lib/digitalPaymentMessage";
+import { DigitalDevisChatCard } from "@/pages/messages/DigitalDevisChatCard";
 import React, { useState, useEffect, useRef, useCallback, type ReactNode } from "react";
 import { useRestriction } from "@/hooks/useRestriction";
+import { isRestrictionError } from "@/lib/restrictionNotice";
 import { RestrictionBanner } from "@/components/RestrictionBanner";
 import { AdminBlockButton } from "@/components/AdminBlockModal";
 import { useLocation } from "wouter";
@@ -71,6 +78,13 @@ import {
   SERVICES_INBOX_LABEL,
   parseServicesCard,
 } from "@/lib/servicesChatCard";
+import {
+  DIGITAL_SERVICES_CARD_MESSAGE_TYPE,
+  DIGITAL_SERVICES_INBOX_LABEL,
+  digitalServicesCardHref,
+  formatDigitalServicesCardPrice,
+  parseDigitalServicesCard,
+} from "@/lib/digitalServicesChatCard";
 import { consumeServicesChatReturn } from "@/lib/servicesNavContext";
 import {
   AUTOPARTS_CARD_MESSAGE_TYPE,
@@ -196,7 +210,7 @@ function putViaXhr(
       signal.addEventListener("abort", onAbort, { once: true });
     }
 
-    xhr.open("PUT", uploadURL);
+    xhr.open("PUT", requireTrustedUploadPath(uploadURL));
     xhr.setRequestHeader("Content-Type", mime);
     xhr.setRequestHeader("Authorization", `Bearer ${token}`);
     xhr.responseType = "json";
@@ -1059,6 +1073,108 @@ function MsgBubble({
                 }}
               >
                 View Service
+                <ChevronRight style={{ width: 14, height: 14 }} />
+              </span>
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const digitalPayment = parseDigitalPaymentMessage(msgTypeRaw, msg.content);
+  if (digitalPayment) {
+    const canPay = digitalPayment.kind === "request" && digitalPaymentCanPay(digitalPayment.status) && !isMe;
+    return (
+      <div
+        className="msg-bubble-anim"
+        style={{ display: "flex", justifyContent: isMe ? "flex-end" : "flex-start", padding: "4px 8px", width: "100%" }}
+      >
+        <DigitalDevisChatCard payment={digitalPayment} canPay={canPay} />
+      </div>
+    );
+  }
+
+  const digitalServicesCard =
+    msgTypeRaw === DIGITAL_SERVICES_CARD_MESSAGE_TYPE ||
+    msgTypeRaw === "digital_services_card" ||
+    msgTypeRaw === "digital_service_card"
+      ? parseDigitalServicesCard(msg.content)
+      : parseDigitalServicesCard(
+          msgTypeRaw === "text" && msg.content?.includes('"digital_service_card"')
+            ? msg.content
+            : null,
+        );
+
+  if (digitalServicesCard) {
+    const img = digitalServicesCard.image || msg.imageUrl || msg.mediaUrl || "";
+    const priceLabel =
+      digitalServicesCard.price != null && digitalServicesCard.price > 0
+        ? formatDigitalServicesCardPrice(
+            digitalServicesCard.price,
+            digitalServicesCard.currency,
+          )
+        : null;
+    const viewHref = digitalServicesCardHref(digitalServicesCard);
+    return (
+      <div
+        className="msg-bubble-anim"
+        style={{ display: "flex", justifyContent: isMe ? "flex-end" : "flex-start", padding: "4px 8px", width: "100%" }}
+        data-testid="digital-service-card"
+      >
+        <div
+          style={{
+            width: "min(280px, 86%)",
+            borderRadius: 14,
+            overflow: "hidden",
+            background: c.isDark ? "#1e293b" : "#fff",
+            border: `1px solid ${c.isDark ? "#334155" : "#E2E8F0"}`,
+            boxShadow: !c.isDark ? "0 4px 14px rgba(15,23,42,0.06)" : undefined,
+          }}
+        >
+          <div style={{ height: 132, background: c.isDark ? "#0f172a" : "#F1F5F4" }}>
+            {img ? (
+              <img src={img} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+            ) : (
+              <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: c.listSub }}>
+                <ShoppingBag style={{ width: 28, height: 28 }} />
+              </div>
+            )}
+          </div>
+          <div style={{ padding: "10px 12px 12px" }}>
+            <p style={{ margin: 0, fontSize: 11, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: FLEXA.greenMid }}>
+              {DIGITAL_SERVICES_INBOX_LABEL}
+            </p>
+            <p style={{ margin: "4px 0 0", fontSize: 15, fontWeight: 800, color: c.isDark ? "#F8FAFC" : "#0F172A", lineHeight: 1.25 }}>
+              {digitalServicesCard.title}
+            </p>
+            {digitalServicesCard.sellerName ? (
+              <p style={{ margin: "4px 0 0", fontSize: 12, color: c.listSub }}>
+                {digitalServicesCard.sellerName}
+              </p>
+            ) : null}
+            {priceLabel ? (
+              <p style={{ margin: "6px 0 0", fontSize: 14, fontWeight: 800, color: FLEXA.orange }}>
+                {priceLabel}
+              </p>
+            ) : null}
+            <Link href={viewHref} style={{ textDecoration: "none" }}>
+              <span
+                style={{
+                  marginTop: 10,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 2,
+                  minHeight: 36,
+                  padding: "0 12px",
+                  borderRadius: 999,
+                  border: `1.5px solid ${FLEXA.orange}`,
+                  color: FLEXA.orange,
+                  fontSize: 12,
+                  fontWeight: 700,
+                }}
+              >
+                {t("services.viewGig", { defaultValue: "View gig" })}
                 <ChevronRight style={{ width: 14, height: 14 }} />
               </span>
             </Link>
@@ -2008,7 +2124,9 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
   onToggleTheme: () => void;
   onBack?: () => void;
 }) {
-  const { user, token, isLoading: authLoading } = useAuth();
+  const { user, token, isLoading: authLoading, refreshUser } = useAuth();
+  const refreshRestrictionRef = useRef(refreshUser);
+  refreshRestrictionRef.current = refreshUser;
   const { isRestricted } = useRestriction();
   const queryClient = useQueryClient();
   const { t } = useTranslation();
@@ -2340,15 +2458,16 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
   }, [messages]);
 
   // ── Translation helpers ────────────────────────────────────────────────────
-  const translateMessage = useCallback(async (msgId: number) => {
+  const translateMessage = useCallback(async (msgId: number, cachedOnly = false) => {
     if (translatingIds.has(msgId) || translations.has(msgId)) return;
+    if (!cachedOnly && !confirmAiSharing(user?.preferredLanguage || document.documentElement.lang || "en", "translation")) return;
     setTranslatingIds(prev => { const n = new Set(prev); n.add(msgId); return n; });
     try {
       const tk = localStorage.getItem("flexamarket_token") ?? "";
       const res = await fetch(`/api/messages/${msgId}/translate`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${tk}` },
-        body: JSON.stringify({ targetLanguage: user?.preferredLanguage || "en" }),
+        body: JSON.stringify({ targetLanguage: user?.preferredLanguage || "en", aiConsent: cachedOnly ? undefined : "translation-v1" }),
       });
       if (res.ok) {
         const data = await res.json();
@@ -2380,13 +2499,14 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
         setTimeout(() => scrollToBottom(true), 100);
       },
       onError: (err: any) => {
+        if (isRestrictionError(err)) refreshRestrictionRef.current();
         opts?.onFail?.(err?.message ?? "Send failed");
       },
     });
   }, [convId, queryClient, sendChatMutation, socket, user]);
 
   const flushPendingTexts = useCallback(async () => {
-    if (!navigator.onLine) return;
+    if (!navigator.onLine || isRestricted) return;
     if (flushLockRef.current) return;
     flushLockRef.current = true;
     try {
@@ -2437,7 +2557,9 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
           setPendingTexts((cur) => cur.filter((p) => p.id !== item.id));
           queryClient.invalidateQueries({ queryKey: getGetMessagesQueryKey(convId) });
         } catch (e: any) {
-          const errMsg = e?.message ?? "Waiting for connection";
+          const restrictionDenied = isRestrictionError(e);
+          if (restrictionDenied) refreshRestrictionRef.current();
+          const errMsg = restrictionDenied ? "USER_RESTRICTED" : e?.message ?? "Waiting for connection";
           await updatePendingMessage(item.id, {
             status: "failed",
             lastError: errMsg,
@@ -2449,6 +2571,7 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
                 : p,
             ),
           );
+          if (restrictionDenied) break;
         } finally {
           inFlightSendIdsRef.current.delete(item.id);
         }
@@ -2456,7 +2579,7 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
     } finally {
       flushLockRef.current = false;
     }
-  }, [convId, queryClient, sendChatMutation]);
+  }, [convId, queryClient, sendChatMutation, isRestricted]);
 
   useEffect(() => {
     listPendingMessages(convId)
@@ -3075,7 +3198,7 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
     });
   }, [msgList]);
 
-  // Auto-translate all incoming text messages to match the user's app language
+  // Only read existing translations automatically. New AI requests need explicit consent.
   // eslint-disable-next-line react-hooks/rules-of-hooks
   useEffect(() => {
     if (!user?.preferredLanguage || !msgList.length) return;
@@ -3083,7 +3206,7 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
     for (const m of received) {
       if (!autoTranslatedRef.current.has(m.id) && !translations.has(m.id)) {
         autoTranslatedRef.current.add(m.id);
-        translateMessage(m.id);
+        translateMessage(m.id, true);
       }
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -3400,6 +3523,30 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
         </div>
       </div>
 
+      {String(conv?.conversationType) === "wholesale" && conv && "myRole" in conv && conv.myRole === "seller" && !isRestricted && (
+        <div className="shrink-0 px-3 py-2">
+          <button
+            type="button"
+            data-testid="wholesale-send-quote"
+            onClick={() => setLocation(`/wholesale/devis?conversationId=${convId}&buyerId=${conv.otherUserId}&client=${encodeURIComponent(conv.otherUserName || "")}`)}
+            className="rounded-full bg-emerald-800 px-4 py-2 text-sm font-semibold text-white"
+          >
+            Envoyer un devis
+          </button>
+        </div>
+      )}
+      {String(conv?.conversationType) === "services_digital" && conv && "myRole" in conv && conv.myRole === "seller" && !isRestricted && (
+        <>
+          <DigitalPaymentRequest key={`quote-${convId}`} conversationId={convId} onSent={() => {
+            void refetchMessages();
+            void queryClient.invalidateQueries({ queryKey: getGetConversationsQueryKey() });
+          }} />
+          <DigitalInvoice key={convId} conversationId={convId} onSent={() => {
+            void refetchMessages();
+            void queryClient.invalidateQueries({ queryKey: getGetConversationsQueryKey() });
+          }} />
+        </>
+      )}
       {/* Compact product / promo-video / services context */}
       {(conv?.listingId || conv?.servicesBusinessId || conv?.conversationType === "services") && (
         <div style={{

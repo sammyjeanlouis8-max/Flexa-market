@@ -1,3 +1,6 @@
+import { Alert } from "react-native";
+import * as Browser from "expo-web-browser";
+import { createStripeConnectDashboardLink } from "@/lib/stripeConnectApi";
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
@@ -36,24 +39,24 @@ const TONE_BG = {
 } as const;
 
 const LINKS: Link[] = [
-  { section: "Sell", label: "Add a product", href: "/sell", icon: "plus-square", tone: "emerald" },
-  { section: "Sell", label: "My videos", href: "/my-videos", icon: "video", tone: "violet" },
-  { section: "Sell", label: "My boosts", href: "/my-boosts", icon: "zap", tone: "orange" },
-  { section: "Sell", label: "My Drafts", href: "/my-drafts", icon: "file-text", tone: "violet" },
-  { section: "Sell", label: "My listings", href: "/my-listings", icon: "package", tone: "amber" },
-  { section: "Sell", label: "Analytics & Statistics", href: "/analytics", icon: "bar-chart-2", tone: "blue" },
-  { section: "Account", label: "Profile & Identity", href: "/edit-profile", icon: "user", tone: "blue" },
-  { section: "Account", label: "Country & Region", href: "/settings", icon: "globe", tone: "emerald" },
-  { section: "Account", label: "Security & Login", href: "/settings/security", icon: "lock", tone: "violet" },
-  { section: "Account", label: "Delivery addresses", href: "/addresses", icon: "map-pin", tone: "blue" },
-  { section: "Account", label: "Orders & delivery tracking", href: "/orders", icon: "truck", tone: "emerald" },
-  { section: "Account", label: "My Favorites", href: "/favorites", icon: "heart", tone: "rose" },
-  { section: "Account", label: "Notifications", href: "/notifications", icon: "bell", tone: "amber" },
-  { section: "Account", label: "Privacy", href: "/settings/privacy", icon: "eye-off", tone: "slate" },
-  { section: "Account", label: "Appearance & Accessibility", href: "/settings", icon: "sliders", tone: "slate" },
-  { section: "Support", label: "Help & Support", href: "/settings/help", icon: "help-circle", tone: "blue" },
-  { section: "Support", label: "Settings", href: "/settings", icon: "settings", tone: "slate" },
-  { section: "Support", label: "Delete account", href: "/delete-account", icon: "trash-2", tone: "rose" },
+  { section:"tabSell", label:"market_openStripeDashboard", href:"/settings/payments#stripe", icon:"external-link",tone:"violet" },
+  { section:"tabSell", label:"product_salesTab", href:"/sales",icon:"trending-up",tone:"emerald" },
+  { section: "tabSell", label: "uiAdd", href: "/sell", icon: "plus-square", tone: "emerald" },
+  { section: "tabSell", label: "uiVideos", href: "/my-videos", icon: "video", tone: "violet" },
+  { section: "tabSell", label: "uiBoosts", href: "/my-boosts", icon: "zap", tone: "orange" },
+  { section: "tabSell", label: "uiDrafts", href: "/my-drafts", icon: "file-text", tone: "violet" },
+  { section: "tabSell", label: "myListings", href: "/my-listings", icon: "package", tone: "amber" },
+  { section: "tabSell", label: "uiStats", href: "/analytics", icon: "bar-chart-2", tone: "blue" },
+  { section: "sAccount", label: "sEditProfile", href: "/edit-profile", icon: "user", tone: "blue" },
+  { section: "sAccount", label: "sPasswordSecurity", href: "/settings/security", icon: "lock", tone: "violet" },
+  { section: "sAccount", label: "uiAddresses", href: "/addresses", icon: "map-pin", tone: "blue" },
+  { section: "sAccount", label: "myOrders", href: "/orders", icon: "truck", tone: "emerald" },
+  { section: "sAccount", label: "myFavorites", href: "/favorites", icon: "heart", tone: "rose" },
+  { section: "sAccount", label: "sNotifications", href: "/notifications", icon: "bell", tone: "amber" },
+  { section: "sAccount", label: "uiPrivacy", href: "/settings/privacy", icon: "eye-off", tone: "slate" },
+  { section: "sSupport", label: "sHelpSupport", href: "/settings/help", icon: "help-circle", tone: "blue" },
+  { section: "sSupport", label: "mySettings", href: "/settings", icon: "settings", tone: "slate" },
+  { section: "sSupport", label: "uiDelete", href: "/delete-account", icon: "trash-2", tone: "rose" },
 ];
 
 export default function ProfileTab() {
@@ -92,12 +95,31 @@ export default function ProfileTab() {
     [t],
   );
 
-  const sections = ["Sell", "Account", "Support"] as const;
+  const sections = ["tabSell", "sAccount", "sSupport"] as const;
   const countryFlag = user?.country ? (COUNTRY_FLAGS[user.country] ?? "🌍") : (COUNTRY_FLAGS[country] ?? "🌍");
 
-  const openLink = (href: string) => {
+  const allowStripe = !!user?.country && !/^(ht|ha[iï]ti|ayiti)$/i.test(user.country.trim());
+  const stripeBusy = React.useRef(false);
+  const liveToken = React.useRef(token);
+  liveToken.current = token;
+  const openLink = async (href: string) => {
     if (!token && href !== "/settings" && !href.startsWith("/settings/help")) {
       router.push("/auth/login");
+      return;
+    }
+    if (href === "/settings/payments#stripe" && token) {
+      if(!allowStripe || stripeBusy.current) return;
+      stripeBusy.current=true;
+      try {
+        const {url}=await createStripeConnectDashboardLink({token});
+        if(liveToken.current !== token) return;
+        if(new URL(url).origin !== "https://connect.stripe.com") throw Error();
+        await Browser.openBrowserAsync(url);
+      } catch {
+        if(liveToken.current===token) Alert.alert(t("market_connectFailed"),t("market_openStripeDashboard"),[
+          {text:t("common_retry"),onPress:()=>router.push("/settings/payments")}, {text:"OK",style:"cancel"}
+        ]);
+      } finally {stripeBusy.current=false}
       return;
     }
     router.push(href as any);
@@ -157,7 +179,7 @@ export default function ProfileTab() {
           <View style={styles.guestHero}>
             <Text style={styles.heroName}>{t("tabAccount")}</Text>
             <Text style={styles.heroMuted}>
-              Sign in to buy, sell, chat, and track orders in {country}.
+              {t("uiGuest")} {country}.
             </Text>
           </View>
         )}
@@ -192,7 +214,6 @@ export default function ProfileTab() {
                   />
                   <Text
                     style={[styles.quickLabel, qa.filled && styles.quickLabelFilled]}
-                    numberOfLines={2}
                   >
                     {qa.label}
                   </Text>
@@ -212,23 +233,25 @@ export default function ProfileTab() {
               style={styles.primaryBtn}
               onPress={() => router.push("/auth/login")}
             >
-              <Text style={styles.primaryBtnText}>Sign in</Text>
+              <Text style={styles.primaryBtnText}>{t("uiSignIn")}</Text>
             </Pressable>
             <Pressable
               testID="auto-profile-806b9a35"
               style={styles.linkBtn}
               onPress={() => router.push("/auth/register")}
             >
-              <Text style={styles.linkBtnText}>Create an account</Text>
+              <Text style={styles.linkBtnText}>{t("uiRegister")}</Text>
             </Pressable>
           </View>
         )}
 
         {sections.map((section) => {
-          const items = LINKS.filter((l) => l.section === section);
+          const items = LINKS.filter((l) =>
+            l.section === section && (allowStripe || l.href !== "/settings/payments#stripe") && !(user && token && quickActions.some((action) => action.href === l.href))
+          );
           return (
             <View key={section} style={styles.block}>
-              <Text style={styles.section}>{section}</Text>
+              <Text style={styles.section}>{t(section)}</Text>
               <View style={styles.list}>
                 {items.map((item, idx) => {
                   const tone = TONE_BG[item.tone];
@@ -242,7 +265,7 @@ export default function ProfileTab() {
                       <View style={[styles.iconTile, { backgroundColor: tone.bg }]}>
                         <Feather name={item.icon} size={17} color={tone.fg} />
                       </View>
-                      <Text style={styles.rowLabel}>{item.label}</Text>
+                      <Text style={styles.rowLabel}>{t(item.label)}</Text>
                       <Feather name="chevron-right" size={18} color="#94A3B8" />
                     </Pressable>
                   );
@@ -340,10 +363,11 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   quickTile: {
+    flexDirection: "row",
     width: "47%",
     flexGrow: 1,
-    minHeight: 76,
-    borderRadius: 16,
+    minHeight: 60,
+    borderRadius: 12,
     backgroundColor: MINT,
     borderWidth: 1,
     borderColor: "#A7F3D0",
@@ -351,15 +375,16 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 6,
     paddingHorizontal: 8,
-    paddingVertical: 12,
+    paddingVertical: 8,
   },
   quickTileFilled: {
     backgroundColor: FOREST_DARK,
     borderColor: FOREST_DARK,
   },
   quickLabel: {
-    fontSize: 11,
-    fontWeight: "800",
+    flexShrink: 1,
+    fontSize: 13,
+    fontWeight: "700",
     color: FOREST_DARK,
     textAlign: "center",
   },

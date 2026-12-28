@@ -36,6 +36,24 @@ export function musicAndroidIntentUrl(trackId: string | number): string {
   );
 }
 
+export function wholesaleNativeDeepLink(productId: string | number): string {
+  return `${FLEXA_APP_SCHEME}://wholesale/products/${encodeURIComponent(String(productId))}`;
+}
+
+export function wholesaleAndroidIntentUrl(productId: string | number): string {
+  const path = `wholesale/products/${encodeURIComponent(String(productId))}`;
+  const fallback = encodeURIComponent(FLEXA_ANDROID_PLAY_STORE_URL);
+  return (
+    `intent://${path}#Intent;scheme=${FLEXA_APP_SCHEME};` +
+    `package=${FLEXA_ANDROID_PACKAGE};S.browser_fallback_url=${fallback};end`
+  );
+}
+
+/** Canonical share URL that returns OG meta for crawlers and redirects humans. */
+export function wholesaleShareUrl(productId: string | number, origin = "https://flexamarket.com"): string {
+  return `${origin.replace(/\/$/, "")}/api/og/wholesale/${encodeURIComponent(String(productId))}`;
+}
+
 export function storeUrlForPlatform(platform: MobilePlatform): string | null {
   if (platform === "ios") return FLEXA_IOS_APP_STORE_URL;
   if (platform === "android") return FLEXA_ANDROID_PLAY_STORE_URL;
@@ -57,11 +75,11 @@ export type OpenMusicNativeOptions = {
  * installed, send the user to the correct store after a short delay.
  * Returns a cancel function (clear timers / listeners).
  */
-export function openMusicInNativeApp(
-  trackId: string | number,
+function openPathInNativeApp(
+  openHref: { android: string; ios: string },
   opts: OpenMusicNativeOptions = {},
 ): () => void {
-  if (!musicEnabled() || typeof window === "undefined") return () => {};
+  if (typeof window === "undefined") return () => {};
 
   const platform = detectMobilePlatform();
   const storeFallback = opts.storeFallback !== false;
@@ -94,9 +112,9 @@ export function openMusicInNativeApp(
   window.addEventListener("blur", onHidden);
 
   if (platform === "android") {
-    window.location.href = musicAndroidIntentUrl(trackId);
+    window.location.href = openHref.android;
   } else if (platform === "ios") {
-    window.location.href = musicNativeDeepLink(trackId);
+    window.location.href = openHref.ios;
   } else {
     cleanup();
     return () => {};
@@ -113,4 +131,31 @@ export function openMusicInNativeApp(
   }
 
   return cleanup;
+}
+
+export function openMusicInNativeApp(
+  trackId: string | number,
+  opts: OpenMusicNativeOptions = {},
+): () => void {
+  if (!musicEnabled()) return () => {};
+  return openPathInNativeApp(
+    {
+      android: musicAndroidIntentUrl(trackId),
+      ios: musicNativeDeepLink(trackId),
+    },
+    opts,
+  );
+}
+
+export function openWholesaleInNativeApp(
+  productId: string | number,
+  opts: OpenMusicNativeOptions = {},
+): () => void {
+  return openPathInNativeApp(
+    {
+      android: wholesaleAndroidIntentUrl(productId),
+      ios: wholesaleNativeDeepLink(productId),
+    },
+    opts,
+  );
 }

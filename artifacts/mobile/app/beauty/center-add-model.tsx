@@ -1,3 +1,5 @@
+import { resolveBeautyPrimarySlug } from "@/lib/beautyServiceStylesCatalog";
+import { MarketplaceDynamicForm } from "@/components/marketplace/MarketplaceDynamicForm";
 /**
  * Séduire Beauty — Add Model (3-step Pro Max wizard).
  * Reuses createBeautyService + NativePhotoField (Wasabi uploads).
@@ -78,6 +80,8 @@ export default function BeautyCenterAddModelScreen() {
 
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
+  const [attributes, setAttributes] = useState<Record<string, unknown>>({});
+  const [primarySlug,setPrimarySlug] = useState("beauty-studio");
   const [categoryId, setCategoryId] = useState("");
   const [subcategoryId, setSubcategoryId] = useState("");
   const [photos, setPhotos] = useState<string[]>([]);
@@ -109,6 +113,7 @@ export default function BeautyCenterAddModelScreen() {
         const slugs = ((data.business as any)?.categories || [])
           .map((c: { slug?: string }) => c.slug)
           .filter(Boolean) as string[];
+        setPrimarySlug(resolveBeautyPrimarySlug(data.business.businessType, slugs));
         setStyleCategories(stylesForPrimaryCategories(data.business.businessType, slugs));
         if (data.business.homeServiceAvailable) {
           setLocation((prev) => (prev === "at_business" ? "both" : prev));
@@ -226,6 +231,9 @@ export default function BeautyCenterAddModelScreen() {
         imageUrl: cover,
         imageUrls: validPhotos.slice(0, 6),
         categorySlug: categoryId,
+        primaryCategorySlug: primarySlug,
+        categoryAttributes: attributes,
+        requireCategoryForm: true,
         subcategorySlug: subcategoryId,
         serviceLocation: location,
         acceptedPaymentModes: paymentModes,
@@ -425,6 +433,7 @@ export default function BeautyCenterAddModelScreen() {
               placeholderTextColor={MUTED}
             />
 
+            <MarketplaceDynamicForm module="beauty" categorySlug={primarySlug} purpose="publish" values={attributes} onChange={setAttributes}/>
             <Text style={styles.label}>{t("common_category") || "Category"} *</Text>
             <View style={styles.chipWrap}>
               {styleCategories.map((c) => {

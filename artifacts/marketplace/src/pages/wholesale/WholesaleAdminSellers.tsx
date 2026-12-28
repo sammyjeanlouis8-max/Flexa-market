@@ -1,34 +1,23 @@
-import { useEffect, useState } from "react";
-import { WholesaleSimplePage } from "@/pages/wholesale/WholesaleSimplePage";
+import { useState } from "react";
 import { fetchWholesaleAdminSellers } from "@/lib/wholesaleApi";
+import { WholesaleAdminList } from "./WholesaleAdminList";
 
 export default function WholesaleAdminSellers() {
-  const [items, setItems] = useState<Array<{ title: string; meta: string; badge?: string; href?: string }>>([]);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    void fetchWholesaleAdminSellers()
-      .then((rows) =>
-        setItems(
-          rows.map((r) => ({
-            title: r.sellerName || `Seller #${r.sellerId}`,
-            meta: `${r.warehouses} warehouses · ${r.verificationStatus}`,
-            badge: r.verified > 0 ? "verified" : "pending",
-            href: `/wholesale/admin/warehouses`,
-          })),
-        ),
-      )
-      .catch((e) => setError(e?.message || "Failed"));
-  }, []);
-
+  const [page, setPage] = useState(1);
   return (
-    <WholesaleSimplePage
+    <WholesaleAdminList
       titleKey="wholesale.adminSellers"
-      title="Admin · sellers"
-      requireAuth
-      items={items}
+      subtitleKey="wholesale.adminSubtitle"
+      load={() => fetchWholesaleAdminSellers(page)}
+      pagination={{ page, setPage, pages: data => data.rows.length ? page + Number(data.hasMore) : Math.max(1, page - 1) }}
+      items={({ rows }) => rows.map(r => ({
+        title: r.sellerName || `Seller #${r.sellerId}`,
+        meta: `${r.warehouses} warehouses · ${r.verificationStatus}`,
+        badge: r.verified > 0 ? "verified" : "pending",
+        href: `/wholesale/admin/warehouses`,
+      }))}
       emptyTitle="No seller queue"
-      emptyBody={error || "Verified wholesale sellers from live warehouse review will appear here. Demo seller cards are not shown."}
+      emptyBody="No sellers are awaiting review."
     />
   );
 }

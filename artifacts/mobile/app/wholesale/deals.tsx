@@ -2,6 +2,7 @@ import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
+import { useLanguage } from "@/context/LanguageContext";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { fetchInquiries, formatMoney } from "@/lib/wholesaleApi";
@@ -10,6 +11,7 @@ import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 type Row = Awaited<ReturnType<typeof fetchInquiries>>[number] & { quotedUnitPrice?: number | null };
 
 export default function ClosedDealsScreen() {
+  const { t } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
   const [rows, setRows] = useState<Row[]>([]);
@@ -41,7 +43,7 @@ export default function ClosedDealsScreen() {
 
   return (
     <WholesaleGate>
-      <WholesaleShell title="Closed deals" subtitle="Inquiries marked closed — chat-only, no checkout">
+      <WholesaleShell title={t("wholesale_titleClosedDeals") || "Closed deals"} subtitle={t("wholesale_subtitleClosedDeals") || "Inquiries marked closed — chat-only, no checkout"}>
         {loading ? (
           <ActivityIndicator color={T.accent} />
         ) : error ? (

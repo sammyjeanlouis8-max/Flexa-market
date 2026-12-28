@@ -60,6 +60,7 @@ export type AutopartsListing = {
   id: number;
   storeId: number;
   categoryId?: number | null;
+  categoryAttributes?: Record<string, unknown>;
   title: string;
   description: string;
   imageUrls?: string[];
@@ -247,15 +248,17 @@ export async function fetchAutopartsStores(params?: {
   };
 }
 
-export async function fetchAutopartsStore(id: number | string): Promise<AutopartsStore> {
-  const detail = await fetchAutopartsStoreDetail(id);
+export async function fetchAutopartsStore(id: number | string, country?: string | null): Promise<AutopartsStore> {
+  const detail = await fetchAutopartsStoreDetail(id, country);
   return detail.store;
 }
 
 export async function fetchAutopartsStoreDetail(
   id: number | string,
+  country?: string | null,
 ): Promise<{ store: AutopartsStore; listings: AutopartsListing[] }> {
-  const res = await fetch(`/api/autoparts/stores/${id}`, { headers: authHeaders() });
+  const qs = country ? `?country=${encodeURIComponent(country)}` : "";
+  const res = await fetch(`/api/autoparts/stores/${encodeURIComponent(String(id))}${qs}`, { headers: authHeaders() });
   const data = await parseJson<{ store?: any; listings?: any[] }>(res, "Failed to load store");
   return {
     store: normalizeStore(data.store ?? data),
@@ -274,6 +277,9 @@ export async function fetchAutopartsSearch(params: {
   vehicleMake?: string;
   vehicleModel?: string;
   vehicleYear?: number;
+  vehicleTrim?: string;
+  vehicleEngine?: string;
+  listingId?: number;
   limit?: number;
 }): Promise<{ listings: AutopartsListing[]; stores?: AutopartsStore[] }> {
   const qs = new URLSearchParams();
@@ -863,10 +869,18 @@ export async function replyToAutopartsReview(id: number, reply: string): Promise
   return data.review;
 }
 
+export type AutopartsCurrencyRevenue = {
+  currency: string;
+  total: number;
+  breakdown?: { collected?: number; outstanding?: number; refunded?: number };
+  series: Array<{ day: string; total: number; count: number }>;
+};
+
 export async function fetchAutopartsCenterRevenue(
   storeId: number,
   params?: { from?: string; to?: string },
 ): Promise<{
+  byCurrency?: AutopartsCurrencyRevenue[];
   currency: string;
   total: number;
   totalMinor?: number;

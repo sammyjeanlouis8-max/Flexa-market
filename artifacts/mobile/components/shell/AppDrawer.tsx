@@ -110,6 +110,17 @@ function isPathActive(pathname: string, href: string): boolean {
 }
 
 function goPath(router: ReturnType<typeof useRouter>, href: string) {
+  if (href === "/search" || href === "/search?boosted=true") {
+    router.navigate({
+      pathname: "/search",
+      params: {
+        category: "all",
+        boosted: href.includes("boosted=true") ? "true" : "false",
+        browseIntent: String(Date.now()),
+      },
+    } as any);
+    return;
+  }
   router.push(href as any);
 }
 
@@ -428,6 +439,7 @@ export function AppDrawer() {
               </View>
             </View>
             <Pressable
+              hitSlop={8}
               onPress={closeDrawer}
               style={styles.closeBtn}
               accessibilityLabel="Close menu"

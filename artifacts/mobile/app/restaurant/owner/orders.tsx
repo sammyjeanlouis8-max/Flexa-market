@@ -2,6 +2,7 @@ import { useLocalSearchParams } from "expo-router";
 import React, { useCallback, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -30,10 +31,10 @@ import {
 import { restaurantTheme as T } from "@/lib/restaurantTheme";
 
 const NEXT: Record<string, string[]> = {
-  pending_payment: ["canceled"],
-  order_placed: ["confirmed", "rejected", "canceled"],
-  pending: ["confirmed", "rejected", "canceled"],
-  confirmed: ["preparing", "canceled"],
+  pending_payment: [],
+  order_placed: ["confirmed", "rejected"],
+  pending: ["confirmed", "rejected"],
+  confirmed: ["preparing"],
   preparing: ["ready_for_pickup", "out_for_delivery"],
   ready_for_pickup: ["out_for_delivery"],
   out_for_delivery: [],
@@ -54,6 +55,7 @@ export default function OwnerOrdersScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const actionLock = React.useRef(false);
   const [pinByOrder, setPinByOrder] = useState<Record<number, string>>({});
   const [staff, setStaff] = useState<Array<{ id: number; displayName: string; phone: string; active: boolean }>>([]);
 
@@ -76,30 +78,45 @@ export default function OwnerOrdersScreen() {
   );
 
   async function setStatus(id: number, status: string) {
+    if (!token || actionLock.current) return;
+    actionLock.current = true;
+    setError(null);
     try {
       const updated = await patchOrderStatus(id, status, { token: token! });
       setOrders((prev) => prev.map((o) => (o.id === id ? updated : o)));
     } catch (e: any) {
-      setError(e?.message || "Update failed");
+      setError(e?.message || t("restaurant_updateErrorLabel"));
+    } finally {
+      actionLock.current = false;
     }
   }
 
   async function confirmPin(id: number) {
     const pin = pinByOrder[id] || "";
+    if (!token || actionLock.current) return;
+    actionLock.current = true;
+    setError(null);
     try {
       const updated = await confirmRestaurantOrderPin(id, pin, { token: token! });
       setOrders((prev) => prev.map((o) => (o.id === id ? updated : o)));
     } catch (e: any) {
-      setError(e?.message || "Invalid PIN");
+      setError(e?.message || t("restaurant_pinErrorLabel"));
+    } finally {
+      actionLock.current = false;
     }
   }
 
   async function refund(id: number) {
+    if (!token || actionLock.current) return;
+    actionLock.current = true;
+    setError(null);
     try {
       const updated = await refundRestaurantOrder(id, { token: token! }, "Owner refund");
       setOrders((prev) => prev.map((o) => (o.id === id ? updated : o)));
     } catch (e: any) {
-      setError(e?.message || "Refund failed");
+      setError(e?.message || t("restaurant_refundErrorLabel"));
+    } finally {
+      actionLock.current = false;
     }
   }
 
@@ -118,10 +135,9 @@ export default function OwnerOrdersScreen() {
         }
       >
         <Text style={styles.note}>{t("restaurant_deliveryManagedByBusiness")}</Text>
+        {error && <Text style={styles.err}>{error}</Text>}
         {loading ? (
           <ActivityIndicator color={T.accent} />
-        ) : error ? (
-          <Text style={styles.err}>{error}</Text>
         ) : orders.length === 0 ? (
           <Text style={styles.muted}>{t("restaurant_noOrders")}</Text>
         ) : (
@@ -129,11 +145,11 @@ export default function OwnerOrdersScreen() {
             <View key={o.id} style={styles.card}>
               <View style={styles.rowBetween}>
                 <Text style={styles.title}>#{o.id}</Text>
-                <Text style={styles.badge}>{statusLabel(o.status)}</Text>
+                <Text style={styles.badge}>{statusLabel(o.status, t)}</Text>
               </View>
               <Text style={styles.muted}>
-                {formatMoney(o.total, o.currency)} · {deliveryMethodCustomerLabel(o.deliveryMethod, o.fulfillment)}
-                {o.paymentStatus ? ` · ${o.paymentStatus}` : ""}
+                {formatMoney(o.total, o.currency)} · {deliveryMethodCustomerLabel(o.deliveryMethod, o.fulfillment, t)}
+                {o.paymentStatus ? ` · ${statusLabel(o.paymentStatus, t)}` : ""}
               </Text>
               <Text style={styles.muted}>{new Date(o.createdAt).toLocaleString()}</Text>
               <View style={styles.row}>
@@ -148,12 +164,12 @@ export default function OwnerOrdersScreen() {
                   })
                   .map((s) => (
                     <Pressable testID="auto-orders-af88aabf" key={s} style={styles.mini} onPress={() => void setStatus(o.id, s)}>
-                      <Text style={styles.miniText}>{statusLabel(s)}</Text>
+                      <Text style={styles.miniText}>{t("restaurant_action_" + s)}</Text>
                     </Pressable>
                   ))}
                 {o.fulfillment === "pickup" && o.status === "ready_for_pickup" ? (
                   <Pressable testID="auto-orders-37baea07" style={styles.mini} onPress={() => void setStatus(o.id, "completed")}>
-                    <Text style={styles.miniText}>{statusLabel("completed")}</Text>
+                    <Text style={styles.miniText}>{t("restaurant_action_completed")}</Text>
                   </Pressable>
                 ) : null}
               </View>
@@ -168,10 +184,10 @@ export default function OwnerOrdersScreen() {
                       onPress={() => {
                         void assignRestaurantOrderStaff(o.id, s.id, { token: token! })
                           .then((updated) => setOrders((prev) => prev.map((x) => (x.id === o.id ? updated : x))))
-                          .catch((e: any) => setError(e?.message || "Assign failed"));
+                          .catch((e: any) => setError(e?.message || t("restaurant_assignErrorLabel")));
                       }}
                     >
-                      <Text style={styles.miniText}>Assign {s.displayName}</Text>
+                      <Text style={styles.miniText}>{t("restaurant_assignLabel")} {s.displayName}</Text>
                     </Pressable>
                   ))}
                 </View>
@@ -181,7 +197,7 @@ export default function OwnerOrdersScreen() {
                   <TextInput
                     value={pinByOrder[o.id] || ""}
                     onChangeText={(v) => setPinByOrder((p) => ({ ...p, [o.id]: v }))}
-                    placeholder="Confirm PIN"
+                    placeholder={t("restaurant_pinLabel")}
                     placeholderTextColor={T.muted}
                     style={styles.input}
                     keyboardType="number-pad"
@@ -195,17 +211,21 @@ export default function OwnerOrdersScreen() {
                       onPress={() => {
                         void reportRestaurantFailedDelivery(o.id, "Failed delivery attempt", { token: token! })
                           .then((updated) => setOrders((prev) => prev.map((x) => (x.id === o.id ? updated : x))))
-                          .catch((e: any) => setError(e?.message || "Report failed"));
+                          .catch((e: any) => setError(e?.message || t("restaurant_reportErrorLabel")));
                       }}
                     >
-                      <Text style={styles.miniText}>Failed</Text>
+                      <Text style={styles.miniText}>{t("restaurant_failedLabel")}</Text>
                     </Pressable>
                   ) : null}
                 </View>
               ) : null}
-              {["completed", "delivered", "order_placed", "confirmed"].includes(o.status) ? (
-                <Pressable testID="auto-orders-66e2a8fb" onPress={() => void refund(o.id)}>
-                  <Text style={styles.refund}>{t("restaurant_refund") || "Refund"}</Text>
+              {o.paymentStatus === "paid" && ["completed", "delivered", "order_placed", "confirmed", "rejected", "canceled"].includes(o.status) ? (
+                <Pressable testID="auto-orders-66e2a8fb" accessibilityRole="button" style={{minHeight:44}} onPress={() => Alert.alert(
+                  t("restaurant_refundQuestion"), "#" + o.id, [
+                    {text:t("restaurant_action_cancelled"),style:"cancel"},
+                    {text:t("restaurant_refundAction"),style:"destructive",onPress:() => void refund(o.id)},
+                  ])}>
+                  <Text style={styles.refund}>{t("restaurant_refundAction")}</Text>
                 </Pressable>
               ) : null}
             </View>
@@ -229,7 +249,7 @@ const styles = StyleSheet.create({
   rowBetween: { flexDirection: "row", justifyContent: "space-between" },
   title: { fontWeight: "900", color: T.ink },
   badge: {
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: "800",
     textTransform: "uppercase",
     color: T.accent,
@@ -242,12 +262,13 @@ const styles = StyleSheet.create({
   muted: { marginTop: 4, fontSize: 12, color: T.muted },
   row: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 10 },
   mini: {
+    minHeight: 44, justifyContent: "center",
     backgroundColor: "rgba(26,107,71,0.08)",
     borderRadius: 10,
     paddingHorizontal: 8,
     paddingVertical: 6,
   },
-  miniText: { fontSize: 10, fontWeight: "800", color: T.accent },
+  miniText: { fontSize: 12, fontWeight: "800", color: T.accent },
   pinRow: { flexDirection: "row", gap: 8, marginTop: 10, alignItems: "center" },
   input: {
     flex: 1,

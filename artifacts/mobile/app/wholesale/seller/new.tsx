@@ -1,3 +1,6 @@
+import { catalogText } from "../../../../../lib/wholesale/catalog";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { MarketplaceDynamicForm } from "@/components/marketplace/MarketplaceDynamicForm";
 /**
  * Native Add Wholesale Product — high priority.
  * Photos via NativePhotoField (Android Photo Picker / iOS PHPicker). Optional video via
@@ -70,10 +73,10 @@ function emptyDraft(): WholesaleProductDraft {
     description: "",
     unitPrice: "",
     currency: defaultCurrencyForCountry("Haiti"),
-    minOrderQty: "5",
-    stockQuantity: "100",
+    minOrderQty: "",
+    stockQuantity: "",
     wholesaleUnitType: "carton",
-    itemsPerPackage: "12",
+    itemsPerPackage: "",
     quantityIncrement: "1",
     category: "",
     subcategory: "",
@@ -92,8 +95,10 @@ function emptyDraft(): WholesaleProductDraft {
 }
 
 export default function WholesaleSellerNewScreen() {
+  const insets = useSafeAreaInsets();
   const { token } = useAuth();
-  const { t } = useLanguage();
+  const { t,lang } = useLanguage();
+  const copy=catalogText(lang);
   const router = useRouter();
   const mounted = useRef(true);
   const [draft, setDraft] = useState<WholesaleProductDraft>(emptyDraft());
@@ -304,6 +309,9 @@ export default function WholesaleSellerNewScreen() {
     return current;
   };
 
+  const countsReady = [draft.minOrderQty,draft.itemsPerPackage,draft.quantityIncrement,draft.stockQuantity]
+    .every((value,index)=>value.trim() && Number.isSafeInteger(Number(value)) && Number(value)>=[2,1,1,0][index]);
+
   const validateForPublish = (): string | null => {
     const publishWarehouse = resolvedPublishWarehouse();
     if (!draft.warehouseId && !publishWarehouse) {
@@ -326,6 +334,7 @@ export default function WholesaleSellerNewScreen() {
     }
     if (draft.title.trim().length < 3) return "Enter a product title (at least 3 characters).";
     if (!draft.category.trim()) return "Category is required.";
+    if (!countsReady) return copy("quantities");
     const packCheck = validateWholesalePublishFields({
       wholesaleUnitType: draft.wholesaleUnitType,
       itemsPerPackage: draft.itemsPerPackage,
@@ -361,14 +370,16 @@ export default function WholesaleSellerNewScreen() {
     return {
       title: draft.title.trim(),
       description: draft.description.trim(),
-      unitPrice: price > 0 ? price : 0.01,
+      unitPrice: price,
       currency: (draft.currency || "USD").toUpperCase(),
-      minOrderQty: Math.max(2, Math.floor(Number(draft.minOrderQty) || 5)),
-      stockQuantity: Math.max(0, Math.floor(Number(draft.stockQuantity) || 0)),
+      minOrderQty: Number(draft.minOrderQty),
+      stockQuantity: Number(draft.stockQuantity),
       wholesaleUnitType: pack,
-      itemsPerPackage: Math.max(1, Math.floor(Number(draft.itemsPerPackage) || 1)),
-      quantityIncrement: Math.max(1, Math.floor(Number(draft.quantityIncrement) || 1)),
+      itemsPerPackage: Number(draft.itemsPerPackage),
+      quantityIncrement: Number(draft.quantityIncrement),
       category: draft.category.trim() || null,
+      categoryAttributes: draft.categoryAttributes,
+      requireCategoryForm: status === "active",
       subcategory: draft.subcategory.trim() || undefined,
       warehouseId: draft.warehouseId || (verifiedWarehouses.length === 1 ? verifiedWarehouses[0].id : null),
       sku: draft.sku || null,
@@ -380,8 +391,8 @@ export default function WholesaleSellerNewScreen() {
       status,
       tiers: draft.tiers
         .map((t) => ({
-          minQuantity: Math.max(1, Math.floor(Number(t.minQuantity) || 1)),
-          maxQuantity: t.maxQuantity.trim() ? Math.floor(Number(t.maxQuantity)) : null,
+          minQuantity: Number(t.minQuantity),
+          maxQuantity: t.maxQuantity.trim() ? Number(t.maxQuantity) : null,
           unitPrice: Number(t.unitPrice),
         }))
         .filter((t) => Number.isFinite(t.unitPrice) && t.unitPrice > 0),
@@ -394,13 +405,13 @@ export default function WholesaleSellerNewScreen() {
     setSavingDraft(true);
     try {
       await persist(draft, doneUrls);
-      if (draft.title.trim().length >= 3) {
+      if (draft.title.trim().length >= 3 && countsReady && Number(draft.unitPrice)>0 && draft.category) {
         await createWholesaleProduct(buildPayload("draft"), { token });
         await clearWholesaleDraft();
-        Alert.alert("Draft saved", "Recoverable from Seller → Drafts.");
+        Alert.alert(copy("draft"),t("wholesale_titleDrafts"));
         router.replace("/wholesale/seller/drafts");
       } else {
-        Alert.alert("Local draft saved", "Title needed to sync a server draft.");
+        Alert.alert(copy("draft"),copy("localDraft"));
       }
     } catch (e: any) {
       setValidation(e?.message || "Draft save failed — local draft kept.");
@@ -444,12 +455,12 @@ export default function WholesaleSellerNewScreen() {
   return (
     <WholesaleGate>
       <WholesaleShell
-        title="Add wholesale product"
-        subtitle="Photo · warehouse · wholesale pricing"
+        title={t("wholesale_titleAddProduct") || "Add wholesale product"}
+        subtitle={t("wholesale_subtitleAddProduct") || "Photo · warehouse · wholesale pricing"}
         showHeaderSell={false}
         backHref="/wholesale/seller"
       >
-        <Text style={styles.section}>1 · Verified depot (required first)</Text>
+        <Text style={styles.section}>{t("wholesale_formVerifiedDepot")}</Text>
         <Text style={styles.hint}>
           Add a depot before the product. Publish only works with a verified warehouse in the selling country.
         </Text>
@@ -467,7 +478,7 @@ export default function WholesaleSellerNewScreen() {
               </Text>
             ))}
             <Pressable testID="auto-new-a9c1c1a2" style={styles.linkBtn} onPress={() => router.push("/wholesale/seller/warehouse")}>
-              <Text style={styles.linkBtnText}>Add / manage depots</Text>
+              <Text style={styles.linkBtnText}>{t("wholesale_formAddManageDepots")}</Text>
             </Pressable>
           </View>
         ) : (
@@ -502,7 +513,7 @@ export default function WholesaleSellerNewScreen() {
           </View>
         )}
 
-        <Text style={styles.section}>2 · Photos & video</Text>
+        <Text style={styles.section}>{t("wholesale_formMedia")}</Text>
         <NativePhotoField
           token={token}
           value={imageUrls}
@@ -514,7 +525,7 @@ export default function WholesaleSellerNewScreen() {
           multiple
           required
           showError={!!validation && imageUrls.length < 1}
-          label="Product photos"
+          label={t("wholesale_formProductPhotos")}
           addLabel="Photo Picker"
           helpText="Native photo picker · Take Photo or Choose from Photos · Wasabi upload"
           testID="wholesale-product-photos"
@@ -526,7 +537,7 @@ export default function WholesaleSellerNewScreen() {
             onPress={() => void addVideoClip()}
           >
             <Feather name="video" size={16} color={T.forest} />
-            <Text style={styles.mediaBtnText}>Add Video</Text>
+            <Text style={styles.mediaBtnText}>{t("wholesale_formAddVideo")}</Text>
           </Pressable>
         </View>
         <View style={styles.mediaRow}>
@@ -536,12 +547,12 @@ export default function WholesaleSellerNewScreen() {
               {m.status === "uploading" ? (
                 <Pressable testID="auto-new-941bb5c6" style={styles.overlay} onPress={() => cancelUpload(m)}>
                   <Text style={styles.overlayText}>{Math.round(m.progress)}%</Text>
-                  <Text style={styles.cancelText}>Cancel</Text>
+                  <Text style={styles.cancelText}>{t("wholesale_formCancel")}</Text>
                 </Pressable>
               ) : null}
               {m.status === "error" ? (
                 <Pressable testID="auto-new-73d51192" style={styles.overlay} onPress={() => void uploadOne(m)}>
-                  <Text style={styles.overlayText}>Retry</Text>
+                  <Text style={styles.overlayText}>{t("wholesale_formRetry")}</Text>
                 </Pressable>
               ) : null}
               {m.status === "done" ? (
@@ -553,18 +564,18 @@ export default function WholesaleSellerNewScreen() {
           ))}
         </View>
         {donePhotoUrls.length < 1 ? (
-          <Text style={styles.warn}>At least one valid product photo is required to publish (videos do not count).</Text>
+          <Text style={styles.warn}>{t("wholesale_formPhotoRequired")}</Text>
         ) : null}
 
-        <Field label="Title" value={draft.title} onChange={(v) => updateDraft({ title: v })} placeholder="Rice 50lb bags" />
+        <Field label={t("wholesale_formTitle")} value={draft.title} onChange={(v) => updateDraft({ title: v })} placeholder="Rice 50lb bags" />
         <Field
-          label="Description"
+          label={t("wholesale_formDescription")}
           value={draft.description}
           onChange={(v) => updateDraft({ description: v })}
           placeholder="Bulk depot stock…"
           multiline
         />
-        <Text style={styles.fieldLabel}>Price per package</Text>
+        <Text style={styles.fieldLabel}>{t("wholesale_formPricePerPackage")}</Text>
         <CurrencyPriceField
           country={draft.country || selectedWarehouse?.country || "Haiti"}
           currency={draft.currency || defaultCurrencyForCountry(draft.country || selectedWarehouse?.country)}
@@ -576,7 +587,7 @@ export default function WholesaleSellerNewScreen() {
           style={{ marginBottom: 10 }}
         />
 
-        <Text style={styles.fieldLabel}>Wholesale packaging type</Text>
+        <Text style={styles.fieldLabel}>{t("wholesale_formWholesalePackagingType")}</Text>
         <View style={styles.currencyRow}>
           {WHOLESALE_PACKAGING_TYPES.map((p) => {
             const on = (draft.wholesaleUnitType || "").toLowerCase() === p;
@@ -595,21 +606,21 @@ export default function WholesaleSellerNewScreen() {
 
         <View style={styles.row2}>
           <View style={{ flex: 1 }}>
-            <Field label="Items per package" value={draft.itemsPerPackage} onChange={(v) => updateDraft({ itemsPerPackage: v })} keyboard="number-pad" placeholder="12" />
+            <Field label={t("wholesale_formItemsPerPackage")} value={draft.itemsPerPackage} onChange={(v) => updateDraft({ itemsPerPackage: v })} keyboard="number-pad" placeholder="12" />
           </View>
           <View style={{ flex: 1 }}>
-            <Field label="Qty increment" value={draft.quantityIncrement} onChange={(v) => updateDraft({ quantityIncrement: v })} keyboard="number-pad" placeholder="1" />
+            <Field label={t("wholesale_formQtyIncrement")} value={draft.quantityIncrement} onChange={(v) => updateDraft({ quantityIncrement: v })} keyboard="number-pad" placeholder="1" />
           </View>
         </View>
         <View style={styles.row2}>
           <View style={{ flex: 1 }}>
-            <Field label="Min order (packages)" value={draft.minOrderQty} onChange={(v) => updateDraft({ minOrderQty: v })} keyboard="number-pad" />
+            <Field label={t("wholesale_formMinOrderPackages")} value={draft.minOrderQty} onChange={(v) => updateDraft({ minOrderQty: v })} keyboard="number-pad" />
           </View>
           <View style={{ flex: 1 }}>
-            <Field label="Stock (packages)" value={draft.stockQuantity} onChange={(v) => updateDraft({ stockQuantity: v })} keyboard="number-pad" />
+            <Field label={t("wholesale_formStockPackages")} value={draft.stockQuantity} onChange={(v) => updateDraft({ stockQuantity: v })} keyboard="number-pad" />
           </View>
         </View>
-        <Text style={styles.fieldLabel}>B2B category</Text>
+        <Text style={styles.fieldLabel}>{t("wholesale_formB2BCategory")}</Text>
         <View style={styles.currencyRow}>
           {WHOLESALE_CATEGORIES.map((c) => {
             const on = draft.category === c.slug || draft.category === c.name;
@@ -618,10 +629,10 @@ export default function WholesaleSellerNewScreen() {
                 key={c.slug}
                 testID={`wholesale-category-chip-${c.slug}`}
                 style={[styles.currencyChip, on && styles.currencyChipOn]}
-                onPress={() => updateDraft({ category: c.slug, subcategory: "" })}
+                onPress={() => !on && updateDraft({ category: c.slug, subcategory: "", categoryAttributes: {} })}
               >
                 <Text style={[styles.currencyText, on && styles.currencyTextOn]} numberOfLines={1}>
-                  {c.name}
+                  {copy(c.slug)}
                 </Text>
               </Pressable>
             );
@@ -629,7 +640,7 @@ export default function WholesaleSellerNewScreen() {
         </View>
         {findWholesaleCategory(draft.category) ? (
           <>
-            <Text style={styles.fieldLabel}>Subcategory (optional)</Text>
+            <Text style={styles.fieldLabel}>{t("wholesale_formSubcategoryOptional")}</Text>
             <View style={styles.currencyRow}>
               {findWholesaleCategory(draft.category)!.subcategories.map((s) => {
                 const on = draft.subcategory === s;
@@ -646,20 +657,26 @@ export default function WholesaleSellerNewScreen() {
             </View>
           </>
         ) : null}
-        <Field label="SKU (optional)" value={draft.sku} onChange={(v) => updateDraft({ sku: v })} placeholder="WH-RICE-50" />
+        {findWholesaleCategory(draft.category) && (
+          <MarketplaceDynamicForm module="wholesale" purpose="publish"
+            categorySlug={findWholesaleCategory(draft.category)!.slug}
+            values={draft.categoryAttributes ?? {}}
+            onChange={categoryAttributes => updateDraft({categoryAttributes})} />
+        )}
+        <Field label={t("wholesale_formSkuOptional")} value={draft.sku} onChange={(v) => updateDraft({ sku: v })} placeholder="WH-RICE-50" />
 
-        <Text style={styles.section}>Volume pricing (optional)</Text>
-        <Text style={styles.hint}>Example: 5–9 cartons $120 · 10–19 $110 · 20+ $100 (per package).</Text>
+        <Text style={styles.section}>{t("wholesale_formVolumePricingOptional")}</Text>
+        <Text style={styles.hint}>{t("wholesale_formTierExample")}</Text>
         {draft.tiers.map((tier, i) => (
           <View key={i} style={styles.tierRow}>
             <View style={{ flex: 1 }}>
-              <Field label="Min qty" value={tier.minQuantity} onChange={(v) => updateTier(i, { minQuantity: v })} keyboard="number-pad" />
+              <Field label={t("wholesale_formMinQty")} value={tier.minQuantity} onChange={(v) => updateTier(i, { minQuantity: v })} keyboard="number-pad" />
             </View>
             <View style={{ flex: 1 }}>
-              <Field label="Max qty" value={tier.maxQuantity} onChange={(v) => updateTier(i, { maxQuantity: v })} keyboard="number-pad" placeholder="∞" />
+              <Field label={t("wholesale_formMaxQty")} value={tier.maxQuantity} onChange={(v) => updateTier(i, { maxQuantity: v })} keyboard="number-pad" placeholder="∞" />
             </View>
             <View style={{ flex: 1 }}>
-              <Field label="Unit $" value={tier.unitPrice} onChange={(v) => updateTier(i, { unitPrice: v })} keyboard="decimal-pad" />
+              <Field label={t("wholesale_formUnitPrice")} value={tier.unitPrice} onChange={(v) => updateTier(i, { unitPrice: v })} keyboard="decimal-pad" />
             </View>
             <Pressable testID="auto-new-3256578a" style={styles.tierRemove} onPress={() => removeTier(i)}>
               <Feather name="x" size={16} color={T.danger} />
@@ -668,7 +685,7 @@ export default function WholesaleSellerNewScreen() {
         ))}
         <Pressable testID="auto-new-e092dc45" style={styles.mediaBtn} onPress={addTier}>
           <Feather name="plus" size={16} color={T.forest} />
-          <Text style={styles.mediaBtnText}>Add volume tier</Text>
+          <Text style={styles.mediaBtnText}>{t("wholesale_formAddVolumeTier")}</Text>
         </Pressable>
 
         {warehouses.some((w) => w.verificationStatus === "pending") ? (
@@ -678,7 +695,7 @@ export default function WholesaleSellerNewScreen() {
         ) : null}
 
         <View style={styles.switchRow}>
-          <Text style={styles.switchLabel}>Warehouse pickup</Text>
+          <Text style={styles.switchLabel}>{t("wholesale_formWarehousePickup")}</Text>
           <Switch
             value={draft.offersWarehousePickup}
             onValueChange={(v) => updateDraft({ offersWarehousePickup: v })}
@@ -686,7 +703,7 @@ export default function WholesaleSellerNewScreen() {
           />
         </View>
         <View style={styles.switchRow}>
-          <Text style={styles.switchLabel}>Local delivery (optional)</Text>
+          <Text style={styles.switchLabel}>{t("wholesale_formLocalDeliveryOptional")}</Text>
           <Switch
             value={draft.offersLocalDelivery}
             onValueChange={(v) => updateDraft({ offersLocalDelivery: v })}
@@ -698,7 +715,7 @@ export default function WholesaleSellerNewScreen() {
 
         <Pressable style={styles.previewBtn} onPress={openPreview} testID="wholesale-preview">
           <Feather name="eye" size={16} color={T.forest} />
-          <Text style={styles.previewBtnText}>Preview before publish</Text>
+          <Text style={styles.previewBtnText}>{t("wholesale_formPreviewBeforePublish")}</Text>
         </Pressable>
 
         <Pressable
@@ -710,7 +727,7 @@ export default function WholesaleSellerNewScreen() {
           {publishing ? (
             <ActivityIndicator color={T.white} />
           ) : (
-            <Text style={styles.publishText}>Publish product</Text>
+            <Text style={styles.publishText}>{t("wholesale_formPublishProduct")}</Text>
           )}
         </Pressable>
         <Pressable
@@ -722,23 +739,23 @@ export default function WholesaleSellerNewScreen() {
           {savingDraft ? (
             <ActivityIndicator color={T.forest} />
           ) : (
-            <Text style={styles.draftBtnText}>Save draft</Text>
+            <Text style={styles.draftBtnText}>{t("wholesale_formSaveDraft")}</Text>
           )}
         </Pressable>
-        <Text style={styles.footerNote}>No Buy Now / cart / checkout — buyers message you in chat.</Text>
+        <Text style={styles.footerNote}>{t("wholesale_formChatNote")}</Text>
       </WholesaleShell>
 
       <Modal visible={previewOpen} animationType="slide" onRequestClose={() => setPreviewOpen(false)}>
-        <View style={styles.modalRoot}>
+        <View style={[styles.modalRoot, { paddingTop: insets.top + 12, paddingBottom: insets.bottom }]}>
           <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle}>Product preview</Text>
-            <Pressable testID="auto-new-571c5351" onPress={() => setPreviewOpen(false)}>
+            <Text style={styles.modalTitle}>{t("wholesale_formProductPreview")}</Text>
+            <Pressable hitSlop={2} accessibilityRole="button" accessibilityLabel={t("wholesale_closePicker")} style={styles.closePreview} testID="auto-new-571c5351" onPress={() => setPreviewOpen(false)}>
               <Feather name="x" size={22} color={T.ink} />
             </Pressable>
           </View>
           <ScrollView contentContainerStyle={styles.modalBody}>
             {doneUrls[0] ? (
-              <Image source={{ uri: doneUrls[0] }} style={styles.previewImage} contentFit="cover" />
+              <Image source={{ uri: doneUrls[0] }} style={styles.previewImage} contentFit="contain" />
             ) : null}
             <Text style={styles.previewProductTitle}>{draft.title}</Text>
             <Text style={styles.previewPrice}>
@@ -752,7 +769,7 @@ export default function WholesaleSellerNewScreen() {
             </Text>
             {draft.tiers.length ? (
               <View style={{ marginTop: 12 }}>
-                <Text style={styles.section}>Volume tiers</Text>
+                <Text style={styles.section}>{t("wholesale_formVolumeTiers")}</Text>
                 {draft.tiers.map((t, i) => (
                   <Text key={i} style={styles.previewMeta}>
                     {t.minQuantity}
@@ -762,7 +779,7 @@ export default function WholesaleSellerNewScreen() {
               </View>
             ) : null}
             <Text style={[styles.previewMeta, { marginTop: 12 }]}>{draft.description || "No description"}</Text>
-            <Text style={styles.footerNote}>Buyers contact you in chat to negotiate wholesale orders.</Text>
+            <Text style={styles.footerNote}>{t("wholesale_formBuyerContact")}</Text>
             <Pressable testID="auto-new-4617cad8"
               style={[styles.publish, { marginTop: 16 }]}
               onPress={() => {
@@ -770,7 +787,7 @@ export default function WholesaleSellerNewScreen() {
                 void onPublish();
               }}
             >
-              <Text style={styles.publishText}>Confirm & publish</Text>
+              <Text style={styles.publishText}>{t("wholesale_formConfirmPublish")}</Text>
             </Pressable>
           </ScrollView>
         </View>
@@ -822,6 +839,7 @@ const styles = StyleSheet.create({
   },
   mediaActions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 10 },
   mediaBtn: {
+    minHeight: 44,
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
@@ -845,7 +863,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   overlayText: { color: T.white, fontWeight: "800", fontSize: 12 },
-  cancelText: { color: T.white, fontSize: 10, marginTop: 2, fontWeight: "700" },
+  cancelText: { color: T.white, fontSize: 12, marginTop: 2, fontWeight: "700" },
   doneDot: {
     position: "absolute",
     right: 4,
@@ -867,6 +885,7 @@ const styles = StyleSheet.create({
   field: { marginBottom: 10 },
   fieldLabel: { fontSize: 12, fontWeight: "700", color: T.muted, marginBottom: 4 },
   input: {
+    minHeight: 46,
     backgroundColor: T.white,
     borderRadius: 12,
     borderWidth: StyleSheet.hairlineWidth,
@@ -879,6 +898,7 @@ const styles = StyleSheet.create({
   row2: { flexDirection: "row", gap: 10 },
   currencyRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   currencyChip: {
+    minHeight: 44, justifyContent: "center",
     paddingHorizontal: 10,
     paddingVertical: 8,
     borderRadius: 10,
@@ -959,7 +979,7 @@ const styles = StyleSheet.create({
   },
   draftBtnText: { color: T.forest, fontWeight: "800", fontSize: 14 },
   footerNote: { marginTop: 10, textAlign: "center", fontSize: 12, color: T.muted },
-  modalRoot: { flex: 1, backgroundColor: T.mintSoft, paddingTop: 54 },
+  modalRoot: { flex: 1, backgroundColor: T.mintSoft },
   modalHeader: {
     flexDirection: "row",
     alignItems: "center",
@@ -967,7 +987,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingBottom: 12,
   },
-  modalTitle: { fontSize: 18, fontWeight: "800", color: T.ink },
+  closePreview: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+  modalTitle: { flexShrink: 1, fontSize: 18, fontWeight: "800", color: T.ink },
   modalBody: { padding: 16, paddingBottom: 40 },
   previewImage: { width: "100%", height: 220, borderRadius: 16, backgroundColor: T.mint },
   previewProductTitle: { marginTop: 14, fontSize: 22, fontWeight: "800", color: T.ink },

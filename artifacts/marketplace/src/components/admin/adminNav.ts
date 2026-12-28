@@ -71,8 +71,9 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
     labelKey: "adminNav.groupPeople",
     items: [
       { titleKey: "adminNav.users", href: "/admin/users", icon: Users, hideFromModerator: true },
+      { titleKey: "adminAccess.title", href: "/admin/access", icon: ShieldCheck },
       { titleKey: "adminNav.admins", href: "/admin/team", icon: Crown, superAdminOnly: true },
-      { titleKey: "adminNav.flagged", href: "/admin/flagged", icon: AlertTriangle },
+      { titleKey: "adminNav.flagged", href: "/admin/flagged", icon: AlertTriangle, hideFromModerator: true },
       { titleKey: "adminNav.support", href: "/admin/support", icon: MessageSquare },
       { titleKey: "adminNav.liveSupport", href: "/admin/live-support", icon: Headphones },
       { titleKey: "adminNav.security", href: "/admin/security", icon: KeyRound, hideFromModerator: true },
@@ -144,7 +145,6 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
       { titleKey: "adminNav.emergency", href: "/admin/emergency", icon: Siren, superAdminOnly: true },
       { titleKey: "adminNav.mfa", href: "/admin/mfa", icon: KeyRound },
       { titleKey: "adminNav.fraud", href: "/admin/fraud", icon: Shield, hideFromModerator: true },
-      { titleKey: "adminNav.logs", href: "/admin/security", icon: Activity },
       { titleKey: "adminNav.auditExport", href: "/admin/audit", icon: FileSpreadsheet },
       { titleKey: "adminNav.settings", href: "/admin?tab=fees", icon: Settings, superAdminOnly: true },
     ],
@@ -157,7 +157,7 @@ export function adminNavIsActive(location: string, search: string, href: string)
   const hrefPath = path.replace(/\/$/, "") || "/";
 
   if (hrefPath === "/admin" && !query) {
-    return locPath === "/admin";
+    return locPath === "/admin" && !new URLSearchParams(search).get("tab");
   }
   if (query) {
     const wantTab = new URLSearchParams(query).get("tab");

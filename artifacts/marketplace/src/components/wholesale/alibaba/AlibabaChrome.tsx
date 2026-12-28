@@ -16,7 +16,6 @@ import {
   Mic,
   Package,
   Search,
-  ShoppingCart,
   Store,
   User,
   Warehouse,
@@ -26,6 +25,12 @@ import { useSocket } from "@/hooks/useSocket";
 import { ALIBABA, type ManufacturerFeedItem } from "@/lib/alibabaWholesaleTheme";
 import { formatMoney, type WholesaleProduct } from "@/lib/wholesaleApi";
 import { cn } from "@/lib/utils";
+
+export {
+  groupProductsByManufacturer,
+  partitionWholesaleHomeFeed,
+  type WholesaleHomeFeedPartition,
+} from "@/lib/wholesaleHomeFeed";
 
 const UNREAD_POLL_MS = 60_000;
 
@@ -68,14 +73,14 @@ function useUnreadMessageCount(): number {
 }
 
 export const ALIBABA_MODE_TABS = [
-  { id: "products", href: "/wholesale", labelKey: "wholesale.tabProducts", fallback: "Produits" },
+  { id: "products", href: "/wholesale", labelKey: "wholesale.tabProducts", fallback: "Products" },
   {
     id: "makers",
     href: "/wholesale/warehouses",
     labelKey: "wholesale.tabManufacturers",
-    fallback: "Fabricants",
+    fallback: "Suppliers",
   },
-  { id: "global", href: "/wholesale/map", labelKey: "wholesale.tabGlobal", fallback: "Mondial" },
+  { id: "global", href: "/wholesale/map", labelKey: "wholesale.tabGlobal", fallback: "Global" },
 ] as const;
 
 export function AlibabaModeTabs({ className }: { className?: string }) {
@@ -158,11 +163,11 @@ export function AlibabaSearchBar({
 
   const onVisualPick = (file: File | null) => {
     if (!file) return;
-    // Image search: open wholesale search with visual mode; server matching can refine later.
+    // Filename text search only — not computer vision. Keep CTA honest until CV ships.
     const name = file.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim();
     const q = name || "product";
     onChange(q);
-    setLocation(`/wholesale/search?q=${encodeURIComponent(q)}&visual=1`);
+    setLocation(`/wholesale/search?q=${encodeURIComponent(q)}`);
   };
 
   const onVoiceSearch = () => {
@@ -214,7 +219,12 @@ export function AlibabaSearchBar({
     >
       <label
         className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#666]"
-        aria-label={t("wholesale.visualSearch", { defaultValue: "Visual search" })}
+        aria-label={t("wholesale.filenameSearch", {
+          defaultValue: "Search using photo file name",
+        })}
+        title={t("wholesale.filenameSearchHint", {
+          defaultValue: "Uses the photo file name as search text (not image recognition).",
+        })}
         data-testid="alibaba-visual-search"
       >
         <Camera className="h-4 w-4" />
@@ -296,7 +306,7 @@ export function AlibabaCategoryChips({
         style={{ "--ali-ink": ALIBABA.orange, "--ali-meta": ALIBABA.meta } as CSSProperties}
         onClick={() => onSelect?.("all")}
       >
-        {t("wholesale.chipAll", { defaultValue: "Tous" })}
+        {t("wholesale.chipAll", { defaultValue: "All" })}
       </Link>
       {categories.map((cat) => {
         const active = activeSlug === cat.slug;
@@ -380,45 +390,6 @@ export function AlibabaProductTile({
       </p>
     </Link>
   );
-}
-
-export function groupProductsByManufacturer(
-  products: WholesaleProduct[],
-): ManufacturerFeedItem[] {
-  const map = new Map<number, ManufacturerFeedItem>();
-  for (const p of products) {
-    const id = p.sellerId;
-    if (!id) continue;
-    let row = map.get(id);
-    if (!row) {
-      row = {
-        sellerId: id,
-        name: p.sellerName || p.warehouseName || `Supplier #${id}`,
-        avatar: p.sellerAvatar,
-        verified: p.warehouse?.verificationStatus === "verified",
-        city: p.warehouseCity || p.city,
-        country: p.country,
-        warehouseName: p.warehouseName,
-        productCount: 0,
-        products: [],
-      };
-      map.set(id, row);
-    }
-    row.productCount += 1;
-    if (p.warehouse?.verificationStatus === "verified") row.verified = true;
-    if (row.products.length < 8) {
-      row.products.push({
-        id: p.id,
-        title: p.title,
-        image: p.images?.[0] ?? null,
-        unitPrice: p.unitPrice,
-        currency: p.currency,
-        minOrderQty: p.minOrderQty,
-        wholesaleUnitType: p.wholesaleUnitType,
-      });
-    }
-  }
-  return Array.from(map.values()).sort((a, b) => b.productCount - a.productCount);
 }
 
 export function AlibabaManufacturerCard({ item }: { item: ManufacturerFeedItem }) {
@@ -598,12 +569,12 @@ export function AlibabaMobileBottomNav() {
   const { user } = useAuth();
   const [location] = useLocation();
   const unread = useUnreadMessageCount();
-  // Alibaba parity: Accueil · Local · Messagerie · Panier · Compte.
+  // Alibaba parity: Home · Local · Messages · Orders · Account.
   // Local ALWAYS exits Wholesale into Flexa Market (retail/local marketplace).
   const items = [
     {
       href: "/wholesale",
-      label: t("wholesale.navHome", { defaultValue: "Accueil" }),
+      label: t("wholesale.navHome", { defaultValue: "Home" }),
       icon: Home,
       match: (p: string) => p === "/wholesale" || p === "/wholesale/",
     },
@@ -617,20 +588,20 @@ export function AlibabaMobileBottomNav() {
     },
     {
       href: "/messages",
-      label: t("wholesale.navMessages", { defaultValue: "Messagerie" }),
+      label: t("wholesale.navMessages", { defaultValue: "Messages" }),
       icon: MessageCircle,
       match: (p: string) => p.startsWith("/messages") || p.startsWith("/wholesale/inquiries"),
       badge: unread,
     },
     {
       href: "/wholesale/orders",
-      label: t("wholesale.navCart", { defaultValue: "Commandes" }),
-      icon: ShoppingCart,
+      label: t("wholesale.navCart", { defaultValue: "Orders" }),
+      icon: Package,
       match: (p: string) => p.startsWith("/wholesale/orders") || p.startsWith("/wholesale/quotes"),
     },
     {
       href: user ? "/wholesale/seller" : "/auth/login",
-      label: t("wholesale.navMe", { defaultValue: "Compte" }),
+      label: t("wholesale.navMe", { defaultValue: "Account" }),
       icon: User,
       match: (p: string) => p.startsWith("/wholesale/seller") || p.startsWith("/profile"),
     },
@@ -638,7 +609,8 @@ export function AlibabaMobileBottomNav() {
 
   return (
     <nav
-      className="fixed bottom-3 left-1/2 z-40 flex w-[min(100%-1.5rem,420px)] -translate-x-1/2 items-center justify-between rounded-full border border-white/60 bg-white/92 px-2 py-2 shadow-[0_8px_30px_rgba(0,0,0,0.12)] backdrop-blur-md lg:hidden"
+      className="flex w-full shrink-0 justify-center border-t border-slate-200 bg-white px-1 pt-1 lg:hidden"
+      style={{ paddingBottom: "max(0.375rem, env(safe-area-inset-bottom))" }}
       data-testid="alibaba-bottom-nav"
     >
       {items.map((item) => {
@@ -648,7 +620,7 @@ export function AlibabaMobileBottomNav() {
           <Link
             key={`${item.label}-${item.href}`}
             href={item.href}
-            className="relative flex min-w-[56px] flex-1 flex-col items-center gap-0.5 px-1 py-1"
+            className="relative flex min-h-11 min-w-0 max-w-32 flex-1 flex-col items-center gap-1 px-1 py-1 text-center [overflow-wrap:anywhere]"
             data-testid={"testId" in item && item.testId ? item.testId : undefined}
           >
             <span className="relative">
@@ -664,7 +636,7 @@ export function AlibabaMobileBottomNav() {
               ) : null}
             </span>
             <span
-              className="text-[9px] font-semibold"
+              className="text-[0.6875rem] font-medium leading-tight"
               style={{ color: active ? ALIBABA.orange : "#666" }}
             >
               {item.label}

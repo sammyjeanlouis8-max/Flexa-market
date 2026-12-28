@@ -10,21 +10,22 @@ import {
 } from "@expo-google-fonts/space-grotesk";
 import { useFonts } from "expo-font";
 import { LinearGradient } from "expo-linear-gradient";
-import { useRouter } from "expo-router";
-import React, { useEffect, useRef, useState, type ReactNode } from "react";
+import { useFocusEffect, useRouter } from "expo-router";
+import React, { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Image,
   Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   useWindowDimensions,
   View,
+  type ScrollView,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { KeyboardAwareScrollViewCompat } from "../KeyboardAwareScrollViewCompat";
 import { LANGUAGES, useLanguage } from "../../context/LanguageContext";
 import { prefetchFlagAtlas } from "../../lib/globeAssetCache";
 import AuthGlobe from "./AuthGlobe";
@@ -56,17 +57,30 @@ export default function AuthShell({
   subtitle,
   children,
   footer,
-  brandTitle = "Buy & sell with confidence worldwide.",
-  brandSubtitle = "One secure account for shoppers, sellers, drivers, and admins.",
+  brandTitle,
+  brandSubtitle,
   globeActive = true,
 }: AuthShellProps) {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { lang } = useLanguage();
+  const { lang, t } = useLanguage();
+  const resolvedBrandTitle = brandTitle ?? t("auth_brandTitle");
+  const resolvedBrandSubtitle = brandSubtitle ?? t("auth_brandSubtitle");
   const { width, height } = useWindowDimensions();
   const isWide = width >= 900;
   const scrollRef = useRef<ScrollView>(null);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const [focused, setFocused] = useState(false);
+
+  // A screen can stay mounted under another route for the whole session.
+  // Release its GL context and keyboard listeners until the user returns.
+  useFocusEffect(useCallback(() => {
+    setFocused(true);
+    return () => {
+      setFocused(false);
+      setKeyboardOpen(false);
+    };
+  }, []));
   // Short phones (e.g. 360×640): tighten hero so Sign In clears the gesture bar on first paint.
   const shortViewport = !isWide && height <= 680;
   // Web CSS: .auth-globe-wrap is 7.75rem (124) below lg; 5.75rem (92) under 360px.
@@ -86,8 +100,9 @@ export default function AuthShell({
   // Always clear the Android gesture / home indicator; short phones need a bit more air.
   const formPadBottom =
     Math.max(insets.bottom, shortViewport ? 20 : 16) + (shortViewport ? 16 : 12);
-  // Match WebView overlap (~-1.35rem) so brand subtitle stays readable above the card.
-  const formOverlapY = -22;
+  // Keep a gap below the last subtitle line, including when the keyboard
+  // collapses the hero. A fixed 22px overlap covered 4px on short phones.
+  const formOverlapY = -Math.min(22, Math.max(0, brandPadBottom - 8));
 
   const [fontsLoaded] = useFonts({
     SpaceGrotesk_500Medium,
@@ -103,21 +118,28 @@ export default function AuthShell({
   }, []);
 
   useEffect(() => {
+    if (!focused) return;
+    let scrollTimer: ReturnType<typeof setTimeout> | undefined;
     const showEvt = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
     const hideEvt = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
     const show = Keyboard.addListener(showEvt, () => {
       setKeyboardOpen(true);
-      // Scroll form into the resized window (matches WebView focus scroll).
-      setTimeout(() => {
-        scrollRef.current?.scrollTo({ y: Math.max(0, globeSize * 0.65), animated: true });
-      }, 80);
+      // Scroll past brand chrome so Create Account / Sign In CTAs clear the keyboard.
+      clearTimeout(scrollTimer);
+      scrollTimer = setTimeout(() => {
+        scrollRef.current?.scrollTo({ y: Math.max(0, globeSize * 0.85), animated: true });
+      }, Platform.OS === "android" ? 140 : 80);
     });
-    const hide = Keyboard.addListener(hideEvt, () => setKeyboardOpen(false));
+    const hide = Keyboard.addListener(hideEvt, () => {
+      clearTimeout(scrollTimer);
+      setKeyboardOpen(false);
+    });
     return () => {
+      clearTimeout(scrollTimer);
       show.remove();
       hide.remove();
     };
-  }, [globeSize]);
+  }, [focused, globeSize]);
 
   const titleFont = fontsLoaded ? "SpaceGrotesk_700Bold" : undefined;
   const bodyFont = fontsLoaded ? "DMSans_400Regular" : undefined;
@@ -129,15 +151,15 @@ export default function AuthShell({
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
-        keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 0}
+        keyboardVerticalOffset={0}
       >
-        <ScrollView
+        <KeyboardAwareScrollViewCompat
           ref={scrollRef}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
           bounces={false}
+          bottomOffset={48}
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
+          testID="auth-shell-scroll"
         >
           <View style={[styles.grid, isWide && styles.gridWide]}>
             <LinearGradient
@@ -222,7 +244,7 @@ export default function AuthShell({
                         shortViewport && { fontSize: 22, lineHeight: 26 },
                       ]}
                     >
-                      {brandTitle}
+                      {resolvedBrandTitle}
                     </Text>
                     <Text
                       style={[
@@ -231,10 +253,14 @@ export default function AuthShell({
                         shortViewport && { marginTop: 6, lineHeight: 17, fontSize: 12 },
                       ]}
                     >
-                      {brandSubtitle}
+                      {resolvedBrandSubtitle}
                     </Text>
                   </View>
-                  <AuthGlobe size={globeSize} active={globeActive && !keyboardOpen} deferMount />
+                  {focused ? (
+                    <AuthGlobe size={globeSize} active={globeActive && !keyboardOpen} deferMount />
+                  ) : (
+                    <View style={{ width: globeSize, height: globeSize }} />
+                  )}
                 </View>
               ) : null}
             </LinearGradient>
@@ -295,7 +321,7 @@ export default function AuthShell({
               </View>
             </View>
           </View>
-        </ScrollView>
+        </KeyboardAwareScrollViewCompat>
       </KeyboardAvoidingView>
 
       {/* Expose font family helpers via context-free statics for child screens */}

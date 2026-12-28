@@ -1,4 +1,4 @@
-import { pgTable, text, serial, timestamp, integer, boolean, index } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, timestamp, integer, boolean, index, uniqueIndex } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { usersTable } from "./users";
@@ -77,6 +77,6 @@ export const messageTranslationsTable = pgTable("message_translations", {
   detectedLanguage: text("detected_language"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({
-  msgTranslationsUniqIdx: index("message_translations_msg_lang_idx").on(t.messageId, t.targetLanguage),
+  msgTranslationsUniqIdx: uniqueIndex("message_translations_msg_lang_idx").on(t.messageId, t.targetLanguage),
 }));
 export type MessageTranslation = typeof messageTranslationsTable.$inferSelect;

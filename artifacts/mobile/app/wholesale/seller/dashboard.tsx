@@ -9,12 +9,14 @@ import {
   View,
 } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
+import { useLanguage } from "@/context/LanguageContext";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { fetchSellerStats, type WholesaleSellerStats } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 export default function WholesaleSellerDashboardScreen() {
+  const { t } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
   const [stats, setStats] = useState<WholesaleSellerStats | null>(null);
@@ -42,7 +44,7 @@ export default function WholesaleSellerDashboardScreen() {
 
   return (
     <WholesaleGate>
-      <WholesaleShell title="Seller dashboard" subtitle="Depot stock · chats · verified countries">
+      <WholesaleShell title={t("wholesale_titleSellerDashboard") || "Seller dashboard"} subtitle={t("wholesale_subtitleSellerDashboard") || "Depot stock · chats · verified countries"}>
         {loading ? (
           <View style={styles.loadingWrap}>
             <ActivityIndicator color={T.accent} />

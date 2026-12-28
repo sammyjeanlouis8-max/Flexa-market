@@ -18,13 +18,15 @@ test("resolvePromoVideoPoster prefers boostImageUrl over empty gallery", () => {
   assert.match(src, /cloudinaryVideoPoster/);
 });
 
-test("home promo keeps Video Promo tile and uses poster or first-frame fallback", () => {
+test("home promo keeps Video Promo tile with muted visibility-gated autoplay", () => {
   const src = read("app/(tabs)/index.tsx");
   assert.match(src, /from "expo-av"/);
-  assert.match(src, /useVideoFrame/);
-  assert.match(src, /setPositionAsync\(0\)/);
-  assert.match(src, /onError=\{\(\) => setPosterFailed\(true\)\}/);
   assert.match(src, /Always keep the Video Promo tile/);
+  assert.match(src, /shouldPlay=\{shouldPlay\}/);
+  assert.match(src, /isLooping/);
+  assert.match(src, /isMuted/);
+  assert.match(src, /inView && appActive/);
+  assert.match(src, /usePoster=\{Boolean\(posterUri\)/);
   // Must NOT hide tiles when poster is missing.
   assert.doesNotMatch(src, /Never paint a black camera tile — hide cell/);
   assert.doesNotMatch(src, /if \(!resolvePromoVideoPoster\(video\)\) return false/);
@@ -42,10 +44,12 @@ test("boost interstitial does not fire on module→Market pathname changes", () 
   assert.doesNotMatch(src, /\[pathname, token, country, router\]/);
 });
 
-test("startup never starts a player or mounts a promo before the catalog", () => {
+test("promo autoplay is visibility-gated and never peeks on mount", () => {
   const src = read("app/(tabs)/index.tsx");
+  // No unguarded mount peek-play — only shouldPlay from in-view + app active.
   assert.doesNotMatch(src, /\.playAsync\(/);
-  assert.match(src, /shouldPlay=\{false\}/);
+  assert.match(src, /shouldPlay=\{shouldPlay\}/);
+  assert.doesNotMatch(src, /shouldPlay=\{true\}/);
   assert.match(src, /!preparingHome && homePromoVideos\.map/);
   assert.match(src, /!preparingHome && homePromoFillers\.map/);
   assert.match(src, /preparingHome \? 3 : Math.max\(0, 3 - promoCount\)/);

@@ -1,3 +1,4 @@
+import { requireTrustedUploadPath } from "./trustedUploadPath";
 /**
  * Wasabi upload via request-url + put-proxy with progress callbacks.
  * Used by Sell + Chat attachments. Never invents URLs.
@@ -62,9 +63,7 @@ export async function uploadLocalFile(
   const uploadURL: string = reqData.uploadURL;
   if (!uploadURL) throw new Error("No upload URL returned");
 
-  const absolutePut = uploadURL.startsWith("http")
-    ? uploadURL
-    : `${getApiBase().replace(/\/api$/, "")}${uploadURL}`;
+  const absolutePut = `${getApiBase().replace(/\/api$/, "")}${requireTrustedUploadPath(uploadURL)}`;
 
   const putData = await new Promise<any>((resolve, reject) => {
     const xhr = new XMLHttpRequest();

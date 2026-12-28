@@ -339,7 +339,6 @@ export default function AdminLiveSupport() {
     else socket.joinSupportAdmin();
     const unsubNew = socket.onNewSupportThread(() => {
       loadThreads();
-      toast({ title: t("liveSupport.newTicket", { defaultValue: "New support request" }) });
     });
     const unsubMsg = socket.onSupportMessage((msg: SupportMessage) => {
       setThreads((prev) =>

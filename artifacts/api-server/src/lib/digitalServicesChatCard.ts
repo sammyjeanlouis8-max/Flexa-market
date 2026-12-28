@@ -58,6 +58,37 @@ export function serializeDigitalServicesCard(payload: DigitalServiceCardPayload)
   return JSON.stringify(payload);
 }
 
+export function parseDigitalServicesCard(
+  content: string | null | undefined,
+): DigitalServiceCardPayload | null {
+  if (!content) return null;
+  const trimmed = content.trim();
+  if (!trimmed.startsWith("{")) return null;
+  try {
+    const data = JSON.parse(trimmed) as Partial<DigitalServiceCardPayload>;
+    if (data?.kind !== DIGITAL_SERVICES_CARD_KIND) return null;
+    const sellerId = Number(data.sellerId);
+    if (!Number.isFinite(sellerId) || sellerId <= 0) return null;
+    const listingRaw = data.listingId != null ? Number(data.listingId) : null;
+    const price =
+      data.price == null || !Number.isFinite(Number(data.price)) ? null : Number(data.price);
+    return {
+      v: 1,
+      kind: DIGITAL_SERVICES_CARD_KIND,
+      listingId:
+        listingRaw != null && Number.isFinite(listingRaw) && listingRaw > 0 ? listingRaw : null,
+      sellerId,
+      title: String(data.title || "Digital service").slice(0, 160),
+      image: data.image ? String(data.image).slice(0, 500) : null,
+      sellerName: data.sellerName ? String(data.sellerName).slice(0, 120) : null,
+      price,
+      currency: data.currency ? String(data.currency).slice(0, 8) : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export function digitalServicesCardPreview(payload: DigitalServiceCardPayload): string {
   return `💻 ${payload.title}`;
 }

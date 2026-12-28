@@ -25,8 +25,6 @@ import {
   deleteBeautyService,
   fetchMyBeautyBusiness,
   formatBeautyMoney,
-  publishBeautyService,
-  unpublishBeautyService,
   updateBeautyService,
   type BeautyService,
 } from "@/lib/beautyApi";
@@ -190,7 +188,6 @@ export default function BeautyCenterServicesScreen() {
           durationMinutes: Math.max(5, Math.floor(Number(editDuration) || 60)),
           priceMinor: Math.round(priceNum * 100),
           price: priceNum,
-          status: "active",
         },
         { token },
       );
@@ -451,26 +448,6 @@ export default function BeautyCenterServicesScreen() {
                     {
                       key: svc.status === "active" ? "deactivate" : "activate",
                       onPress: () => void toggleActive(svc),
-                    },
-                    {
-                      key: svc.status === "active" ? "unpublish" : "publish",
-                      onPress: () => {
-                        void (async () => {
-                          if (!token) return;
-                          setBusyId(svc.id);
-                          try {
-                            const updated =
-                              svc.status === "active"
-                                ? await unpublishBeautyService(businessId, svc.id, { token })
-                                : await publishBeautyService(businessId, svc.id, { token });
-                            setServices((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
-                          } catch (e: any) {
-                            setError(e?.message || t("beauty_saveFailed"));
-                          } finally {
-                            setBusyId(null);
-                          }
-                        })();
-                      },
                     },
                     { key: "delete", onPress: () => confirmDelete(svc) },
                   ]}

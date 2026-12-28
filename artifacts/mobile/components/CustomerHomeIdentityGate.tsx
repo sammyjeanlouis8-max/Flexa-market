@@ -84,7 +84,7 @@ const styles = StyleSheet.create({
   },
   primaryText: { color: "#fff", fontWeight: "800", fontSize: 15 },
   secondary: {
-    height: 44,
+    minHeight: 48,
     borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",

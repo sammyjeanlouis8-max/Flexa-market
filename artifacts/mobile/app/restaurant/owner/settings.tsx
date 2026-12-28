@@ -31,6 +31,7 @@ export default function OwnerSettingsScreen() {
   const [merchantDeliveryEnabled, setMerchantDeliveryEnabled] = useState(false);
   const [feeMode, setFeeMode] = useState<"fixed" | "distance">("fixed");
   const [deliveryFee, setDeliveryFee] = useState("0");
+  const [reservationFee, setReservationFee] = useState("0");
   const [feePerKm, setFeePerKm] = useState("0");
   const [minOrder, setMinOrder] = useState("0");
   const [freeDeliveryMin, setFreeDeliveryMin] = useState("");
@@ -65,6 +66,7 @@ export default function OwnerSettingsScreen() {
         setMerchantDeliveryEnabled(!!((r as any).merchantDeliveryEnabled ?? r.deliveryAvailable));
         if ((r as any).feeMode === "distance") setFeeMode("distance");
         if (r.deliveryFee != null) setDeliveryFee(String(r.deliveryFee));
+        if (r.reservationFee != null) setReservationFee(String(r.reservationFee));
         if ((r as any).feePerKm != null) setFeePerKm(String((r as any).feePerKm));
         if (r.minOrderAmount != null) setMinOrder(String(r.minOrderAmount));
         if ((r as any).freeDeliveryMin != null) setFreeDeliveryMin(String((r as any).freeDeliveryMin));
@@ -119,6 +121,7 @@ export default function OwnerSettingsScreen() {
         {
           phone: phone.trim(),
           whatsapp: enableWhatsapp && whatsapp.trim() ? whatsapp.trim() : null,
+          reservationFee: Number(reservationFee) || 0,
           logoUrl: logoUrl || null,
           coverUrl: coverUrl || null,
           galleryPhotos,
@@ -239,6 +242,7 @@ export default function OwnerSettingsScreen() {
           </View>
 
           <Field label="Base delivery fee" value={deliveryFee} onChange={setDeliveryFee} />
+          <Field label={t("restaurant_reservationFee") || "Reservation fee"} value={reservationFee} onChange={setReservationFee} />
           {feeMode === "distance" ? <Field label="Fee per km" value={feePerKm} onChange={setFeePerKm} /> : null}
           <Field label="Minimum order" value={minOrder} onChange={setMinOrder} />
           <Field label="Free delivery from (optional)" value={freeDeliveryMin} onChange={setFreeDeliveryMin} />

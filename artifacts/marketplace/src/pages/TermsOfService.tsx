@@ -3,7 +3,7 @@ import { ArrowLeft, FileText, Mail } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 const CONTACT_EMAIL = "support@flexamarket.com";
-const EFFECTIVE_DATE = "May 1, 2025";
+const EFFECTIVE_DATE = "December 22, 2026";
 const APP_NAME = "FLEXA MARKET";
 
 function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
@@ -168,11 +168,11 @@ export default function TermsOfService() {
           <Section id="payments" title="6. Payments & Fees">
             <ul className="space-y-1.5">
               <Li><strong className="text-foreground">Platform commission:</strong> {APP_NAME} may charge a commission on completed transactions, disclosed at checkout.</Li>
-              <Li><strong className="text-foreground">Boost fees:</strong> paid advertising boosts are non-refundable once the campaign has started.</Li>
-              <Li><strong className="text-foreground">Subscription fees:</strong> vendor subscription plans are billed monthly via Stripe. Cancellation takes effect at the end of the billing period.</Li>
+              <Li><strong className="text-foreground">Boost fees:</strong> store purchases follow the billing store’s refund process. Web campaigns follow the terms displayed at checkout.</Li>
+              <Li><strong className="text-foreground">Subscription fees:</strong> seller plans are billed monthly by the store used for the purchase or via Stripe on the website. Cancellation takes effect at the end of the billing period.</Li>
               <Li><strong className="text-foreground">Wallet credits:</strong> promotional balance credits cannot be withdrawn to external accounts; they can only be used for boosts.</Li>
               <Li><strong className="text-foreground">Escrow:</strong> funds held in escrow are released upon confirmed delivery or per the auto-release schedule.</Li>
-              <Li><strong className="text-foreground">Refunds:</strong> refunds on purchases are subject to seller agreement and our dispute resolution process. Stripe and MonCash payment processing fees may be non-recoverable.</Li>
+              <Li><strong className="text-foreground">Refunds:</strong> for non-store orders, refunds are subject to seller agreement and our dispute resolution process. Stripe and MonCash payment processing fees may be non-recoverable.</Li>
             </ul>
           </Section>
 
@@ -196,8 +196,8 @@ export default function TermsOfService() {
           <Section id="boosts" title="8. Boost & Advertising">
             <ul className="space-y-1.5">
               <Li>Boosted listings are subject to our content moderation standards.</Li>
-              <Li>Boost fees are charged based on the selected plan (daily budget, duration, audience).</Li>
-              <Li>Active boosts are non-refundable. Pending boosts awaiting admin approval may be cancelled for a full refund.</Li>
+              <Li>The store shows the price before you confirm a one-time Video Boost for 1 or 7 days. It does not renew. Web campaign fees depend on the selected budget, duration and audience.</Li>
+              <Li>For an in-app purchase, request a refund through the store that processed the purchase. Website cancellations follow the terms shown at checkout. Applicable consumer rights still apply.</Li>
               <Li>Boost targeting is restricted to the seller's country — cross-country advertising is not permitted.</Li>
               <Li>Promotional video content in boosts must not contain misleading claims, adult content, or third-party copyrighted material.</Li>
             </ul>
@@ -215,10 +215,10 @@ export default function TermsOfService() {
 
           <Section id="subscriptions" title="10. Vendor Subscriptions">
             <ul className="space-y-1.5">
-              <Li>Vendor subscription plans (Basic, Standard, Premium, VIP) are billed monthly via Stripe.</Li>
-              <Li>You may cancel anytime; access continues until the end of the current billing period.</Li>
-              <Li>A 5-day grace period applies for failed payments before downgrade to the Basic plan.</Li>
-              <Li>Subscription fees are non-refundable once the billing period has started.</Li>
+              <Li>The free plan allows 3 active marketplace listings. Basic allows 15. Business allows 3 and includes five seller modules. Professional includes those modules and allows 100 active listings.</Li>
+              <Li>Basic, Business and Professional renew monthly until canceled. The price and billing provider appear before confirmation. Apple handles iOS in-app purchases and Google Play handles Android store purchases. Stripe handles website subscriptions where offered.</Li>
+              <Li>Manage or cancel subscriptions with the original provider. Access normally continues to the end of the paid period. Use Restore Purchases in the app to restore eligible store subscriptions.</Li>
+              <Li>For store refunds, contact the store that billed you. The <a className="underline" href="https://www.apple.com/legal/internet-services/itunes/dev/stdeula/">Apple Standard EULA</a> governs the license for the iOS app.</Li>
               <Li>Plan features may change; we will notify you at least 14 days before any material change to your active plan.</Li>
             </ul>
           </Section>

@@ -1,3 +1,4 @@
+import { ListingDecisions } from "@/components/admin/ListingDecisions";
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -27,11 +28,11 @@ import { useCart } from "@/context/CartContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { fetchListing, getApiBase, type Listing } from "@/lib/api";
+import { listingDetailCountryParam } from "@/lib/listingDetailCountry";
 import { isDominicanListingCountry } from "@/lib/checkoutApi";
 import { createOffer } from "@/lib/offersApi";
 import {
   addFavorite,
-  isFavorite,
   removeFavorite,
 } from "@/lib/favoritesApi";
 import { cleanListingImageUrls } from "@/lib/listingImages";
@@ -237,8 +238,8 @@ export default function PremiumListingDetail() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width: winW, height: winH } = useWindowDimensions();
-  const { token, user } = useAuth();
-  const { country, isReady: marketReady } = useMarketplace();
+  const { token, user, isLoading: authLoading } = useAuth();
+  const { country, isReady: marketReady, setCountry } = useMarketplace();
   const { addItem, isInCart, totalUnits } = useCart();
   const { t } = useLanguage();
 
@@ -247,6 +248,8 @@ export default function PremiumListingDetail() {
   const [listing, setListing] = useState<Listing | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [mismatchCountry, setMismatchCountry] = useState<string | null>(null);
+  const [reloadNonce, setReloadNonce] = useState(0);
 
   const [imageIndex, setImageIndex] = useState(0);
   const [qty, setQty] = useState(1);
@@ -254,7 +257,6 @@ export default function PremiumListingDetail() {
   const [favBusy, setFavBusy] = useState(false);
   const [purchaseBusy, setPurchaseBusy] = useState(false);
   const [messageBusy, setMessageBusy] = useState(false);
-  const [boostMenuOpen, setBoostMenuOpen] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [ownerActionBusy, setOwnerActionBusy] = useState<null | "hide" | "delete">(null);
   const [statsOpen, setStatsOpen] = useState(false);
@@ -283,7 +285,8 @@ export default function PremiumListingDetail() {
 
   // Fullscreen media viewer (images + product video with poster).
   const [fullscreen, setFullscreen] = useState(false);
-  const [galleryVideoPlaying, setGalleryVideoPlaying] = useState(false);
+  /** User playback intent — drives shouldPlay. Never clear this from buffering status. */
+  const [galleryVideoWantsPlay, setGalleryVideoWantsPlay] = useState(false);
   const [galleryVideoMuted, setGalleryVideoMuted] = useState(false);
   const [galleryVideoLoading, setGalleryVideoLoading] = useState(false);
   const [galleryVideoError, setGalleryVideoError] = useState(false);
@@ -291,8 +294,9 @@ export default function PremiumListingDetail() {
   const [galleryVideoDurationMs, setGalleryVideoDurationMs] = useState(0);
   const galleryVideoRef = useRef<Video>(null);
   const fullscreenVideoRef = useRef<Video>(null);
-  /** User asked to play — keep shouldPlay true through buffering (status.isPlaying=false). */
-  const userWantsVideoPlaybackRef = useRef(false);
+  const galleryVideoWantsPlayRef = useRef(false);
+  const videoAttemptRef = useRef(0);
+  const [videoRetryKey, setVideoRetryKey] = useState(0);
   const galleryRef = useRef<ScrollView>(null);
   const thumbRailRef = useRef<ScrollView>(null);
   /** Measured pager width — do not assume winW (safe-area / layout lag broke scrollTo). */
@@ -330,22 +334,26 @@ export default function PremiumListingDetail() {
     if (next !== imageIndex) setImageIndex(next);
   }, [media.length, imageIndex]);
 
+  const setVideoPlaybackIntent = useCallback((wants: boolean) => {
+    videoAttemptRef.current += 1;
+    galleryVideoWantsPlayRef.current = wants;
+    setGalleryVideoWantsPlay(wants);
+  }, []);
+
   // Pause product video when swiping to photos (photos stay available alongside video).
   useEffect(() => {
     const current = media[imageIndex];
     if (current?.type === "video") return;
-    userWantsVideoPlaybackRef.current = false;
-    setGalleryVideoPlaying(false);
+    setVideoPlaybackIntent(false);
     setGalleryVideoLoading(false);
     void galleryVideoRef.current?.pauseAsync().catch(() => {});
     void fullscreenVideoRef.current?.pauseAsync().catch(() => {});
-  }, [imageIndex, media]);
+  }, [imageIndex, media, setVideoPlaybackIntent]);
 
   // Stop playback when the screen blurs, the app backgrounds, or this page unmounts.
   useEffect(() => {
     const pauseAll = () => {
-      userWantsVideoPlaybackRef.current = false;
-      setGalleryVideoPlaying(false);
+      setVideoPlaybackIntent(false);
       setGalleryVideoLoading(false);
       void galleryVideoRef.current?.pauseAsync().catch(() => {});
       void fullscreenVideoRef.current?.pauseAsync().catch(() => {});
@@ -358,96 +366,79 @@ export default function PremiumListingDetail() {
       sub.remove();
       pauseAll();
     };
-  }, []);
+  }, [setVideoPlaybackIntent]);
+
+  // Only one native player at a time: pause the hidden surface when entering/leaving fullscreen.
+  useEffect(() => {
+    if (fullscreen) {
+      void galleryVideoRef.current?.pauseAsync().catch(() => {});
+      return;
+    }
+    void fullscreenVideoRef.current?.pauseAsync().catch(() => {});
+  }, [fullscreen]);
 
   const playGalleryVideoWithSound = useCallback(async () => {
-    // Drive shouldPlay immediately so expo-av starts even if the ref is briefly null
-    // (common right after swiping onto the video page).
-    userWantsVideoPlaybackRef.current = true;
     setGalleryVideoError(false);
-    setGalleryVideoMuted(false);
-    setGalleryVideoPlaying(true);
     setGalleryVideoLoading(true);
+    setVideoPlaybackIntent(true);
+    const attempt = videoAttemptRef.current;
+    if (galleryVideoError) {
+      // Reload a failed native player instead of calling play on an unloaded source.
+      setVideoRetryKey((key) => key + 1);
+    }
     try {
       await Audio.setAudioModeAsync({ playsInSilentModeIOS: true });
     } catch {
       /* ignore */
     }
+    if (attempt !== videoAttemptRef.current) return;
     const player = fullscreen ? fullscreenVideoRef.current : galleryVideoRef.current;
-    if (!player) {
-      // shouldPlay={true} will start once Video mounts / ref attaches.
+    // shouldPlay starts a new or reloading native player when it becomes ready.
+    if (!player || galleryVideoError) return;
+    try {
+      const status = await player.getStatusAsync();
+      if (attempt !== videoAttemptRef.current || !status.isLoaded) return;
+      await player.setIsMutedAsync(galleryVideoMuted);
+      if (attempt !== videoAttemptRef.current) return;
+      await player.playAsync();
+      if (!galleryVideoWantsPlayRef.current) await player.pauseAsync();
+    } catch {
+      if (attempt === videoAttemptRef.current) {
+        setGalleryVideoError(true);
+        setVideoPlaybackIntent(false);
+        setGalleryVideoLoading(false);
+      }
+    }
+  }, [fullscreen, galleryVideoError, galleryVideoMuted, setVideoPlaybackIntent]);
+
+  const toggleGalleryVideoPlayback = useCallback(async () => {
+    const player = fullscreen ? fullscreenVideoRef.current : galleryVideoRef.current;
+    if (galleryVideoWantsPlayRef.current) {
+      setVideoPlaybackIntent(false);
       setGalleryVideoLoading(false);
+      try {
+        await player?.pauseAsync();
+      } catch {
+        /* ignore */
+      }
+      return;
+    }
+    if (!player) {
+      await playGalleryVideoWithSound();
       return;
     }
     try {
       const st = await player.getStatusAsync();
-      if (!st.isLoaded) {
-        const uri = media[imageIndex]?.type === "video" ? media[imageIndex].uri : null;
-        if (uri) {
-          await player.loadAsync({ uri }, { shouldPlay: true, isMuted: false }, false);
-        }
+      if (st.isLoaded && st.isPlaying) {
+        await player.pauseAsync();
+        setVideoPlaybackIntent(false);
+        return;
       }
-      await player.setIsMutedAsync(false);
-      await player.playAsync();
-      setGalleryVideoPlaying(true);
     } catch {
-      if (userWantsVideoPlaybackRef.current) {
-        setGalleryVideoError(true);
-        setGalleryVideoPlaying(false);
-        userWantsVideoPlaybackRef.current = false;
-      }
-    } finally {
-      setGalleryVideoLoading(false);
-    }
-  }, [fullscreen, imageIndex, media]);
-
-  // If the user tapped Play before the Video ref existed, start once it mounts.
-  useEffect(() => {
-    if (!galleryVideoPlaying || !userWantsVideoPlaybackRef.current) return;
-    const current = media[imageIndex];
-    if (current?.type !== "video") return;
-    const player = fullscreen ? fullscreenVideoRef.current : galleryVideoRef.current;
-    if (!player) return;
-    let cancelled = false;
-    (async () => {
-      try {
-        await Audio.setAudioModeAsync({ playsInSilentModeIOS: true });
-        const st = await player.getStatusAsync();
-        if (cancelled) return;
-        if (st.isLoaded && st.isPlaying) return;
-        await player.setIsMutedAsync(false);
-        await player.playAsync();
-      } catch {
-        /* onError / status handler will surface retry */
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [galleryVideoPlaying, fullscreen, imageIndex, media]);
-
-  const toggleGalleryVideoPlayback = useCallback(async () => {
-    const player = fullscreen ? fullscreenVideoRef.current : galleryVideoRef.current;
-    if (player) {
-      try {
-        const st = await player.getStatusAsync();
-        if (st.isLoaded && st.isPlaying) {
-          userWantsVideoPlaybackRef.current = false;
-          await player.pauseAsync();
-          setGalleryVideoPlaying(false);
-          return;
-        }
-      } catch {
-        /* fall through to play */
-      }
-    } else if (galleryVideoPlaying && userWantsVideoPlaybackRef.current) {
-      // Second tap while waiting for mount → cancel intent.
-      userWantsVideoPlaybackRef.current = false;
-      setGalleryVideoPlaying(false);
-      return;
+      /* fall through to play */
     }
     await playGalleryVideoWithSound();
-  }, [fullscreen, galleryVideoPlaying, playGalleryVideoWithSound]);
+  }, [fullscreen, playGalleryVideoWithSound, setVideoPlaybackIntent]);
 
   const toggleGalleryVideoMute = useCallback(async () => {
     const next = !galleryVideoMuted;
@@ -479,22 +470,17 @@ export default function PremiumListingDetail() {
     if (!st.isLoaded) {
       if (st.error) {
         setGalleryVideoError(true);
-        setGalleryVideoPlaying(false);
+        setVideoPlaybackIntent(false);
         setGalleryVideoLoading(false);
-        userWantsVideoPlaybackRef.current = false;
       }
       return;
     }
-    // Never clear playing while the user still wants playback (buffering flaps isPlaying).
-    if (st.isPlaying) {
-      setGalleryVideoPlaying(true);
-    } else if (!userWantsVideoPlaybackRef.current) {
-      setGalleryVideoPlaying(false);
-    }
-    setGalleryVideoLoading(!!st.isBuffering && !st.isPlaying);
+    // Buffering flips isPlaying→false; do not map that onto playback intent / shouldPlay.
+    const wants = galleryVideoWantsPlayRef.current;
+    setGalleryVideoLoading(wants && !!st.isBuffering && !st.isPlaying);
     if (typeof st.positionMillis === "number") setGalleryVideoPositionMs(st.positionMillis);
     if (typeof st.durationMillis === "number") setGalleryVideoDurationMs(st.durationMillis);
-  }, []);
+  }, [setVideoPlaybackIntent]);
 
   // Prefetch neighbors so next/prev in lightbox rarely flashes black.
   useEffect(() => {
@@ -594,7 +580,14 @@ export default function PremiumListingDetail() {
   const availability = getStockStatus(listing);
 
   useEffect(() => {
-    if (!listingId || !marketReady) return;
+    if (!listingId) {
+      setLoading(false);
+      setListing(null);
+      setMismatchCountry(null);
+      setError("This product link is incomplete.");
+      return;
+    }
+    if (!marketReady || authLoading) return;
     const controller = new AbortController();
     let timedOut = false;
     let cancelled = false;
@@ -604,11 +597,12 @@ export default function PremiumListingDetail() {
     }, 20_000);
     setLoading(true);
     setError(null);
+    setMismatchCountry(null);
     setImageIndex(0);
     setQty(1);
     (async () => {
       try {
-        const countryParam = country || user?.country || "Haiti";
+        const countryParam = listingDetailCountryParam(country, user?.country);
         const data = await fetchListing(listingId, {
           token,
           country: countryParam,
@@ -616,27 +610,39 @@ export default function PremiumListingDetail() {
         });
         if (cancelled) return;
         setListing(data);
-        if (token) {
-          const liked = await isFavorite(listingId, { token }).catch(() => false);
-          if (!cancelled) setFavorited(liked);
-        } else {
-          setFavorited(false);
-        }
+        setFavorited(Boolean(token && data.isFavorited));
       } catch (e) {
-        if (cancelled && !timedOut) return;
+        if (cancelled) return;
         const msg = e instanceof Error ? e.message : "Could not load listing";
-        setError(
-          timedOut
-            ? "Product details took too long to load. Check your connection and try again."
-            : /country|required/i.test(msg)
-              ? "Select a marketplace country to view this product, then try again."
-              : /not found/i.test(msg)
-                ? "This product is unavailable or was removed."
-                : msg,
-        );
+        const status = (e as { status?: number })?.status;
+        const code = (e as { code?: string })?.code;
+        const listingCountry = (e as { listingCountry?: string })?.listingCountry ?? null;
+        setListing(null);
+        if (timedOut) {
+          setError("Product details took too long to load. Check your connection and try again.");
+        } else if (code === "LISTING_COUNTRY_MISMATCH" || status === 403) {
+          setMismatchCountry(listingCountry);
+          setError(
+            listingCountry
+              ? `This product is listed for ${listingCountry}.`
+              : "This product is not available in your selected marketplace country.",
+          );
+        } else if (code === "COUNTRY_REQUIRED" || status === 400) {
+          setError("Select a marketplace country to view this product, then try again.");
+        } else if (status === 404 && code === "LISTING_NOT_FOUND") {
+          setError("This product is unavailable or was removed.");
+        } else if (status === 404) {
+          setError("Could not load product details. Please retry.");
+        } else if (!status) {
+          setError("Network error. Check your connection and retry.");
+        } else if (status >= 500) {
+          setError("Something went wrong on our side. Please retry.");
+        } else {
+          setError(msg || "Could not load this product. Please retry.");
+        }
       } finally {
         clearTimeout(timeout);
-        if (!cancelled || timedOut) setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     })();
     return () => {
@@ -644,13 +650,14 @@ export default function PremiumListingDetail() {
       clearTimeout(timeout);
       controller.abort();
     };
-  }, [listingId, marketReady, token, country, user?.country]);
+  }, [listingId, marketReady, authLoading, token, country, user?.country, reloadNonce]);
 
   const loadSellerAndExtras = useCallback(async () => {
     if (!listing || !listing.sellerId) return;
     try {
       const sellerId = listing.sellerId!;
-      const countryForShipping = country || user?.country || listing.country || "Haiti";
+      const countryForShipping =
+        listing.country || listingDetailCountryParam(country, user?.country);
 
       const weightLbs = Number((listing as any).weightLbs ?? 1);
       const weightKg = weightLbs / 2.20462;
@@ -763,7 +770,7 @@ export default function PremiumListingDetail() {
 
   const onShare = async () => {
     if (!listingId || !listing) return;
-    const url = `https://flexamarket.com/listing/${listingId}`;
+    const url = `https://flexamarket.com/api/og/${listingId}`;
     try {
       await Share.share({
         title: listing.title,
@@ -1106,16 +1113,30 @@ export default function PremiumListingDetail() {
             style={StyleSheet.absoluteFillObject}
           />
           <View style={[styles.headerRow, { paddingTop: 0 }]}>
-            <Pressable onPress={() => router.back()} style={styles.headerIconBtn}>
+            <Pressable onPress={() => router.back()} style={styles.headerIconBtn} accessibilityLabel={t("back")}>
               <Feather name="arrow-left" size={22} color="#FFFFFF" />
             </Pressable>
-            <Text style={styles.headerLogo}>Flexa Market</Text>
+            <Text style={styles.headerLogo} numberOfLines={1} adjustsFontSizeToFit>Flexa Market</Text>
             <View style={{ width: 38 }} />
           </View>
         </View>
         <View style={styles.centeredError}>
           <Feather name="alert-circle" size={40} color="#94A3B8" />
           <Text style={styles.errorText}>{error ?? "This product is unavailable."}</Text>
+          {mismatchCountry ? (
+            <Pressable
+              style={styles.retryBtn}
+              onPress={() => {
+                void setCountry(mismatchCountry).then(() => setReloadNonce((n) => n + 1));
+              }}
+            >
+              <Text style={styles.retryBtnText}>View in {mismatchCountry}</Text>
+            </Pressable>
+          ) : (
+            <Pressable style={styles.retryBtn} onPress={() => setReloadNonce((n) => n + 1)}>
+              <Text style={styles.retryBtnText}>Retry</Text>
+            </Pressable>
+          )}
           <Pressable style={styles.retryBtn} onPress={() => router.replace("/")}>
             <Text style={styles.retryBtnText}>Back to home</Text>
           </Pressable>
@@ -1137,11 +1158,12 @@ export default function PremiumListingDetail() {
           <Pressable
             onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
             style={styles.headerIconBtn}
+            accessibilityLabel={t("back")}
           >
             <Feather name="arrow-left" size={22} color="#FFFFFF" />
           </Pressable>
 
-          <Text style={styles.headerLogo}>
+          <Text style={styles.headerLogo} numberOfLines={1} adjustsFontSizeToFit>
             <Text style={{ color: "#F97316" }}>Flexa</Text> Market
           </Text>
 
@@ -1168,7 +1190,8 @@ export default function PremiumListingDetail() {
 
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: Math.max(108, insets.bottom + 96) }}
+        style={{ flex: 1 }}
+        contentContainerStyle={{ paddingBottom: insets.bottom + 12 }}
       >
         <View style={styles.mediaCard}>
           <View
@@ -1232,7 +1255,7 @@ export default function PremiumListingDetail() {
                       />
                     ) : (
                       <View style={styles.mediaMainImage}>
-                        {item.poster && !galleryVideoPlaying ? (
+                        {item.poster && !galleryVideoWantsPlay ? (
                           <Image
                             recyclingKey={item.poster}
                             source={{ uri: item.poster }}
@@ -1242,16 +1265,17 @@ export default function PremiumListingDetail() {
                         ) : (
                           <View style={[StyleSheet.absoluteFillObject, { backgroundColor: "#0F172A" }]} />
                         )}
-                        {idx === imageIndex ? (
+                        {idx === imageIndex && !fullscreen ? (
                           <Video
                             ref={galleryVideoRef}
+                            key={`gallery-${item.uri}-${videoRetryKey}`}
                             source={{ uri: item.uri }}
                             style={StyleSheet.absoluteFillObject}
                             posterSource={item.poster ? { uri: item.poster } : undefined}
-                            usePoster={Boolean(item.poster) && !galleryVideoPlaying}
+                            usePoster={Boolean(item.poster) && !galleryVideoWantsPlay}
                             useNativeControls={false}
                             resizeMode={ResizeMode.CONTAIN}
-                            shouldPlay={galleryVideoPlaying}
+                            shouldPlay={galleryVideoWantsPlay}
                             isMuted={galleryVideoMuted}
                             isLooping
                             onLoadStart={() => {
@@ -1261,45 +1285,18 @@ export default function PremiumListingDetail() {
                             onReadyForDisplay={() => setGalleryVideoLoading(false)}
                             onError={() => {
                               setGalleryVideoError(true);
-                              setGalleryVideoPlaying(false);
+                              setVideoPlaybackIntent(false);
                               setGalleryVideoLoading(false);
                             }}
                             onPlaybackStatusUpdate={onGalleryVideoStatus}
                           />
                         ) : null}
-                        {galleryVideoLoading ? (
+                        {idx === imageIndex && galleryVideoLoading && galleryVideoWantsPlay ? (
                           <View style={styles.videoPlayOverlay} pointerEvents="none">
                             <ActivityIndicator color="#FFFFFF" />
                           </View>
                         ) : null}
-                        {galleryVideoError ? (
-                          <Pressable
-                            style={styles.videoPlayOverlay}
-                            onPress={(e) => {
-                              e?.stopPropagation?.();
-                              void playGalleryVideoWithSound();
-                            }}
-                            accessibilityRole="button"
-                            accessibilityLabel="Retry video playback"
-                            testID="listing-gallery-video-retry"
-                          >
-                            <Feather name="refresh-cw" size={20} color="#FFFFFF" />
-                            <Text style={styles.videoRetryText}>Retry</Text>
-                          </Pressable>
-                        ) : !galleryVideoPlaying ? (
-                          <Pressable
-                            style={styles.videoPlayOverlay}
-                            onPress={(e) => {
-                              e?.stopPropagation?.();
-                              void playGalleryVideoWithSound();
-                            }}
-                            accessibilityRole="button"
-                            accessibilityLabel="Play product video with sound"
-                            testID="listing-gallery-video-play"
-                          >
-                            <Feather name="play" size={20} color="#FFFFFF" />
-                          </Pressable>
-                        ) : (
+                        {idx === imageIndex && !galleryVideoError && galleryVideoWantsPlay ? (
                           <View style={styles.videoControlsRow} pointerEvents="box-none">
                             <Pressable
                               style={styles.videoCtrlBtn}
@@ -1335,7 +1332,7 @@ export default function PremiumListingDetail() {
                               <Feather name="maximize-2" size={16} color="#FFFFFF" />
                             </Pressable>
                           </View>
-                        )}
+                        ) : null}
                       </View>
                     )}
                   </Pressable>
@@ -1350,23 +1347,23 @@ export default function PremiumListingDetail() {
             {/* Overlay sits above the pager (zIndex + elevation) so arrows receive presses.
                 pointerEvents=box-none lets swipes pass through empty areas to the ScrollView. */}
             <View style={styles.mediaOverlay} pointerEvents="box-none">
+              {media[imageIndex]?.type === "video" && !fullscreen && !galleryVideoWantsPlay ? (
+                <GesturePressable
+                  style={styles.videoPlayOverlay}
+                  hitSlop={6}
+                  accessibilityRole="button"
+                  accessibilityLabel={galleryVideoError ? "Retry video playback" : "Play product video"}
+                  testID={galleryVideoError ? "listing-gallery-video-retry" : "listing-overlay-video-play"}
+                  onPress={() => void playGalleryVideoWithSound()}
+                >
+                  <Feather name={galleryVideoError ? "refresh-cw" : "play"} size={24} color="#FFFFFF" />
+                </GesturePressable>
+              ) : null}
+
               {media.length ? (
                 <Text style={styles.mediaCounter} pointerEvents="none">
                   {imageIndex + 1}/{media.length}
                 </Text>
-              ) : null}
-
-              {/* Dedicated play hit-target above nested ScrollViews — parent Pressable taps are flaky. */}
-              {media[imageIndex]?.type === "video" && !galleryVideoPlaying && !galleryVideoLoading ? (
-                <Pressable
-                  style={styles.videoOverlayPlayBtn}
-                  onPress={() => void playGalleryVideoWithSound()}
-                  accessibilityRole="button"
-                  accessibilityLabel="Play product video with sound"
-                  testID="listing-overlay-video-play"
-                >
-                  <Feather name="play" size={28} color="#FFFFFF" />
-                </Pressable>
               ) : null}
 
               {media.length > 1 ? (
@@ -1498,11 +1495,17 @@ export default function PremiumListingDetail() {
               </View>
             </View>
 
-            <Pressable style={styles.protectBanner} testID="pdp-buyer-protection" accessibilityRole="button">
+            <ListingDecisions
+              key={listing.id}
+              id={Number(listing.id)}
+              title={listing.title}
+              rejected={listing.moderationStatus === "rejected"}
+              onComplete={() => router.canGoBack() ? router.back() : router.replace("/")}
+            />
+            <View style={styles.protectBanner} testID="pdp-buyer-protection">
               <Feather name="shield" size={16} color="#0B5F4B" />
               <Text style={styles.protectText}>Secure checkout & buyer protection</Text>
-              <Feather name="chevron-right" size={16} color="#0B5F4B" />
-            </Pressable>
+            </View>
 
             {/* Icon info rows — real listing fields only */}
             <View style={styles.infoRows} testID="pdp-info-rows">
@@ -1543,7 +1546,7 @@ export default function PremiumListingDetail() {
                 <View key={label} style={styles.infoRow}>
                   <Feather name={icon as any} size={16} color="#64748B" />
                   <Text style={styles.infoLabel}>{label}</Text>
-                  <Text style={[styles.infoValue, highlight && styles.infoValueIn]} numberOfLines={1}>
+                  <Text style={[styles.infoValue, highlight && styles.infoValueIn]}>
                     {value}
                   </Text>
                 </View>
@@ -1572,9 +1575,9 @@ export default function PremiumListingDetail() {
                   </Pressable>
                   <Pressable
                     style={[styles.ownerBoostBtn, styles.ownerActionHalf]}
-                    onPress={() => setBoostMenuOpen(true)}
+                    onPress={() => router.push({ pathname: "/boost", params: { listingId: String(listingIdSafe) } })}
                     accessibilityRole="button"
-                    accessibilityLabel="Boost product"
+                    accessibilityLabel={t("boost_pickFormat")}
                     testID="listing-owner-boost"
                   >
                     <Feather name="zap" size={18} color="#FFFFFF" />
@@ -2012,7 +2015,7 @@ export default function PremiumListingDetail() {
                     style={[styles.qtyBtn, qty <= 1 && styles.qtyBtnDisabled]}
                     disabled={qty <= 1}
                     onPress={() => setQty((q) => Math.max(1, q - 1))}
-                    accessibilityLabel="Decrease quantity"
+                    accessibilityLabel={t("uiMinus")}
                   >
                     <Text style={styles.qtyGlyph}>−</Text>
                   </Pressable>
@@ -2021,12 +2024,23 @@ export default function PremiumListingDetail() {
                     style={[styles.qtyBtn, qty >= maxQty && styles.qtyBtnDisabled]}
                     disabled={qty >= maxQty || soldOut}
                     onPress={() => setQty((q) => Math.min(maxQty, q + 1))}
-                    accessibilityLabel="Increase quantity"
+                    accessibilityLabel={t("uiPlus")}
                   >
                     <Text style={styles.qtyGlyph}>+</Text>
                   </Pressable>
                 </View>
 
+                <Pressable
+                  style={[styles.offerBtn, soldOut && styles.btnDisabled]}
+                  onPress={() => onOpenOffer()}
+                  disabled={soldOut}
+                  testID="pdp-make-offer"
+                >
+                  <Feather name="tag" size={16} color="#0F172A" />
+                  <Text style={styles.offerBtnText}>{t("listingOffer") || t("market_makeOffer")}</Text>
+                </Pressable>
+              </View>
+              <View style={styles.purchaseBar}>
                 <Pressable
                   style={[styles.addCartBtn, inCart ? styles.addCartBtnInCart : null, soldOut && styles.btnDisabled]}
                   onPress={() => onAddToCart()}
@@ -2047,15 +2061,6 @@ export default function PremiumListingDetail() {
                   <Text style={styles.buyNowPrice}>{lineTotalMoney}</Text>
                 </Pressable>
               </View>
-              <Pressable
-                style={[styles.offerBtn, soldOut && styles.btnDisabled]}
-                onPress={() => onOpenOffer()}
-                disabled={soldOut}
-                testID="pdp-make-offer"
-              >
-                <Feather name="tag" size={16} color="#0F172A" />
-                <Text style={styles.offerBtnText}>{t("listingOffer") || t("market_makeOffer")}</Text>
-              </Pressable>
             </>
           )}
         </View>
@@ -2105,7 +2110,7 @@ export default function PremiumListingDetail() {
 
       <Modal visible={fullscreen} transparent animationType="fade" onRequestClose={() => setFullscreen(false)}>
         <View style={styles.fullscreenRoot}>
-          <Pressable style={styles.fullscreenClose} onPress={() => setFullscreen(false)} accessibilityLabel="Close">
+          <Pressable hitSlop={2} style={styles.fullscreenClose} onPress={() => setFullscreen(false)} accessibilityLabel="Close">
             <Feather name="x" size={24} color="#FFFFFF" />
           </Pressable>
           {media.length > 1 ? (
@@ -2172,7 +2177,7 @@ export default function PremiumListingDetail() {
                 accessibilityLabel="Play product video with sound"
                 testID="listing-fullscreen-video"
               >
-                {current.poster && !galleryVideoPlaying ? (
+                {current.poster && !galleryVideoWantsPlay ? (
                   <Image
                     key={`fs-poster-${current.poster}`}
                     recyclingKey={`fs-poster-${current.poster}`}
@@ -2183,43 +2188,50 @@ export default function PremiumListingDetail() {
                 ) : null}
                 <Video
                   ref={fullscreenVideoRef}
-                  key={`fs-vid-${current.uri}`}
+                  key={`fs-vid-${current.uri}-${videoRetryKey}`}
                   source={{ uri: current.uri }}
                   style={StyleSheet.absoluteFillObject}
                   posterSource={current.poster ? { uri: current.poster } : undefined}
-                  usePoster={Boolean(current.poster) && !galleryVideoPlaying}
+                  usePoster={Boolean(current.poster) && !galleryVideoWantsPlay}
                   useNativeControls={false}
-                  shouldPlay={galleryVideoPlaying}
+                  shouldPlay={galleryVideoWantsPlay}
                   isMuted={galleryVideoMuted}
                   isLooping
                   resizeMode={ResizeMode.CONTAIN}
                   onLoadStart={() => {
-                    setGalleryVideoLoading(true);
+                    if (galleryVideoWantsPlayRef.current) setGalleryVideoLoading(true);
                     setGalleryVideoError(false);
                   }}
                   onReadyForDisplay={() => setGalleryVideoLoading(false)}
                   onError={() => {
                     setGalleryVideoError(true);
-                    setGalleryVideoPlaying(false);
+                    setVideoPlaybackIntent(false);
                     setGalleryVideoLoading(false);
                   }}
                   onPlaybackStatusUpdate={onGalleryVideoStatus}
                 />
-                {galleryVideoLoading ? (
+                {galleryVideoLoading && galleryVideoWantsPlay ? (
                   <View pointerEvents="none" style={styles.fullscreenVideoHint}>
                     <ActivityIndicator color="#FFFFFF" size="large" />
                   </View>
-                ) : galleryVideoError ? (
-                  <View pointerEvents="none" style={styles.fullscreenVideoHint}>
-                    <Feather name="refresh-cw" size={28} color="#FFFFFF" />
-                  </View>
-                ) : !galleryVideoPlaying ? (
-                  <View pointerEvents="none" style={styles.fullscreenVideoHint}>
-                    <Feather name="play" size={28} color="#FFFFFF" />
-                  </View>
+                ) : !galleryVideoWantsPlay ? (
+                  <Pressable
+                    style={styles.fullscreenVideoHint}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel={galleryVideoError ? "Retry video playback" : "Play product video"}
+                    testID={galleryVideoError ? "listing-fullscreen-video-retry" : "listing-fullscreen-video-play"}
+                    onPress={(e) => {
+                      e?.stopPropagation?.();
+                      void playGalleryVideoWithSound();
+                    }}
+                  >
+                    <Feather name={galleryVideoError ? "refresh-cw" : "play"} size={28} color="#FFFFFF" />
+                  </Pressable>
                 ) : (
                   <View style={styles.fullscreenVideoChrome} pointerEvents="box-none">
                     <Pressable
+                      hitSlop={6}
                       style={styles.videoCtrlBtn}
                       onPress={(e) => {
                         e?.stopPropagation?.();
@@ -2253,41 +2265,6 @@ export default function PremiumListingDetail() {
             </Text>
           ) : null}
         </View>
-      </Modal>
-
-      <Modal visible={boostMenuOpen} transparent animationType="fade" onRequestClose={() => setBoostMenuOpen(false)}>
-        <Pressable style={styles.sheetBackdrop} onPress={() => setBoostMenuOpen(false)}>
-          <View style={styles.boostSheet}>
-            <Text style={styles.sheetTitle}>Boost this product</Text>
-            <Text style={styles.sheetSubtitle}>Choose how you want to promote this listing.</Text>
-            <Pressable
-              style={styles.sheetOption}
-              onPress={() => {
-                setBoostMenuOpen(false);
-                router.push({ pathname: "/boost", params: { listingId: String(listingIdSafe) } });
-              }}
-            >
-              <Feather name="zap" size={18} color={colors.flexaOrange} />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.sheetOptionTitle}>Boost Product Only</Text>
-                <Text style={styles.sheetOptionSub}>Promote this product with its existing photos and information.</Text>
-              </View>
-            </Pressable>
-            <Pressable
-              style={styles.sheetOption}
-              onPress={() => {
-                setBoostMenuOpen(false);
-                router.push({ pathname: "/boost-video", params: { listingId: String(listingIdSafe) } });
-              }}
-            >
-              <Feather name="video" size={18} color={colors.flexaOrange} />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.sheetOptionTitle}>Boost Video</Text>
-                <Text style={styles.sheetOptionSub}>Use an existing product video or upload a promotional video.</Text>
-              </View>
-            </Pressable>
-          </View>
-        </Pressable>
       </Modal>
 
       <Modal visible={deleteConfirmOpen} transparent animationType="fade" onRequestClose={() => setDeleteConfirmOpen(false)}>
@@ -2378,8 +2355,8 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   headerIconBtn: {
-    width: 38,
-    height: 38,
+    width: 48,
+    height: 48,
     borderRadius: 999,
     backgroundColor: "rgba(255,255,255,0.12)",
     alignItems: "center",
@@ -2387,7 +2364,7 @@ const styles = StyleSheet.create({
     position: "relative",
   },
   headerLogo: { color: "#FFFFFF", fontWeight: "900", fontSize: 18, flex: 1 },
-  headerRight: { flexDirection: "row", alignItems: "center", gap: 10 },
+  headerRight: { flexDirection: "row", alignItems: "center", gap: 2},
   cartBadge: {
     position: "absolute",
     right: -6,
@@ -2436,23 +2413,9 @@ const styles = StyleSheet.create({
     width: 56,
     height: 56,
     borderRadius: 28,
-    backgroundColor: "rgba(15,23,42,0.55)",
+    backgroundColor: "rgba(15,23,42,0.45)",
     alignItems: "center",
     justifyContent: "center",
-    zIndex: 5,
-  },
-  videoOverlayPlayBtn: {
-    position: "absolute",
-    alignSelf: "center",
-    top: "42%",
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: "rgba(15,23,42,0.55)",
-    alignItems: "center",
-    justifyContent: "center",
-    zIndex: 30,
-    elevation: 30,
   },
   videoExpandBtn: {
     position: "absolute",
@@ -2893,10 +2856,6 @@ const styles = StyleSheet.create({
   reviewDate: { color: "#94A3B8", fontWeight: "500", fontSize: 11 },
 
   purchaseBarWrap: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 0,
     backgroundColor: "#FFFFFF",
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: "#E5E7EB",
@@ -2943,8 +2902,8 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   messageBtn: {
-    width: 44,
-    height: 44,
+    width: 48,
+    height: 48,
     borderRadius: 999,
     borderWidth: 2,
     borderColor: colors.flexaEmerald,
@@ -2957,8 +2916,8 @@ const styles = StyleSheet.create({
   qtyBox: {
     flexDirection: "row",
     alignItems: "center",
-    height: 44,
-    width: 96,
+    height: 50,
+    width: "auto",
     borderRadius: 999,
     borderWidth: 1,
     borderColor: "#E5E7EB",
@@ -2966,7 +2925,7 @@ const styles = StyleSheet.create({
     flexGrow: 0,
     flexShrink: 0,
   },
-  qtyBtn: { width: 34, height: 44, alignItems: "center", justifyContent: "center" },
+  qtyBtn: { width: 48, height: 48, alignItems: "center", justifyContent: "center" },
   qtyBtnDisabled: { opacity: 0.4 },
   qtyGlyph: { fontSize: 18, fontWeight: "600", color: "#0F172A", lineHeight: 20 },
   qtyNum: {
@@ -2980,9 +2939,9 @@ const styles = StyleSheet.create({
 
   addCartBtn: {
     flex: 1,
-    height: 44,
+    minHeight: 48,
     borderRadius: 999,
-    backgroundColor: "#F97316",
+    backgroundColor: "#C2410C",
     alignItems: "center",
     justifyContent: "center",
     flexDirection: "row",
@@ -2990,11 +2949,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
   },
   addCartBtnInCart: { backgroundColor: colors.flexaGreen },
-  addCartText: { color: "#FFFFFF", fontWeight: "700", fontSize: 13 },
+  addCartText: {
+    textAlign: "center",
+    flexShrink: 1, color: "#FFFFFF", fontWeight: "700", fontSize: 13 },
 
   buyNowBtn: {
     flex: 1,
-    height: 44,
+    minHeight: 48,
     borderRadius: 999,
     backgroundColor: colors.flexaGreen,
     alignItems: "center",
@@ -3002,11 +2963,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
   },
   buyNowText: { color: "#FFFFFF", fontWeight: "700", fontSize: 12 },
-  buyNowPrice: { color: "#FFFFFF", fontWeight: "600", fontSize: 11, opacity: 0.95, marginTop: 1 },
+  buyNowPrice: {
+    textAlign: "center",
+    flexShrink: 1, color: "#FFFFFF", fontWeight: "600", fontSize: 11, opacity: 0.95, marginTop: 1 },
   btnDisabled: { opacity: 0.45 },
   offerBtn: {
-    width: "100%",
-    height: 44,
+    flex: 1,
+    minHeight: 48,
     borderRadius: 999,
     borderWidth: 1,
     borderColor: "#E2E8F0",
@@ -3015,9 +2978,10 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     flexDirection: "row",
     gap: 8,
-    marginTop: 4,
   },
-  offerBtnText: { color: "#0F172A", fontWeight: "800", fontSize: 13 },
+  offerBtnText: {
+    textAlign: "center",
+    flexShrink: 1, color: "#0F172A", fontWeight: "800", fontSize: 13 },
   offerModalRoot: {
     flex: 1,
     backgroundColor: "rgba(15,23,42,0.45)",

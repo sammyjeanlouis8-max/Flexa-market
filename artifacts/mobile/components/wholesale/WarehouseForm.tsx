@@ -6,13 +6,17 @@ import {
   TextInput,
   Pressable,
   Image,
-  ScrollView,
   StyleSheet,
   useColorScheme,
   ActivityIndicator,
   Alert,
   Platform,
+  type ScrollView,
 } from "react-native";
+import {
+  ensureFocusedInputVisible,
+  KeyboardAwareScrollViewCompat,
+} from "@/components/KeyboardAwareScrollViewCompat";
 import { CountryPicker } from "@/components/wholesale/CountryPicker";
 import {
   WarehouseAddressInput,
@@ -110,6 +114,10 @@ export function WarehouseForm({
 }: Props) {
   const { token } = useAuth();
   const draftReady = useRef(!draftSlot);
+  const scrollRef = useRef<ScrollView>(null);
+  const contentRef = useRef<View>(null);
+  const emailRef = useRef<TextInput>(null);
+  const phoneRef = useRef<TextInput>(null);
   const [draftNote, setDraftNote] = useState("");
   const scheme = useColorScheme();
   const dark = scheme === "dark";
@@ -123,6 +131,10 @@ export function WarehouseForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const supportedCountries = useMemo(() => warehouseCountryCatalog(t), [t]);
+
+  function focusField(fieldRef: React.RefObject<TextInput | null>) {
+    ensureFocusedInputVisible(scrollRef, contentRef, fieldRef);
+  }
 
   useEffect(() => {
     if (!draftSlot) return;
@@ -262,13 +274,18 @@ export function WarehouseForm({
   }
 
   return (
-    <ScrollView
+    <KeyboardAwareScrollViewCompat
+      ref={scrollRef}
       style={styles.screen}
-      keyboardShouldPersistTaps="handled"
       contentContainerStyle={styles.content}
+      bottomOffset={56}
       testID="wholesale-warehouse-form"
     >
-      <View style={[styles.card, dark ? { backgroundColor: "#111827" } : null]}>
+      <View
+        ref={contentRef}
+        collapsable={false}
+        style={[styles.card, dark ? { backgroundColor: "#111827" } : null]}
+      >
         {draftNote ? (
           <Text style={[styles.label, { color: labelColor }]} testID="wholesale-warehouse-draft-restored">
             {draftNote}
@@ -361,6 +378,7 @@ export function WarehouseForm({
                 {t(`wholesale_${field}`) || field} *
               </Text>
               <TextInput
+                ref={field === "email" ? emailRef : field === "phone" ? phoneRef : undefined}
                 editable={!busy}
                 style={inputStyle}
                 placeholderTextColor={placeholderColor}
@@ -369,6 +387,16 @@ export function WarehouseForm({
                 keyboardType={
                   field === "email" ? "email-address" : field === "phone" ? "phone-pad" : "default"
                 }
+                returnKeyType={field === "phone" ? "done" : "next"}
+                blurOnSubmit={field === "phone"}
+                onSubmitEditing={() => {
+                  if (field === "email") phoneRef.current?.focus();
+                  else if (field === "phone") void save();
+                }}
+                onFocus={() => {
+                  if (field === "email") focusField(emailRef);
+                  if (field === "phone") focusField(phoneRef);
+                }}
                 onChangeText={(value) =>
                   setForm((previous) => ({
                     ...previous,
@@ -470,7 +498,7 @@ export function WarehouseForm({
           </Pressable>
         </View>
       </View>
-    </ScrollView>
+    </KeyboardAwareScrollViewCompat>
   );
 }
 
@@ -480,7 +508,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#F5F5F5",
   },
   content: {
-    paddingBottom: 40,
+    paddingBottom: 96,
   },
   card: {
     backgroundColor: "#FFFFFF",

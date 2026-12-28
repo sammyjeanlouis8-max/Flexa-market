@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useSearch } from "wouter";
 import { useTranslation } from "react-i18next";
 import { RestaurantPageGate } from "@/components/restaurant/RestaurantPageGate";
 import { RestaurantEmpty, RestaurantShell } from "@/components/restaurant/RestaurantShell";
@@ -10,6 +11,8 @@ import {
   statusLabelKey,
   type Order,
 } from "@/lib/restaurantApi";
+import { RestaurantStripePay } from "@/components/restaurant/RestaurantStripePay";
+import { fetchStripeConfig } from "@/lib/stripeBrowser";
 
 const TRACK_STEPS = [
   "pending_payment",
@@ -38,16 +41,41 @@ function stepIndex(status: string) {
 
 export default function MyOrders() {
   const { t } = useTranslation();
+  const search = useSearch();
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [ratingBusy, setRatingBusy] = useState<number | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  const [paySecret, setPaySecret] = useState<string | null>(null);
+  const [payKey, setPayKey] = useState<string | null>(null);
+
+  function reload() {
+    return fetchRestaurantOrders({ mine: true }).then(setOrders);
+  }
 
   useEffect(() => {
-    fetchRestaurantOrders({ mine: true })
-      .then(setOrders)
+    const params = new URLSearchParams(search);
+    const payOrder = Number(params.get("payOrder") || 0);
+    void reload()
+      .then(async () => {
+        if (params.get("paid") === "1") {
+          setMsg(t("restaurant.paymentReceived", { defaultValue: "Payment received. Refresh if the status is still updating." }));
+        }
+        if (!payOrder) return;
+        const token = localStorage.getItem("flexamarket_token") ?? localStorage.getItem("token");
+        const res = await fetch(`/api/restaurants/me/orders/${payOrder}/pay`, {
+          method: "POST",
+          headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
+        });
+        const data = await res.json().catch(() => ({}));
+        if (data?.payment?.clientSecret) {
+          const cfg = await fetchStripeConfig({ token });
+          setPayKey(cfg.publishableKey);
+          setPaySecret(data.payment.clientSecret);
+        }
+      })
       .finally(() => setLoading(false));
-  }, []);
+  }, [search, t]);
 
   async function onRate(order: Order, stars: number) {
     setRatingBusy(order.id);
@@ -66,6 +94,19 @@ export default function MyOrders() {
     <RestaurantPageGate requireAuth>
       <RestaurantShell title={t("restaurant.myOrdersTitle")} subtitle={t("restaurant.myOrdersSubtitle")}>
         {msg && <p className="mb-3 text-sm font-semibold text-[hsl(152,55%,28%)]">{msg}</p>}
+        {paySecret && payKey ? (
+          <div className="mb-4 rounded-2xl border border-black/5 bg-white p-4">
+            <RestaurantStripePay
+              clientSecret={paySecret}
+              publishableKey={payKey}
+              onPaid={() => {
+                setPaySecret(null);
+                setMsg(t("restaurant.paymentReceived", { defaultValue: "Payment received" }));
+                void reload();
+              }}
+            />
+          </div>
+        ) : null}
         {loading ? (
           <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
         ) : orders.length === 0 ? (

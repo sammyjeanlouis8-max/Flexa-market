@@ -1,3 +1,4 @@
+import { useLanguage } from "@/context/LanguageContext";
 /**
  * Professional Boost Video audience targeting — Places autocomplete, chips,
  * radius 1–50 km, interactive OSM map (WebView), optional polygon draw.
@@ -32,7 +33,7 @@ type Props = {
   onNationwideChange: (v: boolean) => void;
 };
 
-const RADIUS_PRESETS = [1, 5, 10, 25, 50] as const;
+const RADIUS_PRESETS = [1, 5, 10, 20, 25, 30, 40, 50] as const;
 
 function mapHtml(places: GeoPlace[], radiusKm: number, country: string): string {
   const pts = places
@@ -145,6 +146,7 @@ export function BoostAudienceTargeting({
   nationwide,
   onNationwideChange,
 }: Props) {
+  const { t } = useLanguage();
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(false);
   const [suggestions, setSuggestions] = useState<GeoPlace[]>([]);
@@ -246,18 +248,11 @@ export function BoostAudienceTargeting({
 
   return (
     <View style={styles.wrap} testID="boost-audience-targeting">
-      <Text style={styles.title}>Audience targeting</Text>
-      <Text style={styles.sub}>Choose where your promotional video will appear.</Text>
-
-      <Text style={styles.label}>Country</Text>
-      <View style={styles.countryRow}>
-        <Feather name="globe" size={16} color={colors.flexaGreen} />
-        <Text style={styles.countryText}>{country}</Text>
-        <Text style={styles.countryHint}>Eligibility</Text>
-      </View>
-
+      <Text style={styles.title}>{t("videoDraft_audience")}</Text>
       <View style={styles.modeRow}>
         <Pressable
+          accessibilityRole="radio"
+          accessibilityState={{ checked: nationwide }}
           style={[styles.modeChip, nationwide && styles.modeChipOn]}
           onPress={() => {
             onNationwideChange(true);
@@ -265,31 +260,30 @@ export function BoostAudienceTargeting({
           }}
           testID="boost-audience-nationwide"
         >
-          <Text style={[styles.modeText, nationwide && styles.modeTextOn]}>Nationwide</Text>
+          <Text style={[styles.modeText, nationwide && styles.modeTextOn]}>{t("videoDraft_national")}</Text>
         </Pressable>
         <Pressable
+          accessibilityRole="radio"
+          accessibilityState={{ checked: !nationwide }}
           style={[styles.modeChip, !nationwide && styles.modeChipOn]}
           onPress={() => onNationwideChange(false)}
           testID="boost-audience-local"
         >
-          <Text style={[styles.modeText, !nationwide && styles.modeTextOn]}>Local targeting</Text>
+          <Text style={[styles.modeText, !nationwide && styles.modeTextOn]}>{t("videoDraft_local")}</Text>
         </Pressable>
       </View>
 
       {!nationwide ? (
         <>
-          <Text style={styles.label}>Include locations</Text>
-          <Text style={styles.hint}>
-            Type a zone (Jérémie, Delmas, West…). Tap to add several, tap × to remove before submit.
-          </Text>
+          {!places.length && <Text style={styles.hint}>{t("videoDraft_areas")}</Text>}
           {places.length > 0 ? (
             <View style={styles.chipBlock}>
               <View style={styles.chipHeader}>
                 <Text style={styles.chipHeaderText}>
-                  Included ({places.length})
+                  {t("videoDraft_included")} ({places.length})
                 </Text>
                 <Pressable onPress={() => onPlacesChange([])} testID="boost-clear-locations">
-                  <Text style={styles.clearAll}>Clear all</Text>
+                  <Text style={styles.clearAll}>{t("videoDraft_clear")}</Text>
                 </Pressable>
               </View>
               <View style={styles.chipWrap} testID="boost-selected-chips">
@@ -323,7 +317,7 @@ export function BoostAudienceTargeting({
               style={styles.searchInput}
               value={query}
               onChangeText={setQuery}
-              placeholder="Type a city, commune, or region…"
+              placeholder={t("videoDraft_search")}
               placeholderTextColor="#94A3B8"
               autoCorrect={false}
               testID="boost-location-search"
@@ -346,12 +340,12 @@ export function BoostAudienceTargeting({
                       {s.kind ? ` · ${s.kind}` : ""}
                     </Text>
                   </View>
-                  <Text style={styles.addHint}>Add</Text>
+                  <Text style={styles.addHint}>{t("videoDraft_add")}</Text>
                 </Pressable>
               ))}
             </View>
           ) : query.trim().length >= 1 && !loading ? (
-            <Text style={styles.hint}>No matching locations in {country}</Text>
+            <Text style={styles.hint}>{t("videoDraft_noMatch")}</Text>
           ) : null}
 
           <View style={styles.mapBox} testID="boost-geo-map">
@@ -367,47 +361,24 @@ export function BoostAudienceTargeting({
           </View>
 
           <View style={styles.radiusHeader}>
-            <Text style={styles.label}>Target radius</Text>
+            <Text style={styles.label}>{t("videoDraft_radius")}</Text>
             <Text style={styles.radiusValue}>{radius} km</Text>
           </View>
           <View style={styles.chipWrap}>
             {RADIUS_PRESETS.map((r) => (
               <Pressable
                 key={r}
-                style={[styles.chip, radius === r && styles.chipOn]}
+                accessibilityRole="button"
+                accessibilityState={{ selected: radius === r }}
+                style={[styles.chip, styles.radiusChoice, radius === r && styles.chipOn]}
                 onPress={() => onRadiusChange(r)}
               >
                 <Text style={[styles.chipText, radius === r && styles.chipTextOn]}>{r} km</Text>
               </Pressable>
             ))}
           </View>
-          <View style={styles.sliderTrack}>
-            {[1, 10, 20, 30, 40, 50].map((tick) => (
-              <Pressable
-                key={tick}
-                style={[styles.sliderTick, radius >= tick && styles.sliderTickOn]}
-                onPress={() => onRadiusChange(tick)}
-              />
-            ))}
-          </View>
-          <View style={styles.sliderLabels}>
-            <Text style={styles.tickLabel}>1 km</Text>
-            <Text style={styles.tickLabel}>25 km</Text>
-            <Text style={styles.tickLabel}>50 km</Text>
-          </View>
-
-          <View style={styles.footer}>
-            <Feather name="map-pin" size={14} color={colors.flexaGreen} />
-            <Text style={styles.footerText}>
-              {places.length} selected location{places.length === 1 ? "" : "s"}
-            </Text>
-          </View>
         </>
-      ) : (
-        <Text style={styles.hint}>
-          Nationwide delivers across your eligible campaign country ({country}).
-        </Text>
-      )}
+      ) : null}
     </View>
   );
 }
@@ -424,19 +395,6 @@ const styles = StyleSheet.create({
   title: { fontSize: 17, fontWeight: "800", color: "#0F172A" },
   sub: { fontSize: 12, color: "#64748B", marginBottom: 4 },
   label: { fontSize: 12, fontWeight: "700", color: "#334155", marginTop: 4 },
-  countryRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    backgroundColor: "#FAFAFA",
-  },
-  countryText: { fontWeight: "700", color: "#0F172A", flex: 1 },
-  countryHint: { fontSize: 11, color: "#94A3B8" },
   hint: { fontSize: 11, color: "#64748B", lineHeight: 15, marginBottom: 2 },
   chipBlock: { gap: 6 },
   chipHeader: {
@@ -458,13 +416,14 @@ const styles = StyleSheet.create({
     flex: 1,
     borderWidth: 1,
     borderColor: "#E2E8F0",
-    borderRadius: 999,
-    paddingVertical: 8,
+    borderRadius: 12,
+    minHeight: 44,
+    justifyContent: "center",
     alignItems: "center",
     backgroundColor: "#F8FAFC",
   },
   modeChipOn: { backgroundColor: "#DCFCE7", borderColor: "#86EFAC" },
-  modeText: { fontSize: 12, fontWeight: "700", color: "#64748B" },
+  modeText: { fontSize: 14, fontWeight: "700", color: "#64748B" },
   modeTextOn: { color: "#166534" },
   searchRow: {
     flexDirection: "row",
@@ -504,6 +463,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 6,
   },
+  radiusChoice: { minHeight: 48, minWidth: 48, justifyContent: "center" },
   chipOn: { backgroundColor: colors.flexaGreen },
   chipText: { fontSize: 12, fontWeight: "700", color: "#166534" },
   chipTextOn: { color: "#fff" },
@@ -521,27 +481,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   radiusValue: { fontSize: 14, fontWeight: "800", color: "#15803D" },
-  sliderTrack: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    height: 10,
-    backgroundColor: "#E2E8F0",
-    borderRadius: 999,
-    paddingHorizontal: 2,
-  },
-  sliderTick: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    backgroundColor: "#CBD5E1",
-  },
-  sliderTickOn: { backgroundColor: colors.flexaGreen },
-  sliderLabels: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-  },
-  tickLabel: { fontSize: 10, color: "#94A3B8" },
   footer: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 },
   footerText: { fontSize: 13, fontWeight: "700", color: "#166534" },
 });

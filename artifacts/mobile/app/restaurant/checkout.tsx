@@ -53,7 +53,7 @@ export default function RestaurantCheckoutScreen() {
   const { t } = useLanguage();
   const { token, user } = useAuth();
   const { country: marketCountry } = useMarketplace();
-  const browseCountry = user?.country || marketCountry || "";
+  const browseCountry = user?.country || marketCountry || "Haiti";
   const router = useRouter();
   const idem = useRef(newKey());
   const checkoutScope = useRef("");

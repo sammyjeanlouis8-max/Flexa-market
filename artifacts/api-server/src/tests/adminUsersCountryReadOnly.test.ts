@@ -28,10 +28,20 @@ describe("admin users country read-only", () => {
   });
 
   it("requires reason + session invalidate on block, and positive days on suspend", () => {
-    expect(adminRoutes).toMatch(/A reason is required to block a user/);
-    expect(adminRoutes).toMatch(/Suspension requires a positive number of days/);
+    expect(adminRoutes).toMatch(/parseAccountModerationReason\(req.body\?\.reason, req.body\?\.notes\)/);
+    expect(adminRoutes).toMatch(/A clear explanation of 10-500 characters is required to block a user/);
+    expect(adminRoutes).toMatch(/durationDays < 1 \|\| durationDays > 3650/);
+    expect(adminRoutes).toMatch(/Suspension requires 1-3650 whole days/);
     expect(adminRoutes).toMatch(/tokenInvalidatedAt:\s*now/);
     expect(adminRoutes).toMatch(/Never clear isBanned when lifting a suspension/);
+  });
+
+  it("never revives invalidated sessions after lifting a block or suspension", () => {
+    const unban = adminRoutes.slice(adminRoutes.indexOf('router.post("/admin/users/:id/unban"'), adminRoutes.indexOf('router.post("/admin/users/:id/restrict"'));
+    const unrestrict = adminRoutes.slice(adminRoutes.indexOf('router.post("/admin/users/:id/unrestrict"'), adminRoutes.indexOf('router.post("/admin/users/:id/admin-suspend"'));
+    expect(unban).toContain("isBanned: false");
+    expect(unrestrict).toContain("isRestricted: false");
+    for (const handler of [unban, unrestrict]) expect(handler).not.toMatch(/tokenInvalidatedAt:\s*null/);
   });
 
   it("exposes a dedicated user detail payload for Control", () => {

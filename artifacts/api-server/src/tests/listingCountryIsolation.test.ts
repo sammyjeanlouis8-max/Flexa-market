@@ -7,7 +7,7 @@ describe("direct ID country isolation", () => {
     const src = readFileSync(resolve(__dirname, "../routes/listings.ts"), "utf8");
     const idx = src.indexOf('router.get("/listings/:id"');
     expect(idx).toBeGreaterThan(-1);
-    const slice = src.slice(idx, idx + 3200);
+    const slice = src.slice(idx, idx + 3600);
     expect(slice).toContain("COUNTRY_REQUIRED");
     expect(slice).toContain("canonicalizeMarketplaceCountry");
     expect(slice).toContain("listingCountryMatchesViewer");

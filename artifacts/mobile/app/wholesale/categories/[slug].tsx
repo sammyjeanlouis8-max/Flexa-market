@@ -24,7 +24,7 @@ export default function WholesaleCategorySlugScreen() {
   const category = cat?.slug ?? rawSlug;
   const title = cat?.name ?? rawSlug;
   const { token, user } = useAuth();
-  const { tx } = useLanguage();
+  const { t, tx } = useLanguage();
   const { country: marketCountry } = useMarketplace();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -69,7 +69,11 @@ export default function WholesaleCategorySlugScreen() {
 
   return (
     <WholesaleGate>
-      <WholesaleShell title={title || "Category"} subtitle={`Verified depots in ${country || "—"}`}>
+      <WholesaleShell
+        title={title || t("wholesale_categoryFallback") || "Category"}
+        subtitle={(t("wholesale_subtitleVerifiedDepotsIn") || "Verified depots in {{country}}")
+          .replace("{{country}}", country || "—")}
+      >
         <View style={styles.root}>
           {loading ? (
             <ActivityIndicator color={T.accent} />

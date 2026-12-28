@@ -17,6 +17,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppHeader } from "@/components/shell/AppHeader";
 import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
 import { apiRequest } from "@/lib/request";
 
 const FOREST = "#146C43";
@@ -27,6 +28,7 @@ export default function SettingsSecurityScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { token, login, isLoading: authLoading } = useAuth();
+  const { t } = useLanguage();
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -47,18 +49,18 @@ export default function SettingsSecurityScreen() {
   }, [token]);
 
   const recoveryLabel = useMemo(() => {
-    if (hasQuestions == null) return "Checking recovery status…";
-    return hasQuestions ? "Security questions configured" : "Security questions not set up";
-  }, [hasQuestions]);
+    if (hasQuestions == null) return t("settings_recoveryChecking");
+    return hasQuestions ? t("settings_recoveryOn") : t("settings_recoveryOff");
+  }, [hasQuestions, t]);
 
   const changePassword = async () => {
     if (!token) return;
     if (newPassword.length < 8) {
-      setError("New password must be at least 8 characters");
+      setError(t("settings_newPasswordMin8"));
       return;
     }
     if (newPassword !== confirm) {
-      setError("Passwords do not match");
+      setError(t("auth_passwordsDoNotMatch"));
       return;
     }
     setBusy(true);
@@ -74,9 +76,9 @@ export default function SettingsSecurityScreen() {
       setCurrentPassword("");
       setNewPassword("");
       setConfirm("");
-      setOk("Password updated");
+      setOk(t("settings_passwordUpdated"));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not change password");
+      setError(e instanceof Error ? e.message : t("settings_passwordChangeFailed"));
     } finally {
       setBusy(false);
     }
@@ -84,7 +86,7 @@ export default function SettingsSecurityScreen() {
 
   return (
     <View style={styles.root}>
-      <AppHeader title="Security" showBack showCart={false} />
+      <AppHeader title={t("settings_securityTitle")} showBack showCart={false} />
       <ScrollView
         contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 24 }]}
         showsVerticalScrollIndicator={false}
@@ -95,9 +97,9 @@ export default function SettingsSecurityScreen() {
           end={{ x: 1, y: 1 }}
           style={styles.hero}
         >
-          <Text style={styles.heroEyebrow}>Account protection</Text>
+          <Text style={styles.heroEyebrow}>{t("settings_securityEyebrow")}</Text>
           <Text style={styles.heroTitle}>
-            Protect your account with a strong password and recovery options.
+            {t("settings_securityHero")}
           </Text>
           <View style={styles.heroPill}>
             <Feather name={hasQuestions ? "check-circle" : "shield"} size={13} color={FOREST_DARK} />
@@ -110,9 +112,9 @@ export default function SettingsSecurityScreen() {
             <View style={styles.iconTile}>
               <Feather name="lock" size={18} color={FOREST_DARK} />
             </View>
-            <Text style={styles.section}>Change password</Text>
+            <Text style={styles.section}>{t("settings_changePassword")}</Text>
           </View>
-          <Text style={styles.label}>Current password</Text>
+          <Text style={styles.label}>{t("settings_currentPassword")}</Text>
           <TextInput
             style={styles.input}
             secureTextEntry
@@ -121,23 +123,23 @@ export default function SettingsSecurityScreen() {
             placeholderTextColor="#94A3B8"
             placeholder="••••••••"
           />
-          <Text style={styles.label}>New password</Text>
+          <Text style={styles.label}>{t("auth_newPassword")}</Text>
           <TextInput
             style={styles.input}
             secureTextEntry
             value={newPassword}
             onChangeText={setNewPassword}
             placeholderTextColor="#94A3B8"
-            placeholder="At least 6 characters"
+            placeholder={t("auth_passwordMin8Placeholder")}
           />
-          <Text style={styles.label}>Confirm</Text>
+          <Text style={styles.label}>{t("settings_confirm")}</Text>
           <TextInput
             style={styles.input}
             secureTextEntry
             value={confirm}
             onChangeText={setConfirm}
             placeholderTextColor="#94A3B8"
-            placeholder="Repeat new password"
+            placeholder={t("settings_repeatNewPassword")}
           />
           {error ? (
             <View style={styles.errCard}>
@@ -157,7 +159,7 @@ export default function SettingsSecurityScreen() {
             onPress={() => void changePassword()}
             disabled={busy}
           >
-            <Text style={styles.btnText}>{busy ? "Saving…" : "Update password"}</Text>
+            <Text style={styles.btnText}>{busy ? t("settings_saving") : t("auth_updatePassword")}</Text>
           </Pressable>
         </View>
 
@@ -170,8 +172,8 @@ export default function SettingsSecurityScreen() {
             <Feather name="key" size={18} color={FOREST_DARK} />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={styles.rowTitle}>Account recovery</Text>
-            <Text style={styles.meta}>Forgot password flow</Text>
+            <Text style={styles.rowTitle}>{t("settings_accountRecovery")}</Text>
+            <Text style={styles.meta}>{t("settings_forgotFlow")}</Text>
           </View>
           <Feather name="chevron-right" size={18} color="#94A3B8" />
         </Pressable>
@@ -181,9 +183,9 @@ export default function SettingsSecurityScreen() {
             <Feather name="shield" size={18} color={FOREST_DARK} />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={styles.rowTitle}>Security questions</Text>
+            <Text style={styles.rowTitle}>{t("settings_securityQuestions")}</Text>
             <Text style={styles.meta}>
-              {hasQuestions == null ? "Checking…" : hasQuestions ? "Configured" : "Not set up yet"}
+              {hasQuestions == null ? t("settings_checking") : hasQuestions ? t("settings_configured") : t("settings_notSetUp")}
             </Text>
           </View>
         </View>
@@ -197,8 +199,8 @@ export default function SettingsSecurityScreen() {
             <Feather name="trash-2" size={18} color="#DC2626" />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={[styles.rowTitle, { color: "#DC2626" }]}>Delete my account</Text>
-            <Text style={styles.meta}>Permanent anonymization</Text>
+            <Text style={[styles.rowTitle, { color: "#DC2626" }]}>{t("settings_deleteMyAccount")}</Text>
+            <Text style={styles.meta}>{t("settings_permanentAnonymization")}</Text>
           </View>
           <Feather name="chevron-right" size={18} color="#94A3B8" />
         </Pressable>

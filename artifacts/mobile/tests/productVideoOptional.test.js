@@ -32,7 +32,7 @@ describe("optional product video", () => {
     assert.match(src, /LISTING_VIDEO_MAX_SECONDS = 120/);
     assert.match(src, /purpose:\s*"listing"/);
     // Must not call Blob.arrayBuffer directly (missing on Hermes → "undefined is not a function").
-    assert.match(src, /blobToArrayBuffer/);
+    assert.match(src, /await openChunkSource\(/);
     assert.doesNotMatch(src, /chunk\.arrayBuffer\(\)/);
   });
 

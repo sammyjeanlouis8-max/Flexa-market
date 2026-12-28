@@ -106,3 +106,29 @@ export const AUTOPARTS_BANNER_SLIDES = [
 
 export const AUTOPARTS_VEHICLE_IMAGE =
   "https://images.unsplash.com/photo-1519641471654-76ce0107ad1b?auto=format&fit=crop&w=800&q=80";
+
+/** Bundled licensed assets work even on slow or unavailable connections. */
+const LOCAL_CATEGORY_IMAGES: Record<string, number> = {
+  braking: require("../assets/autoparts/categories/braking.jpg"),
+  suspension: require("../assets/autoparts/categories/suspension.jpg"),
+  batteries: require("../assets/autoparts/categories/batteries.jpg"),
+  lubricants: require("../assets/autoparts/categories/lubricants.jpg"),
+  tires: require("../assets/autoparts/categories/tires.jpg"),
+  filters: require("../assets/autoparts/categories/filters.jpg"),
+  lighting: require("../assets/autoparts/categories/lighting.jpg"),
+  electrical: require("../assets/autoparts/categories/electrical.jpg"),
+  engine: require("../assets/autoparts/categories/engine.jpg"),
+  accessories: require("../assets/autoparts/categories/accessories.jpg"),
+  body: require("../assets/autoparts/categories/body.jpg"),
+  interior: require("../assets/autoparts/categories/interior.jpg"),
+  tools: require("../assets/autoparts/categories/tools.jpg"),
+  cooling: require("../assets/autoparts/categories/cooling.jpg"),
+  transmission: require("../assets/autoparts/categories/transmission.jpg"),
+  exhaust: require("../assets/autoparts/categories/exhaust.jpg"),
+  steering: require("../assets/autoparts/categories/steering.jpg"),
+  fuel: require("../assets/autoparts/categories/fuel.jpg"),
+  wipers: require("../assets/autoparts/categories/wipers.jpg"),
+  other: require("../assets/autoparts/categories/other.jpg"),
+};
+export const localAutopartsCategoryImage = (slug: string) => LOCAL_CATEGORY_IMAGES[slug] ?? LOCAL_CATEGORY_IMAGES.other;
+export const LOCAL_AUTOPARTS_VEHICLE = require("../assets/autoparts/hero/vehicle.jpg");

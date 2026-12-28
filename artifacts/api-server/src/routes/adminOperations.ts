@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { parseAccountModerationReason } from "../lib/accountModerationReason";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { db, adminAppealsTable, adminLogsTable, listingsTable, notificationsTable, reportsTable, supportThreadsTable, usersTable } from "@workspace/db";
 import { getRole, hasRole, isAdminAccessSuspended, requireRole } from "../middlewares/auth";
@@ -136,6 +137,7 @@ router.post("/admin/:kind/bulk", requireRole("moderator"), async (req, res): Pro
   const requiresReason = action === "restrict" || action === "reject" || action === "remove" || action === "resolve" || action === "dismiss";
   const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : typeof req.body?.resolution === "string" ? req.body.resolution.trim() : "";
   if (requiresReason && (!reason || reason.length > 2000)) { res.status(400).json({ error: "A nonblank reason up to 2000 characters is required" }); return; }
+  if (kind === "users" && action === "restrict" && !parseAccountModerationReason(reason)) { res.status(400).json({ error: "A clear explanation of 10-500 characters is required" }); return; }
   const durationDays = req.body?.durationDays == null ? null : Number(req.body.durationDays);
   if (action === "restrict" && durationDays !== null && (!Number.isInteger(durationDays) || durationDays < 1 || durationDays > 3650)) { res.status(400).json({ error: "durationDays must be 1-3650" }); return; }
   const restrictedUntil = req.body?.restrictedUntil == null ? null : new Date(req.body.restrictedUntil);
@@ -148,6 +150,7 @@ router.post("/admin/:kind/bulk", requireRole("moderator"), async (req, res): Pro
     res.status(400).json({ error: "restrictedUntil must be a future date and cannot be combined with durationDays" });
     return;
   }
+  if (action === "restrict" && !durationDays && !restrictedUntil) { res.status(400).json({ error: "Specify a suspension duration or future expiry" }); return; }
   const results: any[] = [];
   for (const id of parsed.ids!) {
     try {
@@ -161,12 +164,13 @@ router.post("/admin/:kind/bulk", requireRole("moderator"), async (req, res): Pro
       results.push({ id, ok: false, error: "Protected staff account" });
       continue;
     }
+    if (kind === "users" && action === "restrict" && target.isBanned) { results.push({ id, ok: false, error: "User is blocked; lift the block before suspending" }); continue; }
     const before = target; let after: any;
-    if (kind === "users") [after] = await db.update(usersTable).set(action === "clear_flag" ? { isFlagged: false, flagReason: null } : action === "restrict" ? { isRestricted: true, restrictedUntil: durationDays ? new Date(Date.now() + durationDays * 86400000) : restrictedUntil, restrictionReason: reason } : { isRestricted: false, restrictedUntil: null, restrictionReason: null }).where(eq(usersTable.id, id)).returning();
+    if (kind === "users") [after] = await db.update(usersTable).set(action === "clear_flag" ? { isFlagged: false, flagReason: target.isBanned ? target.flagReason : null } : action === "restrict" ? { isRestricted: true, restrictedUntil: durationDays ? new Date(Date.now() + durationDays * 86400000) : restrictedUntil, restrictionReason: reason } : { isRestricted: false, restrictedUntil: null, restrictionReason: null }).where(eq(usersTable.id, id)).returning();
     if (kind === "listings") [after] = await db.update(listingsTable).set(action === "approve" ? { moderationStatus: "approved", moderationReason: null, moderatedAt: new Date(), moderatedBy: req.userId! } : action === "reject" ? { moderationStatus: "rejected", moderationReason: reason, moderatedAt: new Date(), moderatedBy: req.userId! } : { moderationStatus: "removed", moderationReason: reason, moderatedAt: new Date(), moderatedBy: req.userId! }).where(eq(listingsTable.id, id)).returning();
     if (kind === "reports") { if (action === "assign") { const assignee = await validateAssignee(req.user!, target, req.body.assignedAdminId); if (!assignee) { results.push({ id, ok: false, error: "Invalid assignee or scope" }); continue; } [after] = await db.update(reportsTable).set({ assignedAdminId: assignee.id, updatedAt: new Date() }).where(eq(reportsTable.id, id)).returning(); await notify(assignee.id, req.userId!, "report_assignment", "A report was assigned to you"); } else { if (!validReportTransition(target.status, action)) { results.push({ id, ok: false, error: "Report is already decided" }); continue; } [after] = await db.update(reportsTable).set({ status: action === "resolve" ? "resolved" : "dismissed", resolution: reason, resolvedById: req.userId!, resolvedAt: new Date(), updatedAt: new Date() }).where(and(eq(reportsTable.id, id), eq(reportsTable.status, "pending"))).returning(); if (!after) { results.push({ id, ok: false, error: "Report is already decided" }); continue; } await notify(target.reporterId, req.userId!, "report_decision", `Your report was ${action === "resolve" ? "resolved" : "dismissed"}`); } }
     await audit(req, `${kind.slice(0, -1)}_${action}`, kind === "reports" ? "report" : "moderation", kind.slice(0, -1), id, before, after);
-    if (kind === "users" && (action === "restrict" || action === "unrestrict")) await notify(id, req.userId!, "account_moderation", action === "restrict" ? "Your account has been restricted" : "Your account restriction has been removed");
+    if (kind === "users" && (action === "restrict" || action === "unrestrict")) await notify(id, req.userId!, "account_moderation", action === "restrict" ? `Your account was restricted by an administrator until ${after.restrictedUntil?.toISOString()}. Reason: ${reason}. Contact Flexa support for help.` : "Your account restriction has been removed");
     if (kind === "listings" && action !== "approve") await notify(target.sellerId, req.userId!, "listing_moderation", `Your listing was ${action === "remove" ? "removed" : "rejected"}: ${reason}`);
     results.push({ id, ok: true });
     } catch (err) { req.log?.warn({ err, id, kind, action }, "Bulk admin operation failed"); results.push({ id, ok: false, error: "Operation failed" }); }

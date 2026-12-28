@@ -1,6 +1,7 @@
 import { useRouter } from "expo-router";
 import React, { useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput } from "react-native";
+import { NativePhotoField } from "@/components/media/NativePhotoField";
 import { AutopartsShell } from "@/components/autoparts/AutopartsShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
@@ -13,6 +14,8 @@ export default function AutopartsRequestScreen() {
   const { token, user } = useAuth();
   const { country: marketCountry } = useMarketplace();
   const router = useRouter();
+  const [photos, setPhotos] = useState<string[]>([]);
+  const [unfinished, setUnfinished] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState({
@@ -25,6 +28,7 @@ export default function AutopartsRequestScreen() {
   });
 
   async function submit() {
+    if (busy || unfinished) return;
     if (!form.title.trim()) {
       setError(t("autoparts_requestTitleRequired") || "Title is required.");
       return;
@@ -36,6 +40,7 @@ export default function AutopartsRequestScreen() {
       await createAutopartsRequest(
         {
           title: form.title.trim(),
+          photos,
           make: form.make.trim() || undefined,
           model: form.model.trim() || undefined,
           year: form.year ? Number(form.year) : undefined,
@@ -100,11 +105,21 @@ export default function AutopartsRequestScreen() {
         placeholderTextColor={T.muted}
         multiline
       />
+      <NativePhotoField
+        testID="autoparts-request-photos"
+        token={token}
+        value={photos}
+        onChange={setPhotos}
+        onUnfinishedChange={setUnfinished}
+        multiple
+        max={10}
+        label={t("autoparts_productPhotos")}
+      />
       {error ? <Text style={styles.err}>{error}</Text> : null}
       <Pressable
         testID="auto-request-f11e4a5b"
-        style={styles.btn}
-        disabled={busy}
+        style={[styles.btn, (busy || unfinished) && { opacity: 0.55 }]}
+        disabled={busy || unfinished}
         onPress={() => void submit()}
       >
         <Text style={styles.btnText}>

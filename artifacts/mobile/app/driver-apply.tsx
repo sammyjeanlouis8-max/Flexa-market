@@ -622,7 +622,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.light.border,
     borderRadius: 12,
-    height: 46,
+    minHeight: 48,
     paddingHorizontal: 12,
     flexDirection: "row",
     alignItems: "center",
@@ -632,7 +632,7 @@ const styles = StyleSheet.create({
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   chip: {
     paddingHorizontal: 12,
-    height: 34,
+    minHeight: 48,
     borderRadius: 999,
     borderWidth: 1,
     borderColor: colors.light.border,
@@ -652,7 +652,7 @@ const styles = StyleSheet.create({
   },
   btnText: { color: "#fff", fontWeight: "800" },
   btnGhost: {
-    height: 46,
+    minHeight: 48,
     borderRadius: 12,
     borderWidth: 1,
     borderColor: colors.light.border,

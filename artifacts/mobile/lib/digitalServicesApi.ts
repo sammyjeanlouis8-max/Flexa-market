@@ -19,6 +19,7 @@ export type DigitalListing = {
   country?: string | null;
   language?: string | null;
   status?: string;
+  rejectionReason?: string | null;
   checkoutEnabled?: boolean;
   updatedAt?: string;
   startingPriceCents?: number | null;
@@ -120,6 +121,7 @@ function mapListing(raw: DigitalListing & Record<string, unknown>): DigitalListi
     country: (raw.country as string | null | undefined) ?? null,
     language: (raw.language as string | null | undefined) ?? null,
     status: (raw.status as string | undefined) ?? undefined,
+    rejectionReason: (raw.rejectionReason as string | null | undefined) ?? null,
     checkoutEnabled: false,
     updatedAt: (raw.updatedAt ?? raw.updated_at) as string | undefined,
     startingPriceCents:
@@ -267,6 +269,19 @@ export async function upsertDigitalProviderProfile(
     signal: opts.signal,
   });
   return parseJson(res, "Could not save profile");
+}
+
+export async function updateDigitalProviderCover(
+  coverPhotoUrl: string,
+  opts: AuthOpts,
+): Promise<{ profile?: Record<string, unknown> }> {
+  const res = await fetch(`${getApiBase()}/services/digital/profile/cover`, {
+    method: "PATCH",
+    headers: headers(opts.token),
+    body: JSON.stringify({ coverPhotoUrl }),
+    signal: opts.signal,
+  });
+  return parseJson(res, "Could not update cover");
 }
 
 export async function fetchDigitalProviderFavorites(
@@ -459,11 +474,14 @@ export async function putDigitalPackages(
 
 export async function createDigitalOrder(
   body: { listingId: number; packageId: number; requirements?: string },
-  opts: AuthOpts,
+  opts: AuthOpts & { idempotencyKey?: string },
 ): Promise<{ id?: number; status?: string }> {
   const res = await fetch(`${getApiBase()}/services/digital/orders`, {
     method: "POST",
-    headers: headers(opts.token),
+    headers: {
+      ...headers(opts.token),
+      ...(opts.idempotencyKey ? { "Idempotency-Key": opts.idempotencyKey } : {}),
+    },
     body: JSON.stringify(body),
     signal: opts.signal,
   });

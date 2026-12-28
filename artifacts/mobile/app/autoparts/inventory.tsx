@@ -23,7 +23,6 @@ import {
   unpublishAutopartsListing,
   deleteAutopartsListing,
   updateAutopartsListing,
-  createAutopartsListingFitment,
   type AutopartsListing,
 } from "@/lib/autopartsApi";
 import { autopartsTheme as T } from "@/lib/autopartsTheme";
@@ -114,14 +113,6 @@ export default function AutopartsInventoryScreen() {
     }
     await run(item.id, async () => {
       await updateAutopartsListing(item.id, body, { token });
-      const bits = editFitment.trim().split(/\s+/).filter(Boolean);
-      if (bits.length >= 2) {
-        await createAutopartsListingFitment(
-          item.id,
-          { make: bits[0], model: bits.slice(1).join(" "), status: "verified" },
-          { token },
-        );
-      }
     });
     setEditingId(null);
   }

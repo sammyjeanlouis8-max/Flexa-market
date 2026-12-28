@@ -12,6 +12,7 @@ import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { fetchCategories, fetchListing } from "@/lib/api";
+import { listingDetailCountryParam } from "@/lib/listingDetailCountry";
 import { updateListing, type CreateListingInput } from "@/lib/sellerListingsApi";
 
 const FOREST = "#146C43";
@@ -36,7 +37,7 @@ export default function SellEditScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { token, isLoading: authLoading } = useAuth();
+  const { token, user, isLoading: authLoading } = useAuth();
   const { country } = useMarketplace();
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -58,7 +59,7 @@ export default function SellEditScreen() {
       setError(null);
       try {
         const [listing, cats] = await Promise.all([
-          fetchListing(id, { token, country: country || "Haiti" }),
+          fetchListing(id, { token, country: listingDetailCountryParam(country, user?.country) }),
           fetchCategories({ token }),
         ]);
         const slug = (listing as any).categorySlug as string | undefined;
@@ -113,7 +114,7 @@ export default function SellEditScreen() {
     return () => {
       cancelled = true;
     };
-  }, [token, id, country]);
+  }, [token, id, country, user?.country]);
 
   const onSubmit = async (payload: CreateListingInput) => {
     if (!token || !id) return;

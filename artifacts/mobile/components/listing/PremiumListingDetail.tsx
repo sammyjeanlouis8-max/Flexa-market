@@ -1,3 +1,4 @@
+import { ListingDecisions } from "@/components/admin/ListingDecisions";
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -27,11 +28,11 @@ import { useCart } from "@/context/CartContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { fetchListing, getApiBase, type Listing } from "@/lib/api";
+import { listingDetailCountryParam } from "@/lib/listingDetailCountry";
 import { isDominicanListingCountry } from "@/lib/checkoutApi";
 import { createOffer } from "@/lib/offersApi";
 import {
   addFavorite,
-  isFavorite,
   removeFavorite,
 } from "@/lib/favoritesApi";
 import { cleanListingImageUrls } from "@/lib/listingImages";
@@ -237,8 +238,8 @@ export default function PremiumListingDetail() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width: winW, height: winH } = useWindowDimensions();
-  const { token, user } = useAuth();
-  const { country, isReady: marketReady } = useMarketplace();
+  const { token, user, isLoading: authLoading } = useAuth();
+  const { country, isReady: marketReady, setCountry } = useMarketplace();
   const { addItem, isInCart, totalUnits } = useCart();
   const { t } = useLanguage();
 
@@ -247,6 +248,8 @@ export default function PremiumListingDetail() {
   const [listing, setListing] = useState<Listing | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [mismatchCountry, setMismatchCountry] = useState<string | null>(null);
+  const [reloadNonce, setReloadNonce] = useState(0);
 
   const [imageIndex, setImageIndex] = useState(0);
   const [qty, setQty] = useState(1);
@@ -254,7 +257,6 @@ export default function PremiumListingDetail() {
   const [favBusy, setFavBusy] = useState(false);
   const [purchaseBusy, setPurchaseBusy] = useState(false);
   const [messageBusy, setMessageBusy] = useState(false);
-  const [boostMenuOpen, setBoostMenuOpen] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [ownerActionBusy, setOwnerActionBusy] = useState<null | "hide" | "delete">(null);
   const [statsOpen, setStatsOpen] = useState(false);
@@ -567,7 +569,14 @@ export default function PremiumListingDetail() {
   const availability = getStockStatus(listing);
 
   useEffect(() => {
-    if (!listingId || !marketReady) return;
+    if (!listingId) {
+      setLoading(false);
+      setListing(null);
+      setMismatchCountry(null);
+      setError("This product link is incomplete.");
+      return;
+    }
+    if (!marketReady || authLoading) return;
     const controller = new AbortController();
     let timedOut = false;
     let cancelled = false;
@@ -577,11 +586,12 @@ export default function PremiumListingDetail() {
     }, 20_000);
     setLoading(true);
     setError(null);
+    setMismatchCountry(null);
     setImageIndex(0);
     setQty(1);
     (async () => {
       try {
-        const countryParam = country || user?.country || "Haiti";
+        const countryParam = listingDetailCountryParam(country, user?.country);
         const data = await fetchListing(listingId, {
           token,
           country: countryParam,
@@ -589,27 +599,39 @@ export default function PremiumListingDetail() {
         });
         if (cancelled) return;
         setListing(data);
-        if (token) {
-          const liked = await isFavorite(listingId, { token }).catch(() => false);
-          if (!cancelled) setFavorited(liked);
-        } else {
-          setFavorited(false);
-        }
+        setFavorited(Boolean(token && data.isFavorited));
       } catch (e) {
-        if (cancelled && !timedOut) return;
+        if (cancelled) return;
         const msg = e instanceof Error ? e.message : "Could not load listing";
-        setError(
-          timedOut
-            ? "Product details took too long to load. Check your connection and try again."
-            : /country|required/i.test(msg)
-              ? "Select a marketplace country to view this product, then try again."
-              : /not found/i.test(msg)
-                ? "This product is unavailable or was removed."
-                : msg,
-        );
+        const status = (e as { status?: number })?.status;
+        const code = (e as { code?: string })?.code;
+        const listingCountry = (e as { listingCountry?: string })?.listingCountry ?? null;
+        setListing(null);
+        if (timedOut) {
+          setError("Product details took too long to load. Check your connection and try again.");
+        } else if (code === "LISTING_COUNTRY_MISMATCH" || status === 403) {
+          setMismatchCountry(listingCountry);
+          setError(
+            listingCountry
+              ? `This product is listed for ${listingCountry}.`
+              : "This product is not available in your selected marketplace country.",
+          );
+        } else if (code === "COUNTRY_REQUIRED" || status === 400) {
+          setError("Select a marketplace country to view this product, then try again.");
+        } else if (status === 404 && code === "LISTING_NOT_FOUND") {
+          setError("This product is unavailable or was removed.");
+        } else if (status === 404) {
+          setError("Could not load product details. Please retry.");
+        } else if (!status) {
+          setError("Network error. Check your connection and retry.");
+        } else if (status >= 500) {
+          setError("Something went wrong on our side. Please retry.");
+        } else {
+          setError(msg || "Could not load this product. Please retry.");
+        }
       } finally {
         clearTimeout(timeout);
-        if (!cancelled || timedOut) setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     })();
     return () => {
@@ -617,13 +639,14 @@ export default function PremiumListingDetail() {
       clearTimeout(timeout);
       controller.abort();
     };
-  }, [listingId, marketReady, token, country, user?.country]);
+  }, [listingId, marketReady, authLoading, token, country, user?.country, reloadNonce]);
 
   const loadSellerAndExtras = useCallback(async () => {
     if (!listing || !listing.sellerId) return;
     try {
       const sellerId = listing.sellerId!;
-      const countryForShipping = country || user?.country || listing.country || "Haiti";
+      const countryForShipping =
+        listing.country || listingDetailCountryParam(country, user?.country);
 
       const weightLbs = Number((listing as any).weightLbs ?? 1);
       const weightKg = weightLbs / 2.20462;
@@ -736,7 +759,7 @@ export default function PremiumListingDetail() {
 
   const onShare = async () => {
     if (!listingId || !listing) return;
-    const url = `https://flexamarket.com/listing/${listingId}`;
+    const url = `https://flexamarket.com/api/og/${listingId}`;
     try {
       await Share.share({
         title: listing.title,
@@ -1079,16 +1102,30 @@ export default function PremiumListingDetail() {
             style={StyleSheet.absoluteFillObject}
           />
           <View style={[styles.headerRow, { paddingTop: 0 }]}>
-            <Pressable onPress={() => router.back()} style={styles.headerIconBtn}>
+            <Pressable onPress={() => router.back()} style={styles.headerIconBtn} accessibilityLabel={t("back")}>
               <Feather name="arrow-left" size={22} color="#FFFFFF" />
             </Pressable>
-            <Text style={styles.headerLogo}>Flexa Market</Text>
+            <Text style={styles.headerLogo} numberOfLines={1} adjustsFontSizeToFit>Flexa Market</Text>
             <View style={{ width: 38 }} />
           </View>
         </View>
         <View style={styles.centeredError}>
           <Feather name="alert-circle" size={40} color="#94A3B8" />
           <Text style={styles.errorText}>{error ?? "This product is unavailable."}</Text>
+          {mismatchCountry ? (
+            <Pressable
+              style={styles.retryBtn}
+              onPress={() => {
+                void setCountry(mismatchCountry).then(() => setReloadNonce((n) => n + 1));
+              }}
+            >
+              <Text style={styles.retryBtnText}>View in {mismatchCountry}</Text>
+            </Pressable>
+          ) : (
+            <Pressable style={styles.retryBtn} onPress={() => setReloadNonce((n) => n + 1)}>
+              <Text style={styles.retryBtnText}>Retry</Text>
+            </Pressable>
+          )}
           <Pressable style={styles.retryBtn} onPress={() => router.replace("/")}>
             <Text style={styles.retryBtnText}>Back to home</Text>
           </Pressable>
@@ -1110,11 +1147,12 @@ export default function PremiumListingDetail() {
           <Pressable
             onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
             style={styles.headerIconBtn}
+            accessibilityLabel={t("back")}
           >
             <Feather name="arrow-left" size={22} color="#FFFFFF" />
           </Pressable>
 
-          <Text style={styles.headerLogo}>
+          <Text style={styles.headerLogo} numberOfLines={1} adjustsFontSizeToFit>
             <Text style={{ color: "#F97316" }}>Flexa</Text> Market
           </Text>
 
@@ -1141,7 +1179,8 @@ export default function PremiumListingDetail() {
 
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: Math.max(108, insets.bottom + 96) }}
+        style={{ flex: 1 }}
+        contentContainerStyle={{ paddingBottom: insets.bottom + 12 }}
       >
         <View style={styles.mediaCard}>
           <View
@@ -1247,6 +1286,7 @@ export default function PremiumListingDetail() {
                         ) : null}
                         {galleryVideoError ? (
                           <Pressable
+                            hitSlop={2}
                             style={styles.videoPlayOverlay}
                             onPress={(e) => {
                               e?.stopPropagation?.();
@@ -1449,11 +1489,17 @@ export default function PremiumListingDetail() {
               </View>
             </View>
 
-            <Pressable style={styles.protectBanner} testID="pdp-buyer-protection" accessibilityRole="button">
+            <ListingDecisions
+              key={listing.id}
+              id={Number(listing.id)}
+              title={listing.title}
+              rejected={listing.moderationStatus === "rejected"}
+              onComplete={() => router.canGoBack() ? router.back() : router.replace("/")}
+            />
+            <View style={styles.protectBanner} testID="pdp-buyer-protection">
               <Feather name="shield" size={16} color="#0B5F4B" />
               <Text style={styles.protectText}>Secure checkout & buyer protection</Text>
-              <Feather name="chevron-right" size={16} color="#0B5F4B" />
-            </Pressable>
+            </View>
 
             {/* Icon info rows — real listing fields only */}
             <View style={styles.infoRows} testID="pdp-info-rows">
@@ -1494,7 +1540,7 @@ export default function PremiumListingDetail() {
                 <View key={label} style={styles.infoRow}>
                   <Feather name={icon as any} size={16} color="#64748B" />
                   <Text style={styles.infoLabel}>{label}</Text>
-                  <Text style={[styles.infoValue, highlight && styles.infoValueIn]} numberOfLines={1}>
+                  <Text style={[styles.infoValue, highlight && styles.infoValueIn]}>
                     {value}
                   </Text>
                 </View>
@@ -1523,9 +1569,9 @@ export default function PremiumListingDetail() {
                   </Pressable>
                   <Pressable
                     style={[styles.ownerBoostBtn, styles.ownerActionHalf]}
-                    onPress={() => setBoostMenuOpen(true)}
+                    onPress={() => router.push({ pathname: "/boost", params: { listingId: String(listingIdSafe) } })}
                     accessibilityRole="button"
-                    accessibilityLabel="Boost product"
+                    accessibilityLabel={t("boost_pickFormat")}
                     testID="listing-owner-boost"
                   >
                     <Feather name="zap" size={18} color="#FFFFFF" />
@@ -1963,7 +2009,7 @@ export default function PremiumListingDetail() {
                     style={[styles.qtyBtn, qty <= 1 && styles.qtyBtnDisabled]}
                     disabled={qty <= 1}
                     onPress={() => setQty((q) => Math.max(1, q - 1))}
-                    accessibilityLabel="Decrease quantity"
+                    accessibilityLabel={t("uiMinus")}
                   >
                     <Text style={styles.qtyGlyph}>−</Text>
                   </Pressable>
@@ -1972,12 +2018,23 @@ export default function PremiumListingDetail() {
                     style={[styles.qtyBtn, qty >= maxQty && styles.qtyBtnDisabled]}
                     disabled={qty >= maxQty || soldOut}
                     onPress={() => setQty((q) => Math.min(maxQty, q + 1))}
-                    accessibilityLabel="Increase quantity"
+                    accessibilityLabel={t("uiPlus")}
                   >
                     <Text style={styles.qtyGlyph}>+</Text>
                   </Pressable>
                 </View>
 
+                <Pressable
+                  style={[styles.offerBtn, soldOut && styles.btnDisabled]}
+                  onPress={() => onOpenOffer()}
+                  disabled={soldOut}
+                  testID="pdp-make-offer"
+                >
+                  <Feather name="tag" size={16} color="#0F172A" />
+                  <Text style={styles.offerBtnText}>{t("listingOffer") || t("market_makeOffer")}</Text>
+                </Pressable>
+              </View>
+              <View style={styles.purchaseBar}>
                 <Pressable
                   style={[styles.addCartBtn, inCart ? styles.addCartBtnInCart : null, soldOut && styles.btnDisabled]}
                   onPress={() => onAddToCart()}
@@ -1998,15 +2055,6 @@ export default function PremiumListingDetail() {
                   <Text style={styles.buyNowPrice}>{lineTotalMoney}</Text>
                 </Pressable>
               </View>
-              <Pressable
-                style={[styles.offerBtn, soldOut && styles.btnDisabled]}
-                onPress={() => onOpenOffer()}
-                disabled={soldOut}
-                testID="pdp-make-offer"
-              >
-                <Feather name="tag" size={16} color="#0F172A" />
-                <Text style={styles.offerBtnText}>{t("listingOffer") || t("market_makeOffer")}</Text>
-              </Pressable>
             </>
           )}
         </View>
@@ -2056,7 +2104,7 @@ export default function PremiumListingDetail() {
 
       <Modal visible={fullscreen} transparent animationType="fade" onRequestClose={() => setFullscreen(false)}>
         <View style={styles.fullscreenRoot}>
-          <Pressable style={styles.fullscreenClose} onPress={() => setFullscreen(false)} accessibilityLabel="Close">
+          <Pressable hitSlop={2} style={styles.fullscreenClose} onPress={() => setFullscreen(false)} accessibilityLabel="Close">
             <Feather name="x" size={24} color="#FFFFFF" />
           </Pressable>
           {media.length > 1 ? (
@@ -2171,6 +2219,7 @@ export default function PremiumListingDetail() {
                 ) : (
                   <View style={styles.fullscreenVideoChrome} pointerEvents="box-none">
                     <Pressable
+                      hitSlop={6}
                       style={styles.videoCtrlBtn}
                       onPress={(e) => {
                         e?.stopPropagation?.();
@@ -2204,41 +2253,6 @@ export default function PremiumListingDetail() {
             </Text>
           ) : null}
         </View>
-      </Modal>
-
-      <Modal visible={boostMenuOpen} transparent animationType="fade" onRequestClose={() => setBoostMenuOpen(false)}>
-        <Pressable style={styles.sheetBackdrop} onPress={() => setBoostMenuOpen(false)}>
-          <View style={styles.boostSheet}>
-            <Text style={styles.sheetTitle}>Boost this product</Text>
-            <Text style={styles.sheetSubtitle}>Choose how you want to promote this listing.</Text>
-            <Pressable
-              style={styles.sheetOption}
-              onPress={() => {
-                setBoostMenuOpen(false);
-                router.push({ pathname: "/boost", params: { listingId: String(listingIdSafe) } });
-              }}
-            >
-              <Feather name="zap" size={18} color={colors.flexaOrange} />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.sheetOptionTitle}>Boost Product Only</Text>
-                <Text style={styles.sheetOptionSub}>Promote this product with its existing photos and information.</Text>
-              </View>
-            </Pressable>
-            <Pressable
-              style={styles.sheetOption}
-              onPress={() => {
-                setBoostMenuOpen(false);
-                router.push({ pathname: "/boost-video", params: { listingId: String(listingIdSafe) } });
-              }}
-            >
-              <Feather name="video" size={18} color={colors.flexaOrange} />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.sheetOptionTitle}>Boost Video</Text>
-                <Text style={styles.sheetOptionSub}>Use an existing product video or upload a promotional video.</Text>
-              </View>
-            </Pressable>
-          </View>
-        </Pressable>
       </Modal>
 
       <Modal visible={deleteConfirmOpen} transparent animationType="fade" onRequestClose={() => setDeleteConfirmOpen(false)}>
@@ -2329,8 +2343,8 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   headerIconBtn: {
-    width: 38,
-    height: 38,
+    width: 48,
+    height: 48,
     borderRadius: 999,
     backgroundColor: "rgba(255,255,255,0.12)",
     alignItems: "center",
@@ -2338,7 +2352,7 @@ const styles = StyleSheet.create({
     position: "relative",
   },
   headerLogo: { color: "#FFFFFF", fontWeight: "900", fontSize: 18, flex: 1 },
-  headerRight: { flexDirection: "row", alignItems: "center", gap: 10 },
+  headerRight: { flexDirection: "row", alignItems: "center", gap: 2},
   cartBadge: {
     position: "absolute",
     right: -6,
@@ -2830,10 +2844,6 @@ const styles = StyleSheet.create({
   reviewDate: { color: "#94A3B8", fontWeight: "500", fontSize: 11 },
 
   purchaseBarWrap: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 0,
     backgroundColor: "#FFFFFF",
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: "#E5E7EB",
@@ -2880,8 +2890,8 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   messageBtn: {
-    width: 44,
-    height: 44,
+    width: 48,
+    height: 48,
     borderRadius: 999,
     borderWidth: 2,
     borderColor: colors.flexaEmerald,
@@ -2894,8 +2904,8 @@ const styles = StyleSheet.create({
   qtyBox: {
     flexDirection: "row",
     alignItems: "center",
-    height: 44,
-    width: 96,
+    height: 50,
+    width: "auto",
     borderRadius: 999,
     borderWidth: 1,
     borderColor: "#E5E7EB",
@@ -2903,7 +2913,7 @@ const styles = StyleSheet.create({
     flexGrow: 0,
     flexShrink: 0,
   },
-  qtyBtn: { width: 34, height: 44, alignItems: "center", justifyContent: "center" },
+  qtyBtn: { width: 48, height: 48, alignItems: "center", justifyContent: "center" },
   qtyBtnDisabled: { opacity: 0.4 },
   qtyGlyph: { fontSize: 18, fontWeight: "600", color: "#0F172A", lineHeight: 20 },
   qtyNum: {
@@ -2917,9 +2927,9 @@ const styles = StyleSheet.create({
 
   addCartBtn: {
     flex: 1,
-    height: 44,
+    minHeight: 48,
     borderRadius: 999,
-    backgroundColor: "#F97316",
+    backgroundColor: "#C2410C",
     alignItems: "center",
     justifyContent: "center",
     flexDirection: "row",
@@ -2927,11 +2937,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
   },
   addCartBtnInCart: { backgroundColor: colors.flexaGreen },
-  addCartText: { color: "#FFFFFF", fontWeight: "700", fontSize: 13 },
+  addCartText: {
+    textAlign: "center",
+    flexShrink: 1, color: "#FFFFFF", fontWeight: "700", fontSize: 13 },
 
   buyNowBtn: {
     flex: 1,
-    height: 44,
+    minHeight: 48,
     borderRadius: 999,
     backgroundColor: colors.flexaGreen,
     alignItems: "center",
@@ -2939,11 +2951,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
   },
   buyNowText: { color: "#FFFFFF", fontWeight: "700", fontSize: 12 },
-  buyNowPrice: { color: "#FFFFFF", fontWeight: "600", fontSize: 11, opacity: 0.95, marginTop: 1 },
+  buyNowPrice: {
+    textAlign: "center",
+    flexShrink: 1, color: "#FFFFFF", fontWeight: "600", fontSize: 11, opacity: 0.95, marginTop: 1 },
   btnDisabled: { opacity: 0.45 },
   offerBtn: {
-    width: "100%",
-    height: 44,
+    flex: 1,
+    minHeight: 48,
     borderRadius: 999,
     borderWidth: 1,
     borderColor: "#E2E8F0",
@@ -2952,9 +2966,10 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     flexDirection: "row",
     gap: 8,
-    marginTop: 4,
   },
-  offerBtnText: { color: "#0F172A", fontWeight: "800", fontSize: 13 },
+  offerBtnText: {
+    textAlign: "center",
+    flexShrink: 1, color: "#0F172A", fontWeight: "800", fontSize: 13 },
   offerModalRoot: {
     flex: 1,
     backgroundColor: "rgba(15,23,42,0.45)",

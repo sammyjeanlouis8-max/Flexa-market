@@ -1,3 +1,4 @@
+import {openSellerAlert} from "../lib/handoffJobs";
 import { musicEnabled } from "../lib/musicFeature";
 import { Router } from "express";
 import { db, notificationsTable, usersTable, listingsTable } from "@workspace/db";
@@ -70,6 +71,8 @@ router.post("/notifications/:id/read", requireAuth, async (req, res): Promise<vo
   const id = parseInt(req.params.id as string, 10);
   await db.update(notificationsTable).set({ isRead: true })
     .where(and(eq(notificationsTable.id, id), eq(notificationsTable.userId, req.userId!)));
+  const [n]=await db.select({type:notificationsTable.type,order:notificationsTable.referenceId}).from(notificationsTable).where(and(eq(notificationsTable.id,id),eq(notificationsTable.userId,req.userId!)));
+  if(n?.order && ["new_order","purchase"].includes(n.type))await openSellerAlert(req.userId!,n.order);
   res.json({ message: "Marked as read" });
 });
 

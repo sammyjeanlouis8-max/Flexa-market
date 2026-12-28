@@ -87,7 +87,7 @@ describe("home personalized promo video rotation", () => {
     expect(mobileHomeSrc).not.toMatch(/homePromoVideos\.map\(\(v\) => String\(v\.id\)\)/);
   });
 
-  it("home video feed prefers boostImageUrl and keeps Video Promo with frame fallback", () => {
+  it("home promo plays without a poster and falls back to its image on player error", () => {
     expect(videosSrc).toMatch(/boostImageUrl:\s*listingsTable\.boostImageUrl/);
     expect(videosSrc).toMatch(/const boostPoster = typeof r\.boostImageUrl/);
     expect(videosSrc).toMatch(/if \(boostPoster\) return boostPoster/);
@@ -96,7 +96,9 @@ describe("home personalized promo video rotation", () => {
     expect(mobileHomeSrc).toMatch(/onError=\{\(\) => setPosterFailed\(true\)\}/);
     expect(mobileHomeSrc).toMatch(/resolvePromoVideoPoster\(video\)/);
     expect(mobileHomeSrc).toMatch(/from "expo-av"/);
-    expect(mobileHomeSrc).toMatch(/useVideoFrame/);
+    expect(mobileHomeSrc).toContain("const canPlay = Boolean(playableUrl) && failedUrl !== playableUrl");
+    expect(mobileHomeSrc).toMatch(/canPlay \? \([\s\S]*?<Video[\s\S]*?setFailedUrl\(playableUrl\)[\s\S]*?\) : posterUri && !posterFailed \? \([\s\S]*?<Image/);
+    expect(mobileHomeSrc).toContain("shouldPlay={shouldPlay}");
     expect(mobileHomeSrc).not.toMatch(/if \(!resolvePromoVideoPoster\(video\)\) return false/);
   });
 });

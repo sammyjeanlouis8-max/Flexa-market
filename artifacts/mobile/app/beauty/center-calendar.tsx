@@ -153,13 +153,13 @@ export default function BeautyCenterCalendarScreen() {
         </LinearGradient>
 
         <View style={styles.navCard}>
-          <Pressable testID="auto-center-calendar-9bc9e75d" style={styles.navBtn} onPress={() => setAnchor((d) => addDays(d, -7))}>
+          <Pressable hitSlop={4} testID="auto-center-calendar-9bc9e75d" style={styles.navBtn} onPress={() => setAnchor((d) => addDays(d, -7))}>
             <Feather name="chevron-left" size={20} color={FOREST_DARK} />
           </Pressable>
           <Text style={styles.rangeLabel}>
             {range.from.toLocaleDateString(lang)} – {range.to.toLocaleDateString(lang)}
           </Text>
-          <Pressable testID="auto-center-calendar-4c7ca754" style={styles.navBtn} onPress={() => setAnchor((d) => addDays(d, 7))}>
+          <Pressable hitSlop={4} testID="auto-center-calendar-4c7ca754" style={styles.navBtn} onPress={() => setAnchor((d) => addDays(d, 7))}>
             <Feather name="chevron-right" size={20} color={FOREST_DARK} />
           </Pressable>
         </View>

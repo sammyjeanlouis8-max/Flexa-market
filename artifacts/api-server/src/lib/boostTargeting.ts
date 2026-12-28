@@ -34,19 +34,33 @@ export const NATIVE_VIDEO_BOOST_PLANS: Record<
   "1day": {
     days: 1,
     amountUsd: 5.0,
-    iapProductId: "com.flexamarket.boost.video.1day",
+    iapProductId: "com.flexamarket.mobile.boost.video.1day",
     label: "1 day",
   },
   "7day": {
     days: 7,
     amountUsd: 15.0,
-    iapProductId: "com.flexamarket.boost.video.7day",
+    iapProductId: "com.flexamarket.mobile.boost.video.7day",
     label: "7 days",
   },
 };
 
 export function isNativeVideoBoostPlanId(raw: unknown): raw is NativeVideoBoostPlanId {
   return raw === "1day" || raw === "7day";
+}
+
+const LEGACY_NATIVE_VIDEO_BOOST_PRODUCTS: Record<string, NativeVideoBoostPlanId> = {
+  "com.flexamarket.boost.video.1day": "1day",
+  "com.flexamarket.boost.video.7day": "7day",
+};
+
+export function nativeVideoBoostPlanIdForProduct(productId: unknown): NativeVideoBoostPlanId | null {
+  if (typeof productId !== "string") return null;
+  const id = productId.trim();
+  if (id === NATIVE_VIDEO_BOOST_PLANS["1day"].iapProductId) return "1day";
+  if (id === NATIVE_VIDEO_BOOST_PLANS["7day"].iapProductId) return "7day";
+  return Object.prototype.hasOwnProperty.call(LEGACY_NATIVE_VIDEO_BOOST_PRODUCTS, id)
+    ? LEGACY_NATIVE_VIDEO_BOOST_PRODUCTS[id] ?? null : null;
 }
 
 /** Strict fixed-price validation for native video boosts (no custom budget). */
@@ -357,6 +371,7 @@ export async function countEligibleAudienceUsers(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   usersTable: any,
   audience: Audience,
+  activity?: { days: number; sellerId: number },
 ): Promise<EligibleAudienceCountResult> {
   const { sql, and, eq, or } = await import("drizzle-orm");
   const country = audience.country;
@@ -376,6 +391,14 @@ export async function countEligibleAudienceUsers(
     eq(usersTable.country, country),
     eq(usersTable.isBanned, false),
   ];
+
+  if (activity) {
+    // Look back over a window equal to the selected campaign duration.
+    baseConds.push(
+      sql`${usersTable.id} <> ${activity.sellerId}`,
+      sql`${usersTable.lastSeenAt} BETWEEN now() - ${activity.days}::int * interval '24 hours' AND now()`,
+    );
+  }
 
   if (nationwide) {
     const [row] = await db
@@ -442,6 +465,7 @@ export async function countEligibleAudienceUsers(
   }
 
   if (geoOr.length === 0) {
+    if (activity) return { eligibleUsers: 0, source: "users" };
     const [row] = await db
       .select({ n: sql<number>`count(*)::int` })
       .from(usersTable)
@@ -459,7 +483,9 @@ export async function countEligibleAudienceUsers(
     })
     .from(usersTable)
     .where(and(...baseConds, or(...geoOr)))
-    .limit(50_000);
+    .limit(activity ? 50_001 : 50_000);
+  // Never show a truncated regional sample as the complete audience.
+  if (activity && candidates.length > 50_000) return { eligibleUsers: 0, source: "users" };
 
   const { viewerMatchesGeoPlaces } = await import("./geoPlaces");
   let matched = 0;

@@ -1,16 +1,18 @@
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
+import { useLanguage } from "@/context/LanguageContext";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 /** LEGAL REVIEW REQUIRED — draft operational terms, not counsel-approved escrow/Trade Assurance. */
 export default function WholesaleTermsScreen() {
+  const { t } = useLanguage();
   return (
     <WholesaleGate>
       <WholesaleShell
-        title="Wholesale Terms"
-        subtitle="Draft for business/legal review — not Trade Assurance"
+        title={t("wholesale_titleTerms") || "Wholesale Terms"}
+        subtitle={t("wholesale_subtitleTerms") || "Draft for business/legal review — not Trade Assurance"}
       >
         <View style={styles.banner}>
           <Text style={styles.bannerText}>

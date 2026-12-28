@@ -87,9 +87,9 @@ test("eSIM screen is explicitly deferred without fake plans", () => {
 });
 
 test("listing wires Stripe for Buy Now card path", () => {
-  const listing = read("app/listing/[id].tsx");
+  const listing = read("components/listing/PremiumListingDetail.tsx");
   assert.match(listing, /stripe-checkout/);
-  assert.match(listing, /Buy Now/);
+  assert.match(listing, /pdp-buy-now/);
 });
 
 test("inventory marks addresses/profile/stripe native; wallet BLOCKED in app", () => {

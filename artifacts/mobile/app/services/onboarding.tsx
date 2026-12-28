@@ -173,7 +173,9 @@ export default function ServicesOnboardingScreen() {
       .then((launch: any) => {
         if (cancelled) return;
         const sub = launch?.subscription;
-        if (sub?.authorizedLaunchPromotionNote) {
+        if (sub?.sellerSubscriptionsEnabled === false) {
+          setSubNote(t("sub_freeLaunch"));
+        } else if (sub?.authorizedLaunchPromotionNote) {
           setSubNote(String(sub.authorizedLaunchPromotionNote));
         } else if (sub?.freeTrialDays) {
           setSubNote(

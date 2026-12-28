@@ -2,6 +2,7 @@ import { useFocusEffect } from "expo-router";
 import React, { useCallback, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
+import { useLanguage } from "@/context/LanguageContext";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { fetchInventory, patchInventoryStock } from "@/lib/wholesaleApi";
@@ -10,6 +11,7 @@ import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 type Row = Awaited<ReturnType<typeof fetchInventory>>["inventory"][number];
 
 export default function StockAvailabilityScreen() {
+  const { t } = useLanguage();
   const { token } = useAuth();
   const [rows, setRows] = useState<Row[]>([]);
   const [edits, setEdits] = useState<Record<number, string>>({});
@@ -44,7 +46,7 @@ export default function StockAvailabilityScreen() {
 
   return (
     <WholesaleGate>
-      <WholesaleShell title="Stock availability" subtitle="Per-warehouse inventory quantities">
+      <WholesaleShell title={t("wholesale_titleStockAvailability") || "Stock availability"} subtitle={t("wholesale_subtitleStockAvailability") || "Per-warehouse inventory quantities"}>
         {loading ? (
           <ActivityIndicator color={T.accent} />
         ) : error ? (

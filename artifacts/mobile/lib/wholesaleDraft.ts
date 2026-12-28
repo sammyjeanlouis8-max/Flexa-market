@@ -20,6 +20,7 @@ export type WholesaleProductDraft = {
   itemsPerPackage: string;
   quantityIncrement: string;
   category: string;
+  categoryAttributes?: Record<string, unknown>;
   subcategory: string;
   country: string;
   city: string;

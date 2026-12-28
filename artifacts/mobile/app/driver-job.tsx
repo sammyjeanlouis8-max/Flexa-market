@@ -170,7 +170,7 @@ export default function DriverJobScreen() {
   return (
     <View style={[styles.root, { paddingTop: insets.top + 8 }]} testID="driver-job-detail">
       <View style={styles.topBar}>
-        <Pressable testID="auto-driver-job-63a5f690" onPress={() => router.back()} style={styles.back} accessibilityLabel={t("driver_job_back")}>
+        <Pressable hitSlop={4} testID="auto-driver-job-63a5f690" onPress={() => router.back()} style={styles.back} accessibilityLabel={t("driver_job_back")}>
           <Feather name="arrow-left" size={20} color="#0F172A" />
         </Pressable>
         <Text style={styles.topTitle}>{t("driver_job_title")}</Text>
@@ -478,7 +478,7 @@ const styles = StyleSheet.create({
   outlineBtn: {
     flexGrow: 1,
     minWidth: "46%",
-    height: 44,
+    minHeight: 48,
     borderRadius: 12,
     borderWidth: 2,
     borderColor: DRIVER_BRAND.success,
@@ -514,7 +514,7 @@ const styles = StyleSheet.create({
     color: "#0F172A",
   },
   dangerBtn: {
-    height: 44,
+    minHeight: 48,
     borderRadius: 12,
     borderWidth: 2,
     borderColor: DRIVER_BRAND.danger,

@@ -2,6 +2,7 @@ import { useFocusEffect } from "expo-router";
 import React, { useCallback, useState } from "react";
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
+import { useLanguage } from "@/context/LanguageContext";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { fetchSellerProfile, patchSellerProfile } from "@/lib/wholesaleApi";
@@ -24,6 +25,7 @@ const PLANS = [
 ] as const;
 
 export default function SellerPlansScreen() {
+  const { t } = useLanguage();
   const { token } = useAuth();
   const [plan, setPlan] = useState("free");
   const [loading, setLoading] = useState(true);
@@ -69,8 +71,8 @@ export default function SellerPlansScreen() {
   return (
     <WholesaleGate>
       <WholesaleShell
-        title="Plans"
-        subtitle="Manage your active wholesale plan tier"
+        title={t("wholesale_titlePlans") || "Plans"}
+        subtitle={t("wholesale_subtitlePlans") || "Manage your active wholesale plan tier"}
       >
         {loading ? (
           <ActivityIndicator color={T.accent} />

@@ -1,3 +1,4 @@
+import { confirmAiSharing } from "@/lib/aiConsent";
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { useTranslation } from "react-i18next";
@@ -116,7 +117,7 @@ function readIdentification(raw: unknown): {
 }
 
 export default function SmartScanPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [, setLocation] = useLocation();
   const search = useSearch();
   const initialMode = useMemo(
@@ -298,13 +299,14 @@ export default function SmartScanPage() {
   }
 
   async function runPhoto(blob: Blob, filename = "scan.jpg") {
+    if (!confirmAiSharing(i18n.language, "photo")) return;
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     setPreviewUrl(URL.createObjectURL(blob));
     setBusy(true);
     setError(null);
     setResult(null);
     try {
-      const scan = await smartScanPhoto(blob, filename);
+      const scan = await smartScanPhoto(blob, "photo-v1", filename, new URLSearchParams(search).get("module") === "autoparts");
       applyResult(scan);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Scan failed");
@@ -591,6 +593,9 @@ export default function SmartScanPage() {
               {t("autoparts.scanResultsTitle", { defaultValue: "AI identification & matches" })}
             </h3>
 
+            {!busy && result && ["ai_unverified", "fuzzy", "external"].includes(result.matchType || "") && (
+              <p role="note">{t("autoparts.scanVerifyFit", { defaultValue: "Possible match. Confirm the OEM number and vehicle fit before buying." })}</p>
+            )}
             {busy && (
               <div className="ap-scan-loading">
                 {t("autoparts.scanning", { defaultValue: "Identifying part…" })}

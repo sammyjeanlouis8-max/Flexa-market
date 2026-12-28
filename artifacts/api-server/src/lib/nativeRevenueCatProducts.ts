@@ -68,12 +68,20 @@ export function mapIosRevenueCatProduct(productId: string): NativeMappedPlan | u
   return IOS_REVENUECAT_PRODUCTS[productId];
 }
 
+// RevenueCat app IDs, distinct from the Play package names and SDK keys.
+const CURRENT_PLAY_APP = "app29f5b3dabd"; // com.flexamarket.app
+const LEGACY_PLAY_APP = "app516a5c6a4b"; // com.flexa.market
+
 export function mapAndroidRevenueCatProduct(
   productId: string,
   opts?: { appId?: string; store?: string; environment?: string },
 ): NativeMappedPlan | undefined {
-  if (opts?.appId && opts.appId !== "app516a5c6a4b") return undefined;
-  if (opts?.store && opts.store !== "PLAY_STORE") return undefined;
-  if (opts?.environment && !["SANDBOX", "PRODUCTION"].includes(opts.environment)) return undefined;
-  return ANDROID_REVENUECAT_PRODUCTS[productId];
+  if (opts?.appId !== CURRENT_PLAY_APP && opts?.appId !== LEGACY_PLAY_APP) return undefined;
+  if (opts.store !== "PLAY_STORE") return undefined;
+  if (opts.environment !== "SANDBOX" && opts.environment !== "PRODUCTION") return undefined;
+  if (!Object.hasOwn(ANDROID_REVENUECAT_PRODUCTS, productId)) return undefined;
+  const plan = ANDROID_REVENUECAT_PRODUCTS[productId];
+  // Older unlimited plans belong exclusively to the legacy Play catalog.
+  if (opts.appId === CURRENT_PLAY_APP && (plan === "standard" || plan === "premium")) return undefined;
+  return plan;
 }

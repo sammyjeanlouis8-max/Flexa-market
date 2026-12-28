@@ -3,6 +3,7 @@ import React, { useCallback, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { OwnerManageBar } from "@/components/owner/OwnerManageBar";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
+import { useLanguage } from "@/context/LanguageContext";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import {
@@ -15,6 +16,7 @@ import {
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 export default function WholesaleArchivedScreen() {
+  const { t } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
   const [rows, setRows] = useState<WholesaleProduct[]>([]);
@@ -57,7 +59,7 @@ export default function WholesaleArchivedScreen() {
 
   return (
     <WholesaleGate>
-      <WholesaleShell title="Archived products" subtitle="Hidden from the wholesale catalog">
+      <WholesaleShell title={t("wholesale_titleArchived") || "Archived products"} subtitle={t("wholesale_subtitleArchived") || "Hidden from the wholesale catalog"}>
         {loading ? (
           <ActivityIndicator color={T.accent} />
         ) : error ? (

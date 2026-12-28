@@ -1919,6 +1919,10 @@ router.post("/restaurants", requireRestaurantAuthAccess, requireSellerModule, as
   }
   const countryRow = await getRestaurantCountry(country);
   const code = normalizeRestaurantCountryCode(country);
+  if (isHomeKitchenType(businessType) && code !== "HT") {
+    res.status(403).json({ error: "Home kitchens are currently available only in Haiti.", code: "CATEGORY_DISABLED" });
+    return;
+  }
   // United States and Canada: permanently blocked until Super Admin flips status away from suspended AND enables.
   if (code === "US" || code === "CA") {
     if (!isCountryPubliclyActive(countryRow)) {

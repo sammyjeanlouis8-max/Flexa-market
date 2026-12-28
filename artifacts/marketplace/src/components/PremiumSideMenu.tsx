@@ -1,11 +1,17 @@
+import { useMusicEnabled } from "@/lib/musicFeature";
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { useTranslation } from "react-i18next";
 import {
-  Home, Search, Film, Tv, Music2, Zap, Gift, Coins, ShoppingBag, TrendingUp,
+  Home, Search, Film, FileVideo, Tv, Music2, Zap, Gift, Coins, ShoppingBag, TrendingUp,
   Truck, ShieldCheck, User, Heart, Wallet, Crown, Settings, HelpCircle,
   Briefcase, Globe, LogOut, X, ChevronRight, Moon, Sun, Plus, Package,
-  Store, Bell, Lock, MapPinned, Sparkles, Landmark, Tag, Award, LayoutGrid,
+  Store, Bell, Lock, MapPinned, Sparkles, Landmark, Tag, Award, LayoutGrid, BarChart3,
+  Warehouse,
+  UtensilsCrossed,
+  Scissors,
+  Wrench,
+  Car,
   type LucideIcon,
 } from "lucide-react";
 import { useAuth } from "@/contexts/auth";
@@ -15,6 +21,13 @@ import { persistLanguage } from "@/lib/persistLanguage";
 import { apiPatch } from "@/lib/api";
 import { isNativeMobileApp } from "@/lib/nativeMobileApp";
 import { cn } from "@/lib/utils";
+import { canAccessWholesale } from "@/lib/wholesaleAccess";
+import { canAccessRestaurant } from "@/lib/restaurantAccess";
+import { canAccessBeauty } from "@/lib/beautyAccess";
+import { canAccessServices } from "@/lib/servicesAccess";
+import { canAccessAutoparts } from "@/lib/autopartsAccess";
+import { AUTOPARTS_DRAWER_COLLAGE } from "@/lib/autopartsCategoriesCatalog";
+import { isFlexaTvEnabled } from "@/lib/flexaTvLaunch";
 import { useQueryClient } from "@tanstack/react-query";
 
 export function DarkModeToggle({ className }: { className?: string }) {
@@ -113,6 +126,7 @@ type NavItem = {
   href: string;
   testId?: string;
   accent?: "emerald" | "primary" | "amber" | "violet";
+  badge?: string;
 };
 
 type NavSection = {
@@ -175,6 +189,11 @@ function NavRow({
       <span className={cn("flex-1 min-w-0 text-[13px] leading-snug", active ? "font-semibold" : "font-medium")}>
         {item.label}
       </span>
+      {item.badge ? (
+        <span className="shrink-0 rounded-full bg-[#F97316] px-1.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white">
+          {item.badge}
+        </span>
+      ) : null}
       <ChevronRight
         className={cn(
           "h-3.5 w-3.5 shrink-0 transition-opacity",
@@ -197,6 +216,7 @@ export type PremiumSideMenuProps = {
  * Preserves existing routes, RBAC, country gates, and handlers.
  */
 export default function PremiumSideMenu({ open, onClose, onNavigate, showDelivery }: PremiumSideMenuProps) {
+  const showMusic = useMusicEnabled();
   const { user, logout, token } = useAuth();
   const queryClient = useQueryClient();
   const { t, i18n } = useTranslation();
@@ -241,6 +261,11 @@ export default function PremiumSideMenu({ open, onClose, onNavigate, showDeliver
   const canSeeLoan = !isNativeMobileApp() && !!(user && (user.isSuperAdmin || ["Haiti", "Dominican Republic"].includes(user.country ?? "")));
   const isApprovedDriver = driverStatus === "approved";
   const canSeeSellerTools = !!user;
+  const canSeeWholesale = canAccessWholesale(user);
+  const canSeeRestaurant = canAccessRestaurant(user);
+  const canSeeBeauty = canAccessBeauty(user);
+  const canSeeServices = canAccessServices(user);
+  const canSeeAutoparts = canAccessAutoparts(user);
 
   const applyLabel =
     driverStatus === "approved" ? t("nav.driverApproved") :
@@ -255,6 +280,54 @@ export default function PremiumSideMenu({ open, onClose, onNavigate, showDeliver
       heading: t("nav.homeDiscoverSection", { defaultValue: "Home & Discover" }),
       items: [
         { icon: Home, label: t("nav.home"), href: "/", testId: "drawer-home" },
+        // Staff: put Wholesale in Home so Admins/Mods see it immediately (not only in a later section).
+        ...(canSeeWholesale
+          ? [{
+              icon: Warehouse,
+              label: t("nav.flexaWholesale", { defaultValue: "Flexa Wholesale" }),
+              href: "/wholesale",
+              testId: "drawer-flexa-wholesale",
+              accent: "emerald" as const,
+            } as NavItem]
+          : []),
+        ...(canSeeRestaurant
+          ? [{
+              icon: UtensilsCrossed,
+              label: t("nav.flexaRestaurant", { defaultValue: "Flexa Restaurant" }),
+              href: "/restaurant",
+              testId: "drawer-flexa-restaurant",
+              accent: "emerald" as const,
+            } as NavItem]
+          : []),
+        ...(canSeeBeauty
+          ? [{
+              icon: Scissors,
+              label: t("nav.seduireBeauty", { defaultValue: "Séduire Beauty" }),
+              href: "/beauty",
+              testId: "drawer-seduire-beauty",
+              accent: "emerald" as const,
+            } as NavItem]
+          : []),
+        ...(canSeeServices
+          ? [{
+              icon: Wrench,
+              label: t("nav.flexaServices", { defaultValue: "Flexa Services" }),
+              href: "/services",
+              testId: "drawer-flexa-services",
+              accent: "emerald" as const,
+              badge: "New",
+            } as NavItem]
+          : []),
+        ...(canSeeAutoparts
+          ? [{
+              icon: Car,
+              label: t("nav.flexaAutoparts", { defaultValue: "Autoparts" }),
+              href: "/autoparts",
+              testId: "drawer-flexa-autoparts",
+              accent: "emerald" as const,
+              badge: "New",
+            } as NavItem]
+          : []),
         { icon: LayoutGrid, label: t("nav.categories", { defaultValue: "Categories" }), href: "/search", testId: "drawer-categories" },
         { icon: Tag, label: t("nav.offersPromos", { defaultValue: "Offers & Promotions" }), href: "/offers", testId: "drawer-offers" },
         { icon: Sparkles, label: t("nav.flexaPicks", { defaultValue: "Flexa Picks" }), href: "/search?boosted=true", testId: "drawer-flexa-picks" },
@@ -269,6 +342,8 @@ export default function PremiumSideMenu({ open, onClose, onNavigate, showDeliver
         { icon: Package, label: t("accountCenter.myListings", { defaultValue: "My Products" }), href: `/profile/${user!.id}`, testId: "drawer-my-products" },
         { icon: Plus, label: t("settings.addProduct", { defaultValue: "Add a product" }), href: "/sell", testId: "drawer-add-product" },
         { icon: Film, label: t("accountCenter.myVideos", { defaultValue: "My Videos" }), href: "/settings/videos", testId: "drawer-my-videos" },
+        { icon: Zap, label: t("nav.myBoosts", { defaultValue: "My Boosts" }), href: "/booster", testId: "drawer-shop-my-boosts" },
+        { icon: BarChart3, label: t("boostAnalytics.title", { defaultValue: "Boost Analytics" }), href: "/boost-analytics", testId: "drawer-boost-analytics" },
         { icon: Settings, label: t("nav.shopSettings", { defaultValue: "Shop settings" }), href: "/settings", testId: "drawer-shop-settings" },
       ] as NavItem[],
     }] : []),
@@ -300,6 +375,7 @@ export default function PremiumSideMenu({ open, onClose, onNavigate, showDeliver
       items: [
         { icon: User, label: t("nav.profile"), href: "/settings", testId: "drawer-profile" },
         { icon: Heart, label: t("nav.saved"), href: "/saved", testId: "drawer-saved" },
+        { icon: FileVideo, label: t("myDrafts.title", { defaultValue: "My Drafts" }), href: "/my-drafts", testId: "drawer-my-drafts" },
         { icon: Wallet, label: t("nav.walletLabel", { defaultValue: "Wallet" }), href: "/wallet", testId: "drawer-wallet" },
         { icon: Gift, label: t("nav.promoAccount", { defaultValue: "Promo Account" }), href: "/wallet", testId: "drawer-promo-account" },
         { icon: Crown, label: t("nav.subscription"), href: "/subscription", testId: "drawer-subscription" },
@@ -318,15 +394,17 @@ export default function PremiumSideMenu({ open, onClose, onNavigate, showDeliver
       id: "services",
       heading: t("nav.flexaServicesSection", { defaultValue: "Flexa Services" }),
       items: [
-        { icon: Tv, label: "Flexa TV", href: "/tv", testId: "drawer-flexa-tv" },
-        { icon: Music2, label: "Flexa Music", href: "/music", testId: "drawer-flexa-music" },
+        ...(isFlexaTvEnabled()
+          ? [{ icon: Tv, label: "Flexa TV", href: "/tv", testId: "drawer-flexa-tv" } as NavItem]
+          : []),
+        ...(showMusic ? [{ icon: Music2, label: "Flexa Music", href: "/music", testId: "drawer-flexa-music" } as const] : []),
         ...(user ? [
           { icon: Zap, label: t("nav.myBoosts"), href: "/booster", testId: "drawer-my-boosts" } as NavItem,
-          { icon: Coins, label: t("nav.commissionPromo"), href: "/commission-promo", testId: "drawer-commission-promo" } as NavItem,
+          { icon: Coins, label: t("nav.commissionPromo"), href: "/referral", testId: "drawer-commission-promo" } as NavItem,
         ] : []),
         { icon: Briefcase, label: t("nav.jobsOpportunities", { defaultValue: t("nav.jobs") }), href: "/jobs", testId: "drawer-jobs" },
         ...(user ? [
-          { icon: Award, label: t("nav.referralProgram", { defaultValue: "Referral Program" }), href: "/leaderboard", testId: "drawer-referral" } as NavItem,
+          { icon: Award, label: t("nav.referralProgram", { defaultValue: "Referral Program" }), href: "/referral", testId: "drawer-referral" } as NavItem,
         ] : []),
         { icon: Sparkles, label: "FlexaBot AI", href: "/chatbot", testId: "drawer-chatbot" },
         { icon: HelpCircle, label: t("nav.supportHelp", { defaultValue: t("nav.support") }), href: "/support", testId: "drawer-support" },
@@ -461,6 +539,38 @@ export default function PremiumSideMenu({ open, onClose, onNavigate, showDeliver
             paddingBottom: "max(1.25rem, calc(env(safe-area-inset-bottom, 0px) + 1rem))",
           }}
         >
+          {canSeeAutoparts && (
+            <button
+              type="button"
+              onClick={() => go("/autoparts")}
+              className="w-full overflow-hidden rounded-2xl border border-[hsl(152,35%,78%)] bg-gradient-to-br from-[#0A3D28] to-[#0F5C3A] p-3 text-left text-white shadow-sm"
+              data-testid="drawer-autoparts-featured"
+            >
+              <div className="flex items-center gap-3">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#0A3D28] ring-2 ring-white/20">
+                  <Car className="h-5 w-5" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[15px] font-extrabold tracking-tight">
+                    {t("nav.flexaAutoparts", { defaultValue: "Autoparts" })}
+                  </p>
+                  <p className="text-[11px] text-white/75">
+                    {t("autoparts.brandLine", { defaultValue: "Pièces · Accessoires · Experts" })}
+                  </p>
+                </div>
+                <div className="grid grid-cols-2 gap-1">
+                  {AUTOPARTS_DRAWER_COLLAGE.map((src) => (
+                    <img
+                      key={src}
+                      src={src}
+                      alt=""
+                      className="h-8 w-8 rounded-md object-cover ring-1 ring-white/20"
+                    />
+                  ))}
+                </div>
+              </div>
+            </button>
+          )}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-x-3 sm:gap-y-3">
             {sections.map((section) => (
               <section key={section.id} className="min-w-0" data-testid={`drawer-section-${section.id}`}>

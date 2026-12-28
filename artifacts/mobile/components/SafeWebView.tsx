@@ -16,6 +16,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import WebView from 'react-native-webview';
 import {
   ANDROID_UA_SUFFIX,
+  IOS_UA_SUFFIX,
+  nativeDigitalDevisPath,
   classifyWebUrl,
   platformBridgeScript,
 } from '@/security/webviewPolicy';
@@ -58,27 +60,38 @@ export default function SafeWebView({ uri, showBack = true }: SafeWebViewProps) 
   const audioPermissionRequestedRef = useRef(false);
 
   const requestAudioPermissionForMessages = async (url: string) => {
-    if (Platform.OS !== 'android' || audioPermissionRequestedRef.current) return;
+    if (audioPermissionRequestedRef.current) return;
     try {
       const pathname = new URL(url).pathname;
-      if (!pathname.startsWith('/messages')) return;
-      const alreadyGranted = await PermissionsAndroid.check(
-        PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,
-      );
-      if (alreadyGranted) {
+      if (!pathname.startsWith('/messages') && !pathname.startsWith('/chat')) return;
+
+      if (Platform.OS === 'android') {
+        const alreadyGranted = await PermissionsAndroid.check(
+          PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,
+        );
+        if (alreadyGranted) {
+          audioPermissionRequestedRef.current = true;
+          return;
+        }
         audioPermissionRequestedRef.current = true;
+        await PermissionsAndroid.request(
+          PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,
+          {
+            title: 'Pèmèt anrejistreman vwa',
+            message: 'Flexa Market bezwen mikro a pou voye mesaj vwa.',
+            buttonPositive: 'Pèmèt',
+            buttonNegative: 'Pa kounye a',
+          },
+        );
         return;
       }
-      audioPermissionRequestedRef.current = true;
-      await PermissionsAndroid.request(
-        PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,
-        {
-          title: 'Pèmèt anrejistreman vwa',
-          message: 'Flexa Market bezwen mikro a pou voye mesaj vwa.',
-          buttonPositive: 'Pèmèt',
-          buttonNegative: 'Pa kounye a',
-        },
-      );
+
+      // iOS — request via expo-av so NSMicrophoneUsageDescription is honored.
+      if (Platform.OS === 'ios') {
+        audioPermissionRequestedRef.current = true;
+        const { Audio } = await import('expo-av');
+        await Audio.requestPermissionsAsync();
+      }
     } catch {
       audioPermissionRequestedRef.current = false;
     }
@@ -184,7 +197,7 @@ export default function SafeWebView({ uri, showBack = true }: SafeWebViewProps) 
         mixedContentMode='never'
         overScrollMode='never'
         applicationNameForUserAgent={
-          Platform.OS === 'android' ? ANDROID_UA_SUFFIX : undefined
+          Platform.OS === 'android' ? ANDROID_UA_SUFFIX : IOS_UA_SUFFIX
         }
         onNavigationStateChange={(state) => {
           setCanGoBack(state.canGoBack);
@@ -196,21 +209,26 @@ export default function SafeWebView({ uri, showBack = true }: SafeWebViewProps) 
         onHttpError={() => setLoading(false)}
         onShouldStartLoadWithRequest={(request) => {
           const url = request.url;
+          const nativeDevis = nativeDigitalDevisPath(url);
+          if (nativeDevis) { router.push(nativeDevis as any); return false; }
           const route = classifyWebUrl(url);
           if (route === 'stripe') {
             setTimeout(() => router.push('/stripe-checkout?url=' + encodeURIComponent(url)), 0);
             return false;
           }
-          if (route === 'flexa' || route === 'moncash') return true;
+          // MonCash / wallet hosts classify as blocked — never load in store WebViews.
+          if (route === 'flexa') return true;
           if (route === 'external') Linking.openURL(url).catch(() => {});
           return false;
         }}
         onOpenWindow={(syntheticEvent) => {
           const targetUrl = (syntheticEvent.nativeEvent as any)?.targetUrl ?? '';
+          const nativeDevis = nativeDigitalDevisPath(targetUrl);
+          if (nativeDevis) { router.push(nativeDevis as any); return; }
           const route = classifyWebUrl(targetUrl);
           if (route === 'stripe') {
             router.push('/stripe-checkout?url=' + encodeURIComponent(targetUrl));
-          } else if (route === 'flexa' || route === 'moncash') {
+          } else if (route === 'flexa') {
             webRef.current?.injectJavaScript(
               `window.location.href=${JSON.stringify(targetUrl)};true;`,
             );

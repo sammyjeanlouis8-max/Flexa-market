@@ -1,13 +1,27 @@
 import { Router, Request } from "express";
-import { db, usersTable, loginLogsTable, referralsTable } from "@workspace/db";
-import { eq, and, count, gte, sql } from "drizzle-orm";
+import crypto from "node:crypto";
+import bcrypt from "bcryptjs";
+import { db, usersTable, loginLogsTable, referralsTable, phoneOtpSessionsTable } from "@workspace/db";
+import { eq, and, count, gte, desc, sql } from "drizzle-orm";
 import { RegisterBody, LoginBody, LoginPhoneBody, ChangeCountryBody } from "@workspace/api-zod";
-import { hashPassword, verifyPassword, isLegacySha256Hash, generateToken, verifyPhoneToken } from "../lib/auth";
-import { requireAuth } from "../middlewares/auth";
+import {
+  hashPassword,
+  verifyPassword,
+  isLegacySha256Hash,
+  generateToken,
+  verifyPhoneToken,
+  generatePhoneToken,
+  generateOtp,
+  MIN_PASSWORD_LENGTH,
+  formatRegisterValidationError,
+} from "../lib/auth";
+import { requireAuth, optionalAuth } from "../middlewares/auth";
 import { isOwnerEmail } from "../lib/superAdmins";
 import { logger } from "../lib/logger";
 import { sendEmail } from "../lib/email";
 import { welcomeEmail } from "../lib/emailTemplates";
+import { getEmergencyBlock, isStaffLoginExempt } from "../lib/emergencyControls";
+import { normalizeRegistrationDeviceId, registrationSharingReview } from "../lib/accountSharingPolicy";
 
 // ── Referral code generator ───────────────────────────────────────────────────
 // Name-based: "Jean Pierre" → "JEAN" + 3 random digits → e.g. "JEAN247"
@@ -56,9 +70,9 @@ async function generateUniqueReferralCode(name?: string): Promise<string> {
 const router = Router();
 
 function getClientIp(req: Request): string {
-  const fwd = req.headers["x-forwarded-for"];
-  if (fwd) return (Array.isArray(fwd) ? fwd[0] : fwd).split(",")[0].trim();
-  return req.socket?.remoteAddress ?? "unknown";
+  // Rely on Express's trust proxy setting instead of raw X-Forwarded-For[0],
+  // which clients can spoof by sending a custom header.
+  return req.ip || req.socket?.remoteAddress || "unknown";
 }
 
 const DISPOSABLE_DOMAINS = new Set([
@@ -90,6 +104,17 @@ function isProfileComplete(user: typeof usersTable.$inferSelect): boolean {
 
 function formatUser(user: typeof usersTable.$inferSelect) {
   const { passwordHash: _, ...rest } = user;
+  // Owners always present as Super Admin on /auth/me + login payloads so native
+  // All Countries / market browse never depends on a drifted DB role row.
+  if (isOwnerEmail(user.email)) {
+    return {
+      ...rest,
+      isAdmin: true,
+      isSuperAdmin: true,
+      role: "superadmin",
+      profileCompleted: isProfileComplete(user),
+    };
+  }
   return { ...rest, profileCompleted: isProfileComplete(user) };
 }
 
@@ -100,22 +125,10 @@ async function logAction(userId: number, ip: string, userAgent: string | undefin
 }
 
 router.post("/auth/register", async (req, res): Promise<void> => {
+  try {
   const parsed = RegisterBody.safeParse(req.body);
   if (!parsed.success) {
-    const issue = parsed.error.issues[0];
-    const field = issue?.path?.[0] as string | undefined;
-    const FIELD_LABELS: Record<string, string> = {
-      name: "Full name",
-      email: "Email",
-      password: "Password",
-      phone: "Phone number",
-      country: "Country",
-    };
-    const label = field ? (FIELD_LABELS[field] ?? field) : null;
-    const message = label
-      ? `${label} is required or invalid`
-      : (issue?.message ?? "Invalid request");
-    res.status(400).json({ error: message, field });
+    res.status(400).json(formatRegisterValidationError(parsed.error.issues[0]));
     return;
   }
   if (parsed.data.eulaAccepted !== true) { res.status(400).json({ error: "EULA acceptance is required", field: "eulaAccepted" }); return; }
@@ -124,6 +137,11 @@ router.post("/auth/register", async (req, res): Promise<void> => {
   email = email.trim().toLowerCase();
   name = name.trim();
   password = password.trim();
+  // CORE-012: enforce min length even if generated Zod schema is regenerated without .min(8)
+  if (password.length < MIN_PASSWORD_LENGTH) {
+    res.status(400).json({ error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters`, field: "password" });
+    return;
+  }
   // Normalise phone only if provided — phone is optional at registration
   const normPhone: string | null = phone?.trim()
     ? (() => {
@@ -132,7 +150,7 @@ router.post("/auth/register", async (req, res): Promise<void> => {
       })()
     : null;
 
-  const deviceId = (req.body.deviceId as string | undefined) ?? null;
+  const deviceId = normalizeRegistrationDeviceId(req.body.deviceId);
   const rawPromoCode = typeof req.body.promoCode === "string" ? req.body.promoCode.trim() : null;
   const ip = getClientIp(req);
   const ua = req.headers["user-agent"];
@@ -153,54 +171,30 @@ router.post("/auth/register", async (req, res): Promise<void> => {
     if (existingPhone) { res.status(409).json({ error: "An account with this phone number already exists.", field: "phone" }); return; }
   }
 
-  // ── IP security checks ──
+  // ── Shared-device / shared-network signals (review, never blanket bans) ──
+  // A family, shared Wi-Fi or second-hand phone can be linked to many accounts.
+  // The endpoint's registration rate limiter still protects against bursts.
   const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
-  const sameIpAccounts = ip !== "unknown"
-    ? await db.select({ id: usersTable.id, name: usersTable.name, isBanned: usersTable.isBanned, isFlagged: usersTable.isFlagged })
-        .from(usersTable).where(eq(usersTable.registrationIp, ip))
-    : [];
-
-  const bannedFromIp = sameIpAccounts.find(u => u.isBanned);
-  if (bannedFromIp) {
-    res.status(403).json({ error: "Registration is not allowed from this network. Contact support if you believe this is an error." });
-    return;
-  }
-
   const recentIpCount = ip !== "unknown"
     ? await db.select({ count: count() }).from(usersTable)
         .where(and(eq(usersTable.registrationIp, ip), gte(usersTable.createdAt, oneDayAgo)))
         .then(r => Number(r[0]?.count ?? 0))
     : 0;
-
-  if (recentIpCount >= 5) {
-    res.status(429).json({ error: "Too many accounts created from this network recently. Please try again later or contact support." });
-    return;
-  }
-
-  // ── Device fingerprint check ──
-  let isFlagged = false;
-  const flagReasons: string[] = [];
-
-  if (deviceId) {
-    const [existingDevice] = await db
-      .select({ id: usersTable.id, name: usersTable.name, isBanned: usersTable.isBanned })
-      .from(usersTable).where(eq(usersTable.deviceId, deviceId));
-
-    if (existingDevice?.isBanned) {
-      res.status(403).json({ error: "Registration blocked. This device was associated with a banned account. Contact support." });
-      return;
-    }
-    if (existingDevice) {
-      isFlagged = true;
-      flagReasons.push(`Device reused from account #${existingDevice.id} (${existingDevice.name})`);
-    }
-  }
-
-  if (sameIpAccounts.length > 0) {
-    isFlagged = true;
-    const linkedIds = sameIpAccounts.map(u => `#${u.id}`).join(", ");
-    flagReasons.push(`IP ${ip} shares ${sameIpAccounts.length} existing account(s): ${linkedIds}`);
-  }
+  const recentDeviceCount = deviceId
+    ? await db.select({ count: count() }).from(usersTable)
+        .where(and(eq(usersTable.deviceId, deviceId), gte(usersTable.createdAt, oneDayAgo)))
+        .then(r => Number(r[0]?.count ?? 0))
+    : 0;
+  const [linkedBannedDevice] = deviceId
+    ? await db.select({ id: usersTable.id }).from(usersTable)
+        .where(and(eq(usersTable.deviceId, deviceId), eq(usersTable.isBanned, true))).limit(1)
+    : [];
+  const flagReasons = registrationSharingReview({
+    recentDeviceAccounts: recentDeviceCount,
+    recentNetworkAccounts: recentIpCount,
+    linkedBannedDeviceAccountId: linkedBannedDevice?.id,
+  });
+  const isFlagged = flagReasons.length > 0;
 
   const isOwner = isOwnerEmail(email);
   const passwordHash = hashPassword(password);
@@ -260,7 +254,7 @@ router.post("/auth/register", async (req, res): Promise<void> => {
           .from(usersTable)
           .where(eq(usersTable.id, referredByUserId));
 
-        const sameIp = referrer?.registrationIp && referrer.registrationIp === ip;
+        const sameIp = ip !== "unknown" && referrer?.registrationIp && referrer.registrationIp === ip;
         const sameDevice = referrer?.deviceId && deviceId && referrer.deviceId === deviceId;
         const isSuspicious = Boolean(sameIp || sameDevice);
         const suspiciousReason = [
@@ -301,6 +295,10 @@ router.post("/auth/register", async (req, res): Promise<void> => {
 
   const token = generateToken(user.id);
   res.status(201).json({ user: formatUser(user), token, flagged: isFlagged, referralCode });
+  } catch (err) {
+    logger.error({ err }, "auth/register failed");
+    res.status(500).json({ error: "Registration failed. Please try again." });
+  }
 });
 
 // First-time setup: create the very first super-admin when the database is empty.
@@ -319,8 +317,8 @@ router.post("/auth/setup", async (req, res): Promise<void> => {
     res.status(400).json({ error: "Invalid email address" });
     return;
   }
-  if (password.length < 8) {
-    res.status(400).json({ error: "Password must be at least 8 characters" });
+  if (password.length < MIN_PASSWORD_LENGTH) {
+    res.status(400).json({ error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters` });
     return;
   }
 
@@ -347,19 +345,307 @@ router.post("/auth/setup", async (req, res): Promise<void> => {
   res.status(201).json({ user: formatUser(user), token });
 });
 
+// ── Phone OTP (SMS + email fallback) ─────────────────────────────────────────
+const AUTH_OTP_TTL_MS = 5 * 60 * 1000;
+const AUTH_OTP_RATE_WINDOW_MS = 2 * 60 * 1000;
+const AUTH_OTP_MAX_SEND = 3;
+const AUTH_OTP_MAX_ATTEMPTS = 3;
+const AUTH_OTP_BCRYPT_ROUNDS = 10;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function normalizeAuthPhone(raw: string): string {
+  const cleaned = String(raw || "").trim().replace(/[\s\-().]/g, "");
+  if (!cleaned) return "";
+  if (cleaned.startsWith("+")) return cleaned;
+  if (/^\d{8,15}$/.test(cleaned)) return `+${cleaned}`;
+  return cleaned;
+}
+
+function maskEmail(email: string): string {
+  return email.replace(/^(.{2}).*(@.*)$/, "$1***$2");
+}
+
+function authOtpEmailHtml(otpCode: string): string {
+  return `<div style="font-family:Arial,sans-serif;max-width:480px;margin:auto;padding:24px;background:#fff;border-radius:12px">
+    <h2 style="color:#f97316;margin:0 0 8px">FLEXA MARKET</h2>
+    <p style="color:#444;margin:0 0 20px">Kòd konfimasyon telefòn ou / Your phone confirmation code:</p>
+    <div style="background:#fff7ed;border:2px solid #f97316;border-radius:10px;padding:24px;text-align:center;margin:0 0 20px">
+      <span style="font-size:40px;font-weight:bold;letter-spacing:12px;color:#ea580c">${otpCode}</span>
+    </div>
+    <p style="color:#666;font-size:14px;margin:0 0 8px">⏱ Valid pou <strong>5 minit</strong>.</p>
+    <p style="color:#999;font-size:12px;margin:0">Pa pataje kòd sa a. FLEXA MARKET pap janm mande li.</p>
+  </div>`;
+}
+
+async function findUserByPhoneFlexible(phone: string) {
+  const [exact] = await db.select().from(usersTable).where(eq(usersTable.phone, phone)).limit(1);
+  if (exact) return exact;
+  const digits = phone.replace(/\D/g, "");
+  if (digits.length < 8) return null;
+  const [fuzzy] = await db
+    .select()
+    .from(usersTable)
+    .where(sql`regexp_replace(coalesce(${usersTable.phone}, ''), '\\D', '', 'g') = ${digits}`)
+    .limit(1);
+  return fuzzy ?? null;
+}
+
+/**
+ * POST /api/auth/send-otp
+ * Body: { phone, country, channel?: "sms"|"email", email?: string }
+ *
+ * OTP is email-only (Twilio SMS is disabled). `channel=sms` is accepted for
+ * backward compatibility but always delivers via the account email linked to
+ * that phone (or authenticated user email / body.email).
+ */
+router.post("/auth/send-otp", optionalAuth, async (req, res): Promise<void> => {
+  const phone = normalizeAuthPhone(String(req.body?.phone ?? ""));
+  const country = String(req.body?.country ?? "").trim();
+  // Email-only OTP — ignore client SMS preference for delivery.
+  const channel: "email" = "email";
+
+  if (!phone || phone.replace(/\D/g, "").length < 8) {
+    res.status(400).json({ error: "Nimewo telefòn pa valid", field: "phone" });
+    return;
+  }
+  if (!country) {
+    res.status(400).json({ error: "Peyi obligatwa", field: "country" });
+    return;
+  }
+
+  const windowStart = new Date(Date.now() - AUTH_OTP_RATE_WINDOW_MS);
+  const recentSessions = await db
+    .select()
+    .from(phoneOtpSessionsTable)
+    .where(
+      and(
+        eq(phoneOtpSessionsTable.phone, phone),
+        sql`${phoneOtpSessionsTable.createdAt} >= ${windowStart}`,
+      ),
+    )
+    .orderBy(desc(phoneOtpSessionsTable.createdAt));
+
+  if (recentSessions.length >= AUTH_OTP_MAX_SEND) {
+    const oldest = recentSessions[recentSessions.length - 1];
+    const retryAfterMs =
+      new Date(oldest.createdAt).getTime() + AUTH_OTP_RATE_WINDOW_MS - Date.now();
+    const retryAfterSecs = Math.ceil(Math.max(retryAfterMs, 0) / 1000);
+    res.status(429).json({
+      error: `Twòp demann. Tann ${retryAfterSecs}s anvan ou eseye ankò.`,
+      retryAfterSecs,
+      emailFallbackAvailable: true,
+    });
+    return;
+  }
+
+  const otpCode = generateOtp();
+  const hashedOtp = await bcrypt.hash(otpCode, AUTH_OTP_BCRYPT_ROUNDS);
+  const expiresAt = new Date(Date.now() + AUTH_OTP_TTL_MS);
+  const now = new Date();
+  const nodeEnv = process.env["NODE_ENV"];
+  const isDev = nodeEnv === "development" || nodeEnv === "test";
+
+  let smsSent = false;
+  let emailSent = false;
+  let maskedEmail: string | undefined;
+  let deliveryChannel: "sms" | "email" = channel;
+
+  {
+    let email: string | null =
+      (req as any).user?.email && EMAIL_RE.test(String((req as any).user.email))
+        ? String((req as any).user.email).trim().toLowerCase()
+        : null;
+
+    if (!email) {
+      const linked = await findUserByPhoneFlexible(phone);
+      if (linked?.email && EMAIL_RE.test(linked.email)) {
+        email = linked.email.trim().toLowerCase();
+      }
+    }
+    if (!email && EMAIL_RE.test(String(req.body?.email ?? "").trim())) {
+      email = String(req.body.email).trim().toLowerCase();
+    }
+    if (!email) {
+      res.status(400).json({
+        error: "Pa jwenn email pou nimewo sa. Itilize email + modpas, oswa enskri.",
+        code: "EMAIL_NOT_FOUND",
+        emailFallbackAvailable: false,
+      });
+      return;
+    }
+
+    try {
+      emailSent = await sendEmail({
+        to: email,
+        subject: "FLEXA MARKET – Kòd konfimasyon",
+        text: `Kòd konfimasyon ou: ${otpCode}\n\nValid pou 5 minit. Pa pataje li.`,
+        html: authOtpEmailHtml(otpCode),
+      });
+    } catch (err: any) {
+      logger.error({ email, err: err?.message }, "[auth/send-otp] email send threw");
+      emailSent = false;
+    }
+
+    if (!emailSent && !isDev) {
+      res.status(503).json({
+        error: "Pa kapab voye email kounye a. Eseye ankò nan kèk minit.",
+        code: "EMAIL_SEND_FAILED",
+        emailFallbackAvailable: true,
+      });
+      return;
+    }
+
+    maskedEmail = maskEmail(email);
+    deliveryChannel = "email";
+  }
+
+  const [session] = await db
+    .insert(phoneOtpSessionsTable)
+    .values({
+      phone,
+      hashedOtp,
+      expiresAt,
+      attempts: 0,
+      requestCount: recentSessions.length + 1,
+      windowStart: now,
+      verified: false,
+      smsSent,
+      whatsappSent: false,
+    })
+    .returning();
+
+  logger.info(
+    { sessionId: session.id, phone, channel: deliveryChannel, smsSent, emailSent },
+    "[auth/send-otp] OTP session created",
+  );
+
+  const response: Record<string, unknown> = {
+    message: deliveryChannel === "email" ? "Code sent by email" : "Code sent",
+    channel: deliveryChannel,
+    emailFallbackAvailable: true,
+  };
+  if (maskedEmail) response.maskedEmail = maskedEmail;
+  if (isDev) {
+    response.devCode = otpCode;
+    logger.warn({ phone, channel: deliveryChannel, devCode: otpCode }, "[auth/send-otp] DEV OTP");
+  }
+
+  res.json(response);
+});
+
+/**
+ * POST /api/auth/verify-otp
+ * Body: { phone, country, code }
+ */
+router.post("/auth/verify-otp", async (req, res): Promise<void> => {
+  const phone = normalizeAuthPhone(String(req.body?.phone ?? ""));
+  const country = String(req.body?.country ?? "").trim();
+  const inputCode = String(req.body?.code ?? "").trim();
+
+  if (!phone || !country) {
+    res.status(400).json({ error: "Phone and country are required" });
+    return;
+  }
+  if (!/^\d{4,8}$/.test(inputCode)) {
+    res.status(400).json({ error: "Kòd la pa valid" });
+    return;
+  }
+
+  const now = new Date();
+  const sessions = await db
+    .select()
+    .from(phoneOtpSessionsTable)
+    .where(
+      and(
+        eq(phoneOtpSessionsTable.phone, phone),
+        eq(phoneOtpSessionsTable.verified, false),
+        sql`${phoneOtpSessionsTable.expiresAt} >= ${now}`,
+      ),
+    )
+    .orderBy(desc(phoneOtpSessionsTable.createdAt))
+    .limit(1);
+
+  const session = sessions[0];
+  if (!session) {
+    res.status(400).json({
+      error: "Pa gen kòd aktif. Kòd la ekspire oswa pa t voye. Voye yon nouvo kòd.",
+    });
+    return;
+  }
+
+  if (session.attempts >= AUTH_OTP_MAX_ATTEMPTS) {
+    await db
+      .update(phoneOtpSessionsTable)
+      .set({ verified: true })
+      .where(eq(phoneOtpSessionsTable.id, session.id));
+    res.status(429).json({
+      error: "Twòp eseye. Voye yon nouvo kòd.",
+      maxAttemptsReached: true,
+      emailFallbackAvailable: true,
+    });
+    return;
+  }
+
+  await db
+    .update(phoneOtpSessionsTable)
+    .set({ attempts: session.attempts + 1 })
+    .where(eq(phoneOtpSessionsTable.id, session.id));
+
+  const isValid = await bcrypt.compare(inputCode, session.hashedOtp);
+  if (!isValid) {
+    const remaining = AUTH_OTP_MAX_ATTEMPTS - (session.attempts + 1);
+    res.status(400).json({
+      error: `Kòd la pa kòrèk. ${remaining > 0 ? `${remaining} eseye rete.` : "Kòd la bloke. Voye yon nouvo."}`,
+      remaining: Math.max(remaining, 0),
+      emailFallbackAvailable: true,
+    });
+    return;
+  }
+
+  await db
+    .update(phoneOtpSessionsTable)
+    .set({
+      verified: true,
+      withdrawalToken: crypto.randomBytes(32).toString("hex"),
+    })
+    .where(eq(phoneOtpSessionsTable.id, session.id));
+
+  const phoneToken = generatePhoneToken(phone, country);
+  res.json({ phoneToken, phone, country });
+});
+
 router.post("/auth/login-phone", async (req, res): Promise<void> => {
   const parsed = LoginPhoneBody.safeParse(req.body);
   if (!parsed.success) { res.status(400).json({ error: parsed.error.message }); return; }
   const phoneData = verifyPhoneToken(parsed.data.phoneToken);
   if (!phoneData) { res.status(401).json({ error: "Invalid or expired phone verification" }); return; }
-  const [user] = await db.select().from(usersTable).where(eq(usersTable.phone, phoneData.phone));
+  const user = await findUserByPhoneFlexible(phoneData.phone);
   if (!user || user.isBanned) { res.status(403).json({ error: "Account unavailable" }); return; }
-  if (parsed.data.eulaAccepted !== true && !(user.eulaAcceptedAt && user.eulaVersion === "2025-05-01")) {
-    res.status(428).json({ error: "EULA acceptance is required", code: "eula_acceptance_required" }); return;
+  try {
+    const loginFreeze = await getEmergencyBlock("logins");
+    if (loginFreeze && !isStaffLoginExempt(user)) {
+      res.status(423).json(loginFreeze);
+      return;
+    }
+    if (parsed.data.eulaAccepted !== true && !(user.eulaAcceptedAt && user.eulaVersion === "2025-05-01")) {
+      res.status(428).json({ error: "EULA acceptance is required", code: "eula_acceptance_required" }); return;
+    }
+    try {
+      await db.update(usersTable).set({
+        eulaAcceptedAt: new Date(),
+        eulaVersion: "2025-05-01",
+        isPhoneVerified: true,
+      }).where(eq(usersTable.id, user.id));
+    } catch (err) {
+      logger.warn({ err, userId: user.id }, "login-phone eula update failed");
+    }
+    await logAction(user.id, getClientIp(req), req.headers["user-agent"], "login-phone");
+    const [fresh] = await db.select().from(usersTable).where(eq(usersTable.id, user.id));
+    res.json({ user: formatUser(fresh ?? user), token: generateToken(user.id) });
+  } catch (err) {
+    logger.error({ err, userId: user.id }, "auth/login-phone success-path failed");
+    res.status(500).json({ error: "Login failed. Please try again." });
   }
-  await db.update(usersTable).set({ eulaAcceptedAt: new Date(), eulaVersion: "2025-05-01" }).where(eq(usersTable.id, user.id));
-  await logAction(user.id, getClientIp(req), req.headers["user-agent"], "login-phone");
-  res.json({ user: formatUser(user), token: generateToken(user.id) });
 });
 
 router.post("/auth/change-country", requireAuth, async (req, res): Promise<void> => {
@@ -428,36 +714,47 @@ router.post("/auth/login", async (req, res): Promise<void> => {
     res.status(403).json({ error: "Your account has been suspended. Contact support for help." });
     return;
   }
-  if (parsed.data.eulaAccepted !== true && !(user.eulaAcceptedAt && user.eulaVersion === "2025-05-01")) {
-    res.status(428).json({ error: "EULA acceptance is required", code: "eula_acceptance_required" }); return;
-  }
-  await db.update(usersTable).set({ eulaAcceptedAt: new Date(), eulaVersion: "2025-05-01" }).where(eq(usersTable.id, user.id));
 
-  await logAction(user.id, ip, ua, "login");
+  try {
+    const loginFreeze = await getEmergencyBlock("logins");
+    if (loginFreeze && !isStaffLoginExempt(user)) {
+      res.status(423).json(loginFreeze);
+      return;
+    }
+    if (parsed.data.eulaAccepted !== true && !(user.eulaAcceptedAt && user.eulaVersion === "2025-05-01")) {
+      res.status(428).json({ error: "EULA acceptance is required", code: "eula_acceptance_required" }); return;
+    }
+    // EULA stamp is best-effort — never fail a valid login if the write races.
+    try {
+      await db.update(usersTable).set({ eulaAcceptedAt: new Date(), eulaVersion: "2025-05-01" }).where(eq(usersTable.id, user.id));
+    } catch (err) {
+      logger.warn({ err, userId: user.id }, "login eula update failed");
+    }
 
-  // Fraud: assess login for ban-bypass attempts (fire-and-forget)
-  const loginDeviceId = (req.body.deviceId as string | undefined) ?? null;
-  void import("../lib/fraudEngine").then(({ assessLogin }) => {
-    void assessLogin(user.id, ip, loginDeviceId);
-  });
+    await logAction(user.id, ip, ua, "login");
 
-  // Transparent bcrypt migration: if the stored hash is still SHA-256,
-  // re-hash with bcrypt now that we know the plaintext password is correct.
-  // We also set requiresPasswordUpgrade so the client can prompt the user to
-  // voluntarily choose a new password before any forced invalidation.
-  const hadLegacyHash = isLegacySha256Hash(user.passwordHash);
-  if (hadLegacyHash) {
-    const newHash = hashPassword(password);
-    await db.update(usersTable).set({ passwordHash: newHash }).where(eq(usersTable.id, user.id));
-  }
+    // Fraud: assess login for ban-bypass attempts (fire-and-forget)
+    const loginDeviceId = normalizeRegistrationDeviceId(req.body.deviceId);
+    void import("../lib/fraudEngine").then(({ assessLogin }) => {
+      void assessLogin(user.id, ip, loginDeviceId);
+    }).catch(() => {});
 
-  // Auto-detect preferred language from Accept-Language header when
+    // Transparent bcrypt migration: if the stored hash is still SHA-256,
+    // re-hash with bcrypt now that we know the plaintext password is correct.
+    // We also set requiresPasswordUpgrade so the client can prompt the user to
+    // voluntarily choose a new password before any forced invalidation.
+    const hadLegacyHash = isLegacySha256Hash(user.passwordHash);
+    if (hadLegacyHash) {
+      try {
+        const newHash = hashPassword(password);
+        await db.update(usersTable).set({ passwordHash: newHash }).where(eq(usersTable.id, user.id));
+      } catch (err) {
+        logger.warn({ err, userId: user.id }, "legacy password hash migration failed");
+      }
+    }
+
+    // Auto-detect preferred language from Accept-Language header when
     // the user has never set one (preferredLanguage is null/empty).
-    // This fixes the root cause: the language selector shows BEFORE login
-    // (onboarding), so PATCH /auth/language gets 401 and the frontend
-    // silently swallows it — leaving the user with Kreyòl notifications
-    // despite selecting English in the app. Now, on each login we sync
-    // their language from the browser/device header when not yet set.
     if (!user.preferredLanguage) {
       const acceptLang = (req.headers["accept-language"] ?? "").toLowerCase();
       const detected = acceptLang.startsWith("fr") ? "fr"
@@ -466,13 +763,21 @@ router.post("/auth/login", async (req, res): Promise<void> => {
         : acceptLang.includes(",en") || acceptLang.includes("-en") || acceptLang.includes("en-") ? "en"
         : null;
       if (detected) {
-        await db.update(usersTable).set({ preferredLanguage: detected }).where(eq(usersTable.id, user.id));
-        (user as any).preferredLanguage = detected;
+        try {
+          await db.update(usersTable).set({ preferredLanguage: detected }).where(eq(usersTable.id, user.id));
+          (user as { preferredLanguage?: string | null }).preferredLanguage = detected;
+        } catch (err) {
+          logger.warn({ err, userId: user.id }, "preferredLanguage sync failed");
+        }
       }
     }
 
     const token = generateToken(user.id);
-  res.json({ user: formatUser(user), token, ...(hadLegacyHash ? { requiresPasswordUpgrade: true } : {}) });
+    res.json({ user: formatUser(user), token, ...(hadLegacyHash ? { requiresPasswordUpgrade: true } : {}) });
+  } catch (err) {
+    logger.error({ err, userId: user.id }, "auth/login success-path failed");
+    res.status(500).json({ error: "Login failed. Please try again." });
+  }
 });
 
 router.post("/auth/logout", (_req, res): void => {
@@ -519,6 +824,11 @@ router.post("/auth/login-temp", async (req, res): Promise<void> => {
     res.status(403).json({ suspended: true, error: "Your account has been suspended. Contact support." });
     return;
   }
+  const loginFreeze = await getEmergencyBlock("logins");
+  if (loginFreeze && !isStaffLoginExempt(user)) {
+    res.status(423).json(loginFreeze);
+    return;
+  }
 
   // Mark account as requiring a password change
   await db.update(usersTable).set({ mustChangePassword: true } as any).where(eq(usersTable.id, user.id));
@@ -535,7 +845,10 @@ router.post("/auth/login-temp", async (req, res): Promise<void> => {
 router.post("/auth/set-new-password", requireAuth, async (req, res): Promise<void> => {
   const newPassword = typeof req.body?.newPassword === "string" ? req.body.newPassword.trim() : null;
   if (!newPassword) { res.status(400).json({ error: "newPassword is required" }); return; }
-  if (newPassword.length < 6) { res.status(400).json({ error: "Modpas la dwe gen omwen 6 karaktè" }); return; }
+  if (newPassword.length < MIN_PASSWORD_LENGTH) {
+    res.status(400).json({ error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters` });
+    return;
+  }
 
   const [user] = await db.select().from(usersTable).where(eq(usersTable.id, req.userId!));
   if (!user) { res.status(404).json({ error: "User not found" }); return; }
@@ -556,26 +869,17 @@ router.post("/auth/set-new-password", requireAuth, async (req, res): Promise<voi
   res.json({ message: "Modpas mete ajou avèk siksè", user: formatUser(updated), token });
 });
 
-// Password reset via email: user enters their email and new password.
-// Requires knowing the account's email — for stronger security, an
-// email-link or admin-assisted flow should be added in the future.
-router.post("/auth/forgot-password", async (req, res): Promise<void> => {
-  const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : null;
-  const password = typeof req.body?.password === "string" ? req.body.password.trim() : null;
-  if (!email || !password) { res.status(400).json({ error: "email and password are required" }); return; }
-  if (password.length < 6) { res.status(400).json({ error: "Password must be at least 6 characters" }); return; }
-
-  const [user] = await db.select().from(usersTable).where(sql`lower(${usersTable.email}) = ${email}`);
-  if (!user) { res.status(404).json({ error: "No account found with this email address" }); return; }
-  if (user.isBanned) { res.status(403).json({ error: "Your account has been suspended. Contact support for help." }); return; }
-
-  const passwordHash = hashPassword(password);
-  await db.update(usersTable).set({ passwordHash }).where(eq(usersTable.id, user.id));
-  await logAction(user.id, getClientIp(req), req.headers["user-agent"], "password-reset");
-
-  const token = generateToken(user.id);
-  const [refreshed] = await db.select().from(usersTable).where(eq(usersTable.id, user.id));
-  res.json({ user: formatUser(refreshed), token });
+/**
+ * Legacy unauthenticated password-set endpoint — DISABLED.
+ * It allowed account takeover with only an email address (no OTP/link).
+ * Use `/api/recovery/*` (security questions + OTP) or `/auth/set-new-password`.
+ */
+router.post("/auth/forgot-password", async (_req, res): Promise<void> => {
+  res.status(410).json({
+    error: "This password reset method is no longer available. Use account recovery instead.",
+    code: "USE_ACCOUNT_RECOVERY",
+    recoveryPath: "/auth/forgot-password", // UI recovery entry; API is /api/recovery/*
+  });
 });
 
 /**
@@ -630,7 +934,10 @@ router.post("/auth/change-password", requireAuth, async (req, res): Promise<void
   const currentPassword = typeof req.body?.currentPassword === "string" ? req.body.currentPassword.trim() : null;
   const newPassword = typeof req.body?.newPassword === "string" ? req.body.newPassword.trim() : null;
   if (!currentPassword || !newPassword) { res.status(400).json({ error: "currentPassword and newPassword are required" }); return; }
-  if (newPassword.length < 6) { res.status(400).json({ error: "New password must be at least 6 characters" }); return; }
+  if (newPassword.length < MIN_PASSWORD_LENGTH) {
+    res.status(400).json({ error: `New password must be at least ${MIN_PASSWORD_LENGTH} characters` });
+    return;
+  }
   if (currentPassword === newPassword) { res.status(400).json({ error: "New password must be different from the current one" }); return; }
 
   const [user] = await db.select().from(usersTable).where(eq(usersTable.id, req.userId!));

@@ -1,0 +1,37 @@
+{
+  "generatedAt": "2026-12-07T20:32:17.153125+00:00",
+  "timezoneNote": "America/New_York",
+  "workflows": {
+    "photo_upload": {
+      "status": "PASS",
+      "detail": "POST /storage/uploads/request-url + PUT put-proxy \u2192 200 wasabi-image URL"
+    },
+    "video_upload_url": {
+      "status": "PASS",
+      "detail": "request-url contentType video/mp4 \u2192 200 (bytes not uploaded this run)"
+    },
+    "listing_create": {
+      "status": "PASS",
+      "id": 172,
+      "detail": "POST /listings 201 auto approved/published"
+    },
+    "listing_edit": {
+      "status": "PASS",
+      "detail": "PUT /listings/172 200"
+    },
+    "messaging": {
+      "status": "PASS",
+      "detail": "POST /conversations/1/messages 201 id 670"
+    },
+    "checkout_validation": {
+      "status": "PASS_NO_CHARGE",
+      "detail": "POST /stripe/payment-intent 400 missing shipping \u2014 no PaymentIntent created"
+    },
+    "users_me_listings": {
+      "status": "FAIL",
+      "detail": "500 parseInt me \u2014 fixed in #549 follow-up commit"
+    }
+  },
+  "gemini_reconfirm": "Thank you \u2192 M\u00e8si gemini-3.5-flash-lite",
+  "readinessAtProbe": 74.2
+}

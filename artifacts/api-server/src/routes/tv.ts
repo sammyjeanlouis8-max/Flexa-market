@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router, type Request, type Response, type NextFunction } from "express";
 import { db, tvSeriesTable, tvProgramsTable, platformSettingsTable, expoPushTokensTable } from "@workspace/db";
 import { eq, and, lte, gte, gt, desc, asc, sql, inArray } from "drizzle-orm";
 import { requireAdmin } from "../middlewares/auth";
@@ -6,10 +6,38 @@ import multer from "multer";
 import { randomUUID } from "crypto";
 import { uploadToStorage } from "../lib/storage";
 import { sendExpoPushToUser } from "../lib/expo-push";
+import { routeParam } from "../lib/routeParams";
+import { FLEXA_TV_DISABLED_RESPONSE, isFlexaTvEnabled } from "../lib/flexaTvLaunch";
 
 const router = Router();
 
 const uploadMiddleware = multer({ storage: multer.memoryStorage(), limits: { fileSize: 4 * 1024 * 1024 * 1024 } });
+
+/**
+ * Launch gate: Flexa TV is OFF by default for the initial production release.
+ * Blocks public + admin TV routes so older clients cannot load content.
+ * Does not affect Music, Boost, product, or messaging media.
+ */
+function requireFlexaTvEnabled(_req: Request, res: Response, next: NextFunction): void {
+  if (!isFlexaTvEnabled()) {
+    res.status(403).json(FLEXA_TV_DISABLED_RESPONSE);
+    return;
+  }
+  next();
+}
+router.use(["/tv", "/admin/tv"], requireFlexaTvEnabled);
+
+/**
+ * Unauthorized / piracy-adjacent catalogs and embeds are disabled.
+ * Flexa TV serves only first-party uploads and approved embed hosts
+ * (YouTube, Vimeo, Archive.org, Dailymotion) — never YTS/vidsrc/Jikan torrents.
+ */
+const UNAUTHORIZED_TV_SOURCE = {
+  error: "This content source is disabled",
+  code: "UNAUTHORIZED_SOURCE_DISABLED",
+  message:
+    "Flexa TV only plays authorized Flexa programs (uploaded videos and approved embeds). Unauthorized film catalogs are disabled.",
+} as const;
 
 // ══════════════════════════════════════════════════════════════════════════════
 // BROADCAST STATE — in-memory + persisted to platform_settings for crash recovery
@@ -39,8 +67,9 @@ async function saveBroadcastState() {
   } catch { /* non-fatal */ }
 }
 
-// Restore state on server startup
+// Restore state on server startup (skipped while Flexa TV launch gate is off)
 (async () => {
+  if (!isFlexaTvEnabled()) return;
   try {
     const [row] = await db.select().from(platformSettingsTable)
       .where(eq(platformSettingsTable.key, "tv_broadcast_state"));
@@ -77,10 +106,12 @@ async function pushBroadcastStarted(title: string | null) {
 
 // Viewer heartbeats: viewerId → last ping timestamp (ms)
 const viewerHeartbeats = new Map<string, number>();
-setInterval(() => {
-  const cutoff = Date.now() - 120_000;
-  for (const [id, ts] of viewerHeartbeats) if (ts < cutoff) viewerHeartbeats.delete(id);
-}, 60_000);
+if (isFlexaTvEnabled()) {
+  setInterval(() => {
+    const cutoff = Date.now() - 120_000;
+    for (const [id, ts] of viewerHeartbeats) if (ts < cutoff) viewerHeartbeats.delete(id);
+  }, 60_000);
+}
 function activeViewers() {
   const cutoff = Date.now() - 45_000;
   let n = 0;
@@ -100,7 +131,9 @@ function isBlockedEmbedHost(url: string | null): boolean {
     const h = new URL(url).hostname.toLowerCase();
     return (
       h.includes("facebook.com") || h.includes("instagram.com") ||
-      h.includes("fb.watch") || h.includes("fb.com")
+      h.includes("fb.watch") || h.includes("fb.com") ||
+      h.includes("vidsrc.") || h.includes("yts.") || h.includes("torrent") ||
+      h.includes("movies-api.accel.li") || h.includes("jikan.moe")
     );
   } catch { return false; }
 }
@@ -221,7 +254,15 @@ router.post("/admin/tv/upload-video", requireAdmin, uploadMiddleware.single("vid
     const file = req.file;
     if (!file) return void res.status(400).json({ error: "No file uploaded" });
     const { url: videoUrl } = await uploadToStorage(file.buffer, file.mimetype, "tv-videos");
-    return void res.json({ videoUrl });
+    void import("../lib/mediaReviewService").then(({ enqueueMediaReview }) =>
+      enqueueMediaReview({
+        ownerId: req.userId!,
+        scope: "tv_video",
+        assetUrl: videoUrl,
+        mediaType: "video",
+      }),
+    ).catch(() => {});
+    return void res.json({ videoUrl, mediaReviewStatus: "pending" });
   } catch (err) {
     return void res.status(500).json({ error: "Video upload failed" });
   }
@@ -288,9 +329,29 @@ router.get("/tv/now-playing", async (_req, res): Promise<void> => {
         .where(and(eq(tvProgramsTable.isActive, true), eq(tvProgramsTable.isFeatured, true)))
         .orderBy(desc(tvProgramsTable.viewCount))
         .limit(1);
+      if (featured) {
+        const { isMediaPubliclyAllowed } = await import("../lib/mediaReviewService");
+        if (featured.videoUrl && !(await isMediaPubliclyAllowed(featured.videoUrl))) {
+          featured.videoUrl = null as any;
+          featured.videoKey = null as any;
+        }
+        if (featured.thumbnailUrl && !(await isMediaPubliclyAllowed(featured.thumbnailUrl))) {
+          featured.thumbnailUrl = null as any;
+        }
+      }
       return void res.json({ program: featured ?? null });
     }
 
+    if (program?.videoUrl) {
+      const { isMediaPubliclyAllowed } = await import("../lib/mediaReviewService");
+      if (!(await isMediaPubliclyAllowed(program.videoUrl))) {
+        program.videoUrl = null as any;
+        program.videoKey = null as any;
+      }
+      if (program.thumbnailUrl && !(await isMediaPubliclyAllowed(program.thumbnailUrl))) {
+        program.thumbnailUrl = null as any;
+      }
+    }
     return void res.json({ program });
   } catch (err) {
     return void res.status(500).json({ error: "Failed to fetch now-playing" });
@@ -397,7 +458,7 @@ router.get("/tv/series", async (_req, res): Promise<void> => {
 // ── POST /api/tv/programs/:id/view ── public ──────────────────────────────────
 router.post("/tv/programs/:id/view", async (req, res): Promise<void> => {
   try {
-    const id = parseInt(req.params.id, 10);
+    const id = parseInt(routeParam(req.params.id), 10);
     if (isNaN(id)) return void res.status(400).json({ error: "Invalid id" });
     await db
       .update(tvProgramsTable)
@@ -504,7 +565,7 @@ router.post("/admin/tv/programs", requireAdmin, async (req: any, res): Promise<v
 // ── PUT /api/admin/tv/programs/:id ── update ──────────────────────────────────
 router.put("/admin/tv/programs/:id", requireAdmin, async (req, res): Promise<void> => {
   try {
-    const id = parseInt(req.params.id, 10);
+    const id = parseInt(routeParam(req.params.id), 10);
     if (isNaN(id)) return void res.status(400).json({ error: "Invalid id" });
 
     const {
@@ -551,7 +612,7 @@ router.put("/admin/tv/programs/:id", requireAdmin, async (req, res): Promise<voi
 // ── DELETE /api/admin/tv/programs/:id ────────────────────────────────────────
 router.delete("/admin/tv/programs/:id", requireAdmin, async (req, res): Promise<void> => {
   try {
-    const id = parseInt(req.params.id, 10);
+    const id = parseInt(routeParam(req.params.id), 10);
     if (isNaN(id)) return void res.status(400).json({ error: "Invalid id" });
     await db.delete(tvProgramsTable).where(eq(tvProgramsTable.id, id));
     return void res.json({ ok: true });
@@ -578,7 +639,7 @@ router.post("/admin/tv/series", requireAdmin, async (req, res): Promise<void> =>
 // ── PUT /api/admin/tv/series/:id ─────────────────────────────────────────────
 router.put("/admin/tv/series/:id", requireAdmin, async (req, res): Promise<void> => {
   try {
-    const id = parseInt(req.params.id, 10);
+    const id = parseInt(routeParam(req.params.id), 10);
     if (isNaN(id)) return void res.status(400).json({ error: "Invalid id" });
     const { title, description, thumbnailUrl, isActive } = req.body;
     const [series] = await db
@@ -957,53 +1018,9 @@ router.get("/admin/tv/import/seriesfr", requireAdmin, async (req, res): Promise<
   }
 });
 
-// ── GET /api/admin/tv/import/anime — Jikan/MyAnimeList (no API key needed) ────
-// Jikan is a free unofficial MyAnimeList API. Returns current-airing or searched anime.
-router.get("/admin/tv/import/anime", requireAdmin, async (req, res): Promise<void> => {
-  try {
-    const q     = String(req.query.q     ?? "").trim();
-    const genre = String(req.query.genre ?? "").trim();
-
-    let url: string;
-    if (q) {
-      const p = new URLSearchParams({ order_by: "popularity", sort: "asc", limit: "24", sfw: "true" });
-      p.set("q", q);
-      if (genre) p.set("genres", genre);
-      url = `https://api.jikan.moe/v4/anime?${p}`;
-    } else {
-      const p = new URLSearchParams({ filter: "airing", limit: "24" });
-      if (genre) p.set("genres", genre);
-      url = `https://api.jikan.moe/v4/top/anime?${p}`;
-    }
-
-    const resp = await fetch(url, { signal: AbortSignal.timeout(8_000) });
-    if (!resp.ok) return void res.status(502).json({ error: "Jikan unreachable" });
-    const data = await resp.json() as { data?: Array<Record<string, unknown>> };
-    const items = data?.data ?? [];
-
-    const results = items.map((a) => {
-      const images  = a.images  as Record<string, Record<string, string>> | null;
-      const studios = a.studios as Array<{ name: string }> | undefined;
-      const genres  = a.genres  as Array<{ name: string }> | undefined;
-      const aired   = a.aired   as Record<string, unknown> | null;
-      const prop    = (aired?.prop as Record<string, unknown> | null);
-      const fromYear = (prop?.from as Record<string, unknown> | null)?.year;
-      return {
-        identifier  : `anime-${a.mal_id}`,
-        title       : String(a.title_english ?? a.title ?? ""),
-        description : a.synopsis ? String(a.synopsis).replace(/\[Written by MAL Rewrite\]/g, "").replace(/\[Written.*?\]/g, "").trim().slice(0, 500) : null,
-        thumbnailUrl: images?.jpg?.large_image_url ?? images?.jpg?.image_url ?? "",
-        genres      : (genres ?? []).map(g => g.name),
-        network     : studios?.[0]?.name ?? null,
-        year        : a.year ? String(a.year) : (fromYear ? String(fromYear) : null),
-        status      : a.status ? String(a.status) : null,
-      };
-    });
-
-    return void res.json({ results });
-  } catch (err) {
-    return void res.status(500).json({ error: "Failed to search anime", detail: String(err) });
-  }
+// ── GET /api/admin/tv/import/anime — DISABLED (unauthorized third-party catalog)
+router.get("/admin/tv/import/anime", requireAdmin, async (_req, res): Promise<void> => {
+  res.status(403).json({ ...UNAUTHORIZED_TV_SOURCE, results: [] });
 });
 
 // ── GET /api/admin/tv/import/seriesen — TVMaze popular English series ─────────
@@ -1103,119 +1120,20 @@ router.get("/admin/tv/import/tvarchi", requireAdmin, async (req, res): Promise<v
   }
 });
 
-// ── GET /api/tv/movies — public YTS proxy for the Films tab (no auth needed) ─
-// Returns real HD films from YTS (40,000+). Players use vidsrc.to embed by IMDB ID.
-router.get("/tv/movies", async (req, res): Promise<void> => {
-  try {
-    const q     = String(req.query.q     ?? "").trim();
-    const genre = String(req.query.genre ?? "").trim();
-    const page  = Math.max(1, Number(req.query.page ?? 1));
-
-    const params = new URLSearchParams({
-      limit         : "24",
-      page          : String(page),
-      sort_by       : q ? "rating" : "download_count",
-      order_by      : "desc",
-      minimum_rating: "5",
-    });
-    if (q)     params.set("query_term", q);
-    if (genre && genre !== "All") params.set("genre", genre);
-
-    const resp = await fetch(`https://yts.mx/api/v2/list_movies.json?${params}`, {
-      headers: { "User-Agent": "FlexaMarket/1.0" },
-      signal: AbortSignal.timeout(8_000),
-    });
-    if (!resp.ok) return void res.status(502).json({ error: "YTS unreachable" });
-
-    const data = await resp.json() as {
-      data?: { movie_count?: number; movies?: Array<Record<string, unknown>> };
-    };
-    const movies = data?.data?.movies ?? [];
-
-    const results = movies.map((m) => {
-      const imdbCode = String(m.imdb_code ?? "");
-      return {
-        imdbCode,
-        title          : String(m.title_long ?? m.title ?? ""),
-        description    : String(m.summary ?? "").replace(/<[^>]+>/g, "").slice(0, 500),
-        year           : m.year ? Number(m.year) : null,
-        durationMinutes: m.runtime ? Number(m.runtime) : null,
-        rating         : m.rating ? Number(m.rating) : null,
-        genres         : Array.isArray(m.genres) ? (m.genres as string[]) : [],
-        thumbnailUrl   : String(m.large_cover_image ?? m.medium_cover_image ?? ""),
-        videoUrl       : imdbCode ? `https://vidsrc.to/embed/movie/${imdbCode}` : null,
-      };
-    });
-
-    return void res.json({ numFound: data?.data?.movie_count ?? results.length, page, results });
-  } catch (err) {
-    return void res.status(500).json({ error: "Failed to fetch movies", detail: String(err) });
-  }
+// ── GET /api/tv/movies — DISABLED (YTS/vidsrc unauthorized catalog)
+router.get("/tv/movies", async (_req, res): Promise<void> => {
+  res.status(403).json({ ...UNAUTHORIZED_TV_SOURCE, numFound: 0, page: 1, results: [] });
 });
 
-// ── GET /api/admin/tv/import/yts — proxy to YTS public API (no key needed) ───
-// YTS has 40,000+ HD films (720p / 1080p / 4K). Embed via vidsrc.me using IMDb ID.
-router.get("/admin/tv/import/yts", requireAdmin, async (req, res): Promise<void> => {
-  try {
-    const q       = String(req.query.q       ?? "").trim();
-    const genre   = String(req.query.genre   ?? "").trim();
-    const quality = String(req.query.quality ?? "").trim() || "1080p";
-
-    const params = new URLSearchParams({
-      limit    : "24",
-      sort_by  : "year",
-      order_by : "desc",
-    });
-    if (q)       params.set("query_term", q);
-    if (genre)   params.set("genre", genre);
-    if (quality && quality !== "all") params.set("quality", quality);
-
-    const resp = await fetch(`https://yts.mx/api/v2/list_movies.json?${params.toString()}`, {
-      headers: { "User-Agent": "FlexaMarket/1.0" },
-    });
-    if (!resp.ok) return void res.status(502).json({ error: "YTS unreachable" });
-
-    const data = await resp.json() as {
-      data?: {
-        movie_count?: number;
-        movies?: Array<Record<string, unknown>>;
-      };
-    };
-
-    const movies = data?.data?.movies ?? [];
-
-    const results = movies.map((m) => {
-      const imdbCode = String(m.imdb_code ?? "");
-      const runtime  = m.runtime ? Number(m.runtime) : null;
-      const genres   = Array.isArray(m.genres) ? (m.genres as string[]) : [];
-      return {
-        identifier      : `yts-${imdbCode || m.id}`,
-        title           : String(m.title_long ?? m.title ?? ""),
-        description     : String(m.summary ?? m.description_intro ?? "").replace(/<[^>]+>/g, "").slice(0, 500),
-        year            : m.year ? Number(m.year) : null,
-        creator         : null as string | null,
-        subjects        : genres,
-        durationMinutes : runtime,
-        thumbnailUrl    : String(m.large_cover_image ?? m.medium_cover_image ?? ""),
-        videoUrl        : imdbCode
-          ? `https://vidsrc.me/embed/movie?imdb=${imdbCode}`
-          : `https://vidsrc.me/embed/movie?tmdb=${m.id}`,
-        downloads       : m.download_count ? Number(m.download_count) : 0,
-        rating          : m.rating ? Number(m.rating) : null,
-        quality         : String(m.torrents ? ((m.torrents as any[])[0]?.quality ?? "") : ""),
-      };
-    });
-
-    return void res.json({ numFound: data?.data?.movie_count ?? results.length, results });
-  } catch (err) {
-    return void res.status(500).json({ error: "Failed to search YTS", detail: String(err) });
-  }
+// ── GET /api/admin/tv/import/yts — DISABLED (unauthorized torrent catalog)
+router.get("/admin/tv/import/yts", requireAdmin, async (_req, res): Promise<void> => {
+  res.status(403).json({ ...UNAUTHORIZED_TV_SOURCE, results: [] });
 });
 
 // ── DELETE /api/admin/tv/series/:id ──────────────────────────────────────────
 router.delete("/admin/tv/series/:id", requireAdmin, async (req, res): Promise<void> => {
   try {
-    const id = parseInt(req.params.id, 10);
+    const id = parseInt(routeParam(req.params.id), 10);
     if (isNaN(id)) return void res.status(400).json({ error: "Invalid id" });
     await db.delete(tvSeriesTable).where(eq(tvSeriesTable.id, id));
     return void res.json({ ok: true });

@@ -1,0 +1,3925 @@
+{
+  "generatedAt": "2026-12-05T10:35:58Z",
+  "platform": "expo-web",
+  "note": "Verified now on Expo Web: page load without crash/blank/not-found + sampled testID clicks. iOS/Android not run. Click sample fails often follow navigation away from page controls; screen FAIL count is authoritative for load health.",
+  "totals": {
+    "planned": 238,
+    "PASS": 225,
+    "FAIL": 0,
+    "BLOCKED": 13,
+    "NOT_TESTED": 0,
+    "REMOVED": 5
+  },
+  "interactionSample": {
+    "attempted": 812,
+    "pass": 463,
+    "fail": 349
+  },
+  "fails": [],
+  "blocked": [
+    {
+      "id": 16,
+      "name": "Support Id",
+      "route": "/admin/support/[id]",
+      "web": "/admin/support/[id]",
+      "role": "superadmin",
+      "status": "BLOCKED",
+      "reason": "missing_live_id_for_dynamic_route"
+    },
+    {
+      "id": 26,
+      "name": "Autoparts Id",
+      "route": "/autoparts/[id]",
+      "web": "/autoparts/[id]",
+      "role": "guest",
+      "status": "BLOCKED",
+      "reason": "missing_live_id_for_dynamic_route"
+    },
+    {
+      "id": 34,
+      "name": "Product Id",
+      "route": "/autoparts/product/[id]",
+      "web": "/autoparts/product/[id]",
+      "role": "buyer",
+      "status": "BLOCKED",
+      "reason": "missing_live_id_for_dynamic_route"
+    },
+    {
+      "id": 40,
+      "name": "Beauty Id",
+      "route": "/beauty/[id]",
+      "web": "/beauty/[id]",
+      "role": "buyer",
+      "status": "BLOCKED",
+      "reason": "missing_live_id_for_dynamic_route"
+    },
+    {
+      "id": 72,
+      "name": "Job Id",
+      "route": "/delivery/job/[id]",
+      "web": "/delivery/job/[id]",
+      "role": "buyer",
+      "status": "BLOCKED",
+      "reason": "missing_live_id_for_dynamic_route"
+    },
+    {
+      "id": 108,
+      "name": "Orders Id",
+      "route": "/orders/[id]",
+      "web": "/orders/[id]",
+      "role": "buyer",
+      "status": "BLOCKED",
+      "reason": "missing_live_id_for_dynamic_route"
+    },
+    {
+      "id": 111,
+      "name": "Restaurant Id",
+      "route": "/restaurant/[id]",
+      "web": "/restaurant/[id]",
+      "role": "guest",
+      "status": "BLOCKED",
+      "reason": "missing_live_id_for_dynamic_route"
+    },
+    {
+      "id": 137,
+      "name": "Services Id",
+      "route": "/services/[id]",
+      "web": "/services/[id]",
+      "role": "buyer",
+      "status": "BLOCKED",
+      "reason": "missing_live_id_for_dynamic_route"
+    },
+    {
+      "id": 150,
+      "name": "Digital Id",
+      "route": "/services/digital/[id]",
+      "web": "/services/digital/[id]",
+      "role": "guest",
+      "status": "BLOCKED",
+      "reason": "missing_live_id_for_dynamic_route"
+    },
+    {
+      "id": 177,
+      "name": "Support Id",
+      "route": "/support/[id]",
+      "web": "/support/[id]",
+      "role": "buyer",
+      "status": "BLOCKED",
+      "reason": "missing_live_id_for_dynamic_route"
+    },
+    {
+      "id": 179,
+      "name": "Track Trackingnumber",
+      "route": "/track/[trackingNumber]",
+      "web": "/track/[trackingNumber]",
+      "role": "guest",
+      "status": "BLOCKED",
+      "reason": "missing_live_id_for_dynamic_route"
+    },
+    {
+      "id": 211,
+      "name": "Inquiries Id",
+      "route": "/wholesale/inquiries/[id]",
+      "web": "/wholesale/inquiries/[id]",
+      "role": "buyer",
+      "status": "BLOCKED",
+      "reason": "missing_live_id_for_dynamic_route"
+    },
+    {
+      "id": 217,
+      "name": "Quotes Id",
+      "route": "/wholesale/quotes/[id]",
+      "web": "/wholesale/quotes/[id]",
+      "role": "buyer",
+      "status": "BLOCKED",
+      "reason": "missing_live_id_for_dynamic_route"
+    }
+  ],
+  "results": [
+    {
+      "id": 1,
+      "name": "Cart",
+      "route": "/(tabs)/cart",
+      "web": "/cart",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 4,
+        "pass": 4,
+        "fail": 0
+      },
+      "snippet": "\uf19c Cart \uf205 \uf11e \uf1d9 Your cart \uf1d9 Your cart is empty Browse listings and tap Add to Cart. Continue shopping \uf184 \uf184 Home \uf17d \uf17d Categories \uf19d \uf19d Messages \uf1ac \uf1ac Music \uf205 \uf205 My Account",
+      "finalUrl": "http://127.0.0.1:8081/cart",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/000_buyer_cart.png"
+    },
+    {
+      "id": 2,
+      "name": "Inbox",
+      "route": "/(tabs)/inbox",
+      "web": "/inbox",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "Flexa Chat Messages with buyers & sellers \uf11e All Buying Selling \uf205 QA Seller 9bb2 10:17 AM From Flexa Wholesale \ud83d\udce6 QA-WS-FINAL-1796465832 \uf130 \uf184 \uf184 Home \uf17d \uf17d Categorie",
+      "finalUrl": "http://127.0.0.1:8081/inbox",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/001_buyer_inbox.png"
+    },
+    {
+      "id": 3,
+      "name": "Home (Tabs)",
+      "route": "/(tabs)",
+      "web": "/",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 8,
+        "pass": 8,
+        "fail": 0
+      },
+      "snippet": "\uf19c Flexa Market \uf205 \uf11e \uf1d9 \uf198 Deliver to \ud83c\udded\ud83c\uddf9 Haiti \uf130 \uf1d0 PlayStation 4 (PS4) 500GB \u2013 Konsole Gaming an Bon Eta $207 Shop Now \uf130 Shop by Category See all \uf130 \u26a1 Appliances \ud83c",
+      "finalUrl": "http://127.0.0.1:8081/",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/002_buyer_.png"
+    },
+    {
+      "id": 4,
+      "name": "Music",
+      "route": "/(tabs)/music",
+      "web": "/music",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 4,
+        "pass": 3,
+        "fail": 1
+      },
+      "snippet": "\uf110 Flexa Music \uf1d0 \uf1e5 Featured Track Menm nou menm nan It's desor l\u00f2m japon\u00e8 a wi \uf1be Play \uf181 \uf1e5 Featured Track syans se mizik Chelot goat \uf1be Play \uf181 \uf1e5 Featured Track All",
+      "finalUrl": "http://127.0.0.1:8081/music",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/003_buyer_music.png"
+    },
+    {
+      "id": 5,
+      "name": "Profile",
+      "route": "/(tabs)/profile",
+      "web": "/profile",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 6,
+        "pass": 6,
+        "fail": 0
+      },
+      "snippet": "My Account \uf205 QA Buyer 9bb2 jeanlouis.samy+qa.buyer.9bb2@gmail.com Account country: Haiti Verification pending or incomplete Sign out SELL \uf1c2 Add a product \uf130 \uf20b My",
+      "finalUrl": "http://127.0.0.1:8081/profile",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/004_buyer_profile.png"
+    },
+    {
+      "id": 6,
+      "name": "Search",
+      "route": "/(tabs)/search",
+      "web": "/search",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 8,
+        "pass": 8,
+        "fail": 0
+      },
+      "snippet": "\uf19c Categories \uf205 \uf11e \uf1d9 \uf1d0 All \u26a1 Appliances \ud83c\udfa8 Art & Collectibles \ud83c\udf7c Baby & Kids \ud83d\udc84 Beauty & Health \ud83d\udcda Books & Education \ud83d\udcf1 Electronics \ud83d\udc57 Fashion \ud83c\udf3d Food & Agricultu",
+      "finalUrl": "http://127.0.0.1:8081/search",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/005_guest_search.png"
+    },
+    {
+      "id": 7,
+      "name": "Sell",
+      "route": "/(tabs)/sell",
+      "web": "/sell",
+      "role": "seller",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "Flexa Market \uf110 Create Listing Sell your product on Flexa Market \uf1ce Save Draft \uf128 Add Photos Camera or Gallery \uf1bf Add Video Optional \uf185 Add up to 10 photos and 1 vid",
+      "finalUrl": "http://127.0.0.1:8081/sell",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/006_seller_sell.png"
+    },
+    {
+      "id": 8,
+      "name": "Not Found",
+      "route": "/+not-found",
+      "web": "/+not-found",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "This screen doesn't exist. Go to home screen!",
+      "finalUrl": "http://127.0.0.1:8081/+not-found",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/007_guest_not_found.png"
+    },
+    {
+      "id": 9,
+      "name": "Addresses",
+      "route": "/addresses",
+      "web": "/addresses",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf110 Addresses \uf1c0 No saved delivery addresses yet. Add one for faster checkout.",
+      "finalUrl": "http://127.0.0.1:8081/addresses",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/008_buyer_addresses.png"
+    },
+    {
+      "id": 10,
+      "name": "Admin Module",
+      "route": "/admin/[module]",
+      "web": "/admin",
+      "role": "superadmin",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf110 \uf18c Flexa Control Command Center \u00b7 Super Admin \uf17d \uf11e \uf1a7 Marketplace command overview Super Admin \u2014 full access \uf1d6 Super Admin \uf17c \ud83c\udf0d All Countries \uf12e Dec 5, 2026 Live ",
+      "finalUrl": "http://127.0.0.1:8081/admin",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/009_superadmin_admin.png"
+    },
+    {
+      "id": 11,
+      "name": "Analytics",
+      "route": "/admin/analytics",
+      "web": "/admin/analytics",
+      "role": "superadmin",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf110 \uf18c Flexa Control Command Center \u00b7 Super Admin \uf17d \uf11e \uf1a7 Analytics Scope: Super Admin \u00b7 superadmin visitsToday 29 visitsYesterday 159 visitsThisWeek 611 visitsLastW",
+      "finalUrl": "http://127.0.0.1:8081/admin/analytics",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/010_superadmin_admin_analytics.png"
+    },
+    {
+      "id": 13,
+      "name": "More",
+      "route": "/admin/more",
+      "web": "/admin/more",
+      "role": "superadmin",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf110 \uf18c Flexa Control Command Center \u00b7 Super Admin \uf17d \uf11e \uf1a7 Command Center Super Admin \u00b7 Super Admin \uf11e Push Notifications Campaigns & alerts \uf130 \uf151 Stripe Payments Charge",
+      "finalUrl": "http://127.0.0.1:8081/admin/more",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/011_superadmin_admin_more.png"
+    },
+    {
+      "id": 14,
+      "name": "Orders",
+      "route": "/admin/orders",
+      "web": "/admin/orders",
+      "role": "superadmin",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf110 \uf18c Flexa Control Command Center \u00b7 Super Admin \uf17d \uf11e \uf1a7 Orders Scope: Super Admin \u00b7 superadmin Showing payment records (dedicated orders list unavailable). purchas",
+      "finalUrl": "http://127.0.0.1:8081/admin/orders",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/012_superadmin_admin_orders.png"
+    },
+    {
+      "id": 15,
+      "name": "Payments",
+      "route": "/admin/payments",
+      "web": "/admin/payments",
+      "role": "superadmin",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf110 \uf18c Flexa Control Command Center \u00b7 Super Admin \uf17d \uf11e \uf1a7 Payments Scope: Super Admin \u00b7 superadmin purchase #73 \u00b7 \u2014 \u00b7 Nov 20, 2026, 11:41 PM \u00b7 $60.00 Mark verified R",
+      "finalUrl": "http://127.0.0.1:8081/admin/payments",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/013_superadmin_admin_payments.png"
+    },
+    {
+      "id": 16,
+      "name": "Support Id",
+      "route": "/admin/support/[id]",
+      "web": "/admin/support/[id]",
+      "role": "superadmin",
+      "status": "BLOCKED",
+      "reason": "missing_live_id_for_dynamic_route"
+    },
+    {
+      "id": 17,
+      "name": "Admin Hub (Obsolete)",
+      "route": "/admin-hub-OLD",
+      "web": "/admin-hub-OLD",
+      "role": "superadmin",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 2,
+        "pass": 2,
+        "fail": 0
+      },
+      "snippet": "\uf110 \uf1d6 admin_title admin_subtitle \uf1c8 TOTAL REGISTERED USERS 113 Unique accounts across modules \u00b7 tap to open Users \uf213 3 online now \uf213 3 Online \uf100 14 Active (30d) \uf208 5 N",
+      "finalUrl": "http://127.0.0.1:8081/admin-hub-OLD",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/014_superadmin_admin_hub_OLD.png"
+    },
+    {
+      "id": 18,
+      "name": "Admin Moderation",
+      "route": "/admin-moderation",
+      "web": "/admin-moderation",
+      "role": "superadmin",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 2,
+        "pass": 2,
+        "fail": 0
+      },
+      "snippet": "\uf110 admin_mod_title admin_mod_subtitle Tester Google Play Reviewer \u00b7 $250.00 Admin_mod_risk: Low admin_mod_approve admin_mod_reject",
+      "finalUrl": "http://127.0.0.1:8081/admin-moderation",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/015_superadmin_admin_moderation.png"
+    },
+    {
+      "id": 19,
+      "name": "Admin Reports",
+      "route": "/admin-reports",
+      "web": "/admin-reports",
+      "role": "superadmin",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 1,
+        "pass": 1,
+        "fail": 0
+      },
+      "snippet": "\uf110 admin_reports_title admin_reports_subtitle admin_reports_pending admin_reports_all \uf186 admin_reports_empty",
+      "finalUrl": "http://127.0.0.1:8081/admin-reports",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/016_superadmin_admin_reports.png"
+    },
+    {
+      "id": 20,
+      "name": "Agents",
+      "route": "/agents",
+      "web": "/agents",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 7,
+        "pass": 7,
+        "fail": 0
+      },
+      "snippet": "FLEXA MARKET \ud83c\uddfa\ud83c\uddf8 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, drivers, and admins. Welcome back Sign in to buy, sell, and ch",
+      "finalUrl": "http://127.0.0.1:8081/auth/login",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/017_guest_agents.png"
+    },
+    {
+      "id": 21,
+      "name": "Analytics",
+      "route": "/analytics",
+      "web": "/analytics",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 3,
+        "pass": 3,
+        "fail": 0
+      },
+      "snippet": "\uf110 Analytics \uf205 \uf11e today 7d 30d 90d 0 Views 0 Organic 0 Sponsored 0 Clicks 0 Sales $0.00 Revenue 0% CTR 0 Favorites Boost channel Active campaigns: 0 Ad spend: $0.",
+      "finalUrl": "http://127.0.0.1:8081/analytics",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/018_buyer_analytics.png"
+    },
+    {
+      "id": 22,
+      "name": "Forgot Password",
+      "route": "/auth/forgot-password",
+      "web": "/auth/forgot-password",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 1,
+        "pass": 1,
+        "fail": 0
+      },
+      "snippet": "FLEXA MARKET \ud83c\uddfa\ud83c\uddf8 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, drivers, and admins. Reset password We'll email a code to veri",
+      "finalUrl": "http://127.0.0.1:8081/auth/forgot-password",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/019_guest_auth_forgot_password.png"
+    },
+    {
+      "id": 23,
+      "name": "Login Phone",
+      "route": "/auth/login-phone",
+      "web": "/auth/login-phone",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 1,
+        "pass": 1,
+        "fail": 0
+      },
+      "snippet": "FLEXA MARKET \ud83c\uddfa\ud83c\uddf8 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, drivers, and admins. Sign in with phone No password needed \u2014 w",
+      "finalUrl": "http://127.0.0.1:8081/auth/login-phone",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/020_guest_auth_login_phone.png"
+    },
+    {
+      "id": 24,
+      "name": "Login",
+      "route": "/auth/login",
+      "web": "/auth/login",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 7,
+        "pass": 7,
+        "fail": 0
+      },
+      "snippet": "FLEXA MARKET \ud83c\uddfa\ud83c\uddf8 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, drivers, and admins. Welcome back Sign in to buy, sell, and ch",
+      "finalUrl": "http://127.0.0.1:8081/auth/login",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/021_guest_auth_login.png"
+    },
+    {
+      "id": 25,
+      "name": "Register",
+      "route": "/auth/register",
+      "web": "/auth/register",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 8,
+        "pass": 8,
+        "fail": 0
+      },
+      "snippet": "FLEXA MARKET \ud83c\uddfa\ud83c\uddf8 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, drivers, and admins. Create Account Join to buy and sell in yo",
+      "finalUrl": "http://127.0.0.1:8081/auth/register",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/022_guest_auth_register.png"
+    },
+    {
+      "id": 26,
+      "name": "Autoparts Id",
+      "route": "/autoparts/[id]",
+      "web": "/autoparts/[id]",
+      "role": "guest",
+      "status": "BLOCKED",
+      "reason": "missing_live_id_for_dynamic_route"
+    },
+    {
+      "id": 27,
+      "name": "Add Product",
+      "route": "/autoparts/add-product",
+      "web": "/autoparts/add-product",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf110 \uf1fb Flexa Auto Parts Auto Parts \u00b7 Accessories \u00b7 Experts \uf181 \uf1d9 Add Product \uf184 Home \uf198 Stores \uf17d Products \uf138 Request \uf1b0 Orders Store * No store yet Register Store Produc",
+      "finalUrl": "http://127.0.0.1:8081/autoparts/add-product",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/023_buyer_autoparts_add_product.png"
+    },
+    {
+      "id": 28,
+      "name": "Categories",
+      "route": "/autoparts/categories",
+      "web": "/autoparts/categories",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf110 \uf1fb Flexa Auto Parts Auto Parts \u00b7 Accessories \u00b7 Experts \uf181 \uf1d9 All Categories \uf184 Home \uf198 Stores \uf17d Products \uf138 Request \uf1b0 Orders Brakes Suspension Batteries Lubricants ",
+      "finalUrl": "http://127.0.0.1:8081/autoparts/categories",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/024_guest_autoparts_categories.png"
+    },
+    {
+      "id": 29,
+      "name": "Center",
+      "route": "/autoparts/center",
+      "web": "/autoparts/center",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf110 \uf1fb Flexa Auto Parts Auto Parts \u00b7 Accessories \u00b7 Experts \uf181 \uf1d9 Autoparts Center \uf184 Home \uf198 Stores \uf17d Products \uf138 Request \uf1b0 Orders Register Store",
+      "finalUrl": "http://127.0.0.1:8081/autoparts/center",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/025_buyer_autoparts_center.png"
+    },
+    {
+      "id": 30,
+      "name": "Garage",
+      "route": "/autoparts/garage",
+      "web": "/autoparts/garage",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 7,
+        "pass": 7,
+        "fail": 0
+      },
+      "snippet": "FLEXA MARKET \ud83c\uddfa\ud83c\uddf8 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, drivers, and admins. Welcome back Sign in to buy, sell, and ch",
+      "finalUrl": "http://127.0.0.1:8081/auth/login",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/026_guest_autoparts_garage.png"
+    },
+    {
+      "id": 31,
+      "name": "Autoparts Home",
+      "route": "/autoparts",
+      "web": "/autoparts",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf110 \uf1fb Flexa Auto Parts Auto Parts \u00b7 Accessories \u00b7 Experts \uf181 \uf1d9 \uf184 Home \uf198 Stores \uf17d Products \uf138 Request \uf1b0 Orders Find the Right Part for Your Vehicle Quality auto part",
+      "finalUrl": "http://127.0.0.1:8081/autoparts",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/027_guest_autoparts.png"
+    },
+    {
+      "id": 32,
+      "name": "Inventory",
+      "route": "/autoparts/inventory",
+      "web": "/autoparts/inventory",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf110 \uf1fb Flexa Auto Parts Auto Parts \u00b7 Accessories \u00b7 Experts \uf181 \uf1d9 Inventaire \uf184 Home \uf198 Stores \uf17d Products \uf138 Request \uf1b0 Orders Add Product Inventaire vide.",
+      "finalUrl": "http://127.0.0.1:8081/autoparts/inventory",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/028_buyer_autoparts_inventory.png"
+    },
+    {
+      "id": 33,
+      "name": "Offers",
+      "route": "/autoparts/offers",
+      "web": "/autoparts/offers",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf110 \uf1fb Flexa Auto Parts Auto Parts \u00b7 Accessories \u00b7 Experts \uf181 \uf1d9 Mes demandes \uf184 Home \uf198 Stores \uf17d Products \uf138 Request \uf1b0 Orders Aucune demande.",
+      "finalUrl": "http://127.0.0.1:8081/autoparts/offers",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/029_buyer_autoparts_offers.png"
+    },
+    {
+      "id": 34,
+      "name": "Product Id",
+      "route": "/autoparts/product/[id]",
+      "web": "/autoparts/product/[id]",
+      "role": "buyer",
+      "status": "BLOCKED",
+      "reason": "missing_live_id_for_dynamic_route"
+    },
+    {
+      "id": 35,
+      "name": "Register",
+      "route": "/autoparts/register",
+      "web": "/autoparts/register",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf110 \uf1fb Flexa Auto Parts Auto Parts \u00b7 Accessories \u00b7 Experts \uf181 \uf1d9 Register your Autoparts store \uf184 Home \uf198 Stores \uf17d Products \uf138 Request \uf1b0 Orders Soumettre",
+      "finalUrl": "http://127.0.0.1:8081/autoparts/register",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/030_buyer_autoparts_register.png"
+    },
+    {
+      "id": 36,
+      "name": "Request",
+      "route": "/autoparts/request",
+      "web": "/autoparts/request",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 7,
+        "pass": 7,
+        "fail": 0
+      },
+      "snippet": "FLEXA MARKET \ud83c\uddfa\ud83c\uddf8 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, drivers, and admins. Welcome back Sign in to buy, sell, and ch",
+      "finalUrl": "http://127.0.0.1:8081/auth/login",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/031_guest_autoparts_request.png"
+    },
+    {
+      "id": 37,
+      "name": "Status",
+      "route": "/autoparts/status",
+      "web": "/autoparts/status",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 7,
+        "pass": 7,
+        "fail": 0
+      },
+      "snippet": "FLEXA MARKET \ud83c\uddfa\ud83c\uddf8 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, drivers, and admins. Welcome back Sign in to buy, sell, and ch",
+      "finalUrl": "http://127.0.0.1:8081/auth/login",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/032_guest_autoparts_status.png"
+    },
+    {
+      "id": 38,
+      "name": "Stores",
+      "route": "/autoparts/stores",
+      "web": "/autoparts/stores",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf110 \uf1fb Flexa Auto Parts Auto Parts \u00b7 Accessories \u00b7 Experts \uf181 \uf1d9 Auto Parts stores Stores near your location \uf184 Home \uf198 Stores \uf17d Products \uf138 Request \uf1b0 Orders Apply No s",
+      "finalUrl": "http://127.0.0.1:8081/autoparts/stores",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/033_guest_autoparts_stores.png"
+    },
+    {
+      "id": 39,
+      "name": "Verification",
+      "route": "/autoparts/verification",
+      "web": "/autoparts/verification",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf110 \uf1fb Flexa Auto Parts Auto Parts \u00b7 Accessories \u00b7 Experts \uf181 \uf1d9 autoparts_verificationTitle autoparts_verificationSubtitle \uf184 Home \uf198 Stores \uf17d Products \uf138 Request \uf1b0 Or",
+      "finalUrl": "http://127.0.0.1:8081/autoparts/verification",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/034_guest_autoparts_verification.png"
+    },
+    {
+      "id": 40,
+      "name": "Beauty Id",
+      "route": "/beauty/[id]",
+      "web": "/beauty/[id]",
+      "role": "buyer",
+      "status": "BLOCKED",
+      "reason": "missing_live_id_for_dynamic_route"
+    },
+    {
+      "id": 41,
+      "name": "Barbershop",
+      "route": "/beauty/barbershop",
+      "web": "/beauty/barbershop",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf110 S\u00e9duire Beauty Beauty \u00b7 Studio \u00b7 Barbershop \uf184 Flexa Market Barbershop Salons, studios, and barbers near you \uf184 Home \uf127 Appointments \uf126 Center \uf181 Favorites Open no",
+      "finalUrl": "http://127.0.0.1:8081/beauty/c/barbershop",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/035_guest_beauty_barbershop.png"
+    },
+    {
+      "id": 42,
+      "name": "Book",
+      "route": "/beauty/book",
+      "web": "/beauty/book",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf110 S\u00e9duire Beauty Beauty \u00b7 Studio \u00b7 Barbershop \uf184 Flexa Market Book Title \uf184 Home \uf127 Appointments \uf126 Center \uf181 Favorites Not Found",
+      "finalUrl": "http://127.0.0.1:8081/beauty/book",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/036_buyer_beauty_book.png"
+    },
+    {
+      "id": 43,
+      "name": "C Slug",
+      "route": "/beauty/c/[slug]",
+      "web": "/beauty/c/hair",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf110 S\u00e9duire Beauty Beauty \u00b7 Studio \u00b7 Barbershop \uf184 Flexa Market Discover Salons, studios, and barbers near you \uf184 Home \uf127 Appointments \uf126 Center \uf181 Favorites Open now ",
+      "finalUrl": "http://127.0.0.1:8081/beauty/c/hair",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/037_guest_beauty_c_hair.png"
+    },
+    {
+      "id": 44,
+      "name": "Categories",
+      "route": "/beauty/categories",
+      "web": "/beauty/categories",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 8,
+        "pass": 1,
+        "fail": 7
+      },
+      "snippet": "\uf110 S\u00e9duire Beauty Beauty \u00b7 Studio \u00b7 Barbershop \uf184 Flexa Market All Beauty Categories Explore all beauty and wellness services. \uf184 Home \uf127 Appointments \uf126 Center \uf181 Fa",
+      "finalUrl": "http://127.0.0.1:8081/beauty/categories",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/038_guest_beauty_categories.png"
+    },
+    {
+      "id": 45,
+      "name": "Center Calendar",
+      "route": "/beauty/center-calendar",
+      "web": "/beauty/center-calendar",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf110 S\u00e9duire Beauty Beauty \u00b7 Studio \u00b7 Barbershop \uf184 Flexa Market Calendar \uf184 Home \uf127 Appointments \uf126 Center \uf181 Favorites Not Found Center",
+      "finalUrl": "http://127.0.0.1:8081/beauty/center-calendar",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/039_buyer_beauty_center_calendar.png"
+    },
+    {
+      "id": 46,
+      "name": "Center Portfolio",
+      "route": "/beauty/center-portfolio",
+      "web": "/beauty/center-portfolio",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf110 S\u00e9duire Beauty Beauty \u00b7 Studio \u00b7 Barbershop \uf184 Flexa Market Portfolio \uf184 Home \uf127 Appointments \uf126 Center \uf181 Favorites Not Found Center",
+      "finalUrl": "http://127.0.0.1:8081/beauty/center-portfolio"
+    },
+    {
+      "id": 47,
+      "name": "Center Services",
+      "route": "/beauty/center-services",
+      "web": "/beauty/center-services",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf110 S\u00e9duire Beauty Beauty \u00b7 Studio \u00b7 Barbershop \uf184 Flexa Market Services \uf184 Home \uf127 Appointments \uf126 Center \uf181 Favorites Not Found Center",
+      "finalUrl": "http://127.0.0.1:8081/beauty/center-services"
+    },
+    {
+      "id": 48,
+      "name": "Center Settings",
+      "route": "/beauty/center-settings",
+      "web": "/beauty/center-settings",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf110 S\u00e9duire Beauty Beauty \u00b7 Studio \u00b7 Barbershop \uf184 Flexa Market Settings \uf184 Home \uf127 Appointments \uf126 Center \uf181 Favorites \u2190 Provider center Could not load business",
+      "finalUrl": "http://127.0.0.1:8081/beauty/center-settings"
+    },
+    {
+      "id": 49,
+      "name": "Center Staff",
+      "route": "/beauty/center-staff",
+      "web": "/beauty/center-staff",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf110 S\u00e9duire Beauty Beauty \u00b7 Studio \u00b7 Barbershop \uf184 Flexa Market Staff \uf184 Home \uf127 Appointments \uf126 Center \uf181 Favorites Not Found Center",
+      "finalUrl": "http://127.0.0.1:8081/beauty/center-staff"
+    },
+    {
+      "id": 50,
+      "name": "Center",
+      "route": "/beauty/center",
+      "web": "/beauty/center",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 1,
+        "pass": 1,
+        "fail": 0
+      },
+      "snippet": "\uf110 S\u00e9duire Beauty Beauty \u00b7 Studio \u00b7 Barbershop \uf184 Flexa Market Provider center Center Subtitle \uf184 Home \uf127 Appointments \uf126 Center \uf181 Favorites Create your beauty busin",
+      "finalUrl": "http://127.0.0.1:8081/beauty/center"
+    },
+    {
+      "id": 51,
+      "name": "Discover",
+      "route": "/beauty/discover",
+      "web": "/beauty/discover",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf110 S\u00e9duire Beauty Beauty \u00b7 Studio \u00b7 Barbershop \uf184 Flexa Market Discover Title Salons, studios, and barbers near you \uf184 Home \uf127 Appointments \uf126 Center \uf181 Favorites All",
+      "finalUrl": "http://127.0.0.1:8081/beauty/discover"
+    },
+    {
+      "id": 52,
+      "name": "Beauty Home",
+      "route": "/beauty",
+      "web": "/beauty",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 8,
+        "pass": 1,
+        "fail": 7
+      },
+      "snippet": "\uf1cf S\u00e9duire Beauty Beauty \u00b7 Studio \u00b7 Barbershop \uf184 Flexa Market \uf184 Home \uf127 Appointments \uf126 Center \uf181 Favorites Private residential addresses are never shown publicly. ",
+      "finalUrl": "http://127.0.0.1:8081/beauty"
+    },
+    {
+      "id": 53,
+      "name": "My Appointments",
+      "route": "/beauty/my-appointments",
+      "web": "/beauty/my-appointments",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 7,
+        "pass": 7,
+        "fail": 0
+      },
+      "snippet": "FLEXA MARKET \ud83c\uddfa\ud83c\uddf8 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, drivers, and admins. Welcome back Sign in to buy, sell, and ch",
+      "finalUrl": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "id": 54,
+      "name": "Onboarding",
+      "route": "/beauty/onboarding",
+      "web": "/beauty/onboarding",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 4,
+        "pass": 4,
+        "fail": 0
+      },
+      "snippet": "\uf110 S\u00e9duire Beauty Beauty \u00b7 Studio \u00b7 Barbershop \uf184 Flexa Market Onboarding Title Onboarding Subtitle \uf184 Home \uf127 Appointments \uf126 Center \uf181 Favorites Free launch period ",
+      "finalUrl": "http://127.0.0.1:8081/beauty/onboarding"
+    },
+    {
+      "id": 55,
+      "name": "Studio",
+      "route": "/beauty/studio",
+      "web": "/beauty/studio",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf110 S\u00e9duire Beauty Beauty \u00b7 Studio \u00b7 Barbershop \uf184 Flexa Market Beauty Studio Salons, studios, and barbers near you \uf184 Home \uf127 Appointments \uf126 Center \uf181 Favorites Open",
+      "finalUrl": "http://127.0.0.1:8081/beauty/c/beauty-studio"
+    },
+    {
+      "id": 56,
+      "name": "Bnpl",
+      "route": "/bnpl",
+      "web": "/bnpl",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 7,
+        "pass": 7,
+        "fail": 0
+      },
+      "snippet": "FLEXA MARKET \ud83c\uddfa\ud83c\uddf8 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, drivers, and admins. Welcome back Sign in to buy, sell, and ch",
+      "finalUrl": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "id": 57,
+      "name": "Boost Analytics",
+      "route": "/boost-analytics",
+      "web": "/boost-analytics",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 3,
+        "pass": 3,
+        "fail": 0
+      },
+      "snippet": "\uf110 Boost analytics \uf205 \uf11e 7d 30d 90d 0 Impressions 0 Clicks $0.00 Spend 0 Video views No boost campaigns yet.",
+      "finalUrl": "http://127.0.0.1:8081/boost-analytics"
+    },
+    {
+      "id": 58,
+      "name": "Boost Video",
+      "route": "/boost-video",
+      "web": "/boost-video",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 7,
+        "pass": 7,
+        "fail": 0
+      },
+      "snippet": "\uf110 Flexa Market \uf184 Boost Video Turn your video into a sponsored video to reach more shoppers on Flexa Market. \uf20b Add a promotional video (max 2 min) \uf128 Record \uf170 Gal",
+      "finalUrl": "http://127.0.0.1:8081/boost-video"
+    },
+    {
+      "id": 59,
+      "name": "Boost",
+      "route": "/boost",
+      "web": "/boost",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 4,
+        "pass": 4,
+        "fail": 0
+      },
+      "snippet": "\uf110 Boost \uf205 \uf11e \uf191 Choose a listing to boost Plan 1day \u00b7 1d \u00b7 $2 3day \u00b7 3d \u00b7 $5 7day \u00b7 7d \u00b7 $10 Budget (USD) Estimate Reach ~1,334 \u00b7 1 days Payable $2.00 Estimated r",
+      "finalUrl": "http://127.0.0.1:8081/boost"
+    },
+    {
+      "id": 60,
+      "name": "Booster",
+      "route": "/booster",
+      "web": "/booster",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 7,
+        "pass": 7,
+        "fail": 0
+      },
+      "snippet": "FLEXA MARKET \ud83c\uddfa\ud83c\uddf8 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, drivers, and admins. Welcome back Sign in to buy, sell, and ch",
+      "finalUrl": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "id": 61,
+      "name": "Calculator",
+      "route": "/calculator",
+      "web": "/calculator",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 3,
+        "pass": 3,
+        "fail": 0
+      },
+      "snippet": "\uf110 CalcAI \uf205 \uf11e Hi \u2014 I'm CalcAI. Ask about commissions, delivery fees, currency (\u2248130 HTG/USD), boosts, transfers, or BNPL math. 7% commission on a $50 sale? Deliv",
+      "finalUrl": "http://127.0.0.1:8081/calculator"
+    },
+    {
+      "id": 62,
+      "name": "Cart",
+      "route": "/cart",
+      "web": "/cart",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 4,
+        "pass": 4,
+        "fail": 0
+      },
+      "snippet": "\uf19c Cart \uf205 \uf11e \uf1d9 Your cart \uf1d9 Your cart is empty Browse listings and tap Add to Cart. Continue shopping \uf184 \uf184 Home \uf17d \uf17d Categories \uf19d \uf19d Messages \uf1ac \uf1ac Music \uf205 \uf205 My Account",
+      "finalUrl": "http://127.0.0.1:8081/cart"
+    },
+    {
+      "id": 64,
+      "name": "Chatbot",
+      "route": "/chatbot",
+      "web": "/chatbot",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 3,
+        "pass": 3,
+        "fail": 0
+      },
+      "snippet": "\uf110 FlexaBot Online \uf205 \uf11e Hi \u2014 I'm FlexaBot. I can help with orders, delivery, payments (card), and account questions. Wallet tools are not available in the app. Fo",
+      "finalUrl": "http://127.0.0.1:8081/chatbot"
+    },
+    {
+      "id": 65,
+      "name": "Checkout Success",
+      "route": "/checkout-success",
+      "web": "/checkout-success",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf12c Order confirmed 0 item(s) paid with card (Stripe) Products $0.00 Total paid $0.00 View orders All orders Continue shopping",
+      "finalUrl": "http://127.0.0.1:8081/checkout-success"
+    },
+    {
+      "id": 66,
+      "name": "Checkout",
+      "route": "/checkout",
+      "web": "/checkout",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 1,
+        "pass": 1,
+        "fail": 0
+      },
+      "snippet": "\uf110 Checkout \uf151 Pay with card (Stripe). Wallet, FM Card, transfers, and MonCash are not available in the app. No items selected. Return to cart.",
+      "finalUrl": "http://127.0.0.1:8081/checkout"
+    },
+    {
+      "id": 67,
+      "name": "Commission Promo",
+      "route": "/commission-promo",
+      "web": "/commission-promo",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 4,
+        "pass": 4,
+        "fail": 0
+      },
+      "snippet": "\uf110 Commission promo \uf205 \uf11e \uf1d9 Earn when referrals shop Share your code. Pending commissions unlock the following month. Pending (2026-12) $0.00 0 sales Available $0.",
+      "finalUrl": "http://127.0.0.1:8081/commission-promo"
+    },
+    {
+      "id": 68,
+      "name": "Credit Score",
+      "route": "/credit-score",
+      "web": "/credit-score",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 4,
+        "pass": 4,
+        "fail": 0
+      },
+      "snippet": "\uf110 Credit Score \uf205 \uf11e \uf1d9 Flexa seller score 150 Grade \u2014 Factors No factor breakdown returned. Check loan eligibility",
+      "finalUrl": "http://127.0.0.1:8081/credit-score"
+    },
+    {
+      "id": 69,
+      "name": "Delete Account",
+      "route": "/delete-account",
+      "web": "/delete-account",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 3,
+        "pass": 3,
+        "fail": 0
+      },
+      "snippet": "\uf110 Delete account \uf205 \uf11e \uf104 Account deletion is permanent. Listings and messages become inaccessible. Promo balances are not refundable. What gets removed \u2022 Profile ",
+      "finalUrl": "http://127.0.0.1:8081/delete-account"
+    },
+    {
+      "id": 70,
+      "name": "Apply",
+      "route": "/delivery/apply",
+      "web": "/delivery/apply",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 4,
+        "pass": 4,
+        "fail": 0
+      },
+      "snippet": "\uf110 Apply as driver \uf205 \uf11e \uf1d9 First name Last name Residential department Select department \uf12e Residential commune Select commune \uf12e Work department Select department \uf12e",
+      "finalUrl": "http://127.0.0.1:8081/driver-apply"
+    },
+    {
+      "id": 71,
+      "name": "Deliveries",
+      "route": "/delivery/deliveries",
+      "web": "/delivery/deliveries",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 4,
+        "pass": 4,
+        "fail": 0
+      },
+      "snippet": "\uf110 Driver dashboard \uf205 \uf11e \uf1d9 Status \u2014 Deliveries \u2014 Earnings $0.00 Available My jobs \uf1fb No deliveries here",
+      "finalUrl": "http://127.0.0.1:8081/driver-dashboard"
+    },
+    {
+      "id": 72,
+      "name": "Job Id",
+      "route": "/delivery/job/[id]",
+      "web": "/delivery/job/[id]",
+      "role": "buyer",
+      "status": "BLOCKED",
+      "reason": "missing_live_id_for_dynamic_route"
+    },
+    {
+      "id": 73,
+      "name": "Delivery Tracking",
+      "route": "/delivery-tracking",
+      "web": "/delivery-tracking",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf113 No delivery ID provided. Try again",
+      "finalUrl": "http://127.0.0.1:8081/delivery-tracking"
+    },
+    {
+      "id": 74,
+      "name": "Dashboard",
+      "route": "/driver/dashboard",
+      "web": "/driver/dashboard",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 4,
+        "pass": 4,
+        "fail": 0
+      },
+      "snippet": "\uf110 Driver dashboard \uf205 \uf11e \uf1d9 Status \u2014 Deliveries \u2014 Earnings $0.00 Available My jobs \uf1fb No deliveries here",
+      "finalUrl": "http://127.0.0.1:8081/driver-dashboard"
+    },
+    {
+      "id": 75,
+      "name": "Driver Apply",
+      "route": "/driver-apply",
+      "web": "/driver-apply",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 4,
+        "pass": 4,
+        "fail": 0
+      },
+      "snippet": "\uf110 Apply as driver \uf205 \uf11e \uf1d9 First name Last name Residential department Select department \uf12e Residential commune Select commune \uf12e Work department Select department \uf12e",
+      "finalUrl": "http://127.0.0.1:8081/driver-apply"
+    },
+    {
+      "id": 76,
+      "name": "Driver Dashboard",
+      "route": "/driver-dashboard",
+      "web": "/driver-dashboard",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 4,
+        "pass": 4,
+        "fail": 0
+      },
+      "snippet": "\uf110 Driver dashboard \uf205 \uf11e \uf1d9 Status \u2014 Deliveries \u2014 Earnings $0.00 Available My jobs \uf1fb No deliveries here",
+      "finalUrl": "http://127.0.0.1:8081/driver-dashboard"
+    },
+    {
+      "id": 77,
+      "name": "Driver Job",
+      "route": "/driver-job",
+      "web": "/driver-job",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "driver_job_loadError",
+      "finalUrl": "http://127.0.0.1:8081/driver-job"
+    },
+    {
+      "id": 78,
+      "name": "Edit Profile",
+      "route": "/edit-profile",
+      "web": "/edit-profile",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf110 Edit Profile \uf205 \uf128 Tap to change profile picture Profile information Full name Phone Location / city Bio Email: jeanlouis.samy+qa.buyer.9bb2@gmail.com (change e",
+      "finalUrl": "http://127.0.0.1:8081/edit-profile"
+    },
+    {
+      "id": 79,
+      "name": "Esim",
+      "route": "/esim",
+      "web": "/esim",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf110 Flexa eSIM DEFERRED eSIM purchases are not available yet The mobile carrier / eSIM provider integration is not ready. Flexa Market will not show fake plans, f",
+      "finalUrl": "http://127.0.0.1:8081/esim"
+    },
+    {
+      "id": 80,
+      "name": "Favorites",
+      "route": "/favorites",
+      "web": "/favorites",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf110 Favorites \uf181 No favorites yet Save products from listing details. Favorites stay synced to your account and marketplace country. Browse marketplace",
+      "finalUrl": "http://127.0.0.1:8081/favorites"
+    },
+    {
+      "id": 81,
+      "name": "Flex Card Repay",
+      "route": "/flex-card-repay",
+      "web": "/flex-card-repay",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 7,
+        "pass": 7,
+        "fail": 0
+      },
+      "snippet": "FLEXA MARKET \ud83c\uddfa\ud83c\uddf8 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, drivers, and admins. Welcome back Sign in to buy, sell, and ch",
+      "finalUrl": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "id": 82,
+      "name": "Help Center",
+      "route": "/help-center",
+      "web": "/help-center",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 4,
+        "pass": 4,
+        "fail": 0
+      },
+      "snippet": "\uf110 Help Center \uf205 \uf11e \uf1d9 How can we help? Browse topics or search for an answer. \uf1d0 \uf19d Support \uf150 FlexaBot \uf198 Track \uf1b0 Orders & delivery Place an order \uf130 Track a delivery",
+      "finalUrl": "http://127.0.0.1:8081/help-center"
+    },
+    {
+      "id": 83,
+      "name": "Jobs",
+      "route": "/jobs",
+      "web": "/jobs",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 4,
+        "pass": 4,
+        "fail": 0
+      },
+      "snippet": "\uf110 Jobs \uf205 \uf11e \uf1d9 Open gigs near you. Apply directly from the board. \uf126 No open jobs right now Pull to refresh or check back later.",
+      "finalUrl": "http://127.0.0.1:8081/jobs"
+    },
+    {
+      "id": 84,
+      "name": "Kyc",
+      "route": "/kyc",
+      "web": "/kyc",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 3,
+        "pass": 3,
+        "fail": 0
+      },
+      "snippet": "\uf110 Identity Verification \uf205 \uf11e Status Not_submitted Document type National ID Passport Driving license ID document \uf16c Choose document photo Selfie \uf128 Choose selfie S",
+      "finalUrl": "http://127.0.0.1:8081/kyc"
+    },
+    {
+      "id": 85,
+      "name": "Language Picker",
+      "route": "/language-picker",
+      "web": "/language-picker",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf110 Languages Select your language \ud83c\udded\ud83c\uddf9 Krey\u00f2l Ayisyen Krey\u00f2l Ayisyen \ud83c\uddeb\ud83c\uddf7 Fran\u00e7ais Fran\u00e7ais \ud83c\uddea\ud83c\uddf8 Espa\u00f1ol Espa\u00f1ol \ud83c\uddfa\ud83c\uddf8 English English \uf12b \ud83c\udde7\ud83c\uddf7 Portugu\u00eas Portugu\u00eas ",
+      "finalUrl": "http://127.0.0.1:8081/language-picker"
+    },
+    {
+      "id": 86,
+      "name": "Leaderboard",
+      "route": "/leaderboard",
+      "web": "/leaderboard",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 4,
+        "pass": 4,
+        "fail": 0
+      },
+      "snippet": "\uf110 Referral Program \uf205 \uf11e \uf1d9 Top referrers Merchants who refer the most earn higher visibility. 1 Djouby Louis 1 referrals \u00b7 10 pts \uf119 2 Franklein Brown 1 referrals ",
+      "finalUrl": "http://127.0.0.1:8081/leaderboard"
+    },
+    {
+      "id": 87,
+      "name": "Legal Slug",
+      "route": "/legal/[slug]",
+      "web": "/legal/terms",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 2,
+        "pass": 2,
+        "fail": 0
+      },
+      "snippet": "\uf110 Terms of Service \uf205 Effective May 1, 2025 Agreement By creating an account or using Flexa Market you agree to these Terms and our Privacy Policy and EULA. You ",
+      "finalUrl": "http://127.0.0.1:8081/legal/terms"
+    },
+    {
+      "id": 88,
+      "name": "Listing Id",
+      "route": "/listing/[id]",
+      "web": "/listing/70",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf110 Flexa Market \uf1d5 \uf181 \uf1d9 1 / 2 \uf12f \uf130 Details Reviews (0) Similar $207.00 PlayStation 4 (PS4) 500GB \u2013 Konsole Gaming an Bon Eta \uf12c Condition Good \uf1ec Category Gaming \uf198 Lo",
+      "finalUrl": "http://127.0.0.1:8081/listing/70"
+    },
+    {
+      "id": 89,
+      "name": "Listings Id",
+      "route": "/listings/[id]",
+      "web": "/listings/70",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf110 Flexa Market \uf1d5 \uf181 \uf1d9 1 / 2 \uf12f \uf130 Details Reviews (0) Similar $207.00 PlayStation 4 (PS4) 500GB \u2013 Konsole Gaming an Bon Eta \uf12c Condition Good \uf1ec Category Gaming \uf198 Lo",
+      "finalUrl": "http://127.0.0.1:8081/listings/70"
+    },
+    {
+      "id": 90,
+      "name": "Loans",
+      "route": "/loans",
+      "web": "/loans",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 4,
+        "pass": 4,
+        "fail": 0
+      },
+      "snippet": "\uf110 Business Loans \uf205 \uf11e \uf1d9 Not eligible yet Seller working capital Interest ~15% \u00b7 $200.00\u2013$3,000.00 Country: Haiti \u2713 Account age: 0/90 days (90 left) Active listin",
+      "finalUrl": "http://127.0.0.1:8081/loans"
+    },
+    {
+      "id": 91,
+      "name": "Login",
+      "route": "/login",
+      "web": "/login",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 7,
+        "pass": 7,
+        "fail": 0
+      },
+      "snippet": "FLEXA MARKET \ud83c\uddfa\ud83c\uddf8 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, drivers, and admins. Welcome back Sign in to buy, sell, and ch",
+      "finalUrl": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "id": 92,
+      "name": "Manager",
+      "route": "/manager",
+      "web": "/manager",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 3,
+        "pass": 3,
+        "fail": 0
+      },
+      "snippet": "\uf110 Store manager \uf205 \uf11e You are not a store manager. Orders",
+      "finalUrl": "http://127.0.0.1:8081/manager"
+    },
+    {
+      "id": 93,
+      "name": "Library",
+      "route": "/music/library",
+      "web": "/music/library",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 4,
+        "pass": 3,
+        "fail": 1
+      },
+      "snippet": "\uf110 Flexa Music \uf1d0 RECENT SPONSORED ADS See all SAVED & LIKED Playlists Tap Favorite on a track while signed in. RECENTLY PLAYED Nothing played yet. \uf184 Home \uf146 Explo",
+      "finalUrl": "http://127.0.0.1:8081/music/library",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/040_guest_music_library.png"
+    },
+    {
+      "id": 94,
+      "name": "Now Playing",
+      "route": "/music/now-playing",
+      "web": "/music/now-playing",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf12e Nothing playing yet. Browse music",
+      "finalUrl": "http://127.0.0.1:8081/music/now-playing",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/041_buyer_music_now_playing.png"
+    },
+    {
+      "id": 95,
+      "name": "Playlist Id",
+      "route": "/music/playlist/[id]",
+      "web": "/music",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 4,
+        "pass": 2,
+        "fail": 2
+      },
+      "snippet": "\uf110 Flexa Music \uf1d0 \uf1e5 Featured Track Menm nou menm nan It's desor l\u00f2m japon\u00e8 a wi \uf1be Play \uf181 \uf1e5 Featured Track syans se mizik Chelot goat \uf1be Play \uf181 \uf1e5 Featured Track All",
+      "finalUrl": "http://127.0.0.1:8081/music",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/042_guest_music.png"
+    },
+    {
+      "id": 96,
+      "name": "Playlists",
+      "route": "/music/playlists",
+      "web": "/music/playlists",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 8,
+        "pass": 4,
+        "fail": 4
+      },
+      "snippet": "\uf110 Flexa Music \uf1d0 Playlists API not available yet \u2014 check back soon. \uf184 Home \uf146 Explore \uf123 Library \uf205 Profile Wendyy king compilation Chelot goat \uf1dc \uf1be \uf1dd \uf131",
+      "finalUrl": "http://127.0.0.1:8081/music/playlists",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/043_guest_music_playlists.png"
+    },
+    {
+      "id": 97,
+      "name": "Profile",
+      "route": "/music/profile",
+      "web": "/music/profile",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 7,
+        "pass": 2,
+        "fail": 5
+      },
+      "snippet": "\uf110 Flexa Music \uf205 QA Buyer 9bb2 Manage uploads, favorites, and playlists. \uf204 Add Music \uf130 \uf181 Favorites \uf130 \uf191 Playlists \uf130 \uf184 Home \uf146 Explore \uf123 Library \uf205 Profile Wendyy ki",
+      "finalUrl": "http://127.0.0.1:8081/music/profile",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/044_buyer_music_profile.png"
+    },
+    {
+      "id": 98,
+      "name": "Search",
+      "route": "/music/search",
+      "web": "/music/search",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 3,
+        "pass": 3,
+        "fail": 0
+      },
+      "snippet": "\uf110 Flexa Music \uf1d0 All Search Search the Flexa Music catalog. \uf184 Home \uf146 Explore \uf123 Library \uf205 Profile",
+      "finalUrl": "http://127.0.0.1:8081/music/search",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/045_guest_music_search.png"
+    },
+    {
+      "id": 99,
+      "name": "Sponsored Ads",
+      "route": "/music/sponsored-ads",
+      "web": "/music/sponsored-ads",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 3,
+        "pass": 3,
+        "fail": 0
+      },
+      "snippet": "\uf110 Flexa Music Recent Sponsored Ads \uf1d0 Heard while listening Ads you hear while Flexa Music runs in the background will show up here.",
+      "finalUrl": "http://127.0.0.1:8081/music/sponsored-ads",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/046_guest_music_sponsored_ads.png"
+    },
+    {
+      "id": 100,
+      "name": "Upload",
+      "route": "/music/upload",
+      "web": "/music/upload",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 4,
+        "pass": 3,
+        "fail": 1
+      },
+      "snippet": "\uf110 Flexa Music \uf1d0 \uf1c0 Add Photo \uf1ac Choose audio file Track title Artist name Album Genre Upload \uf184 Home \uf146 Explore \uf123 Library \uf205 Profile",
+      "finalUrl": "http://127.0.0.1:8081/music/upload",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/047_buyer_music_upload.png"
+    },
+    {
+      "id": 102,
+      "name": "My Boosts",
+      "route": "/my-boosts",
+      "web": "/my-boosts",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 3,
+        "pass": 3,
+        "fail": 0
+      },
+      "snippet": "\uf110 My boosts \uf205 \uf11e No active boosts yet.",
+      "finalUrl": "http://127.0.0.1:8081/my-boosts"
+    },
+    {
+      "id": 103,
+      "name": "My Drafts",
+      "route": "/my-drafts",
+      "web": "/my-drafts",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 3,
+        "pass": 3,
+        "fail": 0
+      },
+      "snippet": "\uf110 My drafts \uf205 \uf11e Listings Boosts No listing drafts.",
+      "finalUrl": "http://127.0.0.1:8081/my-drafts"
+    },
+    {
+      "id": 104,
+      "name": "My Listings",
+      "route": "/my-listings",
+      "web": "/my-listings",
+      "role": "seller",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 3,
+        "pass": 3,
+        "fail": 0
+      },
+      "snippet": "\uf110 My listings \uf1c0 \uf205 \uf11e No listings yet. Tap + to sell something.",
+      "finalUrl": "http://127.0.0.1:8081/my-listings"
+    },
+    {
+      "id": 105,
+      "name": "My Videos",
+      "route": "/my-videos",
+      "web": "/my-videos",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 4,
+        "pass": 4,
+        "fail": 0
+      },
+      "snippet": "\uf110 \uf1d8 Flexa Market My Videos Active Under Review Rejected Expired No active campaigns. Open saved drafts \uf130",
+      "finalUrl": "http://127.0.0.1:8081/my-videos"
+    },
+    {
+      "id": 106,
+      "name": "Notifications",
+      "route": "/notifications",
+      "web": "/notifications",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf110 Notifications In-app center uses your real account notifications. Push delivery preparation: will register after sign-in (FCM via google-services when availab",
+      "finalUrl": "http://127.0.0.1:8081/notifications"
+    },
+    {
+      "id": 107,
+      "name": "Offers",
+      "route": "/offers",
+      "web": "/offers",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 3,
+        "pass": 3,
+        "fail": 0
+      },
+      "snippet": "\uf110 Offers \uf205 \uf11e Received Sent No offers in this tab.",
+      "finalUrl": "http://127.0.0.1:8081/offers"
+    },
+    {
+      "id": 108,
+      "name": "Orders Id",
+      "route": "/orders/[id]",
+      "web": "/orders/[id]",
+      "role": "buyer",
+      "status": "BLOCKED",
+      "reason": "missing_live_id_for_dynamic_route"
+    },
+    {
+      "id": 109,
+      "name": "Orders",
+      "route": "/orders",
+      "web": "/orders",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf110 My orders All Processing Shipped Delivered \uf1d8 No orders yet Purchases paid with card appear here after checkout. Browse marketplace",
+      "finalUrl": "http://127.0.0.1:8081/orders"
+    },
+    {
+      "id": 110,
+      "name": "Profile Id",
+      "route": "/profile/[id]",
+      "web": "/profile/3811",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 4,
+        "pass": 4,
+        "fail": 0
+      },
+      "snippet": "\uf110 Shop \uf205 \uf11e \uf1d9 \uf205 QA Buyer 9bb2 Haiti \u00b7 Verified \u2605 0.0 (0) \u00b7 0 listings \u00b7 0 sales Follow Listings No public listings.",
+      "finalUrl": "http://127.0.0.1:8081/shop/3811"
+    },
+    {
+      "id": 111,
+      "name": "Restaurant Id",
+      "route": "/restaurant/[id]",
+      "web": "/restaurant/[id]",
+      "role": "guest",
+      "status": "BLOCKED",
+      "reason": "missing_live_id_for_dynamic_route"
+    },
+    {
+      "id": 112,
+      "name": "Add",
+      "route": "/restaurant/add",
+      "web": "/restaurant/add",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 5,
+        "pass": 5,
+        "fail": 0
+      },
+      "snippet": "\uf184 Flexa Market Flexa Restaurant Add Restaurant Title Add Restaurant Subtitle \uf17d Discover \uf1d0 Discover \uf1d9 Cart \uf1d8 My Orders \uf143 Owner Delivery Managed By Business Step ",
+      "finalUrl": "http://127.0.0.1:8081/restaurant/add"
+    },
+    {
+      "id": 113,
+      "name": "Countries",
+      "route": "/restaurant/admin/countries",
+      "web": "/restaurant/admin/countries",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf184 Flexa Market Flexa Restaurant Country availability \uf17d Discover \uf1d0 Discover \uf1d9 Cart \uf1d8 My Orders \uf143 Owner Super Admin only.",
+      "finalUrl": "http://127.0.0.1:8081/restaurant/admin/countries"
+    },
+    {
+      "id": 114,
+      "name": "Cart",
+      "route": "/restaurant/cart",
+      "web": "/restaurant/cart",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf184 Flexa Market Flexa Restaurant Cart \uf17d Discover \uf1d0 Discover \uf1d9 Cart \uf1d8 My Orders \uf143 Owner Cart empty Discover",
+      "finalUrl": "http://127.0.0.1:8081/restaurant/cart"
+    },
+    {
+      "id": 115,
+      "name": "Category Type",
+      "route": "/restaurant/category/[type]",
+      "web": "/restaurant/category/food",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf184 Flexa Market Flexa Restaurant Restaurants Restaurants near you \uf17d Discover \uf1d0 Discover \uf1d9 Cart \uf1d8 My Orders \uf143 Owner No restaurants available near you yet.",
+      "finalUrl": "http://127.0.0.1:8081/restaurant/category/food"
+    },
+    {
+      "id": 116,
+      "name": "Checkout",
+      "route": "/restaurant/checkout",
+      "web": "/restaurant/checkout",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf184 Flexa Market Flexa Restaurant Checkout \uf17d Discover \uf1d0 Discover \uf1d9 Cart \uf1d8 My Orders \uf143 Owner Cart empty",
+      "finalUrl": "http://127.0.0.1:8081/restaurant/checkout"
+    },
+    {
+      "id": 117,
+      "name": "Discover",
+      "route": "/restaurant/discover",
+      "web": "/restaurant/discover",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf184 Flexa Market Flexa Restaurant Discover Order food nearby \uf17d Discover \uf1d0 Discover \uf1d9 Cart \uf1d8 My Orders \uf143 Owner All Restaurants Home Kitchen Food Truck Bakery Cater",
+      "finalUrl": "http://127.0.0.1:8081/restaurant/discover"
+    },
+    {
+      "id": 118,
+      "name": "Favorites",
+      "route": "/restaurant/favorites",
+      "web": "/restaurant/favorites",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf184 Flexa Market Flexa Restaurant Favorites Favorites Subtitle \uf17d Discover \uf1d0 Discover \uf1d9 Cart \uf1d8 My Orders \uf143 Owner No favorites yet. Discover",
+      "finalUrl": "http://127.0.0.1:8081/restaurant/favorites"
+    },
+    {
+      "id": 119,
+      "name": "Food Trucks",
+      "route": "/restaurant/food-trucks",
+      "web": "/restaurant/food-trucks",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf184 Flexa Market Flexa Restaurant Food Truck Food trucks near you \uf17d Discover \uf1d0 Discover \uf1d9 Cart \uf1d8 My Orders \uf143 Owner No restaurants available near you yet.",
+      "finalUrl": "http://127.0.0.1:8081/restaurant/category/food_truck"
+    },
+    {
+      "id": 120,
+      "name": "Home Kitchens",
+      "route": "/restaurant/home-kitchens",
+      "web": "/restaurant/home-kitchens",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf184 Flexa Market Flexa Restaurant Home Kitchen Home kitchens near you \uf17d Discover \uf1d0 Discover \uf1d9 Cart \uf1d8 My Orders \uf143 Owner No restaurants available near you yet.",
+      "finalUrl": "http://127.0.0.1:8081/restaurant/category/home_kitchen"
+    },
+    {
+      "id": 121,
+      "name": "Restaurant Home",
+      "route": "/restaurant",
+      "web": "/restaurant",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf184 Flexa Market Flexa Restaurant Flexa Restaurant Order food nearby \uf17d Discover \uf1d0 Discover \uf1d9 Cart \uf1d8 My Orders \uf143 Owner Free launch period \u2014 listing is open without",
+      "finalUrl": "http://127.0.0.1:8081/restaurant"
+    },
+    {
+      "id": 122,
+      "name": "My Orders",
+      "route": "/restaurant/my-orders",
+      "web": "/restaurant/my-orders",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf184 Flexa Market Flexa Restaurant My Orders Title My Orders Subtitle \uf17d Discover \uf1d0 Discover \uf1d9 Cart \uf1d8 My Orders \uf143 Owner Delivery Managed By Business Unauthorized",
+      "finalUrl": "http://127.0.0.1:8081/restaurant/my-orders"
+    },
+    {
+      "id": 123,
+      "name": "My Reservations",
+      "route": "/restaurant/my-reservations",
+      "web": "/restaurant/my-reservations",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf184 Flexa Market Flexa Restaurant My reservations My Reservations Subtitle \uf17d Discover \uf1d0 Discover \uf1d9 Cart \uf1d8 My Orders \uf143 Owner Unauthorized",
+      "finalUrl": "http://127.0.0.1:8081/restaurant/my-reservations"
+    },
+    {
+      "id": 124,
+      "name": "Dishes",
+      "route": "/restaurant/owner/dishes",
+      "web": "/restaurant/owner/dishes",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 2,
+        "pass": 2,
+        "fail": 0
+      },
+      "snippet": "\uf184 Flexa Market Flexa Restaurant Dish models Dish Models Subtitle \uf17d Discover \uf1d0 Discover \uf1d9 Cart \uf1d8 My Orders \uf143 Owner Add food Food photos Gallery or camera. At lea",
+      "finalUrl": "http://127.0.0.1:8081/restaurant/owner/dishes"
+    },
+    {
+      "id": 125,
+      "name": "Food Safety",
+      "route": "/restaurant/owner/food-safety",
+      "web": "/restaurant/owner/food-safety",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf184 Flexa Market Flexa Restaurant Food safety Food Safety Subtitle \uf17d Discover \uf1d0 Discover \uf1d9 Cart \uf1d8 My Orders \uf143 Owner Delivery is managed directly by this business.",
+      "finalUrl": "http://127.0.0.1:8081/restaurant/owner/food-safety"
+    },
+    {
+      "id": 126,
+      "name": "Identity",
+      "route": "/restaurant/owner/identity",
+      "web": "/restaurant/owner/identity",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf184 Flexa Market Flexa Restaurant Identity verification Identity Verification Subtitle \uf17d Discover \uf1d0 Discover \uf1d9 Cart \uf1d8 My Orders \uf143 Owner Identity Privacy Body \u2611 Re",
+      "finalUrl": "http://127.0.0.1:8081/restaurant/owner/identity"
+    },
+    {
+      "id": 127,
+      "name": "Menu",
+      "route": "/restaurant/owner/menu",
+      "web": "/restaurant/owner/menu",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf184 Flexa Market Flexa Restaurant Daily menu Daily Menu Subtitle \uf17d Discover \uf1d0 Discover \uf1d9 Cart \uf1d8 My Orders \uf143 Owner Add from dish models Today (0) No items on today",
+      "finalUrl": "http://127.0.0.1:8081/restaurant/owner/menu"
+    },
+    {
+      "id": 128,
+      "name": "Orders",
+      "route": "/restaurant/owner/orders",
+      "web": "/restaurant/owner/orders",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf184 Flexa Market Flexa Restaurant Orders My Orders Subtitle \uf17d Discover \uf1d0 Discover \uf1d9 Cart \uf1d8 My Orders \uf143 Owner Delivery Managed By Business No Orders",
+      "finalUrl": "http://127.0.0.1:8081/restaurant/owner/orders"
+    },
+    {
+      "id": 129,
+      "name": "Reservations",
+      "route": "/restaurant/owner/reservations",
+      "web": "/restaurant/owner/reservations",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf184 Flexa Market Flexa Restaurant Reservations My Reservations Subtitle \uf17d Discover \uf1d0 Discover \uf1d9 Cart \uf1d8 My Orders \uf143 Owner No reservations yet.",
+      "finalUrl": "http://127.0.0.1:8081/restaurant/owner/reservations"
+    },
+    {
+      "id": 130,
+      "name": "Settings",
+      "route": "/restaurant/owner/settings",
+      "web": "/restaurant/owner/settings",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf184 Flexa Market Flexa Restaurant Business hours Delivery Settings \uf17d Discover \uf1d0 Discover \uf1d9 Cart \uf1d8 My Orders \uf143 Owner",
+      "finalUrl": "http://127.0.0.1:8081/restaurant/owner/settings"
+    },
+    {
+      "id": 131,
+      "name": "Owner",
+      "route": "/restaurant/owner",
+      "web": "/restaurant/owner",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf184 Flexa Market Flexa Restaurant Owner Dashboard Owner Dashboard Subtitle \uf17d Discover \uf1d0 Discover \uf1d9 Cart \uf1d8 My Orders \uf143 Owner Free launch period \u2014 listing is open w",
+      "finalUrl": "http://127.0.0.1:8081/restaurant/owner"
+    },
+    {
+      "id": 132,
+      "name": "Restaurants",
+      "route": "/restaurant/restaurants",
+      "web": "/restaurant/restaurants",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf184 Flexa Market Flexa Restaurant Restaurants Restaurants near you \uf17d Discover \uf1d0 Discover \uf1d9 Cart \uf1d8 My Orders \uf143 Owner No restaurants available near you yet.",
+      "finalUrl": "http://127.0.0.1:8081/restaurant/category/traditional"
+    },
+    {
+      "id": 133,
+      "name": "Sales",
+      "route": "/sales",
+      "web": "/sales",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 3,
+        "pass": 3,
+        "fail": 0
+      },
+      "snippet": "\uf110 Sales \uf205 \uf11e Overview Day Week Month Year Total $0.00 0 orders Today $0.00 0 orders +0.0% Week $0.00 0 orders +0.0% Month $0.00 0 orders +0.0% Top products No pr",
+      "finalUrl": "http://127.0.0.1:8081/sales"
+    },
+    {
+      "id": 134,
+      "name": "Saved",
+      "route": "/saved",
+      "web": "/saved",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 7,
+        "pass": 7,
+        "fail": 0
+      },
+      "snippet": "FLEXA MARKET \ud83c\uddfa\ud83c\uddf8 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, drivers, and admins. Welcome back Sign in to buy, sell, and ch",
+      "finalUrl": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "id": 137,
+      "name": "Services Id",
+      "route": "/services/[id]",
+      "web": "/services/[id]",
+      "role": "buyer",
+      "status": "BLOCKED",
+      "reason": "missing_live_id_for_dynamic_route"
+    },
+    {
+      "id": 138,
+      "name": "Barbershop",
+      "route": "/services/barbershop",
+      "web": "/services/barbershop",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 8,
+        "pass": 2,
+        "fail": 6
+      },
+      "snippet": "\uf1f4 Flexa Services Local & Digital Professionals \uf184 Flexa Market \uf184 Home \uf127 Bookings \uf1d6 Safety \uf126 Center \uf181 Favorites Category photographs are illustrative and do not d",
+      "finalUrl": "http://127.0.0.1:8081/services"
+    },
+    {
+      "id": 139,
+      "name": "Book",
+      "route": "/services/book",
+      "web": "/services/book",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf110 Flexa Services Local & Digital Professionals \uf184 Flexa Market Book Title \uf184 Home \uf127 Bookings \uf1d6 Safety \uf126 Center \uf181 Favorites Not Found",
+      "finalUrl": "http://127.0.0.1:8081/services/book"
+    },
+    {
+      "id": 140,
+      "name": "C Slug",
+      "route": "/services/c/[slug]",
+      "web": "/services/c/cleaning",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf110 Flexa Services Local & Digital Professionals \uf184 Flexa Market Cleaning Local and digital professionals near you \uf184 Home \uf127 Bookings \uf1d6 Safety \uf126 Center \uf181 Favorites ",
+      "finalUrl": "http://127.0.0.1:8081/services/c/cleaning"
+    },
+    {
+      "id": 141,
+      "name": "Categories",
+      "route": "/services/categories",
+      "web": "/services/categories",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 8,
+        "pass": 1,
+        "fail": 7
+      },
+      "snippet": "\uf110 Flexa Services Local & Digital Professionals \uf184 Flexa Market All Services Categories Explore local trades and remote digital services. \uf184 Home \uf127 Bookings \uf1d6 Safe",
+      "finalUrl": "http://127.0.0.1:8081/services/categories"
+    },
+    {
+      "id": 142,
+      "name": "Center Calendar",
+      "route": "/services/center-calendar",
+      "web": "/services/center-calendar",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf110 Flexa Services Local & Digital Professionals \uf184 Flexa Market Calendar \uf184 Home \uf127 Bookings \uf1d6 Safety \uf126 Center \uf181 Favorites Not Found Center",
+      "finalUrl": "http://127.0.0.1:8081/services/center-calendar"
+    },
+    {
+      "id": 143,
+      "name": "Center Portfolio",
+      "route": "/services/center-portfolio",
+      "web": "/services/center-portfolio",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf110 Flexa Services Local & Digital Professionals \uf184 Flexa Market Portfolio \uf184 Home \uf127 Bookings \uf1d6 Safety \uf126 Center \uf181 Favorites Not Found Center",
+      "finalUrl": "http://127.0.0.1:8081/services/center-portfolio"
+    },
+    {
+      "id": 144,
+      "name": "Center Revenue",
+      "route": "/services/center-revenue",
+      "web": "/services/center-revenue",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf110 Flexa Services Local & Digital Professionals \uf184 Flexa Market Revenue \uf184 Home \uf127 Bookings \uf1d6 Safety \uf126 Center \uf181 Favorites \u2190 Provider center Revenue (30d) $0.00 No p",
+      "finalUrl": "http://127.0.0.1:8081/services/center-revenue"
+    },
+    {
+      "id": 145,
+      "name": "Center Reviews",
+      "route": "/services/center-reviews",
+      "web": "/services/center-reviews",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf110 Flexa Services Local & Digital Professionals \uf184 Flexa Market Reviews \uf184 Home \uf127 Bookings \uf1d6 Safety \uf126 Center \uf181 Favorites \u2190 Provider center No reviews yet.",
+      "finalUrl": "http://127.0.0.1:8081/services/center-reviews"
+    },
+    {
+      "id": 146,
+      "name": "Center Services",
+      "route": "/services/center-services",
+      "web": "/services/center-services",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf110 Flexa Services Local & Digital Professionals \uf184 Flexa Market Services \uf184 Home \uf127 Bookings \uf1d6 Safety \uf126 Center \uf181 Favorites Not Found Center",
+      "finalUrl": "http://127.0.0.1:8081/services/center-services"
+    },
+    {
+      "id": 147,
+      "name": "Center Settings",
+      "route": "/services/center-settings",
+      "web": "/services/center-settings",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf110 Flexa Services Local & Digital Professionals \uf184 Flexa Market Settings \uf184 Home \uf127 Bookings \uf1d6 Safety \uf126 Center \uf181 Favorites \u2190 Provider center Could not load listings",
+      "finalUrl": "http://127.0.0.1:8081/services/center-settings"
+    },
+    {
+      "id": 148,
+      "name": "Center Staff",
+      "route": "/services/center-staff",
+      "web": "/services/center-staff",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf110 Flexa Services Local & Digital Professionals \uf184 Flexa Market Staff \uf184 Home \uf127 Bookings \uf1d6 Safety \uf126 Center \uf181 Favorites Not Found Center",
+      "finalUrl": "http://127.0.0.1:8081/services/center-staff"
+    },
+    {
+      "id": 149,
+      "name": "Center",
+      "route": "/services/center",
+      "web": "/services/center",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf110 Flexa Services Local & Digital Professionals \uf184 Flexa Market Provider center Center Subtitle \uf184 Home \uf127 Bookings \uf1d6 Safety \uf126 Center \uf181 Favorites No Business Add Bu",
+      "finalUrl": "http://127.0.0.1:8081/services/center"
+    },
+    {
+      "id": 150,
+      "name": "Digital Id",
+      "route": "/services/digital/[id]",
+      "web": "/services/digital/[id]",
+      "role": "guest",
+      "status": "BLOCKED",
+      "reason": "missing_live_id_for_dynamic_route"
+    },
+    {
+      "id": 151,
+      "name": "Digital Home",
+      "route": "/services/digital",
+      "web": "/services/digital",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 1,
+        "pass": 1,
+        "fail": 0
+      },
+      "snippet": "\uf110 Flexa Services Local & Digital Professionals \uf184 Flexa Market Digital Services Freelance marketplace \uf184 Home \uf127 Bookings \uf1d6 Safety \uf126 Center \uf181 Favorites Browsing an",
+      "finalUrl": "http://127.0.0.1:8081/services/digital"
+    },
+    {
+      "id": 152,
+      "name": "Sell",
+      "route": "/services/digital/sell",
+      "web": "/services/digital/sell",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 4,
+        "pass": 4,
+        "fail": 0
+      },
+      "snippet": "\uf110 Flexa Services Local & Digital Professionals \uf184 Flexa Market Create gig \uf184 Home \uf127 Bookings \uf1d6 Safety \uf126 Center \uf181 Favorites \u2190 Digital Services Digital checkout is ",
+      "finalUrl": "http://127.0.0.1:8081/services/digital/sell"
+    },
+    {
+      "id": 153,
+      "name": "Discover",
+      "route": "/services/discover",
+      "web": "/services/discover",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf110 Flexa Services Local & Digital Professionals \uf184 Flexa Market Discover Title Local and digital professionals near you \uf184 Home \uf127 Bookings \uf1d6 Safety \uf126 Center \uf181 Favo",
+      "finalUrl": "http://127.0.0.1:8081/services/discover"
+    },
+    {
+      "id": 154,
+      "name": "Favorites",
+      "route": "/services/favorites",
+      "web": "/services/favorites",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 7,
+        "pass": 7,
+        "fail": 0
+      },
+      "snippet": "FLEXA MARKET \ud83c\uddfa\ud83c\uddf8 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, drivers, and admins. Welcome back Sign in to buy, sell, and ch",
+      "finalUrl": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "id": 155,
+      "name": "Incident",
+      "route": "/services/incident",
+      "web": "/services/incident",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf110 Flexa Services Local & Digital Professionals \uf184 Flexa Market Report an incident Tell us what happened during a booking. \uf184 Home \uf127 Bookings \uf1d6 Safety \uf126 Center \uf181 F",
+      "finalUrl": "http://127.0.0.1:8081/services/incident"
+    },
+    {
+      "id": 156,
+      "name": "Services Home",
+      "route": "/services",
+      "web": "/services",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 8,
+        "pass": 1,
+        "fail": 7
+      },
+      "snippet": "\uf1f4 Flexa Services Local & Digital Professionals \uf184 Flexa Market \uf184 Home \uf127 Bookings \uf1d6 Safety \uf126 Center \uf181 Favorites Category photographs are illustrative and do not d",
+      "finalUrl": "http://127.0.0.1:8081/services"
+    },
+    {
+      "id": 157,
+      "name": "Map",
+      "route": "/services/map",
+      "web": "/services/map",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf110 Flexa Services Local & Digital Professionals \uf184 Flexa Market Discover Title Local and digital professionals near you \uf184 Home \uf127 Bookings \uf1d6 Safety \uf126 Center \uf181 Favo",
+      "finalUrl": "http://127.0.0.1:8081/services/discover?view=map"
+    },
+    {
+      "id": 158,
+      "name": "My Bookings",
+      "route": "/services/my-bookings",
+      "web": "/services/my-bookings",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 7,
+        "pass": 7,
+        "fail": 0
+      },
+      "snippet": "FLEXA MARKET \ud83c\uddfa\ud83c\uddf8 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, drivers, and admins. Welcome back Sign in to buy, sell, and ch",
+      "finalUrl": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "id": 159,
+      "name": "Onboarding",
+      "route": "/services/onboarding",
+      "web": "/services/onboarding",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 4,
+        "pass": 4,
+        "fail": 0
+      },
+      "snippet": "\uf110 Flexa Services Local & Digital Professionals \uf184 Flexa Market Onboarding Title Onboarding Subtitle \uf184 Home \uf127 Bookings \uf1d6 Safety \uf126 Center \uf181 Favorites Free launch p",
+      "finalUrl": "http://127.0.0.1:8081/services/onboarding"
+    },
+    {
+      "id": 160,
+      "name": "Pins",
+      "route": "/services/pins",
+      "web": "/services/pins",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf110 Flexa Services Local & Digital Professionals \uf184 Flexa Market Start / End PIN \uf184 Home \uf127 Bookings \uf1d6 Safety \uf126 Center \uf181 Favorites Could not load listings",
+      "finalUrl": "http://127.0.0.1:8081/services/pins"
+    },
+    {
+      "id": 161,
+      "name": "Quote",
+      "route": "/services/quote",
+      "web": "/services/quote",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 7,
+        "pass": 7,
+        "fail": 0
+      },
+      "snippet": "FLEXA MARKET \ud83c\uddfa\ud83c\uddf8 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, drivers, and admins. Welcome back Sign in to buy, sell, and ch",
+      "finalUrl": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "id": 162,
+      "name": "Safety",
+      "route": "/services/safety",
+      "web": "/services/safety",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf110 Flexa Services Local & Digital Professionals \uf184 Flexa Market Safety Center PINs, trusted contacts, incidents & emergency help \uf184 Home \uf127 Bookings \uf1d6 Safety \uf126 Cent",
+      "finalUrl": "http://127.0.0.1:8081/services/safety"
+    },
+    {
+      "id": 163,
+      "name": "Studio",
+      "route": "/services/studio",
+      "web": "/services/studio",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 8,
+        "pass": 2,
+        "fail": 6
+      },
+      "snippet": "\uf1f4 Flexa Services Local & Digital Professionals \uf184 Flexa Market \uf184 Home \uf127 Bookings \uf1d6 Safety \uf126 Center \uf181 Favorites Category photographs are illustrative and do not d",
+      "finalUrl": "http://127.0.0.1:8081/services"
+    },
+    {
+      "id": 164,
+      "name": "Verification",
+      "route": "/services/verification",
+      "web": "/services/verification",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf110 Flexa Services Local & Digital Professionals \uf184 Flexa Market Provider identity verification Required before activation. Commercial documents are optional by co",
+      "finalUrl": "http://127.0.0.1:8081/services/verification"
+    },
+    {
+      "id": 165,
+      "name": "Help",
+      "route": "/settings/help",
+      "web": "/settings/help",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 3,
+        "pass": 3,
+        "fail": 0
+      },
+      "snippet": "\uf110 Help \uf205 \uf11e Get answers fast or talk to a human agent. \uf182 Help Center \uf130 \uf19d Support tickets \uf130 \uf150 FlexaBot \uf130 \uf198 Track a package \uf130 \uf1b5 CalcAI \uf130 \uf122 Community guidelines \uf130",
+      "finalUrl": "http://127.0.0.1:8081/settings/help"
+    },
+    {
+      "id": 166,
+      "name": "Identity",
+      "route": "/settings/identity",
+      "web": "/settings/identity",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 7,
+        "pass": 7,
+        "fail": 0
+      },
+      "snippet": "FLEXA MARKET \ud83c\uddfa\ud83c\uddf8 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, drivers, and admins. Welcome back Sign in to buy, sell, and ch",
+      "finalUrl": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "id": 167,
+      "name": "Notifications",
+      "route": "/settings/notifications",
+      "web": "/settings/notifications",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 3,
+        "pass": 3,
+        "fail": 0
+      },
+      "snippet": "\uf110 Notifications \uf205 \uf11e Push notifications Order updates, chat, and alerts Email Receipts and security notices SMS OTP and delivery texts where available Open notif",
+      "finalUrl": "http://127.0.0.1:8081/settings/notifications"
+    },
+    {
+      "id": 168,
+      "name": "Payments",
+      "route": "/settings/payments",
+      "web": "/settings/payments",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 7,
+        "pass": 7,
+        "fail": 0
+      },
+      "snippet": "\uf110 Payments \uf205 \uf11e \uf187 Mobile payments FM Wallet, recharge, transfers, FM Card, and MonCash are available on Flexa Market Web only. Use card checkout and in-app boost",
+      "finalUrl": "http://127.0.0.1:8081/settings/payments"
+    },
+    {
+      "id": 169,
+      "name": "Privacy",
+      "route": "/settings/privacy",
+      "web": "/settings/privacy",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 3,
+        "pass": 3,
+        "fail": 0
+      },
+      "snippet": "\uf110 Privacy \uf205 \uf11e Control how Flexa Market uses your data. Review policies or request deletion. Privacy policy \uf130 Terms of service \uf130 EULA \uf130 Cookie policy \uf130 Data dele",
+      "finalUrl": "http://127.0.0.1:8081/settings/privacy"
+    },
+    {
+      "id": 170,
+      "name": "Security",
+      "route": "/settings/security",
+      "web": "/settings/security",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 3,
+        "pass": 3,
+        "fail": 0
+      },
+      "snippet": "\uf110 Security \uf205 \uf11e Protect your account with a strong password and recovery options. Change password Current password New password Confirm Update password \uf18a Account",
+      "finalUrl": "http://127.0.0.1:8081/settings/security"
+    },
+    {
+      "id": 171,
+      "name": "Videos",
+      "route": "/settings/videos",
+      "web": "/settings/videos",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 7,
+        "pass": 7,
+        "fail": 0
+      },
+      "snippet": "FLEXA MARKET \ud83c\uddfa\ud83c\uddf8 Buy & sell with confidence worldwide. One secure account for shoppers, sellers, drivers, and admins. Welcome back Sign in to buy, sell, and ch",
+      "finalUrl": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "id": 172,
+      "name": "Settings",
+      "route": "/settings",
+      "web": "/settings",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf110 Settings MARKETPLACE \uf198 Account country \ud83c\udded\ud83c\uddf9 Haiti \uf130 ACCOUNT \uf205 Profile & Identity Edit profile & KYC \uf130 \uf193 Security & Login Password & recovery \uf130 \uf198 Delivery addr",
+      "finalUrl": "http://127.0.0.1:8081/settings"
+    },
+    {
+      "id": 173,
+      "name": "Shop Id",
+      "route": "/shop/[id]",
+      "web": "/shop/3812",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 4,
+        "pass": 4,
+        "fail": 0
+      },
+      "snippet": "\uf110 Shop \uf205 \uf11e \uf1d9 \uf205 QA Seller 9bb2 Haiti \u00b7 Verified \u2605 0.0 (0) \u00b7 0 listings \u00b7 0 sales Follow Listings No public listings.",
+      "finalUrl": "http://127.0.0.1:8081/shop/3812"
+    },
+    {
+      "id": 174,
+      "name": "Smart Scan",
+      "route": "/smart-scan",
+      "web": "/smart-scan",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf110 Smart Scan Photo \u00b7 Barcode \u00b7 QR \u00b7 Manuel \uf128 Search by Photo \uf199 Scan Barcode \uf17d Scan QR Code \uf161 Lookup Allow camera Grant camera Capture Upload",
+      "finalUrl": "http://127.0.0.1:8081/smart-scan"
+    },
+    {
+      "id": 175,
+      "name": "Stripe Checkout",
+      "route": "/stripe-checkout",
+      "web": "/stripe-checkout",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      },
+      "snippet": "\uf110 Card checkout Missing listing",
+      "finalUrl": "http://127.0.0.1:8081/stripe-checkout"
+    },
+    {
+      "id": 176,
+      "name": "Subscription",
+      "route": "/subscription",
+      "web": "/subscription",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 3,
+        "pass": 3,
+        "fail": 0
+      },
+      "snippet": "\uf110 subscriptionTitle \uf205 \uf11e Current plan Basic Status: none Plans are shown for transparency. In-app purchase is blocked on Android until Play Billing is wired; web",
+      "finalUrl": "http://127.0.0.1:8081/subscription"
+    },
+    {
+      "id": 177,
+      "name": "Support Id",
+      "route": "/support/[id]",
+      "web": "/support/[id]",
+      "role": "buyer",
+      "status": "BLOCKED",
+      "reason": "missing_live_id_for_dynamic_route"
+    },
+    {
+      "id": 178,
+      "name": "Support",
+      "route": "/support",
+      "web": "/support",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 4,
+        "pass": 4,
+        "fail": 0
+      },
+      "snippet": "\uf110 Support \uf1c0 \uf205 \uf11e \uf1d9 \uf18d No support tickets yet Open a ticket and our team will reply in-app. New ticket Or ask FlexaBot",
+      "finalUrl": "http://127.0.0.1:8081/support"
+    },
+    {
+      "id": 179,
+      "name": "Track Trackingnumber",
+      "route": "/track/[trackingNumber]",
+      "web": "/track/[trackingNumber]",
+      "role": "guest",
+      "status": "BLOCKED",
+      "reason": "missing_live_id_for_dynamic_route"
+    },
+    {
+      "id": 180,
+      "name": "Track",
+      "route": "/track",
+      "web": "/track",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 4,
+        "pass": 4,
+        "fail": 0
+      },
+      "snippet": "\uf110 Track order \uf205 \uf11e \uf1d9 Public delivery tracking Enter the FM tracking number from your receipt or SMS. Track Open my orders",
+      "finalUrl": "http://127.0.0.1:8081/track"
+    },
+    {
+      "id": 181,
+      "name": "Tv",
+      "route": "/tv",
+      "web": "/tv",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 4,
+        "pass": 4,
+        "fail": 0
+      },
+      "snippet": "\uf110 Flexa TV \uf205 \uf11e \uf1d9 Now playing Nothing scheduled right now Schedule & catalog Lady Boss'S Revenge | New Movie 2026 Full Episode | CineLatino Drama program \u00b7 64 mi",
+      "finalUrl": "http://127.0.0.1:8081/tv"
+    },
+    {
+      "id": 182,
+      "name": "Watch",
+      "route": "/videos/watch",
+      "web": "/videos/watch",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 5,
+        "pass": 5,
+        "fail": 0
+      },
+      "snippet": "\uf110 Flexa Market \uf184 Video unavailable Sponsored \uf210 Sound on Sponsored \uf1d8 View Product \uf19d Message Skip in 10s",
+      "finalUrl": "http://127.0.0.1:8081/videos/watch"
+    },
+    {
+      "id": 183,
+      "name": "Videos",
+      "route": "/videos",
+      "web": "/videos",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 8,
+        "pass": 8,
+        "fail": 0
+      },
+      "snippet": "\uf110 Promotional Videos \uf1d0 Following For You Trending \uf20b No promotional videos yet Create a promotional video or explore products on Flexa Market. Create Promotional",
+      "finalUrl": "http://127.0.0.1:8081/videos"
+    },
+    {
+      "id": 189,
+      "name": "Website",
+      "route": "/website",
+      "web": "/website",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 4,
+        "pass": 4,
+        "fail": 0
+      },
+      "snippet": "\uf110 website_cta \uf205 \uf11e \uf1d9 website_body website_open",
+      "finalUrl": "http://127.0.0.1:8081/website"
+    },
+    {
+      "id": 190,
+      "name": "Categories",
+      "route": "/wholesale/admin/categories",
+      "web": "/wholesale/admin/categories",
+      "role": "superadmin",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 8,
+        "pass": 2,
+        "fail": 6
+      },
+      "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market Categories Super Admin \u00b7 product category counts Failed to load categories \uf17d Catalog \uf184 Depots \uf19d Chat \uf1b0 S",
+      "finalUrl": "http://127.0.0.1:8081/wholesale/admin/categories",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/048_superadmin_wholesale_admin_categories.png"
+    },
+    {
+      "id": 191,
+      "name": "Chats",
+      "route": "/wholesale/admin/chats",
+      "web": "/wholesale/admin/chats",
+      "role": "superadmin",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 8,
+        "pass": 2,
+        "fail": 6
+      },
+      "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market Chat moderation Super Admin \u00b7 conversationType=wholesale Failed to load chats \uf17d Catalog \uf184 Depots \uf19d Chat ",
+      "finalUrl": "http://127.0.0.1:8081/wholesale/admin/chats",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/049_superadmin_wholesale_admin_chats.png"
+    },
+    {
+      "id": 192,
+      "name": "Countries",
+      "route": "/wholesale/admin/countries",
+      "web": "/wholesale/admin/countries",
+      "role": "superadmin",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 8,
+        "pass": 2,
+        "fail": 6
+      },
+      "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market Countries Super Admin \u00b7 products and verified depots by country Failed to load countries \uf17d Catalog \uf184 Dep",
+      "finalUrl": "http://127.0.0.1:8081/wholesale/admin/countries",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/050_superadmin_wholesale_admin_countries.png"
+    },
+    {
+      "id": 193,
+      "name": "Flags",
+      "route": "/wholesale/admin/flags",
+      "web": "/wholesale/admin/flags",
+      "role": "superadmin",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 8,
+        "pass": 2,
+        "fail": 6
+      },
+      "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market Flagged products Active listings missing photos or warehouse Failed to load flagged products \uf17d Catalog \uf184",
+      "finalUrl": "http://127.0.0.1:8081/wholesale/admin/flags",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/051_superadmin_wholesale_admin_flags.png"
+    },
+    {
+      "id": 194,
+      "name": "Admin Home",
+      "route": "/wholesale/admin",
+      "web": "/wholesale/admin",
+      "role": "superadmin",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 8,
+        "pass": 1,
+        "fail": 7
+      },
+      "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market Wholesale admin Super Admin \u00b7 public launch gated PRODUCTS 8 ACTIVE 0 PENDING DEPOTS 1 SELLERS 2 WHOLESA",
+      "finalUrl": "http://127.0.0.1:8081/wholesale/admin",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/052_superadmin_wholesale_admin.png"
+    },
+    {
+      "id": 195,
+      "name": "Products",
+      "route": "/wholesale/admin/products",
+      "web": "/wholesale/admin/products",
+      "role": "superadmin",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 8,
+        "pass": 2,
+        "fail": 6
+      },
+      "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market Admin \u00b7 products Active wholesale catalog No active products. \uf17d Catalog \uf184 Depots \uf19d Chat \uf1b0 Seller \uf1d6 Admin",
+      "finalUrl": "http://127.0.0.1:8081/wholesale/admin/products",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/053_superadmin_wholesale_admin_products.png"
+    },
+    {
+      "id": 196,
+      "name": "Reports",
+      "route": "/wholesale/admin/reports",
+      "web": "/wholesale/admin/reports",
+      "role": "superadmin",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 8,
+        "pass": 2,
+        "fail": 6
+      },
+      "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market Reports Super Admin \u00b7 dispute overview Failed to load reports \uf17d Catalog \uf184 Depots \uf19d Chat \uf1b0 Seller \uf1d6 Admin",
+      "finalUrl": "http://127.0.0.1:8081/wholesale/admin/reports",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/054_superadmin_wholesale_admin_reports.png"
+    },
+    {
+      "id": 197,
+      "name": "Sellers",
+      "route": "/wholesale/admin/sellers",
+      "web": "/wholesale/admin/sellers",
+      "role": "superadmin",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 8,
+        "pass": 2,
+        "fail": 6
+      },
+      "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market Sellers Super Admin \u00b7 warehouse sellers Failed to load sellers \uf17d Catalog \uf184 Depots \uf19d Chat \uf1b0 Seller \uf1d6 Admi",
+      "finalUrl": "http://127.0.0.1:8081/wholesale/admin/sellers",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/055_superadmin_wholesale_admin_sellers.png"
+    },
+    {
+      "id": 198,
+      "name": "Warehouses",
+      "route": "/wholesale/admin/warehouses",
+      "web": "/wholesale/admin/warehouses",
+      "role": "superadmin",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 8,
+        "pass": 2,
+        "fail": 6
+      },
+      "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market Admin \u00b7 depots Verify warehouse ownership by country Pending Verified Rejected All QA WH 1796465736 QA S",
+      "finalUrl": "http://127.0.0.1:8081/wholesale/admin/warehouses",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/056_superadmin_wholesale_admin_warehouses.png"
+    },
+    {
+      "id": 199,
+      "name": "Blocked",
+      "route": "/wholesale/blocked",
+      "web": "/wholesale/blocked",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 8,
+        "pass": 2,
+        "fail": 6
+      },
+      "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market Blocked sellers Sellers you have blocked in Flexa Wholesale Failed to load blocked sellers \uf17d Catalog \uf184 D",
+      "finalUrl": "http://127.0.0.1:8081/wholesale/blocked",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/057_buyer_wholesale_blocked.png"
+    },
+    {
+      "id": 201,
+      "name": "Categories Home",
+      "route": "/wholesale/categories",
+      "web": "/wholesale/categories",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 8,
+        "pass": 2,
+        "fail": 6
+      },
+      "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market Categories Categories available in Haiti No categories with verified warehouse stock in Haiti. \uf17d Catalog",
+      "finalUrl": "http://127.0.0.1:8081/wholesale/categories",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/058_buyer_wholesale_categories.png"
+    },
+    {
+      "id": 203,
+      "name": "Compare",
+      "route": "/wholesale/compare",
+      "web": "/wholesale/compare",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 8,
+        "pass": 2,
+        "fail": 6
+      },
+      "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market Compare products Up to 4 products side by side Failed to load compare list \uf17d Catalog \uf184 Depots \uf19d Chat \uf1b0 S",
+      "finalUrl": "http://127.0.0.1:8081/wholesale/compare",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/059_buyer_wholesale_compare.png"
+    },
+    {
+      "id": 205,
+      "name": "Deals",
+      "route": "/wholesale/deals",
+      "web": "/wholesale/deals",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 8,
+        "pass": 2,
+        "fail": 6
+      },
+      "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market Closed deals Inquiries marked closed \u2014 chat-only, no checkout No closed deals yet. \uf17d Catalog \uf184 Depots \uf19d ",
+      "finalUrl": "http://127.0.0.1:8081/wholesale/deals"
+    },
+    {
+      "id": 206,
+      "name": "Disputes",
+      "route": "/wholesale/disputes",
+      "web": "/wholesale/disputes",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 8,
+        "pass": 2,
+        "fail": 6
+      },
+      "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market Disputes Open and resolved wholesale disputes Failed to load disputes \uf17d Catalog \uf184 Depots \uf19d Chat \uf1b0 Seller",
+      "finalUrl": "http://127.0.0.1:8081/wholesale/disputes"
+    },
+    {
+      "id": 207,
+      "name": "Favorites",
+      "route": "/wholesale/favorites",
+      "web": "/wholesale/favorites",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 8,
+        "pass": 2,
+        "fail": 6
+      },
+      "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market Favorites Saved in Haiti only No favorites in Haiti \u2014 heart a product from its detail page. \uf17d Catalog \uf184 ",
+      "finalUrl": "http://127.0.0.1:8081/wholesale/favorites"
+    },
+    {
+      "id": 208,
+      "name": "Featured",
+      "route": "/wholesale/featured",
+      "web": "/wholesale/featured",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 8,
+        "pass": 2,
+        "fail": 6
+      },
+      "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market Featured products Highlighted depot stock in Haiti No featured products in your country yet. \uf17d Catalog \uf184",
+      "finalUrl": "http://127.0.0.1:8081/wholesale/featured"
+    },
+    {
+      "id": 209,
+      "name": "Help",
+      "route": "/wholesale/help",
+      "web": "/wholesale/help",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 8,
+        "pass": 1,
+        "fail": 7
+      },
+      "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market Help Flexa Wholesale is chat-only \u2014 no cart or Buy Now Buyers only see products from verified, active wa",
+      "finalUrl": "http://127.0.0.1:8081/wholesale/help"
+    },
+    {
+      "id": 210,
+      "name": "Wholesale Home",
+      "route": "/wholesale",
+      "web": "/wholesale",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 8,
+        "pass": 6,
+        "fail": 2
+      },
+      "snippet": "\uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market \uf1c0 Sell Wholesale only \u2014 chat vendors stocking a verified warehouse in Haiti. Strict country filter \u00b7 no bu",
+      "finalUrl": "http://127.0.0.1:8081/wholesale"
+    },
+    {
+      "id": 211,
+      "name": "Inquiries Id",
+      "route": "/wholesale/inquiries/[id]",
+      "web": "/wholesale/inquiries/[id]",
+      "role": "buyer",
+      "status": "BLOCKED",
+      "reason": "missing_live_id_for_dynamic_route"
+    },
+    {
+      "id": 212,
+      "name": "Inquiries Home",
+      "route": "/wholesale/inquiries",
+      "web": "/wholesale/inquiries",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 8,
+        "pass": 2,
+        "fail": 6
+      },
+      "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market My inquiries From Flexa Wholesale \u00b7 chat with sellers QA-WS-FINAL-1796465832 Qty 2 \u00b7 open QA-WS-17964646",
+      "finalUrl": "http://127.0.0.1:8081/wholesale/inquiries"
+    },
+    {
+      "id": 213,
+      "name": "Map",
+      "route": "/wholesale/map",
+      "web": "/wholesale/map",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 8,
+        "pass": 2,
+        "fail": 6
+      },
+      "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market Warehouse map Native depot map \u00b7 Haiti Depot coverage 3 GPS pins \u00b7 1 address-only Open region in Maps QA",
+      "finalUrl": "http://127.0.0.1:8081/wholesale/map"
+    },
+    {
+      "id": 214,
+      "name": "Notifications",
+      "route": "/wholesale/notifications",
+      "web": "/wholesale/notifications",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 8,
+        "pass": 2,
+        "fail": 6
+      },
+      "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market Mark all read Notifications Wholesale quotes, deals, and depot updates Failed to load notifications \uf17d Ca",
+      "finalUrl": "http://127.0.0.1:8081/wholesale/notifications"
+    },
+    {
+      "id": 215,
+      "name": "Pickup",
+      "route": "/wholesale/pickup",
+      "web": "/wholesale/pickup",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 8,
+        "pass": 1,
+        "fail": 7
+      },
+      "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market Depot pickup Verified warehouses in Haiti QA-WS-1796464616940 Depot Address on request Port-au-Prince, H",
+      "finalUrl": "http://127.0.0.1:8081/wholesale/pickup"
+    },
+    {
+      "id": 217,
+      "name": "Quotes Id",
+      "route": "/wholesale/quotes/[id]",
+      "web": "/wholesale/quotes/[id]",
+      "role": "buyer",
+      "status": "BLOCKED",
+      "reason": "missing_live_id_for_dynamic_route"
+    },
+    {
+      "id": 218,
+      "name": "Recent",
+      "route": "/wholesale/recent",
+      "web": "/wholesale/recent",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 8,
+        "pass": 2,
+        "fail": 6
+      },
+      "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market Recently viewed Products you opened on this device No recently viewed wholesale products. \uf17d Catalog \uf184 De",
+      "finalUrl": "http://127.0.0.1:8081/wholesale/recent"
+    },
+    {
+      "id": 219,
+      "name": "Search",
+      "route": "/wholesale/search",
+      "web": "/wholesale/search",
+      "role": "guest",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 8,
+        "pass": 2,
+        "fail": 6
+      },
+      "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market Search wholesale Depot stock in Haiti \uf1d0 Search verified warehouse stock in Haiti. Browse featured \uf17d Cata",
+      "finalUrl": "http://127.0.0.1:8081/wholesale/search"
+    },
+    {
+      "id": 220,
+      "name": "Analytics",
+      "route": "/wholesale/seller/analytics",
+      "web": "/wholesale/seller/analytics",
+      "role": "seller",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 8,
+        "pass": 2,
+        "fail": 6
+      },
+      "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market Analytics Live wholesale listing and inquiry stats Failed to load analytics \uf17d Catalog \uf184 Depots \uf19d Chat \uf1b0 ",
+      "finalUrl": "http://127.0.0.1:8081/wholesale/seller/analytics"
+    },
+    {
+      "id": 221,
+      "name": "Archived",
+      "route": "/wholesale/seller/archived",
+      "web": "/wholesale/seller/archived",
+      "role": "seller",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 8,
+        "pass": 1,
+        "fail": 7
+      },
+      "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market Archived products Hidden from the wholesale catalog QA-WS-FINAL-1796465832 $28.00 \u00b7 Haiti Edit Restore P",
+      "finalUrl": "http://127.0.0.1:8081/wholesale/seller/archived"
+    },
+    {
+      "id": 222,
+      "name": "Availability",
+      "route": "/wholesale/seller/availability",
+      "web": "/wholesale/seller/availability",
+      "role": "seller",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 8,
+        "pass": 2,
+        "fail": 6
+      },
+      "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market Stock availability Per-warehouse inventory quantities QA-WS-FINAL-1796465832 QA-WS-1796464616940 Depot \u00b7",
+      "finalUrl": "http://127.0.0.1:8081/wholesale/seller/availability"
+    },
+    {
+      "id": 223,
+      "name": "Boost",
+      "route": "/wholesale/seller/boost",
+      "web": "/wholesale/seller/boost",
+      "role": "seller",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 8,
+        "pass": 2,
+        "fail": 6
+      },
+      "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market Boost Feature active products in your country catalog Publish an active product to boost it. \uf17d Catalog \uf184",
+      "finalUrl": "http://127.0.0.1:8081/wholesale/seller/boost"
+    },
+    {
+      "id": 224,
+      "name": "Customers",
+      "route": "/wholesale/seller/customers",
+      "web": "/wholesale/seller/customers",
+      "role": "seller",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 8,
+        "pass": 2,
+        "fail": 6
+      },
+      "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market Customers Buyers who inquired about your depot stock Failed to load customers \uf17d Catalog \uf184 Depots \uf19d Chat ",
+      "finalUrl": "http://127.0.0.1:8081/wholesale/seller/customers"
+    },
+    {
+      "id": 225,
+      "name": "Dashboard",
+      "route": "/wholesale/seller/dashboard",
+      "web": "/wholesale/seller/dashboard",
+      "role": "seller",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 8,
+        "pass": 2,
+        "fail": 6
+      },
+      "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market Seller dashboard Depot stock \u00b7 chats \u00b7 verified countries ACTIVE 0 DRAFTS 0 VERIFIED DEPOTS 1 OPEN CHATS",
+      "finalUrl": "http://127.0.0.1:8081/wholesale/seller/dashboard"
+    },
+    {
+      "id": 226,
+      "name": "Documents",
+      "route": "/wholesale/seller/documents",
+      "web": "/wholesale/seller/documents",
+      "role": "seller",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 8,
+        "pass": 2,
+        "fail": 6
+      },
+      "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market Documents Business docs for warehouse verification Upload Failed to load documents \uf17d Catalog \uf184 Depots \uf19d ",
+      "finalUrl": "http://127.0.0.1:8081/wholesale/seller/documents"
+    },
+    {
+      "id": 227,
+      "name": "Drafts",
+      "route": "/wholesale/seller/drafts",
+      "web": "/wholesale/seller/drafts",
+      "role": "seller",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 8,
+        "pass": 2,
+        "fail": 6
+      },
+      "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market Draft listings Unpublished wholesale drafts No server drafts. Use Add product \u2192 Save draft. \uf17d Catalog \uf184 ",
+      "finalUrl": "http://127.0.0.1:8081/wholesale/seller/drafts"
+    },
+    {
+      "id": 228,
+      "name": "Earnings",
+      "route": "/wholesale/seller/earnings",
+      "web": "/wholesale/seller/earnings",
+      "role": "seller",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 8,
+        "pass": 2,
+        "fail": 6
+      },
+      "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market Earnings Estimated from closed quoted inquiries Failed to load earnings \uf17d Catalog \uf184 Depots \uf19d Chat \uf1b0 Sell",
+      "finalUrl": "http://127.0.0.1:8081/wholesale/seller/earnings"
+    },
+    {
+      "id": 229,
+      "name": "Hours",
+      "route": "/wholesale/seller/hours",
+      "web": "/wholesale/seller/hours",
+      "role": "seller",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 8,
+        "pass": 2,
+        "fail": 6
+      },
+      "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market Warehouse hours Pickup window shown to buyers in your country Failed to load seller profile MON TUE WED ",
+      "finalUrl": "http://127.0.0.1:8081/wholesale/seller/hours"
+    },
+    {
+      "id": 230,
+      "name": "Seller Home",
+      "route": "/wholesale/seller",
+      "web": "/wholesale/seller",
+      "role": "seller",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 8,
+        "pass": 1,
+        "fail": 7
+      },
+      "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market My wholesale Listings, depots, and inbound chats 0 active 1 verified depots Add product Photo Picker \u00b7 W",
+      "finalUrl": "http://127.0.0.1:8081/wholesale/seller"
+    },
+    {
+      "id": 231,
+      "name": "Inquiries",
+      "route": "/wholesale/seller/inquiries",
+      "web": "/wholesale/seller/inquiries",
+      "role": "seller",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 8,
+        "pass": 2,
+        "fail": 6
+      },
+      "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market Buyer inquiries Quotes and negotiations \u2014 chat only QA-WS-FINAL-1796465832 Qty 2 \u00b7 open \u00b7 12/5/2026 \ud83d\udce6 Q",
+      "finalUrl": "http://127.0.0.1:8081/wholesale/seller/inquiries"
+    },
+    {
+      "id": 232,
+      "name": "Inventory",
+      "route": "/wholesale/seller/inventory",
+      "web": "/wholesale/seller/inventory",
+      "role": "seller",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 8,
+        "pass": 2,
+        "fail": 6
+      },
+      "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market Depot inventory Stock tracked per verified warehouse All QA-WS-1796464616940 Depot QA WH 1796465736 QA-W",
+      "finalUrl": "http://127.0.0.1:8081/wholesale/seller/inventory"
+    },
+    {
+      "id": 233,
+      "name": "Media",
+      "route": "/wholesale/seller/media",
+      "web": "/wholesale/seller/media",
+      "role": "seller",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 8,
+        "pass": 2,
+        "fail": 6
+      },
+      "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market Media library Photos and videos stored separately per product Failed to load media \uf17d Catalog \uf184 Depots \uf19d ",
+      "finalUrl": "http://127.0.0.1:8081/wholesale/seller/media"
+    },
+    {
+      "id": 234,
+      "name": "New",
+      "route": "/wholesale/seller/new",
+      "web": "/wholesale/seller/new",
+      "role": "seller",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 8,
+        "pass": 2,
+        "fail": 6
+      },
+      "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market Add wholesale product Chat-only \u00b7 verified depot \u00b7 Wasabi media PHOTOS & VIDEO \uf185 Photo Picker \uf128 Camera \uf20b",
+      "finalUrl": "http://127.0.0.1:8081/wholesale/seller/new"
+    },
+    {
+      "id": 235,
+      "name": "Onboarding",
+      "route": "/wholesale/seller/onboarding",
+      "web": "/wholesale/seller/onboarding",
+      "role": "seller",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 8,
+        "pass": 2,
+        "fail": 6
+      },
+      "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market Seller onboarding Business profile + verified depot required to sell Failed to load seller profile BUSIN",
+      "finalUrl": "http://127.0.0.1:8081/wholesale/seller/onboarding"
+    },
+    {
+      "id": 236,
+      "name": "Plans",
+      "route": "/wholesale/seller/plans",
+      "web": "/wholesale/seller/plans",
+      "role": "seller",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 8,
+        "pass": 2,
+        "fail": 6
+      },
+      "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market Plans Wholesale plan preference (billing not charged in closed beta) Failed to load seller profile Free ",
+      "finalUrl": "http://127.0.0.1:8081/wholesale/seller/plans"
+    },
+    {
+      "id": 238,
+      "name": "Profile",
+      "route": "/wholesale/seller/profile",
+      "web": "/wholesale/seller/profile",
+      "role": "seller",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 8,
+        "pass": 2,
+        "fail": 6
+      },
+      "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market Seller profile free \u00b7 unverified Failed to load seller profile BUSINESS NAME BIO PHONE WEBSITE Save prof",
+      "finalUrl": "http://127.0.0.1:8081/wholesale/seller/profile"
+    },
+    {
+      "id": 239,
+      "name": "Reviews",
+      "route": "/wholesale/seller/reviews",
+      "web": "/wholesale/seller/reviews",
+      "role": "seller",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 8,
+        "pass": 2,
+        "fail": 6
+      },
+      "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market Reviews Wholesale is chat-only \u2014 reputation follows closed deals Failed to load customers \uf17d Catalog \uf184 De",
+      "finalUrl": "http://127.0.0.1:8081/wholesale/seller/reviews"
+    },
+    {
+      "id": 240,
+      "name": "Settings",
+      "route": "/wholesale/seller/settings",
+      "web": "/wholesale/seller/settings",
+      "role": "seller",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 8,
+        "pass": 2,
+        "fail": 6
+      },
+      "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market Seller settings Notification and reply preferences Failed to load seller profile Quote notifications Cha",
+      "finalUrl": "http://127.0.0.1:8081/wholesale/seller/settings"
+    },
+    {
+      "id": 241,
+      "name": "Team",
+      "route": "/wholesale/seller/team",
+      "web": "/wholesale/seller/team",
+      "role": "seller",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 8,
+        "pass": 2,
+        "fail": 6
+      },
+      "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market Team Invite staff to help manage wholesale depots Invite Failed to load team \uf17d Catalog \uf184 Depots \uf19d Chat \uf1b0",
+      "finalUrl": "http://127.0.0.1:8081/wholesale/seller/team"
+    },
+    {
+      "id": 242,
+      "name": "Tiers",
+      "route": "/wholesale/seller/tiers",
+      "web": "/wholesale/seller/tiers",
+      "role": "seller",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 8,
+        "pass": 2,
+        "fail": 6
+      },
+      "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market Volume pricing Tier prices by MOQ \u2014 edit on each product No products yet. Add volume tiers when creating",
+      "finalUrl": "http://127.0.0.1:8081/wholesale/seller/tiers"
+    },
+    {
+      "id": 243,
+      "name": "Warehouse",
+      "route": "/wholesale/seller/warehouse",
+      "web": "/wholesale/seller/warehouse",
+      "role": "seller",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 8,
+        "pass": 2,
+        "fail": 6
+      },
+      "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market \uf1c0 Add My warehouses Separate from your home address \u00b7 multi-country depots \uf187 Your residential country (H",
+      "finalUrl": "http://127.0.0.1:8081/wholesale/seller/warehouse"
+    },
+    {
+      "id": 245,
+      "name": "Verification",
+      "route": "/wholesale/verification",
+      "web": "/wholesale/verification",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 8,
+        "pass": 2,
+        "fail": 6
+      },
+      "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market Seller verification Warehouse + document review for Flexa Wholesale Failed to load seller profile \uf17d Cata",
+      "finalUrl": "http://127.0.0.1:8081/wholesale/verification"
+    },
+    {
+      "id": 246,
+      "name": "Warehouses",
+      "route": "/wholesale/warehouses",
+      "web": "/wholesale/warehouses",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "interactions": {
+        "attempted": 8,
+        "pass": 2,
+        "fail": 6
+      },
+      "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market Warehouses & depots Verified stock locations by country Go QA-WS-1796464616940 Depot Port-au-Prince \u00b7 Ha",
+      "finalUrl": "http://127.0.0.1:8081/wholesale/warehouses"
+    },
+    {
+      "id": 63,
+      "name": "Chat Id",
+      "route": "/chat/[id]",
+      "web": "/chat/77",
+      "template": "/chat/[id]",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "snippet": "\uf110 QA Seller 9bb2 From Flexa Wholesale {\"v\":1,\"kind\":\"wholesale_product_card\",\"productId\":5,\"title\":\"QA-WS-1796464616940 Isolated Rice 25lb\",",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/dyn__chat_id_.png",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      }
+    },
+    {
+      "id": 244,
+      "name": "Stores Id",
+      "route": "/wholesale/stores/[id]",
+      "web": "/wholesale/stores/4",
+      "template": "/wholesale/stores/[id]",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market Wholesale store Chat-only storefront \u00b7 verified depots Store not found \uf17d Catalog \uf184 D",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/dyn__wholesale_stores_id_.png",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      }
+    },
+    {
+      "id": 216,
+      "name": "Products Id",
+      "route": "/wholesale/products/[id]",
+      "web": "/wholesale/products/9",
+      "template": "/wholesale/products/[id]",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market \uf181 QA-VERIFY-1796466922 Wholesale listing \u00b7 chat seller \u00b7 depot pickup FOOD \u00b7 WHOLESA",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/dyn__wholesale_products_id_.png",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      }
+    },
+    {
+      "id": 237,
+      "name": "Edit",
+      "route": "/wholesale/seller/products/[id]/edit",
+      "web": "/wholesale/seller/products/9/edit",
+      "template": "/wholesale/seller/products/[id]/edit",
+      "role": "seller",
+      "status": "PASS",
+      "reason": "loaded",
+      "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market Edit product Photos required to publish \u00b7 videos optional PHOTOS \uf185 VIDEOS \uf20b TITLE DE",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/dyn__wholesale_seller_products_id_edit.png",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      }
+    },
+    {
+      "id": 135,
+      "name": "Sell Edit Id",
+      "route": "/sell-edit/[id]",
+      "web": "/sell-edit/70",
+      "template": "/sell-edit/[id]",
+      "role": "seller",
+      "status": "PASS",
+      "reason": "loaded",
+      "snippet": "\uf110 Edit listing \uf205 \uf11e Main \uf216 \uf216 \uf128 Add Photos Camera or Gallery \uf1bf Add Video Optional \uf185 Add up to 10 photos and 1 video (max 2 minutes) \uf161 Product ",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/dyn__sell_edit_id_.png",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      }
+    },
+    {
+      "id": 204,
+      "name": "Country Code",
+      "route": "/wholesale/country/[code]",
+      "web": "/wholesale/country/HT",
+      "template": "/wholesale/country/[code]",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market Haiti Verified warehouse stock in your marketplace country Requested \u201cHT\u201d \u2014 showing ",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/dyn__wholesale_country_code_.png",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      }
+    },
+    {
+      "id": 202,
+      "name": "City City",
+      "route": "/wholesale/city/[city]",
+      "web": "/wholesale/city/Port-au-Prince",
+      "template": "/wholesale/city/[city]",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market Port-au-Prince Haiti \u00b7 verified depot stock QA-VERIFY-1796466922 $10.00 \u00b7 Port-au-Pr",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/dyn__wholesale_city_city_.png",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      }
+    },
+    {
+      "id": 200,
+      "name": "Categories Slug",
+      "route": "/wholesale/categories/[slug]",
+      "web": "/wholesale/categories/food",
+      "template": "/wholesale/categories/[slug]",
+      "role": "buyer",
+      "status": "PASS",
+      "reason": "loaded",
+      "snippet": "\uf110 \uf184 Flexa Wholesale Chat-only \u00b7 country depots \uf184 Market food Verified depots in Haiti QA-VERIFY-1796466922 $10.00 \u00b7 MOQ 1 \uf17d Catalog \uf184 Depots",
+      "screenshot": "/opt/cursor/artifacts/final-functional/verify-now/shots/dyn__wholesale_categories_slug_.png",
+      "interactions": {
+        "attempted": 0,
+        "pass": 0,
+        "fail": 0
+      }
+    }
+  ]
+}

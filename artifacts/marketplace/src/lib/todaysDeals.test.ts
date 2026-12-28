@@ -53,7 +53,7 @@ describe("isEligibleDealListing", () => {
 });
 
 describe("selectTodaysDealSlots", () => {
-  it("shows two boosted products when available", () => {
+  it("fills three slots with boosted products first (Alibaba-density default)", () => {
     const result = selectTodaysDealSlots(
       [
         listing({ id: 1, isBoosted: true, boostExpiresAt: "2026-12-01T00:00:00.000Z", viewCount: 50 }),
@@ -61,6 +61,21 @@ describe("selectTodaysDealSlots", () => {
         listing({ id: 3, isBoosted: false, viewCount: 999 }),
       ],
       { nowMs: NOW },
+    );
+    expect(result.slots.map((s) => s.id)).toEqual([1, 2, 3]);
+    expect(result.boostedCount).toBe(2);
+    expect(result.usedFallback).toBe(true);
+    expect(result.useNeutralHeading).toBe(true);
+  });
+
+  it("respects explicit slotCount of two when requested", () => {
+    const result = selectTodaysDealSlots(
+      [
+        listing({ id: 1, isBoosted: true, boostExpiresAt: "2026-12-01T00:00:00.000Z", viewCount: 50 }),
+        listing({ id: 2, isBoosted: true, boostExpiresAt: "2026-12-01T00:00:00.000Z", viewCount: 40 }),
+        listing({ id: 3, isBoosted: false, viewCount: 999 }),
+      ],
+      { nowMs: NOW, slotCount: 2 },
     );
     expect(result.slots.map((s) => s.id)).toEqual([1, 2]);
     expect(result.boostedCount).toBe(2);
@@ -75,7 +90,7 @@ describe("selectTodaysDealSlots", () => {
         listing({ id: 20, isBoosted: false, viewCount: 5, createdAt: "2026-10-01T00:00:00.000Z" }),
         listing({ id: 21, isBoosted: false, viewCount: 80, createdAt: "2026-11-03T00:00:00.000Z" }),
       ],
-      { nowMs: NOW },
+      { nowMs: NOW, slotCount: 2 },
     );
     expect(result.slots).toHaveLength(2);
     expect(result.slots[0].id).toBe(10);
@@ -85,14 +100,14 @@ describe("selectTodaysDealSlots", () => {
     expect(result.useNeutralHeading).toBe(true);
   });
 
-  it("shows two regular products when no boosts are available", () => {
+  it("shows regular products when no boosts are available", () => {
     const result = selectTodaysDealSlots(
       [
         listing({ id: 30, isBoosted: false, viewCount: 12 }),
         listing({ id: 31, isBoosted: false, viewCount: 90 }),
         listing({ id: 32, isBoosted: true, boostExpiresAt: "2026-10-01T00:00:00.000Z" }),
       ],
-      { nowMs: NOW },
+      { nowMs: NOW, slotCount: 2 },
     );
     expect(result.slots.map((s) => s.id)).toEqual([31, 30]);
     expect(result.boostedCount).toBe(0);
@@ -117,7 +132,7 @@ describe("selectTodaysDealSlots", () => {
         listing({ id: 3, status: "removed", isBoosted: false, country: "Haiti" }),
         listing({ id: 4, isBoosted: false, country: "Haiti", viewCount: 40 }),
       ],
-      { nowMs: NOW, activeCountry: "Haiti" },
+      { nowMs: NOW, activeCountry: "Haiti", slotCount: 2 },
     );
     expect(result.slots.map((s) => s.id)).toEqual([1, 4]);
   });

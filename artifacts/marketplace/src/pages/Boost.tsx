@@ -6,6 +6,7 @@ import {
   Video, X, Upload, Loader2, Gift, Target, MessageCircle,
 } from "lucide-react";
 import "./boost-listing.css";
+import "./flexa-boost.css";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -24,11 +25,16 @@ import {
   BoostVideoUploadError,
   MAX_BOOST_VIDEO_BYTES,
 } from "@/lib/boostVideoUpload";
-import { isAndroidApp } from "@/lib/androidPurchasePolicy";
+import { areNativeDigitalPurchasesDisabled } from "@/lib/androidPurchasePolicy";
 import { startVideoUpload } from "@/lib/videoUploadQueue";
 import { probeVideoDuration } from "@/lib/probeVideoDuration";
+import { extractVideoPoster } from "@/lib/videoPoster";
 import { VideoUploadChooser } from "@/components/VideoUploadCenter";
-
+import { BoostProductCard } from "@/components/boost/BoostProductCard";
+import { BoostAdPreview } from "@/components/boost/BoostAdPreview";
+import { BoostPromoVideoPanel } from "@/components/boost/BoostPromoVideoPanel";
+import { BoostAudiencePanel, type BoostAudiencePanelHandle } from "@/components/boost/BoostAudiencePanel";
+import { scrollToInvalidField } from "@/lib/formValidation";
 const MIN_CAMPAIGN_BUDGET = 2;
 const BUDGET_PRESETS = [2, 5, 10, 20, 50, 100] as const;
 
@@ -80,7 +86,7 @@ const HAITI_DEPARTMENTS = [
   "Centre", "Sud", "Grand'Anse", "Nord-Ouest", "Nippes",
 ] as const;
 
-const RADIUS_OPTIONS = [5, 10, 20, 50, 100] as const;
+const RADIUS_OPTIONS = [5, 10, 20, 25, 50, 100] as const;
 
 const USDT_WALLET_DEFAULT = "";
 
@@ -123,7 +129,7 @@ export default function BoostPage() {
   const queryClient   = useQueryClient();
   const { user, token } = useAuth();
   const { t }         = useTranslation();
-  const purchasesDisabled = isAndroidApp();
+  const purchasesDisabled = areNativeDigitalPurchasesDisabled();
 
   // Fetch the live USDT TRX wallet address configured by admin.
   const { data: usdtWalletData } = useQuery<{ address: string }>({
@@ -205,11 +211,14 @@ export default function BoostPage() {
   const [adminCountry, setAdminCountry]         = useState<string>("");
   const [adminCity, setAdminCity]               = useState<string>("__all__");
 
-  const [audState, setAudState]                 = useState<string>("");
+  const [audStates, setAudStates]               = useState<string[]>([]);
   const [audCities, setAudCities]               = useState<string[]>([]);
+  const [audPlaces, setAudPlaces]               = useState<import("@/lib/geoPlaces").GeoPlace[]>([]);
   const [audCityInput, setAudCityInput]         = useState<string>("");
   const [audNeighborhood, setAudNeighborhood]   = useState<string>("");
   const [audRadiusKm, setAudRadiusKm]           = useState<number | null>(10);
+  const [geoError, setGeoError]                 = useState<string | null>(null);
+  const audiencePanelRef                        = useRef<BoostAudiencePanelHandle>(null);
 
   // New Facebook-like audience fields
   const [objective, setObjective]               = useState<"auto" | "messages" | "views">("auto");
@@ -246,7 +255,10 @@ export default function BoostPage() {
   // pass to /boost/initiate. Validation happens client-side via a hidden
   // <video> element that decodes metadata to read .duration.
   const [videoUrl, setVideoUrl]         = useState<string | null>(null);
+  const [videoPreviewUrl, setVideoPreviewUrl] = useState<string | null>(null);
+  const [videoPosterUrl, setVideoPosterUrl] = useState<string | null>(null);
   const [videoUploading, setVideoUploading] = useState(false);
+  const [videoUploadPercent, setVideoUploadPercent] = useState(0);
   const videoFileInputRef               = useRef<HTMLInputElement | null>(null);
 
   // Active-boost video-management state (used when an existing paid boost is detected)
@@ -265,7 +277,16 @@ export default function BoostPage() {
       toast({ title: t("boost.videoTooBig"), variant: "destructive" });
       return;
     }
+    const localPreview = URL.createObjectURL(file);
+    const posterPromise = extractVideoPoster(file);
+    if (videoPreviewUrl?.startsWith("blob:")) URL.revokeObjectURL(videoPreviewUrl);
+    setVideoPreviewUrl(localPreview);
+    setVideoPosterUrl(null);
     setVideoUploading(true);
+    setVideoUploadPercent(0);
+    void posterPromise.then((frame) => {
+      if (frame) setVideoPosterUrl(frame);
+    });
     try {
       if (!user) {
         toast({ title: t("boost.videoUploadFailed"), variant: "destructive" });
@@ -274,12 +295,21 @@ export default function BoostPage() {
       const seconds = await probeVideoDuration(file);
       if (Number.isFinite(seconds) && seconds > MAX_VIDEO_SECONDS + 0.5) {
         toast({ title: t("boost.videoTooLong"), variant: "destructive" });
+        URL.revokeObjectURL(localPreview);
+        setVideoPreviewUrl(null);
+        setVideoPosterUrl(null);
         return;
       }
       setVideoUrl(await startVideoUpload(file, token, {
         ownerId: user.id,
         purpose: "boost",
+        returnPath: typeof window !== "undefined" ? `${window.location.pathname}${window.location.search}` : undefined,
+        onProgress: setVideoUploadPercent,
       }));
+      const frame = await posterPromise;
+      if (frame) setVideoPosterUrl(frame);
+      setVideoUploadPercent(100);
+      toast({ title: t("boost.videoReadyPreview", { defaultValue: "Video ready for preview." }) });
     } catch (error) {
       const code = error instanceof BoostVideoUploadError ? error.code : "VIDEO_UPLOAD_FAILED";
       const descriptionKey = (() => {
@@ -298,6 +328,10 @@ export default function BoostPage() {
         description: t(descriptionKey),
         variant: "destructive",
       });
+      URL.revokeObjectURL(localPreview);
+      setVideoPreviewUrl(null);
+      setVideoPosterUrl(null);
+      setVideoUrl(null);
     } finally {
       setVideoUploading(false);
     }
@@ -439,11 +473,13 @@ export default function BoostPage() {
 
   const audience = useMemo(() => ({
     country: effectiveAudienceCountry || user?.country || "",
-    state: audState || null,
+    state: audStates[0] || null,
+    states: audStates.length > 0 ? audStates : null,
     cities: audCities.length > 0 ? audCities : null,
     city: ((adminCity && adminCity !== "__all__") ? adminCity : audCities[0]) ?? null,
     neighborhood: audNeighborhood.trim() || null,
     radiusKm: audRadiusKm,
+    places: audPlaces.length > 0 ? audPlaces : null,
     audienceType,
     audienceName: audienceName.trim() || null,
     ageMin,
@@ -451,7 +487,7 @@ export default function BoostPage() {
     gender,
     objective,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [effectiveAudienceCountry, user?.country, adminCity, audState, audCities, audNeighborhood, audRadiusKm, audienceType, audienceName, ageMin, ageMax, gender, objective]);
+  }), [effectiveAudienceCountry, user?.country, adminCity, audStates, audCities, audPlaces, audNeighborhood, audRadiusKm, audienceType, audienceName, ageMin, ageMax, gender, objective]);
 
   useEffect(() => {
     if (step !== "budget") return;
@@ -515,18 +551,45 @@ export default function BoostPage() {
       toast({ title: t("boost.completeProfile"), variant: "destructive" });
       return;
     }
-    // Department only required for custom audience in Haiti
-    if (effectiveAudienceCountry === "Haiti" && audienceType === "custom" && !audState) {
-      toast({ title: t("boost.selectDepartment"), variant: "destructive" });
+    // Department only required for custom audience in Haiti — inline, scroll to map
+    if (
+      effectiveAudienceCountry === "Haiti"
+      && audienceType === "custom"
+      && audStates.length === 0
+      && audCities.length === 0
+      && audPlaces.length === 0
+    ) {
+      const msg = t("boost.geoSelectAreaError", {
+        defaultValue: "Please select at least one geographic area to continue.",
+      });
+      setGeoError(msg);
+      const el = audiencePanelRef.current?.getGeoSectionEl() ?? null;
+      scrollToInvalidField(el);
       return;
     }
+    setGeoError(null);
     setStep("budget");
   };
 
   const handleInitiate = async () => {
     if (purchasesDisabled) return;
     if (videoUploading) {
-      toast({ title: t("boost.videoStillUploading", { defaultValue: "Videyo a ap telechaje toujou. Tann li fini avant ou kontinye." }), variant: "destructive" });
+      toast({ title: t("boost.videoStillUploading", { defaultValue: "Your video is still uploading. Wait until it finishes before continuing." }), variant: "destructive" });
+      return;
+    }
+    if (
+      effectiveAudienceCountry === "Haiti"
+      && audienceType === "custom"
+      && audStates.length === 0
+      && audCities.length === 0
+      && audPlaces.length === 0
+    ) {
+      const msg = t("boost.geoSelectAreaError", {
+        defaultValue: "Please select at least one geographic area to continue.",
+      });
+      setGeoError(msg);
+      setStep("audience");
+      setTimeout(() => scrollToInvalidField(audiencePanelRef.current?.getGeoSectionEl()), 50);
       return;
     }
     if (!(budget >= MIN_CAMPAIGN_BUDGET)) {
@@ -560,13 +623,16 @@ export default function BoostPage() {
       const err = e as any;
       if (err?.code === "INSUFFICIENT_WALLET") {
         toast({
-          title: "Balans Kont pa ase",
-          description: `Ou bezwen $${err.shortfallUsd?.toFixed(2) ?? "?"} plis. Rechaje kont ou.`,
+          title: t("boost.walletInsufficientTitle", { defaultValue: "Insufficient wallet balance" }),
+          description: t("boost.walletInsufficientDesc", {
+            amount: err.shortfallUsd?.toFixed(2) ?? "?",
+            defaultValue: "You need ${{amount}} more. Top up your wallet.",
+          }),
           variant: "destructive",
         });
         return;
       }
-      toast({ title: "Error", description: err?.error ?? "Could not initiate boost", variant: "destructive" });
+      toast({ title: t("errors.somethingWrong", { defaultValue: "Something went wrong" }), description: err?.error ?? t("boost.initiateError", { defaultValue: "Could not initiate boost" }), variant: "destructive" });
     } finally {
       setLoading(false);
     }
@@ -698,9 +764,9 @@ export default function BoostPage() {
     } catch (e: any) {
       if (e?.used !== undefined && e?.limit !== undefined) {
         toast({
-          title: t("boost.adminQuotaReached", { defaultValue: "Limit mansyèl atenn" }),
+          title: t("boost.adminQuotaReached", { defaultValue: "Monthly limit reached" }),
           description: t("boost.adminQuotaDesc", {
-            defaultValue: "Ou te itilize {{used}}/{{limit}} boost gratis mwa sa. Eseye mwa pwochen.",
+            defaultValue: "You used {{used}}/{{limit}} free boosts this month. Try again next month.",
             used: e.used,
             limit: e.limit,
           }),
@@ -744,6 +810,7 @@ export default function BoostPage() {
         const uploadedUrl = await startVideoUpload(file, token, {
           ownerId: user.id,
           purpose: "boost",
+          returnPath: typeof window !== "undefined" ? `${window.location.pathname}${window.location.search}` : undefined,
           onProgress: setAbvUploadPercent,
         });
         const res = await fetch(`/api/boost/${activeBoostForListing.boostId}/video`, {
@@ -828,22 +895,22 @@ export default function BoostPage() {
                 <div className="core"><CheckCheck className="h-11 w-11" /></div>
               </div>
               <div>
-                <h1>{t("boost.videoAdded", { defaultValue: "Videyo Ajoute!" })}</h1>
+                <h1>{t("boost.videoAdded", { defaultValue: "Video Added!" })}</h1>
                 <p className="sub">
-                  {t("boost.videoAddedDesc", { defaultValue: "Videyo promo ou a ap parèt nan feed la imedyatman." })}
+                  {t("boost.videoAddedDesc", { defaultValue: "Your promo video will appear in the feed right away." })}
                 </p>
               </div>
               <div className="bl-active-banner" style={{ textAlign: "left" }}>
                 <div className="mark"><Check className="h-3.5 w-3.5" /></div>
                 <p style={{ margin: 0 }}>
-                  {t("boost.videoLiveDesc", { defaultValue: "Listing ou a kounye a ap parèt nan video feed la" })}
+                  {t("boost.videoLiveDesc", { defaultValue: "Your listing is now appearing in the video feed" })}
                 </p>
               </div>
               <button type="button" className="bl-cta" onClick={() => setLocation("/booster")}>
-                {t("myBoosts.title", { defaultValue: "Mes Boosts" })}
+                {t("myBoosts.title", { defaultValue: "My Boosts" })}
               </button>
               <Button variant="ghost" className="w-full" onClick={() => setLocation(`/listings/${listingId}`)}>
-                {t("boost.viewListing", { defaultValue: "Wè lis la" })}
+                {t("boost.viewListing", { defaultValue: "View listing" })}
               </Button>
             </div>
           </div>
@@ -879,12 +946,12 @@ export default function BoostPage() {
               <div className="bl-hero-budget">
                 <span>
                   {daysLeft === 0
-                    ? t("myBoosts.expiresIn", { defaultValue: "Jodi a" })
+                    ? t("myBoosts.expiresIn", { defaultValue: "Today" })
                     : daysLeft === 1
-                    ? t("myBoosts.daysLeft", { n: 1, defaultValue: "1 jou" })
+                    ? t("myBoosts.daysLeft", { n: 1, defaultValue: "1 day" })
                     : t("myBoosts.daysLeftPlural", { n: daysLeft, defaultValue: `${daysLeft} jou` })}
                 </span>
-                <strong>{t("myBoosts.activeLabel", { defaultValue: "Aktif" })}</strong>
+                <strong>{t("myBoosts.activeLabel", { defaultValue: "Active" })}</strong>
               </div>
             )}
           </div>
@@ -895,9 +962,9 @@ export default function BoostPage() {
             <Zap className="h-3.5 w-3.5 fill-current" />
           </div>
           <div className="flex-1 min-w-0">
-            <strong>{t("boost.alreadyActive", { defaultValue: "Boost la deja aktif" })}</strong>
+            <strong>{t("boost.alreadyActive", { defaultValue: "Boost already active" })}</strong>
             <p>
-              {t("boost.alreadyActiveDesc", { defaultValue: "Anons ou a deja ap parèt. Ajoute oswa ranplase videyo promo a san nouvo peman." })}
+              {t("boost.alreadyActiveDesc", { defaultValue: "Your ad is already live. Add or replace the promo video without a new payment." })}
             </p>
           </div>
         </div>
@@ -909,7 +976,7 @@ export default function BoostPage() {
               <Video className="h-3.5 w-3.5 text-white" />
             </div>
             <p className="text-sm font-bold text-foreground">
-              {t("boost.videoLabel", { defaultValue: "Videyo Promo" })}
+              {t("boost.videoLabel", { defaultValue: "Promo Video" })}
             </p>
             {hasVideo && (
               <span className="text-xs font-medium text-green-600 dark:text-green-400 bg-green-100 dark:bg-green-900/30 px-1.5 py-0.5 rounded">✓</span>
@@ -921,34 +988,11 @@ export default function BoostPage() {
               <div className="flex items-center gap-2 bg-muted/60 rounded-lg px-3 py-2.5">
                 <Check className="h-4 w-4 text-green-600 dark:text-green-400 shrink-0" />
                 <span className="text-sm font-medium text-foreground flex-1">
-                  {t("boost.videoAttached", { defaultValue: "Videyo ajoute ✓" })}
+                  {t("boost.videoAttached", { defaultValue: "Video attached ✓" })}
                 </span>
               </div>
-              {abvUploading && (
-                <div
-                  className="rounded-lg border border-primary/20 bg-primary/5 px-3 py-3"
-                  role="status"
-                  aria-live="polite"
-                >
-                  <div className="mb-2 flex items-center justify-between text-xs font-semibold text-primary">
-                    <span>{t("boost.videoUploading", { defaultValue: "Ap telechaje videyo a…" })}</span>
-                    <span>{abvUploadPercent}%</span>
-                  </div>
-                  <div className="h-2 w-full overflow-hidden rounded-full bg-primary/15">
-                    <div
-                      className="h-full rounded-full bg-primary transition-all duration-200 ease-out"
-                      style={{ width: `${abvUploadPercent}%` }}
-                    />
-                  </div>
-                  <p className="mt-2 text-xs text-muted-foreground">
-                    {abvUploadPercent < 100
-                      ? t("boost.videoUploadKeepOpen", { defaultValue: "Pa fèmen paj la pandan videyo a ap telechaje." })
-                      : t("boost.videoUploadFinishing", { defaultValue: "Videyo a telechaje. N ap fini prepare li…" })}
-                  </p>
-                </div>
-              )}
               <p className="text-xs text-muted-foreground">
-                {t("boost.replaceVideoDesc", { defaultValue: "Ou ka ranplase videyo a nenpòt ki lè. Nouvo videyo a ap parèt imedyatman." })}
+                {t("boost.replaceVideoDesc", { defaultValue: "You can replace the video anytime. The new video appears immediately." })}
               </p>
               <Button
                 type="button"
@@ -958,9 +1002,9 @@ export default function BoostPage() {
                 disabled={abvUploading}
               >
                 {abvUploading ? (
-                  <><Loader2 className="h-4 w-4 mr-2 animate-spin" />{t("boost.videoUploading", { defaultValue: "Ap telechaje…" })}</>
+                  <><Loader2 className="h-4 w-4 mr-2 animate-spin" />{t("boost.videoUploadingPct", { percent: abvUploadPercent, defaultValue: "Uploading video: {{percent}}%" })}</>
                 ) : (
-                  <><Upload className="h-4 w-4 mr-2" />{t("boost.replaceVideo", { defaultValue: "Ranplase Videyo" })}</>
+                  <><Upload className="h-4 w-4 mr-2" />{t("boost.replaceVideo", { defaultValue: "Replace Video" })}</>
                 )}
               </Button>
               {abvUploading && (
@@ -969,20 +1013,19 @@ export default function BoostPage() {
                   role="status"
                   aria-live="polite"
                 >
-                  <div className="mb-2 flex items-center justify-between text-xs font-semibold text-primary">
-                    <span>{t("boost.videoUploading", { defaultValue: "Ap telechaje videyo a…" })}</span>
-                    <span>{abvUploadPercent}%</span>
+                  <div className="mb-2 text-xs font-semibold text-primary">
+                    {t("boost.videoUploadingPct", { percent: abvUploadPercent, defaultValue: "Uploading video: {{percent}}%" })}
                   </div>
                   <div className="h-2 w-full overflow-hidden rounded-full bg-primary/15">
                     <div
                       className="h-full rounded-full bg-primary transition-all duration-200 ease-out"
-                      style={{ width: `${abvUploadPercent}%` }}
+                      style={{ width: `${Math.max(2, abvUploadPercent)}%` }}
                     />
                   </div>
                   <p className="mt-2 text-xs text-muted-foreground">
                     {abvUploadPercent < 100
-                      ? t("boost.videoUploadKeepOpen", { defaultValue: "Pa fèmen paj la pandan videyo a ap telechaje." })
-                      : t("boost.videoUploadFinishing", { defaultValue: "Videyo a telechaje. N ap fini prepare li…" })}
+                      ? t("boost.videoUploadKeepOpen", { defaultValue: "Keep this page open while the video uploads." })
+                      : t("boost.videoProcessing", { defaultValue: "Processing video…" })}
                   </p>
                 </div>
               )}
@@ -990,7 +1033,7 @@ export default function BoostPage() {
           ) : (
             <div className="space-y-3">
               <p className="text-xs text-muted-foreground">
-                {t("boost.videoHelp", { defaultValue: "Max 2 minutes. Montre kòm overlay lè moun ap navige nan feed la." })}
+                {t("boost.videoHelp", { defaultValue: "Add a video to showcase your product. Max duration: 2 minutes." })}
               </p>
               <Button
                 type="button"
@@ -999,19 +1042,38 @@ export default function BoostPage() {
                 disabled={abvUploading}
               >
                 {abvUploading ? (
-                  <><Loader2 className="h-4 w-4 mr-2 animate-spin" />{t("boost.videoUploading", { defaultValue: "Ap telechaje…" })}</>
+                  <><Loader2 className="h-4 w-4 mr-2 animate-spin" />{t("boost.videoUploadingPct", { percent: abvUploadPercent, defaultValue: "Uploading video: {{percent}}%" })}</>
                 ) : (
-                  <><Upload className="h-4 w-4 mr-2" />{t("boost.videoPick", { defaultValue: "Chwazi videyo" })}</>
+                  <><Upload className="h-4 w-4 mr-2" />{t("boost.videoPick", { defaultValue: "Choose video" })}</>
                 )}
               </Button>
+              {abvUploading && (
+                <div
+                  className="rounded-lg border border-primary/20 bg-primary/5 px-3 py-3"
+                  role="status"
+                  aria-live="polite"
+                >
+                  <div className="mb-2 text-xs font-semibold text-primary">
+                    {t("boost.videoUploadingPct", { percent: abvUploadPercent, defaultValue: "Uploading video: {{percent}}%" })}
+                  </div>
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-primary/15">
+                    <div
+                      className="h-full rounded-full bg-primary transition-all duration-200 ease-out"
+                      style={{ width: `${Math.max(2, abvUploadPercent)}%` }}
+                    />
+                  </div>
+                </div>
+              )}
             </div>
           )}
-          <VideoUploadChooser purpose="boost" onUse={handleAbvVideoUsed} />
+          <div className="mt-3">
+            <VideoUploadChooser purpose="boost" onUse={handleAbvVideoUsed} compact />
+          </div>
         </div>
 
         {/* Back to My Boosts */}
         <Button variant="ghost" className="w-full" onClick={() => setLocation("/booster")}>
-          {t("myBoosts.title", { defaultValue: "Retounen nan Mes Boosts" })}
+          {t("myBoosts.title", { defaultValue: "Back to My Boosts" })}
         </Button>
 
         {/* Hidden file input */}
@@ -1180,7 +1242,7 @@ export default function BoostPage() {
 
   // ── Main page ───────────────────────────────────────────────────────────────
   return (
-    <div className="boost-listing">
+    <div className="boost-listing flexa-boost">
     <div className="bl-shell">
       {/* ── Return-to-app banner ──────────────────────────────────────────── */}
       {showReturnApp && (
@@ -1292,7 +1354,7 @@ export default function BoostPage() {
                 )
               )}
               <p className="bl-admin-note" style={{ marginTop: "0.55rem" }}>
-                {t("boost.adminFreeWizardHint", { defaultValue: "Swiv étap yo anba a pou konfigire audience, dire, ak vidyo promo ou." })}
+                {t("boost.adminFreeWizardHint", { defaultValue: "Follow the steps below to configure audience, duration, and promo video." })}
               </p>
             </div>
           )}
@@ -1318,7 +1380,7 @@ export default function BoostPage() {
               audience: t("boost.stepAudience"),
               budget: t("boost.stepBudget"),
               pay: (isAdmin && adminMode === "free")
-                ? t("boost.stepConfirm", { defaultValue: "Konfime" })
+                ? t("boost.stepConfirm", { defaultValue: "Confirm" })
                 : t("boost.stepPay"),
             };
             return (
@@ -1333,457 +1395,150 @@ export default function BoostPage() {
         </div>
       </div>
 
-      {/* ── Step 1: Audience targeting — Meta Ads style ─────────────────────── */}
+      {/* ── Step 1: Flexa Boost redesign — product, video, audience, live preview ── */}
       {step === "audience" && (
-        <div className="bl-step-panel md:grid md:grid-cols-3 md:gap-6 space-y-0">
+        <div className="bl-step-panel bl-audience-desktop space-y-4 lg:space-y-5">
+          <div className="lg:grid lg:grid-cols-[minmax(0,1.15fr)_minmax(260px,0.85fr)] lg:gap-5 lg:items-start">
+            <div className="space-y-4 min-w-0">
+              {listing && (
+                <BoostProductCard
+                  listing={{
+                    title: (listing as any).title,
+                    price: (listing as any).price,
+                    currency: (listing as any).currency,
+                    country: (listing as any).country,
+                    images: (listing as any).images,
+                    description: (listing as any).description,
+                  }}
+                />
+              )}
 
-          {/* ── LEFT: Main form ── */}
-          <div className="md:col-span-2 space-y-0">
-
-            {/* ── Super-admin: audience country override ── */}
-            {isSuperAdmin && (
-              <div className="bl-section first:pt-0">
-                <div className="bl-card p-4 space-y-3" style={{ borderColor: "color-mix(in srgb, #ea580c 28%, var(--bl-border))" }}>
+              {isSuperAdmin && (
+                <div className="bl-card p-3 space-y-2" style={{ borderColor: "#c4b5fd" }}>
                   <div className="flex items-center gap-2">
-                    <span className="text-[10px] font-bold bg-orange-500 text-white rounded-full px-1.5 py-0.5 leading-none">ADMIN</span>
-                    <p className="text-xs font-semibold text-orange-700 dark:text-orange-300">
-                      {t("boost.audienceCountry")}
-                    </p>
+                    <span className="text-[10px] font-bold bg-violet-600 text-white rounded-full px-1.5 py-0.5">ADMIN</span>
+                    <p className="text-xs font-semibold text-violet-700">{t("boost.audienceCountry")}</p>
                   </div>
                   <Select
                     value={adminCountry || user?.country || ""}
-                    onValueChange={v => { setAdminCountry(v); setAdminCity("__all__"); setAudState(""); setAudCities([]); }}
+                    onValueChange={v => { setAdminCountry(v); setAdminCity("__all__"); setAudStates([]); setAudCities([]); }}
                   >
-                    <SelectTrigger className="h-10 border-purple-300 dark:border-purple-700">
+                    <SelectTrigger className="h-10">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
                       {SUPPORTED_COUNTRIES.map(c => (
-                        <SelectItem key={c} value={c}>
-                          {COUNTRY_FLAGS[c]} {c}
-                        </SelectItem>
+                        <SelectItem key={c} value={c}>{COUNTRY_FLAGS[c]} {c}</SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
-                  {citiesFor(effectiveAudienceCountry).length > 0 && (
-                    <Select value={adminCity || "__all__"} onValueChange={v => setAdminCity(v === "__all__" ? "__all__" : v)}>
-                      <SelectTrigger className="h-10 border-purple-300 dark:border-purple-700">
-                        <SelectValue placeholder={t("boostWizard.audienceCityAll")} />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="__all__">{t("boostWizard.audienceCityAll")}</SelectItem>
-                        {citiesFor(effectiveAudienceCountry).map(c => (
-                          <SelectItem key={c} value={c}>{c}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  )}
                 </div>
+              )}
+
+              <div>
+                <label className="fb-label">{t("boost.objective", { defaultValue: "Campaign objective" })}</label>
+                <select
+                  className="fb-input"
+                  value={objective}
+                  onChange={(e) => setObjective(e.target.value as typeof objective)}
+                  data-testid="boost-objective-select"
+                >
+                  <option value="auto">{t("boost.objAuto", { defaultValue: "More Sales / Automatic" })}</option>
+                  <option value="messages">{t("boost.objMessages", { defaultValue: "Get more messages" })}</option>
+                  <option value="views">{t("boost.objViews", { defaultValue: "Get more views" })}</option>
+                </select>
+              </div>
+
+              <BoostPromoVideoPanel
+                videoUrl={videoUrl}
+                previewUrl={videoPreviewUrl}
+                posterUrl={videoPosterUrl}
+                onPoster={setVideoPosterUrl}
+                uploading={videoUploading}
+                uploadPercent={videoUploadPercent}
+                onPick={() => videoFileInputRef.current?.click()}
+                onRemove={() => {
+                  if (videoPreviewUrl?.startsWith("blob:")) URL.revokeObjectURL(videoPreviewUrl);
+                  setVideoUrl(null);
+                  setVideoPreviewUrl(null);
+                  setVideoPosterUrl(null);
+                }}
+                onUseSaved={(url) => {
+                  if (videoPreviewUrl?.startsWith("blob:")) URL.revokeObjectURL(videoPreviewUrl);
+                  setVideoUrl(url);
+                  setVideoPreviewUrl(url);
+                  setVideoPosterUrl(null);
+                  void extractVideoPoster(url).then((frame) => {
+                    if (frame) setVideoPosterUrl(frame);
+                  });
+                }}
+                maxPreviewHeight={420}
+              />
+            </div>
+
+            <div className="hidden lg:block lg:sticky lg:top-4 space-y-3">
+              {listing && (
+                <div>
+                  <p className="fb-label">{t("boost.livePreview", { defaultValue: "Live ad preview" })}</p>
+                  <BoostAdPreview
+                    title={(listing as any).title}
+                    price={(listing as any).price}
+                    currency={(listing as any).currency}
+                    country={(listing as any).country}
+                    description={(listing as any).description}
+                    images={(listing as any).images}
+                    videoUrl={videoUrl}
+                    sellerName={user?.name ?? null}
+                  />
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Full-width Facebook-style audience (form + map) */}
+          <BoostAudiencePanel
+            ref={audiencePanelRef}
+            country={effectiveAudienceCountry || user?.country || ""}
+            audienceType={audienceType}
+            onAudienceType={setAudienceType}
+            audStates={audStates}
+            setAudStates={setAudStates}
+            audCities={audCities}
+            setAudCities={setAudCities}
+            audPlaces={audPlaces}
+            setAudPlaces={setAudPlaces}
+            audRadiusKm={audRadiusKm ?? 10}
+            setAudRadiusKm={(v) => setAudRadiusKm(v)}
+            ageMin={ageMin}
+            ageMax={ageMax}
+            setAgeMin={setAgeMin}
+            setAgeMax={setAgeMax}
+            gender={gender}
+            setGender={setGender}
+            geoError={geoError}
+            onGeoErrorClear={() => setGeoError(null)}
+            estimatedLabel={undefined}
+            estimatedSize={plan === "7day" || audStates.length >= 3 || audCities.length >= 3 || audPlaces.length >= 3 ? "large" : audienceType === "advantage_plus" ? "medium" : "small"}
+          />
+
+          <div className="lg:hidden">
+            {listing && (
+              <div>
+                <p className="fb-label">{t("boost.livePreview", { defaultValue: "Live ad preview" })}</p>
+                <BoostAdPreview
+                  title={(listing as any).title}
+                  price={(listing as any).price}
+                  currency={(listing as any).currency}
+                  country={(listing as any).country}
+                  description={(listing as any).description}
+                  images={(listing as any).images}
+                  videoUrl={videoUrl}
+                  sellerName={user?.name ?? null}
+                />
               </div>
             )}
-
-            {/* Objective */}
-            <div className="bl-section first:pt-0">
-              <p className="bl-section-label">
-                {t("boost.objective", { defaultValue: "Objektif" })}
-              </p>
-              <div className="bl-choice-stack">
-                {([
-                  { id: "auto" as const, Icon: Target, label: t("boost.objAuto", { defaultValue: "Otomatik" }), sub: t("boost.objAutoSub", { defaultValue: "FLEXA MARKET chwazi pi bon rezilta pou ou" }) },
-                  { id: "messages" as const, Icon: MessageCircle, label: t("boost.objMessages", { defaultValue: "Resevwa plis mesaj" }), sub: t("boost.objMessagesSub", { defaultValue: "Sible moun ki ka voye ou mesaj rapidman" }) },
-                  { id: "views" as const, Icon: Eye, label: t("boost.objViews", { defaultValue: "Jwenn plis vi" }), sub: t("boost.objViewsSub", { defaultValue: "Montre lis ou a bay plis moun" }) },
-                ] as const).map(o => (
-                  <button
-                    key={o.id}
-                    type="button"
-                    onClick={() => setObjective(o.id)}
-                    data-testid={`button-objective-${o.id}`}
-                    className={cn("bl-choice", objective === o.id && "on")}
-                  >
-                    <span className="bl-choice-icon"><o.Icon className="h-4 w-4" /></span>
-                    <div className="bl-choice-body">
-                      <strong>{o.label}</strong>
-                      <span>{o.sub}</span>
-                    </div>
-                    <div className="bl-radio"><i /></div>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Audience type */}
-            <div className="bl-section">
-              <div className="flex items-center justify-between mb-3">
-                <p className="bl-section-label" style={{ marginBottom: 0 }}>
-                  {t("boost.audienceLabel", { defaultValue: "Audience" })}
-                </p>
-                <span className="text-xs text-muted-foreground bg-muted px-2 py-0.5 rounded-full">
-                  {t("boost.audienceCountry")}: <strong>{effectiveAudienceCountry || "—"}</strong>
-                </span>
-              </div>
-
-              <div className="bl-choice-stack">
-              <button
-                type="button"
-                onClick={() => setAudienceType("advantage_plus")}
-                data-testid="button-audience-type-advantage"
-                className={cn("bl-choice", audienceType === "advantage_plus" && "on")}
-              >
-                <div className="bl-radio"><i /></div>
-                <div className="bl-choice-body">
-                  <strong className="inline-flex items-center gap-2">
-                    {t("boost.advantagePlus", { defaultValue: "Audience Advantage+" })}
-                    <span className="text-[10px] font-bold bg-orange-500/15 text-orange-700 dark:text-orange-300 px-1.5 py-0.5 rounded">AI</span>
-                  </strong>
-                  <span>
-                    {t("boost.advantagePlusSub", { defaultValue: "Sistèm otomatikman ajiste audience ou pou jwenn pi bon rezilta" })}
-                  </span>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setAudienceType("custom")}
-                data-testid="button-audience-type-custom"
-                className={cn("bl-choice", audienceType === "custom" && "on")}
-              >
-                <div className="bl-radio"><i /></div>
-                <div className="bl-choice-body">
-                  <strong>{t("boost.customAudience", { defaultValue: "Moun ou chwazi pou sible" })}</strong>
-                  <span>
-                    {t("boost.customAudienceSub", { defaultValue: "Konfigire laj, sèks, ak lokasyon moun ou vle rive" })}
-                  </span>
-                </div>
-              </button>
-              </div>
-
-              {/* Custom audience details — shown inline when custom selected */}
-              {audienceType === "custom" && (
-                <div className="mt-3 border border-border rounded-xl bg-muted/20 p-4 space-y-4">
-
-                  {/* Audience name */}
-                  <div>
-                    <label className="text-xs font-medium text-muted-foreground block mb-1.5">
-                      {t("boost.audienceName", { defaultValue: "Non Audience" })} <span className="opacity-60">({t("boost.optional")})</span>
-                    </label>
-                    <Input
-                      placeholder={`Audience-${new Date().toISOString().slice(0, 10)}`}
-                      value={audienceName}
-                      onChange={e => setAudienceName(e.target.value)}
-                      className="h-9 text-sm bg-background"
-                      data-testid="input-audience-name"
-                    />
-                  </div>
-
-                  {/* Age range */}
-                  <div>
-                    <div className="flex items-center justify-between mb-2">
-                      <label className="text-xs font-medium text-muted-foreground">
-                        {t("boost.ageRange", { defaultValue: "Laj" })}
-                      </label>
-                      <span className="text-xs font-bold text-primary tabular-nums">
-                        {ageMin} – {ageMax === 65 ? "65+" : ageMax}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <span className="text-xs text-muted-foreground w-6 shrink-0">18</span>
-                      <div className="flex-1 relative h-5 flex items-center">
-                        <div className="absolute w-full h-1 bg-border rounded-full" />
-                        <div
-                          className="absolute h-1 bg-primary rounded-full"
-                          style={{ left: `${((ageMin - 18) / 47) * 100}%`, right: `${100 - ((ageMax - 18) / 47) * 100}%` }}
-                        />
-                        <input type="range" min={18} max={64} value={ageMin}
-                          onChange={e => { const v = parseInt(e.target.value); if (v < ageMax) setAgeMin(v); }}
-                          className="absolute w-full h-full opacity-0 cursor-pointer z-10"
-                          data-testid="slider-age-min"
-                        />
-                        <input type="range" min={19} max={65} value={ageMax}
-                          onChange={e => { const v = parseInt(e.target.value); if (v > ageMin) setAgeMax(v); }}
-                          className="absolute w-full h-full opacity-0 cursor-pointer z-20"
-                          data-testid="slider-age-max"
-                        />
-                      </div>
-                      <span className="text-xs text-muted-foreground w-7 shrink-0 text-right">65+</span>
-                    </div>
-                  </div>
-
-                  {/* Gender */}
-                  <div>
-                    <label className="text-xs font-medium text-muted-foreground block mb-2">
-                      {t("boost.gender", { defaultValue: "Sèks" })}
-                    </label>
-                    <div className="flex gap-2">
-                      {(["all", "male", "female"] as const).map(g => (
-                        <button
-                          key={g}
-                          type="button"
-                          onClick={() => setGender(g)}
-                          data-testid={`button-gender-${g}`}
-                          className={cn(
-                            "flex-1 py-2 rounded-lg border text-xs font-semibold transition-all",
-                            gender === g
-                              ? "bg-primary text-white border-primary shadow-sm"
-                              : "bg-background text-muted-foreground border-border hover:border-muted-foreground/40"
-                          )}
-                        >
-                          {g === "all" ? t("boost.genderAll", { defaultValue: "Tout" }) : g === "male" ? t("boost.genderMale", { defaultValue: "Gason" }) : t("boost.genderFemale", { defaultValue: "Fanm" })}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Location — Haiti */}
-                  {isHaiti ? (
-                    <>
-                      <div>
-                        <label className="text-xs font-medium text-muted-foreground block mb-1.5">
-                          {t("boost.department")} <span className="text-destructive">*</span>
-                        </label>
-                        <MobileSelect
-                          value={audState}
-                          onValueChange={setAudState}
-                          placeholder={t("boost.selectDepartment")}
-                          options={HAITI_DEPARTMENTS.map(d => ({ value: d, label: d }))}
-                          className="text-sm bg-background"
-                          data-testid="select-audience-state"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="text-xs font-medium text-muted-foreground block mb-2">
-                          {t("boost.commune")} <span className="opacity-60">({t("boost.optional")})</span>
-                        </label>
-                        <div className="flex flex-wrap gap-1.5 mb-2">
-                          {["Port-au-Prince","Cap-Haïtien","Pétion-Ville","Delmas","Carrefour","Jacmel","Les Cayes","Gonaïves"].map(city => (
-                            <button
-                              key={city}
-                              type="button"
-                              onClick={() => audCities.includes(city) ? removeCity(city) : addCity(city)}
-                              className={cn(
-                                "text-xs px-2.5 py-1 rounded-full border transition-all font-medium",
-                                audCities.includes(city)
-                                  ? "bg-primary text-white border-primary"
-                                  : "bg-background text-muted-foreground border-border hover:border-primary/40"
-                              )}
-                            >
-                              {audCities.includes(city) && <Check className="h-2.5 w-2.5 inline mr-0.5" />}
-                              {city}
-                            </button>
-                          ))}
-                        </div>
-                        <div className="min-h-[38px] border border-input rounded-lg px-2 py-1.5 flex flex-wrap gap-1.5 items-center focus-within:ring-1 focus-within:ring-ring bg-background text-sm">
-                          {audCities.map(c => (
-                            <span key={c} className="inline-flex items-center gap-1 bg-primary/10 text-primary text-xs font-medium px-2 py-0.5 rounded-full">
-                              {c}
-                              <button type="button" onClick={() => removeCity(c)} className="hover:text-destructive"><X className="h-2.5 w-2.5" /></button>
-                            </span>
-                          ))}
-                          <input
-                            className="flex-1 min-w-[100px] text-sm bg-transparent outline-none placeholder:text-muted-foreground"
-                            placeholder={audCities.length === 0 ? "Lòt vil…" : ""}
-                            value={audCityInput}
-                            onChange={e => setAudCityInput(e.target.value)}
-                            onKeyDown={handleCityKeyDown}
-                            onBlur={() => addCity(audCityInput)}
-                            data-testid="input-audience-city"
-                          />
-                        </div>
-                      </div>
-
-                      <div>
-                        <label className="text-xs font-medium text-muted-foreground block mb-1.5">
-                          {t("boost.neighborhood")} <span className="opacity-60">({t("boost.optional")})</span>
-                        </label>
-                        <Input
-                          placeholder="Canapé-Vert, Turgeau…"
-                          value={audNeighborhood}
-                          onChange={e => setAudNeighborhood(e.target.value)}
-                          className="h-9 text-sm bg-background"
-                          data-testid="input-audience-neighborhood"
-                        />
-                      </div>
-                    </>
-                  ) : (
-                    <>
-                      <div>
-                        <label className="text-xs font-medium text-muted-foreground block mb-1.5">
-                          {t("boost.city")} <span className="opacity-60">({t("boost.optional")})</span>
-                        </label>
-                        <div className="min-h-[38px] border border-input rounded-lg px-2 py-1.5 flex flex-wrap gap-1.5 items-center focus-within:ring-1 focus-within:ring-ring bg-background text-sm">
-                          {audCities.map(c => (
-                            <span key={c} className="inline-flex items-center gap-1 bg-primary/10 text-primary text-xs font-medium px-2 py-0.5 rounded-full">
-                              {c}
-                              <button type="button" onClick={() => removeCity(c)} className="hover:text-destructive"><X className="h-2.5 w-2.5" /></button>
-                            </span>
-                          ))}
-                          <input
-                            className="flex-1 min-w-[120px] text-sm bg-transparent outline-none placeholder:text-muted-foreground"
-                            placeholder={audCities.length === 0 ? "Miami, Brooklyn, Paris… (Enter)" : ""}
-                            value={audCityInput}
-                            onChange={e => setAudCityInput(e.target.value)}
-                            onKeyDown={handleCityKeyDown}
-                            onBlur={() => addCity(audCityInput)}
-                            data-testid="input-audience-city"
-                          />
-                        </div>
-                        <p className="text-xs text-muted-foreground mt-1">Peze Enter oswa virgule pou ajoute chak vil.</p>
-                      </div>
-                      <div>
-                        <label className="text-xs font-medium text-muted-foreground block mb-1.5">
-                          {t("boost.stateRegion")} <span className="opacity-60">({t("boost.optional")})</span>
-                        </label>
-                        <Input
-                          placeholder="Florida, NY, Île-de-France…"
-                          value={audState}
-                          onChange={e => setAudState(e.target.value)}
-                          className="h-9 text-sm bg-background"
-                          data-testid="input-audience-state"
-                        />
-                      </div>
-                    </>
-                  )}
-
-                  {/* Radius */}
-                  <div>
-                    <label className="text-xs font-medium text-muted-foreground block mb-2">
-                      {t("boost.radius")}
-                    </label>
-                    <div className="flex gap-2">
-                      {RADIUS_OPTIONS.map(r => (
-                        <button
-                          key={r}
-                          type="button"
-                          onClick={() => setAudRadiusKm(r)}
-                          data-testid={`button-radius-${r}`}
-                          className={cn(
-                            "flex-1 py-1.5 rounded-lg border text-xs font-semibold transition-all",
-                            audRadiusKm === r
-                              ? "bg-primary/10 border-primary text-primary"
-                              : "bg-background border-border text-muted-foreground hover:border-muted-foreground/40"
-                          )}
-                        >
-                          {r}km
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Audience details preview */}
-            <div className="bl-section">
-              <p className="bl-section-label">
-                {t("boost.audienceDetails", { defaultValue: "Detay Audience" })}
-              </p>
-              <div className="bl-details">
-                {[
-                  { label: t("boost.audienceCountry"), value: effectiveAudienceCountry || user?.country || "—" },
-                  { label: t("boost.audienceLabel", { defaultValue: "Type" }),
-                    value: audienceType === "advantage_plus" ? "Advantage+ (AI)" : t("boost.customAudience", { defaultValue: "Custom" }) },
-                  ...(audienceType === "custom" ? [
-                    { label: t("boost.ageRange", { defaultValue: "Laj" }), value: `${ageMin} – ${ageMax === 65 ? "65+" : ageMax}` },
-                    { label: t("boost.gender", { defaultValue: "Sèks" }), value: gender === "all" ? t("boost.genderAll", { defaultValue: "Tout" }) : gender === "male" ? t("boost.genderMale", { defaultValue: "Gason" }) : t("boost.genderFemale", { defaultValue: "Fanm" }) },
-                    ...(audState ? [{ label: t("boost.department"), value: audState }] : []),
-                    ...(audCities.length > 0 ? [{ label: t("boost.commune"), value: audCities.join(", ") }] : []),
-                    ...(audRadiusKm ? [{ label: t("boost.radius"), value: `+${audRadiusKm}km` }] : []),
-                  ] : []),
-                  { label: t("boost.objective", { defaultValue: "Objektif" }),
-                    value: objective === "auto" ? t("boost.objAuto", { defaultValue: "Otomatik" }) : objective === "messages" ? t("boost.objMessages", { defaultValue: "Plis mesaj" }) : t("boost.objViews", { defaultValue: "Plis vi" }) },
-                ].map(row => (
-                  <div key={row.label}>
-                    <span>{row.label}</span>
-                    <span>{row.value}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* ── Promo video (optional) ── */}
-            <div className="bl-section" data-testid="boost-video-section">
-              <div className="bl-section-head">
-                <div className="bl-icon-tile video">
-                  <Video className="h-3.5 w-3.5" />
-                </div>
-                <p className="bl-section-title">
-                  {t("boost.videoLabel", { defaultValue: "Videyo Promo" })}
-                </p>
-                <span className="text-xs text-muted-foreground bg-muted px-1.5 py-0.5 rounded">
-                  {t("boost.optional")}
-                </span>
-                {videoUrl && (
-                  <span className="text-xs font-medium text-green-600 dark:text-green-400 bg-green-100 dark:bg-green-900/30 px-1.5 py-0.5 rounded">✓</span>
-                )}
-              </div>
-              <p className="text-xs text-muted-foreground mb-3">
-                {t("boost.videoHelp", { defaultValue: "Max 2 minutes. Montre kòm overlay lè moun ap navige nan feed la." })}
-              </p>
-              {videoUrl ? (
-                <div className="flex items-center justify-between gap-3 bg-muted rounded-xl px-3 py-2.5">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <Video className="h-4 w-4 text-orange-600 flex-shrink-0" />
-                    <span className="text-sm font-medium truncate" data-testid="text-video-attached">
-                      {t("boost.videoAttached", { defaultValue: "Videyo ajoute ✓" })}
-                    </span>
-                  </div>
-                  <button type="button" onClick={() => setVideoUrl(null)} className="text-muted-foreground hover:text-destructive p-1" data-testid="button-video-remove">
-                    <X className="h-4 w-4" />
-                  </button>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  className="bl-upload"
-                  onClick={() => videoFileInputRef.current?.click()}
-                  disabled={videoUploading}
-                  data-testid="button-video-pick"
-                >
-                  <Upload className="h-4 w-4" />
-                  {videoUploading ? t("boost.videoUploading", { defaultValue: "Ap telechaje…" }) : t("boost.videoPick", { defaultValue: "Chwazi videyo" })}
-                </button>
-              )}
-              <VideoUploadChooser purpose="boost" onUse={setVideoUrl} />
-            </div>
-
           </div>
 
-          {/* ── RIGHT: Estimated results panel (desktop only) ── */}
-          <div className="hidden md:block md:col-span-1">
-            <div className="sticky top-4 space-y-4">
-              <div className="rounded-xl border border-border bg-card p-4">
-                <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground mb-3">
-                  {t("boost.estimatedResults", { defaultValue: "Rezilta Estimé" })}
-                </p>
-                <div className="space-y-3">
-                  <div>
-                    <p className="text-2xl font-black text-foreground tabular-nums">
-                      {plan === "7day" ? "200K–400K" : plan === "3day" ? "20K–50K" : audienceType === "advantage_plus" ? "5K–10K" : audCities.length > 0 ? "2K–5K" : "3K–7K"}
-                    </p>
-                    <p className="text-xs text-muted-foreground">Views total</p>
-                  </div>
-                  <div className="h-px bg-border" />
-                  <div>
-                    <p className="text-xl font-bold text-foreground tabular-nums">
-                      {objective === "messages" ? "15–50" : objective === "views" ? "500–2K" : "80–250"}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {objective === "messages" ? "Mesaj / jou" : objective === "views" ? "Vi / jou" : "Klik / jou"}
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              <div className="rounded-xl border border-primary/30 bg-primary/5 p-4 text-center">
-                <Info className="h-4 w-4 text-primary mx-auto mb-2" />
-                <p className="text-xs text-muted-foreground leading-relaxed">
-                  {t("boost.estimatedNote", { defaultValue: "Estimasyon yo baze sou pèfòmans mwayen nan peyi ou a. Rezilta reyèl yo ka varye." })}
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* Hidden file input — used by promo video section in audience step */}
           <input
             ref={videoFileInputRef}
             type="file"
@@ -1793,17 +1548,14 @@ export default function BoostPage() {
             data-testid="input-video-file"
           />
 
-          {/* CTA — full width below both columns */}
-          <div className="md:col-span-3 pt-2">
-            <button
-              type="button"
-              className="bl-cta"
-              onClick={handleAudienceNext}
-              data-testid="button-audience-next"
-            >
-              {t("boost.continueToBudget")}
-            </button>
-          </div>
+          <button
+            type="button"
+            className="fb-cta-primary"
+            onClick={handleAudienceNext}
+            data-testid="button-audience-next"
+          >
+            {t("boost.continueToBudget", { defaultValue: "Continue to Budget →" })}
+          </button>
         </div>
       )}
 
@@ -1821,7 +1573,7 @@ export default function BoostPage() {
                   <Zap className="h-3.5 w-3.5 fill-white" />
                 </div>
                 <p className="bl-section-title">
-                  {t("boost.chooseDuration", { defaultValue: "Dire Boost" })}
+                  {t("boost.chooseDuration", { defaultValue: "Boost Duration" })}
                 </p>
               </div>
 
@@ -2051,7 +1803,7 @@ export default function BoostPage() {
                   <CreditCard className="h-3.5 w-3.5 text-white" />
                 </div>
                 <p className="text-sm font-bold text-foreground">
-                  {t("boost.paymentMethod", { defaultValue: "Metòd Peman" })}
+                  {t("boost.paymentMethod", { defaultValue: "Payment Method" })}
                 </p>
               </div>
               <div className="space-y-2">
@@ -2094,12 +1846,16 @@ export default function BoostPage() {
                 <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 dark:bg-amber-950/20 dark:border-amber-800/40 p-3 flex items-start gap-2">
                   <span className="text-amber-400 text-sm shrink-0">⚠️</span>
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm font-semibold text-amber-800 dark:text-amber-300">Balans pa ase</p>
+                    <p className="text-sm font-semibold text-amber-800 dark:text-amber-300">{t("boost.walletBalanceLow", { defaultValue: "Insufficient balance" })}</p>
                     <p className="text-xs text-amber-700 dark:text-amber-400 mt-0.5">
-                      Ou gen <strong>${walletBalance.toFixed(2)}</strong>, ou bezwen <strong>${budget.toFixed(2)}</strong>.
-                      Ou bezwen rechaje <strong>${(budget - walletBalance).toFixed(2)}</strong> plis.
+                      {t("boost.walletBalanceDetail", {
+                        have: walletBalance.toFixed(2),
+                        need: budget.toFixed(2),
+                        shortfall: (budget - walletBalance).toFixed(2),
+                        defaultValue: "You have ${{have}}, you need ${{need}}. Top up ${{shortfall}} more.",
+                      })}
                     </p>
-                    <a href="/wallet" className="text-xs text-primary font-bold underline mt-1 block">→ Rechaje Kont Promosyon</a>
+                    <a href="/wallet" className="text-xs text-primary font-bold underline mt-1 block">{t("boost.rechargePromoWallet", { defaultValue: "Top up Promo Wallet →" })}</a>
                   </div>
                 </div>
               )}
@@ -2108,7 +1864,7 @@ export default function BoostPage() {
                 <div className="mt-3 rounded-xl border border-green-200 bg-green-50 dark:bg-green-950/20 dark:border-green-800/40 p-3 flex items-center gap-2">
                   <span className="text-green-400 text-sm">✓</span>
                   <p className="text-sm text-green-800 dark:text-green-300 font-medium">
-                    Balans ase — Boost pral aktive imedyatman apre ou klike "Kontinye".
+                    {t("boost.walletSufficientBanner", { defaultValue: "Balance OK — Boost activates immediately after you tap Continue." })}
                   </p>
                 </div>
               )}
@@ -2125,7 +1881,7 @@ export default function BoostPage() {
               {estimatedReach && estimatedReach > 0 ? (
                 <div className="rounded-xl border border-border bg-card p-4">
                   <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground mb-3">
-                    {t("boost.estimatedResults", { defaultValue: "Rezilta Estimé / Jou" })}
+                    {t("boost.estimatedResults", { defaultValue: "Estimated Results / Day" })}
                   </p>
                   <div className="space-y-2.5">
                     <div>
@@ -2148,11 +1904,11 @@ export default function BoostPage() {
               {/* Payment summary — always shown */}
               <div className="rounded-xl border border-border bg-card p-4">
                 <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground mb-3">
-                  {t("boost.paymentSummary", { defaultValue: "Rezime Peman" })}
+                  {t("boost.paymentSummary", { defaultValue: "Payment Summary" })}
                 </p>
                 <div className="space-y-2 text-sm">
                   <div className="flex justify-between">
-                    <span className="text-muted-foreground">{t("boost.objective", { defaultValue: "Objektif" })}</span>
+                    <span className="text-muted-foreground">{t("boost.objective", { defaultValue: "Objective" })}</span>
                     <span className="font-medium text-foreground">
                       {objective === "auto" ? "Otomatik" : objective === "messages" ? "Plis mesaj" : "Plis vi"}
                     </span>
@@ -2170,7 +1926,7 @@ export default function BoostPage() {
                     </div>
                   )}
                   <div className="flex justify-between">
-                    <span className="text-muted-foreground">{t("boost.duration", { defaultValue: "Dire" })}</span>
+                    <span className="text-muted-foreground">{t("boost.duration", { defaultValue: "Duration" })}</span>
                     <span className="font-medium text-foreground">
                       {(isSuperAdmin && adminMode === "free")
                         ? `${parseInt(adminFreeDays, 10) || 7} jou`
@@ -2217,7 +1973,7 @@ export default function BoostPage() {
                 >
                   <span className="inline-flex items-center justify-center gap-1.5">
                     <Zap className="h-4 w-4" />
-                    {t("boost.continueToConfirm", { defaultValue: "Ale nan Konfirmasyon →" })}
+                    {t("boost.continueToConfirm", { defaultValue: "Continue to Confirm →" })}
                   </span>
                 </button>
               ) : (
@@ -2228,7 +1984,7 @@ export default function BoostPage() {
                   disabled={loading || videoUploading}
                   data-testid="button-proceed-to-pay"
                 >
-                  {loading ? t("boost.processing") : videoUploading ? t("boost.videoUploading", { defaultValue: "Ap telechaje videyo…" }) : t("boost.publishAd", { amount: budget.toFixed(2) })}
+                  {loading ? t("boost.processing") : videoUploading ? t("boost.videoUploadingPct", { percent: videoUploadPercent, defaultValue: "Uploading video: {{percent}}%" }) : t("boost.publishAd", { amount: budget.toFixed(2) })}
                 </button>
               )}
               <div className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
@@ -2249,7 +2005,7 @@ export default function BoostPage() {
               >
                 <span className="inline-flex items-center justify-center gap-1.5">
                   <Zap className="h-4 w-4" />
-                  {t("boost.continueToConfirm", { defaultValue: "Ale nan Konfirmasyon →" })}
+                  {t("boost.continueToConfirm", { defaultValue: "Continue to Confirm →" })}
                 </span>
               </button>
             ) : (
@@ -2260,7 +2016,7 @@ export default function BoostPage() {
                 disabled={loading || videoUploading}
                 data-testid="button-proceed-to-pay-mobile"
               >
-                {loading ? t("boost.processing") : videoUploading ? t("boost.videoUploading", { defaultValue: "Ap telechaje videyo…" }) : `${t("boost.continue")} — $${budget.toFixed(2)}`}
+                {loading ? t("boost.processing") : videoUploading ? t("boost.videoUploadingPct", { percent: videoUploadPercent, defaultValue: "Uploading video: {{percent}}%" }) : `${t("boost.continue")} — $${budget.toFixed(2)}`}
               </button>
             )}
             <div className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground mt-2">
@@ -2283,7 +2039,7 @@ export default function BoostPage() {
             </div>
             <div>
               <p className="text-sm font-bold text-green-800 dark:text-green-300">
-                {t("boost.adminFreeConfirmTitle", { defaultValue: "Konfime Boost Gratis" })}
+                {t("boost.adminFreeConfirmTitle", { defaultValue: "Confirm Free Boost" })}
               </p>
               <p className="text-xs text-green-700 dark:text-green-400">
                 {t("boost.adminFreeNote", { defaultValue: "Boost activates immediately with no payment required." })}
@@ -2297,8 +2053,8 @@ export default function BoostPage() {
               <div className="flex items-center gap-2 rounded-xl bg-purple-50 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-800 px-4 py-3">
                 <span className="text-lg">♾</span>
                 <div>
-                  <p className="text-sm font-bold text-purple-800 dark:text-purple-300">Super Admin — Limit san bout</p>
-                  <p className="text-xs text-purple-600 dark:text-purple-400">Ou ka kreye kantite boost gratis ou vle.</p>
+                  <p className="text-sm font-bold text-purple-800 dark:text-purple-300">{t("boost.adminUnlimitedTitle", { defaultValue: "Super Admin — Unlimited" })}</p>
+                  <p className="text-xs text-purple-600 dark:text-purple-400">{t("boost.adminUnlimitedDesc", { defaultValue: "You can create as many free boosts as you want." })}</p>
                 </div>
               </div>
             ) : (
@@ -2310,13 +2066,13 @@ export default function BoostPage() {
                 <div>
                   <p className={`text-sm font-bold ${quotaData.used >= (quotaData.limit ?? 3) ? "text-red-800 dark:text-red-300" : "text-blue-800 dark:text-blue-300"}`}>
                     {quotaData.used >= (quotaData.limit ?? 3)
-                      ? t("boost.adminQuotaReached", { defaultValue: "Limit mansyèl atenn" })
-                      : t("boost.adminQuotaRemaining", { defaultValue: "Boost gratis restant mwa sa" })}
+                      ? t("boost.adminQuotaReached", { defaultValue: "Monthly limit reached" })
+                      : t("boost.adminQuotaRemaining", { defaultValue: "Free boosts remaining this month" })}
                   </p>
                   <p className={`text-xs ${quotaData.used >= (quotaData.limit ?? 3) ? "text-red-600 dark:text-red-400" : "text-blue-600 dark:text-blue-400"}`}>
                     {quotaData.used >= (quotaData.limit ?? 3)
-                      ? "Eseye mwa pwochen."
-                      : `${(quotaData.limit ?? 3) - quotaData.used} restant`}
+                      ? t("boost.adminQuotaTryNextMonth", { defaultValue: "Try again next month." })
+                      : t("boost.adminQuotaRemainingCount", { count: (quotaData.limit ?? 3) - quotaData.used, defaultValue: "{{count}} remaining" })}
                   </p>
                 </div>
                 <div className={`text-2xl font-black tabular-nums ${quotaData.used >= (quotaData.limit ?? 3) ? "text-red-600 dark:text-red-400" : "text-blue-700 dark:text-blue-300"}`}>
@@ -2329,11 +2085,11 @@ export default function BoostPage() {
           {/* Boost summary */}
           <div className="rounded-2xl border border-border bg-card p-4 space-y-3">
             <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-              {t("boost.paymentSummary", { defaultValue: "Rezime Boost" })}
+              {t("boost.paymentSummary", { defaultValue: "Boost Summary" })}
             </p>
             <div className="space-y-2 text-sm">
               <div className="flex justify-between">
-                <span className="text-muted-foreground">{t("boost.objective", { defaultValue: "Objektif" })}</span>
+                <span className="text-muted-foreground">{t("boost.objective", { defaultValue: "Objective" })}</span>
                 <span className="font-medium text-foreground">
                   {objective === "auto" ? "Otomatik" : objective === "messages" ? "Plis mesaj" : "Plis vi"}
                 </span>
@@ -2350,10 +2106,12 @@ export default function BoostPage() {
                   {effectiveAudienceCountry || (listing as any)?.country || user?.country || "—"}
                 </span>
               </div>
-              {audState && (
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">{t("boost.department")}</span>
-                  <span className="font-medium text-foreground">{audState}</span>
+              {audStates.length > 0 && (
+                <div className="flex justify-between gap-3">
+                  <span className="text-muted-foreground shrink-0">{t("boost.department")}</span>
+                  <span className="font-medium text-foreground text-right">
+                    {audStates.join(", ")}
+                  </span>
                 </div>
               )}
               {adminCity && adminCity !== "__all__" && (
@@ -2363,7 +2121,7 @@ export default function BoostPage() {
                 </div>
               )}
               <div className="flex justify-between">
-                <span className="text-muted-foreground">{t("boost.duration", { defaultValue: "Dire" })}</span>
+                <span className="text-muted-foreground">{t("boost.duration", { defaultValue: "Duration" })}</span>
                 <span className="font-medium text-foreground">
                   {(isSuperAdmin && adminMode === "free")
                     ? `${parseInt(adminFreeDays, 10) || 7} jou`
@@ -2393,11 +2151,11 @@ export default function BoostPage() {
             data-testid="button-admin-free-boost"
           >
             {adminFreeLoading ? (
-              t("boost.boosting", { defaultValue: "Ap aktive…" })
+              t("boost.boosting", { defaultValue: "Activating…" })
             ) : (
               <span className="inline-flex items-center justify-center gap-2">
                 <Zap className="h-5 w-5 fill-white" />
-                {t("boost.adminBoostNow", { defaultValue: "Aktive Boost Gratis Kounye a" })}
+                {t("boost.adminBoostNow", { defaultValue: "Activate Free Boost Now" })}
               </span>
             )}
           </button>
@@ -2416,20 +2174,20 @@ export default function BoostPage() {
           <div className="flex items-center justify-between bg-gradient-to-r from-primary/10 to-orange-500/10 border border-primary/20 rounded-2xl px-4 py-3">
             <div className="flex items-center gap-2">
               <span className="text-xl">💰</span>
-              <span className="text-sm font-bold text-foreground">{t("boost.walletMethod", "Kont Promosyon")}</span>
+              <span className="text-sm font-bold text-foreground">{t("boost.walletMethod", { defaultValue: "Promo Wallet" })}</span>
             </div>
             <span className="text-lg font-black text-primary">${budget.toFixed(2)}</span>
           </div>
 
           <div className="rounded-2xl border-2 border-dashed border-border bg-gradient-to-br from-muted/30 to-card p-6 text-center space-y-4">
             <div className="flex flex-col items-center gap-1">
-              <p className="text-xs text-muted-foreground uppercase tracking-widest">Balans disponib</p>
+              <p className="text-xs text-muted-foreground uppercase tracking-widest">{t("boost.walletAvailable", { defaultValue: "Available balance" })}</p>
               <p className={cn("text-4xl font-black tabular-nums", walletSufficient ? "text-green-600 dark:text-green-400" : "text-destructive")}>
                 ${walletBalance.toFixed(2)}
               </p>
               {!walletSufficient && (
                 <p className="text-xs text-muted-foreground">
-                  Bezwen <strong>${(budget - walletBalance).toFixed(2)}</strong> plis
+                  {t("boost.walletNeedMore", { amount: (budget - walletBalance).toFixed(2), defaultValue: "Need ${{amount}} more" })}
                 </p>
               )}
             </div>
@@ -2437,12 +2195,12 @@ export default function BoostPage() {
             {walletSufficient ? (
               <div className="bg-green-50 dark:bg-green-950/30 border border-green-200 dark:border-green-800 rounded-xl p-3">
                 <p className="text-sm text-green-700 dark:text-green-400 font-medium">
-                  ✓ Balans ase — Boost pral aktive imedyatman
+                  {t("boost.walletSufficientShort", { defaultValue: "Balance OK — Boost activates immediately" })}
                 </p>
               </div>
             ) : (
               <div className="bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-800 rounded-xl p-3">
-                <p className="text-sm text-red-700 dark:text-red-400 font-medium">Balans pa ase — rechaje kont ou</p>
+                <p className="text-sm text-red-700 dark:text-red-400 font-medium">{t("boost.walletInsufficientShort", { defaultValue: "Insufficient balance — top up your wallet" })}</p>
               </div>
             )}
           </div>
@@ -2453,14 +2211,14 @@ export default function BoostPage() {
               onClick={handleInitiate}
               disabled={loading || videoUploading}
             >
-              {loading ? "Ap tretman…" : videoUploading ? t("boost.videoUploading", { defaultValue: "Ap telechaje videyo…" }) : `⚡ Aktive Boost — $${budget.toFixed(2)}`}
+              {loading ? t("boost.processing") : videoUploading ? t("boost.videoUploadingPct", { percent: videoUploadPercent, defaultValue: "Uploading video: {{percent}}%" }) : t("boost.activateBoost", { amount: budget.toFixed(2), defaultValue: "Activate Boost — ${{amount}}" })}
             </Button>
           ) : (
             <a
               href="/wallet"
               className="flex items-center justify-center w-full h-12 rounded-xl bg-primary text-primary-foreground font-bold text-base hover:opacity-90 transition-opacity"
             >
-              Rechaje Kont Promosyon →
+              {t("boost.rechargePromoWallet", { defaultValue: "Top up Promo Wallet →" })}
             </a>
           )}
           <div className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
@@ -2496,7 +2254,7 @@ export default function BoostPage() {
               </div>
             </div>
             <p className="text-sm text-muted-foreground leading-relaxed">
-              {t("boost.stripeCardDesc", { defaultValue: "Ou pral redirijé vè paj peman Stripe ki sekirize pou antre enfòmasyon kat ou a." })}
+              {t("boost.stripeCardDesc", { defaultValue: "You will be redirected to a secure Stripe payment page to enter your card details." })}
             </p>
           </div>
 

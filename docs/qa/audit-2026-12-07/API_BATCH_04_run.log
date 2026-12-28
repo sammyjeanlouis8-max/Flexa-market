@@ -1,0 +1,73 @@
+PASS     200  925ms  POST   /auth/login  — token=eyJh…DS0o (len=143)
+FAIL     500   66ms  GET    /users/me  — unexpected status: {"error":"Internal server error"}
+PASS     200   73ms  GET    /jobs?limit=3  — jobs list for detail id
+PASS     200   73ms  GET    /beauty/businesses?limit=3&country=Haiti  — beauty businesses Haiti
+PASS     200  162ms  GET    /services/businesses?limit=3&country=Haiti  — services businesses Haiti
+PASS     200   71ms  GET    /autoparts/stores?limit=3&country=Haiti  — autoparts store id
+PASS     200   96ms  GET    /notifications?limit=5  — notification id for detail
+PASS     200   66ms  GET    /wholesale/quotations?limit=3  — quotation id
+PASS     200   54ms  GET    /admin/appeals?limit=3  — appeal id
+PASS     200   55ms  GET    /admin/media-reviews?limit=3  — media review id
+PASS     200   75ms  GET    /beauty/favorites  — expected status in [200, 201, 204]
+PASS     404   49ms  GET    /beauty/appointments?limit=5  — expected status in [200, 404]
+PASS     404   55ms  GET    /beauty/identity/status  — expected status in [200, 404]
+PASS     200  181ms  GET    /beauty/businesses/1?country=Haiti  — expected status in [200, 404]
+PASS     200   95ms  GET    /beauty/businesses/1/reviews?limit=5  — expected status in [200, 404]
+PASS     200   79ms  GET    /jobs/my-applications?limit=5  — expected status in [200]
+PASS     404   91ms  GET    /jobs/999999999  — jobs browse empty; invalid id exercises route
+PASS     403   77ms  GET    /delivery/available  — livrezon disponib — 403 ok when caller is not approved driver
+PASS     200   80ms  GET    /delivery/driver/zones  — expected status in [200, 403]
+PASS     200   58ms  GET    /delivery/my-suspension  — expected status in [200, 404]
+PASS     200   55ms  GET    /delivery/seller-self  — expected status in [200, 404]
+PASS     400   43ms  GET    /delivery/application/document  — expected status in [200, 400, 404]
+PASS     200   69ms  GET    /driver/my-application  — expected status in [200, 404]
+PASS     200   56ms  GET    /driver/delivery-history?limit=5  — expected status in [200, 403]
+PASS     403   52ms  GET    /driver/my-reviews?limit=5  — expected status in [200, 403, 404]
+PASS     403   95ms  GET    /driver/tip-stats  — expected status in [200, 403, 404]
+PASS     400   80ms  GET    /track/INVALID-AUDIT-000  — expected status in [404, 400]
+PASS     200   67ms  GET    /services/favorites  — expected status in [200, 201, 204]
+PASS     404  227ms  GET    /services/businesses/999999999?country=Haiti  — no services businesses in Haiti catalog; invalid id → 404
+PASS     200  497ms  GET    /autoparts/products/search?q=brake&limit=5  — expected status in [200]
+PASS     200   66ms  GET    /autoparts/favorites  — expected status in [200, 201, 204]
+PASS     200   67ms  GET    /autoparts/garage  — expected status in [200]
+PASS     200   69ms  GET    /autoparts/part-requests/me  — expected status in [200]
+PASS     200   60ms  GET    /autoparts/vehicles/models?make=Toyota  — expected status in [200, 400]
+PASS     200   99ms  GET    /autoparts/stores/1/reviews?limit=5  — expected status in [200, 404]
+PASS     200   45ms  GET    /wholesale/notifications  — expected status in [200, 404]
+PASS     404  169ms  GET    /wholesale/quotations/999999999  — no quotations in account; invalid id → 404
+PASS     200   86ms  GET    /notifications?limit=10  — expected status in [200, 201, 204]
+PASS     200   60ms  GET    /notifications/2891  — expected status in [200, 404]
+PASS     200   76ms  GET    /favorites?limit=10  — expected status in [200, 201, 204]
+PASS     200  103ms  GET    /listings/search-history?limit=10  — expected status in [200]
+PASS     200 1350ms  GET    /listings/personalized?limit=10  — expected status in [200]
+PASS     200  204ms  GET    /music/personalized?limit=10  — expected status in [200]
+PASS     200  160ms  GET    /media-reviews/mine  — expected status in [200]
+PASS     200  194ms  GET    /admin/deliveries?limit=5  — expected status in [200, 201, 204]
+PASS     200  184ms  GET    /admin/delivery/live  — expected status in [200]
+PASS     200   74ms  GET    /admin/drivers/live  — expected status in [200]
+PASS     200  337ms  GET    /admin/emergency  — expected status in [200, 403]
+PASS     200   73ms  GET    /admin/global-search?q=flexa&limit=5  — expected status in [200]
+PASS     200  109ms  GET    /admin/chargebacks?limit=5  — expected status in [200]
+PASS     200   61ms  GET    /admin/product-verification-policy  — expected status in [200]
+PASS     200  129ms  GET    /admin/employer-verifications?limit=5  — expected status in [200]
+PASS     200  444ms  GET    /admin/stripe-transactions?limit=5  — expected status in [200, 404]
+PASS     200   60ms  GET    /admin/home-banners  — recheck home banners read
+PASS     200  127ms  GET    /admin/mfa/status  — MFA status recheck
+PASS     200   67ms  GET    /services/admin/control-center-module  — services module control-center READ
+PASS     200   73ms  GET    /autoparts/admin/control-center-module  — autoparts module control-center READ
+PASS     404  101ms  GET    /admin/media-reviews/11  — expected status in [200, 404]
+PASS     401   49ms  GET    /favorites  — auth negative
+PASS     401  112ms  GET    /notifications  — auth negative
+PASS     401   44ms  GET    /listings/search-history  — auth negative
+PASS     401   47ms  GET    /beauty/favorites  — auth negative
+FAIL     200  482ms  GET    /autoparts/products/search?q=test  — unexpected status: {"catalog":[],"listings":[],"categoryId":null,"categorySlug":null,"empty":true}
+PASS     401   38ms  GET    /delivery/driver/zones  — auth negative
+PASS     401   49ms  GET    /wholesale/quotations  — auth negative
+PASS     401   90ms  GET    /admin/media-reviews  — auth negative
+PASS     401   62ms  GET    /admin/appeals  — auth negative
+PASS     200   41ms  GET    /stripe/config  — auth negative
+PASS     200   57ms  GET    /stripe/config  — expected status in [200]
+PASS     200  467ms  GET    /stripe/connect/status  — expected status in [200, 400, 404]
+PASS     200   80ms  GET    /healthz  — expected status in [200]
+PASS     200  136ms  GET    /stats/home  — expected status in [200]
+PASS     200  184ms  GET    /stats/home  — expected status in [200]

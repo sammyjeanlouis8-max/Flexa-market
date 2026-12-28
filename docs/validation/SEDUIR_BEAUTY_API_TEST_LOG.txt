@@ -1,0 +1,9 @@
+
+ RUN  v4.1.10 /agent/repos/Flexa-market/artifacts/api-server
+
+
+ Test Files  5 passed (5)
+      Tests  38 passed (38)
+   Start at  14:41:20
+   Duration  768ms (transform 376ms, setup 66ms, import 753ms, tests 71ms, environment 0ms)
+

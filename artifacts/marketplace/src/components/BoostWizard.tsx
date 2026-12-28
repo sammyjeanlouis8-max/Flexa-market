@@ -10,7 +10,6 @@ import { useUpload } from "@workspace/object-storage-web";
 import { useAuth } from "@/contexts/auth";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
-import { isAndroidApp } from "@/lib/androidPurchasePolicy";
 import { BoostVideoUploadError } from "@/lib/boostVideoUpload";
 import { startVideoUpload } from "@/lib/videoUploadQueue";
 import { VideoUploadChooser } from "@/components/VideoUploadCenter";
@@ -52,7 +51,6 @@ export default function BoostWizard({ open, onClose }: Props) {
   const { toast } = useToast();
   const [, setLocation] = useLocation();
   const { uploadFile } = useUpload();
-  const purchasesDisabled = isAndroidApp();
 
   const [step, setStep] = useState<Step>(() => {
     if (open) {
@@ -142,20 +140,22 @@ export default function BoostWizard({ open, onClose }: Props) {
     } catch { /* sessionStorage unavailable */ }
   }, [open, step, boostType, videoUrl]);
 
-  // Reset on close
+  // Reset on close — keep videoUrl when an upload is still in flight so the
+  // global VideoUploadCenter can re-attach the completed asset later.
   useEffect(() => {
     if (!open) {
       setStep("type");
       setBoostType(null);
       setSelectedListing(null);
       setVideoUploadError(null);
+      const keepVideo = videoUploading || !!videoUrl;
       try {
         sessionStorage.removeItem("bw_step");
         sessionStorage.removeItem("bw_type");
-        sessionStorage.removeItem("bw_video_url");
+        if (!keepVideo) sessionStorage.removeItem("bw_video_url");
       } catch { /* ok */ }
       if (videoObjectUrl) URL.revokeObjectURL(videoObjectUrl);
-      setVideoUrl(null);
+      if (!keepVideo) setVideoUrl(null);
       setVideoObjectUrl(null);
       setNewTitle(""); setNewPrice(""); setNewDesc(""); setCreatedListingId(null);
       setNewCondition("new"); setNewLocation(""); setNewStock("");
@@ -245,6 +245,7 @@ export default function BoostWizard({ open, onClose }: Props) {
     return startVideoUpload(file, token, {
       ownerId: user.id,
       purpose: "boost",
+      returnPath: typeof window !== "undefined" ? `${window.location.pathname}${window.location.search}` : undefined,
       onProgress: setUploadPercent,
     });
   }, [token, user]);
@@ -288,7 +289,7 @@ export default function BoostWizard({ open, onClose }: Props) {
           if (["VIDEO_TYPE_UNSUPPORTED", "VIDEO_CONVERSION_FAILED"].includes(code))
             return t("boost.videoConversionFailed", { defaultValue: "Format vidéo non supporté. Utilisez MP4 ou MOV." });
           if (code === "VIDEO_DURATION_EXCEEDED")
-            return t("boost.videoTooLong", { defaultValue: "Video must be 5 minutes or shorter." });
+            return t("boost.videoTooLong", { defaultValue: "Video cannot exceed 2 minutes." });
           if (["UPLOAD_SERVICE_STARTING", "VIDEO_STORAGE_UNAVAILABLE", "VIDEO_STORAGE_FAILED", "CHUNK_STORAGE_FAILED"].includes(code))
             return t("boost.videoStorageFailed", { defaultValue: "Stockage vidéo indisponible. Réessayez dans quelques secondes." });
           if (code === "UPLOAD_INCOMPLETE" || code === "CHUNK_SIZE_INVALID")
@@ -402,9 +403,8 @@ export default function BoostWizard({ open, onClose }: Props) {
     }
   };
 
-  // Confirm & Boost
+  // Confirm & Boost (wallet debit — same backend as iOS / mobile web)
   const handleConfirm = async () => {
-    if (purchasesDisabled) return;
     if (!videoUrl) {
       toast({ title: t("boostWizard.errorVideoRequired"), variant: "destructive" }); return;
     }
@@ -486,7 +486,6 @@ export default function BoostWizard({ open, onClose }: Props) {
   };
 
   const handleTypeSelect = (type: BoostType) => {
-    if (purchasesDisabled) return;
     setBoostType(type);
     setAudienceCountry(user?.country ?? "Haiti");
     if (type === "existing") setStep("select");
@@ -495,17 +494,6 @@ export default function BoostWizard({ open, onClose }: Props) {
   };
 
   if (!open) return null;
-
-  if (purchasesDisabled) {
-    return (
-      <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 p-4">
-        <div className="w-full max-w-sm rounded-2xl border bg-card p-6 text-center shadow-2xl">
-          <p className="text-sm font-medium">{t("androidPurchasePolicy.unavailable")}</p>
-          <Button className="mt-5 w-full" variant="outline" onClick={onClose}>{t("common.close", "Close")}</Button>
-        </div>
-      </div>
-    );
-  }
 
   // Shared video upload UI block
   const VideoUploadBlock = (
@@ -536,8 +524,11 @@ export default function BoostWizard({ open, onClose }: Props) {
               <Loader2 className="h-7 w-7 text-white animate-spin" />
               <div className="w-full">
                 <div className="flex justify-between text-white text-xs mb-1.5 font-medium">
-                  <span>{t("boostWizard.uploadingVideo")}</span>
-                  <span>{uploadPercent}%</span>
+                  <span>
+                    {uploadPercent < 100
+                      ? t("boost.videoUploadingPct", { percent: uploadPercent, defaultValue: "Uploading video: {{percent}}%" })
+                      : t("boost.videoProcessing", { defaultValue: "Processing video…" })}
+                  </span>
                 </div>
                 <div className="w-full bg-white/20 rounded-full h-2 overflow-hidden">
                   <div

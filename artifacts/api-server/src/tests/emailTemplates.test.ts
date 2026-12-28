@@ -15,7 +15,7 @@ import {
 describe("emailTemplates", () => {
   it("welcomeEmail generates correct subject and contains user name", () => {
     const { subject, html, text } = welcomeEmail("Jean Paul");
-    expect(subject).toContain("Byenveni");
+    expect(subject).toContain("Welcome");
     expect(html).toContain("Jean Paul");
     expect(text).toContain("Jean Paul");
     expect(html).toContain("flexamarket.com");
@@ -93,8 +93,8 @@ describe("emailTemplates", () => {
       status: "seller_accepted",
     });
     expect(subject).toContain("88");
-    // Template shows the translated Haitian Creole label, not the raw status key
-    expect(html).toContain("Aksepte pa vandè");
+    // English is the default language for transactional email copy.
+    expect(html).toContain("Accepted by seller");
     expect(html).toContain("Bag Louis Vuitton");
   });
 
@@ -108,7 +108,7 @@ describe("emailTemplates", () => {
       refundMethod: "stripe_card",
     });
     expect(html).toContain("150.00");
-    expect(html).toContain("kat");
+    expect(html).toContain("card");
     expect(text).toContain("150.00");
   });
 
@@ -122,7 +122,7 @@ describe("emailTemplates", () => {
       refundMethod: "wallet",
     });
     expect(html).toContain("75.50");
-    expect(html).toContain("pòtfèy");
+    expect(html).toContain("wallet");
   });
 
   it("accountRestrictedEmail includes reason and duration", () => {
@@ -131,7 +131,7 @@ describe("emailTemplates", () => {
       reason: "spam",
       durationLabel: "7 days",
     });
-    expect(subject).toContain("restriksyone");
+    expect(subject.toLowerCase()).toContain("restricted");
     expect(html).toContain("spam");
     expect(html).toContain("7 days");
     expect(text).toContain("spam");
@@ -139,7 +139,7 @@ describe("emailTemplates", () => {
 
   it("passwordChangedEmail includes user name", () => {
     const { subject, html } = passwordChangedEmail("Alice");
-    expect(subject).toContain("Modpas");
+    expect(subject.toLowerCase()).toContain("password");
     expect(html).toContain("Alice");
   });
 
@@ -169,9 +169,9 @@ describe("emailTemplates", () => {
 
   it("kycStatusEmail handles approved status", () => {
     const { subject, html } = kycStatusEmail({ name: "Jean", status: "approved" });
-    expect(subject).toContain("verifye");
+    expect(subject.toLowerCase()).toContain("identity");
     expect(html).toContain("Jean");
-    expect(html).toContain("apwouve");
+    expect(html.toLowerCase()).toContain("verified");
   });
 
   it("kycStatusEmail handles rejected status with reason", () => {
@@ -181,7 +181,7 @@ describe("emailTemplates", () => {
       rejectionReason: "Dokiman flou, pa klè",
     });
     expect(html).toContain("Dokiman flou");
-    expect(html).toContain("refize");
+    expect(html.toLowerCase()).toContain("declined");
   });
 
   it("all templates produce valid HTML structure", () => {

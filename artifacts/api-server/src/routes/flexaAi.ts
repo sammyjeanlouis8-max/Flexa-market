@@ -1,8 +1,9 @@
 /**
- * Flexa AI capability endpoints — reuses FlexaBot Anthropic/Groq infrastructure.
+ * Flexa AI capability endpoints — Gemini preferred when configured; Anthropic/Groq optional.
  * Credentials never leave the server. Each capability is feature-flagged and quota-limited.
  */
 import { Router, type IRouter } from "express";
+import multer from "multer";
 import rateLimit from "express-rate-limit";
 import { and, desc, eq, gte, inArray, notInArray, sql } from "drizzle-orm";
 import {
@@ -15,12 +16,16 @@ import {
 import { requireAuth, requireAdmin } from "../middlewares/auth";
 import {
   completeChat,
+  completeText,
   isCapabilityEnabled,
+  isFlexaAiMasterEnabled,
   publicAiStatus,
   type FlexaAiCapability,
   type ChatTurn,
 } from "../lib/flexaAi";
 import { assertWithinDailyQuota, recordAiUsage } from "../lib/flexaAiUsage";
+import { validateAiImageUpload, compressImageForAi } from "../lib/aiImageSecurity";
+import { suggestProductFromImage } from "../lib/aiProductSuggest";
 import { logger } from "../lib/logger";
 
 const router: IRouter = Router();
@@ -33,6 +38,15 @@ const flexaAiLimiter = rateLimit({
   message: { error: "Too many Flexa AI requests. Please wait a minute." },
 });
 
+const scanUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 8 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    if (!file.mimetype.startsWith("image/")) return cb(new Error("Only image files are allowed"));
+    cb(null, true);
+  },
+});
+
 const SUPPORT_SYSTEM = `You are Flexa AI Support for FLEXA MARKET (same product family as FlexaBot).
 Reply in the user's language. Be concise and accurate.
 Only state Flexa Market facts you are sure of; otherwise direct the user to in-app screens or human support.
@@ -43,6 +57,16 @@ const DESCRIPTION_SYSTEM = `You write marketplace product descriptions for FLEXA
 Return only the description text (no title, no markdown fences).
 Keep it under 900 characters. Be factual, buyer-friendly, and multilingual-aware:
 match the requested language. Do not invent certifications, brands, or condition claims not provided.`;
+
+const RESTAURANT_MENU_SYSTEM = `You assist Flexa Restaurant owners on FLEXA MARKET.
+Return JSON only with keys: description (string), categorySuggestions (string[] max 5), notes (string[] max 5).
+Rules:
+- Match the requested language.
+- Never invent ingredients, allergens, nutrition facts, prices, or certifications.
+- Keep description under 400 characters, appetizing but factual from the provided dish name/notes only.
+- categorySuggestions must be common menu categories (Breakfast, Lunch, Dinner, Appetizers, Main Dishes, Desserts, Drinks, Specials, Combos) when relevant.
+- notes are optional quality tips (photo lighting, allergen disclosure) — never auto-apply changes.
+- If information is insufficient, say so in notes rather than inventing facts.`;
 
 const TRANSLATION_SYSTEM = `You are a translation engine for FLEXA MARKET.
 Translate the user text into the requested target language.
@@ -65,7 +89,8 @@ If unsure, say so. Prefer Haiku-cost concise answers.`;
 
 function rejectIfDisabled(cap: FlexaAiCapability, res: import("express").Response): boolean {
   if (!isCapabilityEnabled(cap)) {
-    res.status(503).json({
+    // Prefer 403 over 502/503 — App Platform HTML-wraps gateway-class statuses.
+    res.status(403).json({
       error: `Flexa AI capability "${cap}" is disabled`,
       code: "AI_CAPABILITY_DISABLED",
     });
@@ -122,9 +147,14 @@ async function runCapability(opts: {
       quota: { ...quota, remaining: Math.max(0, quota.remaining - 1) },
     });
   } catch (err: any) {
-    const status = err?.status ?? (err?.code === "AI_QUOTA_EXCEEDED" ? 429 : err?.code === "AI_NOT_CONFIGURED" ? 503 : 500);
+    // App Platform rewrites application 502/503/504 into HTML via_upstream pages.
+    // Map soft LLM failures to plain 500 JSON (keep 429 for quota).
+    const raw =
+      err?.status ??
+      (err?.code === "AI_QUOTA_EXCEEDED" ? 429 : err?.code === "AI_NOT_CONFIGURED" ? 500 : 500);
+    const status = raw === 502 || raw === 503 || raw === 504 ? 500 : raw;
     if (status >= 500) logger.warn({ err: err?.message, capability: opts.capability }, "Flexa AI request failed");
-    opts.res.status(status === 500 ? 503 : status).json({
+    opts.res.status(status).json({
       error: err?.message ?? "Flexa AI unavailable",
       code: err?.code ?? "AI_ERROR",
     });
@@ -165,6 +195,162 @@ router.post("/flexa-ai/support", requireAuth, flexaAiLimiter, async (req, res): 
     messages.push({ role, content });
   }
   await runCapability({ req, res, capability: "support", system: SUPPORT_SYSTEM, messages });
+});
+
+/**
+ * Seller assist — category tips + soft suggestions.
+ * Deterministic first (never blocks publish). Recommendations are never auto-applied.
+ */
+router.post("/flexa-ai/product-assist", requireAuth, flexaAiLimiter, async (req, res): Promise<void> => {
+  const title = clampText(req.body?.title, 200);
+  const description = clampText(req.body?.description, 4000);
+  const categorySlug = clampText(req.body?.categorySlug, 120) || null;
+  const categoryName = clampText(req.body?.categoryName, 120) || null;
+  const imageCount = Array.isArray(req.body?.imageUrls) ? req.body.imageUrls.length : Number(req.body?.imageCount) || 0;
+
+  const {
+    buildSoftSuggestions,
+    suggestCategoriesFromText,
+    detectSubstantialCategoryMismatch,
+  } = await import("../lib/productVerification");
+  const { getProductVerificationPolicy } = await import("../lib/productVerificationPolicy");
+
+  const policy = await getProductVerificationPolicy();
+  const suggestions = [
+    ...suggestCategoriesFromText(title || "item", description || ""),
+    ...buildSoftSuggestions({ title, description, categorySlug, categoryName }),
+  ];
+  // Dedupe by message
+  const seen = new Set<string>();
+  const unique = suggestions.filter((s) => {
+    if (seen.has(s.message)) return false;
+    seen.add(s.message);
+    return true;
+  });
+
+  const mismatch = detectSubstantialCategoryMismatch({
+    title,
+    description,
+    categorySlug,
+    categoryName,
+    confidenceThreshold: policy.substantialMismatchConfidence,
+  });
+
+  res.json({
+    ok: true,
+    analysisSource: "rules",
+    categoryRecommendationMandatory: false,
+    imageCount,
+    mode: policy.mode,
+    substantialMismatch: mismatch.mismatch
+      ? { confidence: mismatch.confidence, suggestion: mismatch.suggested }
+      : null,
+    suggestions: unique.map((s) => ({ ...s, optional: true })),
+    note: "Suggestions are optional. You can keep any reasonable category.",
+  });
+});
+
+/**
+ * Flexa Restaurant menu assist — suggestions only.
+ * Never silently modifies restaurant or menu data.
+ */
+router.post("/flexa-ai/restaurant-assist", requireAuth, flexaAiLimiter, async (req, res): Promise<void> => {
+  const name = clampText(req.body?.name, 200);
+  if (!name) {
+    res.status(400).json({ error: "name required" });
+    return;
+  }
+  const category = clampText(req.body?.category, 120);
+  const cuisineTags = clampText(req.body?.cuisineTags, 200);
+  const language = clampText(req.body?.language || "en", 16) || "en";
+  const details = clampText(req.body?.details, 1200);
+
+  const fallbackCategories = [
+    "Breakfast",
+    "Lunch",
+    "Dinner",
+    "Appetizers",
+    "Main Dishes",
+    "Desserts",
+    "Drinks",
+    "Specials",
+    "Combos",
+  ].filter((c) => !category || c.toLowerCase() !== category.toLowerCase()).slice(0, 4);
+
+  const userPrompt = [
+    `Language: ${language}`,
+    `Dish name: ${name}`,
+    category ? `Category hint: ${category}` : "",
+    cuisineTags ? `Cuisine tags: ${cuisineTags}` : "",
+    details ? `Owner notes (do not invent beyond these): ${details}` : "Owner notes: none — do not invent ingredients.",
+    "Respond with JSON only.",
+  ].filter(Boolean).join("\n");
+
+  try {
+    await assertWithinDailyQuota({
+      userId: req.userId!,
+      capability: "descriptions",
+      isAdmin: Boolean((req.user as { isAdmin?: boolean; isSuperAdmin?: boolean } | undefined)?.isAdmin
+        || (req.user as { isSuperAdmin?: boolean } | undefined)?.isSuperAdmin),
+    });
+  } catch (err: any) {
+    res.status(429).json({ error: err?.message || "AI quota exceeded" });
+    return;
+  }
+
+  if (!isCapabilityEnabled("descriptions")) {
+    res.json({
+      description: "",
+      categorySuggestions: fallbackCategories,
+      notes: ["Flexa AI descriptions are disabled. Category suggestions are rules-based only."],
+      analysisSource: "rules",
+      editable: true,
+    });
+    return;
+  }
+
+  try {
+    const result = await completeText(RESTAURANT_MENU_SYSTEM, userPrompt, { maxTokens: 500, temperature: 0.3 });
+    const raw = String(result.text || "");
+    await recordAiUsage({
+      userId: req.userId!,
+      capability: "descriptions",
+      model: result.model,
+      provider: result.provider,
+      inputChars: userPrompt.length,
+      outputChars: raw.length,
+    });
+    let parsed: { description?: string; categorySuggestions?: string[]; notes?: string[] } = {};
+    try {
+      const start = raw.indexOf("{");
+      const end = raw.lastIndexOf("}");
+      parsed = JSON.parse(start >= 0 && end > start ? raw.slice(start, end + 1) : raw);
+    } catch {
+      parsed = { description: raw.replace(/^["']|["']$/g, "").slice(0, 400), notes: ["Parsed as plain text"] };
+    }
+    res.json({
+      description: String(parsed.description || "").slice(0, 400),
+      categorySuggestions: Array.isArray(parsed.categorySuggestions)
+        ? parsed.categorySuggestions.map(String).slice(0, 5)
+        : fallbackCategories,
+      notes: Array.isArray(parsed.notes) ? parsed.notes.map(String).slice(0, 5) : [],
+      analysisSource: "ai",
+      editable: true,
+      note: "Suggestions are optional. Nothing was saved automatically.",
+    });
+  } catch (err: any) {
+    logger.warn({ err }, "restaurant-assist failed");
+    res.json({
+      description: "",
+      categorySuggestions: fallbackCategories,
+      notes: [
+        "AI assist temporarily unavailable. Suggestions below are rules-based only.",
+        "Do not invent allergens or ingredients without owner confirmation.",
+      ],
+      analysisSource: "rules",
+      editable: true,
+    });
+  }
 });
 
 /** AI product descriptions for sellers. */
@@ -384,5 +570,105 @@ router.post("/flexa-ai/admin-assist", requireAdmin, flexaAiLimiter, async (req, 
     isAdmin: true,
   });
 });
+
+async function handleProductScan(
+  req: import("express").Request,
+  res: import("express").Response,
+  module: "market" | "auto-parts" | "wholesale",
+): Promise<void> {
+  if (!req.file) {
+    res.status(400).json({ error: "No image provided (multipart field 'image')" });
+    return;
+  }
+  const capability: FlexaAiCapability = module === "auto-parts" ? "autoparts" : "image_recognition";
+  if (!isFlexaAiMasterEnabled() || !isCapabilityEnabled(capability)) {
+    res.status(503).json({ error: "AI product scan is disabled", code: "AI_CAPABILITY_DISABLED" });
+    return;
+  }
+  const validated = validateAiImageUpload({ buffer: req.file.buffer, declaredMime: req.file.mimetype });
+  if (!validated.ok) {
+    res.status(400).json({ error: validated.error, code: validated.code });
+    return;
+  }
+  try {
+    await assertWithinDailyQuota({ userId: req.userId!, capability });
+  } catch (err: any) {
+    res.status(429).json({ error: err?.message || "Quota exceeded", code: err?.code || "AI_QUOTA_EXCEEDED" });
+    return;
+  }
+
+  const compressed = compressImageForAi(validated.buffer, validated.mimeType);
+  const language = clampText(req.body?.language || "en", 16) || "en";
+  try {
+    const result = await suggestProductFromImage({
+      image: { mimeType: compressed.mimeType, data: compressed.buffer },
+      language,
+      module,
+      sellerNotes: clampText(req.body?.notes, 800),
+      existingTitle: clampText(req.body?.title, 200),
+      existingDescription: clampText(req.body?.description, 2000),
+    });
+    await recordAiUsage({
+      userId: req.userId!,
+      capability,
+      model: result.model,
+      provider: result.provider,
+      inputChars: validated.byteLength,
+      outputChars: JSON.stringify(result.suggestion).length,
+      feature: `scan_${module}`,
+      success: true,
+    });
+    res.json({
+      ok: true,
+      suggestion: result.suggestion,
+      model: result.model,
+      provider: result.provider,
+      cached: result.cached,
+      applied: false,
+      note: "Suggestions are optional. Nothing was saved — use Apply Suggestions in the client.",
+    });
+  } catch (err: any) {
+    await recordAiUsage({
+      userId: req.userId!,
+      capability,
+      model: "unknown",
+      provider: "gemini",
+      inputChars: validated.byteLength,
+      outputChars: 0,
+      feature: `scan_${module}`,
+      success: false,
+    }).catch(() => undefined);
+    logger.warn({ err: err?.message, module }, "product scan failed");
+    const status = err?.status === 429 ? 429 : err?.code === "AI_NOT_CONFIGURED" ? 503 : 500;
+    res.status(status).json({
+      error: "Image analysis unavailable. Continue manually.",
+      code: err?.code || "AI_ERROR",
+    });
+  }
+}
+
+/** Scan product image for Market / Wholesale listing assist. Never auto-applies. */
+router.post(
+  "/flexa-ai/scan-product",
+  requireAuth,
+  flexaAiLimiter,
+  scanUpload.single("image"),
+  async (req, res): Promise<void> => {
+    const moduleRaw = String(req.body?.module || "market").toLowerCase();
+    const module = moduleRaw === "wholesale" ? "wholesale" : moduleRaw === "auto-parts" ? "auto-parts" : "market";
+    await handleProductScan(req, res, module);
+  },
+);
+
+/** Flexa Auto Parts image / barcode / part-number assist. Never infers vehicle fitment from image alone. */
+router.post(
+  "/flexa-ai/autoparts-scan",
+  requireAuth,
+  flexaAiLimiter,
+  scanUpload.single("image"),
+  async (req, res): Promise<void> => {
+    await handleProductScan(req, res, "auto-parts");
+  },
+);
 
 export default router;

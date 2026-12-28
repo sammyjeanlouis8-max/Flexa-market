@@ -1,44 +1,79 @@
-import { describe, expect, it } from "vitest";
-import { isValidProductVideoUrl, resolveValidProductVideoUrl } from "./boostedDealVideo";
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+  isValidProductVideoUrl,
+  resolveListingProductVideoUrl,
+  resolveValidProductVideoUrl,
+  toPlayableProductVideoUrl,
+} from "./boostedDealVideo";
 
 describe("isValidProductVideoUrl", () => {
   it("accepts http(s) and storage paths", () => {
-    expect(isValidProductVideoUrl("https://cdn.example/v.mp4")).toBe(true);
-    expect(isValidProductVideoUrl("http://cdn.example/v.mp4")).toBe(true);
-    expect(isValidProductVideoUrl("/api/storage/video-stream?key=a")).toBe(true);
-    expect(isValidProductVideoUrl("/api/storage/objects/x")).toBe(true);
-    expect(isValidProductVideoUrl("/objects/foo")).toBe(true);
+    assert.equal(isValidProductVideoUrl("https://cdn.example/v.mp4"), true);
+    assert.equal(isValidProductVideoUrl("http://cdn.example/v.mp4"), true);
+    assert.equal(isValidProductVideoUrl("/api/storage/video-stream?key=a"), true);
+    assert.equal(isValidProductVideoUrl("/api/storage/objects/x"), true);
+    assert.equal(isValidProductVideoUrl("/objects/foo"), true);
   });
 
   it("rejects empty / non-url values", () => {
-    expect(isValidProductVideoUrl(null)).toBe(false);
-    expect(isValidProductVideoUrl(undefined)).toBe(false);
-    expect(isValidProductVideoUrl("")).toBe(false);
-    expect(isValidProductVideoUrl("   ")).toBe(false);
-    expect(isValidProductVideoUrl("not-a-url")).toBe(false);
+    assert.equal(isValidProductVideoUrl(null), false);
+    assert.equal(isValidProductVideoUrl(undefined), false);
+    assert.equal(isValidProductVideoUrl(""), false);
+    assert.equal(isValidProductVideoUrl("   "), false);
+    assert.equal(isValidProductVideoUrl("not-a-url"), false);
   });
 });
 
 describe("resolveValidProductVideoUrl", () => {
   it("prefers boostVideoUrl over listingVideoUrl", () => {
-    expect(
+    assert.equal(
       resolveValidProductVideoUrl({
         boostVideoUrl: "https://cdn.example/boost.mp4",
         listingVideoUrl: "https://cdn.example/listing.mp4",
       }),
-    ).toBe("https://cdn.example/boost.mp4");
+      "https://cdn.example/boost.mp4",
+    );
   });
 
   it("falls back to listingVideoUrl", () => {
-    expect(
+    assert.equal(
       resolveValidProductVideoUrl({
         boostVideoUrl: null,
         listingVideoUrl: "/api/storage/objects/v.mp4",
       }),
-    ).toBe("/api/storage/objects/v.mp4");
+      "/api/storage/objects/v.mp4",
+    );
   });
 
   it("returns null when neither is valid", () => {
-    expect(resolveValidProductVideoUrl({ boostVideoUrl: "bad", listingVideoUrl: "" })).toBe(null);
+    assert.equal(resolveValidProductVideoUrl({ boostVideoUrl: "bad", listingVideoUrl: "" }), null);
+  });
+});
+
+describe("resolveListingProductVideoUrl", () => {
+  it("uses listing video only (not boost promo)", () => {
+    assert.equal(
+      resolveListingProductVideoUrl({
+        listingVideoUrl: "/api/storage/wasabi-image?key=uploads/videos/a.mp4",
+      }),
+      "/api/storage/wasabi-image?key=uploads/videos/a.mp4",
+    );
+  });
+});
+
+describe("toPlayableProductVideoUrl", () => {
+  it("rewrites wasabi-image video keys to video-stream", () => {
+    assert.equal(
+      toPlayableProductVideoUrl("/api/storage/wasabi-image?key=uploads/videos/demo.mp4"),
+      "/api/storage/video-stream?key=uploads%2Fvideos%2Fdemo.mp4",
+    );
+  });
+
+  it("leaves already-streamable URLs alone", () => {
+    assert.equal(
+      toPlayableProductVideoUrl("/api/storage/video-stream?key=a"),
+      "/api/storage/video-stream?key=a",
+    );
   });
 });

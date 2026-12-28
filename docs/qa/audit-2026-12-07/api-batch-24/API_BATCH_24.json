@@ -1,0 +1,861 @@
+{
+  "generatedAt": "2026-12-07T20:06:12.566866+00:00",
+  "batch": "API_BATCH_24",
+  "counts": {
+    "PASS": 81,
+    "FAIL": 4
+  },
+  "total": 85,
+  "results": [
+    {
+      "id": "POST /support/availability",
+      "method": "POST",
+      "path": "/support/availability",
+      "probedPath": "/support/availability",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 45,
+      "notes": "{\"ok\":true,\"available\":true,\"agentsOnline\":0}"
+    },
+    {
+      "id": "POST /support/copilot",
+      "method": "POST",
+      "path": "/support/copilot",
+      "probedPath": "/support/copilot",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 189,
+      "notes": "{\"suggestion\":\"Thank you for contacting Flexa Market Support. I am reviewing your other request and will follow up with verified information shortly.\",\"classifi"
+    },
+    {
+      "id": "POST /support/knowledge",
+      "method": "POST",
+      "path": "/support/knowledge",
+      "probedPath": "/support/knowledge",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 45,
+      "notes": "{\"error\":\"slug, title, and body required\"}"
+    },
+    {
+      "id": "POST /support/threads",
+      "method": "POST",
+      "path": "/support/threads",
+      "probedPath": "/support/threads",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 44,
+      "notes": "{\"error\":\"Subject too short\"}"
+    },
+    {
+      "id": "POST /support/threads/:id/assign",
+      "method": "POST",
+      "path": "/support/threads/:id/assign",
+      "probedPath": "/support/threads/1/assign",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 111,
+      "notes": "{\"ok\":true}"
+    },
+    {
+      "id": "POST /support/threads/:id/claim",
+      "method": "POST",
+      "path": "/support/threads/:id/claim",
+      "probedPath": "/support/threads/1/claim",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 76,
+      "notes": "{\"ok\":true,\"assignedAdminId\":1,\"assignedAdminName\":\"Fanfan\"}"
+    },
+    {
+      "id": "POST /support/threads/:id/close",
+      "method": "POST",
+      "path": "/support/threads/:id/close",
+      "probedPath": "/support/threads/1/close",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 77,
+      "notes": "{\"ok\":true}"
+    },
+    {
+      "id": "POST /support/threads/:id/messages",
+      "method": "POST",
+      "path": "/support/threads/:id/messages",
+      "probedPath": "/support/threads/1/messages",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 42,
+      "notes": "{\"error\":\"Message required\"}"
+    },
+    {
+      "id": "POST /support/threads/:id/priority",
+      "method": "POST",
+      "path": "/support/threads/:id/priority",
+      "probedPath": "/support/threads/1/priority",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 43,
+      "notes": "{\"error\":\"priority must be normal|high|urgent\"}"
+    },
+    {
+      "id": "POST /support/threads/:id/rate",
+      "method": "POST",
+      "path": "/support/threads/:id/rate",
+      "probedPath": "/support/threads/1/rate",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 50,
+      "notes": "{\"error\":\"rating must be 1\u20135\"}"
+    },
+    {
+      "id": "POST /support/threads/:id/release",
+      "method": "POST",
+      "path": "/support/threads/:id/release",
+      "probedPath": "/support/threads/1/release",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 78,
+      "notes": "{\"ok\":true}"
+    },
+    {
+      "id": "POST /support/threads/:id/reopen",
+      "method": "POST",
+      "path": "/support/threads/:id/reopen",
+      "probedPath": "/support/threads/1/reopen",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 89,
+      "notes": "{\"ok\":true}"
+    },
+    {
+      "id": "POST /transactions/:id/cancel",
+      "method": "POST",
+      "path": "/transactions/:id/cancel",
+      "probedPath": "/transactions/1/cancel",
+      "status": 409,
+      "verdict": "PASS",
+      "ms": 68,
+      "notes": "{\"error\":\"Deja kansele\"}"
+    },
+    {
+      "id": "POST /tv/broadcast/heartbeat",
+      "method": "POST",
+      "path": "/tv/broadcast/heartbeat",
+      "probedPath": "/tv/broadcast/heartbeat",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 39,
+      "notes": "{\"ok\":true,\"state\":\"stopped\",\"viewerCount\":0}"
+    },
+    {
+      "id": "POST /tv/programs/:id/view",
+      "method": "POST",
+      "path": "/tv/programs/:id/view",
+      "probedPath": "/tv/programs/1/view",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 65,
+      "notes": "{\"ok\":true}"
+    },
+    {
+      "id": "POST /upload",
+      "method": "POST",
+      "path": "/upload",
+      "probedPath": "/upload",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 51,
+      "notes": "{\"error\":\"No file provided. Send the file in a multipart field named 'file'.\"}"
+    },
+    {
+      "id": "PUT /users/:id",
+      "method": "PUT",
+      "path": "/users/:id",
+      "probedPath": "/users/1",
+      "status": 500,
+      "verdict": "FAIL",
+      "ms": 58,
+      "notes": "{\"error\":\"Internal server error\"}"
+    },
+    {
+      "id": "DELETE /users/:id/block",
+      "method": "DELETE",
+      "path": "/users/:id/block",
+      "probedPath": "/users/1/block",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 59,
+      "notes": "{\"blocked\":false}"
+    },
+    {
+      "id": "POST /users/:id/block",
+      "method": "POST",
+      "path": "/users/:id/block",
+      "probedPath": "/users/1/block",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 49,
+      "notes": "{\"error\":\"Invalid user\"}"
+    },
+    {
+      "id": "DELETE /users/:id/follow",
+      "method": "DELETE",
+      "path": "/users/:id/follow",
+      "probedPath": "/users/1/follow",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 59,
+      "notes": "{\"message\":\"Unfollowed\"}"
+    },
+    {
+      "id": "POST /users/:id/follow",
+      "method": "POST",
+      "path": "/users/:id/follow",
+      "probedPath": "/users/1/follow",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 42,
+      "notes": "{\"error\":\"Cannot follow yourself\"}"
+    },
+    {
+      "id": "DELETE /users/me",
+      "method": "DELETE",
+      "path": "/users/me",
+      "probedPath": "/users/me",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 43,
+      "notes": "{\"error\":\"password is required\"}"
+    },
+    {
+      "id": "POST /users/me/phone-change-confirm",
+      "method": "POST",
+      "path": "/users/me/phone-change-confirm",
+      "probedPath": "/users/me/phone-change-confirm",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 42,
+      "notes": "{\"error\":\"K\u00f2d obligatwa\"}"
+    },
+    {
+      "id": "POST /users/me/phone-change-request",
+      "method": "POST",
+      "path": "/users/me/phone-change-request",
+      "probedPath": "/users/me/phone-change-request",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 46,
+      "notes": "{\"error\":\"Nimewo telef\u00f2n pa valid\"}"
+    },
+    {
+      "id": "POST /users/me/phone-verify-confirm",
+      "method": "POST",
+      "path": "/users/me/phone-verify-confirm",
+      "probedPath": "/users/me/phone-verify-confirm",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 44,
+      "notes": "{\"error\":\"K\u00f2d obligatwa\"}"
+    },
+    {
+      "id": "POST /users/me/phone-verify-request",
+      "method": "POST",
+      "path": "/users/me/phone-verify-request",
+      "probedPath": "/users/me/phone-verify-request",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 57,
+      "notes": "{\"ok\":true,\"alreadyVerified\":true,\"maskedEmail\":\"je***@gmail.com\"}"
+    },
+    {
+      "id": "PATCH /users/me/pickup-schedule",
+      "method": "PATCH",
+      "path": "/users/me/pickup-schedule",
+      "probedPath": "/users/me/pickup-schedule",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 47,
+      "notes": "{\"error\":\"schedule must be an array\"}"
+    },
+    {
+      "id": "PUT /users/me/preferences",
+      "method": "PUT",
+      "path": "/users/me/preferences",
+      "probedPath": "/users/me/preferences",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 48,
+      "notes": "{\"error\":\"No valid preference fields provided\"}"
+    },
+    {
+      "id": "DELETE /video-saves/:listingId",
+      "method": "DELETE",
+      "path": "/video-saves/:listingId",
+      "probedPath": "/video-saves/1",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 54,
+      "notes": "{\"message\":\"Removed\",\"saved\":false}"
+    },
+    {
+      "id": "POST /video-saves/:listingId",
+      "method": "POST",
+      "path": "/video-saves/:listingId",
+      "probedPath": "/video-saves/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 63,
+      "notes": "{\"error\":\"Listing not found\"}"
+    },
+    {
+      "id": "POST /videos/:id/buy-click",
+      "method": "POST",
+      "path": "/videos/:id/buy-click",
+      "probedPath": "/videos/1/buy-click",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 60,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "POST /videos/:id/impression",
+      "method": "POST",
+      "path": "/videos/:id/impression",
+      "probedPath": "/videos/1/impression",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 53,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "PUT /videos/profile/me",
+      "method": "PUT",
+      "path": "/videos/profile/me",
+      "probedPath": "/videos/profile/me",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 59,
+      "notes": "{\"error\":\"No video profile fields to update\"}"
+    },
+    {
+      "id": "POST /wallet/admin/credit",
+      "method": "POST",
+      "path": "/wallet/admin/credit",
+      "probedPath": "/wallet/admin/credit",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 46,
+      "notes": "{\"error\":\"userId ak amountUsd obligatwa\"}"
+    },
+    {
+      "id": "POST /wallet/admin/settings",
+      "method": "POST",
+      "path": "/wallet/admin/settings",
+      "probedPath": "/wallet/admin/settings",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 57,
+      "notes": "{\"rateHtgToUsd\":140,\"cashoutRateHtgToUsd\":134,\"rateDopToUsd\":60,\"bonusPct\":0,\"moncashPlatformNumber\":\"\"}"
+    },
+    {
+      "id": "POST /wallet/admin/stripe-retry",
+      "method": "POST",
+      "path": "/wallet/admin/stripe-retry",
+      "probedPath": "/wallet/admin/stripe-retry",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 43,
+      "notes": "{\"error\":\"userId obligatwa\"}"
+    },
+    {
+      "id": "POST /wallet/cross-app",
+      "method": "POST",
+      "path": "/wallet/cross-app",
+      "probedPath": "/wallet/cross-app",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 52,
+      "notes": "{\"error\":\"Invalid input\"}"
+    },
+    {
+      "id": "POST /wallet/cross-app/preview",
+      "method": "POST",
+      "path": "/wallet/cross-app/preview",
+      "probedPath": "/wallet/cross-app/preview",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 51,
+      "notes": "{\"error\":\"Invalid input\"}"
+    },
+    {
+      "id": "POST /wallet/cross-app/search",
+      "method": "POST",
+      "path": "/wallet/cross-app/search",
+      "probedPath": "/wallet/cross-app/search",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 55,
+      "notes": "{\"error\":\"Query must contain 2 to 100 characters\"}"
+    },
+    {
+      "id": "POST /wallet/haiti/admin/reconcile-transaction/:transactionId",
+      "method": "POST",
+      "path": "/wallet/haiti/admin/reconcile-transaction/:transactionId",
+      "probedPath": "/wallet/haiti/admin/reconcile-transaction/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 50,
+      "notes": "{\"error\":\"Tranzaksyon MonCash pa jwenn\"}"
+    },
+    {
+      "id": "POST /wallet/haiti/admin/reconcile/:userId",
+      "method": "POST",
+      "path": "/wallet/haiti/admin/reconcile/:userId",
+      "probedPath": "/wallet/haiti/admin/reconcile/1",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 2708,
+      "notes": "{\"checked\":4,\"credited\":0,\"providerResults\":[{\"transactionId\":2056,\"providerOrderId\":\"BZK_production_d5727f2b_1789499636902_gh8j\",\"providerStatus\":\"pending\",\"ve"
+    },
+    {
+      "id": "POST /wallet/haiti/initiate",
+      "method": "POST",
+      "path": "/wallet/haiti/initiate",
+      "probedPath": "/wallet/haiti/initiate",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 42,
+      "notes": "{\"error\":\"provider must be moncash or natcash\"}"
+    },
+    {
+      "id": "POST /wallet/haiti/quote",
+      "method": "POST",
+      "path": "/wallet/haiti/quote",
+      "probedPath": "/wallet/haiti/quote",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 46,
+      "notes": "{\"error\":\"direction and provider are required\"}"
+    },
+    {
+      "id": "POST /wallet/haiti/reconcile",
+      "method": "POST",
+      "path": "/wallet/haiti/reconcile",
+      "probedPath": "/wallet/haiti/reconcile",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 52,
+      "notes": "{\"checked\":4,\"credited\":0,\"providerResults\":[{\"transactionId\":2056,\"providerOrderId\":\"BZK_production_d5727f2b_1789499636902_gh8j\",\"providerStatus\":\"pending\",\"ve"
+    },
+    {
+      "id": "POST /wallet/p2p",
+      "method": "POST",
+      "path": "/wallet/p2p",
+      "probedPath": "/wallet/p2p",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 46,
+      "notes": "{\"error\":\"Invalid input\"}"
+    },
+    {
+      "id": "POST /wallet/p2p/preview",
+      "method": "POST",
+      "path": "/wallet/p2p/preview",
+      "probedPath": "/wallet/p2p/preview",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 43,
+      "notes": "{\"error\":\"Invalid input\"}"
+    },
+    {
+      "id": "POST /wallet/promo/convert",
+      "method": "POST",
+      "path": "/wallet/promo/convert",
+      "probedPath": "/wallet/promo/convert",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 49,
+      "notes": "{\"error\":\"Pa gen balans debloke pou konv\u00e8ti\"}"
+    },
+    {
+      "id": "POST /wallet/promo/unlock",
+      "method": "POST",
+      "path": "/wallet/promo/unlock",
+      "probedPath": "/wallet/promo/unlock",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 94,
+      "notes": "{\"error\":\"Pa gen promo pou debloke kounye a\",\"toNextUnlock\":13.56}"
+    },
+    {
+      "id": "POST /wallet/redeem-card",
+      "method": "POST",
+      "path": "/wallet/redeem-card",
+      "probedPath": "/wallet/redeem-card",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 43,
+      "notes": "{\"error\":\"Antre k\u00f2d la\"}"
+    },
+    {
+      "id": "POST /wallet/topup/card/session",
+      "method": "POST",
+      "path": "/wallet/topup/card/session",
+      "probedPath": "/wallet/topup/card/session",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 44,
+      "notes": "{\"error\":\"Montan minim\u00f2m se $1.00 USD\"}"
+    },
+    {
+      "id": "POST /wallet/topup/confirm",
+      "method": "POST",
+      "path": "/wallet/topup/confirm",
+      "probedPath": "/wallet/topup/confirm",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 49,
+      "notes": "{\"error\":\"paymentRef ak action obligatwa\"}"
+    },
+    {
+      "id": "POST /wallet/topup/initiate",
+      "method": "POST",
+      "path": "/wallet/topup/initiate",
+      "probedPath": "/wallet/topup/initiate",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 55,
+      "notes": "{\"error\":\"Montan minim\u00f2m se 100 HTG\"}"
+    },
+    {
+      "id": "POST /wallet/topup/submit-proof",
+      "method": "POST",
+      "path": "/wallet/topup/submit-proof",
+      "probedPath": "/wallet/topup/submit-proof",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 39,
+      "notes": "{\"error\":\"paymentRef obligatwa\"}"
+    },
+    {
+      "id": "DELETE /wholesale/blocks/:blockedId",
+      "method": "DELETE",
+      "path": "/wholesale/blocks/:blockedId",
+      "probedPath": "/wholesale/blocks/1",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 47,
+      "notes": "{\"ok\":true}"
+    },
+    {
+      "id": "POST /wholesale/compare",
+      "method": "POST",
+      "path": "/wholesale/compare",
+      "probedPath": "/wholesale/compare",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 39,
+      "notes": "{\"error\":\"Invalid product id\"}"
+    },
+    {
+      "id": "DELETE /wholesale/compare/:productId",
+      "method": "DELETE",
+      "path": "/wholesale/compare/:productId",
+      "probedPath": "/wholesale/compare/1",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 40,
+      "notes": "{\"ok\":true}"
+    },
+    {
+      "id": "POST /wholesale/conversations",
+      "method": "POST",
+      "path": "/wholesale/conversations",
+      "probedPath": "/wholesale/conversations",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 39,
+      "notes": "{\"error\":\"Invalid seller\"}"
+    },
+    {
+      "id": "POST /wholesale/disputes",
+      "method": "POST",
+      "path": "/wholesale/disputes",
+      "probedPath": "/wholesale/disputes",
+      "status": 501,
+      "verdict": "FAIL",
+      "ms": 44,
+      "notes": "{\"error\":\"Open a Market support chat \u2014 wholesale disputes are not filed as online tickets.\"}"
+    },
+    {
+      "id": "POST /wholesale/favorites",
+      "method": "POST",
+      "path": "/wholesale/favorites",
+      "probedPath": "/wholesale/favorites",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 39,
+      "notes": "{\"error\":\"Invalid product id\"}"
+    },
+    {
+      "id": "DELETE /wholesale/favorites/:productId",
+      "method": "DELETE",
+      "path": "/wholesale/favorites/:productId",
+      "probedPath": "/wholesale/favorites/1",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 49,
+      "notes": "{\"ok\":true}"
+    },
+    {
+      "id": "POST /wholesale/inquiries",
+      "method": "POST",
+      "path": "/wholesale/inquiries",
+      "probedPath": "/wholesale/inquiries",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 43,
+      "notes": "{\"error\":\"Invalid seller\"}"
+    },
+    {
+      "id": "PATCH /wholesale/inquiries/:id",
+      "method": "PATCH",
+      "path": "/wholesale/inquiries/:id",
+      "probedPath": "/wholesale/inquiries/1",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 75,
+      "notes": "{\"inquiry\":{\"id\":1,\"buyerId\":1,\"sellerId\":1,\"productId\":1,\"qty\":10,\"message\":\"\ud83d\udce6 Rice 50lb bags\",\"status\":\"open\",\"conversationId\":75,\"createdAt\":\"2026-11-25T19:4"
+    },
+    {
+      "id": "PATCH /wholesale/inventory/:id",
+      "method": "PATCH",
+      "path": "/wholesale/inventory/:id",
+      "probedPath": "/wholesale/inventory/1",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 78,
+      "notes": "{\"inventory\":{\"id\":1,\"warehouseId\":1,\"productId\":1,\"stockQuantity\":0,\"updatedAt\":\"2026-12-07T20:06:10.915Z\"}}"
+    },
+    {
+      "id": "POST /wholesale/notifications/read",
+      "method": "POST",
+      "path": "/wholesale/notifications/read",
+      "probedPath": "/wholesale/notifications/read",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 44,
+      "notes": "{\"ok\":true}"
+    },
+    {
+      "id": "POST /wholesale/orders/:id/confirm-delivered",
+      "method": "POST",
+      "path": "/wholesale/orders/:id/confirm-delivered",
+      "probedPath": "/wholesale/orders/1/confirm-delivered",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 48,
+      "notes": "{\"error\":\"Order not found\"}"
+    },
+    {
+      "id": "POST /wholesale/orders/:id/disputes",
+      "method": "POST",
+      "path": "/wholesale/orders/:id/disputes",
+      "probedPath": "/wholesale/orders/1/disputes",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 56,
+      "notes": "{\"error\":\"Reason required\"}"
+    },
+    {
+      "id": "POST /wholesale/orders/:id/review",
+      "method": "POST",
+      "path": "/wholesale/orders/:id/review",
+      "probedPath": "/wholesale/orders/1/review",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 58,
+      "notes": "{\"error\":\"Order not found\"}"
+    },
+    {
+      "id": "POST /wholesale/orders/:id/ship",
+      "method": "POST",
+      "path": "/wholesale/orders/:id/ship",
+      "probedPath": "/wholesale/orders/1/ship",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 48,
+      "notes": "{\"error\":\"Order not found\"}"
+    },
+    {
+      "id": "PATCH /wholesale/orders/:id/status",
+      "method": "PATCH",
+      "path": "/wholesale/orders/:id/status",
+      "probedPath": "/wholesale/orders/1/status",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 38,
+      "notes": "{\"error\":\"Invalid order status\"}"
+    },
+    {
+      "id": "POST /wholesale/products",
+      "method": "POST",
+      "path": "/wholesale/products",
+      "probedPath": "/wholesale/products",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 40,
+      "notes": "{\"error\":\"Title and a valid wholesale package price are required\"}"
+    },
+    {
+      "id": "PATCH /wholesale/products/:id",
+      "method": "PATCH",
+      "path": "/wholesale/products/:id",
+      "probedPath": "/wholesale/products/1",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 106,
+      "notes": "{\"product\":{\"id\":1,\"title\":\"Rice 50lb bags\",\"description\":\"Premium long-grain rice in 50lb bags. Warehouse pickup in Delmas. Chat to confirm MOQ and delivery.\","
+    },
+    {
+      "id": "POST /wholesale/quotations",
+      "method": "POST",
+      "path": "/wholesale/quotations",
+      "probedPath": "/wholesale/quotations",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 39,
+      "notes": "{\"error\":\"Valid buyerId is required\"}"
+    },
+    {
+      "id": "PATCH /wholesale/quotations/:id",
+      "method": "PATCH",
+      "path": "/wholesale/quotations/:id",
+      "probedPath": "/wholesale/quotations/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 57,
+      "notes": "{\"error\":\"Quotation not found\"}"
+    },
+    {
+      "id": "POST /wholesale/quotations/:id/duplicate",
+      "method": "POST",
+      "path": "/wholesale/quotations/:id/duplicate",
+      "probedPath": "/wholesale/quotations/1/duplicate",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 50,
+      "notes": "{\"error\":\"Quotation not found\"}"
+    },
+    {
+      "id": "POST /wholesale/quotations/:id/payment-request",
+      "method": "POST",
+      "path": "/wholesale/quotations/:id/payment-request",
+      "probedPath": "/wholesale/quotations/1/payment-request",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 52,
+      "notes": "{\"error\":\"Quotation not found\"}"
+    },
+    {
+      "id": "POST /wholesale/quotations/:id/respond",
+      "method": "POST",
+      "path": "/wholesale/quotations/:id/respond",
+      "probedPath": "/wholesale/quotations/1/respond",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 59,
+      "notes": "{\"error\":\"Quotation not found\"}"
+    },
+    {
+      "id": "POST /wholesale/quote-requests",
+      "method": "POST",
+      "path": "/wholesale/quote-requests",
+      "probedPath": "/wholesale/quote-requests",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 42,
+      "notes": "{\"error\":\"Invalid seller\"}"
+    },
+    {
+      "id": "POST /wholesale/reviews/:id/reply",
+      "method": "POST",
+      "path": "/wholesale/reviews/:id/reply",
+      "probedPath": "/wholesale/reviews/1/reply",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 63,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "POST /wholesale/seller/documents",
+      "method": "POST",
+      "path": "/wholesale/seller/documents",
+      "probedPath": "/wholesale/seller/documents",
+      "status": 501,
+      "verdict": "FAIL",
+      "ms": 38,
+      "notes": "{\"error\":\"Upload KYC via /wholesale/verification (Seller Identity) \u2014 not a separate docs dump.\"}"
+    },
+    {
+      "id": "DELETE /wholesale/seller/documents/:id",
+      "method": "DELETE",
+      "path": "/wholesale/seller/documents/:id",
+      "probedPath": "/wholesale/seller/documents/1",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 38,
+      "notes": "{\"ok\":true}"
+    },
+    {
+      "id": "PUT /wholesale/seller/settings",
+      "method": "PUT",
+      "path": "/wholesale/seller/settings",
+      "probedPath": "/wholesale/seller/settings",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 132,
+      "notes": "{\"error\":\"Invalid seller settings\"}"
+    },
+    {
+      "id": "POST /wholesale/seller/team",
+      "method": "POST",
+      "path": "/wholesale/seller/team",
+      "probedPath": "/wholesale/seller/team",
+      "status": 501,
+      "verdict": "FAIL",
+      "ms": 104,
+      "notes": "{\"error\":\"Team invites are not enabled for Wholesale yet.\"}"
+    },
+    {
+      "id": "DELETE /wholesale/seller/team/:id",
+      "method": "DELETE",
+      "path": "/wholesale/seller/team/:id",
+      "probedPath": "/wholesale/seller/team/1",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 102,
+      "notes": "{\"ok\":true}"
+    },
+    {
+      "id": "POST /wholesale/warehouses",
+      "method": "POST",
+      "path": "/wholesale/warehouses",
+      "probedPath": "/wholesale/warehouses",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 202,
+      "notes": "{\"error\":\"Warehouse name, country, and city are required\"}"
+    },
+    {
+      "id": "PATCH /wholesale/warehouses/:id",
+      "method": "PATCH",
+      "path": "/wholesale/warehouses/:id",
+      "probedPath": "/wholesale/warehouses/1",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 182,
+      "notes": "{\"warehouse\":{\"id\":1,\"sellerId\":1,\"sellerName\":null,\"name\":\"Flexa Delmas Depot\",\"country\":\"Haiti\",\"region\":null,\"city\":\"Delmas\",\"address\":\"Blvd Toussaint, Delma"
+    }
+  ]
+}

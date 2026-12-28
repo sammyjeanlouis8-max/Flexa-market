@@ -43,7 +43,9 @@ async function getCredentials() {
     headers: { Accept: "application/json", "X-Replit-Token": xReplitToken },
   });
 
-  const data = await response.json();
+  const data = (await response.json()) as {
+    items?: Array<{ settings?: { publishable?: string; secret?: string; webhook_secret?: string } }>;
+  };
   const conn = data.items?.[0];
 
   if (!conn?.settings?.publishable || !conn?.settings?.secret) {

@@ -5,15 +5,16 @@ import {
   supportMessagesTable,
   adminMessagesTable,
   usersTable,
-  notificationsTable,
   adminLogsTable,
   transactionsTable,
+  stripeRefundLedgerTable,
   listingsTable,
   supportKnowledgeTable,
 } from "@workspace/db";
 import { eq, and, or, desc, sql, inArray, ne } from "drizzle-orm";
-import { requireAuth, requireAdmin, requireSuperAdmin, requireRole, hasRole, isAdminAccessSuspended } from "../middlewares/auth";
+import { requireAuth, requireAdmin, requireSuperAdmin, requireRole, hasRole, getRole, isAdminAccessSuspended } from "../middlewares/auth";
 import { sendPushToUser } from "../lib/push";
+import { notifyStaffSupport, supportRecipientAllowed, escalationRecipientAllowed } from "../lib/staffSupportAlerts";
 import {
   emitSupportMessage,
   emitSupportUpdate,
@@ -126,25 +127,14 @@ function parseSendMessage(body: any):
   };
 }
 
-/**
- * Helper: pull admin/super-admin ids for notification broadcasts.
- * When `userCountry` is provided the result is scoped.
- */
-async function getAdminIds(userCountry?: string | null): Promise<number[]> {
-  const rows = await db
-    .select({ id: usersTable.id, isSuperAdmin: usersTable.isSuperAdmin, adminScopeCountry: usersTable.adminScopeCountry })
-    .from(usersTable)
-    .where(or(eq(usersTable.isAdmin, true), eq(usersTable.isSuperAdmin, true)));
-
-  if (!userCountry) return rows.map((r) => r.id);
-
-  return rows
-    .filter((r) =>
-      r.isSuperAdmin ||
-      !r.adminScopeCountry ||
-      r.adminScopeCountry === userCountry,
-    )
-    .map((r) => r.id);
+/** Only active staff in the customer's scope; Super Admin receives explicit escalations. */
+async function getSupportRecipientIds(owner: typeof usersTable.$inferSelect | undefined, assignedId?: number | null): Promise<number[]> {
+  if (!owner) return [];
+  const candidates = await db.select().from(usersTable).where(assignedId
+    ? eq(usersTable.id, assignedId)
+    : or(eq(usersTable.isAdmin, true), eq(usersTable.isSuperAdmin, true),
+         inArray(usersTable.role, ["support", "moderator", "admin", "superadmin"])));
+  return candidates.filter(staff => supportRecipientAllowed(staff, owner, assignedId != null)).map(staff => staff.id);
 }
 
 async function getScopedOwnerIds(admin: typeof usersTable.$inferSelect): Promise<number[]> {
@@ -320,10 +310,26 @@ router.post("/support/threads", requireAuth, async (req, res): Promise<void> => 
   const { subject, message } = parsed;
   const now = new Date();
 
+  const rawOrderId = Number((req.body as any)?.relatedOrderId ?? (req.body as any)?.orderId);
+  let linkedOrderId: number | null =
+    Number.isFinite(rawOrderId) && rawOrderId > 0 ? rawOrderId : null;
+  if (linkedOrderId != null) {
+    const [owned] = await db
+      .select({ id: transactionsTable.id })
+      .from(transactionsTable)
+      .where(and(eq(transactionsTable.id, linkedOrderId), eq(transactionsTable.userId, req.userId!)))
+      .limit(1);
+    if (!owned) {
+      res.status(403).json({ error: "Order not found for this account" });
+      return;
+    }
+  }
+
   const [sender] = await db.select().from(usersTable).where(eq(usersTable.id, req.userId!));
   const classified = classifySupportTicket({ subject, message });
   const ops = await getSupportOpsSnapshot(classified.priority);
-  const assignedAdminId = await pickAgentForRouting(classified.category);
+  const eligibleAdminIds = await getSupportRecipientIds(sender);
+  const assignedAdminId = await pickAgentForRouting(classified.category, eligibleAdminIds);
 
   const [thread] = await db
     .insert(supportThreadsTable)
@@ -341,7 +347,7 @@ router.post("/support/threads", requireAuth, async (req, res): Promise<void> => 
       assignedAdminId: assignedAdminId ?? null,
       estimatedResponseMinutes: ops.eta.minutesMax,
       estimatedResponseLabel: ops.eta.label,
-      relatedOrderId: classified.relatedOrderHint,
+      relatedOrderId: linkedOrderId ?? classified.relatedOrderHint,
     } as any)
     .returning();
 
@@ -388,39 +394,17 @@ router.post("/support/threads", requireAuth, async (req, res): Promise<void> => 
     createdAt: thread.createdAt,
   }).catch((err) => logger.warn({ err }, "ticket confirmation fan-out failed"));
 
-  // Notify scope-relevant admins.
-  const adminIds = await getAdminIds(sender?.country);
-  if (adminIds.length > 0) {
-    await db
-      .insert(notificationsTable)
-      .values(adminIds.map((aid) => ({ userId: aid, actorId: req.userId!, type: "support" })))
-      .catch(() => {});
-    for (const aid of adminIds) {
-      void sendPushToUser(aid, {
-        title: "Nouvo demand sipò",
-        body: `#${ticketRef}: ${subject.length > 100 ? subject.slice(0, 97) + "..." : subject}`,
-        url: `/admin/live-support?thread=${thread.id}`,
-        tag: `support-${thread.id}`,
-      });
-    }
-  }
+  // Notify only the assigned agent, otherwise the authorized support queue.
+  const adminIds = assignedAdminId ? [assignedAdminId] : eligibleAdminIds;
+  await Promise.all(adminIds.map(aid => notifyStaffSupport({
+    userId: aid, actorId: req.userId!, threadId: thread.id, type: "support",
+    title: "Nouvo demand sipò",
+    body: `Nouvo demand sipò #${ticketRef}`,
+  })));
 
-  // Real-time: notify admins of new thread
-  emitNewSupportThread({
-    id: thread.id,
-    ticketRef,
-    subject: thread.subject,
-    userId: thread.userId,
-    userName: sender?.name ?? "Unknown",
-    userAvatar: sender?.avatar ?? null,
-    country: thread.country,
-    status: assignedAdminId ? "in_progress" : "open",
-    priority: classified.priority,
-    category: classified.category,
-    assignedAdminId: assignedAdminId ?? null,
-    estimatedResponseLabel: ops.eta.label,
-    createdAt: thread.createdAt.toISOString(),
-  });
+  // Shared socket room is a cache invalidation signal, not a staff alert.
+  // The scoped API and the notification inbox provide authorized details.
+  emitNewSupportThread({});
 
   res.status(201).json({
     id: thread.id,
@@ -787,26 +771,14 @@ router.post("/support/threads/:id/messages", requireAuth, async (req, res): Prom
       tag: `support-${id}-${msg.id}`,
     });
   } else {
-    const [threadUser] = await db.select({ country: usersTable.country }).from(usersTable).where(eq(usersTable.id, thread.userId));
-    const notifyIds = new Set<number>();
-    if (thread.assignedAdminId) notifyIds.add(thread.assignedAdminId);
-    else {
-      for (const aid of await getAdminIds(threadUser?.country)) notifyIds.add(aid);
-    }
-    if (notifyIds.size > 0) {
-      await db
-        .insert(notificationsTable)
-        .values([...notifyIds].map((aid) => ({ userId: aid, actorId: req.userId!, type: "support" })))
-        .catch(() => {});
-      for (const aid of notifyIds) {
-        void sendPushToUser(aid, {
-          title: `Nouvo mesaj sipò #${id}`,
-          body: parsed.content.length > 120 ? parsed.content.slice(0, 117) + "..." : parsed.content,
-          url: `/admin/live-support?thread=${id}`,
-          tag: `support-msg-${id}`,
-        });
-      }
-    }
+    const [threadUser] = await db.select().from(usersTable).where(eq(usersTable.id, thread.userId));
+    const assignedRecipients = await getSupportRecipientIds(threadUser, thread.assignedAdminId);
+    const notifyIds = assignedRecipients.length ? assignedRecipients : await getSupportRecipientIds(threadUser);
+    await Promise.all(notifyIds.map(aid => notifyStaffSupport({
+      userId: aid, actorId: req.userId!, threadId: id, type: "support",
+      title: `Nouvo mesaj sipò #${id}`,
+      body: `Nouvo mesaj sipò #${id}`,
+    })));
   }
 
   res.status(201).json(msgPayload);
@@ -904,6 +876,7 @@ router.post("/support/threads/:id/assign", requireRole("admin"), async (req, res
   }
 
   let assignedAdminName: string | null = null;
+  let assignedToSuperAdmin = false;
   if (adminId !== null) {
     const [admin] = await db
       .select()
@@ -914,14 +887,28 @@ router.post("/support/threads/:id/assign", requireRole("admin"), async (req, res
       return;
     }
     assignedAdminName = admin.name;
+    assignedToSuperAdmin = getRole(admin) === "superadmin";
   }
 
-  await db
+  if (adminId === thread.assignedAdminId) { res.json({ok:true}); return; }
+  const changed = await db
     .update(supportThreadsTable)
     .set({ assignedAdminId: adminId })
-    .where(eq(supportThreadsTable.id, id));
+    .where(and(eq(supportThreadsTable.id, id), sql`${supportThreadsTable.assignedAdminId} IS NOT DISTINCT FROM ${thread.assignedAdminId}::int`))
+    .returning({ id: supportThreadsTable.id });
+  if (!changed.length) { res.status(409).json({error:"Assignment changed; refresh the ticket"}); return; }
   await db.insert(adminLogsTable).values({ adminId: req.userId!, action: "support_assign", targetType: "support_thread", targetId: id, details: `Assigned support thread to ${adminId ?? "unassigned"}` }).catch(() => {});
-  if (adminId !== null && adminId !== req.userId) await db.insert(notificationsTable).values({ userId: adminId, actorId: req.userId!, type: "support_assignment", message: `You were assigned support thread #${id}` }).catch(() => {});
+  if (adminId !== null) {
+    const recipients = assignedToSuperAdmin
+      ? (await db.select().from(usersTable).where(or(eq(usersTable.isSuperAdmin,true),eq(usersTable.role,"superadmin"))))
+        .filter(escalationRecipientAllowed)
+        .map(staff=>staff.id)
+      : adminId === req.userId ? [] : [adminId];
+    await Promise.all(recipients.map(userId => notifyStaffSupport({
+      userId, actorId: req.userId!, threadId: id, type: "support_assignment",
+      title: "Dosye sipò transfere", body: `Dosye sipò #${id} mande verifikasyon.`,
+    })));
+  }
   emitSupportUpdate(id, { threadId: id, assignedAdminId: adminId, assignedAdminName });
   res.json({ ok: true });
 });
@@ -1120,8 +1107,9 @@ router.get("/support/threads/:id/customer", requireRole("support"), async (req, 
   const orders = await db
     .select({
       id: transactionsTable.id,
-      status: transactionsTable.status,
-      amount: transactionsTable.amount,
+      status: transactionsTable.orderStatus,
+      amount: transactionsTable.buyerTotal,
+      fallbackAmount: transactionsTable.amount,
       createdAt: transactionsTable.createdAt,
       listingTitle: listingsTable.title,
       listingId: listingsTable.id,
@@ -1160,7 +1148,7 @@ router.get("/support/threads/:id/customer", requireRole("support"), async (req, 
       id: o.id,
       orderRef: `#FM-${String(o.id).padStart(6, "0")}`,
       status: o.status,
-      total: o.amount,
+      total: o.amount ?? o.fallbackAmount,
       listingTitle: o.listingTitle ?? null,
       listingId: o.listingId ?? null,
       createdAt: o.createdAt?.toISOString?.() ?? null,
@@ -1181,12 +1169,19 @@ router.get("/support/orders/:orderId", requireRole("support"), async (req, res):
   const [order] = await db
     .select({
       id: transactionsTable.id,
-      status: transactionsTable.status,
+      paymentStatus: transactionsTable.paymentStatus,
+      orderStatus: transactionsTable.orderStatus,
       amount: transactionsTable.amount,
+      buyerTotal: transactionsTable.buyerTotal,
       userId: transactionsTable.userId,
       sellerUserId: transactionsTable.sellerUserId,
+      deliveredAt: transactionsTable.deliveredAt,
+      buyerConfirmedAt: transactionsTable.buyerConfirmedAt,
+      stripePaymentIntentId: transactionsTable.stripePaymentIntentId,
+      stripeCheckoutSessionId: transactionsTable.stripeCheckoutSessionId,
       createdAt: transactionsTable.createdAt,
       listingTitle: listingsTable.title,
+      listingId: listingsTable.id,
     })
     .from(transactionsTable)
     .leftJoin(listingsTable, eq(transactionsTable.listingId, listingsTable.id))
@@ -1198,12 +1193,59 @@ router.get("/support/orders/:orderId", requireRole("support"), async (req, res):
     res.status(403).json({ error: "Order does not belong to this customer" });
     return;
   }
+
+  const refunds = await db
+    .select({
+      id: stripeRefundLedgerTable.id,
+      amountCents: stripeRefundLedgerTable.amountCents,
+      currency: stripeRefundLedgerTable.currency,
+      providerStatus: stripeRefundLedgerTable.providerStatus,
+      stripeRefundId: stripeRefundLedgerTable.stripeRefundId,
+      createdAt: stripeRefundLedgerTable.createdAt,
+    })
+    .from(stripeRefundLedgerTable)
+    .where(eq(stripeRefundLedgerTable.transactionId, orderId))
+    .orderBy(desc(stripeRefundLedgerTable.createdAt))
+    .limit(10);
+
+  let returnStatus: string | null = null;
+  let returnReason: string | null = null;
+  try {
+    const retRows = await db.execute(sql`
+      SELECT status, reason FROM order_returns
+      WHERE order_id = ${orderId}
+      ORDER BY created_at DESC LIMIT 1
+    `);
+    const row = (retRows as any).rows?.[0] as { status?: string; reason?: string } | undefined;
+    returnStatus = row?.status ?? null;
+    returnReason = row?.reason ?? null;
+  } catch {
+    /* order_returns may be unavailable in some envs */
+  }
+
   res.json({
     id: order.id,
     orderRef: `#FM-${String(order.id).padStart(6, "0")}`,
-    status: order.status,
-    total: order.amount,
+    status: order.orderStatus,
+    paymentStatus: order.paymentStatus,
+    orderStatus: order.orderStatus,
+    total: order.buyerTotal ?? order.amount,
     listingTitle: order.listingTitle ?? null,
+    listingId: order.listingId ?? null,
+    deliveredAt: order.deliveredAt?.toISOString?.() ?? null,
+    buyerConfirmedAt: order.buyerConfirmedAt?.toISOString?.() ?? null,
+    stripePaymentIntentId: order.stripePaymentIntentId ?? null,
+    stripeCheckoutSessionId: order.stripeCheckoutSessionId ?? null,
+    returnStatus,
+    returnReason,
+    refunds: refunds.map((r) => ({
+      id: r.id,
+      amountCents: r.amountCents,
+      currency: r.currency,
+      providerStatus: r.providerStatus,
+      stripeRefundId: r.stripeRefundId,
+      createdAt: r.createdAt?.toISOString?.() ?? null,
+    })),
     createdAt: order.createdAt?.toISOString?.() ?? null,
     deepLink: `/orders/${order.id}`,
   });

@@ -1,3 +1,5 @@
+import { confirmAiSharing } from "@/lib/aiConsent";
+import { useMusicEnabled } from "@/lib/musicFeature";
 import { useEffect, useRef, useState } from "react";
 import { useLocation, Link } from "wouter";
 import { useTranslation } from "react-i18next";
@@ -284,6 +286,7 @@ export default function Chatbot() {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const isNativeApp = typeof window !== "undefined" &&
     (window.__iosWebView || window.__flexaPlatform === "ios" || window.__flexaPlatform === "android");
+  const showMusic = useMusicEnabled();
   const showLoanTopic = user ? isLoanAllowed(user.country) : !isNativeApp;
 
   useEffect(() => {
@@ -324,7 +327,7 @@ export default function Chatbot() {
 
   async function send(text: string) {
     const trimmed = text.trim();
-    if (!trimmed || sending) return;
+    if (!trimmed || sending || !confirmAiSharing(lang, "chat")) return;
     setError(null);
 
     if (needsEscalation(trimmed)) {
@@ -346,7 +349,7 @@ export default function Chatbot() {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         credentials: "include",
-        body: JSON.stringify({ messages: next, preferredLang: lang }),
+        body: JSON.stringify({ messages: next, preferredLang: lang, aiConsent: "chat-v1" }),
       });
 
       const data = await resp.json().catch(() => ({}));
@@ -553,7 +556,7 @@ export default function Chatbot() {
 
               {/* Topic grid */}
               <div className="grid grid-cols-3 gap-2 pt-1">
-                {TOPICS.filter(topic => topic.id !== "loan" || showLoanTopic).map(topic => (
+                {TOPICS.filter(topic => showMusic || topic.id !== "music").filter(topic => topic.id !== "loan" || showLoanTopic).map(topic => (
                   <button
                     key={topic.id}
                     onClick={() => send(topic.query[lang])}

@@ -58,7 +58,7 @@ export function StripeConnectPanel({ required = false }: { required?: boolean })
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const { t } = useTranslation();
-  const { token } = useAuth();
+  const { token, user } = useAuth();
 
   useEffect(() => {
     if (!token) return;
@@ -127,6 +127,7 @@ export function StripeConnectPanel({ required = false }: { required?: boolean })
     finally { setActionLoading(false); }
   };
 
+  if (/^(ht|ha[iï]ti|ayiti)$/i.test(user?.country?.trim() ?? "")) return null;
   const isActive = status === "active";
   const isConnected = status === "connected";
   const isPending = status === "pending";
@@ -443,19 +444,12 @@ export function CardPayoutMethodPanel() {
   );
 }
 
-// ─── Haiti payout panel: Stripe (recommended) + MonCash (manual) — no bank ────
+// ─── Haiti payout panel: local MonCash payout settings ────
 export function HaitiPayoutPanel() {
   const [account, setAccount] = useState<PayoutAccount | null>(null);
   const [loading, setLoading] = useState(true);
   const { t } = useTranslation();
   const { token } = useAuth();
-
-  // Stripe status
-  const [stripeStatus, setStripeStatus] = useState<string>("not_connected");
-  const [stripeLoading, setStripeLoading] = useState(true);
-  const [actionLoading, setActionLoading] = useState(false);
-  const [actionError, setActionError] = useState<string | null>(null);
-  const [actionNotice, setActionNotice] = useState<string | null>(null);
 
   useEffect(() => {
     if (!token) return;
@@ -465,20 +459,11 @@ export function HaitiPayoutPanel() {
       .catch(() => setAccount(null))
       .finally(() => setLoading(false));
 
-    fetch("/api/stripe/connect/status", { headers: { Authorization: `Bearer ${token}` } })
-      .then(r => r.ok ? r.json() : null)
-      .then(d => { if (d) setStripeStatus(d.stripeAccountStatus ?? "not_connected"); })
-      .catch(() => {})
-      .finally(() => setStripeLoading(false));
   }, [token]);
 
   const moncashVerified = account?.moncashVerified;
   const moncashPending = account?.moncashNumber && !account?.moncashVerified && !account?.moncashRejectedReason;
   const moncashRejected = !account?.moncashVerified && !!account?.moncashRejectedReason;
-
-  const stripeActive = stripeStatus === "active";
-  const stripeConnected = stripeStatus === "connected";
-  const stripePending = stripeStatus === "pending";
 
   const makeBadge = (verified: any, pending: any, rejected: any) =>
     verified
@@ -489,120 +474,8 @@ export function HaitiPayoutPanel() {
       ? <Badge className="ml-1.5 bg-red-100 text-red-700 border-0 text-[10px]"><AlertCircle className="h-2.5 w-2.5 mr-0.5" />{t("settings.rejected")}</Badge>
       : null;
 
-  const startOnboarding = async () => {
-    if (!token) {
-      setActionError(t("settings.stripeSessionExpired"));
-      return;
-    }
-    setActionError(null);
-    setActionNotice(null);
-    setActionLoading(true);
-    try {
-      const res = await fetch("/api/stripe/connect/onboard", { method: "POST", headers: { Authorization: `Bearer ${token}` } });
-      const data = await res.json();
-      if (!res.ok || !data.url) {
-        throw new Error(
-          data.code === "STRIPE_CONNECT_PLATFORM_PROFILE_REQUIRED"
-            ? t("settings.stripePlatformProfileRequired")
-            : t("settings.stripeConnectError"),
-        );
-      }
-      if (await handOffStripeUrlToBrowser(data.url, t("settings.stripeExternalBrowserPrompt"))) {
-        setActionNotice(t("settings.stripeExternalBrowserCopied"));
-        return;
-      }
-      window.location.assign(data.url);
-    } catch (error) {
-      setActionError(error instanceof Error ? error.message : t("settings.stripeConnectError"));
-    }
-    finally { setActionLoading(false); }
-  };
-
-  const openDashboard = async () => {
-    if (!token) {
-      setActionError(t("settings.stripeSessionExpired"));
-      return;
-    }
-    setActionError(null);
-    setActionNotice(null);
-    setActionLoading(true);
-    try {
-      const res = await fetch("/api/stripe/connect/dashboard", { method: "POST", headers: { Authorization: `Bearer ${token}` } });
-      const data = await res.json();
-      if (!res.ok || !data.url) throw new Error(t("settings.stripeDashboardError"));
-      if (await handOffStripeUrlToBrowser(data.url, t("settings.stripeExternalBrowserPrompt"))) {
-        setActionNotice(t("settings.stripeExternalBrowserCopied"));
-        return;
-      }
-      window.location.assign(data.url);
-    } catch (error) {
-      setActionError(error instanceof Error ? error.message : t("settings.stripeDashboardError"));
-    }
-    finally { setActionLoading(false); }
-  };
-
   return (
     <div className="space-y-3">
-      <Card className="overflow-hidden">
-        <div className="p-4 border-b border-border bg-muted/30 flex items-center gap-2">
-          <CreditCard className="h-4 w-4 text-primary" />
-          <span className="font-semibold text-sm">Stripe Connect</span>
-          {stripeLoading ? (
-            <Loader2 className="h-4 w-4 animate-spin text-muted-foreground ml-auto" />
-          ) : (
-            <>
-              {stripeConnected
-                ? <Badge className="ml-1.5 bg-green-100 text-green-700 border-0 text-[10px]"><CheckCircle2 className="h-2.5 w-2.5 mr-0.5" />{t("settings.connected")}</Badge>
-                : makeBadge(stripeActive, stripePending, false)}
-              {!stripeActive && !stripeConnected && !stripePending && (
-                <Badge className="ml-auto bg-blue-100 text-blue-700 border-0 text-[10px]">{t("settings.recommended")}</Badge>
-              )}
-            </>
-          )}
-        </div>
-        {!stripeLoading && (
-          <div className="p-4 space-y-3">
-            <div>
-              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">
-                {t("settings.instantPayout")}
-              </p>
-              <p className="text-sm text-muted-foreground">
-                {stripeActive
-                  ? t("settings.stripeActiveDesc")
-                  : stripeConnected
-                    ? t("settings.stripeConnectedPendingDesc")
-                    : t("settings.stripeConnectDesc")}
-              </p>
-            </div>
-            <ul className="text-xs text-muted-foreground space-y-1">
-              <li className="flex items-center gap-1.5"><CheckCircle2 className="h-3.5 w-3.5 text-green-500 shrink-0" />{stripeActive ? t("settings.bulletAutoFast") : t("settings.bulletInstantPayout")}</li>
-              <li className="flex items-center gap-1.5"><CheckCircle2 className="h-3.5 w-3.5 text-green-500 shrink-0" />{stripeActive ? t("settings.bulletAutoNoWait") : t("settings.bulletIdentityVerified")}</li>
-            </ul>
-            <Button size="sm" variant={stripeActive ? "outline" : "default"} onClick={stripeActive ? openDashboard : startOnboarding} disabled={actionLoading} className="w-full">
-              {actionLoading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : stripeActive ? <ExternalLink className="h-4 w-4 mr-2" /> : <CreditCard className="h-4 w-4 mr-2" />}
-              {stripeActive
-                ? t("settings.stripeDashboard")
-                : stripeConnected
-                  ? t("settings.stripeReviewBtn")
-                  : stripePending
-                    ? t("settings.stripeCompleteBtn")
-                    : t("settings.stripeConnectBtn")}
-            </Button>
-            {actionError && (
-              <p role="alert" className="text-xs text-red-600 flex items-start gap-1.5">
-                <AlertCircle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
-                {actionError}
-              </p>
-            )}
-            {actionNotice && (
-              <p role="status" className="text-xs text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 rounded-lg p-3">
-                {actionNotice}
-              </p>
-            )}
-          </div>
-        )}
-      </Card>
-
       <Card className="overflow-hidden">
         <div className="p-4 border-b border-border bg-muted/30 flex items-center gap-2">
           <Smartphone className="h-4 w-4 text-primary" />

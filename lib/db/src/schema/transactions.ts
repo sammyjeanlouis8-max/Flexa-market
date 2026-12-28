@@ -18,6 +18,9 @@ export const transactionsTable = pgTable("transactions", {
   description: text("description"),
 
   // Shipping address captured at checkout
+  handoffDoor: boolean("handoff_door").default(false),
+  handoffUnit: text("handoff_unit"),
+  handoffInstructions: text("handoff_instructions"),
   shippingName: text("shipping_name"),
   shippingPhone: text("shipping_phone"),
   shippingEmail: text("shipping_email"),
@@ -25,6 +28,7 @@ export const transactionsTable = pgTable("transactions", {
   shippingCity: text("shipping_city"),
   shippingRegion: text("shipping_region"),
   shippingZip: text("shipping_zip"),
+  shippingCountry: text("shipping_country"),
 
   // Order status flow:
   //   pending → ready_to_ship → shipped → delivered → completed

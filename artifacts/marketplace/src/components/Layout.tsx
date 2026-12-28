@@ -610,7 +610,7 @@ export default function Layout({ children, inlineRoutes }: { children: ReactNode
   const showDelivery = !!user && (deliveryMenuCountry === undefined ? user.country : deliveryMenuCountry) === "Haiti" && canShowFMDeliveryLinks(deliveryMenuCountry === undefined ? user.country : deliveryMenuCountry);
   const canSeeLoan = !isNativeMobileApp() && !!(user && (user.isSuperAdmin || ["Haiti", "Dominican Republic"].includes(user.country ?? "")));
   const canSeeWholesale = canAccessWholesale(user);
-  const canSeeRestaurant = canAccessRestaurant(user) && (shoppingCountry === "Haiti" || shoppingCountry === "HT");
+  const canSeeRestaurant = canAccessRestaurant(user);
   const canSeeBeauty = canAccessBeauty(user);
   const canSeeServices = canAccessServices(user);
   const canSeeAutoparts = canAccessAutoparts(user);

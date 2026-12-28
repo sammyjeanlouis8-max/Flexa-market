@@ -29,7 +29,7 @@ jobs:
       SESSION_SECRET: ci-temporary-qa-only-not-production-20261228
       QA_PASSWORD: ci-temporary-fixtures-only-20261228
       FLEXA_DEVICE_QA: "1"
-      QA_SCREENSHOTS: ${{ runner.temp }}/flexa-real-web
+      QA_SCREENSHOTS: /tmp/flexa-real-web
       NODE_ENV: production
     steps:
       - uses: actions/checkout@v4
@@ -78,5 +78,5 @@ jobs:
         if: always()
         with:
           name: isolated-real-web-results
-          path: ${{ runner.temp }}/flexa-real-web
+          path: /tmp/flexa-real-web
           if-no-files-found: warn

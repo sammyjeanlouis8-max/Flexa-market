@@ -69,15 +69,16 @@ test("reviews, Connect, global search, sequential cart Stripe", () => {
   assert.match(cart, /\/api\/stripe\/checkout/);
 });
 
-test("admin suspend + boost days; IAP still blocked", () => {
+test("admin suspend and boost days with store-only purchases", () => {
   const admin = read("components/admin/AdminActionList.tsx");
   const boostVideo = read("app/boost-video.tsx");
   const boost = read("app/boost.tsx");
   assert.match(admin, /\/admin\/moderation\//);
   assert.match(admin, /suspend/);
   assert.match(admin, /days: 7/);
-  assert.match(boostVideo, /Purchase unavailable in app/);
+  assert.match(boostVideo, /purchaseVideoBoostProduct|loadVideoBoostProducts/);
   assert.equal(/Pay with App Store \/ Google Play/.test(boostVideo), false);
-  assert.match(boost, /Purchase unavailable in app/);
-  assert.match(boost, /boost-manage-web/);
+  assert.match(boost, /BoostVideoScreen productFirst/);
+  assert.doesNotMatch(boost + boostVideo, /initiateBoostWallet|openBrowserAsync|verify-stripe/);
+  assert.match(boostVideo, /boost-manage-in-app/);
 });

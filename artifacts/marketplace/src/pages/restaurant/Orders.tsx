@@ -36,6 +36,7 @@ export default function RestaurantOrders() {
   const search = useSearch();
   const restaurantId = Number(new URLSearchParams(search).get("rid"));
   const [orders, setOrders] = useState<Order[]>([]);
+  const [refunding, setRefunding] = useState(false);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>("all");
   const [pinDraft, setPinDraft] = useState<Record<number, string>>({});
@@ -78,13 +79,15 @@ export default function RestaurantOrders() {
   }
 
   async function refund(id: number) {
+    if (refunding || !window.confirm(t("restaurant.refundQuestion") + " #" + id)) return;
+    setRefunding(true);
     setMsg(null);
     try {
       const updated = await refundRestaurantOrder(id, "Owner refund");
       setOrders((prev) => prev.map((o) => (o.id === id ? updated : o)));
     } catch (e) {
       setMsg(e instanceof Error ? e.message : "Refund failed");
-    }
+    } finally { setRefunding(false); }
   }
 
   return (
@@ -219,8 +222,8 @@ export default function RestaurantOrders() {
                   {o.status === "delivered" && (
                     <Action onClick={() => setStatus(o.id, "completed")} label={t("restaurant.orderCompleted")} primary />
                   )}
-                  {["rejected", "canceled", "completed", "delivered"].includes(o.status) && (
-                    <Action onClick={() => refund(o.id)} label={t("restaurant.orderRefundPending", { defaultValue: "Refund" })} danger />
+                  {o.paymentStatus === "paid" && ["rejected", "canceled", "completed", "delivered", "order_placed", "confirmed"].includes(o.status) && (
+                    <Action onClick={() => refund(o.id)} label={t("restaurant.refundAction")} danger />
                   )}
                 </div>
               </li>

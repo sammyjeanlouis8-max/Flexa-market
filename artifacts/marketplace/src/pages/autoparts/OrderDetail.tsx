@@ -1,3 +1,4 @@
+import { settleCartCheckout } from "@/lib/autopartsCart";
 import { useCallback, useEffect, useState } from "react";
 import { useRoute, useSearch } from "wouter";
 import { useTranslation } from "react-i18next";
@@ -45,8 +46,9 @@ function Body({ id }: { id: number }) {
   const reload = useCallback(async () => {
     const o = await fetchAutopartsOrder(id);
     setOrder(o);
+    if (Number(user?.id) === o.buyerId) settleCartCheckout(o);
     return o;
-  }, [id]);
+  }, [id, user?.id]);
 
   useEffect(() => {
     if (!Number.isFinite(id)) return;
@@ -56,10 +58,11 @@ function Body({ id }: { id: number }) {
       .then(async (o) => {
         if (cancelled) return;
         setError(null);
-        if (wantsPay && o.paymentStatus !== "paid") {
+        if (wantsPay && o.status === "awaiting_payment" && !["paid", "refunded"].includes(o.paymentStatus)) {
           try {
             const paid = await payAutopartsOrder(o.id);
             const secret = (paid.payment as any)?.clientSecret as string | null;
+            if (!secret && paid.order.paymentStatus === "paid") await reload();
             if (secret) {
               const cfg = await fetchStripeConfig({ country: user?.country });
               if (!cancelled) {
@@ -68,7 +71,7 @@ function Body({ id }: { id: number }) {
               }
             }
           } catch {
-            /* pay UI optional */
+            if (!cancelled) setError(t("autoparts.paymentRetry", { defaultValue: "Payment unavailable. Please retry." }));
           }
         }
         if (search.includes("paid=1") && o.paymentStatus !== "paid") {
@@ -88,7 +91,7 @@ function Body({ id }: { id: number }) {
     return () => {
       cancelled = true;
     };
-  }, [id, reload, search, user?.country, wantsPay]);
+  }, [id, reload, search, t, user?.country, wantsPay]);
 
   async function onPay() {
     if (!order || busy) return;
@@ -209,7 +212,7 @@ function Body({ id }: { id: number }) {
         />
       ) : null}
 
-      {isBuyer && order.paymentStatus !== "paid" && !clientSecret ? (
+      {isBuyer && order.status === "awaiting_payment" && !["paid", "refunded"].includes(order.paymentStatus) && !clientSecret ? (
         <button
           type="button"
           disabled={busy}
@@ -220,7 +223,7 @@ function Body({ id }: { id: number }) {
         </button>
       ) : null}
 
-      {isSeller && order.paymentStatus === "paid" && !["delivered", "shipped", "cancelled"].includes(order.status) ? (
+      {isSeller && order.paymentStatus === "paid" && ["paid", "preparing"].includes(order.status) ? (
         <button
           type="button"
           disabled={busy}
@@ -235,7 +238,10 @@ function Body({ id }: { id: number }) {
         </button>
       ) : null}
 
-      {(isBuyer || isSeller) && order.paymentStatus === "paid" && order.status !== "delivered" ? (
+      {isBuyer && order.paymentStatus === "paid" && (
+          (order.fulfillmentMode === "pickup" && order.status === "ready_for_fulfillment") ||
+          (order.fulfillmentMode === "carrier" && order.status === "shipped" && !!order.trackingNumber)
+        ) ? (
         <button
           type="button"
           disabled={busy}
@@ -246,7 +252,7 @@ function Body({ id }: { id: number }) {
         </button>
       ) : null}
 
-      {isBuyer && order.paymentStatus === "paid" ? (
+      {isBuyer && order.paymentStatus === "paid" && order.status === "delivered" ? (
         <div className="rounded-2xl border border-[hsl(152,20%,88%)] bg-white p-4 space-y-2">
           <p className="text-sm font-bold">{t("autoparts.leaveReview", { defaultValue: "Leave a review" })}</p>
           <select

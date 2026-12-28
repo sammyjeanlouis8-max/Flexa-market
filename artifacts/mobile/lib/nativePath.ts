@@ -116,6 +116,11 @@ export function mapWebPathToNative(raw: string | null | undefined): string | nul
     return `${EXACT[normalized]}${search}`;
   }
 
+  if (normalized === "/admin/live-support") {
+    const thread = new URLSearchParams(search).get("thread");
+    return thread && /^[1-9][0-9]*$/.test(thread) ? `/admin/support/${thread}` : "/admin";
+  }
+
   let m: RegExpMatchArray | null;
 
   m = normalized.match(/^\/listings\/(\d+)(?:\/video)?$/);

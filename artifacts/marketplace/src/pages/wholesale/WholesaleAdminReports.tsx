@@ -1,49 +1,38 @@
-import { useEffect, useState } from "react";
-import { WholesaleSimplePage } from "@/pages/wholesale/WholesaleSimplePage";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { fetchWholesaleAdminReports } from "@/lib/wholesaleApi";
+import { WholesaleAdminList } from "./WholesaleAdminList";
 
 export default function WholesaleAdminReports() {
-  const [items, setItems] = useState<Array<{ title: string; meta: string; badge?: string }>>([]);
-  const [stats, setStats] = useState<Array<{ label: string; value: string | number }>>([]);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    void fetchWholesaleAdminReports()
-      .then((data) => {
-        setStats([
-          { label: "Open disputes", value: data.overview.openDisputes },
-          { label: "Total disputes", value: data.overview.totalDisputes },
-          { label: "Open reports", value: data.overview.openReports ?? 0 },
-          { label: "Total reports", value: data.overview.totalReports ?? 0 },
-        ]);
-        const disputeItems = data.disputes.map((d) => ({
-          title: `Dispute #${d.id} · order ${d.orderId}`,
-          meta: d.reason,
-          badge: d.status,
-        }));
-        const reportItems = (data.reports || []).map((r) => ({
-          title: `Report #${r.id}`,
-          meta: r.reason,
-          badge: r.status,
-        }));
-        setItems([...disputeItems, ...reportItems]);
-        if (data.note && disputeItems.length === 0 && reportItems.length === 0) {
-          setError(data.note);
-        }
-      })
-      .catch((e) => setError(e?.message || "Failed"));
-  }, []);
-
+  const [page, setPage] = useState(1);
+  const { t } = useTranslation();
   return (
-    <WholesaleSimplePage
+    <WholesaleAdminList
       titleKey="wholesale.adminReports"
       subtitleKey="wholesale.adminReportsSub"
-      requireAuth
-      requireAdmin
-      stats={stats}
-      items={items}
-      emptyTitle="No admin reports yet"
-      emptyBody={error || "Live moderation metrics appear when available. Fabricated chat totals are not shown."}
+      load={() => fetchWholesaleAdminReports(page)}
+      pagination={{
+        page, setPage,
+        pages: data => Math.max(1, Math.ceil(Math.max(
+          data.overview.totalDisputes, data.overview.totalReports,
+        ) / (data.pageSize || 100))),
+      }}
+      stats={({ overview }) => [
+        { label: t("wholesale.openDisputes"), value: overview.openDisputes },
+        { label: t("wholesale.totalDisputes"), value: overview.totalDisputes },
+        { label: t("wholesale.openReports"), value: overview.openReports },
+        { label: t("wholesale.totalReports"), value: overview.totalReports },
+      ]}
+      items={({ disputes, reports }) => [
+        ...disputes.map(d => ({
+          title: `Dispute #${d.id} · order ${d.orderId}`, meta: d.reason, badge: d.status,
+        })),
+        ...reports.map(r => ({
+          title: `Report #${r.id}`, meta: r.reason, badge: r.status,
+        })),
+      ]}
+      emptyTitle="No reports or disputes on this page"
+      emptyBody="New reports and disputes appear here."
     />
   );
 }

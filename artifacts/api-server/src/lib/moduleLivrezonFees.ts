@@ -25,10 +25,14 @@ export function snapshotModuleLivrezonFees(input: {
   pickupCity?: string | null;
   deliveryCity?: string | null;
   listingPriceUsd?: number | null;
+  listingPriceHtg?: number | null;
 }): ModuleLivrezonFeeSnapshot {
   const pickup = String(input.pickupCity || "").trim() || "Port-au-Prince";
   const drop = String(input.deliveryCity || "").trim() || pickup;
-  const listingPriceUsd = Math.max(0, Number(input.listingPriceUsd) || 0);
+  // Match the same HTG/USD rate used to quote the delivery itself.
+  const listingPriceUsd = input.listingPriceHtg != null
+    ? Math.max(0, input.listingPriceHtg) / calculateDeliveryPrice(pickup, drop, "Haiti", "motorcycle").exchangeRate
+    : Math.max(0, Number(input.listingPriceUsd) || 0);
 
   const calc = calculateDeliveryPrice(
     pickup,

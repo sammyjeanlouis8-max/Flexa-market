@@ -16,7 +16,6 @@ import {
   Mic,
   Package,
   Search,
-  ShoppingCart,
   Store,
   User,
   Warehouse,
@@ -597,7 +596,7 @@ export function AlibabaMobileBottomNav() {
     {
       href: "/wholesale/orders",
       label: t("wholesale.navCart", { defaultValue: "Orders" }),
-      icon: ShoppingCart,
+      icon: Package,
       match: (p: string) => p.startsWith("/wholesale/orders") || p.startsWith("/wholesale/quotes"),
     },
     {
@@ -610,7 +609,8 @@ export function AlibabaMobileBottomNav() {
 
   return (
     <nav
-      className="fixed bottom-3 left-1/2 z-40 flex w-[min(100%-1.5rem,420px)] -translate-x-1/2 items-center justify-between rounded-full border border-white/60 bg-white/92 px-2 py-2 shadow-[0_8px_30px_rgba(0,0,0,0.12)] backdrop-blur-md lg:hidden"
+      className="flex w-full shrink-0 justify-center border-t border-slate-200 bg-white px-1 pt-1 lg:hidden"
+      style={{ paddingBottom: "max(0.375rem, env(safe-area-inset-bottom))" }}
       data-testid="alibaba-bottom-nav"
     >
       {items.map((item) => {
@@ -620,7 +620,7 @@ export function AlibabaMobileBottomNav() {
           <Link
             key={`${item.label}-${item.href}`}
             href={item.href}
-            className="relative flex min-w-[56px] flex-1 flex-col items-center gap-0.5 px-1 py-1"
+            className="relative flex min-h-11 min-w-0 max-w-32 flex-1 flex-col items-center gap-1 px-1 py-1 text-center [overflow-wrap:anywhere]"
             data-testid={"testId" in item && item.testId ? item.testId : undefined}
           >
             <span className="relative">
@@ -636,7 +636,7 @@ export function AlibabaMobileBottomNav() {
               ) : null}
             </span>
             <span
-              className="text-[9px] font-semibold"
+              className="text-[0.6875rem] font-medium leading-tight"
               style={{ color: active ? ALIBABA.orange : "#666" }}
             >
               {item.label}

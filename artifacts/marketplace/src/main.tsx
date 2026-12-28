@@ -1,8 +1,9 @@
+import "./lib/wholesaleHistory";
 import { createRoot } from "react-dom/client";
 import { Component, type ReactNode } from "react";
 import App from "./App";
 import "./index.css";
-import i18n from "./i18n";
+import "./i18n";
 import { setAuthTokenGetter } from "@workspace/api-client-react";
 import { getCurrentSessionToken } from "@/lib/sessionToken";
 import { isChunkError } from "@/lib/chunkError";

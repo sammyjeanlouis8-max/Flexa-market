@@ -1,5 +1,6 @@
-import { useFocusEffect, useRouter } from "expo-router";
-import React, { useCallback, useState } from "react";
+import { useAdminPage, AdminPager } from "@/components/wholesale/AdminPager";
+import { useRouter, useLocalSearchParams } from "expo-router";
+import React from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { useLanguage } from "@/context/LanguageContext";
@@ -12,24 +13,9 @@ export default function AdminSellersScreen() {
   const { t } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
-  const [rows, setRows] = useState<Awaited<ReturnType<typeof fetchAdminSellers>>>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    if (!token) return;
-    setLoading(true);
-    setError(null);
-    try {
-      setRows(await fetchAdminSellers({ token }));
-    } catch (e: any) {
-      setError(e?.message || "Failed to load sellers");
-    } finally {
-      setLoading(false);
-    }
-  }, [token]);
-
-  useFocusEffect(useCallback(() => { void load(); }, [load]));
+  const { country } = useLocalSearchParams<{ country?: string }>();
+  const fetchPage=React.useCallback((opts: {token:string;page:number;signal:AbortSignal})=>fetchAdminSellers({...opts,country}),[country]);
+  const { rows, loading, error, retry, pager } = useAdminPage(fetchPage, token);
 
   return (
     <WholesaleGate>
@@ -37,7 +23,9 @@ export default function AdminSellersScreen() {
         {loading ? (
           <ActivityIndicator color={T.accent} />
         ) : error ? (
-          <Text style={styles.error}>{error}</Text>
+          <Pressable accessibilityRole="button" onPress={retry} style={styles.row}>
+            <Text style={styles.error}>{error} · {t("wholesale_retry")}</Text>
+          </Pressable>
         ) : rows.length === 0 ? (
           <Text style={styles.empty}>No sellers with warehouses.</Text>
         ) : (
@@ -52,6 +40,7 @@ export default function AdminSellersScreen() {
             ))}
           </View>
         )}
+        {!loading && !error && <AdminPager {...pager} />}
       </WholesaleShell>
     </WholesaleGate>
   );

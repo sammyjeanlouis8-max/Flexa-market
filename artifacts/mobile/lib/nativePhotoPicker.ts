@@ -260,6 +260,12 @@ export async function captureFromCamera(
   return [await preparePhotoForUpload(result.assets[0], { maxEdge: options.maxEdge })];
 }
 
+// A native picker rejection must settle the menu promise as well as dismiss it.
+function pickerFailed(): NativePickedPhoto[] {
+  Alert.alert("Media unavailable", "Please try again or choose a different file.");
+  return [];
+}
+
 /**
  * Shows Choose Photo / Take Photo / Cancel (or camera-only / gallery-only),
  * then returns prepared local photos (not uploaded).
@@ -270,10 +276,10 @@ export function presentPhotoSourceMenu(
   const copy = { ...DEFAULT_COPY, ...options.copy };
 
   if (options.cameraOnly) {
-    return captureFromCamera({ ...options, includeVideo: false, videoOnly: false });
+    return captureFromCamera({ ...options, includeVideo: false, videoOnly: false }).catch(pickerFailed);
   }
   if (options.galleryOnly) {
-    return pickFromGallery({ ...options, includeVideo: false, videoOnly: false });
+    return pickFromGallery({ ...options, includeVideo: false, videoOnly: false }).catch(pickerFailed);
   }
 
   return new Promise((resolve) => {
@@ -281,13 +287,13 @@ export function presentPhotoSourceMenu(
       {
         text: copy.gallery,
         onPress: () => {
-          void pickFromGallery({ ...options, includeVideo: false, videoOnly: false }).then(resolve);
+          void pickFromGallery({ ...options, includeVideo: false, videoOnly: false }).catch(pickerFailed).then(resolve);
         },
       },
       {
         text: copy.camera,
         onPress: () => {
-          void captureFromCamera({ ...options, includeVideo: false, videoOnly: false }).then(resolve);
+          void captureFromCamera({ ...options, includeVideo: false, videoOnly: false }).catch(pickerFailed).then(resolve);
         },
       },
       {
@@ -317,10 +323,10 @@ export function presentVideoSourceMenu(
   };
 
   if (options.cameraOnly) {
-    return captureFromCamera(videoOpts);
+    return captureFromCamera(videoOpts).catch(pickerFailed);
   }
   if (options.galleryOnly) {
-    return pickFromGallery(videoOpts);
+    return pickFromGallery(videoOpts).catch(pickerFailed);
   }
 
   return new Promise((resolve) => {
@@ -328,13 +334,13 @@ export function presentVideoSourceMenu(
       {
         text: copy.gallery,
         onPress: () => {
-          void pickFromGallery(videoOpts).then(resolve);
+          void pickFromGallery(videoOpts).catch(pickerFailed).then(resolve);
         },
       },
       {
         text: copy.camera,
         onPress: () => {
-          void captureFromCamera(videoOpts).then(resolve);
+          void captureFromCamera(videoOpts).catch(pickerFailed).then(resolve);
         },
       },
       {

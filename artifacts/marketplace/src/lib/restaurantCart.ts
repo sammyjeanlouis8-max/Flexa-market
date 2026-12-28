@@ -59,13 +59,27 @@ export function clearRestaurantCart() {
   writeRaw(null);
 }
 
+/** True when adding for a different restaurant would replace the current cart. */
+export function cartConflictsWithRestaurant(restaurantId: number): boolean {
+  const existing = readRaw();
+  return Boolean(existing && existing.lines.length > 0 && existing.restaurantId !== restaurantId);
+}
+
+const MAX_LINE_QUANTITY = 99;
+
+function clampQuantity(quantity: number): number {
+  if (!Number.isFinite(quantity)) return 0;
+  return Math.max(0, Math.min(MAX_LINE_QUANTITY, Math.floor(quantity)));
+}
+
 export function upsertCartLine(
   restaurant: { id: number; name: string },
   line: RestaurantCartLine,
+  opts?: { replaceQuantity?: boolean },
 ): RestaurantCartState {
   const existing = readRaw();
-  if (existing && existing.restaurantId !== restaurant.id) {
-    // Do not mix restaurants — replace cart with the new restaurant.
+  if (existing && existing.lines.length > 0 && existing.restaurantId !== restaurant.id) {
+    throw new Error("CART_RESTAURANT_CONFLICT");
   }
   const base: RestaurantCartState =
     existing && existing.restaurantId === restaurant.id
@@ -88,12 +102,16 @@ export function upsertCartLine(
       && optionKey(l.optionIds) === optionKey(line.optionIds),
   );
   const lines = [...base.lines];
-  if (line.quantity <= 0) {
+  const incomingQty = clampQuantity(line.quantity);
+  if (incomingQty <= 0) {
     if (idx >= 0) lines.splice(idx, 1);
   } else if (idx >= 0) {
-    lines[idx] = { ...lines[idx], ...line };
+    const nextQty = opts?.replaceQuantity
+      ? incomingQty
+      : clampQuantity(lines[idx].quantity + incomingQty);
+    lines[idx] = { ...lines[idx], ...line, quantity: nextQty };
   } else {
-    lines.push(line);
+    lines.push({ ...line, quantity: incomingQty });
   }
 
   const next: RestaurantCartState = {

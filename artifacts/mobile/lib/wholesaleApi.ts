@@ -241,6 +241,22 @@ export async function fetchWholesaleProductsPage(
   };
 }
 
+export async function fetchAdminWholesaleProducts(
+  params: { country?: string; status?: string; q?: string; page: number },
+  opts: AuthOpts,
+): Promise<{ rows: WholesaleProduct[]; hasMore: boolean }> {
+  const qs = new URLSearchParams({ limit: "30", offset: String((params.page - 1) * 30) });
+  if (params.country) qs.set("country", params.country);
+  if (params.status) qs.set("status", params.status);
+  if (params.q) qs.set("q", params.q);
+  const res = await fetch(`${getApiBase()}/wholesale/admin/products?${qs}`, {
+    headers: headers(opts.token), signal: opts.signal,
+  });
+  const data = await readJson(res);
+  if (!res.ok || !Array.isArray(data.products)) throw new Error(data.error || "Failed to load admin products");
+  return { rows: data.products, hasMore: data.pagination?.hasMore === true };
+}
+
 export async function fetchWholesaleProducts(
   params: {
     q?: string;
@@ -260,9 +276,10 @@ export async function fetchWholesaleProducts(
 
 export async function fetchWholesaleProduct(
   id: number,
-  opts: AuthOpts & { country?: string },
+  opts: AuthOpts & { country?: string; admin?: boolean },
 ): Promise<WholesaleProduct> {
   const qs = new URLSearchParams();
+  if (opts.admin) qs.set("admin", "1");
   if (opts.country) qs.set("country", opts.country);
   const suffix = qs.toString() ? `?${qs}` : "";
   const res = await fetch(`${getApiBase()}/wholesale/products/${id}${suffix}`, {
@@ -319,7 +336,7 @@ export async function publishWholesaleProduct(id: number, opts: AuthOpts): Promi
 }
 
 export async function unpublishWholesaleProduct(id: number, opts: AuthOpts): Promise<WholesaleProduct> {
-  return patchWholesaleProduct(id, { status: "draft" }, opts);
+  return patchWholesaleProduct(id, { status: "hidden" }, opts);
 }
 
 export async function archiveWholesaleProduct(id: number, opts: AuthOpts): Promise<WholesaleProduct> {
@@ -346,7 +363,7 @@ export async function fetchWarehouseById(
   return data.warehouse;
 }
 
-export async function fetchWarehouses(
+export async function fetchWarehousesPage(
   params: {
     mine?: boolean;
     country?: string;
@@ -357,7 +374,7 @@ export async function fetchWarehouses(
     offset?: number;
   } | undefined,
   opts: AuthOpts,
-): Promise<WholesaleWarehouse[]> {
+): Promise<{ warehouses: WholesaleWarehouse[]; pagination: WholesalePagination }> {
   const qs = new URLSearchParams();
   if (params?.mine) qs.set("mine", "1");
   if (params?.country) qs.set("country", params.country);
@@ -372,7 +389,14 @@ export async function fetchWarehouses(
   });
   const data = await readJson(res);
   if (!res.ok) throw new Error(data.error || "Failed to load warehouses");
-  return data.warehouses ?? [];
+  return { warehouses: data.warehouses ?? [], pagination: data.pagination ?? { limit: 20, offset: 0, total: 0, hasMore: false } };
+}
+
+export async function fetchWarehouses(
+  params: Parameters<typeof fetchWarehousesPage>[0],
+  opts: AuthOpts,
+): Promise<WholesaleWarehouse[]> {
+  return (await fetchWarehousesPage(params, opts)).warehouses;
 }
 
 export type WholesaleMapPin = {
@@ -640,6 +664,7 @@ export async function fetchInquiries(
   id: number;
   productId: number | null;
   productTitle: string | null;
+  productImageUrl?: string | null;
   qty: number;
   message: string;
   status: string;
@@ -657,13 +682,13 @@ export async function fetchInquiries(
   return data.inquiries ?? [];
 }
 
-export async function fetchAdminOverview(opts: AuthOpts): Promise<{
+export async function fetchAdminOverview(opts: AuthOpts & { country?: string }): Promise<{
   products: { active: number; draft: number; total: number };
   warehouses: { pending: number; verified: number; total: number };
   sellers: number;
   publicLaunch: boolean;
 }> {
-  const res = await fetch(`${getApiBase()}/wholesale/admin/overview`, {
+  const res = await fetch(`${getApiBase()}/wholesale/admin/overview?${new URLSearchParams(opts.country ? { country: opts.country } : {})}`, {
     headers: headers(opts.token),
     signal: opts.signal,
   });
@@ -723,7 +748,7 @@ export async function fetchWholesaleQuotation(id: number, opts: AuthOpts): Promi
 
 export async function respondWholesaleQuotation(
   id: number,
-  body: { action: "accept" | "decline" | "request_changes"; note?: string; acceptTerms?: boolean },
+  body: { action: "accept" | "decline" | "request_changes"; note?: string; acceptTerms?: boolean; expectedVersion?: number },
   opts: AuthOpts,
 ): Promise<any> {
   const res = await fetch(`${getApiBase()}/wholesale/quotations/${id}/respond`, {
@@ -733,7 +758,13 @@ export async function respondWholesaleQuotation(
     signal: opts.signal,
   });
   const data = await readJson(res);
-  if (!res.ok) throw new Error(data.error || "Could not respond");
+  if (!res.ok) {
+    throw new Error(
+      data.code === "QUOTE_CHANGED" && data.total != null
+        ? `${data.error || "Quotation changed"} New total: ${data.total} ${data.currency || ""}`.trim()
+        : (data.error || "Could not respond"),
+    );
+  }
   return data.quotation;
 }
 
@@ -766,14 +797,16 @@ export async function fetchWholesalePaymentRequest(id: number, opts: AuthOpts): 
 export async function fetchWholesaleOrders(
   role: "buyer" | "seller" | "all",
   opts: AuthOpts,
-): Promise<any[]> {
-  const res = await fetch(`${getApiBase()}/wholesale/orders?role=${role}`, {
+  page = 1,
+): Promise<{ orders: any[]; hasMore: boolean }> {
+  const res = await fetch(`${getApiBase()}/wholesale/orders?role=${role}&page=${page}`, {
     headers: headers(opts.token),
     signal: opts.signal,
   });
   const data = await readJson(res);
   if (!res.ok) throw new Error(data.error || "Failed to load orders");
-  return data.orders ?? [];
+  if (!Array.isArray(data?.orders)) throw new Error("Invalid order list");
+  return { orders: data.orders, hasMore: data.hasMore === true };
 }
 
 export async function fetchWholesaleOrder(id: number, opts: AuthOpts): Promise<any> {
@@ -1058,6 +1091,7 @@ export async function fetchSellerCustomers(opts: AuthOpts): Promise<
 export async function fetchSellerEarnings(opts: AuthOpts): Promise<{
   estimatedTotal: number;
   currency?: string;
+  totals: Array<{ currency: string; total: number; totalMinor: number; orderCount: number }>;
   closedDeals: number;
   deals: Array<{
     id: number;
@@ -1074,7 +1108,8 @@ export async function fetchSellerEarnings(opts: AuthOpts): Promise<{
     estimatedTotal?: number;
     updatedAt?: string;
   }>;
-  payoutsClaimed?: boolean;
+  connectReady: boolean;
+  payoutsClaimed?: boolean | null;
   note: string;
 }> {
   const res = await fetch(`${getApiBase()}/wholesale/seller/earnings`, {
@@ -1083,6 +1118,9 @@ export async function fetchSellerEarnings(opts: AuthOpts): Promise<{
   });
   const data = await readJson(res);
   if (!res.ok) throw new Error(data.error || "Failed to load earnings");
+  if (!Array.isArray(data.deals) || !Array.isArray(data.totals) || !Number.isInteger(data.closedDeals)) {
+    throw new Error("Invalid earnings response");
+  }
   return data;
 }
 
@@ -1436,16 +1474,18 @@ export async function fetchSellerMedia(opts: AuthOpts): Promise<{
   return { photos: data.photos ?? [], videos: data.videos ?? [] };
 }
 
-export async function fetchAdminCategories(opts: AuthOpts): Promise<
-  Array<{ category: string | null; count: number; active: number }>
-> {
-  const res = await fetch(`${getApiBase()}/wholesale/admin/categories`, {
+export async function fetchAdminCategories(opts: AuthOpts & { page: number }): Promise<{
+  rows: Array<{ category: string | null; count: number; active: number }>;
+  hasMore: boolean;
+}> {
+  const res = await fetch(`${getApiBase()}/wholesale/admin/categories?page=${opts.page}`, {
     headers: headers(opts.token),
     signal: opts.signal,
   });
   const data = await readJson(res);
   if (!res.ok) throw new Error(data.error || "Failed to load categories");
-  return data.categories ?? [];
+  if (!Array.isArray(data?.categories)) throw new Error("Invalid categories response");
+  return { rows: data.categories, hasMore: data.hasMore === true };
 }
 
 export async function fetchAdminCountries(opts: AuthOpts): Promise<
@@ -1460,8 +1500,8 @@ export async function fetchAdminCountries(opts: AuthOpts): Promise<
   return data.countries ?? [];
 }
 
-export async function fetchAdminSellers(opts: AuthOpts): Promise<
-  Array<{
+export async function fetchAdminSellers(opts: AuthOpts & { page: number; country?: string }): Promise<{
+  rows: Array<{
     sellerId: number;
     sellerName: string | null;
     sellerAvatar: string | null;
@@ -1470,62 +1510,82 @@ export async function fetchAdminSellers(opts: AuthOpts): Promise<
     plan: string;
     verificationStatus: string;
     onboardingComplete: boolean;
-  }>
-> {
-  const res = await fetch(`${getApiBase()}/wholesale/admin/sellers`, {
+  }>;
+  hasMore: boolean;
+}> {
+  const res = await fetch(`${getApiBase()}/wholesale/admin/sellers?page=${opts.page}${opts.country ? "&country=" + encodeURIComponent(opts.country) : ""}`, {
     headers: headers(opts.token),
     signal: opts.signal,
   });
   const data = await readJson(res);
   if (!res.ok) throw new Error(data.error || "Failed to load sellers");
-  return data.sellers ?? [];
+  if (!Array.isArray(data?.sellers)) throw new Error("Invalid sellers response");
+  return { rows: data.sellers, hasMore: data.hasMore === true };
 }
 
-export async function fetchAdminChats(opts: AuthOpts): Promise<
-  Array<{
+export async function fetchAdminChats(opts: AuthOpts & { page: number; country?: string }): Promise<{
+  rows: Array<{
     id: number;
     buyerId: number;
     sellerId: number;
     lastMessage: string | null;
     lastMessageAt: string | null;
     conversationType: string | null;
-  }>
-> {
-  const res = await fetch(`${getApiBase()}/wholesale/admin/chats`, {
+  }>;
+  hasMore: boolean;
+}> {
+  const res = await fetch(`${getApiBase()}/wholesale/admin/chats?page=${opts.page}${opts.country ? "&country="+encodeURIComponent(opts.country) : ""}`, {
     headers: headers(opts.token),
     signal: opts.signal,
   });
   const data = await readJson(res);
   if (!res.ok) throw new Error(data.error || "Failed to load chats");
-  return data.conversations ?? [];
+  if (!Array.isArray(data?.conversations)) throw new Error("Invalid conversations response");
+  return { rows: data.conversations, hasMore: data.hasMore === true };
 }
 
-export async function fetchAdminFlags(opts: AuthOpts): Promise<WholesaleProduct[]> {
-  const res = await fetch(`${getApiBase()}/wholesale/admin/flags`, {
+export async function fetchAdminFlags(opts: AuthOpts & { page: number; country?: string }): Promise<{ products: WholesaleProduct[]; hasMore: boolean }> {
+  const res = await fetch(`${getApiBase()}/wholesale/admin/flags?page=${opts.page}${opts.country ? "&country="+encodeURIComponent(opts.country) : ""}`, {
     headers: headers(opts.token),
     signal: opts.signal,
   });
   const data = await readJson(res);
   if (!res.ok) throw new Error(data.error || "Failed to load flagged products");
-  return data.products ?? [];
+  if (!Array.isArray(data.products)) throw new Error("Invalid flagged products response");
+  return { products: data.products, hasMore: !!data.hasMore };
 }
 
-export async function fetchAdminReports(opts: AuthOpts): Promise<{
-  overview: { openDisputes: number; totalDisputes: number };
+export async function fetchAdminReports(opts: AuthOpts & { page?: number; country?: string }): Promise<{
+  pageSize: number;
+  overview: { openDisputes: number; totalDisputes: number; openReports: number; totalReports: number };
+  reports: Array<{
+    id: number;
+    productId: number | null;
+    reviewId: number | null;
+    orderId: number | null;
+    sellerId: number | null;
+    reason: string;
+    details: string;
+    status: string;
+    createdAt: string;
+  }>;
   disputes: Array<{
     id: number;
-    openerId: number;
-    againstId: number;
+    raisedBy: number;
+    orderId: number;
     reason: string;
     status: string;
     createdAt: string;
   }>;
 }> {
-  const res = await fetch(`${getApiBase()}/wholesale/admin/reports`, {
+  const res = await fetch(`${getApiBase()}/wholesale/admin/reports?page=${opts.page ?? 1}${opts.country ? "&country="+encodeURIComponent(opts.country) : ""}`, {
     headers: headers(opts.token),
     signal: opts.signal,
   });
   const data = await readJson(res);
   if (!res.ok) throw new Error(data.error || "Failed to load reports");
+  if (!data.overview || !Array.isArray(data.disputes) || !Array.isArray(data.reports)) {
+    throw new Error("Invalid reports response");
+  }
   return data;
 }

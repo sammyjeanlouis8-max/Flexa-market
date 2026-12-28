@@ -1,5 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, useRoute } from "wouter";
+import { useAuth } from "@/contexts/auth";
+import { useShoppingLocation } from "@/contexts/shopping-location";
+import { useAdminCountry } from "@/contexts/admin-country";
 import { useTranslation } from "react-i18next";
 import { BadgeCheck, MapPin, Phone, Star } from "lucide-react";
 import { AutopartsPageGate } from "@/components/autoparts/AutopartsPageGate";
@@ -13,6 +16,10 @@ import {
 
 export default function AutopartsStoreDetailPage() {
   const { t } = useTranslation();
+  const { user } = useAuth();
+  const { country } = useShoppingLocation();
+  const { effectiveCountry, isAdminViewer } = useAdminCountry();
+  const browseCountry = isAdminViewer ? effectiveCountry : user?.country || country;
   const [, params] = useRoute("/autoparts/store/:id");
   const id = params?.id;
   const [store, setStore] = useState<AutopartsStore | null>(null);
@@ -24,7 +31,9 @@ export default function AutopartsStoreDetailPage() {
     if (!id) return;
     let cancelled = false;
     setLoading(true);
-    fetchAutopartsStoreDetail(id)
+    setStore(null);
+    setListings([]);
+    fetchAutopartsStoreDetail(id, browseCountry)
       .then((detail) => {
         if (cancelled) return;
         setStore(detail.store);
@@ -43,7 +52,7 @@ export default function AutopartsStoreDetailPage() {
     return () => {
       cancelled = true;
     };
-  }, [id]);
+  }, [id, browseCountry, user?.id]);
 
   const gallery = store?.photos?.filter(Boolean) || [];
 

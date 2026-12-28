@@ -1,34 +1,22 @@
-import { useEffect, useState } from "react";
-import { WholesaleSimplePage } from "@/pages/wholesale/WholesaleSimplePage";
+import { useState } from "react";
 import { fetchWholesaleAdminChats } from "@/lib/wholesaleApi";
+import { WholesaleAdminList } from "./WholesaleAdminList";
 
 export default function WholesaleAdminChats() {
-  const [items, setItems] = useState<Array<{ title: string; meta: string; href?: string }>>([]);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    void fetchWholesaleAdminChats()
-      .then((rows) =>
-        setItems(
-          rows.map((r) => ({
-            title: `Chat #${r.id}`,
-            meta: `${r.lastMessage || "—"} · buyer ${r.buyerId} / seller ${r.sellerId}`,
-            href: `/messages/${r.id}`,
-          })),
-        ),
-      )
-      .catch((e) => setError(e?.message || "Failed"));
-  }, []);
-
+  const [page, setPage] = useState(1);
   return (
-    <WholesaleSimplePage
+    <WholesaleAdminList
       titleKey="wholesale.adminChats"
       subtitleKey="wholesale.adminSubtitle"
-      requireAuth
-      requireAdmin
-      items={items}
+      load={() => fetchWholesaleAdminChats(page)}
+      pagination={{ page, setPage, pages: data => data.rows.length ? page + Number(data.hasMore) : Math.max(1, page - 1) }}
+      items={({ rows }) => rows.map(r => ({
+        title: `Chat #${r.id}`,
+        meta: `${r.lastMessage || "—"} · buyer ${r.buyerId} / seller ${r.sellerId}`,
+        href: `/messages/${r.id}`,
+      }))}
       emptyTitle="No wholesale chats"
-      emptyBody={error || "Live wholesale conversations appear here. Fake chat samples are not shown."}
+      emptyBody="New wholesale conversations appear here."
     />
   );
 }

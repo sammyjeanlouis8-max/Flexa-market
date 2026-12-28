@@ -38,12 +38,14 @@ export default function WholesaleAdminWarehouses() {
   const [warehouses, setWarehouses] = useState<WholesaleWarehouse[]>([]);
   const [filter, setFilter] = useState<Filter>("manual_review");
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const load = useCallback(() => {
     setLoading(true);
+    setLoadFailed(false);
     setError(null);
     return fetchWarehouses({
       admin: true,
@@ -51,7 +53,7 @@ export default function WholesaleAdminWarehouses() {
       status: filter === "all" ? undefined : filter,
     })
       .then((rows) => setWarehouses(rows))
-      .catch((err: Error) => setError(err.message))
+      .catch((err: Error) => { setLoadFailed(true); setError(err.message); })
       .finally(() => setLoading(false));
   }, [filter]);
 
@@ -111,7 +113,10 @@ export default function WholesaleAdminWarehouses() {
         </div>
 
         {error ? (
-          <p className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
+          <p role="alert" className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+            {loadFailed ? t("wholesale.adminLoadFailed") : error}
+            {loadFailed && <button className="ml-3 underline" onClick={() => void load()}>{t("common.retry", "Retry")}</button>}
+          </p>
         ) : null}
         {notice ? (
           <p className="mb-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
@@ -125,7 +130,7 @@ export default function WholesaleAdminWarehouses() {
               <div key={i} className="h-20 animate-pulse rounded-2xl bg-muted/70" />
             ))}
           </div>
-        ) : warehouses.length === 0 ? (
+        ) : loadFailed ? null : warehouses.length === 0 ? (
           <WholesaleEmpty
             title={t("wholesale.noDepotsFilter", { defaultValue: "No depots in this filter" })}
             body={t("wholesale.noDepotsFilterBody", {

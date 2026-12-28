@@ -305,7 +305,13 @@ export async function fetchServicesBusiness(
   opts: AuthOpts & { country?: string | null },
 ): Promise<ServicesBusiness> {
   const qs = new URLSearchParams();
-  if (opts.country) qs.set("country", opts.country);
+  const country = String(opts.country || "").trim();
+  if (country) {
+    qs.set(
+      "country",
+      /^(usa|us|united states|united states of america)$/i.test(country) ? "United States" : country,
+    );
+  }
   const suffix = qs.toString() ? `?${qs}` : "";
   const res = await fetch(`${getApiBase()}/services/businesses/${id}${suffix}`, {
     headers: headers(opts.token),
@@ -474,7 +480,7 @@ export async function createServicesOffering(
   body: Record<string, unknown>,
   opts: AuthOpts,
 ): Promise<ServicesOffering> {
-  const res = await fetch(`${getApiBase()}/services/my-businesses/${businessId}/services`, {
+  const res = await fetch(`${getApiBase()}/services/my-businesses/${businessId}/${body.categorySlug ? "offerings" : "services"}`, {
     method: "POST",
     headers: headers(opts.token),
     body: JSON.stringify(body),
@@ -927,6 +933,24 @@ export async function fetchServicesCenterRevenue(businessId: number, opts: AuthO
     total: number;
     series: Array<{ day: string; totalMinor: number; total: number; count: number }>;
   }>(res, "Failed to load revenue");
+}
+
+export async function fetchServicesPortfolio(
+  businessId: number,
+  opts: AuthOpts = {},
+): Promise<Array<{ id: number; mediaUrl?: string | null; imageUrl?: string | null; thumbnailUrl?: string | null; afterUrl?: string | null }>> {
+  const res = await fetch(`${getApiBase()}/services/businesses/${businessId}/portfolio`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ items?: Array<Record<string, unknown>> }>(res, "Failed to load portfolio");
+  return (data.items ?? []).map((item) => ({
+    id: Number(item.id),
+    mediaUrl: (item.mediaUrl ?? item.media_url ?? null) as string | null,
+    imageUrl: (item.imageUrl ?? item.image_url ?? null) as string | null,
+    thumbnailUrl: (item.thumbnailUrl ?? item.thumbnail_url ?? null) as string | null,
+    afterUrl: (item.afterUrl ?? item.after_url ?? null) as string | null,
+  }));
 }
 
 export async function fetchServicesBusinessReviews(businessId: number, opts: AuthOpts = {}) {

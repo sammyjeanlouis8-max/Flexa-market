@@ -15,7 +15,9 @@ describe("wholesale viewerIsOwner ownership", () => {
     const src = read(apiRoot, "src/routes/wholesale.ts");
     assert.match(src, /viewerIsOwner:\s*isOwner/);
     assert.match(src, /viewerOwnsWholesaleProduct/);
-    assert.match(src, /managedSellerId:\s*usersTable\.managedSellerId/);
+    const viewer = read(apiRoot, "src/lib/wholesaleViewer.ts");
+    assert.match(viewer, /managedSellerId:\s*usersTable\.managedSellerId/);
+    assert.match(viewer, /managed.includes\(productSellerId\)/);
   });
 
   it("native PDP prefers viewerIsOwner and mineOwned over buyer CTAs", () => {

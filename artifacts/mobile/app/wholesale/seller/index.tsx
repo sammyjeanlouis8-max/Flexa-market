@@ -1,7 +1,25 @@
+import { Image } from "expo-image";
+import {
+  catalogText,
+  filters,
+  listingState,
+  matchesListing,
+  sellerListings,
+} from "../../../../../lib/wholesale/catalog";
 import { Feather } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import {
+  Alert,
+  FlatList,
+  ScrollView,
+  TextInput,
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
@@ -10,6 +28,7 @@ import { canAccessWholesaleAdmin } from "@/lib/wholesaleAccess";
 import {
   fetchSellerStats,
   fetchWholesaleProducts,
+  patchWholesaleProduct,
   formatMoney,
   type WholesaleProduct,
   type WholesaleSellerStats,
@@ -18,7 +37,7 @@ import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 export default function SellerHomeScreen() {
   const { token, user } = useAuth();
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const tx = (key: string, fallback: string) => {
     const value = t(key);
     return !value || value === key ? fallback : value;
@@ -26,99 +45,139 @@ export default function SellerHomeScreen() {
   const router = useRouter();
   const [stats, setStats] = useState<WholesaleSellerStats | null>(null);
   const [mine, setMine] = useState<WholesaleProduct[]>([]);
+  const copy = catalogText(lang);
+  const [filter, setFilter] = useState("all");
+  const [query, setQuery] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const visible = mine.filter((p) => matchesListing(p, query, filter));
+  async function change(id: number, status: "active" | "archived" | "hidden") {
+    if (busy || !token) return;
+    setBusy(true);
+    setFailed(false);
+    try {
+      const updated = await patchWholesaleProduct(id, { status }, { token });
+      setMine((rows) =>
+        status === "archived"
+          ? rows.filter((row) => row.id !== id)
+          : rows.map((row) => (row.id === id ? updated : row)),
+      );
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const [retry, setRetry] = useState(0);
   const [mineLoading, setMineLoading] = useState(false);
   const showAdmin = canAccessWholesaleAdmin(user);
 
   useFocusEffect(
     useCallback(() => {
+      setMine([]);
+      setStats(null);
       if (!token) return;
+      let active = true;
       void fetchSellerStats({ token })
-        .then(setStats)
-        .catch(() => setStats(null));
+        .then((next) => { if (active) setStats(next); })
+        .catch(() => { if (active) setStats(null); });
       setMineLoading(true);
-      void fetchWholesaleProducts({ mine: true, limit: 40 }, { token })
-        .then(setMine)
-        .catch(() => setMine([]))
-        .finally(() => setMineLoading(false));
-    }, [token]),
+      setFailed(false);
+      void sellerListings((params) => fetchWholesaleProducts(params, { token }))
+        .then((rows) => {
+          if (active) setMine(rows);
+        })
+        .catch(() => {
+          if (active) setFailed(true);
+        })
+        .finally(() => {
+          if (active) setMineLoading(false);
+        });
+      return () => {
+        active = false;
+      };
+    }, [token, retry]),
   );
 
   const items = [
     {
       title: t("wholesale_myWarehouses") || "My Warehouses",
-      meta: stats ? `${stats.warehouses.verified}/${stats.warehouses.total} verified` : "Multi-country depots",
+      meta: stats
+        ? `${stats.warehouses.verified}/${stats.warehouses.total} ${t("wholesale_verified")}`
+        : t("wholesale_sellCountryHint"),
       href: "/wholesale/seller/warehouse",
       icon: "home" as const,
     },
     {
       title: t("wholesale_inventory") || "Inventory",
-      meta: "Stock by warehouse",
+      meta: t("wholesale_subtitleDepotInventory"),
       href: "/wholesale/seller/inventory",
       icon: "layers" as const,
     },
     {
       title: t("wholesale_buyerInquiries") || "Buyer Inquiries",
-      meta: stats ? `${stats.openInquiries} open` : "Quote requests",
+      meta: stats ? `${t("wholesale_buyerInquiries")} · ${stats.openInquiries}` : t("wholesale_subtitleBuyerInquiries"),
       href: "/wholesale/seller/inquiries",
       icon: "message-circle" as const,
     },
     {
-      title: "Dashboard",
-      meta: "Listings · chats · depots",
+      title: t("wholesale_titleSellerDashboard"),
+      meta: t("wholesale_subtitleSellerDashboard"),
       href: "/wholesale/seller/dashboard",
       icon: "bar-chart-2" as const,
     },
     {
-      title: "Drafts",
-      meta: stats ? `${stats.listings.draft} unpublished` : "Unpublished",
+      title: t("wholesale_titleDrafts"),
+      meta: stats ? `${t("wholesale_subtitleDrafts")} · ${stats.listings.draft}` : t("wholesale_subtitleDrafts"),
       href: "/wholesale/seller/drafts",
       icon: "file-text" as const,
     },
     {
       title: t("wholesale_sellerSettings") || "Seller Settings",
-      meta: "Business profile & preferences",
+      meta: t("wholesale_subtitleSellerSettings"),
       href: "/wholesale/seller/settings",
       icon: "settings" as const,
     },
     {
-      title: "Onboarding",
-      meta: "Business profile + depot",
+      title: t("wholesale_titleOnboarding"),
+      meta: t("wholesale_subtitleOnboarding"),
       href: "/wholesale/seller/onboarding",
       icon: "clipboard" as const,
     },
     {
-      title: "Verification",
-      meta: "Warehouse + documents",
+      title: t("wholesale_titleVerification"),
+      meta: t("wholesale_subtitleVerification"),
       href: "/wholesale/verification",
       icon: "shield" as const,
     },
     {
-      title: t("wholesale_titleMedia") || "Media",
-      meta: "Photos and videos",
+      title: t("wholesale_titleMediaLibrary") || "Media",
+      meta: t("wholesale_subtitleMediaLibrary"),
       href: "/wholesale/seller/media",
       icon: "image" as const,
     },
     {
-      title: t("wholesale_titleHours") || "Hours",
-      meta: "Depot pickup windows",
+      title: t("wholesale_titleWarehouseHours") || "Hours",
+      meta: t("wholesale_subtitleWarehouseHours"),
       href: "/wholesale/seller/hours",
       icon: "clock" as const,
     },
     {
-      title: "Boost",
-      meta: "Feature a listing",
+      title: t("wholesale_titleBoost"),
+      meta: t("wholesale_subtitleBoost"),
       href: "/wholesale/seller/boost",
       icon: "trending-up" as const,
     },
     {
-      title: "Availability",
-      meta: "Stock by depot",
+      title: t("wholesale_titleStockAvailability"),
+      meta: t("wholesale_subtitleStockAvailability"),
       href: "/wholesale/seller/availability",
       icon: "check-circle" as const,
     },
     {
       title: t("wholesale_titleTeam") || "Team",
-      meta: "Invite staff after they accept",
+      meta: t("wholesale_subtitleTeam"),
       href: "/wholesale/seller/team",
       icon: "users" as const,
     },
@@ -127,8 +186,7 @@ export default function SellerHomeScreen() {
   return (
     <WholesaleGate>
       <WholesaleShell
-        title={t("wholesale_sellerCenter") || "Seller Center"}
-        subtitle={t("wholesale_subtitleSellerHub") || "Listings, depots, and inbound chats"}
+        scroll={false}
         showHeaderSell={false}
         headerRight={
           <View style={styles.headerActions}>
@@ -145,151 +203,194 @@ export default function SellerHomeScreen() {
               <Feather name="plus" size={14} color={T.forest} />
               <Text style={styles.compactOutlineText}>{t("wholesale_addWarehouse") || "Add Warehouse"}</Text>
             </Pressable>
-            <Pressable
-              style={styles.compactPrimary}
-              onPress={() => router.push("/wholesale/seller/new")}
-              testID="wholesale-seller-add-product"
-            >
-              <Feather name="plus" size={14} color={T.ink} />
-              <Text style={styles.compactPrimaryText}>{t("wholesale_addProduct") || "Add Product"}</Text>
-            </Pressable>
           </View>
         }
       >
-        <View style={styles.productsHeader} testID="wholesale-seller-products-header">
-          <Text style={styles.productsHeading}>{tx("wholesale_myProducts", "My products")}</Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={tx("wholesale_addProduct", "Add Product")}
-            hitSlop={6}
-            onPress={() => router.push("/wholesale/seller/new")}
-            style={styles.addProductButton}
-            testID="wholesale-seller-add-product-inline"
-          >
-            <Feather name="plus" size={16} color="#FFFFFF" />
-            <Text style={styles.addProductLabel}>{tx("wholesale_addProductCta", "Add product")}</Text>
-          </Pressable>
-        </View>
+        <FlatList
+          data={visible}
+          keyExtractor={(p) => String(p.id)}
+          contentContainerStyle={{ padding: 12, gap: 10, paddingBottom: 32 }}
+          automaticallyAdjustKeyboardInsets
+          keyboardShouldPersistTaps="handled"
+          ListHeaderComponent={
+            <>
+              <View style={styles.productsHeader} testID="wholesale-seller-products-header">
+                <Text style={styles.productsHeading}>{copy("products")}</Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={tx("wholesale_addProduct", "Add Product")}
+                  hitSlop={6}
+                  onPress={() => router.push("/wholesale/seller/new")}
+                  style={styles.addProductButton}
+                  testID="wholesale-seller-add-product-inline"
+                >
+                  <Feather name="plus" size={16} color="#FFFFFF" />
+                  <Text style={styles.addProductLabel}>{tx("wholesale_addProductCta", "Add product")}</Text>
+                </Pressable>
+              </View>
 
-        {stats ? (
-          <View style={styles.stats} testID="wholesale-seller-stats">
-            <Stat label="Active" value={stats.listings.active} />
-            <Stat label="Drafts" value={stats.listings.draft} />
-            <Stat label="Verified" value={stats.warehouses.verified} />
-            <Stat label="Chats" value={stats.openInquiries} />
-          </View>
-        ) : token ? (
-          <ActivityIndicator color={T.accent} style={{ marginBottom: 10 }} />
-        ) : null}
-
-        <View style={styles.mineBlock} testID="wholesale-seller-my-products">
-          {mineLoading ? (
-            <ActivityIndicator color={T.accent} style={{ marginVertical: 8 }} />
-          ) : mine.length === 0 ? (
-            <Text style={styles.mineEmpty}>
-              {t("wholesale_emptySellerBody")
-                || "No wholesale listings yet. Add depot stock to publish."}
-            </Text>
-          ) : (
-            <View style={styles.mineList}>
-              {mine.map((p) => {
-                const review = String((p as { reviewStatus?: string }).reviewStatus || "");
-                const badge =
-                  review === "under_review"
-                    ? (t("wholesale_underReview") || "Under review")
-                    : p.status;
-                return (
-                  <View key={p.id} style={styles.mineRow} testID={`wholesale-seller-row-${p.id}`}>
+              <View testID="wholesale-seller-my-products">
+                <TextInput
+                  style={styles.search}
+                  accessibilityLabel={copy("search")}
+                  value={query}
+                  onChangeText={setQuery}
+                  placeholder={copy("search")}
+                  placeholderTextColor="#586577"
+                />
+                <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                  {filters.map((f) => (
                     <Pressable
-                      style={{ flex: 1 }}
-                      onPress={() => router.push(`/wholesale/products/${p.id}` as any)}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: f === filter }}
+                      key={f}
+                      style={[styles.tab, f === filter && { borderBottomColor: T.forest }]}
+                      onPress={() => setFilter(f)}
                     >
-                      <Text style={styles.title} numberOfLines={2}>
-                        {p.title}
-                      </Text>
-                      <Text style={styles.meta}>
-                        {formatMoney(p.unitPrice, p.currency)}
-                        {p.country ? ` · ${p.country}` : ""}
-                        {p.warehouseName ? ` · ${p.warehouseName}` : ""}
-                        {` · ${badge}`}
+                      <Text style={{ color: f === filter ? T.forest : "#475569", fontWeight: "600" }}>
+                        {copy(f)} ({mine.filter((row) => matchesListing(row, query, f)).length})
                       </Text>
                     </Pressable>
-                    <Pressable
-                      style={styles.editBtn}
-                      onPress={() =>
-                        router.push(`/wholesale/seller/products/${p.id}/edit` as any)
-                      }
-                      testID={`wholesale-seller-edit-${p.id}`}
-                    >
-                      <Feather name="edit-2" size={14} color={T.forest} />
-                      <Text style={styles.editBtnText}>
-                        {tx("wholesale_editProduct", "Edit")}
-                      </Text>
+                  ))}
+                </ScrollView>
+                {failed && (
+                  <View>
+                    <Text accessibilityRole="alert" style={{ color: "#991B1B" }}>{copy("failed")}</Text>
+                    <Pressable accessibilityRole="button" onPress={() => setRetry((n) => n + 1)}
+                      style={{ minHeight: 44, justifyContent: "center" }}>
+                      <Text style={{ color: T.forest }}>{t("wholesale_retry")}</Text>
                     </Pressable>
                   </View>
-                );
-              })}
+                )}
+                {mineLoading ? (
+                  <ActivityIndicator color={T.forest} />
+                ) : (
+                  !failed && !visible.length && <Text style={styles.mineEmpty}>{copy("none")}</Text>
+                )}
+              </View>
+            </>
+          }
+          renderItem={({ item: p }) => (
+            <View style={styles.mineRow} testID={`wholesale-seller-row-${p.id}`}>
+              <Pressable
+                accessibilityRole="button"
+                style={{ flexDirection: "row", alignItems: "center", gap: 10 }}
+                onPress={() => router.push(`/wholesale/products/${p.id}` as any)}
+              >
+                {p.images?.[0] && (
+                  <Image
+                    source={{ uri: p.images[0] }}
+                    contentFit="contain"
+                    style={{ width: "26%", aspectRatio: 1, borderRadius: 10 }}
+                  />
+                )}
+                <View style={{ flex: 1, gap: 3 }}>
+                  <Text style={{ color: T.forest, fontSize: 12 }}>{copy(listingState(p))}</Text>
+                  <Text style={styles.title} numberOfLines={2}>
+                    {p.title}
+                  </Text>
+                  <Text style={{ color: T.forest, fontWeight: "600" }}>
+                    {formatMoney(p.unitPrice, p.currency)} / {copy(p.wholesaleUnitType)}
+                  </Text>
+                  <Text style={styles.meta}>
+                    Min. {p.minOrderQty} · {copy("stock")} {p.stockQuantity} · {p.warehouseName || p.country}
+                  </Text>
+                </View>
+              </Pressable>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+                <Pressable
+                  accessibilityRole="button"
+                  style={styles.action}
+                  testID={`wholesale-seller-edit-${p.id}`}
+                  onPress={() => router.push(`/wholesale/seller/products/${p.id}/edit` as any)}
+                >
+                  <Text style={{ color: T.forest }}>{copy("edit")}</Text>
+                </Pressable>
+                {p.reviewStatus !== "rejected" && (
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={busy}
+                    style={[styles.action, { backgroundColor: "#F1F5F9" }]}
+                    onPress={() => void change(p.id, p.status === "active" ? "hidden" : "active")}
+                  >
+                    <Text>
+                      {copy(p.status === "active" ? "hide" : p.status === "hidden" ? "show" : "publish")}
+                    </Text>
+                  </Pressable>
+                )}
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={busy}
+                  style={[styles.action, { backgroundColor: "#FEF2F2" }]}
+                  onPress={() =>
+                    Alert.alert(p.title, copy("confirm"), [
+                      { text: copy("cancel"), style: "cancel" },
+                      {
+                        text: copy("remove"),
+                        style: "destructive",
+                        onPress: () => void change(p.id, "archived"),
+                      },
+                    ])
+                  }
+                >
+                  <Text style={{ color: "#991B1B" }}>{copy("remove")}</Text>
+                </Pressable>
+              </View>
             </View>
           )}
-          {user?.id ? (
-            <Pressable
-              style={styles.storeLink}
-              onPress={() => router.push(`/wholesale/stores/${Number(user.id)}` as any)}
-              testID="wholesale-seller-open-store"
-            >
-              <Text style={styles.storeLinkText}>
-                {tx("wholesale_myStore", "My store")} →
-              </Text>
-            </Pressable>
-          ) : null}
-        </View>
+          ListFooterComponent={
+            <>
+              <View>
+                {user?.id ? (
+                  <Pressable
+                    style={styles.storeLink}
+                    onPress={() => router.push(`/wholesale/stores/${Number(user.id)}` as any)}
+                    testID="wholesale-seller-open-store"
+                  >
+                    <Text style={styles.storeLinkText}>{tx("wholesale_myStore", "My store")} →</Text>
+                  </Pressable>
+                ) : null}
+              </View>
 
-        <View style={styles.list}>
-          {items.map((item) => (
-            <Pressable
-              key={item.href}
-              style={styles.row}
-              onPress={() => router.push(item.href as any)}
-              testID={`wholesale-seller-link-${item.href.split("/").pop()}`}
-            >
-              <View style={styles.rowIcon}>
-                <Feather name={item.icon} size={16} color={T.forest} />
+              <View style={styles.list}>
+                {items.map((item) => (
+                  <Pressable
+                    key={item.href}
+                    style={styles.row}
+                    onPress={() => router.push(item.href as any)}
+                    testID={`wholesale-seller-link-${item.href.split("/").pop()}`}
+                  >
+                    <View style={styles.rowIcon}>
+                      <Feather name={item.icon} size={16} color={T.forest} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.title}>{item.title}</Text>
+                      <Text style={styles.meta}>{item.meta}</Text>
+                    </View>
+                    <Feather name="chevron-right" size={16} color={T.muted} />
+                  </Pressable>
+                ))}
+                {showAdmin ? (
+                  <Pressable
+                    style={styles.row}
+                    onPress={() => router.push("/wholesale/admin")}
+                    testID="wholesale-seller-admin"
+                  >
+                    <View style={styles.rowIcon}>
+                      <Feather name="shield" size={16} color={T.forest} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.title}>{t("wholesale_titleAdmin")}</Text>
+                    </View>
+                    <Feather name="chevron-right" size={16} color={T.muted} />
+                  </Pressable>
+                ) : null}
               </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.title}>{item.title}</Text>
-                <Text style={styles.meta}>{item.meta}</Text>
-              </View>
-              <Feather name="chevron-right" size={16} color={T.muted} />
-            </Pressable>
-          ))}
-          {showAdmin ? (
-            <Pressable
-              style={styles.row}
-              onPress={() => router.push("/wholesale/admin")}
-              testID="wholesale-seller-admin"
-            >
-              <View style={styles.rowIcon}>
-                <Feather name="shield" size={16} color={T.forest} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.title}>Admin</Text>
-                <Text style={styles.meta}>Protected wholesale administration</Text>
-              </View>
-              <Feather name="chevron-right" size={16} color={T.muted} />
-            </Pressable>
-          ) : null}
-        </View>
+            </>
+          }
+        />
       </WholesaleShell>
     </WholesaleGate>
-  );
-}
-
-function Stat({ label, value }: { label: string; value: number }) {
-  return (
-    <View style={styles.stat}>
-      <Text style={styles.statValue}>{value}</Text>
-      <Text style={styles.statLabel}>{label}</Text>
-    </View>
   );
 }
 
@@ -301,9 +402,10 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   productsHeading: {
+    flex: 1,
     fontSize: 16,
     color: T.ink,
-    fontWeight: "800",
+    fontWeight: "600",
   },
   addProductButton: {
     backgroundColor: T.forest,
@@ -312,7 +414,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 5,
     paddingHorizontal: 14,
-    minHeight: 36,
+    minHeight: 48,
   },
   addProductLabel: {
     color: "#FFFFFF",
@@ -321,7 +423,7 @@ const styles = StyleSheet.create({
   },
   headerActions: { flexDirection: "row", gap: 6, maxWidth: 210 },
   compactOutline: {
-    height: 36,
+    minHeight: 44,
     paddingHorizontal: 10,
     borderRadius: 10,
     borderWidth: StyleSheet.hairlineWidth,
@@ -331,9 +433,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 4,
   },
-  compactOutlineText: { fontSize: 10, fontWeight: "800", color: T.forest },
+  compactOutlineText: { flexShrink: 1, fontSize: 12, fontWeight: "600", color: T.forest },
   compactPrimary: {
-    height: 36,
+    minHeight: 44,
     paddingHorizontal: 10,
     borderRadius: 10,
     backgroundColor: T.yellow,
@@ -341,7 +443,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 4,
   },
-  compactPrimaryText: { fontSize: 10, fontWeight: "800", color: T.ink },
+  compactPrimaryText: { fontSize: 12, fontWeight: "600", color: T.ink },
   quickRow: { flexDirection: "row", gap: 8, marginBottom: 12 },
   quickPrimary: {
     flexGrow: 0,
@@ -353,7 +455,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 6,
   },
-  quickPrimaryText: { fontSize: 13, fontWeight: "800", color: T.ink },
+  quickPrimaryText: { fontSize: 13, fontWeight: "600", color: T.ink },
   quickOutline: {
     flexGrow: 0,
     height: 40,
@@ -366,7 +468,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 6,
   },
-  quickOutlineText: { fontSize: 13, fontWeight: "800", color: T.forest },
+  quickOutlineText: { fontSize: 13, fontWeight: "600", color: T.forest },
   stats: { flexDirection: "row", gap: 8, marginBottom: 12 },
   stat: {
     flex: 1,
@@ -377,8 +479,8 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: T.line,
   },
-  statValue: { fontSize: 18, fontWeight: "800", color: T.forest },
-  statLabel: { marginTop: 2, fontSize: 10, fontWeight: "700", color: T.muted },
+  statValue: { fontSize: 18, fontWeight: "600", color: T.forest },
+  statLabel: { marginTop: 2, fontSize: 12, fontWeight: "700", color: T.muted },
   list: { gap: 8 },
   row: {
     flexDirection: "row",
@@ -403,7 +505,7 @@ const styles = StyleSheet.create({
   mineBlock: { marginBottom: 14 },
   sectionLabel: {
     fontSize: 13,
-    fontWeight: "800",
+    fontWeight: "600",
     color: T.muted,
     textTransform: "uppercase",
     letterSpacing: 0.4,
@@ -411,9 +513,31 @@ const styles = StyleSheet.create({
   },
   mineEmpty: { fontSize: 13, color: T.muted, marginBottom: 8 },
   mineList: { gap: 8 },
-  mineRow: {
-    flexDirection: "row",
+  tab: {
+    minHeight: 44,
+    justifyContent: "center",
+    paddingHorizontal: 10,
+    borderBottomWidth: 2,
+    borderBottomColor: "#E2E8F0",
+  },
+  action: {
+    backgroundColor: "#ECFDF5",
+    flexGrow: 1,
+    minHeight: 44,
+    padding: 8,
+    borderRadius: 10,
     alignItems: "center",
+    justifyContent: "center",
+  },
+  search: {
+    minHeight: 46,
+    borderRadius: 12,
+    backgroundColor: "#F1F5F9",
+    color: "#13251D",
+    paddingHorizontal: 14,
+    fontSize: 15,
+  },
+  mineRow: {
     gap: 10,
     backgroundColor: T.white,
     borderRadius: 12,
@@ -432,7 +556,7 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: T.line,
   },
-  editBtnText: { fontSize: 12, fontWeight: "800", color: T.forest },
+  editBtnText: { fontSize: 12, fontWeight: "600", color: T.forest },
   storeLink: { marginTop: 10, paddingVertical: 4 },
   storeLinkText: { fontSize: 13, fontWeight: "700", color: T.forest },
 });

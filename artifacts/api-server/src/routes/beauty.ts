@@ -1,8 +1,10 @@
+import { beautyReportFilter, catalogCountries, selectedCatalogCountries, catalogFilter, mayManageCatalog } from "../lib/catalogScope";
 /**
  * Séduire Beauty API — studios, barbershops, independents, and mobile beauty.
  * Prices are always recomputed from DB. Private residential addresses never go public.
  */
 import { Router } from "express";
+import { limitModuleWrites } from "../lib/moduleWriteRateLimit";
 import { logAdminAction } from "../lib/auditLogger";
 import { validateMarketplaceCategoryForm, isOfficialMarketplaceCategory } from "../lib/marketplaceFormSchemas";
 import { and, asc, desc, eq, gte, ilike, inArray, isNull, lte, or, sql } from "drizzle-orm";
@@ -32,13 +34,14 @@ import {
   beautyRecentlyViewedTable,
   beautyIdentityVerificationsTable,
 } from "@workspace/db";
-import { hasRole, optionalAuth, requireAuth, requireModerator, requireNotRestricted, requireSuperAdmin } from "../middlewares/auth";
+import { hasRole, optionalAuth, requireAuth, requireAdmin, requireModerator, requireNotRestricted, requireSuperAdmin } from "../middlewares/auth";
 import { requireSellerModule } from "../middlewares/sellerModules";
 import { publicDisplayName } from "../lib/publicDisplayName";
 import {
   canonicalizeMarketplaceCountry,
   marketplaceCountrySqlCondition,
 } from "../lib/marketplaceCountryEligibility";
+import { resolveBeautyBrowseScope } from "../lib/beautyBrowseCountry";
 import { isValidBusinessPhone, normalizeDialablePhone } from "../lib/restaurantPhone";
 import {
   BEAUTY_PUBLIC_LAUNCH,
@@ -75,6 +78,8 @@ import {
   createBeautyPaymentIntent,
   reconcileBeautyAppointmentPayment,
   retrieveBeautyPaymentClientSecret,
+  refundBeautyAppointment,
+  beautyBusinessCancelRequiresRefund,
 } from "../lib/beautyStripe";
 import {
   acquireBeautySlotLock,
@@ -113,6 +118,7 @@ import {
 import { rejectModulePublicationEntity } from "../lib/rejectModulePublicationEntity";
 
 const router = Router();
+router.use(limitModuleWrites);
 
 /* ─── Access middleware ──────────────────────────────────────────────────── */
 
@@ -799,26 +805,13 @@ const BARBER_SERVICES = [
 ] as const;
 
 async function ensureDefaultCategories() {
-  // Upsert the 12 primary marketplace categories (safe on existing installs).
+  // Only seed missing entries. Preserve administrator edits and inactive categories.
   for (const cat of BEAUTY_PRIMARY_CATEGORIES) {
     const [row] = await db.select({ id: beautyCategoriesTable.id })
       .from(beautyCategoriesTable)
       .where(eq(beautyCategoriesTable.slug, cat.slug))
       .limit(1);
-    if (row) {
-      await db.update(beautyCategoriesTable).set({
-        kind: cat.kind,
-        nameEn: cat.nameEn,
-        nameFr: cat.nameFr,
-        nameHt: cat.nameHt,
-        nameEs: cat.nameEs,
-        descriptionEn: cat.descriptionEn,
-        imageUrl: cat.imageUrl,
-        sortOrder: cat.sortOrder,
-        isActive: true,
-        updatedAt: new Date(),
-      }).where(eq(beautyCategoriesTable.id, row.id));
-    } else {
+    if (!row) {
       await db.insert(beautyCategoriesTable).values({
         kind: cat.kind,
         slug: cat.slug,
@@ -830,7 +823,7 @@ async function ensureDefaultCategories() {
         imageUrl: cat.imageUrl,
         sortOrder: cat.sortOrder,
         isActive: true,
-      });
+      }).onConflictDoNothing();
     }
   }
 
@@ -939,11 +932,8 @@ router.get("/beauty/services/:id/payment-quotes", requireBeautyAccess, async (re
   if (!svc) {
     res.status(404).json({ error: "Service not found" }); return;
   }
-  const modes = Array.isArray((svc as any).acceptedPaymentModes)
-    ? ((svc as any).acceptedPaymentModes as string[]).filter((m) =>
-      ["full", "deposit", "pay_at_location"].includes(m)
-    )
-    : ["full", "deposit", "pay_at_location"];
+  // Customers can always choose to pay now or pay at the salon.
+  const modes = ["pay_at_location", "deposit", "full"];
   const quotes = modes.map((mode) => {
     const quote = calculateBeautyPayment(
       svc.priceMinor,
@@ -1031,24 +1021,23 @@ router.get("/beauty/businesses", optionalAuth, requireBeautyAccess, async (req, 
     const offset = Math.max(0, Number(req.query.offset) || 0);
 
     const queryCountry = String(req.query.country || "").trim();
-    const profileCountry = String(req.user?.country || "").trim();
-    const staff = isStaff(req.user);
-    // Super Admin / Moderator may pass ?country= to QA other markets (native + web pickers).
-    const staffBrowse = staff || hasRole(req.user, "moderator");
-    const forceAllCountries = staffBrowse && ["1", "true", "yes"].includes(
+    const wantsAllCountries = ["1", "true", "yes"].includes(
       String(req.query.allCountries || "").trim().toLowerCase(),
     );
-    // Authenticated buyers: profile country wins (query cannot spoof).
-    // Staff: explicit query country wins so ops can inspect DR shops while profile stays Haiti.
-    // Staff + allCountries=1 (or empty country for SA): no country filter.
-    const country = forceAllCountries
-      ? ""
-      : staffBrowse && queryCountry
-        ? queryCountry
-        : (profileCountry || queryCountry);
+    // Shoppers stay on their country. Super Admin, global admins, and admins
+    // assigned more than one country may switch markets or open All Countries.
+    const browse = resolveBeautyBrowseScope(req.user, {
+      country: queryCountry,
+      allCountries: wantsAllCountries,
+    });
+    if ("error" in browse) {
+      res.status(browse.status).json({ error: browse.error });
+      return;
+    }
+    const country = browse.country;
     // Guests without a country: empty success so the UI can prompt for location
     // instead of treating discovery as a hard failure.
-    if (!country && !staffBrowse) {
+    if (!country && !browse.allCountries) {
       res.json({
         businesses: [],
         total: 0,
@@ -1058,11 +1047,6 @@ router.get("/beauty/businesses", optionalAuth, requireBeautyAccess, async (req, 
       });
       return;
     }
-    if (queryCountry && profileCountry && !staffBrowse
-      && queryCountry.toLowerCase() !== profileCountry.toLowerCase()) {
-      res.status(403).json({ error: "Cannot browse beauty businesses outside your selected country" });
-      return;
-    }
 
     const conds = [
       sql`lower(${beautyBusinessesTable.status}) = 'approved'`,
@@ -1070,6 +1054,15 @@ router.get("/beauty/businesses", optionalAuth, requireBeautyAccess, async (req, 
     if (country) {
       const canonical = canonicalizeMarketplaceCountry(country) || country;
       conds.push(marketplaceCountrySqlCondition(beautyBusinessesTable.country, canonical));
+    } else if (browse.allCountries && browse.countries.length > 0) {
+      conds.push(or(
+        ...browse.countries.map((assigned) =>
+          marketplaceCountrySqlCondition(
+            beautyBusinessesTable.country,
+            canonicalizeMarketplaceCountry(assigned) || assigned,
+          ),
+        ),
+      )!);
     }
     if (city) conds.push(ilike(beautyBusinessesTable.city, city));
     if (region) conds.push(ilike(beautyBusinessesTable.region, region));
@@ -1512,7 +1505,7 @@ router.get("/beauty/availability", requireBeautyAccess, async (req, res): Promis
 router.post("/beauty/businesses", requireBeautyAuthAccess, requireNotRestricted, requireSellerModule, async (req, res): Promise<void> => {
   const body = req.body ?? {};
   const name = String(body.name || "").trim().slice(0, 120);
-  const country = String(body.country || "").trim();
+  const country = canonicalizeMarketplaceCountry(body.country) || "";
   const city = String(body.city || "").trim();
   const businessType = normalizeBusinessType(String(body.businessType || "beauty_studio"));
   if (name.length < 2 || !country || !city) {
@@ -2688,10 +2681,10 @@ async function createAppointmentCore(input: {
   const travelMinutes = travelMinutesForSlot;
   const totalBlock = service.durationMinutes + service.prepMinutes + service.cleanupMinutes + travelMinutes;
   const endsAt = new Date(input.startsAt.getTime() + totalBlock * 60_000);
-  const acceptedModes = Array.isArray((service as any).acceptedPaymentModes)
-    ? ((service as any).acceptedPaymentModes as string[])
-    : ["full", "deposit", "pay_at_location"];
-  if (acceptedModes.length && !acceptedModes.includes(input.paymentMode)) {
+  // Paying for the reservation is optional: the customer chooses pay at the
+  // salon, a deposit, or the full amount, even if the saved service listed one mode.
+  const customerPaymentModes = ["full", "deposit", "pay_at_location"];
+  if (!customerPaymentModes.includes(input.paymentMode)) {
     throw Object.assign(new Error("PAYMENT_MODE_NOT_OFFERED"), { http: 400 });
   }
 
@@ -3293,6 +3286,16 @@ router.post("/beauty/appointments/:id/cancel", requireBeautyAuthAccess, async (r
     res.status(400).json({ error: `Cannot cancel from status ${appt.status}` }); return;
   }
 
+  let refundStatus: string | null = null;
+  if (toStatus === "cancelled_by_business" && beautyBusinessCancelRequiresRefund(appt.paymentStatus)) {
+    const refund = await refundBeautyAppointment(id, req.userId!, String(req.body?.reason || "Professional cancelled"));
+    if (!refund.ok) {
+      res.status(502).json({ error: refund.error || "Refund failed", code: "REFUND_FAILED" });
+      return;
+    }
+    refundStatus = refund.refundStatus ?? "pending";
+  }
+
   const [updated] = await db.update(beautyAppointmentsTable).set({
     status: toStatus,
     cancelledAt: new Date(),
@@ -3317,7 +3320,10 @@ router.post("/beauty/appointments/:id/cancel", requireBeautyAuthAccess, async (r
     href: "/beauty/my-appointments",
   });
 
-  res.json({ appointment: shapeAppointment(updated, { includePrivateAddress: true }) });
+  res.json({
+    appointment: shapeAppointment(updated, { includePrivateAddress: true }),
+    refundStatus,
+  });
 });
 
 router.post("/beauty/appointments/:id/pay", requireBeautyAuthAccess, async (req, res): Promise<void> => {
@@ -4124,9 +4130,11 @@ router.post("/beauty/reports", requireBeautyAuthAccess, requireNotRestricted, as
 
 /* ─── ADMIN ──────────────────────────────────────────────────────────────── */
 
-router.get("/beauty/admin/identity/pending", requireAuth, requireSuperAdmin, async (_req, res) => {
+router.get("/beauty/admin/identity/pending", requireAuth, requireSuperAdmin, async (req, res) => {
+  const countries = selectedCatalogCountries(req.user!, req.query.country);
+  const scope = countries ? sql`exists (select 1 from beauty_businesses where id = beauty_identity_verifications.business_id and ${catalogFilter("beauty_businesses", countries)})` : undefined;
   const rows = await db.select().from(beautyIdentityVerificationsTable)
-    .where(eq(beautyIdentityVerificationsTable.status, "pending_review"))
+    .where(and(scope, eq(beautyIdentityVerificationsTable.status, "pending_review")))
     .orderBy(desc(beautyIdentityVerificationsTable.createdAt))
     .limit(100);
   const businessIds = [...new Set(rows.map((r) => r.businessId))];
@@ -4204,23 +4212,27 @@ router.patch("/beauty/admin/identity/:idvId/decide", requireAuth, requireSuperAd
   res.json({ ok: true, identityStatus: decision });
 });
 
-router.get("/beauty/admin/overview", requireAuth, requireModerator, async (_req, res) => {
+router.get("/beauty/admin/overview", requireAuth, requireModerator, async (req, res) => {
+  const countries = selectedCatalogCountries(req.user!, req.query.country);
   const [bizCounts] = await db.select({
     total: sql<number>`count(*)::int`,
     approved: sql<number>`count(*) FILTER (WHERE status = 'approved')::int`,
     submitted: sql<number>`count(*) FILTER (WHERE status IN ('submitted', 'under_review'))::int`,
     suspended: sql<number>`count(*) FILTER (WHERE status = 'suspended')::int`,
-  }).from(beautyBusinessesTable);
+  }).from(beautyBusinessesTable).where(catalogFilter("beauty_businesses", countries));
 
   const [apptCounts] = await db.select({
     total: sql<number>`count(*)::int`,
     completed: sql<number>`count(*) FILTER (WHERE status = 'completed')::int`,
     pending: sql<number>`count(*) FILTER (WHERE status = 'pending_confirmation')::int`,
-  }).from(beautyAppointmentsTable);
+  }).from(beautyAppointmentsTable).where(countries ? sql`exists (
+    select 1 from beauty_businesses where id = beauty_appointments.business_id
+      and ${catalogFilter("beauty_businesses", countries)}
+  )` : undefined);
 
   const [reportCounts] = await db.select({
     open: sql<number>`count(*) FILTER (WHERE status = 'open')::int`,
-  }).from(beautyReportsTable);
+  }).from(beautyReportsTable).where(beautyReportFilter(countries));
 
   res.json({
     businesses: bizCounts,
@@ -4230,20 +4242,39 @@ router.get("/beauty/admin/overview", requireAuth, requireModerator, async (_req,
   });
 });
 
+// Read-only appointment summary: no address, phone, payment details or identity documents.
+router.get("/beauty/admin/appointments", requireAuth, requireSuperAdmin, async (req, res) => {
+  const countries = selectedCatalogCountries(req.user!, req.query.country);
+  const scope = countries ? sql`exists (select 1 from beauty_businesses
+    where id = beauty_appointments.business_id and ${catalogFilter("beauty_businesses", countries)})` : undefined;
+  const appointments = await db.select({ id: beautyAppointmentsTable.id,
+    businessId: beautyAppointmentsTable.businessId, name: beautyAppointmentsTable.serviceNameSnapshot,
+    status: beautyAppointmentsTable.status, createdAt: beautyAppointmentsTable.startsAt })
+    .from(beautyAppointmentsTable).where(scope).orderBy(desc(beautyAppointmentsTable.startsAt)).limit(200);
+  res.json({ appointments });
+});
+
 router.get("/beauty/admin/businesses", requireAuth, requireModerator, async (req, res): Promise<void> => {
   const status = String(req.query.status || "").trim();
-  const conds = status
-    ? [eq(beautyBusinessesTable.status, status)]
-    : [];
+  const countryRaw = String(req.query.country || "").trim();
+  const conds = [];
+  if (status) conds.push(eq(beautyBusinessesTable.status, status));
+  if (countryRaw && countryRaw !== "all") {
+    const canonical = canonicalizeMarketplaceCountry(countryRaw) || countryRaw;
+    conds.push(marketplaceCountrySqlCondition(beautyBusinessesTable.country, canonical));
+  }
   const rows = await db.select().from(beautyBusinessesTable)
-    .where(conds.length ? and(...conds) : sql`true`)
+    .where(and(catalogFilter("beauty_businesses", catalogCountries(req.user!)), ...conds))
     .orderBy(desc(beautyBusinessesTable.updatedAt))
     .limit(200);
   res.json({ businesses: rows.map(shapeOwnerBusiness) });
 });
 
-router.post("/beauty/admin/businesses/:id/decide", requireAuth, requireModerator, async (req, res): Promise<void> => {
+router.post("/beauty/admin/businesses/:id/decide", requireAuth, requireAdmin, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
+  if (!await mayManageCatalog(req.user!, "beauty", "beauty_businesses", id)) {
+    res.status(403).json({error:"Outside authorized catalog"}); return;
+  }
   const [biz] = await db.select().from(beautyBusinessesTable)
     .where(eq(beautyBusinessesTable.id, id)).limit(1);
   if (!biz) { res.status(404).json({ error: "Not found" }); return; }
@@ -4301,8 +4332,8 @@ router.post("/beauty/admin/businesses/:id/decide", requireAuth, requireModerator
   }
 
   const [updated] = await db.update(beautyBusinessesTable).set(patch)
-    .where(eq(beautyBusinessesTable.id, id)).returning();
-
+    .where(and(eq(beautyBusinessesTable.id, id), catalogFilter("beauty_businesses", catalogCountries(req.user!)))).returning();
+  if (!updated) { res.status(403).json({ error: "Outside authorized catalog" }); return; }
   await writeAudit({
     actorId: req.userId!,
     businessId: id,
@@ -4353,7 +4384,7 @@ router.get("/beauty/admin/services", requireAuth, requireModerator, async (req, 
     conds.push(eq(beautyServicesTable.status, "deleted"));
   }
   const rows = await db.select().from(beautyServicesTable)
-    .where(conds.length ? and(...conds) : sql`true`)
+    .where(and(catalogFilter("beauty_services", selectedCatalogCountries(req.user!, req.query.country)), ...conds))
     .orderBy(desc(beautyServicesTable.updatedAt))
     .limit(300);
   res.json({
@@ -4361,16 +4392,14 @@ router.get("/beauty/admin/services", requireAuth, requireModerator, async (req, 
   });
 });
 
-router.post("/beauty/admin/services/reject-all", requireAuth, requireModerator, async (req, res): Promise<void> => {
-  const reason = String(req.body?.reason || req.body?.notes || "").trim().slice(0, 2000);
-  if (!reason) {
-    res.status(400).json({ error: "Rejection reason is required" }); return;
+router.post("/beauty/admin/services/reject-all", requireAuth, requireSuperAdmin, async (req, res): Promise<void> => {
+  const reason = typeof req.body?.reason === "string" ? req.body.reason.trim().slice(0, 2000) : "";
+  const scope = "under_review";
+  if (!reason || req.body?.scope !== scope) {
+    res.status(400).json({ error: "Reason and explicit under_review scope required" });
+    return;
   }
-  const scope = String(req.body?.scope || "all").trim().toLowerCase();
-  const statuses =
-    scope === "under_review"
-      ? (["under_review"] as const)
-      : (["under_review", "approved"] as const);
+  const statuses = ["under_review"] as const;
   const targets = await db.select({ id: beautyServicesTable.id })
     .from(beautyServicesTable)
     .where(and(
@@ -4408,21 +4437,21 @@ router.post("/beauty/admin/services/reject-all", requireAuth, requireModerator, 
   res.json({ ok: true, rejected, attempted: targets.length, errors });
 });
 
-router.post("/beauty/admin/services/delete-all", requireAuth, requireModerator, async (req, res): Promise<void> => {
-  const reason = String(req.body?.reason || req.body?.notes || "Deleted by admin").trim().slice(0, 2000);
-  const scope = String(req.body?.scope || "all").trim().toLowerCase();
-  // Default scope=all erases every non-deleted model. scope=rejected only erases rejected.
-  const conds = [sql`${beautyServicesTable.status} <> 'deleted'`];
-  if (scope === "rejected") {
-    conds.push(eq(beautyServicesTable.reviewStatus, "rejected"));
+router.post("/beauty/admin/services/delete-all", requireAuth, requireSuperAdmin, async (req, res): Promise<void> => {
+  const reason = typeof req.body?.reason === "string" ? req.body.reason.trim().slice(0, 2000) : "";
+  const scope = "rejected";
+  if (!reason || req.body?.scope !== scope) {
+    res.status(400).json({ error: "Reason and explicit rejected scope required" });
+    return;
   }
+  const conds = [sql`${beautyServicesTable.status} <> 'deleted'`, eq(beautyServicesTable.reviewStatus, "rejected")];
   const targets = await db.select({ id: beautyServicesTable.id })
     .from(beautyServicesTable)
     .where(and(...conds))
     .limit(500);
   let deleted = 0;
   for (const t of targets) {
-    await db.update(beautyServicesTable)
+    const changed = await db.update(beautyServicesTable)
       .set({
         status: "deleted",
         updatedAt: new Date(),
@@ -4431,8 +4460,9 @@ router.post("/beauty/admin/services/delete-all", requireAuth, requireModerator, 
         rejectedBy: req.userId!,
         autoApproveAt: null,
       } as any)
-      .where(eq(beautyServicesTable.id, t.id));
-    deleted += 1;
+      .where(and(eq(beautyServicesTable.id, t.id), ...conds))
+      .returning({id: beautyServicesTable.id});
+    deleted += changed.length;
   }
   await writeAudit({
     actorId: req.userId!,
@@ -4454,6 +4484,9 @@ router.post("/beauty/admin/services/delete-all", requireAuth, requireModerator, 
 
 router.post("/beauty/admin/services/:id/reject", requireAuth, requireModerator, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
+  if (!await mayManageCatalog(req.user!, "beauty", "beauty_services", id)) {
+    res.status(403).json({error:"Outside authorized catalog"}); return;
+  }
   if (!Number.isFinite(id)) {
     res.status(400).json({ error: "Invalid id" }); return;
   }
@@ -4494,8 +4527,11 @@ router.post("/beauty/admin/services/:id/reject", requireAuth, requireModerator, 
   res.json({ ok: true, service: row ? shapePublicService(row) : null });
 });
 
-router.post("/beauty/admin/services/:id/delete", requireAuth, requireModerator, async (req, res): Promise<void> => {
+router.post("/beauty/admin/services/:id/delete", requireAuth, requireAdmin, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
+  if (!await mayManageCatalog(req.user!, "beauty", "beauty_services", id)) {
+    res.status(403).json({error:"Outside authorized catalog"}); return;
+  }
   if (!Number.isFinite(id)) {
     res.status(400).json({ error: "Invalid id" }); return;
   }
@@ -4517,8 +4553,9 @@ router.post("/beauty/admin/services/:id/delete", requireAuth, requireModerator, 
       rejectedBy: existing.rejectedBy || req.userId!,
       autoApproveAt: null,
     } as any)
-    .where(eq(beautyServicesTable.id, id))
+    .where(and(eq(beautyServicesTable.id, id), catalogFilter("beauty_services", catalogCountries(req.user!))))
     .returning();
+  if (!updated) { res.status(403).json({ error: "Outside authorized catalog" }); return; }
   await writeAudit({
     actorId: req.userId!,
     businessId: existing.businessId,
@@ -4641,7 +4678,7 @@ router.get("/beauty/admin/reports", requireAuth, requireModerator, async (req, r
   const status = String(req.query.status || "").trim();
   const conds = status ? [eq(beautyReportsTable.status, status)] : [];
   const rows = await db.select().from(beautyReportsTable)
-    .where(conds.length ? and(...conds) : sql`true`)
+    .where(and(beautyReportFilter(selectedCatalogCountries(req.user!, req.query.country)), ...conds))
     .orderBy(desc(beautyReportsTable.createdAt))
     .limit(200);
   res.json({ reports: rows });
@@ -4654,11 +4691,13 @@ router.patch("/beauty/admin/reports/:id/decide", requireAuth, requireModerator, 
     res.status(400).json({ error: "decision must be resolved|dismissed|reviewing|open" });
     return;
   }
+  const scope = beautyReportFilter(catalogCountries(req.user!));
   const [updated] = await db.update(beautyReportsTable).set({
     status: decision,
     resolvedBy: ["resolved", "dismissed"].includes(decision) ? req.userId! : null,
     resolvedAt: ["resolved", "dismissed"].includes(decision) ? new Date() : null,
-  }).where(eq(beautyReportsTable.id, id)).returning();
+  }).where(and(eq(beautyReportsTable.id, id), scope)).returning();
+  if (!updated && scope) { res.status(403).json({ error: "Forbidden" }); return; }
   if (!updated) {
     res.status(404).json({ error: "Not found" });
     return;
@@ -4688,6 +4727,8 @@ router.get("/beauty/admin/audit", requireAuth, requireModerator, async (req, res
   const conds = businessId != null && Number.isFinite(businessId)
     ? [eq(beautyAuditLogsTable.businessId, businessId)]
     : [];
+  const countries = catalogCountries(req.user!);
+  if (countries) conds.push(sql`exists (select 1 from beauty_businesses where id = beauty_audit_logs.business_id and ${catalogFilter("beauty_businesses", countries)})`);
   const rows = await db.select().from(beautyAuditLogsTable)
     .where(conds.length ? and(...conds) : sql`true`)
     .orderBy(desc(beautyAuditLogsTable.createdAt))

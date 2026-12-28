@@ -181,7 +181,7 @@ export default function SupportListScreen() {
         title="Support"
         showBack
         rightExtra={
-          <Pressable testID="auto-support-9c3e7ef3" style={styles.headerBtn} onPress={() => openCompose()}>
+          <Pressable hitSlop={4} testID="auto-support-9c3e7ef3" style={styles.headerBtn} onPress={() => openCompose()}>
             <Feather name="plus" size={20} color="#fff" />
           </Pressable>
         }
@@ -387,7 +387,7 @@ const styles = StyleSheet.create({
     marginTop: 8,
     backgroundColor: FOREST,
     paddingHorizontal: 18,
-    height: 44,
+    minHeight: 48,
     borderRadius: 14,
     alignItems: "center",
     justifyContent: "center",

@@ -1,3 +1,5 @@
+import { checkDelivery, handoffFields } from "../lib/handoffPolicy";
+import { listingPaymentKey, resolveListingAttempt } from "../lib/listingPaymentKey";
 import { contactOnlyError, hasContactOnlyListing } from "../lib/contactOnlyCheckout";
 import {
   parseCheckoutQuantity,
@@ -26,6 +28,7 @@ import { quoteStripeMarketplacePurchase } from "../lib/commission";
 import { requireAuth, optionalAuth, requireFinanceAdmin, requireSuperAdmin } from "../middlewares/auth";
 import { getStripeClient, getStripePublishableKey, getStripeWebhookSecret } from "../lib/stripeClient";
 import { logger } from "../lib/logger";
+import { createFraudAlert } from "../lib/fraudEngine";
 import type { Request, Response } from "express";
 import Stripe from "stripe";
 import { deriveStripeConnectStatus } from "../lib/stripeConnectStatus";
@@ -45,9 +48,26 @@ import {
 
 import { resolveDominicanCheckout } from "../lib/dominicanFulfillment";
 
-const FM_DELIVERY_COUNTRIES = new Set(["Haiti", "Dominican Republic"]);
+const FM_DELIVERY_COUNTRIES = new Set(["Haiti"]);
 
 const router = Router();
+
+function checkoutAttempt(supplied: unknown, buyerId: number, listingId: number) {
+  return resolveListingAttempt(supplied, async () => {
+    const [last] = await db.select({ id: transactionsTable.id }).from(transactionsTable)
+      .where(and(
+        eq(transactionsTable.userId, buyerId),
+        eq(transactionsTable.listingId, listingId),
+        eq(transactionsTable.type, "purchase"),
+        eq(transactionsTable.paymentMethod, "stripe"),
+        inArray(transactionsTable.paymentStatus, [
+          "completed", "paid", "refunded", "disputed", "failed", "canceled", "expired", "amount_mismatch",
+        ]),
+      ))
+      .orderBy(desc(transactionsTable.id)).limit(1);
+    return last?.id;
+  });
+}
 
 /**
  * GET /api/stripe/config
@@ -71,6 +91,24 @@ router.get("/stripe/config", optionalAuth, async (req: any, res) => {
     res.status(503).json({ error: "Stripe is not configured" });
   }
 });
+
+/** Keep the displayed quote and both Stripe payment paths on the same price. */
+async function checkoutUnitPrice(
+  listing: typeof listingsTable.$inferSelect,
+  buyerId: number,
+  offerId: unknown,
+) {
+  if (offerId == null) return listing.price;
+  if (typeof offerId !== "number" || !Number.isSafeInteger(offerId) || offerId <= 0) return null;
+  const [offer] = await db.select().from(offersTable).where(and(
+    eq(offersTable.id, offerId),
+    eq(offersTable.listingId, listing.id),
+    eq(offersTable.buyerId, buyerId),
+    eq(offersTable.sellerId, listing.sellerId),
+    eq(offersTable.status, "accepted"),
+  ));
+  return offer ? offer.counterAmount ?? offer.amount : null;
+}
 
 /**
  * POST /api/stripe/checkout/quote
@@ -99,6 +137,7 @@ router.post("/stripe/checkout/quote", requireAuth, async (req: any, res) => {
       .where(eq(listingsTable.id, Number(listingId)));
 
     if (!listing) return res.status(404).json({ error: "Listing not found" });
+    if (listing.moderationStatus && listing.moderationStatus!=="approved")return res.status(409).json({error:"Listing under review"});
     if (listing.status !== "available") return res.status(400).json({ error: "Listing is not available" });
     if (listing.sellerId === req.userId) return res.status(400).json({ error: "Cannot buy your own listing" });
 
@@ -122,7 +161,10 @@ router.post("/stripe/checkout/quote", requireAuth, async (req: any, res) => {
 
     const listingCurrency = listing.currency ?? "USD";
     const exchangeRates = await getAllRates();
-    const unitPrice = listing.price;
+    const unitPrice = await checkoutUnitPrice(listing, req.userId, req.body?.offerId);
+    if (unitPrice == null) {
+      return res.status(400).json({ error: "Offer is invalid or no longer accepted", code: "INVALID_OFFER" });
+    }
     const unitPriceUsd = convertToUsd(
       unitPrice,
       listingCurrency,
@@ -133,12 +175,17 @@ router.post("/stripe/checkout/quote", requireAuth, async (req: any, res) => {
 
     let safeDeliveryFee = 0;
     let safeDeliveryMethod = typeof deliveryMethod === "string" ? deliveryMethod : null;
+    if(safeDeliveryMethod==="auto"){
+      safeDeliveryMethod=listing.deliveryMethod==="self_delivery"?"self_delivery":listing.country==="Haiti"?(listing.deliveryMethod==="car"?"car":"motorcycle"):listing.shippingCarriers?.[0]??"Other";
+    }
     const safePickupCity = typeof deliveryPickupCity === "string" && deliveryPickupCity.trim()
       ? deliveryPickupCity.trim()
       : (listing.city || listing.location || null);
 
     try {
-      if (safeDeliveryMethod === "motorcycle" || safeDeliveryMethod === "car") {
+      const personalFee = checkDelivery(listing,safeDeliveryMethod,req.body.shippingCountry);
+      if (personalFee !== null) { safeDeliveryFee=personalFee; }
+      else if (safeDeliveryMethod === "motorcycle" || safeDeliveryMethod === "car") {
         if (FM_DELIVERY_COUNTRIES.has(marketplaceCountry)) {
           const pickupCity = safePickupCity || marketplaceCountry;
           const destCity = typeof shippingCity === "string" && shippingCity.trim()
@@ -183,6 +230,7 @@ router.post("/stripe/checkout/quote", requireAuth, async (req: any, res) => {
     return res.json({
       listingId: listing.id,
       quantity,
+      offerId: req.body?.offerId ?? null,
       originalCurrency: listingCurrency,
       originalUnitPrice: unitPrice,
       originalSubtotal: unitPrice * quantity,
@@ -334,9 +382,9 @@ router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
     if (!listingId) return res.status(400).json({ error: "listingId is required" });
     if (!String(shippingName ?? "").trim()
       || !String(shippingPhone ?? "").trim()
-      || !String(shippingStreet ?? "").trim()
+      || (deliveryMethod !== "pickup" && !String(shippingStreet ?? "").trim())
       || !String(shippingCity ?? "").trim()) {
-      return res.status(400).json({ error: "shippingName, shippingPhone, shippingStreet, and shippingCity are required" });
+      return res.status(400).json({ error: "Name, phone and city are required. Delivery also requires a street address." });
     }
 
     const quantity = validateCheckoutQuantity(req.body.quantity);
@@ -393,19 +441,9 @@ router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
     }
 
     // Offer price override — buyer may have negotiated a custom unit price.
-    const offerIdRaw = typeof req.body?.offerId === "number" ? req.body.offerId : null;
-    let unitPrice = listing.price;
-    if (offerIdRaw !== null) {
-      const [offerRow] = await db.select()
-        .from(offersTable)
-        .where(and(
-          eq(offersTable.id, offerIdRaw),
-          eq(offersTable.listingId, Number(listingId)),
-          eq(offersTable.buyerId, req.userId),
-          eq(offersTable.status, "accepted"),
-        ));
-      if (!offerRow) return res.status(400).json({ error: "Offer not found or not accepted for this listing" });
-      unitPrice = offerRow.counterAmount ?? offerRow.amount;
+    const unitPrice = await checkoutUnitPrice(listing, req.userId, req.body?.offerId);
+    if (unitPrice == null) {
+      return res.status(400).json({ error: "Offer is invalid or no longer accepted", code: "INVALID_OFFER" });
     }
 
     const listingCurrency = listing.currency ?? "USD";
@@ -427,7 +465,9 @@ router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
       ? deliveryPickupCity.trim()
       : (listing.city || listing.location || null);
     try {
-      if (safeDeliveryMethod === "motorcycle" || safeDeliveryMethod === "car") {
+      const personalFee = checkDelivery(listing,safeDeliveryMethod,req.body.shippingCountry);
+      if (personalFee !== null) { safeDeliveryFee=personalFee; }
+      else if (safeDeliveryMethod === "motorcycle" || safeDeliveryMethod === "car") {
         if (FM_DELIVERY_COUNTRIES.has(marketplaceCountry)) {
           const pickupCity = safePickupCity || marketplaceCountry;
           const destCity = typeof shippingCity === "string" && shippingCity.trim()
@@ -472,6 +512,12 @@ router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
     const deliveryCents = Math.round(quote.deliveryFeeUsd * 100);
     const buyerTotalCents = productCents + buyerFeeCents + deliveryCents;
     const productTitle = quantity > 1 ? `${listing.title} (×${quantity})` : listing.title;
+    const expected = req.body.expectedTotalCents;
+    if (expected !== undefined && expected !== buyerTotalCents) {
+      return res.status(409).json({
+        code: "QUOTE_CHANGED", error: "Total changed. Review your cart before paying.",
+      });
+    }
     const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = [{
       quantity: 1,
       price_data: {
@@ -562,16 +608,19 @@ router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
       sessionParams.return_url = `${BASE_URL}/checkout/success?session_id={CHECKOUT_SESSION_ID}`;
     } else {
       sessionParams.success_url = `${BASE_URL}/checkout/success?session_id={CHECKOUT_SESSION_ID}`;
-      sessionParams.cancel_url = `${BASE_URL}/listings/${listing.id}`;
+      sessionParams.cancel_url = expected !== undefined
+        ? `${BASE_URL}/cart?checkout=1&remaining=1`
+        : `${BASE_URL}/listings/${listing.id}`;
     }
 
-    const idempotencyKey = `listing-checkout-${listing.id}-buyer-${req.userId}-q${quantity}-${buyerTotalCents}-${embedded ? "emb" : "host"}`;
+    const idempotencyKey = listingPaymentKey("checkout", req.userId,
+      await checkoutAttempt(req.body.checkoutAttemptId, req.userId, listing.id), sessionParams);
     const session = await stripe.checkout.sessions.create(sessionParams, {
       idempotencyKey,
     });
 
     // Create a pending transaction record — amount = listing price × quantity (seller side)
-    await recordListingCheckout(session.id, {
+    const orderId = await recordListingCheckout(session.id, {
       userId: req.userId,
       listingId: listing.id,
       requiresStripePayout,
@@ -589,7 +638,9 @@ router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
       buyerFeeRate: quote.buyerFeeRate,
       buyerFeeAmount: quote.buyerFeeAmount,
       deliveryFeeUsd: safeDeliveryFee > 0 ? safeDeliveryFee : null,
+      ...handoffFields(safeDeliveryMethod,req.body),
       deliveryMethod: safeDeliveryMethod,
+      deliveryType: safeDeliveryMethod === "pickup" ? "pickup" : "delivery",
       deliveryPickupCity: safePickupCity,
       deliveryDestCity: shippingCity ?? null,
       buyerTotal: buyerTotalUsd,
@@ -619,6 +670,7 @@ router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
     return res.json({
       url: session.url,
       sessionId: session.id,
+      orderId,
       publishableKey,
       uiMode: "hosted",
       capabilities,
@@ -646,9 +698,9 @@ router.post("/stripe/payment-intent", requireAuth, async (req: any, res) => {
     if (!listingId) return res.status(400).json({ error: "listingId is required" });
     if (!String(shippingName ?? "").trim()
       || !String(shippingPhone ?? "").trim()
-      || !String(shippingStreet ?? "").trim()
+      || (deliveryMethod !== "pickup" && !String(shippingStreet ?? "").trim())
       || !String(shippingCity ?? "").trim()) {
-      return res.status(400).json({ error: "shippingName, shippingPhone, shippingStreet, and shippingCity are required" });
+      return res.status(400).json({ error: "Name, phone and city are required. Delivery also requires a street address." });
     }
 
     const quantity = validateCheckoutQuantity(req.body.quantity);
@@ -704,19 +756,9 @@ router.post("/stripe/payment-intent", requireAuth, async (req: any, res) => {
       });
     }
 
-    const offerIdRaw = typeof req.body?.offerId === "number" ? req.body.offerId : null;
-    let unitPrice = listing.price;
-    if (offerIdRaw !== null) {
-      const [offerRow] = await db.select()
-        .from(offersTable)
-        .where(and(
-          eq(offersTable.id, offerIdRaw),
-          eq(offersTable.listingId, Number(listingId)),
-          eq(offersTable.buyerId, req.userId),
-          eq(offersTable.status, "accepted"),
-        ));
-      if (!offerRow) return res.status(400).json({ error: "Offer not found or not accepted for this listing" });
-      unitPrice = offerRow.counterAmount ?? offerRow.amount;
+    const unitPrice = await checkoutUnitPrice(listing, req.userId, req.body?.offerId);
+    if (unitPrice == null) {
+      return res.status(400).json({ error: "Offer is invalid or no longer accepted", code: "INVALID_OFFER" });
     }
 
     const listingCurrency = listing.currency ?? "USD";
@@ -736,7 +778,9 @@ router.post("/stripe/payment-intent", requireAuth, async (req: any, res) => {
       ? deliveryPickupCity.trim()
       : (listing.city || listing.location || null);
     try {
-      if (safeDeliveryMethod === "motorcycle" || safeDeliveryMethod === "car") {
+      const personalFee = checkDelivery(listing,safeDeliveryMethod,req.body.shippingCountry);
+      if (personalFee !== null) { safeDeliveryFee=personalFee; }
+      else if (safeDeliveryMethod === "motorcycle" || safeDeliveryMethod === "car") {
         if (FM_DELIVERY_COUNTRIES.has(marketplaceCountry)) {
           const pickupCity = safePickupCity || marketplaceCountry;
           const destCity = typeof shippingCity === "string" && shippingCity.trim()
@@ -789,8 +833,7 @@ router.post("/stripe/payment-intent", requireAuth, async (req: any, res) => {
       stripeCustomerId: buyer.stripeCustomerId,
     });
 
-    const idempotencyKey = `pi-${listing.id}-buyer-${req.userId}-q${quantity}-${buyerTotalCents}`;
-    const payment = await createMarketPaymentIntent({
+    const intentParams = {
       amountMinor: buyerTotalCents,
       currency: "usd",
       buyerId: req.userId,
@@ -798,7 +841,6 @@ router.post("/stripe/payment-intent", requireAuth, async (req: any, res) => {
       listingId: listing.id,
       quantity,
       customerId,
-      idempotencyKey,
       metadata: {
         commissionRate: String(quote.rate),
         buyerFeeRate: String(quote.buyerFeeRate),
@@ -816,13 +858,18 @@ router.post("/stripe/payment-intent", requireAuth, async (req: any, res) => {
         shippingCountry: marketplaceCountry,
         saveCard: saveCard === false || saveCard === "false" ? "0" : "1",
       },
+    };
+    const payment = await createMarketPaymentIntent({
+      ...intentParams,
+      idempotencyKey: listingPaymentKey("intent", req.userId,
+        await checkoutAttempt(req.body.checkoutAttemptId, req.userId, listing.id), intentParams),
     });
 
     if (!payment.clientSecret || !payment.paymentIntentId) {
       return res.status(503).json({ error: "PaymentIntent unavailable" });
     }
 
-    await recordListingPaymentIntent(payment.paymentIntentId, {
+    const orderId = await recordListingPaymentIntent(payment.paymentIntentId, {
       userId: req.userId,
       listingId: listing.id,
       requiresStripePayout,
@@ -840,7 +887,9 @@ router.post("/stripe/payment-intent", requireAuth, async (req: any, res) => {
       buyerFeeRate: quote.buyerFeeRate,
       buyerFeeAmount: quote.buyerFeeAmount,
       deliveryFeeUsd: safeDeliveryFee > 0 ? safeDeliveryFee : null,
+      ...handoffFields(safeDeliveryMethod,req.body),
       deliveryMethod: safeDeliveryMethod,
+      deliveryType: safeDeliveryMethod === "pickup" ? "pickup" : "delivery",
       deliveryPickupCity: safePickupCity,
       deliveryDestCity: shippingCity ?? null,
       buyerTotal: buyerTotalUsd,
@@ -861,6 +910,7 @@ router.post("/stripe/payment-intent", requireAuth, async (req: any, res) => {
     return res.json({
       clientSecret: payment.clientSecret,
       paymentIntentId: payment.paymentIntentId,
+      orderId,
       publishableKey,
       uiMode: "payment_sheet",
       capabilities,
@@ -870,6 +920,25 @@ router.post("/stripe/payment-intent", requireAuth, async (req: any, res) => {
     logger.error({ err }, "stripe/payment-intent error");
     return res.status(500).json({ error: "Failed to create payment intent" });
   }
+});
+
+// Order details may be unavailable before settlement. Expose just the
+// authenticated buyer's own listing payment state, without shipping details.
+router.get("/stripe/checkout/order-status/:id", requireAuth, async (req: any, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id <= 0) return res.status(400).json({ error: "Invalid order" });
+  const [row] = await db.select({
+    orderId: transactionsTable.id,
+    listingId: transactionsTable.listingId,
+    paymentStatus: transactionsTable.paymentStatus,
+  }).from(transactionsTable).where(and(
+    eq(transactionsTable.id, id),
+    eq(transactionsTable.userId, req.userId),
+    eq(transactionsTable.type, "purchase"),
+    eq(transactionsTable.paymentMethod, "stripe"),
+  )).limit(1);
+  if (!row?.listingId) return res.status(404).json({ error: "Order not found" });
+  return res.set("Cache-Control", "no-store").json(row);
 });
 
 /**
@@ -1235,6 +1304,9 @@ export async function stripeWebhookHandler(req: Request, res: Response): Promise
 async function handleStripeEvent(event: Stripe.Event): Promise<void> {
   logger.info({ type: event.type }, "Processing Stripe event");
 
+  const { handleDigitalChatStripeEvent } = await import("../lib/digitalChatPayment");
+  if (await handleDigitalChatStripeEvent(event)) return;
+
   if (await syncWebPlan(event)) return;
   switch (event.type) {
     case "checkout.session.async_payment_succeeded":
@@ -1287,8 +1359,12 @@ async function handleStripeEvent(event: Stripe.Event): Promise<void> {
     case "charge.refunded": {
       const charge = event.data.object as Stripe.Charge;
       const refunds = charge.refunds?.data ?? [];
-      for (const refund of refunds) await reconcileStripeRefund(refund);
+      for (const refund of refunds) {
+        await reconcileStripeRefund(refund);
+        await reconcileAutoPartsRefund(refund);
+      }
       await reconcileRestaurantRefundFromCharge(charge);
+      await reconcileBookingRefundFromCharge(charge);
       break;
     }
     case "refund.created":
@@ -1301,6 +1377,7 @@ async function handleStripeEvent(event: Stripe.Event): Promise<void> {
       await reconcileStripeRefund(refund);
       if (event.type !== "refund.failed") {
         await reconcileRestaurantRefundFromRefund(refund);
+        await reconcileAutoPartsRefund(refund);
       }
       break;
     }
@@ -1389,7 +1466,7 @@ async function handleDisputeCreated(dispute: Stripe.Dispute): Promise<void> {
     `);
     const claimed = userId ? await tx.execute(sql`
       UPDATE chargebacks
-      SET wallet_deducted = true, user_restricted = true, user_id = COALESCE(user_id, ${userId})
+      SET wallet_deducted = true, user_id = COALESCE(user_id, ${userId})
       WHERE stripe_dispute_id = ${dispute.id}
         AND wallet_deducted = false
       RETURNING id
@@ -1403,10 +1480,6 @@ async function handleDisputeCreated(dispute: Stripe.Dispute): Promise<void> {
       }).where(eq(transactionsTable.id, linkedTransaction.id));
     }
     if (userId && claimed.rows.length) {
-      const userState = await tx.execute(sql`
-        SELECT is_restricted, restriction_reason FROM users WHERE id = ${userId} FOR UPDATE
-      `);
-      const wasRestricted = Boolean((userState.rows[0] as any)?.is_restricted);
       const walletResult = await tx.execute(sql`
         SELECT balance_usd FROM promo_wallets WHERE user_id = ${userId} FOR UPDATE
       `);
@@ -1433,25 +1506,27 @@ async function handleDisputeCreated(dispute: Stripe.Dispute): Promise<void> {
             outstanding_debt_usd = ${outstandingDebtUsd}
         WHERE stripe_dispute_id = ${dispute.id}
       `);
-      if (!wasRestricted) {
-        await tx.execute(sql`
-          UPDATE users SET is_restricted = true,
-            restriction_reason = ${"Chargeback dispute ouvè: " + dispute.id}
-          WHERE id = ${userId}
-        `);
-        await tx.execute(sql`
-          UPDATE chargebacks SET restriction_applied = true
-          WHERE stripe_dispute_id = ${dispute.id}
-        `);
-      }
+      // A dispute is not a proven violation. Keep the financial hold/recovery
+      // above, but only flag the account for human review. Preserve any manual block.
+      await tx.execute(sql`
+        UPDATE users SET is_flagged = true,
+          flag_reason = COALESCE(NULLIF(flag_reason, ''), ${"Open Stripe payment dispute " + dispute.id + " — admin review required"})
+        WHERE id = ${userId} AND is_banned = false AND is_restricted = false
+      `);
       await tx.insert(notificationsTable).values({
         userId, actorId: userId, type: "system_alert",
-        message: `⚠️ Yon dispute chajbak ouvè sou kont ou pou $${amountUsd.toFixed(2)}. Kont ou sispann tanporèman. Kontakte sipò.`,
+        message: `⚠️ Yon dispute chajbak ouvè sou kont ou pou $${amountUsd.toFixed(2)}. Ekip sipò a ap revize dosye a. Kontakte sipò si ou bezwen asistans.`,
       });
     }
   });
 
-  logger.warn({ disputeId: dispute.id, userId, amountUsd, chargeId }, "Stripe chargeback dispute created — wallet deducted, user restricted");
+  if (userId != null) {
+    await createFraudAlert(userId, "chargeback_review", "high",
+      "Payment dispute — admin review required",
+      "A Stripe payment dispute opened. Financial recovery protections remain active; no automatic account restriction was applied.",
+      { disputeId: dispute.id, amountUsd });
+  }
+  logger.warn({ disputeId: dispute.id, userId, amountUsd, chargeId }, "Stripe chargeback dispute created — financial recovery recorded, account review requested");
 }
 
 async function handleDisputeClosed(dispute: Stripe.Dispute): Promise<void> {
@@ -1923,12 +1998,6 @@ export async function handleCheckoutCompleted(session: Stripe.Checkout.Session):
       referenceId: updatedTx.id,
     }).catch(() => {});
 
-    void sendPushToUser(sellerUserId, {
-      title: "🛍️ New Order Received!",
-      body: `You received a new order for "${listingId ? `listing #${listingId}` : "your product"}". Get the package ready! Payment is held until delivery is confirmed.`,
-      url: updatedTx ? `/orders/${updatedTx.id}` : "/sales",
-      tag: `new-order-${sessionId}`,
-    });
     void sendNewOrderAlertsForSeller(sellerUserId, {
       title: "🛍️ New Order Received!",
       body: "You received a new order. Get the package ready! Payment is held until delivery is confirmed.",
@@ -2043,6 +2112,11 @@ async function handleCheckoutExpired(session: Stripe.Checkout.Session): Promise<
 async function handlePaymentIntentSucceeded(pi: Stripe.PaymentIntent): Promise<void> {
   // Flexa Restaurant food orders (business-managed delivery — never Flexa Driver).
   if (pi.metadata?.flexaModule === "restaurant") {
+    if (pi.metadata?.restaurantReservationId) {
+      const { markRestaurantReservationPaidFromStripe } = await import("../lib/restaurantStripe");
+      await markRestaurantReservationPaidFromStripe(pi.id, pi.amount_received || pi.amount, pi.currency);
+      return;
+    }
     const { markRestaurantOrderPaidFromStripe } = await import("../lib/restaurantStripe");
     await markRestaurantOrderPaidFromStripe(pi.id, pi.amount_received || pi.amount, pi.currency);
     return;
@@ -2056,7 +2130,7 @@ async function handlePaymentIntentSucceeded(pi: Stripe.PaymentIntent): Promise<v
   // Flexa Autoparts orders (Haiti Livrezon / carrier / pickup)
   if (pi.metadata?.flexaModule === "autoparts") {
     const { markAutopartsOrderPaidFromStripe } = await import("../lib/autopartsStripe");
-    await markAutopartsOrderPaidFromStripe(pi.id, pi.amount_received || pi.amount, pi.currency);
+    await markAutopartsOrderPaidFromStripe(pi.id, pi.amount_received, pi.currency);
     return;
   }
   // Flexa Services bookings
@@ -2068,7 +2142,12 @@ async function handlePaymentIntentSucceeded(pi: Stripe.PaymentIntent): Promise<v
   // Flexa Wholesale B2B quotation payments
   if (pi.metadata?.flexaModule === "wholesale" || pi.metadata?.wholesalePaymentRequestId) {
     const { markWholesalePaymentPaidFromStripe } = await import("../lib/wholesaleStripe");
-    await markWholesalePaymentPaidFromStripe(pi.id, pi.amount_received || pi.amount, pi.currency);
+    await markWholesalePaymentPaidFromStripe(
+      pi.id,
+      pi.amount_received || pi.amount,
+      pi.currency,
+      pi.metadata?.wholesalePaymentRequestId,
+    );
     return;
   }
   // Flexa Market core listing purchases (native PaymentSheet)
@@ -2156,6 +2235,25 @@ async function handlePaymentIntentProcessing(pi: Stripe.PaymentIntent): Promise<
   }
 }
 
+async function reconcileAutoPartsRefund(refund: Stripe.Refund) {
+  const piId = typeof refund.payment_intent === "string" ? refund.payment_intent : refund.payment_intent?.id;
+  if (!piId || refund.status !== "succeeded") return;
+  const { recordAutopartsRefund } = await import("../lib/autopartsStripe");
+  await recordAutopartsRefund(piId, refund.id, refund.amount, refund.currency);
+}
+
+async function reconcileBookingRefundFromCharge(charge: Stripe.Charge): Promise<void> {
+  if (!charge.refunded) return;
+  const piId = typeof charge.payment_intent === "string"
+    ? charge.payment_intent
+    : charge.payment_intent?.id ?? null;
+  if (!piId) return;
+  const { markBeautyAppointmentRefundedFromStripe } = await import("../lib/beautyStripe");
+  const { markServicesBookingRefundedFromStripe } = await import("../lib/servicesStripe");
+  await markBeautyAppointmentRefundedFromStripe(piId);
+  await markServicesBookingRefundedFromStripe(piId);
+}
+
 async function reconcileRestaurantRefundFromCharge(charge: Stripe.Charge): Promise<void> {
   const piId = typeof charge.payment_intent === "string"
     ? charge.payment_intent
@@ -2173,7 +2271,11 @@ async function reconcileRestaurantRefundFromRefund(refund: Stripe.Refund): Promi
     ? refund.payment_intent
     : refund.payment_intent?.id ?? null;
   if (!piId) return;
-  const { markRestaurantOrderRefundedFromStripe } = await import("../lib/restaurantStripe");
+  const { markRestaurantOrderRefundedFromStripe, markRestaurantReservationRefundedFromStripe } = await import("../lib/restaurantStripe");
+  if (refund.status === "succeeded" && refund.metadata?.reservationCancellationRefund === "true") {
+    await markRestaurantReservationRefundedFromStripe(piId);
+    return;
+  }
   await markRestaurantOrderRefundedFromStripe(piId, {
     amountRefunded: Number(refund.amount || 0),
     fullyRefunded: false,

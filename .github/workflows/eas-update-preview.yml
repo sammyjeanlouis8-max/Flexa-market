@@ -64,6 +64,8 @@ jobs:
 
   publish-preview:
     name: Publish OTA → preview
+    # A server-only rollout can merge native preparation without distributing it.
+    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[no ota]')
     needs: quality
     runs-on: ubuntu-latest
     timeout-minutes: 30

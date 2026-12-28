@@ -1,3 +1,4 @@
+import { Image } from "expo-image";
 /**
  * Flexa Wholesale immersive shell — compact green header + bottom nav.
  */
@@ -139,7 +140,10 @@ export function WholesaleShell({
   const router = useRouter();
   const pathname = usePathname();
   const { t, tx } = useLanguage();
-  const showSubtitle = width >= 430;
+  const homeRoot = pathname === "/wholesale" || pathname === "/wholesale/";
+  const usableWidth = width - insets.left - insets.right;
+  const compactHeader = usableWidth < (headerRight ? 480 : homeRoot ? 340 : 380);
+  const showSubtitle = homeRoot && usableWidth >= 375 && !compactHeader;
   const tabs = useMemo(() => TABS, []);
   const backVisible = showBack ?? !isWholesaleTabRoot(pathname);
 
@@ -163,6 +167,8 @@ export function WholesaleShell({
     <ScrollView
       style={styles.body}
       contentContainerStyle={styles.bodyContent}
+      automaticallyAdjustKeyboardInsets
+      keyboardDismissMode="on-drag"
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
     >
@@ -187,12 +193,13 @@ export function WholesaleShell({
   );
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top, backgroundColor: WHOLESALE_COLORS.primary }]} testID="wholesale-native-shell">
+    <View style={[styles.root, { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right, backgroundColor: WHOLESALE_COLORS.primary }]} testID="wholesale-native-shell">
       <StatusBar style="light" />
       <View style={styles.header}>
         <View style={styles.headerRow}>
           {backVisible ? (
             <Pressable
+              hitSlop={2}
               onPress={onBack}
               style={styles.iconBtn}
               accessibilityLabel={t("wholesale_back") || t("wholesale_backDiscover") || "Back"}
@@ -202,13 +209,14 @@ export function WholesaleShell({
               <Feather name="arrow-left" size={18} color={T.white} />
             </Pressable>
           ) : null}
+          {!compactHeader && <Image source={require("../../assets/images/flexa-logo-v2.png")} style={{width:32,height:32}} contentFit="contain" />}
           <Pressable
             style={styles.brandBlock}
-            onPress={() => router.push("/wholesale")}
-            accessibilityRole="header"
+            onPress={() => { if (!homeRoot) router.navigate("/wholesale"); }}
+            accessibilityRole="button"
             testID="wholesale-brand"
           >
-            <Text style={styles.headerTitle} numberOfLines={1}>
+            <Text style={styles.headerTitle} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.7}>
               {t("wholesale_brand") || "Flexa Wholesale"}
             </Text>
             {showSubtitle ? (
@@ -219,13 +227,13 @@ export function WholesaleShell({
           </Pressable>
           <Pressable
             onPress={() => router.replace("/(tabs)")}
-            style={styles.marketButton}
+            style={[styles.marketButton, compactHeader && { width: 44, paddingHorizontal: 0 }]}
             accessibilityRole="button"
             accessibilityLabel={t("wholesale_market") || "Flexa Market"}
             testID="wholesale-exit-to-market"
           >
             <Feather name="shopping-bag" size={16} color={T.white} />
-            <Text style={styles.marketButtonText}>{t("wholesale_market") || "Flexa Market"}</Text>
+            {!compactHeader && <Text style={styles.marketButtonText}>{t("wholesale_market") || "Flexa Market"}</Text>}
           </Pressable>
           {showHeaderSell ? (
             <Pressable
@@ -258,7 +266,7 @@ export function WholesaleShell({
                   router.replace("/(tabs)" as any);
                   return;
                 }
-                router.push(tab.href as any);
+                if (pathname !== tab.href) router.navigate(tab.href as any);
               }}
               style={styles.tab}
               testID={
@@ -293,13 +301,14 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 16,
-    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    gap: 8,
   },
   iconBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     backgroundColor: "rgba(255,255,255,0.12)",
     alignItems: "center",
     justifyContent: "center",
@@ -308,10 +317,10 @@ const styles = StyleSheet.create({
   headerTitle: {
     flexShrink: 1,
     color: WHOLESALE_COLORS.white,
-    fontSize: 21,
+    fontSize: 19,
     fontWeight: "800",
   },
-  brandLine: { color: "rgba(255,255,255,0.78)", fontSize: 9, fontWeight: "600", marginTop: 1 },
+  brandLine: { color: "rgba(255,255,255,0.78)", fontSize: 11, fontWeight: "600", marginTop: 1 },
   marketButton: {
     flexDirection: "row",
     alignItems: "center",
@@ -321,7 +330,7 @@ const styles = StyleSheet.create({
     borderColor: WHOLESALE_COLORS.white,
     borderRadius: 24,
     paddingHorizontal: 12,
-    minHeight: 36,
+    minHeight: 44,
     flexShrink: 0,
   },
   marketButtonText: {
@@ -337,12 +346,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: WHOLESALE_COLORS.white,
     paddingHorizontal: 10,
-    minHeight: 36,
+    minHeight: 44,
     borderRadius: 18,
     flexShrink: 0,
   },
   sellBtnText: { color: WHOLESALE_COLORS.white, fontSize: 11, fontWeight: "800" },
-  bodyWrap: { flex: 1, backgroundColor: WHOLESALE_COLORS.softBackground },
+  bodyWrap: { flex: 1, minHeight: 0, overflow: "hidden", backgroundColor: WHOLESALE_COLORS.softBackground },
   body: { flex: 1 },
   bodyContent: { padding: 14, paddingBottom: 28 },
   pageHead: { marginBottom: 12 },

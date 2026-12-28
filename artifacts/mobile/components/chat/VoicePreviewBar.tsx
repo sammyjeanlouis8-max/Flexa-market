@@ -144,6 +144,7 @@ export function VoicePreviewBar({
       </Pressable>
 
       <Pressable
+        hitSlop={6}
         testID="chat-voice-preview-play"
         accessibilityRole="button"
         accessibilityLabel={playing ? "Pause preview" : "Play preview"}

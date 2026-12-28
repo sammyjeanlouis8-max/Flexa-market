@@ -60,8 +60,7 @@ export default function AutopartsCartScreen() {
   const [shipPhone, setShipPhone] = useState("");
   const [paidOrderIds, setPaidOrderIds] = useState<number[]>([]);
   const checkoutLock = useRef(false);
-  /** Reuse the same attempt key per listing while a checkout session is open. */
-  const attemptKeys = useRef<Map<number, string>>(new Map());
+  const attemptKeys = useRef<Map<number, { details: string; key: string; confirmedKey?: string }>>(new Map());
 
   const load = useCallback(async () => {
     setRows(await readAutopartsCart());
@@ -85,16 +84,19 @@ export default function AutopartsCartScreen() {
   async function getOrCreatePendingAutopartsOrder(
     row: AutopartsCartItem,
   ): Promise<AutopartsOrder> {
-    let key = attemptKeys.current.get(row.listingId);
-    if (!key) {
-      key = newCheckoutAttemptId(row.listingId, row.quantity);
-      attemptKeys.current.set(row.listingId, key);
-    }
+    // Keep delivery details in memory only. Never embed them in the server key.
+    const details = JSON.stringify([user?.id, row.quantity, row.price, row.currency, fulfillmentMode,
+      ...(fulfillmentMode === "delivery" ? [shipAddress.trim(), shipCity.trim(), shipPhone.trim(), user?.name] : [])]);
+    const previous = attemptKeys.current.get(row.listingId);
+    const key = previous?.details === details ? previous.key : newCheckoutAttemptId(row.listingId, row.quantity);
+    const confirmedKey = previous?.confirmedKey;
+    attemptKeys.current.set(row.listingId, { details, key, confirmedKey });
     const body: Record<string, unknown> = {
       listingId: row.listingId,
       quantity: row.quantity,
       fulfillmentMode,
       checkoutKey: key,
+      replacesCheckoutKey: confirmedKey === key ? undefined : confirmedKey,
     };
     if (fulfillmentMode === "delivery") {
       body.shippingAddress = shipAddress.trim();
@@ -102,7 +104,9 @@ export default function AutopartsCartScreen() {
       body.shippingPhone = shipPhone.trim() || undefined;
       body.shippingName = user?.name || undefined;
     }
-    return createAutopartsOrder(body, { token: token! });
+    const order = await createAutopartsOrder(body, { token: token! });
+    attemptKeys.current.set(row.listingId, { details, key, confirmedKey: key });
+    return order;
   }
 
   async function checkout() {
@@ -145,7 +149,7 @@ export default function AutopartsCartScreen() {
         setCheckoutStatus("awaiting_payment");
         const payment = await payAutopartsOrder(
           order.id,
-          { idempotencyKey: attemptKeys.current.get(row.listingId) || String(order.id) },
+          {},
           { token },
         );
 
@@ -270,7 +274,7 @@ export default function AutopartsCartScreen() {
             </Text>
             <View style={styles.row}>
               <Pressable
-                style={styles.qtyBtn}
+                accessibilityRole="button" accessibilityLabel={t("uiMinus")} style={styles.qtyBtn}
                 onPress={() => onQtyMinus(row)}
                 testID={`autoparts-cart-qty-minus-${row.listingId}`}
               >
@@ -278,7 +282,7 @@ export default function AutopartsCartScreen() {
               </Pressable>
               <Text style={styles.qtyValue}>{row.quantity}</Text>
               <Pressable
-                style={styles.qtyBtn}
+                accessibilityRole="button" accessibilityLabel={t("uiPlus")} style={styles.qtyBtn}
                 onPress={() =>
                   void updateAutopartsCartQty(row.listingId, row.quantity + 1).then(setRows)
                 }
@@ -286,7 +290,7 @@ export default function AutopartsCartScreen() {
               >
                 <Text style={styles.qtyText}>+</Text>
               </Pressable>
-              <Pressable onPress={() => void removeAutopartsCartItem(row.listingId).then(setRows)}>
+              <Pressable style={{ minHeight: 48, justifyContent: "center" }} onPress={() => void removeAutopartsCartItem(row.listingId).then(setRows)}>
                 <Text style={styles.remove}>{t("autoparts_remove") || "Remove"}</Text>
               </Pressable>
             </View>
@@ -308,8 +312,8 @@ export default function AutopartsCartScreen() {
             </View>
           ))}
           <Text style={styles.summaryHint}>
-            {t("autoparts_deliveryFeeAtCheckout") ||
-              "Delivery fees (if any) are confirmed at payment."}
+            {t("autoparts_partsSubtotalOnly") ||
+              "Parts subtotal only. Delivery charges are separate."}
           </Text>
         </View>
       ) : null}
@@ -402,10 +406,11 @@ const styles = StyleSheet.create({
   },
   title: { fontWeight: "800", color: T.ink },
   price: { marginTop: 4, fontWeight: "800", color: T.greenSoft },
-  row: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 8 },
+  row: {
+    flexWrap: "wrap", flexDirection: "row", alignItems: "center", gap: 10, marginTop: 8 },
   qtyBtn: {
-    width: 32,
-    height: 32,
+    width: 48,
+    height: 48,
     borderRadius: 16,
     alignItems: "center",
     justifyContent: "center",

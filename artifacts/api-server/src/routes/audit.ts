@@ -1,9 +1,13 @@
 import { Router } from "express";
 import { db, adminAuditLogsTable, usersTable } from "@workspace/db";
 import { eq, and, or, desc, like, gte, lte, ilike, sql } from "drizzle-orm";
-import { requireAuth, requireAdmin } from "../middlewares/auth";
+import { requireAuth, requireAdmin, getRole } from "../middlewares/auth";
+
+import { ownActivityOnly } from "../lib/adminAccessPolicy";
 
 const router = Router();
+const auditOwner = (req: import("express").Request) =>
+  ownActivityOnly(getRole(req.user)) ? eq(adminAuditLogsTable.actorId, req.userId!) : undefined;
 
 // ── GET /api/admin/audit-logs — paginated, filterable audit log ──────────────
 router.get("/admin/audit-logs", requireAuth, requireAdmin, async (req, res): Promise<void> => {
@@ -21,6 +25,8 @@ router.get("/admin/audit-logs", requireAuth, requireAdmin, async (req, res): Pro
   const dateTo        = req.query.dateTo as string;
 
   const conditions: any[] = [];
+  const owner = auditOwner(req);
+  if (owner) conditions.push(owner);
 
   if (search) {
     conditions.push(or(
@@ -48,7 +54,7 @@ router.get("/admin/audit-logs", requireAuth, requireAdmin, async (req, res): Pro
   const [logs, countResult] = await Promise.all([
     db.select().from(adminAuditLogsTable)
       .where(where)
-      .orderBy(desc(adminAuditLogsTable.createdAt))
+      .orderBy(desc(adminAuditLogsTable.createdAt), desc(adminAuditLogsTable.id))
       .limit(limit)
       .offset(offset),
     db.select({ count: sql<number>`count(*)` })
@@ -63,10 +69,10 @@ router.get("/admin/audit-logs", requireAuth, requireAdmin, async (req, res): Pro
 router.get("/admin/audit-logs/:auditId", requireAuth, requireAdmin, async (req, res): Promise<void> => {
   const auditId = String(req.params.auditId);
   const [log] = await db.select().from(adminAuditLogsTable)
-    .where(or(
+    .where(and(auditOwner(req), or(
       eq(adminAuditLogsTable.auditId, auditId),
       eq(adminAuditLogsTable.traceId, auditId),
-    ))
+    )))
     .limit(1);
 
   if (!log) { res.status(404).json({ error: "Audit entry not found" }); return; }
@@ -87,6 +93,7 @@ router.get("/admin/audit-logs/:auditId", requireAuth, requireAdmin, async (req, 
     createdAt: adminAuditLogsTable.createdAt,
   }).from(adminAuditLogsTable)
     .where(and(
+      auditOwner(req),
       or(
         eq(adminAuditLogsTable.actorId, log.actorId),
         ...(log.targetId ? [eq(adminAuditLogsTable.targetId, log.targetId)] : []),
@@ -105,26 +112,28 @@ router.patch("/admin/audit-logs/:id/flag", requireAuth, requireAdmin, async (req
   const id = parseInt(String(req.params.id), 10);
   const { flagReason } = req.body;
 
-  await db.update(adminAuditLogsTable).set({
+  const updated = await db.update(adminAuditLogsTable).set({
     flagged: true,
     flagReason: flagReason ?? "Manually flagged by admin",
-  }).where(eq(adminAuditLogsTable.id, id));
+  }).where(and(auditOwner(req), eq(adminAuditLogsTable.id, id))).returning({ id: adminAuditLogsTable.id });
+  if (!updated.length) { res.status(404).json({ error: "Audit entry not found" }); return; }
 
   res.json({ ok: true });
 });
 
 // ── GET /api/admin/audit-stats — quick stats for the dashboard ───────────────
 router.get("/admin/audit-stats", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+  const owner = auditOwner(req);
   const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000);
 
   const [total, flagged, highRisk, last24h] = await Promise.all([
-    db.select({ c: sql<number>`count(*)` }).from(adminAuditLogsTable),
-    db.select({ c: sql<number>`count(*)` }).from(adminAuditLogsTable).where(eq(adminAuditLogsTable.flagged, true)),
+    db.select({ c: sql<number>`count(*)` }).from(adminAuditLogsTable).where(owner),
+    db.select({ c: sql<number>`count(*)` }).from(adminAuditLogsTable).where(and(owner, eq(adminAuditLogsTable.flagged, true))),
     db.select({ c: sql<number>`count(*)` }).from(adminAuditLogsTable).where(
-      or(eq(adminAuditLogsTable.riskLevel, "high"), eq(adminAuditLogsTable.riskLevel, "critical"))
+      and(owner, or(eq(adminAuditLogsTable.riskLevel, "high"), eq(adminAuditLogsTable.riskLevel, "critical")))
     ),
     db.select({ c: sql<number>`count(*)` }).from(adminAuditLogsTable).where(
-      gte(adminAuditLogsTable.createdAt, since24h)
+      and(owner, gte(adminAuditLogsTable.createdAt, since24h))
     ),
   ]);
 

@@ -2,7 +2,7 @@
  * Native listing image URL rules — keep in sync with
  * artifacts/api-server/src/lib/listingMedia.ts
  */
-import { resolveMediaUrl } from "./mediaUrl";
+import { resolveMediaUrl } from "./mediaUrl.ts";
 
 const PLACEHOLDER_HOSTS = ["placehold.co", "via.placeholder.com"];
 

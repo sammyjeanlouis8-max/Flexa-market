@@ -1,3 +1,4 @@
+import { requireTrustedUploadPath } from "@workspace/object-storage-web";
 export type MenuPreviewItem = {
   id: number;
   restaurantId?: number;
@@ -9,11 +10,14 @@ export type MenuPreviewItem = {
   currency: string;
   availableFrom: string;
   availableUntil: string;
+  recurringWeekdays?: number[];
+  availableWeekdays?: number[];
   soldOut: boolean;
   availability?: string;
   orderableNow?: boolean;
   acceptsReservations?: boolean;
   restaurantName?: string;
+  category?: string | null;
 };
 
 export type HomeFeedDish = MenuPreviewItem & {
@@ -57,6 +61,8 @@ export type Restaurant = {
   fulfillment?: string;
   deliveryZones?: string[];
   deliveryFee?: number;
+  reservationFee?: number;
+  reservationFeeMinor?: number;
   minOrderAmount?: number;
   estimatedPrepMinutes?: number;
   estimatedDeliveryMinutes?: number | null;
@@ -81,6 +87,7 @@ export type Restaurant = {
 };
 
 export type DishModel = {
+  categoryAttributes?: Record<string, unknown>;
   id: number;
   restaurantId: number;
   name: string;
@@ -119,6 +126,7 @@ export type DailyMenuItem = {
   availableFrom: string;
   availableUntil: string;
   recurringWeekdays?: number[];
+  availableWeekdays?: number[];
   availability?: string;
   orderableNow?: boolean;
 };
@@ -133,6 +141,7 @@ export type RestaurantOrderItem = {
 };
 
 export type Order = {
+  paymentStatus?: string;
   id: number;
   restaurantId: number;
   customerId: number;
@@ -178,6 +187,7 @@ export type Reservation = {
   fulfillment: string;
   specialInstructions: string;
   status: string;
+  paymentStatus?: string;
   restaurantName?: string;
   createdAt: string;
   updatedAt: string;
@@ -249,6 +259,32 @@ export async function fetchRestaurants(params?: {
   const res = await fetch(path, { headers: authHeaders() });
   const data = await parseJson<{ restaurants?: Restaurant[] }>(res, "Failed to load restaurants");
   return data.restaurants ?? [];
+}
+
+export async function fetchRestaurantBrowseCategories(country?: string): Promise<Array<{
+  slug: string;
+  query: string;
+  kind?: string;
+  labelEn: string;
+  labelFr: string;
+  labelHt: string;
+  labelEs: string;
+  image: string;
+}>> {
+  const qs = new URLSearchParams();
+  if (country) qs.set("country", country);
+  const res = await fetch(`/api/restaurants/browse-categories?${qs.toString()}`, { headers: authHeaders() });
+  const data = await parseJson<{ categories?: Array<{
+    slug: string;
+    query: string;
+    kind?: string;
+    labelEn: string;
+    labelFr: string;
+    labelHt: string;
+    labelEs: string;
+    image: string;
+  }> }>(res, "Failed to load restaurant categories");
+  return data.categories ?? [];
 }
 
 export async function fetchRestaurantHomeFeed(params?: {
@@ -465,6 +501,77 @@ export async function fetchDailyMenu(restaurantId: number, menuDate?: string): P
   const res = await fetch(`/api/restaurants/${restaurantId}/daily-menu${qs}`, { headers: authHeaders() });
   const data = await parseJson<{ menuDate: string; items: DailyMenuItem[] }>(res, "Failed to load menu");
   return { menuDate: data.menuDate, items: data.items ?? [] };
+}
+
+export type DishComment = {
+  id: number;
+  restaurantId: number;
+  customerId: number;
+  orderId: number | null;
+  dishModelId: number | null;
+  dailyMenuItemId: number | null;
+  body: string;
+  ownerReply?: string | null;
+  ownerRepliedAt?: string | null;
+  createdAt: string;
+  customerName?: string | null;
+  customerAvatar?: string | null;
+};
+
+export type DishPagePayload = {
+  item: DailyMenuItem;
+  menuDate: string;
+  restaurant: {
+    id: number;
+    name: string;
+    ownerId?: number;
+    status: string;
+    temporarilyClosed?: boolean;
+    acceptsReservations?: boolean;
+  };
+  likeCount: number;
+  liked: boolean;
+};
+
+export async function fetchDishPage(restaurantId: number, itemId: number): Promise<DishPagePayload> {
+  const res = await fetch(`/api/restaurants/${restaurantId}/menu-items/${itemId}${restaurantDetailQuery()}`, {
+    headers: authHeaders(),
+  });
+  return parseJson<DishPagePayload>(res, "Dish not found");
+}
+
+export async function toggleDishLike(restaurantId: number, itemId: number): Promise<{ likeCount: number; liked: boolean }> {
+  const res = await fetch(`/api/restaurants/${restaurantId}/menu-items/${itemId}/like`, {
+    method: "POST",
+    headers: authHeaders(),
+  });
+  return parseJson<{ likeCount: number; liked: boolean }>(res, "Could not update like");
+}
+
+export async function fetchDishComments(
+  restaurantId: number,
+  opts: { dailyMenuItemId?: number; dishModelId?: number | null } = {},
+): Promise<DishComment[]> {
+  const params = new URLSearchParams();
+  if (opts.dailyMenuItemId) params.set("dailyMenuItemId", String(opts.dailyMenuItemId));
+  if (opts.dishModelId) params.set("dishModelId", String(opts.dishModelId));
+  const qs = params.toString() ? `?${params.toString()}` : "";
+  const res = await fetch(`/api/restaurants/${restaurantId}/dish-comments${qs}`, { headers: authHeaders() });
+  const data = await parseJson<{ comments?: DishComment[] }>(res, "Failed to load comments");
+  return data.comments ?? [];
+}
+
+export async function postDishComment(
+  restaurantId: number,
+  body: { body: string; dishModelId?: number | null; dailyMenuItemId?: number },
+): Promise<DishComment> {
+  const res = await fetch(`/api/restaurants/${restaurantId}/dish-comments`, {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify(body),
+  });
+  const data = await parseJson<{ comment: DishComment }>(res, "Could not post comment");
+  return data.comment;
 }
 
 export async function saveDailyMenuItem(
@@ -704,6 +811,17 @@ export async function fetchDishOptions(restaurantId: number, dishId: number): Pr
   return data.groups ?? [];
 }
 
+export async function setDishOptionSoldOut(
+  restaurantId: number, groupId: number, optionId: number, soldOut: boolean
+) {
+  const res = await fetch(`/api/restaurants/${restaurantId}/option-groups/${groupId}/options/${optionId}`, {
+    method: "PATCH",
+    headers: authHeaders(),
+    body: JSON.stringify({soldOut}),
+  });
+  return parseJson<{ok: boolean}>(res, "Could not update option");
+}
+
 export async function createDishOptionGroup(
   restaurantId: number,
   dishId: number,
@@ -720,7 +838,8 @@ export async function createDishOptionGroup(
     headers: authHeaders(),
     body: JSON.stringify(body),
   });
-  return parseJson(res, "Could not create option group");
+  const data = await parseJson<{ group: { id: number } }>(res, "Could not create option group");
+  return data.group;
 }
 
 export async function createDishOption(
@@ -832,7 +951,8 @@ export async function uploadRestaurantFoodImage(file: File): Promise<string> {
     throw new Error((err as { error?: string }).error || "Upload URL failed");
   }
   const { uploadURL, objectPath } = await presignRes.json();
-  const putRes = await fetch(uploadURL, {
+  const putRes = await fetch(requireTrustedUploadPath(uploadURL), {
+    redirect: "error",
     method: "PUT",
     headers: {
       "Content-Type": file.type,
@@ -858,15 +978,17 @@ export async function createRestaurantReservation(
     reservationTime?: string;
     fulfillment?: "pickup" | "delivery";
     specialInstructions?: string;
+    paymentMode?: "deposit" | "full";
+    deliveryAddress?: string;
   },
-): Promise<Reservation> {
+): Promise<Reservation & { payment?: { clientSecret?: string | null } | null }> {
   const res = await fetch(`/api/restaurants/${restaurantId}/reservations`, {
     method: "POST",
     headers: authHeaders(),
     body: JSON.stringify(body),
   });
-  const data = await parseJson<{ reservation: Reservation }>(res, "Could not create reservation");
-  return data.reservation;
+  const data = await parseJson<{ reservation: Reservation; payment?: { clientSecret?: string | null } | null }>(res, "Could not create reservation");
+  return { ...data.reservation, payment: data.payment };
 }
 
 export function formatMoney(amount: number, currency = "USD"): string {

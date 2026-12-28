@@ -1,4 +1,7 @@
-import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
+import { useAuth } from "@/contexts/auth";
+import { canAccessWholesaleAdmin } from "@/lib/wholesaleAccess";
 import { WholesalePageGate } from "@/components/wholesale/WholesalePageGate";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { formatMoney } from "@/lib/wholesaleApi";
@@ -12,27 +15,32 @@ function authHeaders(): HeadersInit {
 }
 
 export default function WholesaleAdminCommerce() {
-  const [data, setData] = useState<any>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    void (async () => {
-      try {
-        const res = await fetch("/api/wholesale/admin/commerce", { headers: authHeaders() });
-        const json = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(json.error || "Admin access required");
-        setData(json);
-      } catch (e: any) {
-        setError(e?.message || "Failed");
-      }
-    })();
-  }, []);
+  const { t } = useTranslation();
+  const { user } = useAuth();
+  const { data, isError, isPending, refetch } = useQuery({
+    queryKey: ["wholesale-admin-commerce", user?.id],
+    enabled: canAccessWholesaleAdmin(user),
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+    queryFn: async ({ signal }) => {
+      const res = await fetch("/api/wholesale/admin/commerce", { headers: authHeaders(), signal });
+      if (!res.ok) throw new Error("Commerce unavailable");
+      const json = await res.json();
+      if (!json.orders || !json.quotations || !json.payments || !json.disputes) throw new Error("Incomplete commerce metrics");
+      return json;
+    },
+  });
 
   return (
     <WholesalePageGate requireAuth requireAdmin>
       <WholesaleShell title="Admin commerce control" subtitle="Quotations, payments, orders, disputes">
-        {error && <p className="text-sm text-red-600">{error}</p>}
-        {data && (
+        {isPending && <p role="status">{t("common.loading", "Loading…")}</p>}
+        {isError && <p role="alert" className="text-sm text-red-600">
+          {t("wholesale.adminLoadFailed")}{" "}
+          <button className="underline" onClick={() => void refetch()}>{t("common.retry", "Retry")}</button>
+        </p>}
+        {!isError && data && (
           <div className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {[

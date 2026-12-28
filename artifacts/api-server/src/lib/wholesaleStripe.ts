@@ -134,7 +134,8 @@ export async function getWholesaleSellerSettlementStatus(sellerId: number): Prom
   connectReady: boolean;
   stripeAccountId: string | null;
   stripeAccountStatus: string | null;
-  payoutsClaimed: boolean;
+  /** No per-payout confirmation is available from the Connect account record. */
+  payoutsClaimed: null;
   note: string;
 }> {
   const [seller] = await db
@@ -152,7 +153,7 @@ export async function getWholesaleSellerSettlementStatus(sellerId: number): Prom
     connectReady,
     stripeAccountId: seller?.stripeAccountId ?? null,
     stripeAccountStatus: seller?.stripeAccountStatus ?? null,
-    payoutsClaimed: connectReady,
+    payoutsClaimed: null,
     note: connectReady
       ? "Seller Stripe Connect is active. New wholesale PaymentIntents use destination charges (transfer_data + application_fee_amount) when amount allows."
       : "Seller Stripe Connect is not active. Payment can be collected to the platform account until Connect onboarding completes.",
@@ -605,6 +606,12 @@ export async function payWholesaleWithFmCard(input: {
           http: 409,
         });
       }
+      if (String(pr.currency || "").toUpperCase() !== "USD") {
+        throw Object.assign(new Error("FM Card can only pay USD quotes"), {
+          code: "FM_CARD_USD_ONLY",
+          http: 400,
+        });
+      }
 
       const amountUsd = moneyFromMinor(pr.amountMinor);
 
@@ -692,6 +699,14 @@ export async function payWholesaleWithFmCard(input: {
     return { ok: true, orderId: result.orderId };
   } catch (err: unknown) {
     const e = err as { code?: string; http?: number; message?: string };
+    if (e?.code === "FM_CARD_USD_ONLY") {
+      return {
+        ok: false,
+        status: 400,
+        error: "FM Card can only pay USD quotes",
+        code: "FM_CARD_USD_ONLY",
+      };
+    }
     if (e?.code === "INSUFFICIENT_FUNDS" || String(e?.message).includes("INSUFFICIENT_FUNDS")) {
       return {
         ok: false,
@@ -718,15 +733,200 @@ export async function payWholesaleWithFmCard(input: {
   }
 }
 
+async function findWholesalePaymentRequest(piId: string, paymentRequestId?: string | number | null) {
+  const id = Number(paymentRequestId);
+  const [byIntent] = await db
+    .select()
+    .from(wholesalePaymentRequestsTable)
+    .where(eq(wholesalePaymentRequestsTable.stripePaymentIntentId, piId))
+    .limit(1);
+  if (byIntent) return byIntent;
+  if (!Number.isInteger(id) || id <= 0) return null;
+  const [byId] = await db
+    .select()
+    .from(wholesalePaymentRequestsTable)
+    .where(eq(wholesalePaymentRequestsTable.id, id))
+    .limit(1);
+  return byId ?? null;
+}
+
+async function refundWholesaleStripeCharge(input: {
+  paymentRequestId: number;
+  paymentIntentId: string;
+  reason: string;
+  buyerId: number;
+  sellerId: number;
+  conversationId: number | null;
+  publicRef: string;
+}): Promise<void> {
+  const existing = await db.execute(sql`
+    SELECT refund_id FROM wholesale_payment_refunds
+    WHERE payment_intent_id = ${input.paymentIntentId}
+    LIMIT 1
+  `);
+  const existingRows = Array.isArray((existing as unknown as { rows?: Array<{ refund_id: string }> }).rows)
+    ? (existing as unknown as { rows: Array<{ refund_id: string }> }).rows
+    : [];
+  if (existingRows[0]?.refund_id && existingRows[0].refund_id !== "pending") return;
+
+  const claimed = await db.execute(sql`
+    INSERT INTO wholesale_payment_refunds (payment_intent_id, payment_request_id, refund_id, reason)
+    VALUES (${input.paymentIntentId}, ${input.paymentRequestId}, 'pending', ${input.reason})
+    ON CONFLICT (payment_intent_id) DO NOTHING
+    RETURNING payment_intent_id
+  `);
+  const claimedRows = Array.isArray((claimed as unknown as { rows?: unknown[] }).rows)
+    ? (claimed as unknown as { rows: unknown[] }).rows
+    : [];
+  if (!claimedRows.length && existingRows[0]?.refund_id !== "pending") {
+    const again = await db.execute(sql`
+      SELECT refund_id FROM wholesale_payment_refunds WHERE payment_intent_id = ${input.paymentIntentId} LIMIT 1
+    `);
+    const againRows = Array.isArray((again as unknown as { rows?: Array<{ refund_id: string }> }).rows)
+      ? (again as unknown as { rows: Array<{ refund_id: string }> }).rows
+      : [];
+    if (againRows[0]?.refund_id && againRows[0].refund_id !== "pending") return;
+    if (!againRows.length) return;
+  }
+
+  try {
+    const stripe = await getStripeClient();
+    const refund = await stripe.refunds.create(
+      { payment_intent: input.paymentIntentId },
+      { idempotencyKey: `wholesale-refund-${input.paymentRequestId}-${input.paymentIntentId}` },
+    );
+    if (refund.status === "failed" || refund.status === "canceled") {
+      throw new Error("Stripe rejected the wholesale refund");
+    }
+    await db.transaction(async (tx) => {
+      await tx.execute(sql`
+        UPDATE wholesale_payment_refunds
+        SET refund_id = ${refund.id}
+        WHERE payment_intent_id = ${input.paymentIntentId}
+      `);
+      await tx
+        .update(wholesalePaymentRequestsTable)
+        .set({
+          refundId: refund.id,
+          refundedAt: new Date(),
+          refundReason: input.reason,
+          updatedAt: new Date(),
+        })
+        .where(eq(wholesalePaymentRequestsTable.id, input.paymentRequestId));
+    });
+    logger.error({
+      paymentRequestId: input.paymentRequestId,
+      paymentIntentId: input.paymentIntentId,
+      refundId: refund.id,
+      reason: input.reason,
+    }, "Wholesale Stripe charge refunded; admin review required");
+  } catch (err) {
+    // Keep the pending refund claim. On webhook retry the charge must be
+    // refunded (using the same idempotency key), not applied to an order.
+    logger.error({
+      err,
+      paymentRequestId: input.paymentRequestId,
+      paymentIntentId: input.paymentIntentId,
+      reason: input.reason,
+    }, "Wholesale Stripe refund failed; admin review required");
+    throw err;
+  }
+
+  if (!input.conversationId) return;
+  const note = `Payment ${input.publicRef} was refunded (${input.reason}). Buyer and seller: this charge was returned.`;
+  try {
+    const [msg] = await db
+      .insert(messagesTable)
+      .values({
+        conversationId: input.conversationId,
+        senderId: input.sellerId,
+        content: note,
+        messageType: "text",
+        clientMessageId: `wholesale-refund-${input.paymentRequestId}-${input.paymentIntentId}`,
+      })
+      .onConflictDoNothing()
+      .returning();
+    if (msg) {
+      await db
+        .update(conversationsTable)
+        .set({ lastMessage: note, lastMessageAt: msg.createdAt })
+        .where(eq(conversationsTable.id, input.conversationId));
+      emitNewMessage(input.conversationId, msg);
+      emitConvUpdate(input.conversationId, { lastMessage: note });
+    }
+  } catch (err) {
+    logger.warn({ err, paymentRequestId: input.paymentRequestId }, "Wholesale refund chat note failed");
+  }
+}
+
 export async function markWholesalePaymentPaidFromStripe(
   piId: string,
   amountReceived: number,
   currency: string,
+  paymentRequestId?: string | number | null,
 ): Promise<void> {
-  await markWholesalePaymentPaid({
-    stripePaymentIntentId: piId,
+  const current = await findWholesalePaymentRequest(piId, paymentRequestId);
+  if (current) {
+    const prior = await db.execute(sql`
+      SELECT refund_id, reason FROM wholesale_payment_refunds
+      WHERE payment_intent_id = ${piId}
+      LIMIT 1
+    `);
+    const refund = (prior.rows as Array<{ refund_id: string; reason: string | null }>)[0];
+    if (refund) {
+      if (refund.refund_id === "pending") {
+        await refundWholesaleStripeCharge({
+          paymentRequestId: current.id,
+          paymentIntentId: piId,
+          reason: refund.reason || "payment_not_applied",
+          buyerId: current.buyerId,
+          sellerId: current.sellerId,
+          conversationId: current.conversationId,
+          publicRef: current.publicRef,
+        });
+      }
+      return;
+    }
+  }
+  if (current?.status === "paid") {
+    const sameStripeCharge =
+      current.paymentMethodUsed === "stripe" &&
+      (!current.stripePaymentIntentId || current.stripePaymentIntentId === piId);
+    if (sameStripeCharge) return;
+    await refundWholesaleStripeCharge({
+      paymentRequestId: current.id,
+      paymentIntentId: piId,
+      reason: "duplicate_charge",
+      buyerId: current.buyerId,
+      sellerId: current.sellerId,
+      conversationId: current.conversationId,
+      publicRef: current.publicRef,
+    });
+    return;
+  }
+
+  const result = await markWholesalePaymentPaid({
+    paymentRequestId: current?.id,
+    stripePaymentIntentId: current ? undefined : piId,
     amountMinor: amountReceived,
     currency,
     method: "stripe",
+  });
+  if (result.ok) return;
+
+  const failed = current ?? await findWholesalePaymentRequest(piId, paymentRequestId);
+  if (!failed) {
+    logger.error({ paymentIntentId: piId, error: result.error }, "Wholesale Stripe payment could not be applied");
+    return;
+  }
+  if (failed.status === "paid") return;
+  await refundWholesaleStripeCharge({
+    paymentRequestId: failed.id,
+    paymentIntentId: piId,
+    reason: result.error === "INSUFFICIENT_WHOLESALE_STOCK" ? "out_of_stock" : "payment_not_applied",
+    buyerId: failed.buyerId,
+    sellerId: failed.sellerId,
+    conversationId: failed.conversationId,
+    publicRef: failed.publicRef,
   });
 }

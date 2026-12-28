@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useRoute } from "wouter";
 import { useTranslation } from "react-i18next";
@@ -14,18 +15,28 @@ import {
 } from "@/lib/wholesaleApi";
 
 function OrdersList({ role }: { role: "buyer" | "seller" }) {
-  const [orders, setOrders] = useState<any[]>([]);
-  const [error, setError] = useState<string | null>(null);
-
+  const { t } = useTranslation();
+  const { user } = useAuth();
+  const [page, setPage] = useState(1);
+  const list = useQuery({
+    queryKey: ["wholesale-orders", user?.id, role, page],
+    queryFn: () => fetchWholesaleOrders(role, page),
+    enabled: !!user,
+    retry: false,
+  });
+  const orders = list.data?.orders ?? [];
+  const goBack = list.isSuccess && !orders.length && page > 1;
   useEffect(() => {
-    void fetchWholesaleOrders(role)
-      .then(setOrders)
-      .catch((e) => setError(e?.message || "Failed"));
-  }, [role]);
-
+    if (goBack) setPage(page - 1);
+  }, [goBack, page]);
+  if (list.isPending || goBack) return <p role="status">{t("common.loading", "Loading…")}</p>;
+  if (list.isError) return (
+    <p role="alert" className="text-sm text-red-600">{list.error.message}{" "}
+      <button className="underline" onClick={() => void list.refetch()}>{t("common.retry", "Retry")}</button>
+    </p>
+  );
   return (
     <div className="space-y-2">
-      {error && <p className="text-sm text-red-600">{error}</p>}
       {orders.map((o) => (
         <Link
           key={o.id}
@@ -41,7 +52,14 @@ function OrdersList({ role }: { role: "buyer" | "seller" }) {
           <p className="font-bold">{formatMoney(o.total, o.currency)}</p>
         </Link>
       ))}
-      {orders.length === 0 && !error && <p className="text-sm text-muted-foreground">No orders yet.</p>}
+      {(page > 1 || list.data?.hasMore) && (
+        <div className="flex items-center justify-between">
+          <button className="min-h-11 disabled:opacity-40" disabled={page === 1} onClick={() => setPage(page - 1)}>{t("common.previous", "Previous")}</button>
+          <span>{page}</span>
+          <button className="min-h-11 disabled:opacity-40" disabled={!list.data?.hasMore} onClick={() => setPage(page + 1)}>{t("common.next", "Next")}</button>
+        </div>
+      )}
+      {orders.length === 0 && <p className="text-sm text-muted-foreground">No orders yet.</p>}
     </div>
   );
 }
@@ -70,30 +88,39 @@ export default function WholesaleOrderDetail() {
   const { user } = useAuth();
   const [, params] = useRoute("/wholesale/orders/:id");
   const id = Number(params?.id);
-  const [data, setData] = useState<any>(null);
+  const validId = Number.isSafeInteger(id) && id > 0;
+  const detail = useQuery({
+    queryKey: ["wholesale-order", user?.id, id],
+    enabled: validId && !!user,
+    retry: false,
+    gcTime: 0,
+    queryFn: async () => {
+      const result = await fetchWholesaleOrder(id);
+      if (result?.order?.id !== id) throw new Error("Order not found");
+      return result;
+    },
+  });
+  const data = detail.data;
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState("");
 
   const load = async () => {
-    if (!Number.isFinite(id)) return;
-    try {
-      setData(await fetchWholesaleOrder(id));
-      setError(null);
-    } catch (e: any) {
-      setError(e?.message || "Not found");
-    }
+    setError(null);
+    await detail.refetch();
   };
 
   useEffect(() => {
-    void load();
+    setError(null);
+    setComment("");
+    setRating(5);
   }, [id]);
 
   const order = data?.order;
   const isBuyer = user?.id === order?.buyerId;
   const isSeller = user?.id === order?.sellerId;
-  const isPaid = !!(order?.paidAt || (order && order.status !== "awaiting_payment" && order.status !== "cancelled"));
+  const actions = order?.actions;
 
   const onShip = async () => {
     if (!order || busy) return;
@@ -144,9 +171,16 @@ export default function WholesaleOrderDetail() {
   return (
     <WholesalePageGate requireAuth>
       <WholesaleShell title={order?.publicRef || "Order"} subtitle="Fulfillment, Livrezon / carrier, reviews">
-        {error && <p className="mb-3 text-sm text-red-600">{error}</p>}
-        {!order ? (
-          <p className="text-sm text-muted-foreground">Loading…</p>
+        {error && !detail.isError && <p role="alert" className="mb-3 text-sm text-red-600">{error}</p>}
+        {!validId || detail.isError ? (
+          <div role="alert" className="space-y-2 text-sm text-red-600">
+            <p>{detail.error?.message || t("wholesale.orderNotFound", "Order not found")}</p>
+            {validId && <button className="min-h-11 underline" onClick={() => void load()}>
+              {t("common.retry", "Retry")}
+            </button>}
+          </div>
+        ) : !order ? (
+          <p role="status" className="text-sm text-muted-foreground">{t("common.loading", "Loading…")}</p>
         ) : (
           <div className="space-y-4">
             <div className="rounded-2xl border border-border/70 bg-white p-4 dark:bg-[hsl(152,16%,12%)]">
@@ -184,7 +218,7 @@ export default function WholesaleOrderDetail() {
               </pre>
             </div>
 
-            {isSeller && isPaid && !["delivered", "shipped", "cancelled"].includes(order.status) ? (
+            {isSeller && actions?.ship ? (
               <button
                 type="button"
                 disabled={busy}
@@ -199,7 +233,7 @@ export default function WholesaleOrderDetail() {
               </button>
             ) : null}
 
-            {(isBuyer || isSeller) && isPaid && order.status !== "delivered" ? (
+            {(isBuyer || isSeller) && actions?.confirm ? (
               <button
                 type="button"
                 disabled={busy}
@@ -210,7 +244,7 @@ export default function WholesaleOrderDetail() {
               </button>
             ) : null}
 
-            {isBuyer && isPaid && !data.review ? (
+            {isBuyer && actions?.review && !data.review ? (
               <div className="space-y-2 rounded-2xl border border-border/70 bg-white p-4">
                 <p className="text-sm font-bold">{t("wholesale.leaveReview")}</p>
                 <select

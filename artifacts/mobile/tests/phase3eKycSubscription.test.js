@@ -31,7 +31,7 @@ test("KYC screen uses status + multipart submit APIs", () => {
   assert.match(api, /FormData/);
   assert.match(api, /uri/);
   assert.match(screen, /fetchKycStatus|submitKyc/);
-  assert.match(screen, /expo-image-picker|ImagePicker|mediaPicker|pickImagesWithSource/);
+  assert.match(screen, /presentPhotoSourceMenu/);
   assert.match(screen, /national_id|passport|driving_license/);
   assert.match(screen, /useLanguage|kycTitle|kycWhy/);
 });

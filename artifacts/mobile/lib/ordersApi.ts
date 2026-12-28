@@ -30,6 +30,7 @@ export type PurchaseOrder = {
 };
 
 export type OrderDetail = {
+  hasHandoff?:boolean;
   orderId: number;
   orderRef: string;
   createdAt: string;

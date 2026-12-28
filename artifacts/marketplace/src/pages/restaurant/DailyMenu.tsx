@@ -59,7 +59,7 @@ export default function DailyMenu() {
     ]);
     setItems(m.items);
     setMenuDate(m.menuDate);
-    setDishes(d);
+    setDishes(d.filter(item => item.defaultAvailable !== false));
   }
 
   useEffect(() => {
@@ -626,7 +626,7 @@ export default function DailyMenu() {
                             {openMenuId === `tpl-${d.id}` ? (
                               <div className="absolute right-0 z-20 mt-1 w-48 rounded-xl border bg-white p-1 shadow-lg dark:bg-[hsl(152,16%,12%)]">
                                 <a
-                                  href={`/restaurant/owner/dishes?rid=${restaurantId}`}
+                                  href={`/restaurant/owner/dishes?rid=${restaurantId}&edit=${d.id}`}
                                   className="block rounded-lg px-3 py-2 text-sm font-semibold"
                                 >
                                   {t("restaurant.editTemplate", {

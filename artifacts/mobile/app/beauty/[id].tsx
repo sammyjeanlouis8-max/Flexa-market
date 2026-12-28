@@ -25,6 +25,7 @@ import { BeautyShell } from "@/components/beauty/BeautyShell";
 import { CustomerHomeIdentityGate } from "@/components/CustomerHomeIdentityGate";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { networkErrorLabel } from "@/lib/i18nLabel";
 import {
   BARBERSHOP_FILTER_CHIPS,
   barbershopCategoryLabelKey,
@@ -78,7 +79,8 @@ export default function BeautyBusinessProfileScreen() {
   const [reviews, setReviews] = useState<Array<{ id: number; userId?: number | null; overallRating: number; comment?: string; ownerReply?: string | null }>>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [rawError, setError] = useState<string | null>(null);
+  const error = networkErrorLabel(rawError, t);
   const [busy, setBusy] = useState<"msg" | "call" | "fav" | null>(null);
   const [galleryUrl, setGalleryUrl] = useState<string | null>(null);
   const [tab, setTab] = useState<TabKey>("services");
@@ -183,8 +185,9 @@ export default function BeautyBusinessProfileScreen() {
     [row?.services],
   );
 
-  function selectService(service: BeautyService) {
+  function openService(service: BeautyService) {
     setSelectedServiceId(service.id);
+    router.push(`/beauty/service/${service.id}` as any);
   }
 
   function bookService(service?: BeautyService) {
@@ -443,6 +446,7 @@ export default function BeautyBusinessProfileScreen() {
                 {coverUrls.length > 1 ? (
                   <View style={styles.coverNav}>
                     <Pressable
+                      hitSlop={6}
                       style={styles.coverNavBtn}
                       onPress={() =>
                         setCoverIndex((i) => (i - 1 + coverUrls.length) % coverUrls.length)
@@ -451,6 +455,7 @@ export default function BeautyBusinessProfileScreen() {
                       <Ionicons name="chevron-back" size={18} color="#fff" />
                     </Pressable>
                     <Pressable
+                      hitSlop={6}
                       style={styles.coverNavBtn}
                       onPress={() => setCoverIndex((i) => (i + 1) % coverUrls.length)}
                     >
@@ -614,7 +619,11 @@ export default function BeautyBusinessProfileScreen() {
                           ]}
                           testID={`beauty-service-${svc.id}`}
                         >
-                          <Pressable onPress={() => selectService(svc)}>
+                          <Pressable
+                            onPress={() => openService(svc)}
+                            accessibilityRole="button"
+                            accessibilityLabel={svc.name}
+                          >
                             {svc.imageUrl ? (
                               <Image source={{ uri: svc.imageUrl }} style={styles.svcImg} />
                             ) : (
@@ -623,7 +632,7 @@ export default function BeautyBusinessProfileScreen() {
                               </View>
                             )}
                           </Pressable>
-                          <Pressable style={{ flex: 1, gap: 3 }} onPress={() => selectService(svc)}>
+                          <Pressable style={{ flex: 1, gap: 3 }} onPress={() => openService(svc)}>
                             <Text style={styles.svcName} numberOfLines={2}>{svc.name}</Text>
                             {svc.description ? (
                               <Text style={styles.svcDesc} numberOfLines={2}>{svc.description}</Text>
@@ -673,12 +682,9 @@ export default function BeautyBusinessProfileScreen() {
                           testID={`beauty-model-${svc.id}`}
                         >
                           <Pressable
-                            onPress={() => selectService(svc)}
+                            onPress={() => openService(svc)}
                             accessibilityRole="button"
-                            accessibilityState={{ selected: selectedServiceId === svc.id }}
-                            accessibilityLabel={
-                              t("beauty_selectModel") || `Select ${svc.name}`
-                            }
+                            accessibilityLabel={svc.name}
                           >
                             {svc.imageUrl ? (
                               <Image source={{ uri: svc.imageUrl }} style={styles.modelImg} />

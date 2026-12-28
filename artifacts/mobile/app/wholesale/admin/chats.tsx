@@ -1,5 +1,6 @@
-import { useFocusEffect, useRouter } from "expo-router";
-import React, { useCallback, useState } from "react";
+import { useAdminPage, AdminPager } from "@/components/wholesale/AdminPager";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import React, { useCallback } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { useLanguage } from "@/context/LanguageContext";
@@ -11,25 +12,9 @@ import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 export default function AdminChatModerationScreen() {
   const { t } = useLanguage();
   const { token } = useAuth();
+  const { country } = useLocalSearchParams<{ country?: string }>();
   const router = useRouter();
-  const [rows, setRows] = useState<Awaited<ReturnType<typeof fetchAdminChats>>>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    if (!token) return;
-    setLoading(true);
-    setError(null);
-    try {
-      setRows(await fetchAdminChats({ token }));
-    } catch (e: any) {
-      setError(e?.message || "Failed to load wholesale chats");
-    } finally {
-      setLoading(false);
-    }
-  }, [token]);
-
-  useFocusEffect(useCallback(() => { void load(); }, [load]));
+  const { rows, loading, error, retry, pager } = useAdminPage(useCallback((opts: Parameters<typeof fetchAdminChats>[0]) => fetchAdminChats({...opts,country}), [country]), token);
 
   return (
     <WholesaleGate>
@@ -37,7 +22,9 @@ export default function AdminChatModerationScreen() {
         {loading ? (
           <ActivityIndicator color={T.accent} />
         ) : error ? (
-          <Text style={styles.error}>{error}</Text>
+          <Pressable accessibilityRole="button" onPress={retry} style={styles.row}>
+            <Text style={styles.error}>{error} · {t("wholesale_retry")}</Text>
+          </Pressable>
         ) : rows.length === 0 ? (
           <Text style={styles.empty}>No wholesale chats yet.</Text>
         ) : (
@@ -53,6 +40,7 @@ export default function AdminChatModerationScreen() {
             ))}
           </View>
         )}
+        {!loading && !error && <AdminPager {...pager} />}
       </WholesaleShell>
     </WholesaleGate>
   );

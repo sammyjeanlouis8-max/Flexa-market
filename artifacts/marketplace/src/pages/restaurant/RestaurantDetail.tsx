@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { Link, useLocation, useRoute } from "wouter";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useLocation, useRoute, useSearch } from "wouter";
 import { useTranslation } from "react-i18next";
 import {
   ArrowLeft,
@@ -33,23 +33,29 @@ import {
   type DishOptionGroup,
   type Restaurant,
 } from "@/lib/restaurantApi";
-import { cartTotals, getRestaurantCart, upsertCartLine, type RestaurantCartState } from "@/lib/restaurantCart";
+import { cartConflictsWithRestaurant, cartTotals, clearRestaurantCart, getRestaurantCart, upsertCartLine, type RestaurantCartState } from "@/lib/restaurantCart";
 import { isRestaurantFavorite, toggleRestaurantFavorite } from "@/lib/restaurantFavorites";
 import { useAuth } from "@/contexts/auth";
 import { addDaysYmd } from "@/lib/restaurantScheduleClient";
+import { formatDishAvailabilityLine } from "@/lib/restaurantAvailability";
+import { localizeDishCategory } from "@/lib/restaurantCountryCuisines";
 import { cn } from "@/lib/utils";
 
 type Tab = "menu" | "info" | "photos" | "about";
 
 export default function RestaurantDetail() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const lang = (i18n.language || "fr").slice(0, 2);
   const { user } = useAuth();
   const [, params] = useRoute("/restaurant/:id");
   const [, setLocation] = useLocation();
   const id = Number(params?.id);
+  const requestedDishId = new URLSearchParams(useSearch()).get("dishId");
   const [restaurant, setRestaurant] = useState<Restaurant | null>(null);
   const [errorStatus, setErrorStatus] = useState<number | null>(null);
   const [items, setItems] = useState<DailyMenuItem[]>([]);
+  const [menuLoadedFor, setMenuLoadedFor] = useState("");
+  const handledDish = useRef<string | null>(null);
   const [menuDate, setMenuDate] = useState<"today" | "tomorrow">("today");
   const [tab, setTab] = useState<Tab>("menu");
   const [category, setCategory] = useState("all");
@@ -58,6 +64,7 @@ export default function RestaurantDetail() {
   const [busyId, setBusyId] = useState<number | null>(null);
   const [actionMsg, setActionMsg] = useState<string | null>(null);
   const [cart, setCart] = useState<RestaurantCartState | null>(null);
+  const [customizeMode, setCustomizeMode] = useState<"order" | "reserve">("order");
   const [customizeItem, setCustomizeItem] = useState<DailyMenuItem | null>(null);
   const [optionGroups, setOptionGroups] = useState<DishOptionGroup[]>([]);
   const [selectedOptions, setSelectedOptions] = useState<Record<number, number[]>>({});
@@ -100,8 +107,10 @@ export default function RestaurantDetail() {
   }, [id]);
 
   useEffect(() => {
-    if (!restaurant) return;
+    if (!restaurant || restaurant.id !== id) return;
     let cancelled = false;
+    setMenuLoadedFor("");
+    setItems([]);
     const tz = restaurant.timezone || "America/Port-au-Prince";
     const today = new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
     const date = menuDate === "today" ? today : addDaysYmd(today, 1);
@@ -111,21 +120,34 @@ export default function RestaurantDetail() {
       })
       .catch(() => {
         if (!cancelled) setItems([]);
-      });
+      })
+      .finally(() => { if (!cancelled) setMenuLoadedFor(`${id}:${menuDate}`); });
     return () => {
       cancelled = true;
     };
   }, [id, restaurant, menuDate]);
 
+  // Only show a deep-linked dish after resolving it against today's scoped menu.
+  useEffect(() => {
+    if (!requestedDishId) { handledDish.current = null; return; }
+    if (menuDate !== "today" || menuLoadedFor !== `${id}:today` || restaurant?.id !== id) return;
+    const key = `${id}:${requestedDishId}`;
+    if (handledDish.current === key) return;
+    handledDish.current = key;
+    const item = items.find(entry => entry.id === Number(requestedDishId));
+    if (item) setLocation(`/restaurant/${id}/dish/${item.id}`);
+    else setActionMsg(t("restaurant.notOrderableNow", { defaultValue: "This meal is not available right now." }));
+  }, [id, requestedDishId, menuDate, menuLoadedFor, restaurant, items, t, setLocation]);
+
   const categories = useMemo(() => {
     const set = new Set<string>();
-    for (const item of items) if (item.category) set.add(item.category);
+    for (const item of items) set.add(localizeDishCategory(item.category, lang, item.name));
     return ["all", ...Array.from(set)];
-  }, [items]);
+  }, [items, lang]);
 
   const filteredItems = useMemo(
-    () => (category === "all" ? items : items.filter((i) => (i.category || "").toLowerCase() === category.toLowerCase())),
-    [items, category],
+    () => (category === "all" ? items : items.filter((i) => localizeDishCategory(i.category, lang, i.name).toLowerCase() === category.toLowerCase())),
+    [items, category, lang],
   );
 
   const totals = cartTotals(
@@ -144,20 +166,22 @@ export default function RestaurantDetail() {
       return;
     }
     try {
-      const groups = await fetchDishOptions(restaurant.id, item.dishModelId);
+      const groups = (await fetchDishOptions(restaurant.id, item.dishModelId)).filter(group => group.options.length > 0);
       if (!groups.length) {
         addToCart(item, mode);
         return;
       }
+      setCustomizeMode(mode);
+      setCustomizeNotes("");
       setCustomizeItem(item);
       setOptionGroups(groups);
       const initial: Record<number, number[]> = {};
       for (const g of groups) {
-        initial[g.id] = g.required && g.options[0] && !g.options[0].soldOut ? [g.options[0].id] : [];
+        initial[g.id] = g.required ? g.options.filter(o => !o.soldOut && !o.priceDelta).slice(0, Math.max(1,g.minSelect)).map(o => o.id) : [];
       }
       setSelectedOptions(initial);
     } catch {
-      addToCart(item, mode);
+      setActionMsg(t("restaurant.optionsFailed"));
     }
   }
 
@@ -184,6 +208,13 @@ export default function RestaurantDetail() {
     if (mode === "order" && !item.orderableNow) {
       setActionMsg(t("restaurant.notOrderableNow", { defaultValue: "This meal is not available to order right now." }));
       return;
+    }
+    if (cartConflictsWithRestaurant(restaurant.id)) {
+      const replace = window.confirm(
+        `${t("restaurant.replaceCartTitle", { defaultValue: "Replace cart?" })}\n${t("restaurant.replaceCartBody", { defaultValue: "Your cart has items from another restaurant. Replace it?" })}`,
+      );
+      if (!replace) return;
+      clearRestaurantCart();
     }
     const next = upsertCartLine(
       { id: restaurant.id, name: restaurant.name },
@@ -237,7 +268,7 @@ export default function RestaurantDetail() {
         priceDelta += Number(opt.priceDelta) || 0;
       }
     }
-    addToCart(customizeItem, "order", { optionIds, optionLabels, priceDelta, notes: customizeNotes.trim() || undefined });
+    addToCart(customizeItem, customizeMode, { optionIds, optionLabels, priceDelta, notes: customizeNotes.trim() || undefined });
   }
 
   async function quickReserve(item: DailyMenuItem) {
@@ -568,25 +599,25 @@ export default function RestaurantDetail() {
                 <ul className="space-y-3">
                   {filteredItems.map((item) => (
                     <li key={item.id} className="flex gap-3 rounded-2xl border border-black/5 bg-white p-3 shadow-sm">
-                      <div className="h-20 w-20 shrink-0 overflow-hidden rounded-xl bg-[hsl(152,25%,92%)]">
+                      <button type="button" onClick={() => setLocation(`/restaurant/${id}/dish/${item.id}`)} aria-label={item.name} className="h-20 w-20 shrink-0 overflow-hidden rounded-xl bg-[hsl(152,25%,92%)]">
                         {item.photos?.[0] ? (
                           <img src={item.photos[0]} alt="" className="h-full w-full object-cover" />
                         ) : null}
-                      </div>
+                      </button>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-start justify-between gap-2">
-                          <div>
+                          <button type="button" onClick={() => setLocation(`/restaurant/${id}/dish/${item.id}`)} className="min-w-0 text-left">
                             <p className="font-extrabold text-[hsl(152,30%,12%)]">{item.name}</p>
                             {item.description && (
                               <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{item.description}</p>
                             )}
-                          </div>
+                          </button>
                           <p className="shrink-0 text-sm font-extrabold text-[hsl(152,55%,28%)]">
                             {formatMoney(item.price, item.currency)}
                           </p>
                         </div>
                         <p className="mt-1 text-[11px] text-muted-foreground">
-                          {item.availableFrom} – {item.availableUntil}
+                          {formatDishAvailabilityLine(item, lang)}
                           {" · "}
                           {t(`restaurant.${availabilityLabelKey(item.availability)}`)}
                         </p>

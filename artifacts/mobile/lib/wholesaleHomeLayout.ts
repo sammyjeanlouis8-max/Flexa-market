@@ -39,11 +39,23 @@ export function wholesaleHomeColumns(width: number): number {
 
 /** Keep a single listing the same size as either card of a pair. */
 export function wholesaleStoreColumns(
-  _availableWidth: number,
+  availableWidth: number,
   _productCount: number,
-  _fontScale = 1,
+  fontScale = 1,
 ): number {
+  // Keep the same card width when a search filters the list to one item.
+  const usable = availableWidth / Math.max(1, fontScale);
+  if (availableWidth < 280 || usable < 242) return 1;
+  if (usable >= 880) return 4;
+  if (usable >= 568) return 3;
   return 2;
+}
+
+export function wholesaleStockState(quantity: number | null | undefined, minimum: number, visible?: boolean) {
+  if (visible === false || quantity == null || !Number.isFinite(quantity)) return null;
+  if (quantity <= 0) return { key: "wholesale_outOfStock", color: "#B91C1C" };
+  if (quantity < minimum) return { key: "wholesale_belowMinimum", color: "#92400E" };
+  return { key: "wholesale_inStock", color: "#006047" };
 }
 
 export function wholesaleStoreCardWidth(

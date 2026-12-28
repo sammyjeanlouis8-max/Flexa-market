@@ -7,6 +7,8 @@ on:
       - "artifacts/api-server/src/routes/wholesale*"
       - "artifacts/api-server/src/tests/wholesale*"
       - "artifacts/marketplace/src/i18n/wholesaleLocales.ts"
+      - "artifacts/marketplace/src/lib/wholesaleApi.ts"
+      - "scripts/wholesale-web-search.test.ts"
       - "artifacts/marketplace/src/pages/wholesale/**"
       - "artifacts/marketplace/src/components/wholesale/**"
       - "artifacts/mobile/lib/wholesale*"
@@ -23,6 +25,17 @@ on:
 jobs:
   wholesale-static-and-unit:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: flexa_wholesale_test
+          POSTGRES_PASSWORD: local-ci-only
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres -d flexa_wholesale_test"
+          --health-interval 5s --health-timeout 5s --health-retries 12
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -42,6 +55,8 @@ jobs:
             artifacts/api-server/src/lib/wholesaleB2bQuotationPayment.test.cjs \
             artifacts/api-server/src/lib/wholesalePaymentRules.runtime.test.cjs \
             artifacts/marketplace/src/lib/wholesaleOwnerEdit100.test.js
+      - name: Wholesale web search pagination
+        run: node --experimental-strip-types --test scripts/wholesale-web-search.test.ts
       - name: Wholesale TypeScript (api-server lib/routes only)
         run: |
           set +e
@@ -55,16 +70,10 @@ jobs:
             exit 1
           fi
           echo "No wholesale lib/routes TypeScript diagnostics."
-      - name: Wholesale vitest suite
+      - name: Wholesale tests on disposable PostgreSQL
+        env:
+          DATABASE_URL: postgresql://postgres:local-ci-only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/flexa_wholesale_test
         run: |
-          # Static / no-DB regression suite. DB-backed files stay local-only until
-          # DigitalOcean staging credentials are available (never Neon).
-          pnpm --filter @workspace/api-server exec vitest run \
-            src/tests/wholesaleLaunch.test.ts \
-            src/tests/wholesaleLocalesParity.test.ts \
-            src/tests/wholesaleMockData.smoke.test.ts \
-            src/tests/wholesaleChatCard.test.ts \
-            src/tests/wholesaleMenuSuperAdmin.test.ts \
-            src/tests/wholesalePaginationCountry.test.ts \
-            src/tests/wholesaleWebOwnerEdit100.test.ts \
-            --passWithNoTests
+          pnpm --filter @workspace/db exec drizzle-kit push
+          cd artifacts/api-server
+          pnpm exec vitest run src/tests/wholesale*.test.ts --no-file-parallelism --hookTimeout 90000 --testTimeout 30000

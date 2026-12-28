@@ -259,28 +259,39 @@ export async function reconcileBeautyAppointmentPayment(
   };
 }
 
+export function beautyBusinessCancelRequiresRefund(paymentStatus: string): boolean {
+  return paymentStatus === "paid" || paymentStatus === "deposit_paid";
+}
+
+export async function markBeautyAppointmentRefundedFromStripe(paymentIntentId: string): Promise<void> {
+  await db.update(beautyAppointmentsTable).set({
+    paymentStatus: "refunded",
+    updatedAt: new Date(),
+  }).where(and(
+    eq(beautyAppointmentsTable.stripePaymentIntentId, paymentIntentId),
+    inArray(beautyAppointmentsTable.paymentStatus, ["paid", "deposit_paid", "processing"]),
+  ));
+}
+
 export async function refundBeautyAppointment(
   appointmentId: number,
   _actorId: number,
   reason?: string,
-): Promise<{ ok: boolean; error?: string }> {
+): Promise<{ ok: boolean; error?: string; refundStatus?: string }> {
   const [appt] = await db.select().from(beautyAppointmentsTable)
     .where(eq(beautyAppointmentsTable.id, appointmentId))
     .limit(1);
   if (!appt) return { ok: false, error: "Appointment not found" };
-  if (!["paid", "deposit_paid"].includes(appt.paymentStatus)) {
+  if (appt.paymentStatus === "refunded") return { ok: true, refundStatus: "succeeded" };
+  if (!beautyBusinessCancelRequiresRefund(appt.paymentStatus)) {
     return { ok: false, error: "No paid amount to refund" };
   }
   if (!appt.stripePaymentIntentId) {
-    await db.update(beautyAppointmentsTable).set({
-      paymentStatus: "refunded",
-      updatedAt: new Date(),
-    }).where(eq(beautyAppointmentsTable.id, appointmentId));
-    return { ok: true };
+    return { ok: false, error: "Paid appointment has no Stripe payment to refund" };
   }
   try {
     const stripe = await getStripeClient();
-    await stripe.refunds.create({
+    const refund = await stripe.refunds.create({
       payment_intent: appt.stripePaymentIntentId,
       reason: "requested_by_customer",
       metadata: {
@@ -288,12 +299,14 @@ export async function refundBeautyAppointment(
         beautyAppointmentId: String(appointmentId),
         note: reason || "",
       },
-    });
-    await db.update(beautyAppointmentsTable).set({
-      paymentStatus: "refunded",
-      updatedAt: new Date(),
-    }).where(eq(beautyAppointmentsTable.id, appointmentId));
-    return { ok: true };
+    }, { idempotencyKey: `beauty-refund-${appointmentId}` });
+    if (refund.status === "succeeded") {
+      await db.update(beautyAppointmentsTable).set({
+        paymentStatus: "refunded",
+        updatedAt: new Date(),
+      }).where(eq(beautyAppointmentsTable.id, appointmentId));
+    }
+    return { ok: true, refundStatus: refund.status ?? "pending" };
   } catch (err: any) {
     logger.error({ err, appointmentId }, "Beauty refund failed");
     return { ok: false, error: err?.message || "Refund failed" };

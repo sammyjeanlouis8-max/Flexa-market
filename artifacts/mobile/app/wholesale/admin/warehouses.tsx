@@ -1,19 +1,21 @@
-import { useFocusEffect } from "expo-router";
-import React, { useCallback, useState } from "react";
+import { useFocusEffect, useLocalSearchParams } from "expo-router";
+import React, { useCallback, useRef, useState } from "react";
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from "react-native";
+import { AdminPager } from "@/components/wholesale/AdminPager";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { useLanguage } from "@/context/LanguageContext";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { hasMinRole } from "@/lib/adminAccess";
 import {
-  fetchWarehouses,
+  fetchWarehousesPage,
   patchWarehouse,
   type WholesaleWarehouse,
 } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 const FILTERS = [
+  "pending",
   "manual_review",
   "needs_information",
   "verified",
@@ -35,35 +37,47 @@ const ACTIONABLE = new Set([
 export default function AdminWarehousesScreen() {
   const { t } = useLanguage();
   const { token, user } = useAuth();
+  const { country, status } = useLocalSearchParams<{ country?: string; status?: string }>();
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(false);
+  const revision = useRef(0);
   const [rows, setRows] = useState<WholesaleWarehouse[]>([]);
-  const [filter, setFilter] = useState<(typeof FILTERS)[number]>("manual_review");
+  const [filter, setFilter] = useState<(typeof FILTERS)[number]>(status === "pending" ? "pending" : status === "all" ? "all" : "manual_review");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!token) return;
+    const request = ++revision.current;
     setLoading(true);
     setError(null);
     try {
-      const list = await fetchWarehouses(
+      const list = await fetchWarehousesPage(
         {
           admin: true,
+          country,
           verified: false,
+          limit: 30,
+          offset: (page - 1) * 30,
           status: filter === "all" ? undefined : filter,
         },
         { token },
       );
-      setRows(list);
+      if (request !== revision.current) return;
+      setRows(list.warehouses);
+      setHasMore(list.pagination.hasMore);
+      if (!list.warehouses.length && page > 1) setPage(page - 1);
     } catch (e: any) {
-      setError(e?.message || "Failed to load warehouses");
+      if (request === revision.current) setError(e?.message || "Failed to load warehouses");
     } finally {
-      setLoading(false);
+      if (request === revision.current) setLoading(false);
     }
-  }, [token, filter]);
+  }, [token, filter, country, page]);
 
   useFocusEffect(
     useCallback(() => {
       void load();
+      return () => { revision.current++; };
     }, [load]),
   );
 
@@ -101,7 +115,7 @@ export default function AdminWarehousesScreen() {
               testID={`admin-wh-filter-${f}`}
               key={f}
               style={[styles.chip, filter === f && styles.chipOn]}
-              onPress={() => setFilter(f)}
+              onPress={() => { setPage(1); setFilter(f); }}
             >
               <Text style={[styles.chipText, filter === f && styles.chipTextOn]}>{f}</Text>
             </Pressable>
@@ -167,6 +181,7 @@ export default function AdminWarehousesScreen() {
             ))}
           </View>
         )}
+        {!loading && !error && <AdminPager page={page} setPage={setPage} hasMore={hasMore}/>}
       </WholesaleShell>
     </WholesaleGate>
   );

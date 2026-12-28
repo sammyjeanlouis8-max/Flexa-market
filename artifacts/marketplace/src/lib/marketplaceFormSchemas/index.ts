@@ -123,7 +123,7 @@ export const MARKETPLACE_COMMON_FIELD_KEYS = new Set([
 ]);
 
 export const MARKETPLACE_FORM_COVERAGE = {
-  wholesale: { categories: 12, purposes: ["publish"] as const },
+  wholesale: { categories: 13, purposes: ["publish"] as const },
   restaurant: { categories: 6, purposes: ["menu_item"] as const },
   beauty: { categories: 12, purposes: ["publish"] as const },
   autoparts: { categories: 20, purposes: ["publish"] as const },

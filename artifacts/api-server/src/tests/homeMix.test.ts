@@ -5,14 +5,14 @@ const pool = (start: number, count = 20) =>
   Array.from({ length: count }, (_, i) => ({ id: start + i }));
 
 describe("mixHomePicks", () => {
-  it("five personalized, two popular and three new per ten", () => {
+  it("seven personalized, two popular and one new per ten", () => {
     const rows = mixHomePicks(pool(1), pool(101), pool(201));
     expect(rows).toHaveLength(20);
     for (const offset of [0, 10]) {
       const page = rows.slice(offset, offset + 10);
       expect(
         [0, 1, 2].map((n) => page.filter((r) => Math.floor(r.id / 100) === n).length),
-      ).toEqual([5, 2, 3]);
+      ).toEqual([7, 2, 1]);
     }
   });
 
@@ -28,6 +28,11 @@ describe("mixHomePicks", () => {
     const rows = mixHomePicks(pool(1), pool(1), pool(1));
     expect(new Set(rows.map((r) => r.id)).size).toBe(20);
     expect(rows).toHaveLength(20);
+  });
+
+  it("keeps filling the page when only popular inventory is left", () => {
+    const rows = mixHomePicks(pool(1, 1), pool(101), [], 10);
+    expect(rows.map(row => row.id)).toEqual([1, 101, 102, 103, 104, 105, 106, 107, 108, 109]);
   });
 
   it("small market and exhausted pools", () => {

@@ -70,7 +70,7 @@ describe("mixHomePicks & cursor isolation", () => {
   const makeItems = (prefix: string, start: number, count: number) =>
     Array.from({ length: count }, (_, idx) => ({ id: start + idx, bucket: prefix }));
 
-  it("maintains 5 personalized, 2 popular, and 3 recent mix per 10 items without duplicates", () => {
+  it("maintains 7 personalized, 2 popular, and 1 recent mix per 10 items without duplicates", () => {
     const matched = makeItems("match", 100, 10);
     const popular = makeItems("pop", 200, 10);
     const recent = makeItems("recent", 300, 10);
@@ -78,9 +78,9 @@ describe("mixHomePicks & cursor isolation", () => {
 
     expect(mixed).toHaveLength(10);
     expect(new Set(mixed.map((x) => x.id)).size).toBe(10);
-    expect(mixed.filter((x) => x.bucket === "match")).toHaveLength(5);
+    expect(mixed.filter((x) => x.bucket === "match")).toHaveLength(7);
     expect(mixed.filter((x) => x.bucket === "pop")).toHaveLength(2);
-    expect(mixed.filter((x) => x.bucket === "recent")).toHaveLength(3);
+    expect(mixed.filter((x) => x.bucket === "recent")).toHaveLength(1);
   });
 
   it("falls back safely to popular and recent picks for cold-start users", () => {

@@ -57,7 +57,7 @@ it.runIf(process.env.RESTAURANT_DB_TEST === "1")(
       const states = ["pending", "confirmed", "preparing", "ready", "completed", "rejected", "cancelled"];
       for (const [i, status] of states.entries()) {
         await tx.execute(
-          sql`insert into pg_temp.restaurant_reservations (id,restaurant_id,customer_id,status) values (${i + 1},1,22,${status})`,
+          sql`insert into pg_temp.restaurant_reservations (id,restaurant_id,customer_id,status,payment_status) values (${i + 1},1,22,${status},'not_required')`,
         );
       }
       const spies = [

@@ -20,11 +20,12 @@ function adapter(file, deps = {}, fetch = () => assert.fail("Unexpected request"
   return exports;
 }
 
-test("store products accept only known plan IDs and nonempty localized prices", async () => {
+test("Play uses the current app, matching monthly IDs and localized prices", async () => {
   const plans = adapter("lib/sellerPlanIds.ts");
   let identifiers;
+  let configured;
   const sdk = {
-    configure() {},
+    configure(config) { configured = config; },
     async getOfferings() {
       const availablePackages = identifiers.map(([identifier, priceString]) => ({
         product: { identifier, priceString },
@@ -39,15 +40,42 @@ test("store products accept only known plan IDs and nonempty localized prices", 
     "react-native-purchases": sdk,
   });
   for (const [plan, ids] of Object.entries(plans.NATIVE_PLAN_STORE_PRODUCTS)) {
-    for (const id of [ids.ios, ids.androidProductId, ids.androidProductId + ":monthly"]) {
+    for (const id of [ids.androidProductId, ids.androidProductId + ":monthly"]) {
       identifiers = [[id, "7,99 €"]];
       const result = await rc.loadStoreProducts(42);
       assert.equal(result.products[plan].priceString, "7,99 €");
       assert.equal(result.packages[plan].product.identifier, id);
     }
-    identifiers = [[ids.androidProductId + ":yearly", "$99"], [ids.ios, " "], ["constructor", "$1"]];
+    identifiers = [[ids.androidProductId + ":yearly", "$99"], [ids.ios, "$5"],
+      [ids.androidProductId, " "], ["constructor", "$1"]];
     assert.deepEqual(await rc.loadStoreProducts(42), { products: {}, packages: {} });
+    await assert.rejects(rc.purchaseNativePlan(42, plan, {
+      [plan]: { product: { identifier: ids.ios, priceString: "$5" } },
+    }), /unavailable/);
   }
+  assert.deepEqual(configured, { apiKey: "goog_LDBmezxnxQTEhrlQOCYknGfJNoR", appUserID: "42" });
+});
+
+test("Android requests only the two Play Video Boost consumables", async () => {
+  const ids = ["com.flexamarket.mobile.boost.video.1day", "com.flexamarket.mobile.boost.video.7day"];
+  const rc = adapter("lib/revenueCat.ts", {
+    "./sellerPlanIds": adapter("lib/sellerPlanIds.ts"),
+    "./videoBoostStoreProducts": adapter("lib/videoBoostStoreProducts.ts"),
+    "react-native": { Platform: { OS: "android" } },
+    "react-native-purchases": {
+      configure() {},
+      async getProducts(requested, category) {
+        assert.deepEqual(requested, ids);
+        assert.equal(category, "NON_SUBSCRIPTION");
+        return ids.map((identifier, i) => ({
+          identifier, priceString: ["$5.00", "$15.00"][i], productCategory: category,
+        }));
+      },
+    },
+  });
+  const { products } = await rc.loadVideoBoostProducts(42);
+  assert.equal(products["1day"].productId, ids[0]);
+  assert.equal(products["7day"].productId, ids[1]);
 });
 
 test("confirmation requires the requested active plan and handles failed polls", async () => {
@@ -100,6 +128,8 @@ test("support and offer notifications open the correct native screens", () => {
   const push = adapter("lib/notificationDeepLink.ts", { "./nativePath": adapter("lib/nativePath.ts") });
   const route = push.pathFromNotificationData;
   assert.equal(route({ screen: "support", params: { threadId: 27 } }), "/support/27");
+  assert.equal(route({ url: "/admin/deliveries?reviewId=81" }), "/admin/deliveries?reviewId=81");
+  assert.equal(bell.notificationNativeHref({ type: "admin_delivery_force_review", referenceId: 81 }), "/admin/deliveries?reviewId=81");
   assert.equal(route({ screen: "support", url: "/support/29" }), "/support/29");
   assert.equal(route({ screen: "support", threadId: "../orders" }), "/support");
   assert.equal(route({ screen: "offers" }), "/offers");
@@ -317,15 +347,20 @@ test("iOS resolves monthly plans without an offering and respects purchase cance
   assert.equal(await rc.purchaseVideoBoostProduct(1, products["1day"]), "cancelled");
 });
 
-test("native Boost distinguishes estimates from video pricing and links to seller subscriptions", () => {
-  const page = read("app/boost.tsx");
+test("native Boost shares a single store selection for photo and video and links to seller subscriptions", () => {
+  assert.match(read("app/boost.tsx"), /BoostVideoScreen productFirst/);
+  const page = read("app/boost-video.tsx");
   assert.doesNotMatch(page, /Budget from API|day campaign window|boost_payBlockedTitle|estimateDisclaimer/);
   assert.match(page, /loadVideoBoostProducts/);
-  assert.match(page, /pathname: "\/boost-video"/);
-  assert.match(page, /plan: duration/);
+  assert.equal(page.match(/setPlan\(/g)?.length, 1);
+  assert.match(page, /activeOnly: true/);
+  assert.match(page, /estimate\.activeReach/);
+  assert.doesNotMatch(page, /estimate\.estimatedReach/);
+  assert.match(page, /boost-3day-unavailable/);
   assert.match(page, /router.push\("\/subscription"\)/);
   assert.match(page, /priceString/);
-  assert.equal((page.match(/<Image /g) || []).length, 1);
+  assert.match(page, /boost-configure-photo/);
+  assert.match(page, /boost_optionalVideo/);
   const menu = read("components/listing/PremiumListingDetail.tsx");
   for (const lang of ["En", "Ht", "Fr", "Es"]) {
     const source = read("locales/boost" + lang + ".ts") + read("i18n/nativeScreens.ts");
@@ -333,4 +368,86 @@ test("native Boost distinguishes estimates from video pricing and links to selle
       assert.ok(source.includes(key + ":"), lang + " " + key);
     }
   }
+});
+
+test("Play falls back to seller_plans and receipt recovery refuses ambiguous history", async () => {
+  const plans = adapter("lib/sellerPlanIds.ts");
+  const availablePackages = Object.values(plans.NATIVE_PLAN_STORE_PRODUCTS).map(p => ({
+    product: {identifier: p.androidProductId + ":monthly", priceString:"7,99 €"},
+  }));
+  const productId = "com.flexamarket.mobile.boost.video.1day";
+  const now = Date.now();
+  const tx = {productIdentifier: productId, transactionIdentifier:"tx", purchaseDate:new Date(now).toISOString()};
+  const rows = [{...tx, purchaseDate:new Date(now-60_000).toISOString()}, {...tx, productIdentifier:"other"}];
+  const rc = adapter("lib/revenueCat.ts", {
+    "./sellerPlanIds": plans, "./videoBoostStoreProducts": adapter("lib/videoBoostStoreProducts.ts"),
+    "react-native": { Platform: { OS: "android" } },
+    "react-native-purchases": {
+      configure() {},
+      async getOfferings() { return {current:null, all:{seller_plans:{availablePackages}}}; },
+      async getCustomerInfo() { return {nonSubscriptionTransactions:rows}; },
+    },
+  });
+  assert.equal(Object.keys((await rc.loadStoreProducts(42)).products).length, 3);
+  assert.equal(await rc.recoverBoostReceipt(42, productId, now), null);
+  rows.push(tx);
+  assert.equal(await rc.recoverBoostReceipt(42, productId, now), "tx");
+  rows.push({...tx, transactionIdentifier:"another"});
+  assert.equal(await rc.recoverBoostReceipt(42, productId, now), null);
+});
+
+test("AI sharing is opt-in and module inbox links resolve", async () => {
+  const consent = adapter("lib/aiConsent.ts", {"react-native": { Alert: {
+    alert(title, body, actions) {
+      assert.match(body, /Gemini/);
+      actions[0].onPress();
+    },
+  }}});
+  for (const locale of ["ht","fr","es","en"]) for (const purpose of ["chat","translation","photo"])
+    assert.equal(await consent.confirmAiSharing(locale,purpose),false);
+  for (const file of ["app/autoparts/center.tsx","components/beauty/BeautyShell.tsx"]) {
+    assert.match(read(file), /"\/inbox"/);
+    assert.doesNotMatch(read(file), /"\/messages"/);
+  }
+  assert.ok(read("app/(tabs)/inbox.tsx"));
+});
+
+test("Play can recover monthly products directly with no usable offering", async () => {
+  const plans = adapter("lib/sellerPlanIds.ts");
+  const purchased = [];
+  const rc = adapter("lib/revenueCat.ts", {
+    "./sellerPlanIds": plans, "./videoBoostStoreProducts": adapter("lib/videoBoostStoreProducts.ts"),
+    "react-native": { Platform: { OS: "android" } },
+    "react-native-purchases": {
+      configure() {},
+      async getOfferings() { throw new Error("no offering"); },
+      async getProducts(ids, category) {
+        assert.equal(category, "SUBSCRIPTION");
+        assert.deepEqual(ids, Object.values(plans.NATIVE_PLAN_STORE_PRODUCTS).map(p => p.androidProductId));
+        return ids.flatMap(id => ["", ":yearly", ":monthly"].map(suffix => ({
+          identifier: id + suffix, productCategory: category, priceString: suffix === ":monthly" ? "7,99 €" : "99 €",
+        })));
+      },
+      async purchaseStoreProduct(row) { purchased.push(row.identifier); },
+    },
+  });
+  const { products, packages } = await rc.loadStoreProducts(42);
+  assert.equal(Object.keys(products).length, 3);
+  assert.equal(products.native_business.priceString, "7,99 €");
+  assert.equal(await rc.purchaseNativePlan(42, "native_business", packages), "purchased");
+  assert.deepEqual(purchased, ["flexa_business_monthly:monthly"]);
+});
+
+test("a preflight error never leaves an uncharged Boost waiting for a receipt", async () => {
+  const rc = adapter("lib/revenueCat.ts", {
+    "./sellerPlanIds": adapter("lib/sellerPlanIds.ts"),
+    "./videoBoostStoreProducts": adapter("lib/videoBoostStoreProducts.ts"),
+    "react-native": { Platform: { OS: "ios" } },
+    "react-native-purchases": { configure() { throw Error("no store"); } },
+  });
+  const productId = "com.flexamarket.mobile.boost.video.1day";
+  assert.equal(await rc.purchaseVideoBoostProduct(3, {
+    productId, planId: "1day", priceString: "$5",
+    storeProduct: { identifier: productId, priceString: "$5" },
+  }), "unavailable");
 });

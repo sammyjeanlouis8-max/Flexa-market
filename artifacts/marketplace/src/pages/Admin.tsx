@@ -1959,8 +1959,8 @@ export default function Admin() {
   const handleBan = (id: number) => {
     if (!confirm(t("admin.confirmBan"))) return;
     const reason = window.prompt("Reason for blocking this account:")?.trim();
-    if (!reason) {
-      toast({ title: "A reason is required to block a user", variant: "destructive" });
+    if (!reason || reason.length < 10 || reason.length > 500) {
+      toast({ title: "A clear explanation of 10-500 characters is required", variant: "destructive" });
       return;
     }
     act(`ban-${id}`, async () => {
@@ -2073,7 +2073,11 @@ export default function Admin() {
 
   const handleRestrictConfirm = async () => {
     if (!restrictTarget) return;
-    const durationDays = restrictDuration === "0" ? null : parseInt(restrictDuration, 10);
+    const durationDays = Number(restrictDuration);
+    if (restrictNotes.trim().length < 10 || restrictNotes.trim().length > 480 || !Number.isInteger(durationDays) || durationDays < 1 || durationDays > 3650) {
+      toast({ title: "Rezon klè ak dire 1–3650 jou obligatwa", variant: "destructive" });
+      return;
+    }
     await act(`restrict-${restrictTarget.id}`, async () => {
       await adminFetch(`/api/admin/users/${restrictTarget.id}/restrict`, "POST", {
         reason: restrictReason,
@@ -9446,16 +9450,16 @@ export default function Admin() {
             </div>
             <div>
               <label className="text-xs font-medium text-muted-foreground">Dire (jou) — 0 = pèmanan</label>
-              <Input type="number" min="0" max="365" value={restrictDuration} onChange={e => setRestrictDuration(e.target.value)} className="mt-1" />
+              <Input type="number" min="1" max="3650" value={restrictDuration} onChange={e => setRestrictDuration(e.target.value)} className="mt-1" />
             </div>
             <div>
               <label className="text-xs font-medium text-muted-foreground">Nòt entèn (opsyonèl)</label>
-              <Input value={restrictNotes} onChange={e => setRestrictNotes(e.target.value)} placeholder="Admin notes…" className="mt-1" />
+              <Input value={restrictNotes} onChange={e => setRestrictNotes(e.target.value)} maxLength={480} placeholder="Clear reason required (10–480 characters)" className="mt-1" />
             </div>
           </div>
           <DialogFooter className="gap-2 mt-2">
             <Button variant="outline" onClick={() => setRestrictTarget(null)}>Anile</Button>
-            <Button className="bg-amber-500 hover:bg-amber-600 text-white" onClick={handleRestrictConfirm} disabled={!!actioning}><ShieldAlert className="h-4 w-4 mr-1" />Konfime Restriksyon</Button>
+            <Button className="bg-amber-500 hover:bg-amber-600 text-white" onClick={handleRestrictConfirm} disabled={!!actioning || restrictNotes.trim().length < 10 || Number(restrictDuration) < 1 || Number(restrictDuration) > 3650 || !Number.isInteger(Number(restrictDuration))}><ShieldAlert className="h-4 w-4 mr-1" />Konfime Restriksyon</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

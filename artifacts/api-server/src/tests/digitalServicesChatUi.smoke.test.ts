@@ -24,9 +24,11 @@ describe("digital services chat + package UI", () => {
   it("DigitalServiceDetail avoids Basic: Basic package titles and pluralizes day", () => {
     const detail = read("marketplace/src/pages/services/digital/DigitalServiceDetail.tsx");
     expect(detail).not.toMatch(/\{pkg\.tier\}:\s*\{pkg\.title\}/);
-    expect(detail).toMatch(/titleStartsWithTier/);
+    expect(detail).toMatch(/data-testid="digital-package-tiers"/);
+    expect(detail).toMatch(/pkg\.tier \|\| "Package"/);
+    expect(detail).not.toMatch(/pkg\.title/);
     expect(detail).toMatch(/services\.day/);
-    expect(detail).toMatch(/days === 1/);
+    expect(detail).toMatch(/deliveryDays === 1/);
   });
 
   it("marketplace parser renders the broken chat JSON from production", () => {

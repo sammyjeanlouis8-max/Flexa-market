@@ -2,6 +2,7 @@
  * Flexa Market premium native chat — WhatsApp-inspired orange/white thread.
  * Preserves DigitalOcean messaging API + Socket.IO; no WebView.
  */
+import { confirmAiSharing } from "@/lib/aiConsent";
 import { Audio } from "expo-av";
 import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -11,8 +12,6 @@ import {
   Alert,
   AppState,
   FlatList,
-  Keyboard,
-  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
@@ -21,14 +20,17 @@ import {
   StyleSheet,
   Text,
   View,
-  type KeyboardEvent,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { ChatProductPreview } from "@/lib/chatProductCard";
 import { ChatBackground } from "@/components/chat/ChatBackground";
 import { ChatComposer } from "@/components/chat/ChatComposer";
+import { AccountRestrictionNotice } from "@/components/chat/AccountRestrictionNotice";
+import { activeRestriction, restrictionFromError, type RestrictionState } from "@/lib/restrictionNotice";
+import { ChatKeyboardFrame } from "@/components/chat/ChatKeyboardFrame";
 import { ChatHeader } from "@/components/chat/ChatHeader";
 import { MessageBubble } from "@/components/chat/MessageBubble";
+import { DigitalPaymentRequestBar } from "@/components/chat/DigitalPaymentRequestBar";
 import { ProductContextBar } from "@/components/chat/ProductContextBar";
 import { VoicePreviewBar } from "@/components/chat/VoicePreviewBar";
 import { VoiceRecordingOverlay } from "@/components/chat/VoiceRecordingOverlay";
@@ -96,8 +98,38 @@ export default function ChatThreadScreen() {
   const convId = Number(id);
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { token, user, isLoading: authLoading } = useAuth();
+  const { token, user, isLoading: authLoading, refreshUser } = useAuth();
   const { lang } = useLanguage();
+  const [restrictionOverride, setRestrictionOverride] = useState<{ userId: number; state: RestrictionState } | null>(null);
+  const [restrictionNow, setRestrictionNow] = useState(Date.now);
+  const activeOverride = restrictionOverride?.userId === user?.id ? restrictionOverride?.state : null;
+  const restrictionState: RestrictionState = activeOverride ? {
+    isRestricted: true,
+    restrictionReason: activeOverride.restrictionReason !== undefined ? activeOverride.restrictionReason : user?.restrictionReason,
+    restrictedUntil: activeOverride.restrictedUntil !== undefined ? activeOverride.restrictedUntil : user?.restrictedUntil,
+  } : user ?? {};
+  const restricted = activeRestriction(restrictionState, restrictionNow);
+  useEffect(() => { setRestrictionOverride(null); }, [user?.id, user?.isRestricted, user?.restrictedUntil, user?.restrictionReason]);
+  useEffect(() => {
+    if (!token) return;
+    void refreshUser();
+    const sub = AppState.addEventListener("change", state => { if (state === "active") void refreshUser(); });
+    return () => sub.remove();
+  }, [token, convId, refreshUser]);
+  useEffect(() => {
+    if (!restrictionState.isRestricted) return;
+    setRestrictionNow(Date.now());
+    const timer = setInterval(() => setRestrictionNow(Date.now()), 15_000);
+    return () => clearInterval(timer);
+  }, [restrictionState.isRestricted, restrictionState.restrictedUntil]);
+  function applyRestrictionError(error: unknown): boolean {
+    const state = restrictionFromError(error);
+    if (!state || !user?.id) return false;
+    setRestrictionOverride({ userId: user.id, state });
+    setRestrictionNow(Date.now());
+    void refreshUser();
+    return true;
+  }
 
   const [messages, setMessages] = useState<ChatMessage[] | null>(null);
   const [meta, setMeta] = useState<Conversation | null>(null);
@@ -153,7 +185,7 @@ export default function ChatThreadScreen() {
     );
   }, [meta?.conversationType]);
 
-  const voiceAllowed = metaReady && !isSupportChat;
+  const voiceAllowed = metaReady && !isSupportChat && !restricted;
 
   const loadMeta = useCallback(async () => {
     if (!token || !Number.isFinite(convId)) return;
@@ -293,7 +325,7 @@ export default function ChatThreadScreen() {
 
   const onChangeDraft = (text: string) => {
     setDraft(text);
-    if (!user?.id || !Number.isFinite(convId)) return;
+    if (!user?.id || !Number.isFinite(convId) || restricted) return;
     emitTyping(convId, user.id);
     if (typingTimer.current) clearTimeout(typingTimer.current);
     typingTimer.current = setTimeout(() => {
@@ -305,7 +337,7 @@ export default function ChatThreadScreen() {
 
   /** If buyer selected a beauty model before opening chat, seed its card before text. */
   const ensureBeautySelectedModelCard = useCallback(async () => {
-    if (!token || !Number.isFinite(convId)) return;
+    if (!token || !Number.isFinite(convId) || restricted) return;
     const type = String(meta?.conversationType || "").toLowerCase();
     const businessId = Number(meta?.beautyBusinessId);
     if (type !== "beauty" || !Number.isFinite(businessId) || businessId <= 0) return;
@@ -334,7 +366,7 @@ export default function ChatThreadScreen() {
     } catch {
       /* non-blocking — text send still proceeds */
     }
-  }, [token, convId, meta?.conversationType, meta?.beautyBusinessId, messages, loadMessages]);
+  }, [token, convId, meta?.conversationType, meta?.beautyBusinessId, messages, loadMessages, restricted]);
 
   useEffect(() => {
     beautyCardSeedAttempted.current = false;
@@ -346,7 +378,7 @@ export default function ChatThreadScreen() {
   }, [meta, messages, ensureBeautySelectedModelCard]);
 
   const onSend = async () => {
-    if (!token || !user || !Number.isFinite(convId)) return;
+    if (!token || !user || !Number.isFinite(convId) || restricted) return;
     const content = draft.trim();
     if (!content || sending) return;
     await ensureBeautySelectedModelCard();
@@ -390,7 +422,7 @@ export default function ChatThreadScreen() {
         (prev ?? []).filter((m) => m.clientMessageId !== clientMessageId),
       );
       setDraft(content);
-      Alert.alert("Send failed", e instanceof Error ? e.message : "Could not send");
+      if (!applyRestrictionError(e)) Alert.alert("Send failed", e instanceof Error ? e.message : "Could not send");
     } finally {
       setSending(false);
     }
@@ -504,6 +536,10 @@ export default function ChatThreadScreen() {
     }
   };
 
+  useEffect(() => {
+    if (restricted && recording) void stopToPreview();
+  }, [restricted, recording]);
+
   const discardPreview = () => {
     setVoicePreview(null);
   };
@@ -518,7 +554,7 @@ export default function ChatThreadScreen() {
     outboxId?: string;
     optimisticId?: number;
   }) => {
-    if (!token || !user || !Number.isFinite(convId)) return;
+    if (!token || !user || !Number.isFinite(convId) || restricted) return;
     const clientMessageId =
       input.clientMessageId || `a-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const optimisticId = input.optimisticId ?? -Date.now();
@@ -651,7 +687,7 @@ export default function ChatThreadScreen() {
           lastError: e instanceof Error ? e.message : "Upload failed",
         }).catch(() => {});
       }
-      if (!cancelled) {
+      if (!applyRestrictionError(e) && !cancelled) {
         Alert.alert(
           "Voice message failed",
           e instanceof Error ? e.message : "Could not send voice message. Tap Retry on the bubble.",
@@ -664,7 +700,7 @@ export default function ChatThreadScreen() {
   };
 
   const sendPreview = async () => {
-    if (!voicePreview || voiceSending) return;
+    if (!voicePreview || voiceSending || restricted) return;
     const preview = voicePreview;
     setVoicePreview(null);
     await deliverVoiceMessage({
@@ -677,7 +713,7 @@ export default function ChatThreadScreen() {
   };
 
   const retryVoiceMessage = async (msg: ChatMessage) => {
-    if (!msg.localUri || voiceSending) return;
+    if (!msg.localUri || voiceSending || restricted) return;
     await deliverVoiceMessage({
       localUri: msg.localUri,
       contentType: "audio/mp4",
@@ -818,7 +854,7 @@ export default function ChatThreadScreen() {
     fileName?: string | null;
     type?: string | null;
   }) => {
-    if (!token || !user || !Number.isFinite(convId) || sending) return;
+    if (!token || !user || !Number.isFinite(convId) || sending || restricted) return;
     const isVideo =
       String(asset.mimeType || "").startsWith("video") ||
       String(asset.type || "") === "video" ||
@@ -866,7 +902,7 @@ export default function ChatThreadScreen() {
         ),
       );
     } catch (e) {
-      Alert.alert("Upload failed", e instanceof Error ? e.message : "Could not send media", [
+      if (!applyRestrictionError(e)) Alert.alert("Upload failed", e instanceof Error ? e.message : "Could not send media", [
         { text: "OK" },
       ]);
     } finally {
@@ -875,12 +911,14 @@ export default function ChatThreadScreen() {
   };
 
   const onOpenGallery = async () => {
+    if (restricted) return;
     const assets = await pickFromLibrary({ mediaTypes: ["images", "videos"], quality: 0.85 });
     if (!assets[0]) return;
     await sendMediaAsset(assets[0]);
   };
 
   const onOpenCamera = async () => {
+    if (restricted) return;
     const assets = await pickFromCamera({ mediaTypes: ["images"], quality: 0.85 });
     if (!assets[0]) return;
     await sendMediaAsset(assets[0]);
@@ -896,7 +934,8 @@ export default function ChatThreadScreen() {
       });
       return;
     }
-    const result = await translateMessage(msg.id, lang, { token });
+    if (!await confirmAiSharing(lang, "translation")) return;
+    const result = await translateMessage(msg.id, lang, { token, aiConsent: "translation-v1" });
     if (!result) {
       Alert.alert("Translate", "Translation is unavailable right now.");
       return;
@@ -987,31 +1026,7 @@ export default function ChatThreadScreen() {
     ]);
   }, [meta?.otherUserId, isSystemThread, token, router]);
 
-  // Android: translucent status bar breaks adjustResize — lift composer by
-  // keyboard height (OTA). iOS keeps KeyboardAvoidingView padding.
-  const [androidKeyboardPad, setAndroidKeyboardPad] = useState(0);
-  useEffect(() => {
-    if (Platform.OS !== "android") return;
-    const onShow = (e: KeyboardEvent) => {
-      const h = Math.max(0, e.endCoordinates?.height ?? 0);
-      setAndroidKeyboardPad(h);
-      if (stickToBottom && !userScrolledUp.current) {
-        requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: true }));
-      }
-    };
-    const onHide = () => setAndroidKeyboardPad(0);
-    const showSub = Keyboard.addListener("keyboardDidShow", onShow);
-    const hideSub = Keyboard.addListener("keyboardDidHide", onHide);
-    return () => {
-      showSub.remove();
-      hideSub.remove();
-    };
-  }, [stickToBottom]);
-
-  const composerBottomInset =
-    Platform.OS === "android" && androidKeyboardPad > 0
-      ? 8
-      : Math.max(insets.bottom, 8);
+  const composerBottomInset = Platform.OS === "android" ? 8 : Math.max(insets.bottom, 8);
 
   const openProductCard = useCallback(
     (card: ChatProductPreview) => {
@@ -1021,11 +1036,7 @@ export default function ChatThreadScreen() {
   );
 
   return (
-    <KeyboardAvoidingView
-      style={[styles.root, { paddingTop: insets.top }]}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-      keyboardVerticalOffset={0}
-    >
+    <ChatKeyboardFrame top={insets.top} bottom={insets.bottom} backgroundColor={T.cream}>
       <StatusBar barStyle="dark-content" backgroundColor={T.cream} translucent={Platform.OS === "android"} />
       <ChatHeader
         title={title}
@@ -1075,6 +1086,11 @@ export default function ChatThreadScreen() {
         ) : (
           <FlatList
             ref={listRef}
+            onLayout={() => {
+              if (stickToBottom && !userScrolledUp.current) {
+                listRef.current?.scrollToEnd({ animated: false });
+              }
+            }}
             data={data}
             keyExtractor={(item) => String(item.id)}
             contentContainerStyle={styles.listContent}
@@ -1121,7 +1137,7 @@ export default function ChatThreadScreen() {
                 onPressAudio={() => void playAudio(item)}
                 onCycleSpeed={() => void cycleSpeed()}
                 onRetryUpload={
-                  item.uploadStatus === "failed"
+                  item.uploadStatus === "failed" && !restricted
                     ? () => void retryVoiceMessage(item)
                     : undefined
                 }
@@ -1133,15 +1149,27 @@ export default function ChatThreadScreen() {
         )}
       </View>
 
-      <View
-        style={[
-          styles.composerWrap,
-          Platform.OS === "android" && androidKeyboardPad > 0
-            ? { paddingBottom: androidKeyboardPad }
-            : null,
-        ]}
-      >
-        {recording ? (
+      {String(meta?.conversationType || "") === "wholesale" && meta?.myRole === "seller" && token && !restricted ? (
+        <Pressable
+          onPress={() => router.push(`/wholesale/devis?conversationId=${convId}&buyerId=${meta.otherUserId || ""}&client=${encodeURIComponent(meta.otherUserName || "")}` as any)}
+          style={{ alignSelf: "flex-start", marginLeft: 12, marginBottom: 6, backgroundColor: "#0B3D32", borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 }}
+          testID="wholesale-send-quote"
+        >
+          <Text style={{ color: "#fff", fontWeight: "800" }}>Envoyer un devis</Text>
+        </Pressable>
+      ) : null}
+      {String(meta?.conversationType || "") === "services_digital" && meta?.myRole === "seller" && token && !restricted ? (
+        <DigitalPaymentRequestBar
+          conversationId={convId}
+          token={token}
+          onSent={() => void loadMessages("initial")}
+        />
+      ) : null}
+
+      <View style={styles.composerWrap}>
+        {restricted && !recording ? (
+          <AccountRestrictionNotice state={restrictionState} language={lang} onSupport={() => router.push("/support")} bottomInset={composerBottomInset} />
+        ) : recording ? (
           <VoiceRecordingOverlay
             visible
             durationMs={recordMs}
@@ -1198,12 +1226,11 @@ export default function ChatThreadScreen() {
           ) : null}
         </Pressable>
       </Modal>
-    </KeyboardAvoidingView>
+    </ChatKeyboardFrame>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: T.cream },
   thread: { flex: 1 },
   listContent: {
     paddingHorizontal: 12,

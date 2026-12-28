@@ -115,8 +115,19 @@ export default function RestaurantCheckoutPage() {
             fulfillment: cart.fulfillment,
             specialInstructions: cart.specialInstructions,
             reservationTime: line.availableFrom,
+            paymentMode: cart.fulfillment === "delivery" ? "full" : "deposit",
+            deliveryAddress: cart.fulfillment === "delivery" ? cart.deliveryAddress : undefined,
           });
           messages.push(`${t("restaurant.reserve")} #${reservation.id}`);
+          if (reservation.payment?.clientSecret) {
+            const token = localStorage.getItem("flexamarket_token") ?? localStorage.getItem("token");
+            const cfg = await fetchStripeConfig({
+              country: restaurant?.country || user.country,
+              token,
+            });
+            setPublishableKey(cfg.publishableKey);
+            setClientSecret(reservation.payment.clientSecret);
+          }
         }
         if (result.payment?.clientSecret) {
           const token = localStorage.getItem("flexamarket_token") ?? localStorage.getItem("token");
@@ -152,8 +163,21 @@ export default function RestaurantCheckoutPage() {
           fulfillment: cart.fulfillment,
           specialInstructions: cart.specialInstructions,
           reservationTime: line.availableFrom,
+          paymentMode: cart.fulfillment === "delivery" ? "full" : "deposit",
+          deliveryAddress: cart.fulfillment === "delivery" ? cart.deliveryAddress : undefined,
         });
         messages.push(`${t("restaurant.reserve")} #${reservation.id}`);
+        if (reservation.payment?.clientSecret) {
+          const token = localStorage.getItem("flexamarket_token") ?? localStorage.getItem("token");
+          const cfg = await fetchStripeConfig({
+            country: restaurant?.country || user.country,
+            token,
+          });
+          setPublishableKey(cfg.publishableKey);
+          setClientSecret(reservation.payment.clientSecret);
+          setDoneMsg(messages.join(" · "));
+          return;
+        }
       }
 
       // Reservations-only success may clear the cart.

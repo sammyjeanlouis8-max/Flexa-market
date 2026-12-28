@@ -54,12 +54,17 @@ export default function QuoteDetailsScreen() {
     try {
       await respondWholesaleQuotation(
         quote.id,
-        { action, acceptTerms: action === "accept" ? acceptTerms : undefined },
+        {
+          action,
+          acceptTerms: action === "accept" ? acceptTerms : undefined,
+          expectedVersion: action === "accept" ? quote.version : undefined,
+        },
         { token },
       );
       await load();
     } catch (e: any) {
       Alert.alert("Quotation", e?.message || "Action failed");
+      await load();
     } finally {
       setBusy(false);
     }

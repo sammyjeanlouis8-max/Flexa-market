@@ -6,6 +6,7 @@ import { useFocusEffect, usePathname, useRouter } from "expo-router";
 import React, { type ReactNode, useCallback, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { StatusBar } from "expo-status-bar";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { getRestaurantCart, orderableLines } from "@/lib/restaurantCart";
@@ -34,7 +35,7 @@ const TABS: Tab[] = [
     key: "discover",
     labelKey: "restaurant_tabDiscover",
     fallback: "Découvrir",
-    icon: "compass",
+    icon: "search",
     href: "/restaurant/discover",
     match: (p) =>
       p.startsWith("/restaurant/discover")
@@ -54,7 +55,7 @@ const TABS: Tab[] = [
     key: "orders",
     labelKey: "restaurant_tabOrders",
     fallback: "Commandes",
-    icon: "shopping-bag",
+    icon: "clipboard",
     href: "/restaurant/my-orders",
     match: (p) =>
       p.startsWith("/restaurant/my-orders")
@@ -156,6 +157,7 @@ export function RestaurantShell({
 
   return (
     <View style={[styles.root, { paddingTop: insets.top }]} testID="restaurant-native-shell">
+      <StatusBar style="light" />
       <View style={styles.header}>
         <View style={styles.headerRow}>
           {!atHome ? (
@@ -176,25 +178,27 @@ export function RestaurantShell({
             testID="restaurant-brand"
           >
             <View style={styles.brandIcon}>
-              <Feather name="coffee" size={16} color={T.forest} />
+              <Feather name="feather" size={16} color={T.forest} />
             </View>
             <View style={styles.brandTextCol}>
               <Text style={styles.brand} numberOfLines={1}>
                 {t("restaurant_brand") || "Flexa Restaurant"}
               </Text>
               <Text style={styles.brandLine} numberOfLines={1}>
-                {t("restaurant_brandSubtitle") || "Order · Discover · Reserve"}
+                {atHome
+                  ? (t("restaurant_brandSubtitleHome") || "Order · Discover")
+                  : (t("restaurant_brandSubtitle") || "Order · Discover · Reserve")}
               </Text>
             </View>
           </Pressable>
           <Pressable
             hitSlop={6}
             onPress={() => router.push("/notifications" as any)}
-            style={styles.iconBtn}
+            style={styles.bellBtn}
             accessibilityLabel={t("restaurant_notifications") || "Notifications"}
             testID="restaurant-notifications"
           >
-            <Feather name="bell" size={16} color={T.white} />
+            <Feather name="bell" size={20} color={T.white} />
             {unread > 0 ? (
               <View style={styles.notifBadge} testID="restaurant-notif-badge">
                 <Text style={styles.notifBadgeText}>{unread > 99 ? "99+" : String(unread)}</Text>
@@ -207,7 +211,6 @@ export function RestaurantShell({
             accessibilityLabel={t("restaurant_market") || "Market"}
             testID="restaurant-exit-to-market"
           >
-            <Feather name="home" size={13} color={T.forest} />
             <Text style={styles.marketBtnText}>{t("restaurant_market") || "Market"}</Text>
           </Pressable>
           {showHeaderAdd ? (
@@ -262,11 +265,9 @@ export function RestaurantShell({
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: RESTAURANT_COLORS.background },
+  root: { flex: 1, backgroundColor: RESTAURANT_COLORS.darkGreen },
   header: {
     backgroundColor: RESTAURANT_COLORS.darkGreen,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: "rgba(255,255,255,0.12)",
   },
   headerRow: {
     flexDirection: "row",
@@ -276,8 +277,14 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   headerExtra: {
-    paddingHorizontal: 12,
-    paddingBottom: 12,
+    paddingHorizontal: 16,
+    paddingBottom: 14,
+  },
+  bellBtn: {
+    width: 36,
+    height: 36,
+    alignItems: "center",
+    justifyContent: "center",
   },
   iconBtn: {
     width: 36,
@@ -318,11 +325,11 @@ const styles = StyleSheet.create({
     gap: 4,
     backgroundColor: T.white,
     borderRadius: 999,
-    paddingHorizontal: 10,
+    paddingHorizontal: 14,
     paddingVertical: 8,
-    minHeight: 44,
+    minHeight: 36,
   },
-  marketBtnText: { color: T.forest, fontSize: 11, fontWeight: "800" },
+  marketBtnText: { color: T.forest, fontSize: 13, fontWeight: "800" },
   addBtn: {
     flexDirection: "row",
     alignItems: "center",
@@ -335,8 +342,8 @@ const styles = StyleSheet.create({
     minHeight: 44,
   },
   addBtnText: { color: T.ink, fontSize: 11, fontWeight: "900" },
-  body: { flex: 1 },
-  bodyContent: { padding: 16, paddingBottom: 28 },
+  body: { flex: 1, backgroundColor: "#F4F6F5" },
+  bodyContent: { padding: 16, paddingBottom: 28, backgroundColor: "#F4F6F5" },
   pageHead: { marginBottom: 10 },
   pageHeadRow: {
     flexDirection: "row",

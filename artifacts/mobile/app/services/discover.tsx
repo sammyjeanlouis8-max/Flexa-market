@@ -5,15 +5,16 @@ import * as Location from "expo-location";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  Image,
   Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from "react-native";
+import { ServicesFeedCard } from "@/components/services/ServicesFeedCard";
 import { ServicesShell } from "@/components/services/ServicesShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
@@ -34,6 +35,8 @@ export default function ServicesDiscoverScreen() {
   const { token, user } = useAuth();
   const { country: shoppingCountry } = useMarketplace();
   const router = useRouter();
+  const { width: winW } = useWindowDimensions();
+  const cardWidth = Math.floor((winW - 32 - 12) / 2);
   const browse = resolveStaffBrowseCountry({ user, marketCountry: shoppingCountry });
   const browseCountry = browse.country;
   const params = useLocalSearchParams<{ q?: string; domain?: string; view?: string }>();
@@ -266,40 +269,24 @@ export default function ServicesDiscoverScreen() {
             <Text style={styles.emptyTitle}>{t("services_emptyTitle")}</Text>
           </View>
         ) : (
-          rows.map((r) => (
-            <Pressable testID="auto-discover-0b449ae9" key={r.id} style={styles.card} onPress={() => router.push(`/services/${r.id}` as any)}>
-              <View style={styles.cardRow}>
-                <View style={styles.thumb}>
-                  {(r.coverUrl || r.logoUrl) ? (
-                    <Image source={{ uri: (r.coverUrl || r.logoUrl) as string }} style={styles.thumbImg} />
-                  ) : (
-                    <View style={styles.thumbPlaceholder}>
-                      <Feather name="image" size={20} color={FOREST} />
-                    </View>
-                  )}
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.cardTitle}>{r.name}</Text>
-                  <View style={styles.metaRow}>
-                    <Feather name="star" size={12} color={ORANGE} />
-                    <Text style={styles.muted}>
-                      {(r.avgRating ?? 0) > 0 ? `${(r.avgRating ?? 0).toFixed(1)}` : "—"}
-                    </Text>
-                  </View>
-                  <View style={styles.metaRow}>
-                    <Feather name="map-pin" size={12} color={T.muted} />
-                    <Text style={styles.muted} numberOfLines={1}>
-                      {r.distanceKm != null ? `${r.distanceKm} km` : r.city}
-                    </Text>
-                  </View>
-                  <Text style={[styles.badge, r.openNow ? styles.badgeOpen : null]}>
-                    {r.openNow ? t("services_openNow") : t("services_closed")}
-                  </Text>
-                </View>
-                <Feather name="chevron-right" size={18} color="#CBD5E1" style={{ alignSelf: "center" }} />
-              </View>
-            </Pressable>
-          ))
+          <View style={styles.grid} testID="services-discover-grid">
+            {rows.map((r) => (
+              <ServicesFeedCard
+                key={r.id}
+                id={r.id}
+                title={r.name}
+                imageUrl={r.coverUrl || r.logoUrl}
+                providerName={r.name}
+                providerAvatarUrl={r.logoUrl}
+                location={r.distanceKm != null ? `${r.distanceKm} km` : r.city}
+                rating={r.avgRating}
+                reviewCount={r.ratingCount}
+                width={cardWidth}
+                onOpen={() => router.push(`/services/${r.id}` as any)}
+                testID={`services-discover-${r.id}`}
+              />
+            ))}
+          </View>
         )}
       </ScrollView>
     </ServicesShell>
@@ -307,7 +294,7 @@ export default function ServicesDiscoverScreen() {
 }
 
 const styles = StyleSheet.create({
-  scrollContent: { paddingBottom: 28 },
+  scrollContent: { paddingBottom: 28, paddingHorizontal: 16 },
   hero: {
     marginBottom: 12,
     paddingHorizontal: 16,
@@ -406,6 +393,7 @@ const styles = StyleSheet.create({
   },
   countChipText: { fontSize: 11, fontWeight: "700", color: "#64748B" },
   section: { fontSize: 16, fontWeight: "800", color: FOREST_DARK, marginTop: 8, marginBottom: 8 },
+  grid: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
   card: {
     backgroundColor: T.white,
     borderRadius: 16,

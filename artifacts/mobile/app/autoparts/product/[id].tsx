@@ -18,6 +18,7 @@ import {
 import { AutopartsShell } from "@/components/autoparts/AutopartsShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { networkErrorLabel } from "@/lib/i18nLabel";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { addAutopartsCartItem } from "@/lib/autopartsCart";
 import { blockUser } from "@/lib/engagementApi";
@@ -35,6 +36,7 @@ import {
 } from "@/lib/autopartsApi";
 import { presentAutopartsPayment } from "@/lib/autopartsStripePay";
 import { captureAutopartsPageForChat } from "@/lib/autopartsNavContext";
+import { vehicleFitmentStatus } from "@/lib/autopartsFitmentMatch";
 import { autopartsTheme as T } from "@/lib/autopartsTheme";
 import { reportListing } from "@/lib/videosApi";
 
@@ -77,7 +79,7 @@ function getFitmentPresentation(status?: string) {
 }
 
 export default function AutopartsProductScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, vehicleMake, vehicleModel, vehicleYear, vehicleEngine: engine, vehicleTrim: trim } = useLocalSearchParams<{ id: string; vehicleMake?: string; vehicleModel?: string; vehicleYear?: string; vehicleEngine?: string; vehicleTrim?: string }>();
   const { t } = useLanguage();
   const { token, user } = useAuth();
   const { country: marketCountry } = useMarketplace();
@@ -86,7 +88,8 @@ export default function AutopartsProductScreen() {
   const [item, setItem] = useState<AutopartsListing | null>(null);
   const [fitment, setFitment] = useState<AutopartsListingFitment[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [rawError, setError] = useState<string | null>(null);
+  const error = networkErrorLabel(rawError, t);
   const [chatting, setChatting] = useState(false);
   const attempt = useRef<{ details: string; key: string; confirmedKey?: string } | null>(null);
   const [buying, setBuying] = useState(false);
@@ -105,7 +108,7 @@ export default function AutopartsProductScreen() {
     setLoading(true);
     Promise.all([
       fetchAutopartsListing(id, { token, country: browseCountry }),
-      fetchAutopartsListingFitment(id, { token }).catch(() => ({ fitment: [] as AutopartsListingFitment[] })),
+      fetchAutopartsListingFitment(id, { token, country: browseCountry }).catch(() => ({ fitment: [] as AutopartsListingFitment[] })),
     ])
       .then(([listing, fit]) => {
         if (cancelled) return;
@@ -439,6 +442,14 @@ export default function AutopartsProductScreen() {
               {t("autoparts_fitmentDisclaimer") ||
                 "Vérifiez la référence OEM et la compatibilité avec le vendeur avant l’achat."}
             </Text>
+            {vehicleMake && vehicleModel ? (() => {
+              const status = vehicleFitmentStatus({ make: vehicleMake, model: vehicleModel, year: vehicleYear, engine, trim }, fitment);
+              const badge = getFitmentPresentation(status);
+              return <View style={[styles.fitmentItem, { backgroundColor: badge.background, padding: 10, borderRadius: 8 }]}>
+                <Text style={styles.fitmentRow}>{[vehicleYear, vehicleMake, vehicleModel, engine, trim].filter(Boolean).join(" ")}</Text>
+                <Text style={[styles.fitmentBadgeText, { color: badge.color }]}>{t(status === "verified" ? "autoparts_vehicleMatch" : badge.labelKey)}</Text>
+              </View>;
+            })() : null}
             {fitment.length === 0 ? (
               <Text style={styles.fitmentEmpty}>
                 {t("autoparts_fitmentNone") ||

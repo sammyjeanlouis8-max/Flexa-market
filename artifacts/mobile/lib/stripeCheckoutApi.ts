@@ -9,6 +9,7 @@ import { withNativeStoreHeaders } from "./nativeStoreUa";
 import { getApiBase } from "./api";
 
 export type StripeCheckoutBody = {
+  doorstep?:boolean;unit?:string;instructions?:string;
   checkoutAttemptId?: string;
   listingId: number;
   offerId?: number;
@@ -86,6 +87,7 @@ export async function createStripeCheckoutSession(
       shippingRegion: body.shippingRegion,
       shippingZip: body.shippingZip,
       shippingCountry: body.shippingCountry,
+      doorstep:body.doorstep,unit:body.unit,instructions:body.instructions,
       deliveryFeeUsd: body.deliveryFeeUsd,
       deliveryMethod: body.deliveryMethod,
       deliveryPickupCity: body.deliveryPickupCity,
@@ -147,6 +149,7 @@ export async function createMarketPaymentIntent(
       shippingRegion: body.shippingRegion,
       shippingZip: body.shippingZip,
       shippingCountry: body.shippingCountry,
+      doorstep:body.doorstep,unit:body.unit,instructions:body.instructions,
       deliveryFeeUsd: body.deliveryFeeUsd,
       deliveryMethod: body.deliveryMethod,
       deliveryPickupCity: body.deliveryPickupCity,

@@ -3,15 +3,16 @@ import * as Location from "expo-location";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  Image,
   Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from "react-native";
+import { ServicesFeedCard } from "@/components/services/ServicesFeedCard";
 import { ServicesShell } from "@/components/services/ServicesShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
@@ -26,6 +27,8 @@ export default function ServicesCategorySlugScreen() {
   const { token, user } = useAuth();
   const { country: marketCountry } = useMarketplace();
   const router = useRouter();
+  const { width: winW } = useWindowDimensions();
+  const cardWidth = Math.floor((winW - 32 - 12) / 2);
   const { slug } = useLocalSearchParams<{ slug?: string }>();
   const cat = servicesCategoryBySlug(String(slug || ""));
   const browse = resolveStaffBrowseCountry({ user, marketCountry });
@@ -118,7 +121,7 @@ export default function ServicesCategorySlugScreen() {
             tintColor={T.accent}
           />
         }
-        contentContainerStyle={{ paddingBottom: 28 }}
+        contentContainerStyle={{ paddingBottom: 28, paddingHorizontal: 16 }}
       >
         <TextInput
           style={styles.input}
@@ -170,39 +173,24 @@ export default function ServicesCategorySlugScreen() {
             </Text>
           </View>
         ) : (
-          rows.map((r) => (
-            <Pressable testID="auto-slug-c4b5c143"
-              key={r.id}
-              style={styles.card}
-              onPress={() => router.push(`/services/${r.id}` as any)}
-            >
-              <View style={styles.row}>
-                <View style={styles.thumb}>
-                  {r.coverUrl || r.logoUrl ? (
-                    <Image
-                      source={{ uri: (r.coverUrl || r.logoUrl) as string }}
-                      style={styles.thumbImg}
-                    />
-                  ) : null}
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.title}>{r.name}</Text>
-                  <Text style={styles.muted}>
-                    {(r.avgRating ?? 0) > 0 ? `★ ${(r.avgRating ?? 0).toFixed(1)} · ` : ""}
-                    {r.openNow ? t("services_openNow") : t("services_closed")}
-                    {` · ${r.city}`}
-                    {r.homeServiceAvailable ? ` · ${t("services_homeService") || "Mobile"}` : ""}
-                  </Text>
-                  <Pressable testID="auto-slug-be330d30"
-                    style={styles.book}
-                    onPress={() => router.push(`/services/book?businessId=${r.id}` as any)}
-                  >
-                    <Text style={styles.bookText}>{t("services_book") || "Book"}</Text>
-                  </Pressable>
-                </View>
-              </View>
-            </Pressable>
-          ))
+          <View style={styles.grid} testID="services-category-grid">
+            {rows.map((r) => (
+              <ServicesFeedCard
+                key={r.id}
+                id={r.id}
+                title={r.name}
+                imageUrl={r.coverUrl || r.logoUrl}
+                providerName={r.name}
+                providerAvatarUrl={r.logoUrl}
+                location={[r.city, r.homeServiceAvailable ? (t("services_homeService") || "Mobile") : null].filter(Boolean).join(" · ")}
+                rating={r.avgRating}
+                reviewCount={r.ratingCount}
+                width={cardWidth}
+                onOpen={() => router.push(`/services/${r.id}` as any)}
+                testID={`services-category-${r.id}`}
+              />
+            ))}
+          </View>
         )}
       </ScrollView>
     </ServicesShell>
@@ -222,6 +210,7 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   filters: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 12 },
+  grid: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
   chip: {
     paddingHorizontal: 12,
     paddingVertical: 8,

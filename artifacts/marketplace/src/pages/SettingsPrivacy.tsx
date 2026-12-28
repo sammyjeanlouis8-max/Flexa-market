@@ -7,14 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { loadBlockedUsers, type BlockListResult } from "@/lib/blockedUsers";
 import { useToast } from "@/hooks/use-toast";
-
-interface BlockedUser {
-  id: number;
-  name: string;
-  avatar: string | null;
-  blockedAt: string | null;
-}
 
 const PROFILE_VISIBILITY_KEY = "fm_privacy_profile_visible";
 const ONLINE_STATUS_KEY = "fm_privacy_show_online";
@@ -25,33 +19,8 @@ export default function SettingsPrivacy() {
   const { toast } = useToast();
   const [profileVisible, setProfileVisible] = useState(() => localStorage.getItem(PROFILE_VISIBILITY_KEY) !== "0");
   const [showOnline, setShowOnline] = useState(() => localStorage.getItem(ONLINE_STATUS_KEY) !== "0");
-  const [blocked, setBlocked] = useState<BlockedUser[]>([]);
-  const [loadingBlocks, setLoadingBlocks] = useState(true);
-  const [unblockingId, setUnblockingId] = useState<number | null>(null);
 
-  useEffect(() => {
-    if (!token) return;
-    const controller = new AbortController();
-    setLoadingBlocks(true);
-    fetch("/api/users/me/blocks", {
-      headers: { Authorization: `Bearer ${token}` },
-      signal: controller.signal,
-    })
-      .then(async (res) => {
-        if (!res.ok) throw new Error("failed");
-        const data = await res.json();
-        setBlocked(Array.isArray(data.blocks) ? data.blocks : []);
-      })
-      .catch((err) => {
-        if (err.name !== "AbortError") setBlocked([]);
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoadingBlocks(false);
-      });
-    return () => controller.abort();
-  }, [token]);
-
-  if (!user) {
+  if (!user || !token) {
     return (
       <div className="max-w-md mx-auto p-6 text-center">
         <p className="text-muted-foreground mb-4">{t("settings.loginRequired")}</p>
@@ -70,24 +39,6 @@ export default function SettingsPrivacy() {
     setShowOnline(on);
     localStorage.setItem(ONLINE_STATUS_KEY, on ? "1" : "0");
     toast({ title: t("settings.preferenceSaved") });
-  };
-
-  const unblock = async (id: number) => {
-    if (!token) return;
-    setUnblockingId(id);
-    try {
-      const res = await fetch(`/api/users/${id}/block`, {
-        method: "DELETE",
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (!res.ok) throw new Error("failed");
-      setBlocked((prev) => prev.filter((b) => b.id !== id));
-      toast({ title: t("accountCenter.userUnblocked") });
-    } catch {
-      toast({ title: t("settings.requestFailed"), variant: "destructive" });
-    } finally {
-      setUnblockingId(null);
-    }
   };
 
   return (
@@ -129,47 +80,102 @@ export default function SettingsPrivacy() {
         </div>
       </Card>
 
-      <div className="space-y-2">
-        <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground px-1 flex items-center gap-1.5">
-          <Ban className="h-3.5 w-3.5" />
-          {t("accountCenter.blockedUsers")}
-        </h2>
-        <Card className="rounded-2xl overflow-hidden">
-          {loadingBlocks ? (
-            <div className="flex items-center justify-center gap-2 py-10 text-muted-foreground text-sm">
-              <Loader2 className="h-4 w-4 animate-spin" />
-              {t("profile.loading")}
-            </div>
-          ) : blocked.length === 0 ? (
-            <div className="py-10 px-4 text-center text-sm text-muted-foreground">
-              <UserX className="h-8 w-8 mx-auto mb-2 opacity-50" />
-              {t("accountCenter.noBlockedUsers")}
-            </div>
-          ) : (
-            <ul className="divide-y divide-border">
-              {blocked.map((b) => (
-                <li key={b.id} className="flex items-center gap-3 px-4 py-3">
-                  <Avatar className="h-9 w-9">
-                    <AvatarImage src={b.avatar ?? undefined} alt="" />
-                    <AvatarFallback>{b.name?.[0]?.toUpperCase() ?? "?"}</AvatarFallback>
-                  </Avatar>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium truncate">{b.name}</p>
-                  </div>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={unblockingId === b.id}
-                    onClick={() => unblock(b.id)}
-                  >
-                    {unblockingId === b.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : t("accountCenter.unblock")}
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-      </div>
+      <BlockedUsers key={user.id} token={token} />
+    </div>
+  );
+}
+
+function BlockedUsers({ token }: { token: string }) {
+  const { t } = useTranslation();
+  const { toast } = useToast();
+  const [result, setResult] = useState<BlockListResult | { status: "loading" }>({ status: "loading" });
+  const [attempt, setAttempt] = useState(0);
+  const [unblockingId, setUnblockingId] = useState<number | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setResult({ status: "loading" });
+    const timer = setTimeout(() => {
+      controller.abort();
+      setResult({ status: "error" });
+    }, 15000);
+    void loadBlockedUsers(token, controller.signal).then((next) => {
+      clearTimeout(timer);
+      if (!controller.signal.aborted) setResult(next);
+    });
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [token, attempt]);
+
+  const unblock = async (id: number) => {
+    setUnblockingId(id);
+    try {
+      const res = await fetch(`/api/users/${id}/block`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) throw new Error("failed");
+      setResult((prev) => prev.status === "ready"
+        ? { status: "ready", rows: prev.rows.filter((b) => b.id !== id) }
+        : prev);
+      toast({ title: t("accountCenter.userUnblocked") });
+    } catch {
+      toast({ title: t("settings.requestFailed"), variant: "destructive" });
+    } finally {
+      setUnblockingId(null);
+    }
+  };
+
+  return (
+    <div className="space-y-2">
+      <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground px-1 flex items-center gap-1.5">
+        <Ban className="h-3.5 w-3.5" />
+        {t("accountCenter.blockedUsers")}
+      </h2>
+      <Card className="rounded-2xl overflow-hidden">
+        {result.status === "loading" ? (
+          <div className="flex items-center justify-center gap-2 py-10 text-muted-foreground text-sm">
+            <Loader2 className="h-4 w-4 animate-spin" />
+            {t("profile.loading")}
+          </div>
+        ) : result.status === "error" ? (
+          <div role="alert" className="py-8 px-4 text-center text-sm space-y-3">
+            <p>{t("settings.requestFailed")}</p>
+            <Button type="button" variant="outline" onClick={() => setAttempt((n) => n + 1)}>
+              {t("common.tryAgain")}
+            </Button>
+          </div>
+        ) : result.rows.length === 0 ? (
+          <div className="py-10 px-4 text-center text-sm text-muted-foreground">
+            <UserX className="h-8 w-8 mx-auto mb-2 opacity-50" />
+            {t("accountCenter.noBlockedUsers")}
+          </div>
+        ) : (
+          <ul className="divide-y divide-border">
+            {result.rows.map((b) => (
+              <li key={b.id} className="flex items-center gap-3 px-4 py-3">
+                <Avatar className="h-9 w-9">
+                  <AvatarImage src={b.avatar ?? undefined} alt="" />
+                  <AvatarFallback>{b.name?.[0]?.toUpperCase() ?? "?"}</AvatarFallback>
+                </Avatar>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-medium truncate">{b.name}</p>
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={unblockingId !== null}
+                  onClick={() => unblock(b.id)}
+                >
+                  {unblockingId === b.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : t("accountCenter.unblock")}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
     </div>
   );
 }

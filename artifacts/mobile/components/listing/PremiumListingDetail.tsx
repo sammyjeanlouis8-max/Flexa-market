@@ -1,3 +1,4 @@
+import { ListingDecisions } from "@/components/admin/ListingDecisions";
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -32,7 +33,6 @@ import { isDominicanListingCountry } from "@/lib/checkoutApi";
 import { createOffer } from "@/lib/offersApi";
 import {
   addFavorite,
-  isFavorite,
   removeFavorite,
 } from "@/lib/favoritesApi";
 import { cleanListingImageUrls } from "@/lib/listingImages";
@@ -257,7 +257,6 @@ export default function PremiumListingDetail() {
   const [favBusy, setFavBusy] = useState(false);
   const [purchaseBusy, setPurchaseBusy] = useState(false);
   const [messageBusy, setMessageBusy] = useState(false);
-  const [boostMenuOpen, setBoostMenuOpen] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [ownerActionBusy, setOwnerActionBusy] = useState<null | "hide" | "delete">(null);
   const [statsOpen, setStatsOpen] = useState(false);
@@ -600,19 +599,14 @@ export default function PremiumListingDetail() {
         });
         if (cancelled) return;
         setListing(data);
-        if (token) {
-          const liked = await isFavorite(listingId, { token }).catch(() => false);
-          if (!cancelled) setFavorited(liked);
-        } else {
-          setFavorited(false);
-        }
+        setFavorited(Boolean(token && data.isFavorited));
       } catch (e) {
-        if (cancelled && !timedOut) return;
+        if (cancelled) return;
         const msg = e instanceof Error ? e.message : "Could not load listing";
         const status = (e as { status?: number })?.status;
         const code = (e as { code?: string })?.code;
         const listingCountry = (e as { listingCountry?: string })?.listingCountry ?? null;
-        if (!cancelled) setListing(null);
+        setListing(null);
         if (timedOut) {
           setError("Product details took too long to load. Check your connection and try again.");
         } else if (code === "LISTING_COUNTRY_MISMATCH" || status === 403) {
@@ -624,8 +618,10 @@ export default function PremiumListingDetail() {
           );
         } else if (code === "COUNTRY_REQUIRED" || status === 400) {
           setError("Select a marketplace country to view this product, then try again.");
-        } else if (status === 404 || /not found/i.test(msg)) {
+        } else if (status === 404 && code === "LISTING_NOT_FOUND") {
           setError("This product is unavailable or was removed.");
+        } else if (status === 404) {
+          setError("Could not load product details. Please retry.");
         } else if (!status) {
           setError("Network error. Check your connection and retry.");
         } else if (status >= 500) {
@@ -635,7 +631,7 @@ export default function PremiumListingDetail() {
         }
       } finally {
         clearTimeout(timeout);
-        if (!cancelled || timedOut) setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     })();
     return () => {
@@ -1493,6 +1489,13 @@ export default function PremiumListingDetail() {
               </View>
             </View>
 
+            <ListingDecisions
+              key={listing.id}
+              id={Number(listing.id)}
+              title={listing.title}
+              rejected={listing.moderationStatus === "rejected"}
+              onComplete={() => router.canGoBack() ? router.back() : router.replace("/")}
+            />
             <View style={styles.protectBanner} testID="pdp-buyer-protection">
               <Feather name="shield" size={16} color="#0B5F4B" />
               <Text style={styles.protectText}>Secure checkout & buyer protection</Text>
@@ -1566,7 +1569,7 @@ export default function PremiumListingDetail() {
                   </Pressable>
                   <Pressable
                     style={[styles.ownerBoostBtn, styles.ownerActionHalf]}
-                    onPress={() => setBoostMenuOpen(true)}
+                    onPress={() => router.push({ pathname: "/boost", params: { listingId: String(listingIdSafe) } })}
                     accessibilityRole="button"
                     accessibilityLabel={t("boost_pickFormat")}
                     testID="listing-owner-boost"
@@ -2250,41 +2253,6 @@ export default function PremiumListingDetail() {
             </Text>
           ) : null}
         </View>
-      </Modal>
-
-      <Modal visible={boostMenuOpen} transparent animationType="fade" onRequestClose={() => setBoostMenuOpen(false)}>
-        <Pressable style={styles.sheetBackdrop} onPress={() => setBoostMenuOpen(false)}>
-          <View style={styles.boostSheet}>
-            <Text style={styles.sheetTitle}>{t("boost_pickFormat")}</Text>
-            <Text style={styles.sheetSubtitle}>{t("boost_pickHint")}</Text>
-            <Pressable
-              style={styles.sheetOption}
-              onPress={() => {
-                setBoostMenuOpen(false);
-                router.push({ pathname: "/boost", params: { listingId: String(listingIdSafe) } });
-              }}
-            >
-              <Feather name="zap" size={18} color={colors.flexaOrange} />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.sheetOptionTitle}>{t("boost_photoPreview")}</Text>
-                <Text style={styles.sheetOptionSub}>{t("boost_photoHint")}</Text>
-              </View>
-            </Pressable>
-            <Pressable
-              style={styles.sheetOption}
-              onPress={() => {
-                setBoostMenuOpen(false);
-                router.push({ pathname: "/boost-video", params: { listingId: String(listingIdSafe) } });
-              }}
-            >
-              <Feather name="video" size={18} color={colors.flexaOrange} />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.sheetOptionTitle}>{t("boost_videoTitle")}</Text>
-                <Text style={styles.sheetOptionSub}>{t("boost_videoHint")}</Text>
-              </View>
-            </Pressable>
-          </View>
-        </Pressable>
       </Modal>
 
       <Modal visible={deleteConfirmOpen} transparent animationType="fade" onRequestClose={() => setDeleteConfirmOpen(false)}>

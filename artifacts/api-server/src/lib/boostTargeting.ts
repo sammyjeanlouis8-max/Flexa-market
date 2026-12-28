@@ -59,7 +59,8 @@ export function nativeVideoBoostPlanIdForProduct(productId: unknown): NativeVide
   const id = productId.trim();
   if (id === NATIVE_VIDEO_BOOST_PLANS["1day"].iapProductId) return "1day";
   if (id === NATIVE_VIDEO_BOOST_PLANS["7day"].iapProductId) return "7day";
-  return LEGACY_NATIVE_VIDEO_BOOST_PRODUCTS[id] ?? null;
+  return Object.prototype.hasOwnProperty.call(LEGACY_NATIVE_VIDEO_BOOST_PRODUCTS, id)
+    ? LEGACY_NATIVE_VIDEO_BOOST_PRODUCTS[id] ?? null : null;
 }
 
 /** Strict fixed-price validation for native video boosts (no custom budget). */
@@ -370,6 +371,7 @@ export async function countEligibleAudienceUsers(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   usersTable: any,
   audience: Audience,
+  activity?: { days: number; sellerId: number },
 ): Promise<EligibleAudienceCountResult> {
   const { sql, and, eq, or } = await import("drizzle-orm");
   const country = audience.country;
@@ -389,6 +391,14 @@ export async function countEligibleAudienceUsers(
     eq(usersTable.country, country),
     eq(usersTable.isBanned, false),
   ];
+
+  if (activity) {
+    // Look back over a window equal to the selected campaign duration.
+    baseConds.push(
+      sql`${usersTable.id} <> ${activity.sellerId}`,
+      sql`${usersTable.lastSeenAt} BETWEEN now() - ${activity.days}::int * interval '24 hours' AND now()`,
+    );
+  }
 
   if (nationwide) {
     const [row] = await db
@@ -455,6 +465,7 @@ export async function countEligibleAudienceUsers(
   }
 
   if (geoOr.length === 0) {
+    if (activity) return { eligibleUsers: 0, source: "users" };
     const [row] = await db
       .select({ n: sql<number>`count(*)::int` })
       .from(usersTable)
@@ -472,7 +483,9 @@ export async function countEligibleAudienceUsers(
     })
     .from(usersTable)
     .where(and(...baseConds, or(...geoOr)))
-    .limit(50_000);
+    .limit(activity ? 50_001 : 50_000);
+  // Never show a truncated regional sample as the complete audience.
+  if (activity && candidates.length > 50_000) return { eligibleUsers: 0, source: "users" };
 
   const { viewerMatchesGeoPlaces } = await import("./geoPlaces");
   let matched = 0;

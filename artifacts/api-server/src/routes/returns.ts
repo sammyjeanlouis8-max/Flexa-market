@@ -52,6 +52,8 @@ router.post("/orders/:id/return", requireAuth, async (req, res): Promise<void> =
     .where(eq(transactionsTable.id, orderId));
   if (!tx) { res.status(404).json({ error: "Kòmand pa jwenn" }); return; }
   if (tx.userId !== req.userId) { res.status(403).json({ error: "Sèlman achetè a ka mande retou" }); return; }
+  const final = await db.execute(sql`select 1 from market_handoffs where order_id=${orderId} and final_at is not null`);
+  if(final.rows.length){res.status(409).json({error:"Kòmann nan deja konfime.",code:"FINAL_HANDOFF"});return;}
   if (tx.orderStatus !== "completed") {
     res.status(409).json({ error: "Retou sèlman disponib pou kòmand ki konplète" }); return;
   }

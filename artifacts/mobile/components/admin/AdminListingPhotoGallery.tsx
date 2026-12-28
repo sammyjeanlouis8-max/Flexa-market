@@ -64,6 +64,10 @@ export function AdminListingPhotoGallery({ listingId, images, testID }: Props) {
 
   return (
     <View style={styles.wrap} testID={testID}>
+      {!failed[urls[0]] && <Pressable accessibilityRole="imagebutton" accessibilityLabel={tr(t,"admin_listings_photoCount",{count:urls.length})} onPress={()=>openAt(0)}>
+        <Image source={{uri:urls[0]}} resizeMode="contain" style={{width:"100%",aspectRatio:1.38,backgroundColor:"#F1F4F5",borderRadius:16}} onError={()=>setFailed(f=>({...f,[urls[0]]:true}))}/>
+      </Pressable>}
+      {(urls.length>1||failed[urls[0]]) && <>
       <View style={styles.countRow}>
         <Text style={styles.countText}>
           {tr(t, "admin_listings_photoCount", { count: urls.length }) || `${urls.length} photos`}
@@ -101,7 +105,7 @@ export function AdminListingPhotoGallery({ listingId, images, testID }: Props) {
             </Pressable>
           );
         })}
-      </ScrollView>
+      </ScrollView></>}
 
       <Modal
         visible={lightbox != null}

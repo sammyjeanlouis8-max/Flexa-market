@@ -3,7 +3,6 @@ import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
-  Image,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -12,6 +11,7 @@ import {
   View,
 } from "react-native";
 import { CustomerHomeIdentityGate } from "@/components/CustomerHomeIdentityGate";
+import { ServicePhotoPager } from "@/components/services/ServicePhotoPager";
 import { ServicesShell } from "@/components/services/ServicesShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
@@ -22,6 +22,7 @@ import {
 import { blockUser, reportContent } from "@/lib/engagementApi";
 import {
   fetchServicesBusiness,
+  fetchServicesPortfolio,
   formatServicesMoney,
   startServicesConversation,
   type ServicesBusiness,
@@ -37,6 +38,7 @@ export default function ServicesBusinessProfileScreen() {
   const businessId = Number(id);
 
   const [row, setRow] = useState<ServicesBusiness | null>(null);
+  const [gallery, setGallery] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -49,6 +51,16 @@ export default function ServicesBusinessProfileScreen() {
     setError(null);
     const biz = await fetchServicesBusiness(businessId, { token, country: user?.country ?? undefined });
     setRow(biz);
+    const portfolio = await fetchServicesPortfolio(businessId, { token }).catch(() => []);
+    const urls = [
+      biz.coverUrl,
+      biz.logoUrl,
+      ...(biz.services || []).map((svc) => svc.imageUrl),
+      ...portfolio.flatMap((item) => [item.mediaUrl, item.imageUrl, item.afterUrl, item.thumbnailUrl]),
+    ]
+      .map((uri) => String(uri || "").trim())
+      .filter(Boolean);
+    setGallery([...new Set(urls)]);
   }, [businessId, token, user?.country]);
 
   useEffect(() => {
@@ -234,13 +246,13 @@ export default function ServicesBusinessProfileScreen() {
           <Text style={styles.muted}>{t("services_notFound")}</Text>
         ) : (
           <>
-            <View style={styles.hero}>
-              {(row.coverUrl || row.logoUrl) ? (
-                <Image source={{ uri: (row.coverUrl || row.logoUrl) as string }} style={styles.heroImg} />
-              ) : (
+            {gallery.length > 0 ? (
+              <ServicePhotoPager photos={gallery} testID="local-service-gallery" />
+            ) : (
+              <View style={styles.hero}>
                 <View style={[styles.heroImg, styles.heroPlaceholder]} />
-              )}
-            </View>
+              </View>
+            )}
             <Text style={styles.name}>{row.name}</Text>
             <Text style={styles.meta}>
               {(row.avgRating ?? 0) > 0 ? `★ ${(row.avgRating ?? 0).toFixed(1)} (${row.ratingCount ?? 0}) · ` : ""}

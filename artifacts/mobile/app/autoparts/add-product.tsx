@@ -4,7 +4,7 @@ import { CameraView, useCameraPermissions } from "expo-camera";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Modal,
@@ -96,6 +96,8 @@ export default function AutopartsAddProductScreen() {
   const { storeId: storeIdParam, editId } = useLocalSearchParams<{ storeId?: string; editId?: string }>();
   const [permission, requestPermission] = useCameraPermissions();
 
+  const [metaLoading, setMetaLoading] = useState(true);
+  const [metaError, setMetaError] = useState<string | null>(null);
   const [stores, setStores] = useState<AutopartsStore[]>([]);
   const [store, setStore] = useState<AutopartsStore | null>(null);
   const [categories, setCategories] = useState<AutopartsCategory[]>([]);
@@ -114,39 +116,32 @@ export default function AutopartsAddProductScreen() {
   const [scanner, setScanner] = useState<"barcode" | "qr" | null>(null);
   const [scannedOnce, setScannedOnce] = useState(false);
 
-  const loadMeta = useCallback(async () => {
-    const [storeRows, cats] = await Promise.all([
-      fetchMyAutopartsStores({ token }).catch(() => [] as AutopartsStore[]),
-      fetchAutopartsCategories({ token }).catch(() => [] as AutopartsCategory[]),
-    ]);
-    setStores(storeRows);
-    const mine =
-      (storeIdParam && storeRows.find((s) => s.id === Number(storeIdParam))) ||
-      (storeRows.length === 1 ? storeRows[0] : null) ||
-      storeRows[0] ||
-      null;
-    setStore(mine);
-    setCategories(cats);
-    setForm((f) => {
-      const next = { ...f };
-      const id =
-        (storeIdParam ? Number(storeIdParam) : null) ||
-        (storeRows.length === 1 ? storeRows[0]?.id : null) ||
-        f.storeId ||
-        mine?.id ||
-        null;
-      if (id) next.storeId = id;
-      const selected = storeRows.find((s) => s.id === id) || mine;
-      if (selected?.country && (!f.currency || f.currency === "USD")) {
-        next.currency = currencyForAutopartsCountry(selected.country);
-      }
-      return next;
-    });
-  }, [token, storeIdParam]);
-
   useEffect(() => {
-    void loadMeta();
-  }, [loadMeta]);
+    let live = true;
+    setMetaLoading(Boolean(token));
+    setMetaError(null);
+    setStores([]);
+    setStore(null);
+    if (!token) return;
+    void Promise.all([fetchMyAutopartsStores({ token }), fetchAutopartsCategories({ token })])
+      .then(([rows, cats]) => {
+        if (!live) return;
+        const approved = rows.filter((s) => s.status === "approved");
+        const requested = storeIdParam ? approved.find((s) => s.id === Number(storeIdParam)) : undefined;
+        const mine = requested || approved[0] || null;
+        setStores(approved);
+        setStore(mine);
+        setCategories(cats);
+        setForm((f) => {
+          const selected = requested || approved.find((s) => s.id === f.storeId) || mine;
+          return { ...f, storeId: selected?.id ?? null,
+            currency: selected?.country && (!f.currency || f.currency === "USD") ? currencyForAutopartsCountry(selected.country) : f.currency };
+        });
+      })
+      .catch((e) => { if (live) setMetaError(e?.message || "Could not load stores"); })
+      .finally(() => { if (live) setMetaLoading(false); });
+    return () => { live = false; };
+  }, [token, storeIdParam]);
 
   useEffect(() => {
     const id = Number(editId);
@@ -314,7 +309,7 @@ export default function AutopartsAddProductScreen() {
   }
 
   function validate(): string | null {
-    if (!form.storeId) return t("autoparts_missingStore") || "Store is required";
+    if (!form.storeId || !stores.some((s) => s.id === form.storeId && s.status === "approved")) return t("autoparts_missingStore") || "Store is required";
     if (form.photos.length < 1) return t("autoparts_photoRequired") || "At least one product image is required.";
     if (!form.title.trim()) return t("autoparts_titleRequired") || "Title is required";
     if (!form.categoryId) return t("autoparts_categoryRequired") || "Category is required";
@@ -419,6 +414,21 @@ export default function AutopartsAddProductScreen() {
     if (l === "es" && c.nameEs) return c.nameEs;
     return c.nameEn || c.slug;
   };
+
+  if (!token || metaLoading || metaError || stores.length === 0) {
+    return (
+      <AutopartsShell title={t("tabAccount") || "My Account"}>
+        {metaLoading && token ? <ActivityIndicator color={T.green} /> : (
+          <View style={styles.box}>
+            <Text style={styles.boxText}>{metaError || t("autoparts_centerPendingBody") || "An approved store is required to add products."}</Text>
+            <Pressable style={{ paddingVertical: 16 }} onPress={() => router.replace((token ? "/autoparts/center" : "/auth/login") as any)}>
+              <Text style={{ color: T.green, fontWeight: "800" }}>{t("tabAccount") || "My Account"}</Text>
+            </Pressable>
+          </View>
+        )}
+      </AutopartsShell>
+    );
+  }
 
   return (
     <AutopartsShell title={t("autoparts_addProduct") || "Add Product"} scroll={false}>

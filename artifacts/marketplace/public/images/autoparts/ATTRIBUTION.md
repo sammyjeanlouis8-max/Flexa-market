@@ -1,12 +1,11 @@
-# Flexa Autoparts photographic assets
+# Flexa Auto Parts category images
 
-Category tile photographs under `categories/` are stock workshop / automotive imagery
-sourced from Unsplash for Flexa Autoparts navigation tiles.
-
-They are **not** photos of registered Flexa Autoparts merchants, inventory, or customers.
-Do not present them as verified storefronts or real product listings.
+The twenty category images are AI-generated illustrations for navigation.
+Inventory and seller photos come from actual listings. Do not use these
+illustrations as evidence of stock, vehicle compatibility or seller identity.
 
 Local paths:
+- `artifacts/marketplace/public/autoparts/categories/{slug}.jpg`
 - `artifacts/marketplace/public/images/autoparts/categories/{slug}.jpg`
 - `artifacts/mobile/assets/autoparts/categories/{slug}.jpg`
 

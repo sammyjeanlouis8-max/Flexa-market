@@ -28,6 +28,8 @@ export function AdminBlockModal({
   const { token } = useAuth();
   const { toast } = useToast();
   const [reason, setReason] = useState("spam");
+  const [reasonDetails, setReasonDetails] = useState("");
+  useEffect(() => { setReasonDetails(""); }, [isOpen, targetUserId]);
   const [banType, setBanType] = useState<"restricted" | "full_ban">("restricted");
   const [duration, setDuration] = useState("7");
   const [loading, setLoading] = useState(false);
@@ -64,16 +66,17 @@ export function AdminBlockModal({
   };
 
   const handleConfirm = async () => {
+    if (reasonDetails.trim().length < 10) return;
     setLoading(true);
     try {
       if (banType === "full_ban") {
-        await apiCall(`/api/admin/users/${targetUserId}/ban`, { reason });
+        await apiCall(`/api/admin/users/${targetUserId}/ban`, { reason, notes: reasonDetails.trim() });
       } else {
         const durationDays = parseInt(duration, 10);
         if (!Number.isFinite(durationDays) || durationDays <= 0) {
           throw new Error("Suspension requires a positive number of days");
         }
-        await apiCall(`/api/admin/users/${targetUserId}/restrict`, { reason, durationDays });
+        await apiCall(`/api/admin/users/${targetUserId}/restrict`, { reason, notes: reasonDetails.trim(), durationDays });
       }
       toast({ title: "Itilizatè a bloke avèk siksè." });
       onSuccess?.();
@@ -218,6 +221,8 @@ export function AdminBlockModal({
               <option value="abuse">⚠️ Abi (Abuse)</option>
               <option value="fake_account">🎭 Fo Kont (Fake account)</option>
             </select>
+            <label className="mt-3 block text-xs font-semibold text-muted-foreground">Eksplikasyon klè (obligatwa)</label>
+            <textarea className="mt-1 w-full rounded-md border border-input bg-background p-2 text-sm" value={reasonDetails} onChange={e => setReasonDetails(e.target.value)} maxLength={480} rows={3} placeholder="Dekri rezon presi pou itilizatè a ak istorik admin nan" />
           </div>
 
           {/* Ban type */}
@@ -231,7 +236,7 @@ export function AdminBlockModal({
               >
                 <ShieldAlert className="h-4 w-4 mx-auto mb-1.5" />
                 🔒 Restriksyon
-                <div className="text-[10px] font-normal mt-0.5 opacity-80">Ka achte sèlman</div>
+                <div className="text-[10px] font-normal mt-0.5 opacity-80">Sispansyon tanporè</div>
               </button>
               <button
                 type="button"
@@ -254,7 +259,7 @@ export function AdminBlockModal({
                   { label: "7 jou", value: "7" },
                   { label: "30 jou", value: "30" },
                   { label: "90 jou", value: "90" },
-                  { label: "Pèmanan", value: "0" },
+                  { label: "365 jou", value: "365" },
                 ].map(opt => (
                   <button
                     key={opt.value}
@@ -364,7 +369,7 @@ export function AdminBlockModal({
             <Button
               variant="destructive"
               onClick={handleConfirm}
-              disabled={loading}
+              disabled={loading || reasonDetails.trim().length < 10}
               className={banType === "restricted" ? "bg-amber-500 hover:bg-amber-600 border-amber-600" : ""}
             >
               <Ban className="h-4 w-4 mr-1" />

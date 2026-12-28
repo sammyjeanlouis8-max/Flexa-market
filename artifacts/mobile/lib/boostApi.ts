@@ -1,6 +1,6 @@
 /**
  * Boost campaigns — methods, estimate, my-active, analytics, drafts.
- * Paid initiate / wallet / IAP are quarantined on store binaries.
+ * Native checkout uses verified store receipts. Wallet initiation stays disabled.
  */
 import { getApiBase } from "./api";
 import { withNativeStoreHeaders } from "./nativeStoreUa";
@@ -51,6 +51,7 @@ export type BoostMethods = {
 };
 
 export type BoostEstimate = {
+  activeReach?: number | null;
   estimatedReach: number;
   durationDays: number;
   budget: number;
@@ -152,7 +153,7 @@ export async function fetchBoostMethods(opts: AuthOpts): Promise<BoostMethods> {
 }
 
 export async function estimateBoost(
-  body: { plan: string; budget: number; audience?: Record<string, unknown> },
+  body: { plan: string; budget: number; activeOnly?: boolean; audience?: Record<string, unknown> },
   opts: AuthOpts,
 ): Promise<BoostEstimate> {
   const res = await authed("/boost/estimate", { ...opts, method: "POST", body });
@@ -336,7 +337,7 @@ export async function fetchBoosterMeta(opts: AuthOpts): Promise<{
 export async function saveBoosterCampaign(
   body: Record<string, unknown>,
   opts: AuthOpts,
-): Promise<{ boostId: number; listingId: number; status: string }> {
+): Promise<{ boostId: number; listingId: number; status: string; nativePhotoReady: boolean }> {
   const res = await authed("/booster/campaigns", { ...opts, method: "POST", body });
   const data = await readJson(res);
   if (!res.ok) throw new ApiError(data.error || `Save campaign failed (${res.status})`, res.status, data);
@@ -344,6 +345,7 @@ export async function saveBoosterCampaign(
     boostId: Number(data.boostId),
     listingId: Number(data.listingId),
     status: String(data.status || "draft"),
+    nativePhotoReady: data.nativePhotoReady === true,
   };
 }
 

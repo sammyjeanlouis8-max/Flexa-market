@@ -13,14 +13,14 @@ import {
 const root = join(__dirname, "..");
 
 describe("listing AI auto-review clock", () => {
-  it("schedules between 5 and 10 minutes", () => {
+  it("schedules at 16 minutes", () => {
     const submitted = new Date("2026-12-17T12:00:00.000Z");
     const minAt = computeListingAiAutoApproveAt(submitted, 0);
     const maxAt = computeListingAiAutoApproveAt(submitted, LISTING_AI_REVIEW_MAX_MS - LISTING_AI_REVIEW_MIN_MS);
     expect(minAt.getTime() - submitted.getTime()).toBe(LISTING_AI_REVIEW_MIN_MS);
     expect(maxAt.getTime() - submitted.getTime()).toBe(LISTING_AI_REVIEW_MAX_MS);
-    expect(LISTING_AI_REVIEW_MIN_MS).toBe(5 * 60 * 1000);
-    expect(LISTING_AI_REVIEW_MAX_MS).toBe(10 * 60 * 1000);
+    expect(LISTING_AI_REVIEW_MIN_MS).toBe(16 * 60 * 1000);
+    expect(LISTING_AI_REVIEW_MAX_MS).toBe(16 * 60 * 1000);
   });
 
   it("detects due reviews with injectable clock", () => {
@@ -55,8 +55,11 @@ describe("listing AI auto-review wiring", () => {
     expect(src).toMatch(/sweepListingAiAutoReviews/);
   });
 
-  it("pending Message System copy mentions 5–10 minute AI check", () => {
+  it("seller receives chat and push with the 24-hour estimate", () => {
     const src = readFileSync(join(root, "lib/listingModerationNotify.ts"), "utf8");
-    expect(src).toMatch(/5–10 minutes|5 a 10 minit|5 à 10 minutes|5–10 minutos/i);
+    expect(src).toContain("mwens pase 24 èdtan");
+    expect(src).toContain("apwouve avèk siksè");
+    expect(src).toContain("sendExpoPushToUser(input.sellerId");
+    expect(src).toContain("sendPushToUser(input.sellerId");
   });
 });

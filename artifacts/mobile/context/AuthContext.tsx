@@ -35,6 +35,9 @@ export interface User {
   isAdmin?: boolean;
   isSuperAdmin?: boolean;
   isAdminSuspended?: boolean;
+  isRestricted?: boolean;
+  restrictedUntil?: string | null;
+  restrictionReason?: string | null;
   adminSuspendedUntil?: string | null;
   adminScopeCountry?: string | null;
   adminScopeCountries?: string | null;

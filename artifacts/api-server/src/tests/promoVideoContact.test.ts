@@ -14,7 +14,7 @@ import {
 } from "../../../marketplace/src/lib/audioUnlocked";
 
 describe("promoVideoContact", () => {
-  it("builds a stable production OG share URL (redirects humans to /videos/watch)", () => {
+  it("builds the production preview URL for the shared video", () => {
     expect(getPublicPromoVideoUrl(42)).toBe(`${FLEXA_PUBLIC_ORIGIN}/api/og/video/42`);
     expect(getPublicPromoVideoUrl(42, "https://flexamarket.com/")).toBe(
       `${FLEXA_PUBLIC_ORIGIN}/api/og/video/42`,

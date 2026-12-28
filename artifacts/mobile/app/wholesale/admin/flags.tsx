@@ -1,4 +1,4 @@
-import { useFocusEffect, useRouter } from "expo-router";
+import { useLocalSearchParams, useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
@@ -11,6 +11,7 @@ import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 export default function AdminFlaggedProductsScreen() {
   const { t } = useLanguage();
   const { token } = useAuth();
+  const { country } = useLocalSearchParams<{ country?: string }>();
   const router = useRouter();
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(false);
@@ -25,7 +26,7 @@ export default function AdminFlaggedProductsScreen() {
     const { signal } = controller;
     setLoading(true);
     setError(null);
-    fetchAdminFlags({ token, page, signal }).then(data => {
+    fetchAdminFlags({ token, page, signal, country }).then(data => {
       if (signal.aborted) return;
       if (page > 1 && !data.products.length) {
         setPage(page - 1);
@@ -41,7 +42,7 @@ export default function AdminFlaggedProductsScreen() {
       }
     });
     return () => controller.abort();
-  }, [token, page, attempt, t]));
+  }, [token, page, attempt, t, country]));
 
   return (
     <WholesaleGate>

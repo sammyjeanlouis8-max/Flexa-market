@@ -35,6 +35,8 @@ describe("auth send-otp is email-only", () => {
     assert.match(loginPhoneNative, /useState<"sms" \| "email">\("email"\)/);
     assert.match(loginPhoneNative, /channel:\s*"email"/);
     assert.doesNotMatch(loginPhoneNative, /sendOtp\("sms"\)/);
-    assert.match(loginPhoneNative, /Send code to email/);
+    assert.ok(loginPhoneNative.includes('t("auth_sendCodeEmail")'));
+    const labels = readFileSync(resolve(__dirname, "../../../mobile/locales/extraEn.ts"), "utf8");
+    assert.match(labels, /auth_sendCodeEmail: "Send code to email"/);
   });
 });

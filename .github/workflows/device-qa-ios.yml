@@ -1,0 +1,58 @@
+name: Device QA iOS (isolated internal build)
+on:
+  push:
+    branches: [qa/device-review-907-20261228]
+    paths:
+      - 'artifacts/mobile/qa-ios-device-ready.json'
+permissions:
+  contents: read
+concurrency:
+  group: flexa-device-qa-ios-907
+  cancel-in-progress: false
+jobs:
+  qa-ipa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Verify explicitly isolated internal profile and device registration
+        working-directory: artifacts/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "${EXPO_TOKEN:-}"
+          node - <<'JS'
+          const profile = require('./eas.json').build['device-qa-ios'];
+          const {domain} = require('./qa-device-domain.json');
+          const marker = require('./qa-ios-device-ready.json');
+          if (!/^flexa-device-qa-[a-z0-9-]+\.ondigitalocean\.app$/.test(domain)
+              || profile.distribution !== 'internal'
+              || profile.env.EXPO_PUBLIC_DEVICE_QA !== '1'
+              || profile.env.EXPO_PUBLIC_DOMAIN !== domain
+              || profile.env.EXPO_PUBLIC_WEB_ORIGIN !== 'https://' + domain
+              || marker.registered !== true) throw Error('Refusing non-isolated or unconfirmed QA build');
+          JS
+          # Marker is committed only after the actual device appears in Expo.
+          # The refresh flag includes newly registered devices without printing UDIDs.
+      - name: Start exactly one internal EAS build (no store submit or OTA)
+        working-directory: artifacts/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          npx --yes eas-cli@19.1.0 build --platform ios --profile device-qa-ios --non-interactive --refresh-ad-hoc-provisioning-profile --no-wait --json > "${RUNNER_TEMP}/qa-ios-build.json"
+          node - <<'JS'
+          const build = require(process.env.RUNNER_TEMP + '/qa-ios-build.json');
+          const rows = Array.isArray(build) ? build : [build];
+          for (const b of rows) console.log(JSON.stringify({id:b.id,status:b.status,platform:b.platform,buildProfile:b.buildProfile}));
+          if (rows.length !== 1 || !rows[0].id) throw Error('Expected one EAS QA build');
+          JS

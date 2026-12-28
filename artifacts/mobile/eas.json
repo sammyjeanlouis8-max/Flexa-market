@@ -64,6 +64,20 @@
         "EXPO_PUBLIC_OTA_CHANNEL": "production",
         "EXPO_PUBLIC_SENTRY_DSN": "https://2856d4cf90237ab949185bc54e3fadd8@o4512642912944128.ingest.us.sentry.io/4512642947940352"
       }
+    },
+    "device-qa-ios": {
+      "distribution": "internal",
+      "channel": "qa-device-907",
+      "ios": {
+        "credentialsSource": "remote"
+      },
+      "env": {
+        "NODE_ENV": "production",
+        "EXPO_PUBLIC_DEVICE_QA": "1",
+        "EXPO_PUBLIC_DOMAIN": "flexa-device-qa-907-1228-98efp.ondigitalocean.app",
+        "EXPO_PUBLIC_WEB_ORIGIN": "https://flexa-device-qa-907-1228-98efp.ondigitalocean.app",
+        "EXPO_PUBLIC_OTA_CHANNEL": "qa-device-907"
+      }
     }
   },
   "submit": {

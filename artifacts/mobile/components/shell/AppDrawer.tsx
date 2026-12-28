@@ -26,7 +26,6 @@ import { photoForAutopartsCategory } from "@/lib/autopartsCategoriesCatalog";
 import { canAccessBeauty } from "@/lib/beautyAccess";
 import { apiRequest } from "@/lib/request";
 import { canAccessRestaurant } from "@/lib/restaurantAccess";
-import { normalizeRestaurantCountryCode } from "@/lib/restaurantCountryPolicy";
 import { canAccessServices } from "@/lib/servicesAccess";
 import { canAccessWholesale } from "@/lib/wholesaleAccess";
 import { isFlexaTvEnabled } from "@/lib/flexaTvLaunch";
@@ -204,7 +203,7 @@ export function AppDrawer() {
         ...(canAccessWholesale(user)
           ? [{ icon: "package" as const, label: "Flexa Wholesale", href: "/wholesale", testID: "drawer-flexa-wholesale" }]
           : []),
-        ...(canAccessRestaurant(user) && normalizeRestaurantCountryCode(country || user?.country) === "HT"
+        ...(canAccessRestaurant(user)
           ? [{ icon: "coffee" as const, label: "Flexa Restaurant", href: "/restaurant", testID: "drawer-flexa-restaurant" }]
           : []),
         ...(canAccessBeauty(user)

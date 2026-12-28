@@ -14,6 +14,7 @@ export default function AdminLayout() {
         <Stack.Screen name="payments" />
         <Stack.Screen name="analytics" />
         <Stack.Screen name="more" />
+        <Stack.Screen name="access" />
         <Stack.Screen name="restaurants" />
         <Stack.Screen name="restaurant/[id]" />
         <Stack.Screen name="signalements" />

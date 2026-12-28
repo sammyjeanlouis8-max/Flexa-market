@@ -7,10 +7,12 @@ import { useMusicEnabled } from "@/lib/musicFeature";
  * Shared Flexa Control module list with real /api/admin/* reads & writes.
  */
 import { Feather } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
+import { useRouter, useLocalSearchParams } from "expo-router";
+import { forceReviewCopy } from "@/lib/forceReviewCopy";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Image,
   Alert,
   Pressable,
   RefreshControl,
@@ -159,6 +161,10 @@ function ScopedActionList({
   const router = useRouter();
   const { token,user } = useAuth();
   const { t, lang } = useLanguage();
+  const forceCopy = forceReviewCopy(lang);
+  const { reviewId: rawReviewId } = useLocalSearchParams<{reviewId?: string}>();
+  const reviewId = typeof rawReviewId === "string" && /^[1-9][0-9]*$/.test(rawReviewId) ? rawReviewId : "";
+  const [forceNotes, setForceNotes] = useState<Record<number,string>>({});
   const moderationUi = lang === "fr" ? ["Bloquer le compte", "Suspendre le compte", "Expliquez clairement le motif (10–500 caractères).", "Motif obligatoire", "Durée en jours (1–3650)", "Annuler", "Confirmer le blocage", "Confirmer la suspension"] : lang === "ht" ? ["Bloke kont", "Sispann kont", "Eksplike rezon an klè (10–500 karaktè).", "Rezon obligatwa", "Kantite jou (1–3650)", "Anile", "Konfime blokaj", "Konfime sispansyon"] : lang === "es" ? ["Bloquear cuenta", "Suspender cuenta", "Explique claramente el motivo (10–500 caracteres).", "Motivo obligatorio", "Duración en días (1–3650)", "Cancelar", "Confirmar bloqueo", "Confirmar suspensión"] : ["Block account", "Suspend account", "Enter a clear reason (10–500 characters).", "Reason required", "Duration in days (1–3650)", "Cancel", "Confirm block", "Confirm suspension"];
   const { role, can, isAdmin, isSuperAdmin, effectiveCountry, me, period, setPeriod } = useAdminControl();
   const finance=isSuperAdmin || (role==="admin" && !!user?.isAdmin && can("payments"));
@@ -206,7 +212,7 @@ function ScopedActionList({
   const [page, setPage] = useState(1);
   const serverList = kind === "moderation" || kind === "audit-logs";
   const load = useCallback(
-    async (mode: "initial" | "refresh" = "initial") => {
+    async (mode: "initial" | "refresh" | "poll" = "initial") => {
       const version = ++revision.current;
       if (!token) return;
       // Never fetch wallet/fintech admin APIs from the store binary.
@@ -224,8 +230,8 @@ function ScopedActionList({
         return;
       }
       if (mode === "refresh") setRefreshing(true);
-      else setLoading(true);
-      setNote(null);
+      else if (mode === "initial") setLoading(true);
+      if (mode !== "poll") setNote(null);
       try {
         const failed: string[] = [];
         function missing(section: string) {
@@ -354,9 +360,9 @@ function ScopedActionList({
             break;
           }
           case "deliveries": {
-            const res = await apiRequest<any>(join("/admin/delivery/list?limit=50"), { token }).catch(
+            const res = await apiRequest<any>(join(`/admin/delivery/list?limit=50${reviewId ? "&reviewId="+reviewId : ""}`), { token }).catch(
               () =>
-                apiRequest<any>(join("/admin/deliveries?limit=50"), { token }).catch(() => null),
+                apiRequest<any>(join(`/admin/deliveries?limit=50${reviewId ? "&reviewId="+reviewId : ""}`), { token }).catch(() => null),
             );
             if (!res) {
               setNote("Deliveries endpoint returned no data for this role/scope.");
@@ -819,13 +825,14 @@ function ScopedActionList({
         setRefreshing(false);
       }
     },
-    [token, kind, filter, countryQs, effectiveCountry, isSuperAdmin, period, page, activityId, enabled],
+    [token, kind, filter, countryQs, effectiveCountry, isSuperAdmin, period, page, activityId, enabled, reviewId],
   );
 
   useEffect(() => {
     void load();
-    return () => { revision.current++; };
-  }, [load]);
+    const timer = kind === "deliveries" || kind === "delivery-live" ? setInterval(() => void load("poll"), 15000) : undefined;
+    return () => { if(timer) clearInterval(timer); revision.current++; };
+  }, [load, kind]);
 
   useEffect(() => {
     setImportHits([]);
@@ -931,6 +938,36 @@ function ScopedActionList({
     },
     [token, load],
   );
+
+  function deliveryReviewActions(d: any) {
+    const eligible = ["picked_up","on_the_way","arrived","buyer_absent"].includes(d.status);
+    const review = d.forceReview;
+    return <>
+      {(d.pickupPhotoUrl || d.dropoffPhotoUrl) && <View style={{ flexDirection:"row", gap:8, flexWrap:"wrap" }}>
+        {[d.pickupPhotoUrl,d.dropoffPhotoUrl].map((uri: string | null, i: number) => uri ?
+          <Image key={i} source={{uri}} accessibilityLabel={i === 0 ? "Pickup proof" : "Delivery proof"} resizeMode="contain"
+            style={{width:140,height:140,borderRadius:8,backgroundColor:surface.input}} /> : null)}
+      </View>}
+      {review && <View style={{gap:4,paddingVertical:8}}>
+        <Text style={styles.rowTitle}>{review.status === "requested" ? forceCopy[2] : review.status === "processing" ? forceCopy[3] : review.status === "closed" ? forceCopy[8] : forceCopy[4]}</Text>
+        {review.requestedBy ? <Text style={styles.meta}>{forceCopy[5]}: {review.requestedBy} · {formatWhen(review.requestedAt)}</Text> : null}
+        {review.reason ? <Text style={[styles.meta,{color:surface.text}]}>{review.reason}</Text> : null}
+        {review.claimedBy ? <Text style={styles.meta}>{forceCopy[6]}: {review.claimedBy} · {formatWhen(review.claimedAt)}</Text> : null}
+      </View>}
+      {isAdmin && eligible && !review && <View style={{gap:8}}>
+        <TextInput style={styles.input} value={forceNotes[d.id] || ""} onChangeText={value => setForceNotes(notes => ({...notes,[d.id]:value}))}
+          placeholder={forceCopy[1]} placeholderTextColor={surface.muted} maxLength={600} multiline accessibilityLabel={forceCopy[1]}/>
+        <ActionChip label={forceCopy[0]} tone="ok" disabled={(forceNotes[d.id] || "").trim().length < 5 || busyId === `del-${d.id}`}
+          onPress={() => void runAction(`del-${d.id}`, `/admin/deliveries/${d.id}/force-review`, {body:{reason:(forceNotes[d.id] || "").trim()}})} />
+      </View>}
+      {isSuperAdmin && <View style={styles.actions}>
+        {eligible && review?.status === "requested" && <ActionChip label={forceCopy[7]} tone="ok" disabled={busyId === `del-${d.id}`}
+          onPress={() => void runAction(`del-${d.id}`, `/admin/deliveries/${d.id}/force-complete`, {method:"POST",body:{},confirm:`${forceCopy[7]} #${d.id}?`})}/>}
+        {["waiting","driver_assigned"].includes(d.status) && <ActionChip label={lang==="ht"?"Anile":lang==="fr"?"Annuler":lang==="es"?"Cancelar":"Cancel"} tone="danger" disabled={busyId === `del-${d.id}`}
+          onPress={() => void runAction(`del-${d.id}`, `/admin/deliveries/${d.id}/cancel`, {method:"POST",body:{reason:"Cancelled from native Flexa Control"},confirm:`Cancel delivery #${d.id} and refund buyer?`})}/>}
+      </View>}
+    </>;
+  }
 
   const searchMusicImport = useCallback(
     async (provider: "jamendo" | "pixabay") => {
@@ -1795,6 +1832,7 @@ function ScopedActionList({
             : null}
 
 {kind==="deliveries"?<AdminHandoffs/>:null}
+          {kind==="deliveries" && reviewId ? <ActionChip label={`#${reviewId} · ${ui.tr("deliveries")} ×`} onPress={()=>router.replace("/admin/deliveries" as any)}/> : null}
           {kind === "deliveries"
             ? visibleItems.map((d, i) => (
                 <View key={d.id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
@@ -1803,32 +1841,7 @@ function ScopedActionList({
                     {d.driverName || d.driver?.name || "No driver"} ·{" "}
                     {d.country || "—"} · {formatWhen(d.createdAt)}
                   </Text>
-                  <View style={styles.actions}>
-                    <ActionChip
-                      label="Force complete"
-                      tone="ok"
-                      disabled={!isAdmin || busyId === `del-${d.id}`}
-                      onPress={() =>
-                        void runAction(`del-${d.id}`, `/admin/deliveries/${d.id}/force-complete`, {
-                          method: "POST",
-                          body: {},
-                          confirm: `Force-complete delivery #${d.id}?`,
-                        })
-                      }
-                    />
-                    <ActionChip
-                      label="Cancel"
-                      tone="danger"
-                      disabled={!isAdmin || busyId === `del-${d.id}`}
-                      onPress={() =>
-                        void runAction(`del-${d.id}`, `/admin/deliveries/${d.id}/cancel`, {
-                          method: "POST",
-                          body: { reason: "Cancelled from native Flexa Control" },
-                          confirm: `Cancel delivery #${d.id} and refund buyer?`,
-                        })
-                      }
-                    />
-                  </View>
+                  {deliveryReviewActions(d)}
                 </View>
               ))
             : null}
@@ -3130,32 +3143,7 @@ function ScopedActionList({
                     {[d.city, d.country].filter(Boolean).join(", ") || "—"}
                     {d.driverId ? ` · driver #${d.driverId}` : " · no driver"}
                   </Text>
-                  <View style={styles.actions}>
-                    <ActionChip
-                      label="Force complete"
-                      tone="ok"
-                      disabled={!isAdmin || busyId === `del-${d.id}`}
-                      onPress={() =>
-                        void runAction(`del-${d.id}`, `/admin/deliveries/${d.id}/force-complete`, {
-                          method: "POST",
-                          body: {},
-                          confirm: `Force-complete #${d.id}?`,
-                        })
-                      }
-                    />
-                    <ActionChip
-                      label="Cancel"
-                      tone="danger"
-                      disabled={!isAdmin || busyId === `del-${d.id}`}
-                      onPress={() =>
-                        void runAction(`del-${d.id}`, `/admin/deliveries/${d.id}/cancel`, {
-                          method: "POST",
-                          body: { reason: "Cancelled from live ops" },
-                          confirm: `Cancel #${d.id}?`,
-                        })
-                      }
-                    />
-                  </View>
+                  {deliveryReviewActions(d)}
                 </View>
               ))}
             </>

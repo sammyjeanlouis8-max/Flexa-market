@@ -320,6 +320,7 @@ const AdminHomeBanners               = lazy(() => import("@/pages/AdminHomeBanne
 const AdminSystemHealth              = lazy(() => import("@/pages/AdminSystemHealth"));
 const AdminEmergency                 = lazy(() => import("@/pages/AdminEmergency"));
 const AdminGlobalSearch              = lazy(() => import("@/pages/AdminGlobalSearch"));
+const AdminAccessCenter = lazy(() => import("@/pages/AdminAccessCenter"));
 const AdminMfaSetup                  = lazy(() => import("@/pages/AdminMfaSetup"));
 const AdminFinanceReconciliation     = lazy(() => import("@/pages/AdminFinanceReconciliation"));
 const AdminDeliveryLive              = lazy(() => import("@/pages/AdminDeliveryLive"));
@@ -849,6 +850,7 @@ function LayoutRoutes() {
             <Route path="/admin/system-health" component={AdminSystemHealth} />
             <Route path="/admin/emergency" component={AdminEmergency} />
             <Route path="/admin/search" component={AdminGlobalSearch} />
+            <Route path="/admin/access" component={AdminAccessCenter} />
             <Route path="/admin/mfa" component={AdminMfaSetup} />
             <Route path="/admin/finance" component={AdminFinanceReconciliation} />
             <Route path="/admin/delivery/live" component={AdminDeliveryLive} />

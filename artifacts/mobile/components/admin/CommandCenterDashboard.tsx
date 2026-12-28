@@ -450,6 +450,18 @@ function Overview() {
             <Text testID="admin-global-registered-users-value" style={{fontWeight:"800",fontSize:20,color:ui.green}}>{fmtInt(registeredUsers)}</Text>
             <Feather name="chevron-right" size={18} color={ui.muted}/>
           </Pressable>}
+          {adminPathAllowed("/admin/users", role, can) && !!stats?.usersByCountry?.length && <View testID="admin-users-by-country" style={[styles.card,panel]}>
+            <Heading section title={ui.tr("accountsByCountry")}/>
+            {stats.usersByCountry.map((row: { country: string; count: number; percent: number }) => <View key={row.country} style={{paddingVertical: 7, gap: 4}}>
+              <View style={{flexDirection:"row",justifyContent:"space-between",gap:8}}>
+                <Text style={{color:ui.text,flex:1,fontWeight:"600"}}>{row.country}</Text>
+                <Text style={{color:ui.muted}}>{fmtInt(row.count)} · {row.percent}%</Text>
+              </View>
+              <View style={{height:6,borderRadius:4,backgroundColor:ui.chip,overflow:"hidden"}}>
+                <View style={{height:6,backgroundColor:ui.green,width:`${Math.max(0,Math.min(100,row.percent))}%`}}/>
+              </View>
+            </View>)}
+          </View>}
           <View style={styles.kpiGrid}>
             {adminPathAllowed("/admin/users", role, can) && (<KpiTile
               label="USERS"

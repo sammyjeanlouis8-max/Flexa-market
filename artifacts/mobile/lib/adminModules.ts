@@ -130,7 +130,7 @@ export const COMMAND_MODULES: AdminModuleDef[] = [
     href: "/admin/support",
     icon: "headphones",
     color: "#0EA5E9",
-    perm: "reports",
+    perm: "supportTickets",
   },
   {
     slug: "users",
@@ -281,6 +281,7 @@ export const COMMAND_MODULES: AdminModuleDef[] = [
     slug: "finance",
     title: "Finance reconciliation",
     desc: "Buckets + CSV export",
+    perm: "finance",
     href: "/admin/finance",
     icon: "dollar-sign",
     color: "#0F766E",
@@ -312,6 +313,7 @@ export const COMMAND_MODULES: AdminModuleDef[] = [
 
 export const MORE_MODULES: AdminModuleDef[] = [
   ...COMMAND_MODULES,
+  { slug: "access", title: "Access center", desc: "Role, geographic scope and permissions", href: "/admin/access", icon: "shield", color: "#086841", minRole: "support" },
   {
     slug: "signalements",
     title: "Signalements",
@@ -319,7 +321,7 @@ export const MORE_MODULES: AdminModuleDef[] = [
     href: "/admin/signalements",
     icon: "flag",
     color: "#D97706",
-    perm: "reports",
+    perm: "moderationReports",
     minRole: "moderator",
     hideFromSupport: true,
   },
@@ -523,7 +525,7 @@ export const MORE_MODULES: AdminModuleDef[] = [
     href: "/admin/reports",
     icon: "alert-circle",
     color: "#DC2626",
-    perm: "reports",
+    perm: "moderationReports",
     minRole: "moderator",
   },
   {
@@ -544,7 +546,7 @@ export const MORE_MODULES: AdminModuleDef[] = [
     icon: "flag",
     color: "#B91C1C",
     perm: "users",
-    minRole: "moderator",
+    minRole: "admin",
     hideFromSupport: true,
   },
   {
@@ -554,7 +556,7 @@ export const MORE_MODULES: AdminModuleDef[] = [
     href: "/admin/live-support",
     icon: "headphones",
     color: "#0284C7",
-    perm: "reports",
+    perm: "supportTickets",
   },
 ];
 

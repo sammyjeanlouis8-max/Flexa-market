@@ -75,3 +75,7 @@ with sync_playwright() as p:
         print("PASS",viewport,"two separate registrations, same device ID; review-only flag keeps second session active; 429 presents temporary cooldown",flush=True)
         context.close()
     browser.close()
+
+# Reuse the existing isolated browser CI environment to verify the staff Access Center.
+import runpy
+runpy.run_path(str(Path(__file__).with_name("web-admin-access-smoke.py")), run_name="__main__")

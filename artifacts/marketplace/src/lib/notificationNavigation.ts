@@ -66,6 +66,7 @@ const WALLET_TYPES = new Set([
 
 /** Web SPA path for a notification. Never invents IDs. */
 export function getNotificationHref(n: NotificationNavInput): string {
+  if (n.type === "admin_delivery_force_review") return n.referenceId ? `/admin/deliveries?reviewId=${n.referenceId}` : "/admin/deliveries";
   const orderDestination = orderNotificationDestination(n);
   if (orderDestination) return orderDestination;
 
@@ -82,6 +83,8 @@ export function getNotificationHref(n: NotificationNavInput): string {
   if (type === "order_cancelled") {
     return n.referenceId ? `/orders/${n.referenceId}` : "/orders";
   }
+
+  if (type === "support" || type === "support_assignment") return n.referenceId ? `/admin/live-support?thread=${n.referenceId}` : "/admin/live-support";
 
   if (type.startsWith("support_")) {
     return n.referenceId ? `/support/${n.referenceId}` : "/support";

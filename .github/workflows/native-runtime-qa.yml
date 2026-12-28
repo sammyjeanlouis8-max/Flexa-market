@@ -152,7 +152,8 @@ jobs:
 
   web-smoke:
     name: Web visual QA (mock API, no real payments)
-    runs-on: ubuntu-latest
+    # Playwright 1.52 supports Ubuntu 24.04, not the new ubuntu-latest 26.04.
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4

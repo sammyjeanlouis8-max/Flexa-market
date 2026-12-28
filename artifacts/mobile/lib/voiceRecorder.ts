@@ -4,6 +4,7 @@
  */
 import { Audio, InterruptionModeAndroid, InterruptionModeIOS } from "expo-av";
 import { Platform } from "react-native";
+import * as FileSystem from "expo-file-system/legacy";
 import { beginOtaBusy, endOtaBusy } from "./otaBusyGate";
 
 export type VoiceRecordingResult = {
@@ -21,6 +22,7 @@ export type VoiceMeterSample = {
 };
 
 let activeRecording: Audio.Recording | null = null;
+let starting = false;
 let meterSamples: number[] = [];
 let meterListener: ((sample: VoiceMeterSample) => void) | null = null;
 
@@ -81,25 +83,32 @@ export async function startVoiceRecording(): Promise<void> {
   });
 
   const recording = new Audio.Recording();
-  await recording.prepareToRecordAsync({
-    ...Audio.RecordingOptionsPresets.HIGH_QUALITY,
-    isMeteringEnabled: true,
-  });
-  recording.setProgressUpdateInterval(80);
-  recording.setOnRecordingStatusUpdate((status) => {
-    if (!status.isRecording) return;
-    const metering = typeof status.metering === "number" ? status.metering : -42;
-    const level = normalizeMetering(metering);
-    meterSamples.push(level);
-    if (meterSamples.length > 240) meterSamples.shift();
-    meterListener?.({
-      metering: level,
-      durationMs: Number(status.durationMillis || 0),
+  starting = true;
+  try {
+    await recording.prepareToRecordAsync({
+      ...Audio.RecordingOptionsPresets.HIGH_QUALITY,
+      isMeteringEnabled: true,
     });
-  });
-  await recording.startAsync();
-  activeRecording = recording;
-  beginOtaBusy("voice_recording");
+    recording.setProgressUpdateInterval(80);
+    recording.setOnRecordingStatusUpdate((status) => {
+      if (!status.isRecording) return;
+      const metering = typeof status.metering === "number" ? status.metering : -42;
+      const level = normalizeMetering(metering);
+      meterSamples.push(level);
+      if (meterSamples.length > 240) meterSamples.shift();
+      meterListener?.({
+        metering: level,
+        durationMs: Number(status.durationMillis || 0),
+      });
+    });
+    await recording.startAsync();
+    activeRecording = recording;
+    beginOtaBusy("voice_recording");
+  } catch (error) {
+    await recording.stopAndUnloadAsync().catch(() => {});
+    await Audio.setAudioModeAsync({ allowsRecordingIOS: false, playsInSilentModeIOS: true }).catch(() => {});
+    throw error;
+  } finally { starting = false; }
 }
 
 export function getLiveWaveform(barCount = 28): number[] {
@@ -113,6 +122,20 @@ export function getLiveWaveform(barCount = 28): number[] {
   return out;
 }
 
+export async function pauseVoiceRecording(): Promise<number> {
+  if (!activeRecording) return 0;
+  const status = await activeRecording.pauseAsync();
+  return status.durationMillis || 0;
+}
+
+export async function resumeVoiceRecording(): Promise<void> {
+  if (activeRecording) await activeRecording.startAsync();
+}
+
+export async function discardVoiceFile(uri?: string | null): Promise<void> {
+  if (uri?.startsWith("file://")) await FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => {});
+}
+
 export async function stopVoiceRecording(): Promise<VoiceRecordingResult | null> {
   const recording = activeRecording;
   activeRecording = null;
@@ -120,7 +143,6 @@ export async function stopVoiceRecording(): Promise<VoiceRecordingResult | null>
     endOtaBusy("voice_recording");
     return null;
   }
-  endOtaBusy("voice_recording");
 
   let status: Audio.RecordingStatus | null = null;
   try {
@@ -129,10 +151,11 @@ export async function stopVoiceRecording(): Promise<VoiceRecordingResult | null>
     /* continue */
   }
 
+  const beforeStop = status?.durationMillis || 0;
   try {
-    await recording.stopAndUnloadAsync();
+    status = await recording.stopAndUnloadAsync();
   } catch {
-    /* already stopped */
+    status = null;
   }
 
   // Restore music-compatible background session and auto-resume if eligible.
@@ -149,13 +172,14 @@ export async function stopVoiceRecording(): Promise<VoiceRecordingResult | null>
       interruptionModeAndroid: InterruptionModeAndroid.DuckOthers,
       shouldDuckAndroid: true,
       playThroughEarpieceAndroid: false,
-    });
+    }).catch(() => {});
   }
 
   const uri = recording.getURI();
-  if (!uri) return null;
+  endOtaBusy("voice_recording");
+  if (!uri || !status) { await discardVoiceFile(uri); return null; }
 
-  const durationMs = status && "durationMillis" in status ? Number(status.durationMillis || 0) : 0;
+  const durationMs = Math.max(beforeStop, Number(status.durationMillis || 0));
   const waveform = meterSamples.length
     ? [...meterSamples]
     : Array.from({ length: 32 }, () => 0.2);
@@ -184,6 +208,7 @@ export async function cancelVoiceRecording(): Promise<void> {
   } catch {
     /* ignore */
   }
+  await discardVoiceFile(recording.getURI());
   try {
     const { applyMusicAudioSession, resumeAfterInterruption } = await import("@/lib/musicPlayer");
     await applyMusicAudioSession();
@@ -202,5 +227,5 @@ export async function cancelVoiceRecording(): Promise<void> {
 }
 
 export function isVoiceRecordingActive(): boolean {
-  return activeRecording != null;
+  return starting || activeRecording != null;
 }

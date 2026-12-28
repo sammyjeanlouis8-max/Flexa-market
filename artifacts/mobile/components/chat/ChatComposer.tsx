@@ -1,14 +1,16 @@
 import { Feather } from "@expo/vector-icons";
-import React, { useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Modal,
+  PanResponder,
   Pressable,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from "react-native";
+import { classifyVoiceDrag, voiceReleaseAction } from "@/lib/voiceGesture";
 import { useLanguage } from "@/context/LanguageContext";
 import { chatTheme as T } from "./chatTheme";
 
@@ -20,6 +22,12 @@ type Props = {
   onOpenCamera: () => void;
   /** Tap mic to start recording (dedicated recording UI replaces composer). */
   onMicPress?: () => void;
+  onMicRelease?: () => void;
+  onMicCancel?: () => void;
+  onMicLock?: () => void;
+  onMicStop?: () => void;
+  recordingContent?: React.ReactNode;
+  recordLocked?: boolean;
   sending?: boolean;
   recording?: boolean;
   voiceAllowed?: boolean;
@@ -43,6 +51,7 @@ export function ChatComposer({
   onOpenGallery,
   onOpenCamera,
   onMicPress,
+  onMicRelease, onMicCancel, onMicLock, onMicStop, recordingContent, recordLocked,
   sending,
   recording,
   voiceAllowed = true,
@@ -57,11 +66,50 @@ export function ChatComposer({
   const effectivePlaceholder = placeholder ?? (t("chat_typeMessage") || "Type a message");
   const [attachOpen, setAttachOpen] = useState(false);
   const hasText = draft.trim().length > 0;
-  const showSend = hasText || !voiceAllowed;
+  const showSend = !recording && (hasText || !voiceAllowed);
+  // Keep this responder mounted when the composer changes to the recording state.
+  const gesture = useRef({ onMicPress, onMicRelease, onMicCancel, onMicLock, onMicStop, recording, recordLocked, sending, voiceAllowed });
+  gesture.current = { onMicPress, onMicRelease, onMicCancel, onMicLock, onMicStop, recording, recordLocked, sending, voiceAllowed };
+  const startedAt = useRef(0);
+  const settled = useRef(false);
+  const micPan = useMemo(() => PanResponder.create({
+    onStartShouldSetPanResponder: () => !gesture.current.sending && !!gesture.current.onMicPress && gesture.current.voiceAllowed,
+    onPanResponderGrant: () => {
+      settled.current = false;
+      startedAt.current = Date.now();
+      if (gesture.current.recording) {
+        settled.current = true;
+        gesture.current.onMicStop?.();
+      } else gesture.current.onMicPress?.();
+    },
+    onPanResponderMove: (_, g) => {
+      if (settled.current) return;
+      const action = classifyVoiceDrag(g.dx, g.dy);
+      if (action === "cancel") {
+        settled.current = true;
+        gesture.current.onMicCancel?.();
+      } else if (action === "lock") {
+        settled.current = true;
+        gesture.current.onMicLock?.();
+      }
+    },
+    onPanResponderRelease: () => {
+      if (settled.current) return;
+      settled.current = true;
+      // A quick tap offers hands-free recording; a held mic sends on release.
+      if (voiceReleaseAction(Date.now() - startedAt.current) === "lock") gesture.current.onMicLock?.();
+      else gesture.current.onMicRelease?.();
+    },
+    onPanResponderTerminate: () => {
+      if (!settled.current) gesture.current.onMicCancel?.();
+      settled.current = true;
+    },
+    onPanResponderTerminationRequest: () => false,
+  }), []);
 
   return (
     <View style={[styles.wrap, { paddingBottom: Math.max(bottomInset, 8) }]}>
-      {replyPreview ? (
+      {replyPreview && !recording ? (
         <View style={styles.replyBar}>
           <View style={styles.replyAccent} />
           <Text style={styles.replyText} numberOfLines={2}>
@@ -74,6 +122,7 @@ export function ChatComposer({
       ) : null}
 
       <View style={styles.row}>
+        {recording ? recordingContent : <>
         <Pressable
           testID="chat-attach-plus"
           accessibilityRole="button"
@@ -110,6 +159,7 @@ export function ChatComposer({
           </Pressable>
         </View>
 
+        </>}
         {showSend ? (
           <Pressable
             testID={sendTestID}
@@ -126,16 +176,19 @@ export function ChatComposer({
             )}
           </Pressable>
         ) : (
-          <Pressable
-            testID="chat-voice-record"
+          <View
+            {...micPan.panHandlers}
+            testID={recording ? "chat-voice-stop" : "chat-voice-record"}
+            accessible
             accessibilityRole="button"
-            accessibilityLabel="Record voice message"
-            style={styles.sendBtn}
-            onPress={onMicPress}
-            disabled={sending}
+            accessibilityLabel={recording ? "Stop and preview recording" : "Record voice message"}
+            accessibilityActions={[{ name: "activate" }]}
+            onAccessibilityAction={() => recording ? onMicStop?.() : onMicPress?.()}
+            accessibilityState={{ disabled: Boolean(sending) }}
+            style={[styles.sendBtn, recording && { backgroundColor: T.emerald }]}
           >
-            <Feather name="mic" size={18} color="#fff" />
-          </Pressable>
+            <Feather name={recording ? "square" : "mic"} size={18} color="#fff" />
+          </View>
         )}
       </View>
 

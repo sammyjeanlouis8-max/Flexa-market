@@ -57,7 +57,7 @@ test("composer has single gallery shortcut and mic/send swap", () => {
 
 test("recording overlay exposes stop, delete, live levels", () => {
   const overlay = read("components/chat/VoiceRecordingOverlay.tsx");
-  assert.match(overlay, /chat-voice-stop/);
+  assert.match(read("components/chat/ChatComposer.tsx"), /chat-voice-stop/);
   assert.match(overlay, /chat-voice-delete/);
   assert.match(overlay, /levels/);
   assert.match(overlay, /Slide to cancel/);

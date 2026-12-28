@@ -41,6 +41,9 @@ export function VoicePreviewBar({
   const [playing, setPlaying] = useState(false);
   const [progress, setProgress] = useState(0);
   const [finished, setFinished] = useState(false);
+  const busy = useRef(false);
+  const mounted = useRef(true);
+  const trackWidth = useRef(1);
 
   const releaseMusic = async (reason: string) => {
     try {
@@ -52,7 +55,9 @@ export function VoicePreviewBar({
   };
 
   useEffect(() => {
+    mounted.current = true;
     return () => {
+      mounted.current = false;
       void soundRef.current?.unloadAsync().catch(() => {});
       soundRef.current = null;
       void releaseMusic("voice-preview-unmount");
@@ -60,6 +65,8 @@ export function VoicePreviewBar({
   }, []);
 
   const togglePreview = async () => {
+    if (busy.current) return;
+    busy.current = true;
     try {
       if (soundRef.current) {
         const st = await soundRef.current.getStatusAsync();
@@ -88,7 +95,7 @@ export function VoicePreviewBar({
       });
       const { sound } = await Audio.Sound.createAsync(
         { uri },
-        { shouldPlay: true },
+        { shouldPlay: false, progressUpdateIntervalMillis: 100 },
         (status) => {
           if (!status.isLoaded) return;
           const dur = status.durationMillis || durationMs || 1;
@@ -101,13 +108,16 @@ export function VoicePreviewBar({
           }
         },
       );
+      if (!mounted.current) { await sound.unloadAsync(); return; }
       soundRef.current = sound;
+      if (progress > 0 && progress < 1) await sound.setPositionAsync(Math.round(progress * durationMs));
       setPlaying(true);
+      await sound.playAsync();
       setFinished(false);
     } catch {
       setPlaying(false);
       await releaseMusic("voice-preview-error");
-    }
+    } finally { busy.current = false; }
   };
 
   const elapsedMs = Math.round(progress * (durationMs || 0));
@@ -127,6 +137,8 @@ export function VoicePreviewBar({
         accessibilityLabel="Delete recording"
         style={styles.trashBtn}
         onPress={() => {
+          if (busy.current) return;
+          busy.current = true;
           void (async () => {
             try {
               await soundRef.current?.stopAsync();
@@ -136,7 +148,7 @@ export function VoicePreviewBar({
             setPlaying(false);
             await releaseMusic("voice-preview-delete");
             onDelete();
-          })();
+          })().finally(() => { busy.current = false; });
         }}
         disabled={sending}
       >
@@ -156,12 +168,24 @@ export function VoicePreviewBar({
       </Pressable>
 
       <View style={styles.progressBlock}>
-        <View style={styles.progressTrack} testID="chat-voice-preview-progress">
+        <Pressable style={styles.progressHit} testID="chat-voice-preview-progress"
+          accessibilityRole="adjustable" accessibilityLabel="Seek preview"
+          onLayout={e => { trackWidth.current = e.nativeEvent.layout.width; }}
+          onPress={e => {
+            const fraction = Math.max(0, Math.min(1, e.nativeEvent.locationX / Math.max(1, trackWidth.current)));
+            void (async () => {
+              if (!soundRef.current) { setProgress(fraction); return; }
+              const status = await soundRef.current.getStatusAsync();
+              if (status.isLoaded) await soundRef.current.setPositionAsync(Math.floor((status.durationMillis || durationMs) * fraction));
+            })().catch(() => {});
+          }}>
+          <View pointerEvents="none" style={styles.progressTrack}>
           <View style={[styles.progressFill, { width: `${progress * 100}%` }]} />
           {progress > 0 ? (
             <View style={[styles.progressThumb, { left: `${Math.min(100, progress * 100)}%` }]} />
           ) : null}
-        </View>
+          </View>
+        </Pressable>
         <Text style={styles.time}>{timeLabel}</Text>
       </View>
 
@@ -170,7 +194,16 @@ export function VoicePreviewBar({
         accessibilityRole="button"
         accessibilityLabel="Send voice message"
         style={[styles.sendBtn, sending && styles.sendDisabled]}
-        onPress={onSend}
+        onPress={() => {
+          if (busy.current) return;
+          busy.current = true;
+          void (async () => {
+            await soundRef.current?.unloadAsync().catch(() => {});
+            soundRef.current = null;
+            await releaseMusic("voice-preview-send");
+            onSend();
+          })().finally(() => { busy.current = false; });
+        }}
         disabled={sending}
       >
         {sending ? (
@@ -195,14 +228,12 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   trashBtn: {
-    width: 42,
-    height: 42,
+    width: 38,
+    height: 44,
     borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
-    borderWidth: 1.5,
-    borderColor: "#FECACA",
-    backgroundColor: "#FEF2F2",
+    backgroundColor: T.composerBg,
   },
   playBtn: {
     width: 36,
@@ -213,6 +244,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   progressBlock: { flex: 1, gap: 4, minWidth: 0 },
+  progressHit: { height: 26, justifyContent: "center" },
   progressTrack: {
     height: 4,
     borderRadius: 2,

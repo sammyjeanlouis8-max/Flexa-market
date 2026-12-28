@@ -13,6 +13,7 @@ export type AppNotification = {
   commentId: number | null;
   message: string | null;
   createdAt: string;
+  actorId?: number | null;
   actorName: string;
   actorAvatar: string | null;
   listingTitle: string | null;
@@ -73,6 +74,9 @@ export async function markAllNotificationsRead(opts: AuthOpts): Promise<void> {
 export function notificationTitle(n: AppNotification): string {
   if (n.message?.trim()) return n.message.trim();
   switch (n.type) {
+    case "support":
+    case "support_assignment":
+      return n.message || "Support update";
     case "like":
       return `${n.actorName} liked your listing`;
     case "comment":
@@ -115,6 +119,8 @@ export function notificationTitle(n: AppNotification): string {
  * Message types preserve Kominike by routing to inbox/chat.
  */
 export function notificationNativeHref(n: AppNotification): string {
+  if (n.type === "support" || n.type === "support_assignment") return n.referenceId ? `/admin/support/${n.referenceId}` : "/admin";
+  if (n.type === "admin_delivery_force_review") return n.referenceId ? `/admin/deliveries?reviewId=${n.referenceId}` : "/admin/deliveries";
   const orderSeller = ["purchase", "new_order"].includes(n.type);
   const orderBuyer = [
     "order_confirmed",
@@ -144,21 +150,25 @@ export function notificationNativeHref(n: AppNotification): string {
     case "delivery_delivered":
     case "driver_assigned":
     case "delivery_paid":
-      if (n.referenceId) {
-        // referenceId may be delivery id or order id depending on emitter;
-        // prefer order detail when present, else delivery tracking.
-        return `/orders/${n.referenceId}`;
-      }
+      // Server emits delivery id as referenceId for these types.
+      if (n.referenceId) return `/delivery-tracking?id=${n.referenceId}`;
       return "/delivery-tracking";
     case "message":
       // Kominike: conversation thread when referenceId is conversation id
       return n.referenceId ? `/chat/${n.referenceId}` : "/inbox";
-    case "like":
-    case "comment":
-    case "comment_like":
+    case "follow":
+      return n.actorId ? `/shop/${n.actorId}` : "/notifications";
+    case "support_ticket":
+    case "support_reply":
+      return n.referenceId && n.referenceId > 0 ? `/support/${n.referenceId}` : "/support";
     case "offer_received":
     case "offer_accepted":
     case "offer_rejected":
+    case "offer_counter":
+      return "/offers";
+    case "like":
+    case "comment":
+    case "comment_like":
     case "listing_approved":
     case "listing_rejected":
     case "moderation_approved":
@@ -176,7 +186,8 @@ export function notificationNativeHref(n: AppNotification): string {
     case "transfer_sent":
     case "wallet_recharged":
     case "payment_refunded":
-      return "/wallet";
+      // Native apps do not expose Wallet — land on Orders (no wallet UI).
+      return "/orders";
     case "identity_verified":
       return "/kyc";
     case "subscription_payment_failed":

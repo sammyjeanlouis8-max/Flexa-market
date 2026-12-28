@@ -1,3 +1,4 @@
+import { requireTrustedUploadPath } from "./trusted-upload-path";
 import { useState, useCallback } from "react";
 import type { UppyFile } from "@uppy/core";
 
@@ -158,7 +159,8 @@ export function useUpload(options: UseUploadOptions = {}) {
       const token = typeof window !== "undefined"
         ? (window.localStorage.getItem("flexamarket_token") ?? window.sessionStorage.getItem("flexamarket_token"))
         : null;
-      const response = await fetch(uploadURL, {
+      const response = await fetch(requireTrustedUploadPath(uploadURL), {
+        redirect: "error",
         method: "PUT",
         body: file,
         headers: {
@@ -237,7 +239,7 @@ export function useUpload(options: UseUploadOptions = {}) {
 
         setProgress(10);
         let uploadResponse: UploadResponse | null = null;
-        let resolvedPath: string;
+        let resolvedPath: string | undefined;
         const fallbackEligible =
           convertedFile.type.startsWith("image/") &&
           convertedFile.size <= 10 * 1024 * 1024;
@@ -277,6 +279,10 @@ export function useUpload(options: UseUploadOptions = {}) {
           }
         }
 
+        if (typeof resolvedPath !== "string" || !resolvedPath) {
+          throw new Error("Upload completed without a resolved object path");
+        }
+
         const finalResponse: UploadResponse = {
           ...(uploadResponse ?? {
             uploadURL: "/api/storage/uploads/image-fallback",
@@ -314,10 +320,12 @@ export function useUpload(options: UseUploadOptions = {}) {
       url: string;
       headers?: Record<string, string>;
     }> => {
+      const token = window.localStorage.getItem("flexamarket_token") ?? window.sessionStorage.getItem("flexamarket_token");
       const response = await fetch(`${basePath}/uploads/request-url`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({
           name: file.name,
@@ -333,8 +341,8 @@ export function useUpload(options: UseUploadOptions = {}) {
       const data = await response.json();
       return {
         method: "PUT",
-        url: data.uploadURL,
-        headers: { "Content-Type": file.type || "application/octet-stream" },
+        url: requireTrustedUploadPath(data.uploadURL),
+        headers: { "Content-Type": file.type || "application/octet-stream", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       };
     },
     []

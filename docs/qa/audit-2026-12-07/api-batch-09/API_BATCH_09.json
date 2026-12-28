@@ -1,0 +1,452 @@
+{
+  "generatedAt": "2026-12-07T19:22:03.036860+00:00",
+  "batch": "API_BATCH_09",
+  "counts": {
+    "PASS": 53,
+    "FAIL": 2
+  },
+  "total": 55,
+  "results": [
+    {
+      "id": "/admin/agent-user-search",
+      "path": "/admin/agent-user-search",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 81,
+      "notes": "{\"users\": []}"
+    },
+    {
+      "id": "/admin/broadcast-sms-recipients",
+      "path": "/admin/broadcast-sms-recipients",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 216,
+      "notes": "{\"users\": [{\"id\": 33, \"name\": \"Albertiny Rood Gulit Attignol\", \"phone\": \"+18493852736\", \"country\": \""
+    },
+    {
+      "id": "/admin/finance/export.csv",
+      "path": "/admin/finance/export.csv",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 87,
+      "notes": "{\"_raw\": \"id,createdAt,userId,listingId,type,amount,currency,paymentMethod,paymentStatus,orderStatus"
+    },
+    {
+      "id": "/admin/logs/export.csv",
+      "path": "/admin/logs/export.csv",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 119,
+      "notes": "{\"_raw\": \"id,createdAt,adminId,adminName,action,targetType,targetId,details\\n188,2026-12-07T19:21:43"
+    },
+    {
+      "id": "/admin/moderation",
+      "path": "/admin/moderation",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 89,
+      "notes": "[{\"id\": 164, \"kind\": \"listing\", \"title\": \"Tester\", \"description\": \"Rerbuve7ve7d dv d7 f t8 t y\\nTry "
+    },
+    {
+      "id": "/admin/music/jamendo/search",
+      "path": "/admin/music/jamendo/search",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 365,
+      "notes": "{\"results\": []}"
+    },
+    {
+      "id": "/admin/music/pixabay/search",
+      "path": "/admin/music/pixabay/search",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 554,
+      "notes": "{\"results\": [], \"note\": \"API mizik Pixabay limite \\u2014 itilize Jamendo pou mizik gratis.\"}"
+    },
+    {
+      "id": "/admin/tv/broadcast/viewers",
+      "path": "/admin/tv/broadcast/viewers",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 71,
+      "notes": "{\"viewerCount\": 0, \"state\": \"stopped\"}"
+    },
+    {
+      "id": "/admin/tv/import/anime",
+      "path": "/admin/tv/import/anime",
+      "status": 500,
+      "verdict": "FAIL",
+      "ms": 8060,
+      "notes": "{\"error\": \"Failed to search anime\", \"detail\": \"TimeoutError: The operation was aborted due to timeou"
+    },
+    {
+      "id": "/admin/tv/import/archive",
+      "path": "/admin/tv/import/archive",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 1165,
+      "notes": "{\"numFound\": 23784, \"start\": 0, \"results\": [{\"identifier\": \"sex_madness\", \"title\": \"Sex Madness\", \"d"
+    },
+    {
+      "id": "/admin/tv/import/archivefr",
+      "path": "/admin/tv/import/archivefr",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 542,
+      "notes": "{\"numFound\": 39605, \"results\": [{\"identifier\": \"archivefr-LaLiberationdeParis1944\", \"title\": \"La Lib"
+    },
+    {
+      "id": "/admin/tv/import/cinemafr",
+      "path": "/admin/tv/import/cinemafr",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 973,
+      "notes": "{\"numFound\": 1000, \"results\": [{\"identifier\": \"dmfr-xc3ckvi\", \"title\": \"Le Top 10 du soir : Tiakola "
+    },
+    {
+      "id": "/admin/tv/import/dailymotion",
+      "path": "/admin/tv/import/dailymotion",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 811,
+      "notes": "{\"numFound\": 1000, \"results\": [{\"identifier\": \"dm-xc3coby\", \"title\": \"You Can't Take That Suite - Fu"
+    },
+    {
+      "id": "/admin/tv/import/seriesen",
+      "path": "/admin/tv/import/seriesen",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 1510,
+      "notes": "{\"results\": [{\"identifier\": \"tvmaze-169\", \"title\": \"Breaking Bad\", \"description\": \"Breaking Bad foll"
+    },
+    {
+      "id": "/admin/tv/import/seriesepisodes",
+      "path": "/admin/tv/import/seriesepisodes",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 70,
+      "notes": "{\"error\": \"title required\"}; | expected 400 validation without required params"
+    },
+    {
+      "id": "/admin/tv/import/seriesfr",
+      "path": "/admin/tv/import/seriesfr",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 522,
+      "notes": "{\"results\": [{\"identifier\": \"tvmaze-43951\", \"title\": \"Criminal: France\", \"description\": \"Secrets eme"
+    },
+    {
+      "id": "/admin/tv/import/tvarchi",
+      "path": "/admin/tv/import/tvarchi",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 1248,
+      "notes": "{\"numFound\": 2278349, \"results\": [{\"identifier\": \"tvarchi-WRC_20010911_110000_Today\", \"title\": \"Toda"
+    },
+    {
+      "id": "/admin/tv/import/tvmaze",
+      "path": "/admin/tv/import/tvmaze",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 189,
+      "notes": "{\"results\": [{\"identifier\": \"tvmaze-5998\", \"title\": \"Popular\", \"description\": \"When cheerleader Broo"
+    },
+    {
+      "id": "/admin/tv/import/yts",
+      "path": "/admin/tv/import/yts",
+      "status": 500,
+      "verdict": "FAIL",
+      "ms": 67,
+      "notes": "{\"error\": \"Failed to search YTS\", \"detail\": \"TypeError: fetch failed\"}"
+    },
+    {
+      "id": "/autoparts/admin/audit",
+      "path": "/autoparts/admin/audit",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 92,
+      "notes": "{\"logs\": [{\"id\": 6, \"actorId\": 2, \"action\": \"conversation_started\", \"entityType\": \"listing\", \"entity"
+    },
+    {
+      "id": "/autoparts/admin/catalog",
+      "path": "/autoparts/admin/catalog",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 73,
+      "notes": "{\"products\": []}"
+    },
+    {
+      "id": "/autoparts/admin/metrics",
+      "path": "/autoparts/admin/metrics",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 88,
+      "notes": "{\"stores\": {\"total\": 1, \"approved\": 1, \"submitted\": 0, \"suspended\": 0}, \"listings\": {\"total\": 2, \"pu"
+    },
+    {
+      "id": "/autoparts/admin/reports",
+      "path": "/autoparts/admin/reports",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 68,
+      "notes": "{\"reports\": []}"
+    },
+    {
+      "id": "/autoparts/admin/stores",
+      "path": "/autoparts/admin/stores",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 63,
+      "notes": "{\"stores\": [{\"id\": 1, \"ownerId\": 3812, \"name\": \"QA-ISO-1796467899 Auto\", \"slug\": \"qa-iso-1796467899-"
+    },
+    {
+      "id": "/autoparts/fitment/vehicles",
+      "path": "/autoparts/fitment/vehicles",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 76,
+      "notes": "{\"makes\": [], \"modelsByMake\": {}, \"yearsByMakeModel\": {}, \"source\": \"seller_confirmed_fitment\", \"not"
+    },
+    {
+      "id": "/autoparts/orders/me",
+      "path": "/autoparts/orders/me",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 83,
+      "notes": "{\"orders\": []}"
+    },
+    {
+      "id": "/autoparts/orders/store",
+      "path": "/autoparts/orders/store",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 135,
+      "notes": "{\"error\": \"Store not found\"}"
+    },
+    {
+      "id": "/autoparts/part-requests",
+      "path": "/autoparts/part-requests",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 72,
+      "notes": "{\"requests\": [], \"country\": \"Haiti\"}"
+    },
+    {
+      "id": "/autoparts/stores/me",
+      "path": "/autoparts/stores/me",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 74,
+      "notes": "{\"store\": null}"
+    },
+    {
+      "id": "/autoparts/vehicles/decode-vin",
+      "path": "/autoparts/vehicles/decode-vin",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 79,
+      "notes": "{\"vin\": \"\", \"make\": null, \"model\": null, \"year\": null, \"trim\": null, \"engine\": null, \"plant\": null, ; | expected 400 validation without required params"
+    },
+    {
+      "id": "/autoparts/vehicles/trims",
+      "path": "/autoparts/vehicles/trims",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 68,
+      "notes": "{\"error\": \"make, model, and year are required\", \"trims\": [], \"note\": \"Trim is free-text when NHTSA o; | expected 400 validation without required params"
+    },
+    {
+      "id": "/bazik/return",
+      "path": "/bazik/return",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 143,
+      "notes": "{\"_raw\": \"<!DOCTYPE html>\\n<html lang=\\\"en\\\" dir=\\\"ltr\\\">\\n  <head>\\n    <meta charset=\\\"UTF-8\\\" />\\"
+    },
+    {
+      "id": "/beauty/admin/audit",
+      "path": "/beauty/admin/audit",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 68,
+      "notes": "{\"logs\": [{\"id\": 4, \"actorId\": 3812, \"businessId\": 2, \"action\": \"business_created\", \"entityType\": \"b"
+    },
+    {
+      "id": "/beauty/admin/businesses",
+      "path": "/beauty/admin/businesses",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 82,
+      "notes": "{\"businesses\": [{\"id\": 1, \"ownerId\": 3812, \"businessType\": \"beauty_studio\", \"name\": \"QA-ISO-17964678"
+    },
+    {
+      "id": "/beauty/admin/categories",
+      "path": "/beauty/admin/categories",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 318,
+      "notes": "{\"categories\": [{\"id\": 1, \"kind\": \"primary\", \"slug\": \"beauty-studio\", \"nameEn\": \"Beauty Studio\", \"na"
+    },
+    {
+      "id": "/beauty/admin/countries",
+      "path": "/beauty/admin/countries",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 71,
+      "notes": "{\"countries\": [{\"id\": 1, \"countryCode\": \"HT\", \"enabled\": true, \"status\": \"approved\", \"notes\": \"Publi"
+    },
+    {
+      "id": "/beauty/admin/identity/pending",
+      "path": "/beauty/admin/identity/pending",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 58,
+      "notes": "{\"submissions\": []}"
+    },
+    {
+      "id": "/beauty/admin/overview",
+      "path": "/beauty/admin/overview",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 100,
+      "notes": "{\"businesses\": {\"total\": 2, \"approved\": 1, \"submitted\": 0, \"suspended\": 0}, \"appointments\": {\"total\""
+    },
+    {
+      "id": "/beauty/admin/reports",
+      "path": "/beauty/admin/reports",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 72,
+      "notes": "{\"reports\": []}"
+    },
+    {
+      "id": "/beauty/availability",
+      "path": "/beauty/availability",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 46,
+      "notes": "{\"error\": \"businessId, serviceId, and date (YYYY-MM-DD) are required\"}; | expected 400 validation without required params"
+    },
+    {
+      "id": "/beauty/identity/document",
+      "path": "/beauty/identity/document",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 65,
+      "notes": "{\"error\": \"Invalid document key\"}; | expected 400 validation without required params"
+    },
+    {
+      "id": "/beauty/identity/privacy-notice",
+      "path": "/beauty/identity/privacy-notice",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 39,
+      "notes": "{\"notice\": \"Your identification documents and selfie are strictly confidential. They are used to ver"
+    },
+    {
+      "id": "/beauty/my-appointments",
+      "path": "/beauty/my-appointments",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 56,
+      "notes": "{\"appointments\": []}"
+    },
+    {
+      "id": "/beauty/my-businesses",
+      "path": "/beauty/my-businesses",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 80,
+      "notes": "{\"businesses\": []}"
+    },
+    {
+      "id": "/bnpl/eligibility",
+      "path": "/bnpl/eligibility",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 91,
+      "notes": "{\"eligible\": true, \"score\": 75, \"accountAgeDays\": 225, \"completedOrders\": 1, \"isPhoneVerified\": true"
+    },
+    {
+      "id": "/bnpl/settings",
+      "path": "/bnpl/settings",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 169,
+      "notes": "{\"klarnaEnabled\": true, \"affirmEnabled\": true, \"afterpayEnabled\": true, \"minAmountUsd\": 50, \"maxAmou"
+    },
+    {
+      "id": "/boost/random-video",
+      "path": "/boost/random-video",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 76,
+      "notes": "{\"listing\": null}"
+    },
+    {
+      "id": "/booster/analytics",
+      "path": "/booster/analytics",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 87,
+      "notes": "{\"totals\": {\"impressions\": 75, \"reach\": null, \"reachAvailable\": false, \"videoViews\": 0, \"clicks\": 0,"
+    },
+    {
+      "id": "/cashout/admin/agents",
+      "path": "/cashout/admin/agents",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 65,
+      "notes": "[]"
+    },
+    {
+      "id": "/cashout/admin/all",
+      "path": "/cashout/admin/all",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 77,
+      "notes": "[{\"id\": 11, \"amountUsd\": 0.98, \"method\": \"moncash\", \"phone\": \"+50949290848\", \"agentLocation\": null, "
+    },
+    {
+      "id": "/cashout/agent-transfer/pending",
+      "path": "/cashout/agent-transfer/pending",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 90,
+      "notes": "[{\"id\": 2, \"amountUsd\": 49, \"method\": \"agent_transfer\", \"status\": \"pending\", \"screenshotUrl\": null, "
+    },
+    {
+      "id": "/cashout/agent/pending",
+      "path": "/cashout/agent/pending",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 78,
+      "notes": "[]"
+    },
+    {
+      "id": "/cashout/my",
+      "path": "/cashout/my",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 74,
+      "notes": "[]"
+    },
+    {
+      "id": "/chatbot/status",
+      "path": "/chatbot/status",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 65,
+      "notes": "{\"available\": true, \"provider\": \"gemini\", \"model\": \"gemini-2.5-flash\", \"geminiModel\": \"gemini-2.5-fl"
+    },
+    {
+      "id": "/commission/quote",
+      "path": "/commission/quote",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 62,
+      "notes": "{\"error\": \"listingId required\"}; | expected 400 validation without required params"
+    }
+  ],
+  "correctedAt": "2026-12-07T19:22:08.166995+00:00"
+}

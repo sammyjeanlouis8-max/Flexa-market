@@ -44,6 +44,7 @@ import LoginScreen from "./screens/auth/LoginScreen";
 import RegisterScreen from "./screens/auth/RegisterScreen";
 import {
   ANDROID_UA_SUFFIX,
+  IOS_UA_SUFFIX,
   classifyWebUrl,
   isTrustedFlexaUrl,
   platformBridgeScript,
@@ -57,17 +58,20 @@ const INITIAL_LOAD_TIMEOUT_MS = 20_000;
 /** Register an Expo push token directly from native (bypasses WebView timing). */
 async function registerPushTokenDirect(token: string, jwt: string): Promise<void> {
   try {
+    const { getOrCreatePushDeviceId, storeExpoPushToken } = await import("./lib/pushDevice");
+    const deviceId = await getOrCreatePushDeviceId();
     const res = await fetch(`${WEBSITE}/api/push/expo-token`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${jwt}`,
       },
-      body: JSON.stringify({ token, platform: Platform.OS, deviceId: null }),
+      body: JSON.stringify({ token, platform: Platform.OS, deviceId }),
     });
     if (!res.ok) {
       console.warn("[push-reg] token save failed:", res.status);
     } else {
+      await storeExpoPushToken(token);
       console.log("[push-reg] token saved to DB ✓");
     }
   } catch (e) {
@@ -403,7 +407,7 @@ function MarketplaceShell() {
           allowsFullscreenVideo
           setSupportMultipleWindows={false}
           applicationNameForUserAgent={
-            Platform.OS === "android" ? ANDROID_UA_SUFFIX : undefined
+            Platform.OS === "android" ? ANDROID_UA_SUFFIX : IOS_UA_SUFFIX
           }
           injectedJavaScriptBeforeContentLoaded={
             platformBridgeScript(Platform.OS, hasNativeBackgroundUploads) +
@@ -443,11 +447,8 @@ function MarketplaceShell() {
               return false;
             }
             const route = classifyWebUrl(request.url);
-            if (route === "moncash" && Platform.OS === "android") {
-              Linking.openURL(request.url).catch(() => {});
-              return false;
-            }
-            if (route === "flexa" || route === "stripe" || route === "moncash") return true;
+            // MonCash hosts are blocked (store compliance) — do not load or open externally.
+            if (route === "flexa" || route === "stripe") return true;
             if (route === "external") Linking.openURL(request.url).catch(() => {});
             return false;
           }}
@@ -459,9 +460,7 @@ function MarketplaceShell() {
               return;
             }
             const route = classifyWebUrl(targetUrl);
-            if (route === "moncash" && Platform.OS === "android") {
-              Linking.openURL(targetUrl).catch(() => {});
-            } else if (route === "flexa" || route === "stripe" || route === "moncash") {
+            if (route === "flexa" || route === "stripe") {
               webRef.current?.injectJavaScript(
                 `window.location.href=${JSON.stringify(targetUrl)};true;`,
               );

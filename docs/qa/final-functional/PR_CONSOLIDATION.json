@@ -1,0 +1,46 @@
+{
+  "generatedAt": "2026-12-05T10:49:36Z",
+  "baseline": "origin/main (includes merged #385\u2013#391)",
+  "mergedRelatedPRs": [
+    {
+      "n": 385,
+      "title": "native iOS parity music/tabs/drawer/PDP"
+    },
+    {
+      "n": 386,
+      "title": "public Wholesale drawer"
+    },
+    {
+      "n": 387,
+      "title": "244-screen inventory"
+    },
+    {
+      "n": 388,
+      "title": "wholesale image + role matrix"
+    },
+    {
+      "n": 389,
+      "title": "i18n + coverage wave"
+    },
+    {
+      "n": 390,
+      "title": "wallet removal + functional QA"
+    },
+    {
+      "n": 391,
+      "title": "verify-now screen matrix"
+    }
+  ],
+  "decision": "Do NOT merge stale conflicting open PRs (#363,#342,#341,#340,#336,#328,#309,#307,#304,#283,#263,#261,#260) into final branch \u2014 they conflict with main and risk regressions. Preserve only already-merged validated fixes on main.",
+  "openPrsPreservedSeparately": [
+    384,
+    363,
+    348,
+    345,
+    342,
+    341,
+    340,
+    336
+  ],
+  "finalBranch": "cursor/final-100-functional-completion-9bb2"
+}

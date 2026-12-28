@@ -1,3 +1,4 @@
+import { profileEditValues, profileEditPatch } from "@/lib/profileEditValues";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { useForm } from "react-hook-form";
@@ -14,7 +15,7 @@ import { useAuth } from "@/contexts/auth";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import {
-  Camera, Check, CheckCircle, Clock, Globe, Loader2,
+  Camera, Check, CheckCircle, Clock, Globe, Loader2, Mail,
   Lock, Phone, Shield, Sparkles, Star, Store, UserPlus, UserX, AlertTriangle,
 } from "lucide-react";
 import { useUpload } from "@workspace/object-storage-web";
@@ -35,7 +36,6 @@ const GENDER_OPTIONS = [
 
 const schema = z.object({
   name: z.string().min(2, "Need at least 2 characters"),
-  phone: z.string().optional(),
   location: z.string().optional(),
   bio: z.string().max(200, "Keep it under 200 characters").optional(),
   avatar: z.string().optional(),
@@ -44,37 +44,6 @@ const schema = z.object({
 });
 
 type FormValues = z.infer<typeof schema>;
-
-function normalizeGender(value: unknown): "" | "male" | "female" | "other" {
-  return value === "male" || value === "female" || value === "other" ? value : "";
-}
-
-/** API may return ISO datetimes; `<input type="date">` needs YYYY-MM-DD. */
-function normalizeDateOfBirth(value: unknown): string {
-  if (typeof value !== "string" || !value.trim()) return "";
-  const match = value.trim().match(/^(\d{4}-\d{2}-\d{2})/);
-  return match?.[1] ?? "";
-}
-
-function formValuesFromUser(user: {
-  name?: string | null;
-  phone?: string | null;
-  location?: string | null;
-  bio?: string | null;
-  avatar?: string | null;
-  dateOfBirth?: string | null;
-  gender?: string | null;
-} | null | undefined): FormValues {
-  return {
-    name: user?.name ?? "",
-    phone: user?.phone ?? "",
-    location: user?.location ?? "",
-    bio: user?.bio ?? "",
-    avatar: user?.avatar ?? "",
-    dateOfBirth: normalizeDateOfBirth(user?.dateOfBirth),
-    gender: normalizeGender(user?.gender),
-  };
-}
 
 function getStorageUrl(objectPath: string): string {
   if (
@@ -153,7 +122,7 @@ function ChangePasswordCard() {
   };
 
   const handleSubmit = async () => {
-    if (newPassword.length < 6) {
+    if (newPassword.length < 8) {
       toast({ title: t("editProfile.passwordTooShort"), description: t("editProfile.use6chars"), variant: "destructive" });
       return;
     }
@@ -246,7 +215,7 @@ function ChangePasswordCard() {
             <Button
               className="w-full font-bold mt-2"
               onClick={handleSubmit}
-              disabled={submitting || !currentPassword || newPassword.length < 6 || newPassword !== confirmPassword}
+              disabled={submitting || !currentPassword || newPassword.length < 8 || newPassword !== confirmPassword}
               data-testid="button-submit-change-password"
             >
               {submitting ? t("editProfile.updating") : t("editProfile.updatePassword")}
@@ -396,20 +365,6 @@ function StoreManagerCard() {
 // ── Pickup Hours Card ─────────────────────────────────────────────────────────
 type PickupSlot = { day: number; openTime: string; closeTime: string };
 
-function pickupScheduleFromUser(user: { pickupSchedule?: unknown } | null | undefined): PickupSlot[] | null {
-  const raw = user?.pickupSchedule;
-  if (!Array.isArray(raw)) return null;
-  const slots = raw.filter(
-    (slot): slot is PickupSlot =>
-      !!slot &&
-      typeof slot === "object" &&
-      typeof (slot as PickupSlot).day === "number" &&
-      typeof (slot as PickupSlot).openTime === "string" &&
-      typeof (slot as PickupSlot).closeTime === "string",
-  );
-  return slots.length > 0 ? slots : null;
-}
-
 const DAY_LABEL_KEYS = [
   "editProfile.daySun", "editProfile.dayMon", "editProfile.dayTue",
   "editProfile.dayWed", "editProfile.dayThu", "editProfile.dayFri",
@@ -554,6 +509,8 @@ export default function EditProfile() {
   const [newPhone, setNewPhone] = useState("");
   const [otp, setOtp] = useState("");
   const [devCode, setDevCode] = useState<string | null>(null);
+  const [otpChannel, setOtpChannel] = useState<"sms" | "email">("sms");
+  const [otpMaskedEmail, setOtpMaskedEmail] = useState<string | null>(null);
 
   // ── Phone-change state (email OTP flow) ────────────────────────────────────
   const [phoneEditOpen, setPhoneEditOpen]       = useState(false);
@@ -565,21 +522,6 @@ export default function EditProfile() {
   const [maskedEmail, setMaskedEmail]            = useState("");
   const BASE = import.meta.env.BASE_URL?.replace(/\/$/, "") ?? "";
   const authHeader = token ? `Bearer ${token}` : "";
-
-  useEffect(() => {
-    if (!isLoading && !user) setLocation("/auth/login");
-  }, [user, isLoading, setLocation]);
-
-  const form = useForm<FormValues>({
-    resolver: zodResolver(schema),
-    defaultValues: formValuesFromUser(user),
-  });
-
-  // Populate fields once /auth/me resolves (defaultValues only apply on first mount).
-  useEffect(() => {
-    if (!user) return;
-    form.reset(formValuesFromUser(user));
-  }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps -- reset only when identity loads
 
   const handlePhoneRequestCode = async () => {
     if (!newPhoneInput.trim() || newPhoneInput.trim().length < 6) {
@@ -617,9 +559,6 @@ export default function EditProfile() {
       });
       const d = await r.json();
       if (!r.ok) throw new Error(d.error ?? "Erè");
-      if (typeof d?.phone === "string") {
-        form.setValue("phone", d.phone, { shouldDirty: false });
-      }
       toast({ title: t("editProfile.phoneUpdated") });
       queryClient.invalidateQueries({ queryKey: getGetMeQueryKey() });
       setPhoneEditOpen(false);
@@ -632,41 +571,66 @@ export default function EditProfile() {
     }
   };
 
-  const persistSave = useCallback((values: FormValues) => {
+  useEffect(() => { if (!isLoading && !user) setLocation("/auth/login"); }, [user, isLoading]);
+
+  // Deep-link from Jobs identity gate: /profile/edit?verifyPhone=1
+  useEffect(() => {
     if (!user) return;
-    const phone = values.phone?.trim() || undefined;
-    _triggerAutoSaveStatus?.("saving");
-    updateUser.mutate(
-      {
-        id: user.id,
-        data: {
-          name: values.name,
-          phone,
-          location: values.location,
-          bio: values.bio,
-          avatar: values.avatar,
-          dateOfBirth: values.dateOfBirth || null,
-          gender: values.gender || null,
-        },
-      },
-      {
-        onSuccess: () => {
-          queryClient.invalidateQueries({ queryKey: getGetMeQueryKey() });
-          _triggerAutoSaveStatus?.("saved");
-          if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
-          savedTimerRef.current = setTimeout(() => _triggerAutoSaveStatus?.("idle"), 3000);
-        },
-        onError: (error: any) => {
-          _triggerAutoSaveStatus?.("idle");
-          toast({
-            title: t("editProfile.couldntSave"),
-            description: error?.data?.error ?? t("editProfile.checkConnection"),
-            variant: "destructive",
-          });
-        },
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("verifyPhone") !== "1") return;
+    setPhoneEditOpen(true);
+    if (user.phone && !user.isPhoneVerified) {
+      setNewPhoneInput(user.phone);
+    }
+  }, [user]);
+
+  const form = useForm<FormValues>({
+    resolver: zodResolver(schema),
+    defaultValues: profileEditValues(user),
+  });
+  const savedProfile = useRef({ id: user?.id, values: profileEditValues(user) });
+  const activeProfileId = useRef(user?.id);
+  activeProfileId.current = user?.id;
+  const saveQueue = useRef<Promise<void>>(Promise.resolve());
+
+  // Auth can resolve after the form mounts. Hydrate once per account, not on
+  // every refetch, to avoid replacing unsaved edits with remote defaults.
+  useEffect(() => {
+    if (savedProfile.current.id === user?.id) return;
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+    const values = profileEditValues(user);
+    savedProfile.current = { id: user?.id, values };
+    form.reset(values);
+    _triggerAutoSaveStatus?.("idle");
+  }, [user?.id, form]);
+
+  const persistSave = useCallback((values: FormValues) => {
+    const id = user?.id;
+    if (!id) return;
+    // Serialize saves; an earlier request must not overwrite a later edit.
+    saveQueue.current = saveQueue.current.catch(() => {}).then(async () => {
+      if (activeProfileId.current !== id || savedProfile.current.id !== id) return;
+      const patch = profileEditPatch(savedProfile.current.values, values);
+      if (!Object.keys(patch).length) return;
+      _triggerAutoSaveStatus?.("saving");
+      try {
+        await updateUser.mutateAsync({ id, data: patch });
+        if (activeProfileId.current !== id || savedProfile.current.id !== id) return;
+        savedProfile.current = { id, values };
+        queryClient.invalidateQueries({ queryKey: getGetMeQueryKey() });
+        _triggerAutoSaveStatus?.("saved");
+        if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+        savedTimerRef.current = setTimeout(() => _triggerAutoSaveStatus?.("idle"), 3000);
+      } catch (error: any) {
+        if (activeProfileId.current !== id) return;
+        _triggerAutoSaveStatus?.("idle");
+        toast({ title: t("editProfile.couldntSave"),
+          description: error?.data?.error ?? t("editProfile.checkConnection"),
+          variant: "destructive" });
       }
-    );
-  }, [user, updateUser, queryClient, toast, t]);
+    });
+  }, [user?.id, updateUser, queryClient, toast, t]);
 
   const persistSaveRef = useRef(persistSave);
   useEffect(() => { persistSaveRef.current = persistSave; });
@@ -713,18 +677,43 @@ export default function EditProfile() {
   // Map ISO → canonical country name expected by the backend
   const newCountryName = newPhoneIso ? (ISO_TO_COUNTRY[newPhoneIso] ?? selectedCountryInfo?.name ?? "") : "";
 
-  const handleSendOtp = () => {
+  const fullNewPhone = selectedCountryInfo
+    ? `${selectedCountryInfo.dialCode}${newPhone.replace(/\D/g, "")}`
+    : newPhone.trim();
+
+  const handleSendOtp = (channel: "sms" | "email" = "sms") => {
     if (!newPhoneIso || !newPhone.trim()) return;
     sendOtp.mutate(
-      { data: { phone: newPhone.trim(), country: newCountryName } },
+      { data: { phone: fullNewPhone, country: newCountryName, channel } as any },
       {
         onSuccess: (res: any) => {
           setDevCode(res.devCode ?? null);
-          toast({ title: "Code sent! 📱" });
+          setOtpChannel((res?.channel as "sms" | "email") || channel);
+          setOtpMaskedEmail(res?.maskedEmail ?? null);
+          toast({
+            title: channel === "email" || res?.channel === "email"
+              ? t("auth.codeSentEmail", "Code sent by email")
+              : "Code sent! 📱",
+          });
           setChangeStep("otp");
         },
-        onError: (e: any) =>
-          toast({ title: "That number doesn't look right", description: e?.data?.error ?? "Check it and try again", variant: "destructive" }),
+        onError: (e: any) => {
+          const emailFallback = e?.data?.emailFallbackAvailable === true || e?.data?.code === "SMS_UNAVAILABLE";
+          if (channel === "sms" && emailFallback) {
+            setOtpChannel("sms");
+            setChangeStep("otp");
+            toast({
+              title: t("auth.smsUnavailable", "SMS unavailable"),
+              description: t("auth.tryEmailFallback", "We couldn't deliver SMS. Try confirmation by email."),
+            });
+            return;
+          }
+          toast({
+            title: "That number doesn't look right",
+            description: e?.data?.error ?? "Check it and try again",
+            variant: "destructive",
+          });
+        },
       }
     );
   };
@@ -732,7 +721,7 @@ export default function EditProfile() {
   const handleVerifyAndChange = () => {
     if (!newPhoneIso || !newPhone || !otp) return;
     verifyOtp.mutate(
-      { data: { phone: newPhone.trim(), country: newCountryName, code: otp.trim() } },
+      { data: { phone: fullNewPhone, country: newCountryName, code: otp.trim() } },
       {
         onSuccess: (res: any) => {
           changeCountry.mutate(
@@ -795,26 +784,17 @@ export default function EditProfile() {
     if (!open) { setChangeStep("select"); setNewPhone(""); setOtp(""); setDevCode(null); setNewPhoneIso(null); }
   };
 
-  // Wait for auth before rendering editor chrome — avoids empty autosave races
-  // and crashes from optional profile fields that arrive only after /auth/me.
-  if (isLoading || !user) {
-    return (
-      <div className="max-w-md mx-auto px-3 sm:px-4 py-16 flex flex-col items-center gap-3 text-muted-foreground">
-        <Loader2 className="h-6 w-6 animate-spin text-primary" />
-        <p className="text-sm">{t("common.loading")}</p>
-      </div>
-    );
-  }
-
   return (
     <div className="max-w-md mx-auto px-3 sm:px-4 py-4 sm:py-5 pb-16">
       <AutoSaveIndicator />
-      <button
-        onClick={() => setLocation(`/profile/${user.id}`)}
-        className="text-sm text-muted-foreground hover:text-primary mb-4 flex items-center gap-1 transition-colors"
-      >
-        {t("editProfile.backToProfile")}
-      </button>
+      {user && (
+        <button
+          onClick={() => setLocation(`/profile/${user.id}`)}
+          className="text-sm text-muted-foreground hover:text-primary mb-4 flex items-center gap-1 transition-colors"
+        >
+          {t("editProfile.backToProfile")}
+        </button>
+      )}
 
       {/* ── Hero: Avatar ── */}
       <div className="flex flex-col items-center mb-5">
@@ -1025,123 +1005,135 @@ export default function EditProfile() {
 
       {/* ── Phone Number card ── */}
       <div className="bg-card border border-border rounded-xl p-4 mb-4 shadow-sm">
-        <div className="flex items-center gap-2 mb-1">
-          <h2 className="font-bold text-foreground text-base">{t("editProfile.phoneNumber")}</h2>
-          {user.isPhoneVerified && (
-            <span className="flex items-center gap-0.5 text-green-500 text-xs font-medium">
-              <CheckCircle className="h-3 w-3" /> {t("editProfile.countryVerified")}
-            </span>
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-2 mb-2">
+              <h2 className="font-bold text-foreground text-base">📱 {t("editProfile.phoneNumber")}</h2>
+            </div>
+            {user?.phone ? (
+              <p className="text-sm text-muted-foreground flex items-center gap-1.5">
+                <Phone className="h-3.5 w-3.5 shrink-0" />
+                {user.phone}
+                {user.isPhoneVerified && (
+                  <span className="ml-1 flex items-center gap-0.5 text-green-500 text-xs font-medium">
+                    <CheckCircle className="h-3 w-3" /> {t("editProfile.countryVerified")}
+                  </span>
+                )}
+              </p>
+            ) : (
+              <p className="text-xs text-muted-foreground">{t("editProfile.noPhone")}</p>
+            )}
+          </div>
+          {!phoneEditOpen && (
+            <div className="flex flex-col items-end gap-2 shrink-0">
+              <Button variant="outline" size="sm" onClick={() => setPhoneEditOpen(true)} className="rounded-xl">
+                <Phone className="h-3.5 w-3.5 mr-1.5" />
+                {user?.phone ? t("editProfile.change") : t("editProfile.add")}
+              </Button>
+              {user?.phone && !user.isPhoneVerified && (
+                <Button
+                  size="sm"
+                  className="rounded-xl h-8 text-xs"
+                  data-testid="button-verify-phone-email"
+                  onClick={async () => {
+                    setPhoneEditOpen(true);
+                    setNewPhoneInput(user.phone || "");
+                    setPhoneSending(true);
+                    try {
+                      const r = await fetch(`${BASE}/api/users/me/phone-verify-request`, {
+                        method: "POST",
+                        headers: { Authorization: authHeader, "Content-Type": "application/json" },
+                        body: JSON.stringify({ phone: user.phone }),
+                      });
+                      const d = await r.json();
+                      if (!r.ok) throw new Error(d.error ?? "Erè");
+                      if (d.alreadyVerified) {
+                        queryClient.invalidateQueries({ queryKey: getGetMeQueryKey() });
+                        toast({ title: t("editProfile.phoneUpdated") });
+                        setPhoneEditOpen(false);
+                        return;
+                      }
+                      setMaskedEmail(d.maskedEmail ?? "");
+                      setPhoneStep("otp");
+                      toast({ title: t("auth.codeSentEmail", "Code sent by email") });
+                    } catch (e: any) {
+                      toast({ title: e?.message ?? "Erè", variant: "destructive" });
+                    } finally {
+                      setPhoneSending(false);
+                    }
+                  }}
+                  disabled={phoneSending}
+                >
+                  <Mail className="h-3.5 w-3.5 mr-1.5" />
+                  {t("auth.confirmViaEmailShort", "Confirm by email")}
+                </Button>
+              )}
+            </div>
           )}
         </div>
-        <p className="text-xs text-muted-foreground mb-2">
-          {t("editProfile.phoneEditHint", {
-            defaultValue: "Edit your number here — it saves automatically, same as on your phone.",
-          })}
-        </p>
-        <Input
-          id="phone"
-          type="tel"
-          inputMode="tel"
-          autoComplete="tel"
-          {...form.register("phone")}
-          placeholder="+50912345678"
-          data-testid="input-phone"
-          className="rounded-xl"
-        />
 
-        {/* Optional email OTP verification (when the account has an email). */}
-        {!!user.email && (
-          <div className="mt-3">
-            {!phoneEditOpen ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setNewPhoneInput(form.getValues("phone") || user.phone || "");
-                  setPhoneEditOpen(true);
-                  setPhoneStep("input");
-                }}
-                className="text-xs text-primary hover:underline font-medium"
-                data-testid="button-verify-phone-email"
-              >
-                {t("editProfile.verifyPhoneByEmail", {
-                  defaultValue: "Verify this number by email code",
-                })}
-              </button>
+        {phoneEditOpen && (
+          <div className="mt-4 space-y-3 border-t border-border pt-4">
+            {phoneStep === "input" ? (
+              <>
+                <p className="text-xs text-muted-foreground">
+                  {t("editProfile.phoneChangeInstructions")}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {t("auth.phoneEmailFallbackHint", "If you don't receive an SMS code, confirmation is sent by email.")}
+                </p>
+                <div className="flex gap-2">
+                  <Input
+                    value={newPhoneInput}
+                    onChange={e => setNewPhoneInput(e.target.value)}
+                    placeholder="+50912345678"
+                    type="tel"
+                    className="h-9 rounded-xl"
+                  />
+                  <Button
+                    size="sm" className="h-9 shrink-0 rounded-xl"
+                    onClick={handlePhoneRequestCode}
+                    disabled={phoneSending || !newPhoneInput.trim()}
+                  >
+                    {phoneSending ? <Loader2 className="h-4 w-4 animate-spin" /> : t("editProfile.sendCode")}
+                  </Button>
+                </div>
+                <button onClick={() => setPhoneEditOpen(false)} className="text-xs text-muted-foreground hover:underline">{t("common.cancel")}</button>
+              </>
             ) : (
-              <div className="space-y-3 border-t border-border pt-3">
-                {phoneStep === "input" ? (
-                  <>
-                    <p className="text-xs text-muted-foreground">
-                      {t("editProfile.phoneChangeInstructions")}
-                    </p>
-                    <div className="flex gap-2">
-                      <Input
-                        value={newPhoneInput}
-                        onChange={(e) => setNewPhoneInput(e.target.value)}
-                        placeholder="+50912345678"
-                        type="tel"
-                        className="h-9 rounded-xl"
-                      />
-                      <Button
-                        size="sm"
-                        className="h-9 shrink-0 rounded-xl"
-                        onClick={handlePhoneRequestCode}
-                        disabled={phoneSending || !newPhoneInput.trim()}
-                      >
-                        {phoneSending ? <Loader2 className="h-4 w-4 animate-spin" /> : t("editProfile.sendCode")}
-                      </Button>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setPhoneEditOpen(false)}
-                      className="text-xs text-muted-foreground hover:underline"
-                    >
-                      {t("common.cancel")}
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <p className="text-xs text-muted-foreground">
-                      {t("editProfile.emailCodeInstructions", { email: maskedEmail })}
-                    </p>
-                    <div className="flex gap-2">
-                      <Input
-                        value={phoneOtp}
-                        onChange={(e) => setPhoneOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                        placeholder="123456"
-                        maxLength={6}
-                        inputMode="numeric"
-                        className="h-9 rounded-xl font-mono tracking-widest text-center"
-                      />
-                      <Button
-                        size="sm"
-                        className="h-9 shrink-0 rounded-xl"
-                        onClick={handlePhoneConfirm}
-                        disabled={phoneConfirming || phoneOtp.length < 6}
-                      >
-                        {phoneConfirming ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
-                      </Button>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <button
-                        type="button"
-                        onClick={() => { setPhoneStep("input"); setPhoneOtp(""); }}
-                        className="text-xs text-muted-foreground hover:underline"
-                      >
-                        {t("editProfile.back")}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handlePhoneRequestCode}
-                        disabled={phoneSending}
-                        className="text-xs text-primary hover:underline disabled:opacity-50"
-                      >
-                        {t("editProfile.resendCode")}
-                      </button>
-                    </div>
-                  </>
-                )}
-              </div>
+              <>
+                <p className="text-xs text-muted-foreground">
+                  {t("editProfile.emailCodeInstructions", { email: maskedEmail })}
+                </p>
+                <div className="flex gap-2">
+                  <Input
+                    value={phoneOtp}
+                    onChange={e => setPhoneOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                    placeholder="123456"
+                    maxLength={6}
+                    inputMode="numeric"
+                    className="h-9 rounded-xl font-mono tracking-widest text-center"
+                  />
+                  <Button
+                    size="sm" className="h-9 shrink-0 rounded-xl"
+                    onClick={handlePhoneConfirm}
+                    disabled={phoneConfirming || phoneOtp.length < 6}
+                  >
+                    {phoneConfirming ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+                  </Button>
+                </div>
+                <div className="flex items-center gap-3">
+                  <button
+                    onClick={() => { setPhoneStep("input"); setPhoneOtp(""); }}
+                    className="text-xs text-muted-foreground hover:underline"
+                  >{t("editProfile.back")}</button>
+                  <button
+                    onClick={handlePhoneRequestCode}
+                    disabled={phoneSending}
+                    className="text-xs text-primary hover:underline disabled:opacity-50"
+                  >{t("editProfile.resendCode")}</button>
+                </div>
+              </>
             )}
           </div>
         )}
@@ -1162,7 +1154,7 @@ export default function EditProfile() {
       </div>
 
       {/* ── Pickup Hours card ── */}
-      <PickupHoursCard initialSchedule={pickupScheduleFromUser(user as { pickupSchedule?: unknown })} />
+      <PickupHoursCard initialSchedule={(user as any)?.pickupSchedule ?? null} />
 
       {/* ── Store Manager card ── */}
       <StoreManagerCard />
@@ -1219,7 +1211,7 @@ export default function EditProfile() {
                   data-testid="input-new-phone"
                 />
               </div>
-              <Button className="w-full rounded-xl" onClick={handleSendOtp} disabled={sendOtp.isPending || !newPhone.trim()}>
+              <Button className="w-full rounded-xl" onClick={() => handleSendOtp("sms")} disabled={sendOtp.isPending || !newPhone.trim()}>
                 {sendOtp.isPending ? t("editProfile.sending") : t("editProfile.sendCode")}
               </Button>
             </div>
@@ -1228,7 +1220,9 @@ export default function EditProfile() {
           {changeStep === "otp" && (
             <div>
               <p className="text-sm text-muted-foreground mb-4">
-                {t("editProfile.enterCode", { phone: `${selectedCountryInfo?.dialCode} ${newPhone}` })}
+                {otpChannel === "email"
+                  ? t("editProfile.emailCodeInstructions", { email: otpMaskedEmail || t("auth.yourEmail", "your email") })
+                  : t("editProfile.enterCode", { phone: `${selectedCountryInfo?.dialCode} ${newPhone}` })}
               </p>
               {devCode && (
                 <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-xl p-3 mb-4">
@@ -1252,6 +1246,17 @@ export default function EditProfile() {
               >
                 {verifyOtp.isPending || changeCountry.isPending ? t("editProfile.verifying") : t("editProfile.confirmChange")}
               </Button>
+              {otpChannel !== "email" && (
+                <button
+                  type="button"
+                  className="mt-3 w-full text-sm font-semibold text-primary hover:underline disabled:opacity-50"
+                  disabled={sendOtp.isPending}
+                  onClick={() => handleSendOtp("email")}
+                  data-testid="button-country-otp-email"
+                >
+                  {t("auth.confirmViaEmail", "Didn't get SMS? Confirm by email")}
+                </button>
+              )}
             </div>
           )}
         </DialogContent>

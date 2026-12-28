@@ -1,4 +1,9 @@
 import { Router } from "express";
+import { hasSettlementHold } from "../lib/settlementHold";
+import { isPayoutBlocked } from "../lib/settlementEligibility";
+import { sellerSettlementUsd } from "../lib/escrowSettlement";
+import { recordSellerSettlement } from "../lib/sellerSettlementLedger";
+import { sendPushToUser } from "../lib/push";
 import {
   db,
   usersTable,
@@ -7,10 +12,11 @@ import {
   transactionsTable,
   listingsTable,
 } from "@workspace/db";
-import { eq, desc, sql } from "drizzle-orm";
+import { and, eq, desc, sql } from "drizzle-orm";
 import { requireAuth, requireFinanceAdmin } from "../middlewares/auth";
 import { logger } from "../lib/logger";
 import { isStripeOnlySellerCountry } from "../lib/usSellerPayoutPolicy";
+import { getEmergencyBlock } from "../lib/emergencyControls";
 
 const router = Router();
 
@@ -404,6 +410,11 @@ router.get("/admin/seller-payouts", requireFinanceAdmin, async (_req, res): Prom
 
 // ─── Admin: mark a seller payout as paid ─────────────────────────────────────
 router.post("/admin/seller-payouts/:id/mark-paid", requireFinanceAdmin, async (req, res): Promise<void> => {
+  const payoutFreeze = await getEmergencyBlock("payouts");
+  if (payoutFreeze) {
+    res.status(423).json(payoutFreeze);
+    return;
+  }
   const payoutId = parseInt(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id, 10);
   const adminId = req.userId!;
   const { notes } = req.body as { notes?: string };
@@ -416,16 +427,49 @@ router.post("/admin/seller-payouts/:id/mark-paid", requireFinanceAdmin, async (r
   if (!payout) { res.status(404).json({ error: "Peman pa jwenn" }); return; }
   if (payout.status === "paid") { res.status(400).json({ error: "Peman sa a deja make kòm peye" }); return; }
 
-  const [updated] = await db
-    .update(marketplaceSellerPayoutsTable)
-    .set({
-      status: "paid",
-      paidAt: new Date(),
-      paidByAdminId: adminId,
-      notes: notes?.trim() || null,
-    })
-    .where(eq(marketplaceSellerPayoutsTable.id, payoutId))
-    .returning();
+  const updated = await db.transaction(async tx => {
+    const [order] = await tx.select().from(transactionsTable)
+      .where(eq(transactionsTable.id, payout.transactionId)).for("update");
+    if (!order || order.settlementMethod !== "manual_mobile" || order.settlementStatus !== "manual_pending" ||
+        order.sellerUserId !== payout.sellerId || order.paymentMethod !== payout.paymentMethod ||
+        order.escrowReleased || order.stripeTransferId || order.requiresStripePayout ||
+        !["moncash", "natcash"].includes(order.paymentMethod) || order.paymentStatus !== "completed" ||
+        isPayoutBlocked(order.orderStatus, order.paymentStatus) ||
+        Math.round(payout.netAmount * 100) !== Math.round(sellerSettlementUsd(order) * 100) ||
+        await hasSettlementHold(tx, order)) return null;
+    const [account] = await tx.select().from(sellerPayoutAccountsTable)
+      .where(eq(sellerPayoutAccountsTable.userId, payout.sellerId)).for("share");
+    if (!account?.moncashVerified || !account.moncashNumber ||
+        account.moncashNumber !== payout.payoutMoncashNumber) return null;
+
+    const now = new Date();
+    const [paid] = await tx.update(marketplaceSellerPayoutsTable)
+      .set({ status: "paid", paidAt: now, paidByAdminId: adminId, notes: notes?.trim() || null })
+      .where(and(eq(marketplaceSellerPayoutsTable.id, payoutId),
+        eq(marketplaceSellerPayoutsTable.status, "pending"),
+        eq(marketplaceSellerPayoutsTable.payoutMoncashNumber, account.moncashNumber),
+        eq(marketplaceSellerPayoutsTable.netAmount, payout.netAmount),
+      )).returning();
+    if (!paid) return null;
+    await tx.update(transactionsTable).set({
+      escrowReleased: true, escrowReleasedAt: now, orderStatus: "completed",
+      deliveredAt: order.deliveredAt ?? now, settlementStatus: "paid", settlementError: null,
+    }).where(eq(transactionsTable.id, order.id));
+    await recordSellerSettlement(tx, order, "manual_mobile", null);
+    return paid;
+  });
+  if (!updated) {
+    res.status(409).json({ error: "Verifye kòmann nan, nimewo a ak peman ki deja fèt yo." }); return;
+  }
+  void import("../lib/referralCommissions")
+    .then(({ scheduleReferralCommissionAvailability }) =>
+      scheduleReferralCommissionAvailability(updated.transactionId, new Date()))
+    .catch(err => logger.error({ err, payoutId }, "Referral availability scheduling failed"));
+  void sendPushToUser(updated.sellerId, {
+    title: "Peman konfime",
+    body: `Peman $${updated.netAmount.toFixed(2)} pou kòmann #${updated.transactionId} konfime.`,
+    url: `/orders/${updated.transactionId}`, tag: `escrow-${updated.transactionId}`,
+  });
 
   logger.info({ payoutId, adminId, sellerId: payout.sellerId, netAmount: payout.netAmount }, "Admin marked seller payout paid");
   res.json(updated);

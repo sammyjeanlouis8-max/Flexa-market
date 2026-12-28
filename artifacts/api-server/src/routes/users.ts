@@ -1,18 +1,24 @@
 import { Router } from "express";
-import { db, usersTable, followsTable, listingsTable, categoriesTable, reviewsTable, transactionsTable } from "@workspace/db";
-import { eq, and, desc, sql } from "drizzle-orm";
+import crypto from "node:crypto";
+import { db, usersTable, followsTable, listingsTable, categoriesTable, reviewsTable, transactionsTable, notificationsTable } from "@workspace/db";
+import { eq, and, desc, sql, or, isNull, gt } from "drizzle-orm";
 import { requireAuth, optionalAuth } from "../middlewares/auth";
 import { UpdateUserBody } from "@workspace/api-zod";
 import { verifyPassword } from "../lib/auth";
 import { sendEmail } from "../lib/email";
 import { cleanListingImages, listingHasUsableImageSql } from "../lib/listingMedia";
+import { publicListingNotQaSql, trimListingText } from "../lib/publicListingHygiene";
+import {
+  canonicalizeMarketplaceCountry,
+  marketplaceCountrySqlCondition,
+} from "../lib/marketplaceCountryEligibility";
 
 // ── In-memory phone-change OTP store ─────────────────────────────────────────
 // { userId → { code, phone, expiresAt } }
 const phoneOtpStore = new Map<number, { code: string; phone: string; expiresAt: number }>();
 
 function generateOtp(): string {
-  return Math.floor(100000 + Math.random() * 900000).toString();
+  return String(crypto.randomInt(100000, 1000000));
 }
 
 const router = Router();
@@ -61,7 +67,7 @@ function formatPublicUser(user: typeof usersTable.$inferSelect) {
 function formatListing(listing: typeof listingsTable.$inferSelect, seller: typeof usersTable.$inferSelect, catName: string, catSlug: string) {
   return {
     id: listing.id,
-    title: listing.title,
+    title: trimListingText(listing.title),
     description: listing.description,
     price: listing.price,
     category: catName,
@@ -83,8 +89,33 @@ function formatListing(listing: typeof listingsTable.$inferSelect, seller: typeo
   };
 }
 
+/**
+ * Own profile alias. Must be registered before `/users/:id` so `"me"` is not
+ * parsed as a numeric id (NaN → DB 500). Full private fields stay on `/auth/me`;
+ * this returns the same public-safe shape used for other profile cards plus
+ * follow/sales stats for the signed-in user.
+ */
+router.get("/users/me", requireAuth, async (req, res): Promise<void> => {
+  const id = req.userId!;
+  const [user] = await db.select().from(usersTable).where(eq(usersTable.id, id));
+  if (!user) { res.status(404).json({ error: "User not found" }); return; }
+
+  const [salesRow] = await db
+    .select({ total: sql<number>`count(*)::int` })
+    .from(transactionsTable)
+    .where(and(eq(transactionsTable.sellerUserId, id), eq(transactionsTable.paymentStatus, "completed")));
+  const totalSales = salesRow?.total ?? 0;
+
+  res.json({ ...formatPublicUser(user), isFollowing: false, totalSales, isOwner: true });
+});
+
 router.get("/users/:id", optionalAuth, async (req, res): Promise<void> => {
   const rawId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  // Reject non-numeric ids so aliases like /users/me never hit parseInt→NaN→500.
+  if (!/^\d+$/.test(String(rawId ?? ""))) {
+    res.status(404).json({ error: "User not found" });
+    return;
+  }
   const id = parseInt(rawId, 10);
   const [user] = await db.select().from(usersTable).where(eq(usersTable.id, id));
   if (!user) { res.status(404).json({ error: "User not found" }); return; }
@@ -159,40 +190,77 @@ router.delete("/users/me", requireAuth, async (req, res): Promise<void> => {
   }
 
   const placeholderEmail = `deleted_${user.id}_${Date.now()}@deleted.local`;
-  const randomHash = `!deleted!${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`;
-  // Hard-anonymize: scrub every column that could re-identify the user.
-  // Listings/messages/etc. retain a foreign-key to the row but show
-  // "[Deleted Account]" everywhere via the user join.
-  await db.update(usersTable).set({
-    name: "[Deleted Account]",
-    email: placeholderEmail,
-    phone: null,
-    isPhoneVerified: false,
-    avatar: null,
-    bio: null,
-    country: null,
-    location: null,
-    state: null,
-    neighborhood: null,
-    latitude: null,
-    longitude: null,
-    isBanned: true,
-    isAdmin: false,
-    isSuperAdmin: false,
-    role: "user",
-    isFlagged: false,
-    flagReason: null,
-    deviceId: null,
-    registrationIp: null,
-    isTrusted: false,
-    countryChangedAt: null,
-    countryLockedBy: null,
-    notifyPush: false,
-    notifyEmail: false,
-    notifySms: false,
-    passwordHash: randomHash,
-    tokenInvalidatedAt: new Date(),
-  }).where(eq(usersTable.id, user.id));
+  const randomHash = `!deleted!${crypto.randomBytes(16).toString("hex")}`;
+  // Preserve order/payment references, but remove personal content atomically.
+  await db.transaction(async tx => {
+    await tx.update(usersTable).set({
+      name: "[Deleted Account]",
+      username: null,
+      videoBio: null,
+      dateOfBirth: null,
+      gender: null,
+      pickupSchedule: null,
+      isVerified: false,
+      isVerifiedEmployer: false,
+      email: placeholderEmail,
+      phone: null,
+      isPhoneVerified: false,
+      avatar: null,
+      bio: null,
+      country: null,
+      location: null,
+      state: null,
+      neighborhood: null,
+      latitude: null,
+      longitude: null,
+      isBanned: true,
+      isAdmin: false,
+      isSuperAdmin: false,
+      role: "user",
+      isFlagged: false,
+      flagReason: null,
+      deviceId: null,
+      registrationIp: null,
+      isTrusted: false,
+      countryChangedAt: null,
+      countryLockedBy: null,
+      notifyPush: false,
+      notifyEmail: false,
+      notifySms: false,
+      passwordHash: randomHash,
+      tokenInvalidatedAt: new Date(),
+    }).where(eq(usersTable.id, user.id));
+    await tx.update(listingsTable).set({
+      status: "deleted", lifecycleStatus: "archived", autoApproveAt: null,
+      title: "[Deleted]", description: "", location: "", city: null, state: null,
+      country: null, neighborhood: null, latitude: null, longitude: null,
+      images: [], listingVideoUrl: null, boostVideoUrl: null, boostImageUrl: null,
+      isFeatured: false, isBoosted: false, boostWhatsappNumber: null,
+      boostExternalLink: null, boostCtaText: null, appealNote: null,
+    }).where(eq(listingsTable.sellerId, user.id));
+    await tx.execute(sql`UPDATE boosts SET video_url = NULL, ad_title = NULL, ad_description = NULL,
+      campaign_status = CASE WHEN campaign_status IN ('draft','pending','active') THEN 'cancelled' ELSE campaign_status END
+      WHERE user_id = ${user.id}`);
+    await tx.execute(sql`UPDATE messages SET is_deleted = true, deleted_at = now(), content = '',
+      image_url = NULL, media_url = NULL, media_duration = NULL, client_message_id = NULL
+      WHERE sender_id = ${user.id}`);
+    await tx.execute(sql`DELETE FROM message_translations t USING messages m
+      WHERE t.message_id = m.id AND m.sender_id = ${user.id}`);
+    await tx.execute(sql`UPDATE conversations SET last_message = NULL
+      WHERE (buyer_id = ${user.id} OR seller_id = ${user.id}) AND
+        (SELECT sender_id FROM messages WHERE conversation_id = conversations.id
+         ORDER BY created_at DESC, id DESC LIMIT 1) = ${user.id}`);
+    await tx.delete(notificationsTable).where(eq(notificationsTable.userId, user.id));
+    await tx.update(notificationsTable).set({ message: null }).where(eq(notificationsTable.actorId, user.id));
+    await tx.execute(sql`UPDATE comments SET content = '', is_deleted = true WHERE user_id = ${user.id}`);
+    await tx.update(reviewsTable).set({ comment: "" }).where(eq(reviewsTable.reviewerId, user.id));
+    await tx.execute(sql`DELETE FROM expo_push_tokens WHERE user_id = ${user.id}`);
+    await tx.execute(sql`DELETE FROM push_subscriptions WHERE user_id = ${user.id}`);
+    await tx.execute(sql`DELETE FROM user_addresses WHERE user_id = ${user.id}`);
+    await tx.execute(sql`DELETE FROM smart_scan_events WHERE user_id = ${user.id}`);
+    await tx.execute(sql`DELETE FROM favorites WHERE user_id = ${user.id}`);
+  });
+  phoneOtpStore.delete(user.id);
   res.json({ message: "Account deleted" });
 });
 
@@ -286,8 +354,80 @@ router.patch("/me/location", requireAuth, async (req, res): Promise<void> => {
   res.json(formatUser(user));
 });
 
-// POST /api/users/me/phone-change-request — send 6-digit OTP to user's email
-router.post("/me/phone-change-request", requireAuth, async (req, res): Promise<void> => {
+// POST /api/users/me/phone-verify-request — confirm EXISTING phone via email OTP
+// (fallback when SMS confirmation is not received)
+async function handlePhoneVerifyRequest(req: any, res: any): Promise<void> {
+  const [user] = await db.select().from(usersTable).where(eq(usersTable.id, req.userId!));
+  if (!user) { res.status(404).json({ error: "User not found" }); return; }
+  if (user.isPhoneVerified) {
+    res.json({ ok: true, alreadyVerified: true, maskedEmail: user.email ? user.email.replace(/(.{2}).+(@.+)/, "$1***$2") : null });
+    return;
+  }
+  const phone = (typeof req.body?.phone === "string" && req.body.phone.trim().length >= 6)
+    ? req.body.phone.trim()
+    : (user.phone || "");
+  if (!phone || phone.replace(/\D/g, "").length < 8) {
+    res.status(400).json({ error: "Ajoute yon nimewo telefòn anvan ou verifye" }); return;
+  }
+  if (!user.email) { res.status(400).json({ error: "Pa gen email sou kont ou" }); return; }
+
+  // Uniqueness — allow re-verify of own number
+  const [existing] = await db.select({ id: usersTable.id }).from(usersTable)
+    .where(eq(usersTable.phone, phone));
+  if (existing && existing.id !== req.userId!) {
+    res.status(409).json({ error: "Nimewo sa a deja itilize pa yon lòt kont" }); return;
+  }
+
+  const code = generateOtp();
+  phoneOtpStore.set(req.userId!, { code, phone, expiresAt: Date.now() + 10 * 60 * 1000 });
+
+  await sendEmail({
+    to: user.email,
+    subject: "Kòd konfimasyon telefòn ou — Flexa Market",
+    text: `Kòd konfimasyon ou se: ${code}\n\nLi valid pou 10 minit. Pa pataje li ak pèsòn.`,
+    html: `<div style="font-family:sans-serif;max-width:480px;margin:0 auto;padding:24px">
+      <h2 style="color:#f97316;margin:0 0 16px">📱 Konfime Nimewo Telefòn</h2>
+      <p style="margin:0 0 12px;color:#374151">Kòd konfimasyon ou se:</p>
+      <div style="background:#f3f4f6;border-radius:12px;padding:20px;text-align:center;font-size:32px;font-weight:bold;letter-spacing:8px;color:#111827;margin:0 0 16px">${code}</div>
+      <p style="margin:0 0 8px;color:#6b7280;font-size:14px">Kòd sa a valid pou <strong>10 minit</strong>.</p>
+      <p style="margin:0;color:#6b7280;font-size:13px">Si ou pa te mande sa, inore mesaj sa a.</p>
+    </div>`,
+  });
+
+  res.json({
+    ok: true,
+    channel: "email",
+    phone,
+    maskedEmail: user.email.replace(/(.{2}).+(@.+)/, "$1***$2"),
+  });
+}
+
+async function handlePhoneVerifyConfirm(req: any, res: any): Promise<void> {
+  const { code } = req.body as { code?: string };
+  if (!code?.trim()) { res.status(400).json({ error: "Kòd obligatwa" }); return; }
+
+  const entry = phoneOtpStore.get(req.userId!);
+  if (!entry) { res.status(400).json({ error: "Pa gen kòd annatant. Mande yon nouvo kòd." }); return; }
+  if (Date.now() > entry.expiresAt) {
+    phoneOtpStore.delete(req.userId!);
+    res.status(400).json({ error: "Kòd ekspire — mande yon nouvo kòd" }); return;
+  }
+  if (entry.code !== code.trim()) { res.status(400).json({ error: "Kòd pa kòrèk" }); return; }
+
+  phoneOtpStore.delete(req.userId!);
+  const [user] = await db.update(usersTable)
+    .set({ phone: entry.phone, isPhoneVerified: true })
+    .where(eq(usersTable.id, req.userId!))
+    .returning();
+  res.json(formatUser(user));
+}
+
+router.post("/users/me/phone-verify-request", requireAuth, handlePhoneVerifyRequest);
+router.post("/me/phone-verify-request", requireAuth, handlePhoneVerifyRequest);
+router.post("/users/me/phone-verify-confirm", requireAuth, handlePhoneVerifyConfirm);
+router.post("/me/phone-verify-confirm", requireAuth, handlePhoneVerifyConfirm);
+
+async function handlePhoneChangeRequest(req: any, res: any): Promise<void> {
   const { phone } = req.body as { phone?: string };
   if (!phone?.trim() || phone.trim().length < 6) {
     res.status(400).json({ error: "Nimewo telefòn pa valid" }); return;
@@ -321,10 +461,9 @@ router.post("/me/phone-change-request", requireAuth, async (req, res): Promise<v
   });
 
   res.json({ ok: true, maskedEmail: user.email.replace(/(.{2}).+(@.+)/, "$1***$2") });
-});
+}
 
-// POST /api/users/me/phone-change-confirm — validate OTP, update phone
-router.post("/me/phone-change-confirm", requireAuth, async (req, res): Promise<void> => {
+async function handlePhoneChangeConfirm(req: any, res: any): Promise<void> {
   const { code } = req.body as { code?: string };
   if (!code?.trim()) { res.status(400).json({ error: "Kòd obligatwa" }); return; }
 
@@ -342,7 +481,15 @@ router.post("/me/phone-change-confirm", requireAuth, async (req, res): Promise<v
     .where(eq(usersTable.id, req.userId!))
     .returning();
   res.json(formatUser(user));
-});
+}
+
+// POST /api/users/me/phone-change-request — send 6-digit OTP to user's email
+router.post("/users/me/phone-change-request", requireAuth, handlePhoneChangeRequest);
+router.post("/me/phone-change-request", requireAuth, handlePhoneChangeRequest); // legacy alias
+
+// POST /api/users/me/phone-change-confirm — validate OTP, update phone
+router.post("/users/me/phone-change-confirm", requireAuth, handlePhoneChangeConfirm);
+router.post("/me/phone-change-confirm", requireAuth, handlePhoneChangeConfirm); // legacy alias
 
 router.put("/users/:id", requireAuth, async (req, res): Promise<void> => {
   const rawId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
@@ -351,36 +498,47 @@ router.put("/users/:id", requireAuth, async (req, res): Promise<void> => {
 
   const parsed = UpdateUserBody.safeParse(req.body);
   if (!parsed.success) { res.status(400).json({ error: parsed.error.message }); return; }
-
-  // Match phone-change OTP: reject numbers already claimed by another account.
-  const nextPhone = typeof parsed.data.phone === "string" ? parsed.data.phone.trim() : undefined;
-  if (nextPhone) {
-    parsed.data.phone = nextPhone;
-    const [existing] = await db.select({ id: usersTable.id }).from(usersTable)
-      .where(eq(usersTable.phone, nextPhone));
-    if (existing && existing.id !== id) {
-      res.status(409).json({ error: "Nimewo sa a deja itilize pa yon lòt kont" });
-      return;
-    }
+  const patch = Object.fromEntries(
+    Object.entries(parsed.data).filter(([, v]) => v !== undefined),
+  );
+  if (Object.keys(patch).length === 0) {
+    res.status(400).json({ error: "No updatable fields provided (use name, phone, location, bio, avatar, dateOfBirth, gender)" });
+    return;
   }
 
   try {
-    const [user] = await db.update(usersTable).set(parsed.data).where(eq(usersTable.id, id)).returning();
-    if (!user) { res.status(404).json({ error: "User not found" }); return; }
-    res.json(formatUser(user));
-  } catch (err: any) {
-    // Unique index race / legacy DB constraint on phone
-    if (err?.code === "23505") {
-      res.status(409).json({ error: "Nimewo sa a deja itilize pa yon lòt kont" });
-      return;
+    const [existingUser] = await db.select().from(usersTable).where(eq(usersTable.id, id)).limit(1);
+    if (!existingUser) { res.status(404).json({ error: "User not found" }); return; }
+    if (typeof patch.phone === "string") {
+      // Do not allow the generic profile update to bypass the OTP flow.
+      if (patch.phone.trim() !== (existingUser.phone ?? "").trim()) {
+        res.status(409).json({ error: "Use the phone change verification flow.", code: "PHONE_VERIFICATION_REQUIRED" });
+        return;
+      }
+      delete patch.phone; // Old clients may send the existing number unchanged.
     }
-    throw err;
+    if (Object.keys(patch).length === 0) { res.json(formatUser(existingUser)); return; }
+    const [user] = await db.update(usersTable).set(patch).where(eq(usersTable.id, id)).returning();
+    if (!user) { res.status(404).json({ error: "User not found" }); return; }
+    if (patch.avatar && patch.avatar !== existingUser?.avatar) {
+      void import("../lib/mediaReviewService").then(({ enqueueMediaReview }) =>
+        enqueueMediaReview({
+          ownerId: id,
+          scope: "profile_avatar",
+          entityId: id,
+          assetUrl: String(patch.avatar),
+          mediaType: "image",
+        }),
+      ).catch(() => {});
+    }
+    res.json(formatUser(user));
+  } catch (err) {
+    req.log?.error?.({ err, id }, "PUT /users/:id failed");
+    res.status(500).json({ error: "Internal server error" });
   }
 });
 
-router.get("/users/:id/listings", optionalAuth, async (req, res): Promise<void> => {
-  const rawId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
-  const id = parseInt(rawId, 10);
+async function respondWithUserListings(req: any, res: any, id: number): Promise<void> {
   const isOwner = req.userId === id;
   const isAdmin = req.user?.isAdmin || req.user?.isSuperAdmin;
   const conditions = [eq(listingsTable.sellerId, id)];
@@ -392,12 +550,30 @@ router.get("/users/:id/listings", optionalAuth, async (req, res): Promise<void> 
     )` as any);
   }
   if (!isOwner && !isAdmin) {
+    // Public shop cards must open. Sold, removed, unapproved, and out-of-stock
+    // rows currently 404 on GET /listings/:id and render as "unavailable".
+    conditions.push(eq(listingsTable.status, "available"));
     conditions.push(eq(listingsTable.moderationStatus, "approved"));
-    // Mirror the detail-endpoint's country isolation: a logged-in user with a
-    // known country must only see listings whose country matches their own,
-    // so clicking a listing card never produces a "Listing not found" 404.
-    if (req.userId && req.user?.country) {
-      conditions.push(eq(listingsTable.country!, req.user.country));
+    conditions.push(
+      sql`coalesce(${listingsTable.lifecycleStatus}, 'published') NOT IN ('suspended', 'archived')`,
+    );
+    conditions.push(
+      or(isNull(listingsTable.stockQuantity), gt(listingsTable.stockQuantity, 0)) as any,
+    );
+    conditions.push(publicListingNotQaSql() as any);
+    // Prefer the shopper's selected storefront country (?country=), then profile.
+    // Exact profile equality used to miss aliases (HT vs Haiti) and guests saw
+    // every country, so tapping a card produced 403/404 on the product page.
+    const requestedCountry = canonicalizeMarketplaceCountry(
+      typeof req.query?.country === "string" ? req.query.country : "",
+    );
+    const profileCountry = canonicalizeMarketplaceCountry(req.user?.country);
+    const shopCountry =
+      requestedCountry && requestedCountry !== "__ALL__" && requestedCountry.toLowerCase() !== "all"
+        ? requestedCountry
+        : profileCountry;
+    if (shopCountry && shopCountry !== "__ALL__" && shopCountry.toLowerCase() !== "all") {
+      conditions.push(marketplaceCountrySqlCondition(listingsTable.country, shopCountry) as any);
     }
   }
   const rows = await db.select().from(listingsTable)
@@ -420,6 +596,19 @@ router.get("/users/:id/listings", optionalAuth, async (req, res): Promise<void> 
       : formatted;
   });
   res.json(listings);
+}
+
+router.get("/users/me/listings", requireAuth, async (req, res): Promise<void> => {
+  await respondWithUserListings(req, res, req.userId!);
+});
+
+router.get("/users/:id/listings", optionalAuth, async (req, res): Promise<void> => {
+  const rawId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  if (!/^\d+$/.test(String(rawId ?? ""))) {
+    res.status(404).json({ error: "User not found" });
+    return;
+  }
+  await respondWithUserListings(req, res, parseInt(rawId, 10));
 });
 
 router.get("/users/:id/reviews", async (req, res): Promise<void> => {
@@ -458,6 +647,12 @@ router.post("/users/:id/follow", requireAuth, async (req, res): Promise<void> =>
   if (inserted) {
     await db.update(usersTable).set({ followerCount: sql`${usersTable.followerCount} + 1` }).where(eq(usersTable.id, followingId));
     await db.update(usersTable).set({ followingCount: sql`${usersTable.followingCount} + 1` }).where(eq(usersTable.id, req.userId!));
+    await db.insert(notificationsTable).values({
+      userId: followingId,
+      actorId: req.userId!,
+      type: "follow",
+      isRead: false,
+    }).catch(() => {});
   }
   res.json({ message: "Following" });
 });

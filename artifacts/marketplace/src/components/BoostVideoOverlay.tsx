@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { useLocation } from "wouter";
 import { useTranslation } from "react-i18next";
 import { X } from "lucide-react";
+import { silenceOtherDocumentVideos } from "@/lib/promoVideoPlayerController";
 import {
   isAudioUnlocked,
   setAudioUnlocked,
@@ -450,6 +451,7 @@ export default function BoostVideoOverlay({
               playsInline
               preload="auto"
               loop={false}
+              onPlay={() => silenceOtherDocumentVideos(videoRef.current)}
               onEnded={onClose}
               onLoadedData={() => setVideoFailed(false)}
               onError={() => setVideoFailed(true)}

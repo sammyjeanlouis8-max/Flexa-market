@@ -64,6 +64,13 @@ describe("canonical staff authorization", () => {
     expect(hasFinanceAdminAccess({ ...baseUser, role: "admin", isAdmin: true })).toBe(true);
     expect(hasFinanceAdminAccess({ ...baseUser, role: "superadmin", isSuperAdmin: true })).toBe(true);
   });
+
+  it("elevates role=admin + isSuperAdmin to superadmin for /admin/me parity", () => {
+    const sa = { ...baseUser, role: "admin", isAdmin: true, isSuperAdmin: true };
+    expect(getRole(sa)).toBe("superadmin");
+    expect(hasRole(sa, "superadmin")).toBe(true);
+    expect(hasFinanceAdminAccess(sa)).toBe(true);
+  });
 });
 
 describe("moderator geographic scope", () => {

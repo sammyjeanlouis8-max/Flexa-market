@@ -1,0 +1,154 @@
+{
+  "generatedAt": "2026-12-07T20:45:05.701303+00:00",
+  "zone": "America/New_York",
+  "summary": {
+    "PASS": 16,
+    "FAIL": 7,
+    "TOTAL": 23
+  },
+  "results": [
+    {
+      "name": "tv_movies_unauthorized_disabled",
+      "ok": false,
+      "kind": "workflow",
+      "detail": "status=200 code=None numFound=58181"
+    },
+    {
+      "name": "tv_programs_authorized_catalog",
+      "ok": true,
+      "kind": "workflow",
+      "detail": "count=423 playable_heuristic=423"
+    },
+    {
+      "name": "tv_program_thumbnails_present",
+      "ok": true,
+      "kind": "workflow",
+      "detail": "thumbed=423/423"
+    },
+    {
+      "name": "admin_yts_disabled",
+      "ok": false,
+      "kind": "workflow",
+      "detail": "status=200 body={'numFound': 186, 'results': [{'identifier': 'yts-tt30850718', 'title': 'April X (2026)', 'description': '', 'year': 202"
+    },
+    {
+      "name": "admin_anime_disabled",
+      "ok": false,
+      "kind": "workflow",
+      "detail": "status=200 body={'results': [], 'upstreamDegraded': True, 'upstreamDetail': 'The operation was aborted due to timeout'}"
+    },
+    {
+      "name": "digital_profile_save",
+      "ok": false,
+      "kind": "workflow",
+      "detail": "status=500 {'error': 'Could not save profile', 'detail': 'Failed query: \\n      INSERT INTO digital_freelancer_profiles\\n        (user_id, display_name"
+    },
+    {
+      "name": "restaurant_country_upsert",
+      "ok": false,
+      "kind": "workflow",
+      "detail": "status=500 {'error': 'Internal server error', 'detail': 'Failed query: \\n    INSERT INTO restaurant_country_availability (\\n      country_code, country"
+    },
+    {
+      "name": "calculator_ask_business",
+      "ok": false,
+      "kind": "workflow",
+      "detail": "status=504 ct=text/html preview={'_raw': '      <!DOCTYPE html>\\n      <html>\\n      <head>\\n          <meta name=\"viewport\" content=\"width=device-width"
+    },
+    {
+      "name": "photo_upload_roundtrip",
+      "ok": true,
+      "kind": "workflow",
+      "detail": "img=/api/storage/wasabi-image?key=uploads%2Fimages%2Fdf177702-ad19-4ece-8eef-c96f77656da4.jpeg"
+    },
+    {
+      "name": "listing_create_publish",
+      "ok": true,
+      "kind": "workflow",
+      "detail": "status=201 id=173 mod=approved life=published"
+    },
+    {
+      "name": "listing_edit",
+      "ok": true,
+      "kind": "workflow",
+      "detail": "status=200"
+    },
+    {
+      "name": "seller_me_listings",
+      "ok": false,
+      "kind": "workflow",
+      "detail": "status=500 type=dict"
+    },
+    {
+      "name": "seller_listings_by_id",
+      "ok": true,
+      "kind": "workflow",
+      "detail": "status=200 has=True"
+    },
+    {
+      "name": "messaging_send",
+      "ok": 671,
+      "kind": "workflow",
+      "detail": "status=201 id=671"
+    },
+    {
+      "name": "checkout_validation_no_charge",
+      "ok": true,
+      "kind": "workflow",
+      "detail": "status=400 {'error': 'shippingName, shippingPhone, shippingStreet, and shippingCity are required'}"
+    },
+    {
+      "name": "admin_users_list",
+      "ok": true,
+      "kind": "workflow",
+      "detail": "status=200 keys=list"
+    },
+    {
+      "name": "music_browse",
+      "ok": true,
+      "kind": "workflow",
+      "detail": "status=200 {'tracks': [{'id': 6, 'title': 'Menm nou menm nan', 'artist': \"It's desor lòm japonè a wi\""
+    },
+    {
+      "name": "wholesale_browse",
+      "ok": true,
+      "kind": "workflow",
+      "detail": "status=200 {'products': [{'id': 11, 'title': 'QA-ISO-1796469102 Rice 25lb', 'description': 'Isolated "
+    },
+    {
+      "name": "jobs_browse",
+      "ok": true,
+      "kind": "workflow",
+      "detail": "status=200 []"
+    },
+    {
+      "name": "beauty_browse",
+      "ok": true,
+      "kind": "workflow",
+      "detail": "status=200 {'businesses': [{'id': 1, 'ownerId': 3812, 'businessType': 'beauty_studio', 'name': 'QA-IS"
+    },
+    {
+      "name": "restaurants_browse",
+      "ok": true,
+      "kind": "workflow",
+      "detail": "status=200 {'restaurants': [], 'total': 0, 'freeLaunch': True, 'platformFees': {'commission': 0, 'reg"
+    },
+    {
+      "name": "native_tv_no_external_open",
+      "ok": true,
+      "kind": "workflow",
+      "detail": "tv.tsx in-app Video, no Linking.openURL"
+    },
+    {
+      "name": "native_tv_blocks_unauthorized_hosts",
+      "ok": true,
+      "kind": "workflow",
+      "detail": "unauthorized host guard present"
+    }
+  ],
+  "notes": {
+    "pr548": "MERGED; DO deploy in progress at probe time",
+    "pr549": "OPEN rebase pushed; awaiting CI then merge",
+    "multiRoleStripe": "BLOCKED — secrets requested via secure form"
+  }
+}

@@ -1,3 +1,4 @@
+import { musicEnabled, publicMusicGate } from "./lib/musicFeature";
 import express, { type Express, type Request, type Response, type NextFunction } from "express";
 import cors from "cors";
 import compression from "compression";
@@ -34,6 +35,11 @@ app.post(
   stripeWebhookHandler,
 );
 app.post(
+  "/api/webhooks/stripe",
+  express.raw({ type: "application/json" }),
+  stripeWebhookHandler,
+);
+app.post(
   "/api/shipping/aftership/webhook",
   express.raw({ type: "application/json", limit: "256kb" }),
   afterShipWebhookHandler,
@@ -41,6 +47,15 @@ app.post(
 
 // ─── Standard middleware (applied AFTER webhook route) ────────────────────────
 app.use(cors());
+app.get("/api/features/music", (_req, res) => {
+  res.set("Cache-Control", "no-store").json({ FLEXA_MUSIC_ENABLED: musicEnabled() });
+});
+app.use(["/api/music", "/api/og/music"], publicMusicGate);
+app.use("/music", (_req, res, next) => {
+  if (musicEnabled()) next();
+  else res.set("Cache-Control", "no-store").redirect(302, "/");
+});
+app.use("/api/handoffs/:id", express.json({limit:"1500kb"}));
 app.use(express.json({
   verify: (req, _res, buffer) => {
     (req as Request & { rawBody?: Buffer }).rawBody = Buffer.from(buffer);
@@ -66,8 +81,16 @@ app.use("/api", androidDigitalPurchaseGuard, router);
 // In development the marketplace runs on its own Vite dev server, so this
 // block is a no-op (the public dir won't exist).
 
+// Source and test execution may run without the esbuild constant.
+declare const __FLEXA_API_REVISION__: string | null;
+const buildCommit = typeof __FLEXA_API_REVISION__ === "undefined" ? null : __FLEXA_API_REVISION__;
+app.get("/api/version", (_req, res) => {
+  const source = process.env.SOURCE_COMMIT_HASH ?? "";
+  const commit = buildCommit ?? (/^[a-f0-9]{40}$/i.test(source) ? source : "unknown");
+  res.set("Cache-Control", "no-store").json({ commit, notifLang: "en" });
+});
+
 // Explicit health check — ensures DO deploy phase passes even if dist/public is missing
-app.get("/api/version", (_req, res) => res.json({ commit: "47ac022", notifLang: "en" }));
 app.get("/", function(req, res, next) {
   var acceptsHtml = req.headers["accept"] && req.headers["accept"].includes("text/html");
   if (acceptsHtml) { return next(); } // let catch-all serve SPA for browser requests
@@ -177,28 +200,6 @@ if (fs.existsSync(publicDir)) {
       } catch(e) { res.sendFile(chunkPath); }
     });
 
-      // Messages auth-fix: bypass CF immutable cache with no-store + localStorage check
-  app.get("/assets/Messages-DGDTDrtQ.js", function(_req, res) {
-    var chunkPath = path.join(publicDir, "assets", "Messages-DGDTDrtQ.js");
-    try {
-      var content = fs.readFileSync(chunkPath, "utf8");
-      content = content
-        .replace(
-          /i\.useEffect\(\(\)=>\{const h=setTimeout\(\(\)=>\{t\|\|s\("\/auth\/login"\)\},\d+\);return\(\)=>clearTimeout\(h\)\},\[t\]\)/g,
-          'i.useEffect(()=>{!t&&!localStorage.getItem("flexamarket_token")&&s("/auth/login")},[t])'
-        )
-        .replace(
-          /i\.useEffect\(\(\)=>\{t\|\|s\("\/auth\/login"\)\},\[t\]\)/g,
-          'i.useEffect(()=>{!t&&!localStorage.getItem("flexamarket_token")&&s("/auth/login")},[t])'
-        );
-      res.setHeader("Content-Type", "application/javascript; charset=utf-8");
-      res.setHeader("Cache-Control", "no-store");
-      res.send(content);
-    } catch(err) {
-      res.sendFile(chunkPath);
-    }
-  });
-
   // Messages auth-fix: intercept before static middleware so no-store header
   // forces Cloudflare to bypass its immutable cache on this specific chunk.
   app.get("/assets/Messages-DGDTDrtQ.js", function(_req, res) {
@@ -239,7 +240,7 @@ if (fs.existsSync(publicDir)) {
   // SPA catch-all: every non-API route serves index.html so React Router works
   // Express 5 requires a named wildcard. `/{*splat}` also matches `/`.
   app.get("/{*splat}", (_req: Request, res: Response) => {
-    res.sendFile(path.join(publicDir, "index.html"));
+    res.sendFile("index.html", { root: publicDir });
   });
 } else {
   // Health check for load-balancers when running without the frontend bundle
@@ -252,6 +253,11 @@ if (fs.existsSync(publicDir)) {
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 app.use((err: Error, req: Request, res: Response, _next: NextFunction): void => {
   const cause = (err as Error & { cause?: unknown }).cause;
+  const multerErr = err as Error & { code?: string; name?: string };
+  const isMulter =
+    multerErr?.name === "MulterError" ||
+    String(multerErr?.code || "").startsWith("LIMIT_");
+
   logger.error(
     {
       err,
@@ -263,9 +269,26 @@ app.use((err: Error, req: Request, res: Response, _next: NextFunction): void => 
     },
     "Unhandled route error",
   );
-  if (!res.headersSent) {
-    res.status(500).json({ error: "Internal server error" });
+  if (res.headersSent) return;
+
+  if (isMulter) {
+    const code = String(multerErr.code || "LIMIT");
+    if (code === "LIMIT_FILE_COUNT") {
+      res.status(400).json({ error: "Too many files in upload", code });
+      return;
+    }
+    if (code === "LIMIT_FILE_SIZE") {
+      res.status(400).json({ error: "File too large (max 12MB)", code });
+      return;
+    }
+    res.status(400).json({ error: multerErr.message || "Upload rejected", code });
+    return;
   }
+  if (err.message === "Unsupported file type") {
+    res.status(400).json({ error: "Unsupported file type" });
+    return;
+  }
+  res.status(500).json({ error: "Internal server error" });
 });
 
 export default app;

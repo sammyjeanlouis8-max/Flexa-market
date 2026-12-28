@@ -4,6 +4,7 @@
  */
 
 import { Router } from "express";
+import { routeParam } from "../lib/routeParams";
 import { and, eq, sql } from "drizzle-orm";
 import {
   db,
@@ -46,7 +47,7 @@ async function loadVideoListing(id: number) {
  * Body: { reason: string, notes?: string }
  */
 router.post("/admin/videos/:id/reject", requireRole("moderator"), async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   if (!Number.isFinite(id)) {
     res.status(400).json({ error: "Invalid video id" });
     return;
@@ -150,7 +151,7 @@ router.post("/admin/videos/:id/reject", requireRole("moderator"), async (req, re
  * Body: { confirmTitle?: string } optional match of listing title.
  */
 router.post("/admin/videos/:id/delete", requireRole("moderator"), async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   if (!Number.isFinite(id)) {
     res.status(400).json({ error: "Invalid video id" });
     return;

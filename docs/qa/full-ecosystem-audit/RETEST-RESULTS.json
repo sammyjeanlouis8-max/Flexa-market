@@ -1,0 +1,77 @@
+{
+  "date": "2026-12-05T02:31:00Z",
+  "platform_note": "Expo web + Vite only — not real iOS/Android binaries",
+  "pre_fix_smoke": {
+    "total": 65,
+    "pass_including_gates": 37,
+    "fail": 28,
+    "root_cause": "Web SPA crash: RestaurantCategoryPage undefined + native /login dead path"
+  },
+  "post_fix_retest": [
+    {
+      "kind": "web",
+      "route": "/",
+      "status": "PASS",
+      "shot": "retest-web-home.png"
+    },
+    {
+      "kind": "web",
+      "route": "/restaurant",
+      "status": "PASS",
+      "shot": "retest-web-restaurant.png"
+    },
+    {
+      "kind": "web",
+      "route": "/beauty",
+      "status": "PASS",
+      "shot": "retest-web-beauty.png"
+    },
+    {
+      "kind": "web",
+      "route": "/services",
+      "status": "PASS",
+      "shot": "retest-web-services.png"
+    },
+    {
+      "kind": "web",
+      "route": "/wholesale",
+      "status": "PASS",
+      "shot": "retest-web-wholesale.png"
+    },
+    {
+      "kind": "web",
+      "route": "/autoparts",
+      "status": "PASS",
+      "shot": "retest-web-autoparts.png"
+    },
+    {
+      "kind": "native-expo-web",
+      "route": "/restaurant/add",
+      "status": "PASS_GATE",
+      "note": "Redirects to /auth/login (auth required)",
+      "shot": "retest-native-rest-add.png"
+    },
+    {
+      "kind": "native-expo-web",
+      "route": "/login",
+      "status": "PASS",
+      "note": "Alias redirects to /auth/login",
+      "shot": "retest-native-login-alias.png"
+    }
+  ],
+  "tooling": {
+    "expo_doctor": "18/18 PASS",
+    "mobile_tsc": "PASS",
+    "i18n_wallet_permissions_tests": "3/3 PASS",
+    "pr_378_ci": "PASS on 905a12ff"
+  },
+  "inventory": {
+    "native_routes": 239,
+    "web_routes": 317
+  },
+  "go_no_go": {
+    "internal_testing_builds": "NO-GO until #378 + this PR merge and owner authorizes EAS",
+    "public_production": "NO-GO — no real iOS/Android evidence",
+    "merge_integration": "GO conditional — merge #378 then this audit PR into signin tip"
+  }
+}

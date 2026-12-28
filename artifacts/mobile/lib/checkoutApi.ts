@@ -98,16 +98,11 @@ async function readJson(res: Response): Promise<any> {
   }
 }
 
-export async function fetchWalletBalance(opts: AuthOpts): Promise<WalletBalance> {
-  const res = await authedFetch("/wallet/balance", opts);
-  const data = await readJson(res);
-  if (!res.ok) throw new Error(data.error || `Wallet balance failed (${res.status})`);
-  return {
-    balanceUsd: Number(data.balanceUsd ?? 0),
-    availableUsd: Number(data.availableUsd ?? data.balanceUsd ?? 0),
-    promoBalance: Number(data.promoBalance ?? 0),
-    currency: "USD",
-  };
+/** CORE-014: native wallet balance must not be callable from checkout. */
+export async function fetchWalletBalance(_opts: AuthOpts): Promise<WalletBalance> {
+  throw new Error(
+    "Wallet is not available in the native app. Use Stripe for marketplace checkout.",
+  );
 }
 
 /**

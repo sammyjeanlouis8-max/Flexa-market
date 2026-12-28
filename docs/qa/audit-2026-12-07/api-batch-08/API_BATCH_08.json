@@ -1,0 +1,509 @@
+{
+  "generatedAt": "2026-12-07T19:19:36.312064+00:00",
+  "batch": "API_BATCH_08",
+  "counts": {
+    "PASS": 58,
+    "FAIL": 4
+  },
+  "total": 62,
+  "stripeMode": "live",
+  "liveShaExpectation": "e16e3e4 (#538) until tip deploy",
+  "results": [
+    {
+      "id": "/admin/home-banners",
+      "path": "/admin/home-banners",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 82,
+      "notes": "{\"banners\": []}"
+    },
+    {
+      "id": "/admin/media-reviews",
+      "path": "/admin/media-reviews",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 165,
+      "notes": "{\"reviews\": [{\"id\": 11, \"scope\": \"listing_image\", \"entityId\": 171, \"assetUrl\": \"https://flexamarket.com/api/storage/wasa"
+    },
+    {
+      "id": "/admin/appeals",
+      "path": "/admin/appeals",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 78,
+      "notes": "[]"
+    },
+    {
+      "id": "/admin/reports?limit=5",
+      "path": "/admin/reports",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 79,
+      "notes": "[]"
+    },
+    {
+      "id": "/admin/boosts",
+      "path": "/admin/boosts",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 153,
+      "notes": "[{\"id\": 117, \"plan\": \"7day\", \"price\": 2, \"paymentMethod\": \"wallet\", \"paymentStatus\": \"draft\", \"paymentRef\": null, \"expir"
+    },
+    {
+      "id": "/admin/commission/method-rates",
+      "path": "/admin/commission/method-rates",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 69,
+      "notes": "{\"moncash\": 0.07, \"stripe\": 0.07, \"minRate\": 0.05, \"maxRate\": 0.5, \"defaults\": {\"moncash\": 0.07, \"stripe\": 0.07}}"
+    },
+    {
+      "id": "/admin/finance/reconciliation",
+      "path": "/admin/finance/reconciliation",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 77,
+      "notes": "{\"days\": 30, \"since\": \"2026-11-07T19:19:28.990Z\", \"generatedAt\": \"2026-12-07T19:19:29.008Z\", \"note\": \"Sums are native re"
+    },
+    {
+      "id": "/admin/fraud/events",
+      "path": "/admin/fraud/events",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 80,
+      "notes": "{\"events\": [], \"total\": 0, \"page\": 1, \"limit\": 40}"
+    },
+    {
+      "id": "/admin/fraud/rules",
+      "path": "/admin/fraud/rules",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 90,
+      "notes": "{\"rules\": [{\"id\": 6, \"country\": null, \"rule_key\": \"auto_suspend_threshold\", \"rule_value\": \"80\", \"description\": \"Risk sco"
+    },
+    {
+      "id": "/admin/loans",
+      "path": "/admin/loans",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 70,
+      "notes": "{\"applications\": [], \"total\": 0, \"scopeCountries\": [\"All\"]}"
+    },
+    {
+      "id": "/admin/logs",
+      "path": "/admin/logs",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 179,
+      "notes": "[{\"id\": 187, \"adminId\": 3815, \"adminName\": \"QA Driver 9bb2\", \"adminAvatar\": null, \"action\": \"trust_user\", \"targetType\": "
+    },
+    {
+      "id": "/admin/music",
+      "path": "/admin/music",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 95,
+      "notes": "{\"tracks\": [{\"id\": 23, \"title\": \"All white\", \"artist\": \"Stanleyg ft benkelody\", \"album\": null, \"genre\": \"Rap Krey\\u00f2l"
+    },
+    {
+      "id": "/admin/music/artists",
+      "path": "/admin/music/artists",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 81,
+      "notes": "{\"artists\": [{\"name\": \"Desor feat Stanley-G\", \"user_id\": 49, \"user_name\": \"It's desor l\\u00f2m japon\\u00e8 a wi\", \"user_"
+    },
+    {
+      "id": "/admin/music/stats",
+      "path": "/admin/music/stats",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 64,
+      "notes": "{\"summary\": {\"total_tracks\": 20, \"total_valid_impressions\": 144, \"total_paid_out\": \"0\", \"total_estimated\": \"0\"}, \"daily\""
+    },
+    {
+      "id": "/admin/promo/campaign",
+      "path": "/admin/promo/campaign",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 84,
+      "notes": "{\"enabled\": true, \"threshold\": 20, \"bonusAmount\": 1, \"campaignActive\": false, \"campaignMultiplier\": 2, \"campaignEndsAt\":"
+    },
+    {
+      "id": "/admin/recharge-cards",
+      "path": "/admin/recharge-cards",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 63,
+      "notes": "{\"cards\": [{\"id\": 1, \"code\": \"FM-MRMW-NN6H\", \"amountUsd\": 5, \"status\": \"active\", \"batchId\": \"AGENT-2-1780186809430\", \"ex"
+    },
+    {
+      "id": "/admin/referrals",
+      "path": "/admin/referrals",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 62,
+      "notes": "{\"referrals\": [{\"id\": 5, \"referrerId\": 6, \"referredUserId\": 2561, \"status\": \"verified\", \"pointsAwarded\": 10, \"isFlagged\""
+    },
+    {
+      "id": "/admin/returns",
+      "path": "/admin/returns",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 76,
+      "notes": "{\"returns\": [], \"total\": 0, \"page\": 1, \"limit\": 20}"
+    },
+    {
+      "id": "/admin/seller-payout-accounts",
+      "path": "/admin/seller-payout-accounts",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 65,
+      "notes": "[{\"id\": 27, \"userId\": 2580, \"moncashNumber\": \"50942292126\", \"moncashVerified\": false, \"moncashVerifiedAt\": null, \"moncas"
+    },
+    {
+      "id": "/admin/seller-payouts",
+      "path": "/admin/seller-payouts",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 61,
+      "notes": "[]"
+    },
+    {
+      "id": "/admin/stripe/commission",
+      "path": "/admin/stripe/commission",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 64,
+      "notes": "{\"commissionRate\": 0.07, \"commissionPercent\": 7.000000000000001}"
+    },
+    {
+      "id": "/admin/stripe/transactions?limit=5",
+      "path": "/admin/stripe/transactions",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 68,
+      "notes": "{\"transactions\": [{\"id\": 73, \"userId\": 23, \"listingId\": 4, \"type\": \"purchase\", \"amount\": 60, \"currency\": \"USD\", \"payment"
+    },
+    {
+      "id": "/admin/stripe/vendors?limit=5",
+      "path": "/admin/stripe/vendors",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 59,
+      "notes": "[{\"id\": 3815, \"name\": \"QA Driver 9bb2\", \"email\": \"[REDACTED_EMAIL]\", \"country\": \"Haiti\", \"stripeA"
+    },
+    {
+      "id": "/admin/subscriptions",
+      "path": "/admin/subscriptions",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 69,
+      "notes": "[{\"sub\": {\"id\": 51, \"userId\": 2, \"plan\": \"premium\", \"status\": \"expired\", \"startedAt\": \"2026-10-01T22:23:04.550Z\", \"expir"
+    },
+    {
+      "id": "/admin/support/analytics",
+      "path": "/admin/support/analytics",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 242,
+      "notes": "{\"total\": 13, \"open\": 13, \"newTickets\": 13, \"pendingFirstResponse\": 7, \"activeTickets\": 0, \"waitingForCustomer\": 0, \"clo"
+    },
+    {
+      "id": "/admin/transfers",
+      "path": "/admin/transfers",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 66,
+      "notes": "{\"transfers\": [{\"id\": 18, \"amountUsd\": 4, \"feeUsd\": 0.2, \"netAmountUsd\": 3.8, \"status\": \"completed\", \"isInternational\": "
+    },
+    {
+      "id": "/admin/translation-settings",
+      "path": "/admin/translation-settings",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 70,
+      "notes": "{\"enabled\": true, \"stats\": {\"total\": 4, \"today\": 0, \"thisMonth\": 0}}"
+    },
+    {
+      "id": "/admin/tv/programs",
+      "path": "/admin/tv/programs",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 438,
+      "notes": "{\"programs\": [{\"id\": 450, \"title\": \"I Stopped Loving Him Eight Years Ago\", \"description\": \"\\ud83e\\udde1\\ud83c\\udf4f \\ud8"
+    },
+    {
+      "id": "/admin/tv/series",
+      "path": "/admin/tv/series",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 78,
+      "notes": "{\"series\": [{\"id\": 17, \"title\": \"Ars\\u00e8ne Lupin\", \"description\": \"The adventures of the iconic gentleman-burglar, loo"
+    },
+    {
+      "id": "/admin/usdt-wallet",
+      "path": "/admin/usdt-wallet",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 72,
+      "notes": "{\"address\": \"\"}"
+    },
+    {
+      "id": "/admin/vehicle-images",
+      "path": "/admin/vehicle-images",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 55,
+      "notes": "{\"images\": []}"
+    },
+    {
+      "id": "/autoparts/products/search?q=filter&limit=5&country=Haiti",
+      "path": "/autoparts/products/search",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 474,
+      "notes": "{\"catalog\": [], \"listings\": [], \"categoryId\": null, \"categorySlug\": null, \"empty\": true}"
+    },
+    {
+      "id": "/beauty/services?limit=5",
+      "path": "/beauty/services",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 70,
+      "notes": "{\"_raw\": \"<!DOCTYPE html>\\n<html lang=\\\"en\\\">\\n<head>\\n<meta charset=\\\"utf-8\\\">\\n<title>Error</title>\\n</head>\\n<body>\\n"
+    },
+    {
+      "id": "/jobs?limit=5",
+      "path": "/jobs",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 54,
+      "notes": "[]"
+    },
+    {
+      "id": "/music/tracks?limit=5",
+      "path": "/music/tracks",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 85,
+      "notes": "{\"tracks\": [{\"id\": 6, \"title\": \"Menm nou menm nan\", \"artist\": \"It's desor l\\u00f2m japon\\u00e8 a wi\", \"album\": null, \"ge"
+    },
+    {
+      "id": "/music/playlists",
+      "path": "/music/playlists",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 85,
+      "notes": "{\"playlists\": []}"
+    },
+    {
+      "id": "/music/personalized",
+      "path": "/music/personalized",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 66,
+      "notes": "{\"tracks\": [{\"id\": 6, \"title\": \"Menm nou menm nan\", \"artist\": \"It's desor l\\u00f2m japon\\u00e8 a wi\", \"album\": null, \"ge"
+    },
+    {
+      "id": "/restaurants?limit=5&country=Haiti",
+      "path": "/restaurants",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 98,
+      "notes": "{\"restaurants\": [], \"total\": 0, \"freeLaunch\": true, \"platformFees\": {\"commission\": 0, \"registrationFee\": 0, \"monthlySubs"
+    },
+    {
+      "id": "/services/categories",
+      "path": "/services/categories",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 712,
+      "notes": "{\"categories\": [{\"id\": 1, \"kind\": \"local\", \"slug\": \"plumbing\", \"nameEn\": \"Plumbing\", \"nameFr\": \"Plomberie\", \"nameHt\": \"P"
+    },
+    {
+      "id": "/wholesale/products?limit=5",
+      "path": "/wholesale/products",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 119,
+      "notes": "{\"products\": [{\"id\": 11, \"title\": \"QA-ISO-1796469102 Rice 25lb\", \"description\": \"Isolated QA wholesale product\", \"unitPr"
+    },
+    {
+      "id": "/listings?limit=5",
+      "path": "/listings",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 510,
+      "notes": "{\"listings\": [{\"id\": 58, \"title\": \"men senti elektrik pou kase vant move move\", \"description\": \"Senti masaj ak sip\\u00f2"
+    },
+    {
+      "id": "/favorites?limit=5",
+      "path": "/favorites",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 110,
+      "notes": "[{\"id\": 102, \"title\": \"4-Pack Men's Polyester Micro-Elastic Breathable Muscle Tank Tops, Durable Fitness Apparel for All"
+    },
+    {
+      "id": "/boost/methods",
+      "path": "/boost/methods",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 59,
+      "notes": "{\"country\": \"Haiti\", \"allowedMethods\": [\"wallet\", \"moncash\", \"natcash\"], \"haitiDepartments\": [\"Ouest\", \"Sud-Est\", \"Nord\""
+    },
+    {
+      "id": "/boost/my-active",
+      "path": "/boost/my-active",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 92,
+      "notes": "{\"boosts\": [{\"listingId\": 32, \"title\": \"tshot for man\", \"price\": 25, \"thumbnail\": \"https://res.cloudinary.com/dvkbgodbk/"
+    },
+    {
+      "id": "/notifications?limit=5",
+      "path": "/notifications",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 120,
+      "notes": "[{\"id\": 2924, \"type\": \"media_review_delay\", \"isRead\": false, \"listingId\": null, \"referenceId\": 11, \"commentId\": null, \"a"
+    },
+    {
+      "id": "/conversations?limit=5",
+      "path": "/conversations",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 104,
+      "notes": "[{\"id\": 79, \"listingId\": 73, \"listingTitle\": \"\\ud83c\\udf2c\\ufe0f Ventilateur Oscillant Rechargeable 5400mAh USB-C \\u2013"
+    },
+    {
+      "id": "/categories",
+      "path": "/categories",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 73,
+      "notes": "[{\"id\": 76, \"name\": \"Appliances\", \"slug\": \"appliances\", \"icon\": \"\\u26a1\", \"listingCount\": 6, \"parentId\": null, \"commissi"
+    },
+    {
+      "id": "/stats/home",
+      "path": "/stats/home",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 155,
+      "notes": "{\"totalListings\": 64, \"totalUsers\": 113, \"categoryCounts\": [{\"category\": \"Phones & Tablets\", \"count\": 0}, {\"category\": \""
+    },
+    {
+      "id": "/stripe/config",
+      "path": "/stripe/config",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 49,
+      "notes": "{\"publishableKey\": \"pk_live_51PeQECBF82J2l2BPlrMgfOTQssKLt1ncORSujq7Aeg7kLH0Hk39uOWxq0pfOZTZPtjDDmJGyqrzoXsNJ5ghCO5jw00c"
+    },
+    {
+      "id": "/stripe/connect/status",
+      "path": "/stripe/connect/status",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 483,
+      "notes": "{\"stripeAccountId\": \"acct_1UG1RaPmXvu1Yna8\", \"stripeAccountStatus\": \"active\", \"chargesEnabled\": true, \"payoutsEnabled\": "
+    },
+    {
+      "id": "/wallet/balance",
+      "path": "/wallet/balance",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 133,
+      "notes": "{\"balanceUsd\": 9997556, \"availableUsd\": 9997554.5, \"minReservedUsd\": 1.5, \"securityBalance\": 0, \"firstRechargeDone\": tru"
+    },
+    {
+      "id": "/auth/me",
+      "path": "/auth/me",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 51,
+      "notes": "{\"id\": 1, \"name\": \"Fanfan\", \"email\": \"[REDACTED_TEST_EMAIL]\", \"eulaAcceptedAt\": \"2026-12-07T19:19:28.262Z\", \"eulaVers"
+    },
+    {
+      "id": "/users/me",
+      "path": "/users/me",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 70,
+      "notes": "{\"id\": 1, \"name\": \"Fanfan\", \"avatar\": \"\", \"bio\": \"\", \"country\": \"Haiti\", \"location\": \"West Palm Beach\", \"state\": \"Florid"
+    },
+    {
+      "id": "/admin/wallet-monitor?limit=3",
+      "path": "/admin/wallet-monitor",
+      "status": 500,
+      "verdict": "FAIL",
+      "ms": 60,
+      "notes": "{\"error\": \"Server error\"}"
+    },
+    {
+      "id": "/admin/driver-reviews",
+      "path": "/admin/driver-reviews",
+      "status": 500,
+      "verdict": "FAIL",
+      "ms": 76,
+      "notes": "{\"error\": \"Internal server error\"}"
+    },
+    {
+      "id": "/admin/driver-tips",
+      "path": "/admin/driver-tips",
+      "status": 500,
+      "verdict": "FAIL",
+      "ms": 65,
+      "notes": "{\"error\": \"Internal server error\"}"
+    },
+    {
+      "id": "/admin/promo/codes",
+      "path": "/admin/promo/codes",
+      "status": 500,
+      "verdict": "FAIL",
+      "ms": 66,
+      "notes": "{\"error\": \"Internal server error\"}"
+    },
+    {
+      "id": "neg/admin/stats",
+      "path": "/admin/stats",
+      "status": 401,
+      "verdict": "PASS",
+      "ms": 42,
+      "notes": "unauth"
+    },
+    {
+      "id": "neg/admin/wallet-monitor",
+      "path": "/admin/wallet-monitor",
+      "status": 401,
+      "verdict": "PASS",
+      "ms": 48,
+      "notes": "unauth"
+    },
+    {
+      "id": "neg/admin/users",
+      "path": "/admin/users",
+      "status": 401,
+      "verdict": "PASS",
+      "ms": 88,
+      "notes": "unauth"
+    },
+    {
+      "id": "neg/wallet/balance",
+      "path": "/wallet/balance",
+      "status": 401,
+      "verdict": "PASS",
+      "ms": 82,
+      "notes": "unauth"
+    },
+    {
+      "id": "autoparts.guest",
+      "path": "/autoparts/products/search",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 564,
+      "notes": "guest"
+    }
+  ]
+}

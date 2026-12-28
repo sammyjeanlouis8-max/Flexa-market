@@ -1,4 +1,12 @@
+# fe-deploy: native-checkout-payment-integrity #357 20261204T145412Z
+# fe-deploy: autoparts-store-registration-fix #353 20261202T044122Z
 name: Deploy to DigitalOcean
+# fe-deploy: undeployed-good-agent-work #257 20261119T213547Z
+# fe-deploy: undeployed-good-agent-work #256,#255,#222,#213,#207,#204,#192,#167,#166,#144,#165
+# fe-deploy: native-chat-voice-attach #254 20261118T170712Z
+# fe-deploy: fix-chat-attach-voice #253 20261118T165623Z
+# fe-deploy: music-sponsored-ads #247 20261118T113507Z
+# fe-deploy: flexa-music-redesign #246 20261118T104800Z
 # fe-deploy: calculator-fit-no-scroll #218 20261111T002500Z
 # fe-deploy: video-profile-experience-219 20261110T234331Z
 # fe-deploy: boost-message-cta-english e95fecc1
@@ -27,9 +35,12 @@ on:
         type: boolean
         default: true
 
+# Tip deploys must win over stale queued runs. Rapid sequential merges previously
+# left forever-queued jobs (0 runners) + startup_failure with cancel-in-progress:false,
+# so main tip never reached DigitalOcean while /healthz stayed on an older SHA.
 concurrency:
-  group: digitalocean-deploy-${{ github.ref }}
-  cancel-in-progress: false
+  group: digitalocean-deploy-v2-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   deploy:
@@ -112,8 +123,9 @@ jobs:
           body="$(printf '%s\n' "$response" | sed '$d')"
           code="$(printf '%s\n' "$response" | tail -n1)"
           echo "DigitalOcean HTTP status: ${code}"
-          # Log only id/message keys if JSON; never dump unexpected payloads.
+          DEPLOY_ID=""
           if command -v jq >/dev/null 2>&1; then
+            DEPLOY_ID="$(printf '%s' "$body" | jq -r '.deployment.id // .id // empty' 2>/dev/null || true)"
             printf '%s' "$body" | jq -r '
               "DO response id: " + ((.id // .deployment.id // "n/a") | tostring),
               if .message then "DO message: " + (.message | tostring) else empty end
@@ -124,6 +136,75 @@ jobs:
             exit 1
           fi
           echo "DigitalOcean deployment request accepted for app ${DO_APP_ID}."
+          if [ -n "${DEPLOY_ID}" ]; then
+            echo "DEPLOY_ID=${DEPLOY_ID}" >> "$GITHUB_ENV"
+          fi
+
+      - name: Wait for DigitalOcean deployment + public healthz
+        if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && !inputs.dry_run) }}
+        env:
+          DO_API_TOKEN: ${{ secrets.DO_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          # Poll deployment phase (no secrets in logs). Then confirm public /api/healthz.
+          # Auth outages during App Platform cutovers map to client status 0 / 5xx.
+          DEPLOY_ID="${DEPLOY_ID:-}"
+          if [ -z "${DEPLOY_ID}" ]; then
+            echo "No DEPLOY_ID captured; skipping DO phase poll, checking public healthz only."
+          else
+            echo "Waiting for deployment ${DEPLOY_ID} to become ACTIVE..."
+            deadline=$((SECONDS + 1200))
+            phase="UNKNOWN"
+            while [ "$SECONDS" -lt "$deadline" ]; do
+              resp="$(curl -sS -w "\n%{http_code}" -X GET \
+                "https://api.digitalocean.com/v2/apps/${DO_APP_ID}/deployments/${DEPLOY_ID}" \
+                -H "Authorization: Bearer ${DO_API_TOKEN}" \
+                -H "Content-Type: application/json" || true)"
+              body="$(printf '%s\n' "$resp" | sed '$d')"
+              code="$(printf '%s\n' "$resp" | tail -n1)"
+              if [ "$code" = "200" ] && command -v jq >/dev/null 2>&1; then
+                phase="$(printf '%s' "$body" | jq -r '.deployment.phase // .phase // "UNKNOWN"' 2>/dev/null || echo UNKNOWN)"
+                echo "Deployment phase: ${phase}"
+                case "$phase" in
+                  ACTIVE) break ;;
+                  ERROR|CANCELED|SUPERSEDED)
+                    echo "::error::DigitalOcean deployment ended in phase ${phase}"
+                    exit 1
+                    ;;
+                esac
+              else
+                echo "Deployment poll HTTP ${code} (retrying)"
+              fi
+              sleep 20
+            done
+            if [ "$phase" != "ACTIVE" ]; then
+              echo "::error::Timed out waiting for DigitalOcean deployment ACTIVE (last phase=${phase})"
+              exit 1
+            fi
+          fi
+
+          echo "Probing https://flexamarket.com/api/healthz ..."
+          ok=0
+          for i in $(seq 1 30); do
+            hz="$(curl -sS -o /tmp/hz.json -w "%{http_code}" --max-time 15 \
+              https://flexamarket.com/api/healthz || echo ERR)"
+            echo "healthz attempt ${i}: HTTP ${hz}"
+            if [ "$hz" = "200" ]; then
+              # Body is only {status}; never log secrets.
+              if command -v jq >/dev/null 2>&1; then
+                st="$(jq -r '.status // empty' /tmp/hz.json 2>/dev/null || true)"
+                echo "healthz status field: ${st:-n/a}"
+              fi
+              ok=1
+              break
+            fi
+            sleep 10
+          done
+          if [ "$ok" != "1" ]; then
+            echo "::error::Public /api/healthz did not return 200 after deploy"
+            exit 1
+          fi
+          echo "Deploy health gate passed."
 
 # Trigger redeploy after DO_API_TOKEN rotation (no logic change).
 
@@ -246,3 +327,16 @@ jobs:
 
 # Owner requested fe deploy: Video Profile experience (#219) (2026-11-10).
 # force_build_20261110T234331Z_video_profile_experience
+
+# Owner authorized deploy: tout denye chanjman yo — #346 production finalization + #350 Smart Search (2026-12-02).
+# force_build_20261202T0433Z_global_production_smart_search
+
+# Owner requested deploy: Flexa Wholesale premium UI redesign (#360) (2026-12-04).
+# fe-deploy: flexa-wholesale-premium-ui-e9ed #360 20261204T1705Z
+# force_build_20261204T1705Z_wholesale_premium_ui
+
+# Owner requested redeploy: Flexa Wholesale premium UI (#360) (2026-12-04).
+# fe-deploy: flexa-wholesale-premium-ui-redeploy #360 20261204T1734Z
+# force_build_20261204T1734Z_wholesale_premium_ui_redeploy
+
+# Owner requested deploy 2026-12-04T18:40:09Z (P0 native listing country + App Platform redeploy)

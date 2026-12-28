@@ -16,6 +16,7 @@ import {
   retrieveBazikWalletBalance,
   type BazikConfig,
 } from "../lib/bazik";
+import { getEmergencyBlock } from "../lib/emergencyControls";
 
 const router = Router();
 
@@ -575,6 +576,11 @@ function requireAgent(req: any, res: any, next: any) {
 
 // ── POST /api/cashout/request ─────────────────────────────────────────────────
 router.post("/cashout/request", requireAuth, requireCardNotBlocked, async (req, res): Promise<void> => {
+  const payoutFreeze = await getEmergencyBlock("payouts");
+  if (payoutFreeze) {
+    res.status(423).json(payoutFreeze);
+    return;
+  }
   const { amountUsd, method, phone, recipientFirstName, recipientLastName, agentLocation, assignedAgentAppId, screenshotUrl, userNote } = req.body as {
     amountUsd: number;
     method: "moncash" | "natcash" | "agent" | "agent_transfer";

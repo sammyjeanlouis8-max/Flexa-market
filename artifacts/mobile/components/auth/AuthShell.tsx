@@ -10,19 +10,23 @@ import {
 } from "@expo-google-fonts/space-grotesk";
 import { useFonts } from "expo-font";
 import { LinearGradient } from "expo-linear-gradient";
-import React, { useEffect, type ReactNode } from "react";
+import { useFocusEffect, useRouter } from "expo-router";
+import React, { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Image,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   useWindowDimensions,
   View,
+  type ScrollView,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { KeyboardAwareScrollViewCompat } from "../KeyboardAwareScrollViewCompat";
+import { LANGUAGES, useLanguage } from "../../context/LanguageContext";
 import { prefetchFlagAtlas } from "../../lib/globeAssetCache";
 import AuthGlobe from "./AuthGlobe";
 
@@ -53,14 +57,52 @@ export default function AuthShell({
   subtitle,
   children,
   footer,
-  brandTitle = "Buy & sell with confidence worldwide.",
-  brandSubtitle = "One secure account for shoppers, sellers, drivers, and admins.",
+  brandTitle,
+  brandSubtitle,
   globeActive = true,
 }: AuthShellProps) {
   const insets = useSafeAreaInsets();
+  const router = useRouter();
+  const { lang, t } = useLanguage();
+  const resolvedBrandTitle = brandTitle ?? t("auth_brandTitle");
+  const resolvedBrandSubtitle = brandSubtitle ?? t("auth_brandSubtitle");
   const { width, height } = useWindowDimensions();
   const isWide = width >= 900;
-  const globeSize = isWide ? 220 : width < 360 ? 92 : width < 400 ? 124 : 140;
+  const scrollRef = useRef<ScrollView>(null);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const [focused, setFocused] = useState(false);
+
+  // A screen can stay mounted under another route for the whole session.
+  // Release its GL context and keyboard listeners until the user returns.
+  useFocusEffect(useCallback(() => {
+    setFocused(true);
+    return () => {
+      setFocused(false);
+      setKeyboardOpen(false);
+    };
+  }, []));
+  // Short phones (e.g. 360×640): tighten hero so Sign In clears the gesture bar on first paint.
+  const shortViewport = !isWide && height <= 680;
+  // Web CSS: .auth-globe-wrap is 7.75rem (124) below lg; 5.75rem (92) under 360px.
+  const globeSize = isWide
+    ? 220
+    : width < 360
+      ? 92
+      : shortViewport
+        ? 96
+        : 124;
+  const langMeta = LANGUAGES.find((l) => l.code === lang) ?? LANGUAGES.find((l) => l.code === "en");
+  // Short viewports: collapse brand chrome while keyboard is open so fields stay usable.
+  const compactBrand = keyboardOpen && !isWide && height < 720;
+  const brandBodyMt = isWide ? 56 : shortViewport ? 10 : 28;
+  const brandPadBottom = isWide ? 48 : compactBrand ? 10 : shortViewport ? 18 : 28;
+  const formPadTop = shortViewport ? 14 : 24;
+  // Always clear the Android gesture / home indicator; short phones need a bit more air.
+  const formPadBottom =
+    Math.max(insets.bottom, shortViewport ? 20 : 16) + (shortViewport ? 16 : 12);
+  // Keep a gap below the last subtitle line, including when the keyboard
+  // collapses the hero. A fixed 22px overlap covered 4px on short phones.
+  const formOverlapY = -Math.min(22, Math.max(0, brandPadBottom - 8));
 
   const [fontsLoaded] = useFonts({
     SpaceGrotesk_500Medium,
@@ -75,6 +117,30 @@ export default function AuthShell({
     prefetchFlagAtlas();
   }, []);
 
+  useEffect(() => {
+    if (!focused) return;
+    let scrollTimer: ReturnType<typeof setTimeout> | undefined;
+    const showEvt = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
+    const hideEvt = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
+    const show = Keyboard.addListener(showEvt, () => {
+      setKeyboardOpen(true);
+      // Scroll past brand chrome so Create Account / Sign In CTAs clear the keyboard.
+      clearTimeout(scrollTimer);
+      scrollTimer = setTimeout(() => {
+        scrollRef.current?.scrollTo({ y: Math.max(0, globeSize * 0.85), animated: true });
+      }, Platform.OS === "android" ? 140 : 80);
+    });
+    const hide = Keyboard.addListener(hideEvt, () => {
+      clearTimeout(scrollTimer);
+      setKeyboardOpen(false);
+    });
+    return () => {
+      clearTimeout(scrollTimer);
+      show.remove();
+      hide.remove();
+    };
+  }, [focused, globeSize]);
+
   const titleFont = fontsLoaded ? "SpaceGrotesk_700Bold" : undefined;
   const bodyFont = fontsLoaded ? "DMSans_400Regular" : undefined;
   const bodyMedium = fontsLoaded ? "DMSans_500Medium" : undefined;
@@ -85,12 +151,15 @@ export default function AuthShell({
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
+        keyboardVerticalOffset={0}
       >
-        <ScrollView
-          keyboardShouldPersistTaps="handled"
+        <KeyboardAwareScrollViewCompat
+          ref={scrollRef}
           bounces={false}
+          bottomOffset={48}
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
+          testID="auth-shell-scroll"
         >
           <View style={[styles.grid, isWide && styles.gridWide]}>
             <LinearGradient
@@ -100,8 +169,9 @@ export default function AuthShell({
               style={[
                 styles.brandPanel,
                 {
-                  paddingTop: Math.max(insets.top, 12) + 8,
-                  paddingBottom: isWide ? 48 : 36,
+                  // Web: pt-[calc(0.85rem+safe)] pb-7 (28); tighter on short phones.
+                  paddingTop: Math.max(insets.top, 12) + (shortViewport ? 0 : 2),
+                  paddingBottom: brandPadBottom,
                 },
                 isWide && styles.brandPanelWide,
               ]}
@@ -141,38 +211,67 @@ export default function AuthShell({
                     Flexa Market
                   </Text>
                 </View>
+                {!isWide ? (
+                  <Pressable
+                    testID="auth-language"
+                    accessibilityRole="button"
+                    accessibilityLabel="Language"
+                    onPress={() => router.push("/language-picker")}
+                    style={styles.langChip}
+                    hitSlop={8}
+                  >
+                    <Text style={styles.langFlag}>{langMeta?.flag ?? "🇺🇸"}</Text>
+                  </Pressable>
+                ) : null}
               </View>
 
-              <View style={[styles.brandBody, isWide && styles.brandBodyWide]}>
-                <View style={styles.brandCopy}>
-                  <Text
-                    style={[
-                      styles.brandTitle,
-                      titleFont ? { fontFamily: titleFont } : null,
-                      width < 360 && { fontSize: 22 },
-                    ]}
-                  >
-                    {brandTitle}
-                  </Text>
-                  <Text
-                    style={[
-                      styles.brandSubtitle,
-                      bodyFont ? { fontFamily: bodyFont } : null,
-                    ]}
-                  >
-                    {brandSubtitle}
-                  </Text>
+              {!compactBrand ? (
+                <View
+                  style={[
+                    styles.brandBody,
+                    { marginTop: brandBodyMt },
+                    // Web: items-end + globe self-center → center globe beside copy (not below it).
+                    !isWide && { alignItems: "center" },
+                    isWide && styles.brandBodyWide,
+                  ]}
+                >
+                  <View style={[styles.brandCopy, shortViewport && { paddingBottom: 0 }]}>
+                    <Text
+                      style={[
+                        styles.brandTitle,
+                        titleFont ? { fontFamily: titleFont } : null,
+                        width < 360 && { fontSize: 21.6 },
+                        shortViewport && { fontSize: 22, lineHeight: 26 },
+                      ]}
+                    >
+                      {resolvedBrandTitle}
+                    </Text>
+                    <Text
+                      style={[
+                        styles.brandSubtitle,
+                        bodyFont ? { fontFamily: bodyFont } : null,
+                        shortViewport && { marginTop: 6, lineHeight: 17, fontSize: 12 },
+                      ]}
+                    >
+                      {resolvedBrandSubtitle}
+                    </Text>
+                  </View>
+                  {focused ? (
+                    <AuthGlobe size={globeSize} active={globeActive && !keyboardOpen} deferMount />
+                  ) : (
+                    <View style={{ width: globeSize, height: globeSize }} />
+                  )}
                 </View>
-                <AuthGlobe size={globeSize} active={globeActive} deferMount />
-              </View>
+              ) : null}
             </LinearGradient>
 
             <View
               style={[
                 styles.formPanel,
                 !isWide && styles.formOverlap,
+                !isWide && { marginTop: formOverlapY, paddingTop: formPadTop },
                 {
-                  paddingBottom: Math.max(insets.bottom, 16) + 12,
+                  paddingBottom: formPadBottom,
                 },
                 isWide && styles.formPanelWide,
               ]}
@@ -182,6 +281,7 @@ export default function AuthShell({
                   style={[
                     styles.formTitle,
                     titleFont ? { fontFamily: titleFont } : null,
+                    shortViewport && { fontSize: 24 },
                   ]}
                 >
                   {title}
@@ -191,16 +291,19 @@ export default function AuthShell({
                     style={[
                       styles.formSubtitle,
                       bodyFont ? { fontFamily: bodyFont } : null,
+                      shortViewport && { marginTop: 4, lineHeight: 20 },
                     ]}
                   >
                     {subtitle}
                   </Text>
                 ) : null}
 
-                <View style={styles.formSurface}>{children}</View>
+                <View style={[styles.formSurface, shortViewport && { marginTop: 12, gap: 12 }]}>
+                  {children}
+                </View>
 
                 {footer ? (
-                  <View style={styles.footer}>
+                  <View style={[styles.footer, shortViewport && { marginTop: 14, gap: 8 }]}>
                     {typeof footer === "string" ? (
                       <Text
                         style={[
@@ -218,7 +321,7 @@ export default function AuthShell({
               </View>
             </View>
           </View>
-        </ScrollView>
+        </KeyboardAwareScrollViewCompat>
       </KeyboardAvoidingView>
 
       {/* Expose font family helpers via context-free statics for child screens */}
@@ -342,9 +445,9 @@ const styles = StyleSheet.create({
     textTransform: "uppercase",
   },
   brandBody: {
-    marginTop: 28,
+    // marginTop applied inline (28 default / tighter on short viewports)
     flexDirection: "row",
-    alignItems: "flex-end",
+    alignItems: "center",
     gap: 12,
   },
   brandBodyWide: {
@@ -355,21 +458,34 @@ const styles = StyleSheet.create({
   brandCopy: {
     flex: 1,
     minWidth: 0,
-    paddingBottom: 4,
+    paddingBottom: 2,
   },
   brandTitle: {
     color: AUTH.white,
-    fontSize: 26,
+    fontSize: 26.4,
     fontWeight: "700",
-    lineHeight: 30,
+    lineHeight: 30.4,
     letterSpacing: -0.4,
   },
   brandSubtitle: {
     marginTop: 10,
     color: "rgba(255,255,255,0.75)",
     fontSize: 13,
-    lineHeight: 19,
+    lineHeight: 21,
     maxWidth: 280,
+  },
+  langChip: {
+    width: 36,
+    height: 36,
+    borderRadius: 999,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(255,255,255,0.1)",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(255,255,255,0.15)",
+  },
+  langFlag: {
+    fontSize: 18,
   },
   formPanel: {
     backgroundColor: AUTH.white,
@@ -377,6 +493,7 @@ const styles = StyleSheet.create({
     paddingTop: 24,
   },
   formOverlap: {
+    // Web: margin-top -1.35rem ≈ -21.6
     marginTop: -22,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
@@ -403,7 +520,8 @@ const styles = StyleSheet.create({
   },
   formTitle: {
     color: AUTH.fg,
-    fontSize: 28,
+    // Web: text-[1.7rem] ≈ 27.2
+    fontSize: 27,
     fontWeight: "700",
     letterSpacing: -0.4,
   },
@@ -411,11 +529,12 @@ const styles = StyleSheet.create({
     marginTop: 6,
     color: AUTH.muted,
     fontSize: 14,
-    lineHeight: 20,
+    lineHeight: 23,
   },
   formSurface: {
     marginTop: 20,
-    gap: 14,
+    // Web form space-y-4 ≈ 16
+    gap: 16,
   },
   footer: {
     marginTop: 20,

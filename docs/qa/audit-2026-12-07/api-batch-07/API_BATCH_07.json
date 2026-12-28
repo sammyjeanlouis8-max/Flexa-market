@@ -1,0 +1,560 @@
+{
+  "generatedAt": "2026-12-07T19:17:35.345545+00:00",
+  "batch": "API_BATCH_07",
+  "counts": {
+    "PASS": 59,
+    "FAIL": 2
+  },
+  "total": 61,
+  "results": [
+    {
+      "id": "/admin/action-queue",
+      "method": "GET",
+      "path": "/admin/action-queue",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 239,
+      "notes": "{\"counts\": {\"total\": 18, \"reports\": 0, \"listings\": 1, \"users\": 4, \"support\": 13, \"filtered\": 18}, \"page\": 1, \"limit\": 25, \"total\": 18, \"trun"
+    },
+    {
+      "id": "/admin/admins",
+      "method": "GET",
+      "path": "/admin/admins",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 94,
+      "notes": "[{\"id\": 3815, \"name\": \"QA Driver 9bb2\", \"email\": \"[REDACTED_EMAIL]\", \"eulaAcceptedAt\": \"2026-12-07T16:44:05.245Z\", \"e"
+    },
+    {
+      "id": "/admin/ai-guardian/stats",
+      "method": "GET",
+      "path": "/admin/ai-guardian/stats",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 80,
+      "notes": "{\"byAction\": [], \"totalFlagged\": 4, \"restrictedByAi\": 5}"
+    },
+    {
+      "id": "/admin/ai/control",
+      "method": "GET",
+      "path": "/admin/ai/control",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 106,
+      "notes": "{\"providerStatus\": {\"masterEnabled\": true, \"preferredProvider\": \"auto\", \"primaryProvider\": \"gemini\", \"activeModel\": \"gemini-2.5-flash\", \"gem"
+    },
+    {
+      "id": "/admin/ai/usage",
+      "method": "GET",
+      "path": "/admin/ai/usage",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 75,
+      "notes": "{\"windowDays\": 30, \"totalRequests\": 0, \"successfulRequests\": 0, \"failedRequests\": 0, \"imageRecognitionUsage\": 0, \"descriptionGenerationUsage"
+    },
+    {
+      "id": "/admin/analytics/traffic",
+      "method": "GET",
+      "path": "/admin/analytics/traffic",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 360,
+      "notes": "{\"summary\": {\"visitsToday\": 65, \"visitsYesterday\": 116, \"visitsThisWeek\": 672, \"visitsLastWeek\": 370, \"visitsThisMonth\": 672, \"visitsLastMon"
+    },
+    {
+      "id": "/admin/analytics/views",
+      "method": "GET",
+      "path": "/admin/analytics/views",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 117,
+      "notes": "{\"topListings\": [{\"id\": 32, \"title\": \"tshot for man\", \"viewCount\": 214, \"country\": \"Haiti\", \"isBoosted\": false}, {\"id\": 9, \"title\": \"Vetemen"
+    },
+    {
+      "id": "/admin/appeals",
+      "method": "GET",
+      "path": "/admin/appeals",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 66,
+      "notes": "[]"
+    },
+    {
+      "id": "/admin/audit-logs",
+      "method": "GET",
+      "path": "/admin/audit-logs",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 109,
+      "notes": "{\"logs\": [{\"id\": 34, \"auditId\": \"AUD-ADM-2026-390923\", \"traceId\": \"SEC-TRACE-2026-593732\", \"actorId\": 3815, \"actorName\": \"QA Driver 9bb2\", \""
+    },
+    {
+      "id": "/admin/audit-stats",
+      "method": "GET",
+      "path": "/admin/audit-stats",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 90,
+      "notes": "{\"total\": 34, \"flagged\": 6, \"highRisk\": 12, \"last24h\": 0}"
+    },
+    {
+      "id": "/admin/boosts",
+      "method": "GET",
+      "path": "/admin/boosts",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 318,
+      "notes": "[{\"id\": 117, \"plan\": \"7day\", \"price\": 2, \"paymentMethod\": \"wallet\", \"paymentStatus\": \"draft\", \"paymentRef\": null, \"expiresAt\": \"2026-12-12T0"
+    },
+    {
+      "id": "/admin/deliveries?limit=5",
+      "method": "GET",
+      "path": "/admin/deliveries",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 154,
+      "notes": "{\"deliveries\": [{\"id\": 29, \"deliveryMethod\": \"motorcycle\", \"pickupCity\": \"P\\u00e9tion-Ville\", \"deliveryCity\": \"Port-au-Prince\", \"country\": \""
+    },
+    {
+      "id": "/admin/drivers?limit=5",
+      "method": "GET",
+      "path": "/admin/drivers",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 99,
+      "notes": "{\"_raw\": \"<!DOCTYPE html>\\n<html lang=\\\"en\\\">\\n<head>\\n<meta charset=\\\"utf-8\\\">\\n<title>Error</title>\\n</head>\\n<body>\\n<pre>Cannot GET /api"
+    },
+    {
+      "id": "/admin/kyc/pending",
+      "method": "GET",
+      "path": "/admin/kyc/pending",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 146,
+      "notes": "{\"_raw\": \"<!DOCTYPE html>\\n<html lang=\\\"en\\\">\\n<head>\\n<meta charset=\\\"utf-8\\\">\\n<title>Error</title>\\n</head>\\n<body>\\n<pre>Cannot GET /api"
+    },
+    {
+      "id": "/admin/listings?limit=5",
+      "method": "GET",
+      "path": "/admin/listings",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 301,
+      "notes": "[{\"id\": 165, \"title\": \"Boost Video draft\", \"description\": \"Boost Video draft\", \"price\": 0, \"category\": \"Phones & Tablets\", \"condition\": \"goo"
+    },
+    {
+      "id": "/admin/media-reviews?limit=5",
+      "method": "GET",
+      "path": "/admin/media-reviews",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 76,
+      "notes": "{\"reviews\": [{\"id\": 11, \"scope\": \"listing_image\", \"entityId\": 171, \"assetUrl\": \"https://flexamarket.com/api/storage/wasabi-image?key=uploads"
+    },
+    {
+      "id": "/admin/moderation/queue",
+      "method": "GET",
+      "path": "/admin/moderation/queue",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 66,
+      "notes": "{\"_raw\": \"<!DOCTYPE html>\\n<html lang=\\\"en\\\">\\n<head>\\n<meta charset=\\\"utf-8\\\">\\n<title>Error</title>\\n</head>\\n<body>\\n<pre>Cannot GET /api"
+    },
+    {
+      "id": "/admin/orders?limit=5",
+      "method": "GET",
+      "path": "/admin/orders",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 63,
+      "notes": "{\"_raw\": \"<!DOCTYPE html>\\n<html lang=\\\"en\\\">\\n<head>\\n<meta charset=\\\"utf-8\\\">\\n<title>Error</title>\\n</head>\\n<body>\\n<pre>Cannot GET /api"
+    },
+    {
+      "id": "/admin/payments?limit=5",
+      "method": "GET",
+      "path": "/admin/payments",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 108,
+      "notes": "[{\"id\": 73, \"userId\": 23, \"listingId\": 4, \"type\": \"purchase\", \"amount\": 60, \"currency\": \"USD\", \"paymentMethod\": \"stripe\", \"paymentStatus\": \""
+    },
+    {
+      "id": "/admin/reports?limit=5",
+      "method": "GET",
+      "path": "/admin/reports",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 66,
+      "notes": "[]"
+    },
+    {
+      "id": "/admin/seller-verifications",
+      "method": "GET",
+      "path": "/admin/seller-verifications",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 68,
+      "notes": "{\"_raw\": \"<!DOCTYPE html>\\n<html lang=\\\"en\\\">\\n<head>\\n<meta charset=\\\"utf-8\\\">\\n<title>Error</title>\\n</head>\\n<body>\\n<pre>Cannot GET /api"
+    },
+    {
+      "id": "/admin/settings",
+      "method": "GET",
+      "path": "/admin/settings",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 80,
+      "notes": "{\"_raw\": \"<!DOCTYPE html>\\n<html lang=\\\"en\\\">\\n<head>\\n<meta charset=\\\"utf-8\\\">\\n<title>Error</title>\\n</head>\\n<body>\\n<pre>Cannot GET /api"
+    },
+    {
+      "id": "/admin/stats",
+      "method": "GET",
+      "path": "/admin/stats",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 248,
+      "notes": "{\"globalTotalRegisteredUsers\": 113, \"totalUsers\": 113, \"onlineUsers\": 1, \"activeUsers\": 14, \"newRegistrations\": 6, \"newRegistrationsToday\": "
+    },
+    {
+      "id": "/admin/support/threads?limit=5",
+      "method": "GET",
+      "path": "/admin/support/threads",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 73,
+      "notes": "{\"_raw\": \"<!DOCTYPE html>\\n<html lang=\\\"en\\\">\\n<head>\\n<meta charset=\\\"utf-8\\\">\\n<title>Error</title>\\n</head>\\n<body>\\n<pre>Cannot GET /api"
+    },
+    {
+      "id": "/admin/transactions?limit=5",
+      "method": "GET",
+      "path": "/admin/transactions",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 98,
+      "notes": "[{\"id\": 73, \"type\": \"purchase\", \"amount\": 60, \"currency\": \"USD\", \"paymentMethod\": \"stripe\", \"paymentStatus\": \"pending\", \"paymentRef\": null, "
+    },
+    {
+      "id": "/admin/users?limit=5",
+      "method": "GET",
+      "path": "/admin/users",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 135,
+      "notes": "[{\"id\": 3815, \"name\": \"QA Driver 9bb2\", \"email\": \"[REDACTED_EMAIL]\", \"phone\": null, \"avatar\": null, \"country\": \"Haiti"
+    },
+    {
+      "id": "/admin/videos?limit=5",
+      "method": "GET",
+      "path": "/admin/videos",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 48,
+      "notes": "{\"_raw\": \"<!DOCTYPE html>\\n<html lang=\\\"en\\\">\\n<head>\\n<meta charset=\\\"utf-8\\\">\\n<title>Error</title>\\n</head>\\n<body>\\n<pre>Cannot GET /api"
+    },
+    {
+      "id": "/admin/wallet",
+      "method": "GET",
+      "path": "/admin/wallet",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 84,
+      "notes": "{\"_raw\": \"<!DOCTYPE html>\\n<html lang=\\\"en\\\">\\n<head>\\n<meta charset=\\\"utf-8\\\">\\n<title>Error</title>\\n</head>\\n<body>\\n<pre>Cannot GET /api"
+    },
+    {
+      "id": "/admin/zones",
+      "method": "GET",
+      "path": "/admin/zones",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 71,
+      "notes": "{\"_raw\": \"<!DOCTYPE html>\\n<html lang=\\\"en\\\">\\n<head>\\n<meta charset=\\\"utf-8\\\">\\n<title>Error</title>\\n</head>\\n<body>\\n<pre>Cannot GET /api"
+    },
+    {
+      "id": "/listings?limit=5&country=Haiti",
+      "method": "GET",
+      "path": "/listings",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 260,
+      "notes": "{\"listings\": [{\"id\": 102, \"title\": \"4-Pack Men's Polyester Micro-Elastic Breathable Muscle Tank Tops, Durable Fitness Apparel for All \", \"de"
+    },
+    {
+      "id": "/listings/personalized?limit=5",
+      "method": "GET",
+      "path": "/listings/personalized",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 312,
+      "notes": "{\"listings\": [{\"id\": 110, \"title\": \"Brosse\", \"description\": \"Brosse benyen\", \"price\": 750, \"currency\": \"HTG\", \"category\": \"Beauty & Health\","
+    },
+    {
+      "id": "/listings/search-history",
+      "method": "GET",
+      "path": "/listings/search-history",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 86,
+      "notes": "{\"searches\": [{\"query\": \"brosse\", \"count\": 2}]}"
+    },
+    {
+      "id": "/search?q=phone&limit=5",
+      "method": "GET",
+      "path": "/search",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 64,
+      "notes": "{\"_raw\": \"<!DOCTYPE html>\\n<html lang=\\\"en\\\">\\n<head>\\n<meta charset=\\\"utf-8\\\">\\n<title>Error</title>\\n</head>\\n<body>\\n<pre>Cannot GET /api"
+    },
+    {
+      "id": "/global-search?q=phone&limit=5",
+      "method": "GET",
+      "path": "/global-search",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 81,
+      "notes": "{\"_raw\": \"<!DOCTYPE html>\\n<html lang=\\\"en\\\">\\n<head>\\n<meta charset=\\\"utf-8\\\">\\n<title>Error</title>\\n</head>\\n<body>\\n<pre>Cannot GET /api"
+    },
+    {
+      "id": "/categories",
+      "method": "GET",
+      "path": "/categories",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 78,
+      "notes": "[{\"id\": 76, \"name\": \"Appliances\", \"slug\": \"appliances\", \"icon\": \"\\u26a1\", \"listingCount\": 6, \"parentId\": null, \"commissionRate\": null, \"chil"
+    },
+    {
+      "id": "/conversations?limit=5",
+      "method": "GET",
+      "path": "/conversations",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 169,
+      "notes": "[{\"id\": 79, \"listingId\": 73, \"listingTitle\": \"\\ud83c\\udf2c\\ufe0f Ventilateur Oscillant Rechargeable 5400mAh USB-C \\u2013 Silencieux et Puiss"
+    },
+    {
+      "id": "/delivery/me",
+      "method": "GET",
+      "path": "/delivery/me",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 135,
+      "notes": "{\"_raw\": \"<!DOCTYPE html>\\n<html lang=\\\"en\\\">\\n<head>\\n<meta charset=\\\"utf-8\\\">\\n<title>Error</title>\\n</head>\\n<body>\\n<pre>Cannot GET /api"
+    },
+    {
+      "id": "/driver/me",
+      "method": "GET",
+      "path": "/driver/me",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 80,
+      "notes": "{\"_raw\": \"<!DOCTYPE html>\\n<html lang=\\\"en\\\">\\n<head>\\n<meta charset=\\\"utf-8\\\">\\n<title>Error</title>\\n</head>\\n<body>\\n<pre>Cannot GET /api"
+    },
+    {
+      "id": "/driver/tip-stats",
+      "method": "GET",
+      "path": "/driver/tip-stats",
+      "status": 403,
+      "verdict": "PASS",
+      "ms": 156,
+      "notes": "{\"error\": \"Not a driver\"}"
+    },
+    {
+      "id": "/driver/my-reviews",
+      "method": "GET",
+      "path": "/driver/my-reviews",
+      "status": 403,
+      "verdict": "PASS",
+      "ms": 91,
+      "notes": "{\"error\": \"Not a driver\"}"
+    },
+    {
+      "id": "/kyc/status",
+      "method": "GET",
+      "path": "/kyc/status",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 141,
+      "notes": "{\"status\": \"not_submitted\", \"documentType\": null, \"rejectionReason\": null, \"submittedAt\": null, \"reviewedAt\": null}"
+    },
+    {
+      "id": "/notifications?limit=5",
+      "method": "GET",
+      "path": "/notifications",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 101,
+      "notes": "[{\"id\": 2924, \"type\": \"media_review_delay\", \"isRead\": false, \"listingId\": null, \"referenceId\": 11, \"commentId\": null, \"actorId\": 1, \"message"
+    },
+    {
+      "id": "/referrals",
+      "method": "GET",
+      "path": "/referrals",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 71,
+      "notes": "{\"_raw\": \"<!DOCTYPE html>\\n<html lang=\\\"en\\\">\\n<head>\\n<meta charset=\\\"utf-8\\\">\\n<title>Error</title>\\n</head>\\n<body>\\n<pre>Cannot GET /api"
+    },
+    {
+      "id": "/referral/me",
+      "method": "GET",
+      "path": "/referral/me",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 202,
+      "notes": "{\"currency\": \"USD\", \"totalEarned\": 0, \"available\": 0, \"pending\": 0, \"paid\": 0, \"processing\": 0, \"totalEarnedMinor\": 0, \"availableMinor\": 0, "
+    },
+    {
+      "id": "/seller/verification",
+      "method": "GET",
+      "path": "/seller/verification",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 68,
+      "notes": "{\"_raw\": \"<!DOCTYPE html>\\n<html lang=\\\"en\\\">\\n<head>\\n<meta charset=\\\"utf-8\\\">\\n<title>Error</title>\\n</head>\\n<body>\\n<pre>Cannot GET /api"
+    },
+    {
+      "id": "/support/threads?limit=5",
+      "method": "GET",
+      "path": "/support/threads",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 117,
+      "notes": "[{\"id\": 1, \"ticketRef\": \"FM-2026-000001\", \"subject\": \"\\ud83d\\udd10 Pwobl\\u00e8m kont\", \"status\": \"open\", \"priority\": \"normal\", \"category\": \""
+    },
+    {
+      "id": "/tv",
+      "method": "GET",
+      "path": "/tv",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 62,
+      "notes": "{\"_raw\": \"<!DOCTYPE html>\\n<html lang=\\\"en\\\">\\n<head>\\n<meta charset=\\\"utf-8\\\">\\n<title>Error</title>\\n</head>\\n<body>\\n<pre>Cannot GET /api"
+    },
+    {
+      "id": "/tv/programs?limit=5",
+      "method": "GET",
+      "path": "/tv/programs",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 283,
+      "notes": "{\"programs\": [{\"id\": 68, \"title\": \"Lady Boss'S Revenge | New Movie 2026 Full Episode | CineLatino Drama\", \"description\": \"\\u2694\\ufe0f **Lad"
+    },
+    {
+      "id": "/videos/feed?limit=5",
+      "method": "GET",
+      "path": "/videos/feed",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 90,
+      "notes": "{\"noCountry\": false, \"videos\": [], \"hasMore\": false, \"nextPage\": null, \"sort\": \"all\", \"viewingCountry\": null}"
+    },
+    {
+      "id": "/wholesale/categories",
+      "method": "GET",
+      "path": "/wholesale/categories",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 59,
+      "notes": "{\"_raw\": \"<!DOCTYPE html>\\n<html lang=\\\"en\\\">\\n<head>\\n<meta charset=\\\"utf-8\\\">\\n<title>Error</title>\\n</head>\\n<body>\\n<pre>Cannot GET /api"
+    },
+    {
+      "id": "/wholesale/warehouses?limit=5",
+      "method": "GET",
+      "path": "/wholesale/warehouses",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 170,
+      "notes": "{\"warehouses\": [{\"id\": 5, \"sellerId\": 3812, \"sellerName\": \"QA Seller 9bb2\", \"name\": \"QA WH 1796465736\", \"country\": \"Haiti\", \"region\": null, "
+    },
+    {
+      "id": "/beauty/professionals?limit=5",
+      "method": "GET",
+      "path": "/beauty/professionals",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 66,
+      "notes": "{\"_raw\": \"<!DOCTYPE html>\\n<html lang=\\\"en\\\">\\n<head>\\n<meta charset=\\\"utf-8\\\">\\n<title>Error</title>\\n</head>\\n<body>\\n<pre>Cannot GET /api"
+    },
+    {
+      "id": "/restaurants/mine",
+      "method": "GET",
+      "path": "/restaurants/mine",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 76,
+      "notes": "{\"restaurants\": []}"
+    },
+    {
+      "id": "/services/categories",
+      "method": "GET",
+      "path": "/services/categories",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 858,
+      "notes": "{\"categories\": [{\"id\": 1, \"kind\": \"local\", \"slug\": \"plumbing\", \"nameEn\": \"Plumbing\", \"nameFr\": \"Plomberie\", \"nameHt\": \"Plonbri\", \"nameEs\": \""
+    },
+    {
+      "id": "/autoparts/categories",
+      "method": "GET",
+      "path": "/autoparts/categories",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 496,
+      "notes": "{\"categories\": [{\"id\": 1, \"slug\": \"braking\", \"nameEn\": \"Braking\", \"nameFr\": \"Freinage\", \"nameHt\": \"Frenaj\", \"nameEs\": \"Frenos\", \"imageUrl\": "
+    },
+    {
+      "id": "/music/home",
+      "method": "GET",
+      "path": "/music/home",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 171,
+      "notes": "{\"tracks\": [{\"id\": 6, \"title\": \"Menm nou menm nan\", \"artist\": \"It's desor l\\u00f2m japon\\u00e8 a wi\", \"album\": null, \"genre\": \"Rap Krey\\u00f"
+    },
+    {
+      "id": "/boost/packages",
+      "method": "GET",
+      "path": "/boost/packages",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 50,
+      "notes": "{\"_raw\": \"<!DOCTYPE html>\\n<html lang=\\\"en\\\">\\n<head>\\n<meta charset=\\\"utf-8\\\">\\n<title>Error</title>\\n</head>\\n<body>\\n<pre>Cannot GET /api"
+    },
+    {
+      "id": "/wallet/transactions?limit=5",
+      "method": "GET",
+      "path": "/wallet/transactions",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 67,
+      "notes": "{\"_raw\": \"<!DOCTYPE html>\\n<html lang=\\\"en\\\">\\n<head>\\n<meta charset=\\\"utf-8\\\">\\n<title>Error</title>\\n</head>\\n<body>\\n<pre>Cannot GET /api"
+    },
+    {
+      "id": "/users/me",
+      "method": "GET",
+      "path": "/users/me",
+      "status": 500,
+      "verdict": "FAIL",
+      "ms": 51,
+      "notes": "{\"error\": \"Internal server error\"}"
+    },
+    {
+      "id": "/auth/me",
+      "method": "GET",
+      "path": "/auth/me",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 45,
+      "notes": "{\"id\": 1, \"name\": \"Fanfan\", \"email\": \"[REDACTED_TEST_EMAIL]\", \"eulaAcceptedAt\": \"2026-12-07T19:17:26.787Z\", \"eulaVersion\": \"2025-05-01\", "
+    },
+    {
+      "id": "music.country.atlantis",
+      "method": "GET",
+      "path": "/music/tracks",
+      "status": 200,
+      "verdict": "FAIL",
+      "ms": 77,
+      "notes": "tracks=5"
+    }
+  ]
+}

@@ -3,6 +3,7 @@
  */
 import { getApiBase } from "./api";
 import type { Listing } from "./api";
+import { cleanListingImageUrls, hasDisplayableListingImage } from "./listingImages";
 
 export type Category = {
   id: number;
@@ -57,7 +58,7 @@ export type SalesDashboard = {
   [key: string]: unknown;
 };
 
-type AuthOpts = { token: string; signal?: AbortSignal };
+type AuthOpts = { token: string; signal?: AbortSignal; idempotencyKey?: string };
 
 async function authedFetch(
   path: string,
@@ -67,6 +68,7 @@ async function authedFetch(
     Accept: "application/json",
     Authorization: `Bearer ${opts.token}`,
   };
+  if (opts.idempotencyKey) headers["Idempotency-Key"] = opts.idempotencyKey;
   if (opts.body !== undefined) headers["Content-Type"] = "application/json";
   return fetch(`${getApiBase()}${path}`, {
     method: opts.method ?? (opts.body !== undefined ? "POST" : "GET"),
@@ -110,13 +112,14 @@ export async function createListing(
   input: CreateListingInput,
   opts: AuthOpts,
 ): Promise<Listing> {
-  if (!input.images?.length) {
+  const images = cleanListingImageUrls(input.images);
+  if (!hasDisplayableListingImage(images)) {
     throw new Error("At least one product image is required");
   }
   const res = await authedFetch("/listings", {
     ...opts,
     method: "POST",
-    body: input,
+    body: { ...input, images },
   });
   const data = await readJson(res);
   if (!res.ok) throw new Error(data.error || `Create listing failed (${res.status})`);
@@ -128,13 +131,18 @@ export async function updateListing(
   input: Partial<CreateListingInput>,
   opts: AuthOpts,
 ): Promise<Listing> {
-  if (input.images && input.images.length === 0) {
-    throw new Error("At least one product image is required");
+  const body = { ...input };
+  if (input.images !== undefined) {
+    const images = cleanListingImageUrls(input.images);
+    if (!hasDisplayableListingImage(images)) {
+      throw new Error("At least one product image is required");
+    }
+    body.images = images;
   }
   const res = await authedFetch(`/listings/${id}`, {
     ...opts,
     method: "PUT",
-    body: input,
+    body,
   });
   const data = await readJson(res);
   if (!res.ok) throw new Error(data.error || `Update listing failed (${res.status})`);
@@ -167,13 +175,14 @@ export async function fetchSellerOrders(opts: AuthOpts): Promise<SellerSaleOrder
 
 export function validateListingDraft(input: Partial<CreateListingInput>): string | null {
   if (!input.title?.trim() || input.title.trim().length < 3) return "Title must be at least 3 characters";
-  if (!input.description?.trim() || input.description.trim().length < 10) {
-    return "Description must be at least 10 characters";
+  // Description is optional — empty string is allowed for publication.
+  if (input.description != null && String(input.description).length > 5000) {
+    return "Description is too long";
   }
   if (input.price == null || !(Number(input.price) > 0)) return "Enter a valid price";
   if (!input.categoryId) return "Select a category";
   if (!input.condition) return "Select condition";
   if (!input.location?.trim()) return "Location is required";
-  if (!input.images?.length) return "Add at least one product image";
+  if (!hasDisplayableListingImage(input.images)) return "Add at least one product image";
   return null;
 }

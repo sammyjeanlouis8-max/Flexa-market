@@ -8,6 +8,7 @@ import {
   resolveBoostAdCtaLabel,
   resolveBoostAdSkipInLabel,
   resolveBoostAdSkipLabel,
+  selectHomePromoFillers,
   selectHomePromoVideos,
 } from "../../../marketplace/src/lib/boostAdControls";
 
@@ -69,33 +70,35 @@ describe("boostAdControls labels", () => {
 });
 
 describe("selectHomePromoVideos", () => {
-  it("exports a hard Home card limit of exactly two", () => {
-    expect(HOME_PROMO_VIDEO_CARD_LIMIT).toBe(2);
-    expect(HOME_PROMO_VIDEO_PREVIEW_QUERY_LIMIT).toBe(2);
+  it("exports a hard Home card limit of exactly three", () => {
+    expect(HOME_PROMO_VIDEO_CARD_LIMIT).toBe(3);
+    expect(HOME_PROMO_VIDEO_PREVIEW_QUERY_LIMIT).toBe(3);
   });
 
-  it("keeps one row of up to two most recent live videos", () => {
+  it("preserves server order and drops expired / not-yet-started videos", () => {
     const now = Date.parse("2026-11-10T12:00:00.000Z");
     const picked = selectHomePromoVideos(
       [
-        { id: 1, createdAt: "2026-11-01T00:00:00.000Z", boostEndAt: "2026-12-01T00:00:00.000Z" },
+        { id: 1, boostStartAt: "2026-11-01T00:00:00.000Z", boostEndAt: "2026-12-01T00:00:00.000Z" },
         { id: 2, boostStartAt: "2026-11-09T00:00:00.000Z", boostEndAt: "2026-12-01T00:00:00.000Z" },
         { id: 3, boostStartAt: "2026-11-08T00:00:00.000Z", boostEndAt: "2026-11-09T00:00:00.000Z" },
-        { id: 4, boostStartAt: "2026-11-10T00:00:00.000Z", boostEndAt: null },
+        { id: 4, boostStartAt: "2026-11-11T00:00:00.000Z", boostEndAt: "2026-12-01T00:00:00.000Z" },
+        { id: 5, boostStartAt: "2026-11-05T00:00:00.000Z", boostEndAt: "2026-12-01T00:00:00.000Z" },
       ],
       HOME_PROMO_VIDEO_CARD_LIMIT,
       now,
     );
-    expect(picked.map((v) => v.id)).toEqual([4, 2]);
+    expect(picked.map((v) => v.id)).toEqual([1, 2, 5]);
   });
 
   it.each([
     { eligible: 0, expected: 0 },
     { eligible: 1, expected: 1 },
     { eligible: 2, expected: 2 },
-    { eligible: 4, expected: 2 },
-    { eligible: 10_000, expected: 2 },
-  ])("caps Home cards at 2 for $eligible eligible videos → $expected", ({ eligible, expected }) => {
+    { eligible: 3, expected: 3 },
+    { eligible: 4, expected: 3 },
+    { eligible: 10_000, expected: 3 },
+  ])("caps Home cards at 3 for $eligible eligible videos → $expected", ({ eligible, expected }) => {
     const now = Date.parse("2026-11-10T12:00:00.000Z");
     const pool = Array.from({ length: eligible }, (_, i) => ({
       id: i + 1,
@@ -104,11 +107,34 @@ describe("selectHomePromoVideos", () => {
     }));
     const picked = selectHomePromoVideos(pool, HOME_PROMO_VIDEO_CARD_LIMIT, now);
     expect(picked).toHaveLength(expected);
-    if (expected === 2) {
-      expect(picked.map((v) => v.id)).toEqual([eligible, eligible - 1]);
-    } else if (expected === 1) {
-      expect(picked.map((v) => v.id)).toEqual([1]);
+    if (expected > 0) {
+      expect(picked.map((v) => v.id)).toEqual(pool.slice(0, expected).map((v) => v.id));
     }
+  });
+});
+
+describe("selectHomePromoFillers", () => {
+  const products = [{ id: 10 }, { id: 20 }, { id: 30 }, { id: 40 }];
+
+  it.each([
+    { videos: 3, expected: [] as number[] },
+    { videos: 2, expected: [10] },
+    { videos: 1, expected: [10, 20] },
+    { videos: 0, expected: [10, 20, 30] },
+  ])("fills remaining slots for $videos videos → $expected", ({ videos, expected }) => {
+    expect(selectHomePromoFillers(products, videos).map((p) => p.id)).toEqual(expected);
+  });
+
+  it("dedupes duplicate product ids", () => {
+    expect(
+      selectHomePromoFillers([{ id: 1 }, { id: 1 }, { id: 2 }, { id: 2 }, { id: 3 }], 0).map(
+        (p) => p.id,
+      ),
+    ).toEqual([1, 2, 3]);
+  });
+
+  it("allows product id that equals a video id (separate entities)", () => {
+    expect(selectHomePromoFillers([{ id: 10 }, { id: 11 }], 1).map((p) => p.id)).toEqual([10, 11]);
   });
 });
 
@@ -141,18 +167,22 @@ describe("BoostVideoOverlay in-frame controls contract", () => {
     expect(overlaySrc).toMatch(/source: "boost_ad"/);
   });
 
-  it("shows at most two most-recent promo cards on Home", () => {
+  it("limits personalized Home promos to one responsive row", () => {
     expect(homeSrc).toMatch(/HOME_PROMO_VIDEO_CARD_LIMIT/);
     expect(homeSrc).toMatch(/HOME_PROMO_VIDEO_PREVIEW_QUERY_LIMIT/);
     expect(homeSrc).toMatch(/selectHomePromoVideos/);
-    expect(homeSrc).toMatch(/sort: "new"/);
+    expect(homeSrc).toMatch(/sort: "all"/);
+    expect(homeSrc).toMatch(/placement: "home"/);
+    expect(homeSrc).toMatch(/fm-promo-single-row/);
     expect(homeSrc).toMatch(
-      /selectHomePromoVideos\(\s*\(data\.videos \?\? \[\]\) as PromoVideoItem\[\],\s*HOME_PROMO_VIDEO_CARD_LIMIT,\s*\)/,
+      /selectHomePromoVideos\(\s*\(data\.videos \?\? \[\]\) as PromoVideoItem\[\],\s*HOME_PROMO_VIDEO_DESKTOP_LIMIT,\s*\)/,
     );
-    expect(homeSrc).toMatch(/videos\.slice\(0, HOME_PROMO_VIDEO_CARD_LIMIT\)/);
+    expect(homeSrc).toMatch(/videos\.slice\(0, cardLimit\)/);
     expect(homeSrc).toMatch(/data-testid="home-promo-video-strip"/);
     expect(homeSrc).toMatch(/data-home-promo-video-card="true"/);
     expect(homeSrc).toMatch(/href=\{`\/videos\?video=\$\{v\.id\}`\}/);
+    expect(homeSrc).toMatch(/IntersectionObserver/);
+    expect(homeSrc).toMatch(/source: "homepage"/);
     expect(homeSrc).toMatch(
       /HOME PROMO STRIP[\s\S]*<VideoPromoSection[\s\S]*FEATURED PRODUCTS/,
     );

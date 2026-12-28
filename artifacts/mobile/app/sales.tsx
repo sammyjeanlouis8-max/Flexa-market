@@ -1,38 +1,46 @@
 /**
- * Native Seller Sales Dashboard — GET /api/sales/dashboard + /api/orders/sales
+ * Native Sales dashboard — GET /api/sales/dashboard
  */
 import { Feather } from "@expo/vector-icons";
+import { Image } from "expo-image";
+import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
 import {
   ActivityIndicator,
-  FlatList,
   Pressable,
   RefreshControl,
+  ScrollView,
   StyleSheet,
   Text,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { AppHeader } from "@/components/shell/AppHeader";
 import { useAuth } from "@/context/AuthContext";
-import {
-  fetchSalesDashboard,
-  fetchSellerOrders,
-  type SalesDashboard,
-  type SellerSaleOrder,
-} from "@/lib/sellerApi";
+import { formatMoney } from "@/lib/orderUi";
+import { fetchSalesDashboard, type SalesDashboard } from "@/lib/salesApi";
 
-function money(n: unknown): string {
-  const v = Number(n ?? 0);
-  return `$${v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-}
+const FOREST = "#146C43";
+const FOREST_DARK = "#0F5434";
+const MINT = "#ECFDF5";
+
+type Period = "overview" | "day" | "week" | "month" | "year";
+
+const PERIOD_LABELS: Record<Period, string> = {
+  overview: "Overview",
+  day: "Day",
+  week: "Week",
+  month: "Month",
+  year: "Year",
+};
 
 export default function SalesScreen() {
-  const insets = useSafeAreaInsets();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { token, isLoading: authLoading } = useAuth();
-  const [dash, setDash] = useState<SalesDashboard | null>(null);
-  const [orders, setOrders] = useState<SellerSaleOrder[] | null>(null);
+  const [period, setPeriod] = useState<Period>("overview");
+  const [data, setData] = useState<SalesDashboard | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -40,23 +48,20 @@ export default function SalesScreen() {
     async (mode: "initial" | "refresh" = "initial") => {
       if (!token) return;
       if (mode === "refresh") setRefreshing(true);
-      else setError(null);
       try {
-        const [d, o] = await Promise.all([
-          fetchSalesDashboard({ token }),
-          fetchSellerOrders({ token }),
-        ]);
-        setDash(d);
-        setOrders(o);
+        const dash = await fetchSalesDashboard(
+          { token },
+          { period, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone },
+        );
+        setData(dash);
         setError(null);
       } catch (e) {
         setError(e instanceof Error ? e.message : "Could not load sales");
-        setOrders((prev) => prev ?? []);
       } finally {
         setRefreshing(false);
       }
     },
-    [token],
+    [token, period],
   );
 
   useFocusEffect(
@@ -69,153 +74,315 @@ export default function SalesScreen() {
     }, [authLoading, token, router, load]),
   );
 
-  const stats = [
-    {
-      label: "Earnings",
-      value: money(dash?.totalEarnings ?? dash?.totalSales),
-    },
-    { label: "Orders", value: String(dash?.totalOrders ?? orders?.length ?? 0) },
-    { label: "Pending", value: String(dash?.pendingOrders ?? 0) },
-    { label: "Completed", value: String(dash?.completedOrders ?? 0) },
-  ];
+  const cards = data?.cards;
+  const currency = data?.currency || "USD";
+  const heroTotal = cards?.total?.amount ?? 0;
+  const heroOrders = cards?.total?.orders ?? 0;
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top + 8 }]}>
-      <View style={styles.topBar}>
-        <Pressable
-          style={styles.back}
-          onPress={() => (router.canGoBack() ? router.back() : router.replace("/(tabs)/sell"))}
-        >
-          <Feather name="arrow-left" size={22} color="#0F172A" />
-        </Pressable>
-        <Text style={styles.title}>Seller sales</Text>
-        <Pressable style={styles.back} onPress={() => router.push("/offers")}>
-          <Feather name="tag" size={18} color="#0F172A" />
-        </Pressable>
-      </View>
-
-      {orders === null && !error ? (
-        <ActivityIndicator color="#F97316" style={{ marginTop: 40 }} />
+    <View style={styles.root}>
+      <AppHeader title="Sales" showBrand={false} showBack showCart={false} />
+      {!data && !error ? (
+        <View style={styles.center}>
+          <ActivityIndicator color={FOREST} />
+        </View>
       ) : (
-        <FlatList
-          data={orders ?? []}
-          keyExtractor={(item) => String(item.id)}
+        <ScrollView
+          contentContainerStyle={{ paddingBottom: insets.bottom + 48 }}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
               onRefresh={() => void load("refresh")}
-              tintColor="#F97316"
+              tintColor={FOREST}
             />
           }
-          contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
-          ListHeaderComponent={
-            <View>
-              {error ? <Text style={styles.error}>{error}</Text> : null}
-              <View style={styles.stats}>
-                {stats.map((s) => (
-                  <View key={s.label} style={styles.statCard}>
-                    <Text style={styles.statLabel}>{s.label}</Text>
-                    <Text style={styles.statValue}>{s.value}</Text>
-                  </View>
-                ))}
-              </View>
-              <View style={styles.quick}>
-                <Pressable style={styles.quickBtn} onPress={() => router.push("/my-listings")}>
-                  <Text style={styles.quickText}>My listings</Text>
+        >
+          <LinearGradient
+            colors={[FOREST, FOREST_DARK]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.heroGrad}
+          >
+            <Text style={styles.heroEyebrow}>Seller revenue</Text>
+            <Text style={styles.heroAmount}>{formatMoney(heroTotal, currency)}</Text>
+            <Text style={styles.heroSub}>
+              {heroOrders} orders · {PERIOD_LABELS[period]} view
+            </Text>
+          </LinearGradient>
+
+          <View style={styles.body}>
+            <View style={styles.tabs}>
+              {(["overview", "day", "week", "month", "year"] as Period[]).map((p) => (
+                <Pressable
+                  testID="auto-sales-42088120"
+                  key={p}
+                  style={[styles.tab, period === p && styles.tabOn]}
+                  onPress={() => setPeriod(p)}
+                >
+                  <Text style={[styles.tabText, period === p && styles.tabTextOn]}>
+                    {PERIOD_LABELS[p]}
+                  </Text>
                 </Pressable>
-                <Pressable style={styles.quickBtn} onPress={() => router.push("/(tabs)/sell")}>
-                  <Text style={styles.quickText}>Sell product</Text>
-                </Pressable>
-                <Pressable style={styles.quickBtn} onPress={() => router.push("/offers")}>
-                  <Text style={styles.quickText}>Offers</Text>
-                </Pressable>
-              </View>
-              <Text style={styles.section}>Seller orders</Text>
+              ))}
             </View>
-          }
-          ListEmptyComponent={
-            <Text style={styles.empty}>No seller orders yet.</Text>
-          }
-          renderItem={({ item }) => (
-            <Pressable
-              style={styles.row}
-              onPress={() => router.push(`/orders/${item.id}`)}
-            >
-              <View style={{ flex: 1 }}>
-                <Text style={styles.rowTitle} numberOfLines={1}>
-                  {item.listingTitle || `Order #${item.id}`}
-                </Text>
-                <Text style={styles.rowSub}>
-                  {item.buyerName ? `${item.buyerName} · ` : ""}
-                  {item.orderStatus || item.paymentStatus || "—"}
-                </Text>
+
+            {error ? (
+              <View style={styles.errorBanner}>
+                <Feather name="alert-circle" size={16} color="#B91C1C" />
+                <Text style={styles.error}>{error}</Text>
               </View>
-              <Text style={styles.rowAmount}>
-                {money(item.sellerEarnings ?? item.amount)}
-              </Text>
-            </Pressable>
-          )}
-        />
+            ) : null}
+
+            <View style={styles.grid}>
+              <MoneyCard
+                title="Total"
+                icon="dollar-sign"
+                card={cards?.total}
+                currency={currency}
+                accent={FOREST}
+              />
+              <MoneyCard
+                title="Today"
+                icon="sun"
+                card={cards?.today}
+                currency={currency}
+                accent="#1D4ED8"
+              />
+              <MoneyCard
+                title="Week"
+                icon="calendar"
+                card={cards?.week}
+                currency={currency}
+                accent="#6D28D9"
+              />
+              <MoneyCard
+                title="Month"
+                icon="trending-up"
+                card={cards?.month}
+                currency={currency}
+                accent="#B45309"
+              />
+            </View>
+
+            <View style={styles.sectionHead}>
+              <Feather name="award" size={16} color={FOREST_DARK} />
+              <Text style={styles.section}>Top products</Text>
+            </View>
+            {(data?.topProducts || []).length === 0 ? (
+              <View style={styles.emptyCard}>
+                <Text style={styles.empty}>No product sales in this period.</Text>
+              </View>
+            ) : (
+              (data?.topProducts || []).map((p) => (
+                <Pressable
+                  testID="auto-sales-e03ba9f2"
+                  key={p.listingId}
+                  style={styles.row}
+                  onPress={() => router.push(`/listing/${p.listingId}`)}
+                >
+                  {p.image ? (
+                    <Image source={{ uri: p.image }} style={styles.thumb} contentFit="cover" />
+                  ) : (
+                    <View style={[styles.thumb, styles.thumbEmpty]}>
+                      <Feather name="package" size={16} color={FOREST} />
+                    </View>
+                  )}
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.rowTitle} numberOfLines={1}>
+                      {p.title}
+                    </Text>
+                    <Text style={styles.rowSub}>
+                      {p.units} sold · {formatMoney(p.revenue, currency)}
+                    </Text>
+                  </View>
+                  <Feather name="chevron-right" size={18} color="#94A3B8" />
+                </Pressable>
+              ))
+            )}
+
+            <View style={styles.sectionHead}>
+              <Feather name="shopping-bag" size={16} color={FOREST_DARK} />
+              <Text style={styles.section}>Recent sales</Text>
+            </View>
+            {(data?.recentSales || []).length === 0 ? (
+              <View style={styles.emptyCard}>
+                <Text style={styles.empty}>No recent sales.</Text>
+              </View>
+            ) : (
+              (data?.recentSales || []).slice(0, 20).map((s) => (
+                <Pressable
+                  testID="auto-sales-338522a4"
+                  key={s.id}
+                  style={styles.row}
+                  onPress={() => router.push(`/orders/${s.id}`)}
+                >
+                  {s.image ? (
+                    <Image source={{ uri: s.image }} style={styles.thumb} contentFit="cover" />
+                  ) : (
+                    <View style={[styles.thumb, styles.thumbEmpty]}>
+                      <Feather name="shopping-bag" size={16} color={FOREST} />
+                    </View>
+                  )}
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.rowTitle} numberOfLines={1}>
+                      {s.title || `Order #${s.id}`}
+                    </Text>
+                    <Text style={styles.rowSub}>
+                      {s.buyerName || "Buyer"} · {s.orderStatus} ·{" "}
+                      {formatMoney(s.amount, s.currency || currency)}
+                    </Text>
+                  </View>
+                  <Feather name="chevron-right" size={18} color="#94A3B8" />
+                </Pressable>
+              ))
+            )}
+          </View>
+        </ScrollView>
       )}
     </View>
   );
 }
 
+function MoneyCard({
+  title,
+  icon,
+  card,
+  currency,
+  accent,
+}: {
+  title: string;
+  icon: keyof typeof Feather.glyphMap;
+  card?: { amount: number; orders: number; changePct: number | null };
+  currency: string;
+  accent: string;
+}) {
+  return (
+    <View style={styles.moneyCard}>
+      <View style={[styles.moneyIcon, { backgroundColor: MINT }]}>
+        <Feather name={icon} size={16} color={accent} />
+      </View>
+      <Text style={styles.moneyLabel}>{title}</Text>
+      <Text style={[styles.moneyValue, { color: accent }]}>{formatMoney(card?.amount ?? 0, currency)}</Text>
+      <Text style={styles.moneySub}>{card?.orders ?? 0} orders</Text>
+      {card?.changePct != null ? (
+        <View style={styles.changeRow}>
+          <Feather
+            name={card.changePct >= 0 ? "arrow-up-right" : "arrow-down-right"}
+            size={12}
+            color={card.changePct >= 0 ? "#15803D" : "#B91C1C"}
+          />
+          <Text
+            style={[
+              styles.moneyChange,
+              { color: card.changePct >= 0 ? "#15803D" : "#B91C1C" },
+            ]}
+          >
+            {card.changePct >= 0 ? "+" : ""}
+            {card.changePct.toFixed(1)}%
+          </Text>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "#F8FAFC", paddingHorizontal: 16 },
-  topBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 12,
+  root: { flex: 1, backgroundColor: "#F8FAFC" },
+  center: { flex: 1, alignItems: "center", justifyContent: "center" },
+  heroGrad: {
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    paddingBottom: 22,
+    borderBottomLeftRadius: 20,
+    borderBottomRightRadius: 20,
   },
-  back: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#FFFFFF",
+  heroEyebrow: {
+    fontSize: 11,
+    fontWeight: "800",
+    color: "rgba(255,255,255,0.75)",
+    letterSpacing: 0.8,
+    textTransform: "uppercase",
+  },
+  heroAmount: { fontSize: 32, fontWeight: "900", color: "#FFFFFF", marginTop: 8 },
+  heroSub: { fontSize: 13, color: "rgba(255,255,255,0.88)", marginTop: 6 },
+  body: { paddingHorizontal: 16, paddingTop: 14 },
+  tabs: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    paddingBottom: 14,
+  },
+  tab: {
+    flexGrow: 1,
+    minWidth: "18%",
+    paddingVertical: 10,
+    paddingHorizontal: 8,
+    borderRadius: 12,
+    backgroundColor: "#E2E8F0",
     borderWidth: 1,
     borderColor: "#E2E8F0",
+    alignItems: "center",
   },
-  title: { fontSize: 18, fontWeight: "800", color: "#0F172A" },
-  error: { color: "#B91C1C", marginBottom: 8, fontWeight: "600" },
-  stats: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 12 },
-  statCard: {
-    width: "48%",
-    backgroundColor: "#0F172A",
-    borderRadius: 14,
+  tabOn: { backgroundColor: FOREST_DARK, borderColor: FOREST_DARK },
+  tabText: { fontSize: 12, fontWeight: "800", color: "#475569" },
+  tabTextOn: { color: "#fff" },
+  errorBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginBottom: 12,
+    padding: 12,
+    backgroundColor: "#FEF2F2",
+    borderRadius: 12,
+  },
+  error: { color: "#B91C1C", flex: 1, fontSize: 13 },
+  grid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  moneyCard: {
+    width: "47%",
+    flexGrow: 1,
+    backgroundColor: "#fff",
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "#D1FAE5",
     padding: 14,
   },
-  statLabel: { color: "#94A3B8", fontSize: 12, fontWeight: "600" },
-  statValue: { color: "#fff", fontSize: 18, fontWeight: "800", marginTop: 4 },
-  quick: { flexDirection: "row", gap: 8, marginBottom: 14 },
-  quickBtn: {
-    flex: 1,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: "#FFFFFF",
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
+  moneyIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
     alignItems: "center",
     justifyContent: "center",
+    marginBottom: 8,
   },
-  quickText: { fontWeight: "700", fontSize: 12, color: "#0F172A" },
-  section: { fontSize: 15, fontWeight: "800", color: "#0F172A", marginBottom: 8 },
-  empty: { textAlign: "center", color: "#94A3B8", marginTop: 24 },
+  moneyLabel: { fontSize: 12, color: "#64748B", fontWeight: "700" },
+  moneyValue: { marginTop: 4, fontSize: 18, fontWeight: "900" },
+  moneySub: { marginTop: 4, fontSize: 12, color: "#64748B", fontWeight: "600" },
+  changeRow: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 6 },
+  moneyChange: { fontSize: 12, fontWeight: "800" },
+  sectionHead: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 22, marginBottom: 10 },
+  section: { fontSize: 16, fontWeight: "800", color: "#0F172A" },
+  emptyCard: {
+    padding: 16,
+    borderRadius: 14,
+    backgroundColor: MINT,
+    borderWidth: 1,
+    borderColor: "#A7F3D0",
+    marginBottom: 8,
+  },
   row: {
     flexDirection: "row",
-    alignItems: "center",
     gap: 10,
-    backgroundColor: "#FFFFFF",
-    borderRadius: 14,
+    alignItems: "center",
+    backgroundColor: "#fff",
+    borderRadius: 16,
     borderWidth: 1,
     borderColor: "#E2E8F0",
     padding: 12,
     marginBottom: 8,
   },
-  rowTitle: { fontWeight: "700", color: "#0F172A" },
-  rowSub: { color: "#64748B", fontSize: 12, marginTop: 2, textTransform: "capitalize" },
-  rowAmount: { fontWeight: "800", color: "#15803D" },
+  thumb: { width: 52, height: 52, borderRadius: 12, backgroundColor: MINT },
+  thumbEmpty: { alignItems: "center", justifyContent: "center" },
+  rowTitle: { fontSize: 14, fontWeight: "800", color: "#0F172A" },
+  rowSub: { marginTop: 2, fontSize: 12, color: "#64748B", fontWeight: "600" },
+  empty: { color: "#64748B", fontWeight: "600" },
 });

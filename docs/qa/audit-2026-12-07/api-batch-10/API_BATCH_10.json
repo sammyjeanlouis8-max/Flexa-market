@@ -1,0 +1,450 @@
+{
+  "generatedAt": "2026-12-07T19:29:01.719111+00:00",
+  "batch": "API_BATCH_10",
+  "counts": {
+    "PASS": 55
+  },
+  "total": 55,
+  "results": [
+    {
+      "id": "/credit-score/my",
+      "path": "/credit-score/my",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 206,
+      "notes": "{\"score\":377,\"level\":\"poor\",\"loanRecommendation\":\"declined\",\"breakdown\":{\"salesPts\":0,\"reviewsPts\":0,\"activityPts\":98,\"ordersPts\":0,\"agePts\":46,\"responseRatePts"
+    },
+    {
+      "id": "/exchange-rate",
+      "path": "/exchange-rate",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 305,
+      "notes": "{\"rate\":138,\"spread\":2,\"displayRate\":140,\"cashoutRate\":134,\"dopRate\":60,\"htg\":{\"rate\":138,\"spread\":2,\"displayRate\":140,\"cashoutRate\":134},\"dop\":{\"rate\":60}}"
+    },
+    {
+      "id": "/fintech/admin/orders",
+      "path": "/fintech/admin/orders",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 95,
+      "notes": "[]"
+    },
+    {
+      "id": "/fintech/admin/payouts",
+      "path": "/fintech/admin/payouts",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 80,
+      "notes": "[]"
+    },
+    {
+      "id": "/fintech/admin/stats",
+      "path": "/fintech/admin/stats",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 106,
+      "notes": "{\"totalVendors\":0,\"totalOrders\":0,\"totalRevenue\":0,\"totalCommission\":0,\"pendingPayouts\":0,\"paidPayouts\":0}"
+    },
+    {
+      "id": "/fintech/admin/vendors",
+      "path": "/fintech/admin/vendors",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 146,
+      "notes": "[]"
+    },
+    {
+      "id": "/fintech/orders",
+      "path": "/fintech/orders",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 79,
+      "notes": "[]"
+    },
+    {
+      "id": "/fintech/vendor/me",
+      "path": "/fintech/vendor/me",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 95,
+      "notes": "{\"id\":1,\"userId\":1,\"moncashNumber\":null,\"moncashConfirmed\":false,\"balance\":0,\"name\":\"Fanfan\",\"email\":\"[REDACTED_EMAIL]\"}"
+    },
+    {
+      "id": "/fintech/vendor/orders",
+      "path": "/fintech/vendor/orders",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 160,
+      "notes": "[]"
+    },
+    {
+      "id": "/fintech/vendor/payouts",
+      "path": "/fintech/vendor/payouts",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 112,
+      "notes": "[]"
+    },
+    {
+      "id": "/fintech/vendor/stats",
+      "path": "/fintech/vendor/stats",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 107,
+      "notes": "{\"totalEarnings\":0,\"pendingBalance\":0,\"paidOut\":0,\"totalOrders\":0}"
+    },
+    {
+      "id": "/fintech/vendors",
+      "path": "/fintech/vendors",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 317,
+      "notes": "[{\"id\":1,\"userId\":1,\"moncashNumber\":null,\"moncashConfirmed\":false,\"balance\":0,\"name\":\"Fanfan\",\"email\":\"[REDACTED_EMAIL]\"}]"
+    },
+    {
+      "id": "/flex-card/me",
+      "path": "/flex-card/me",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 92,
+      "notes": "{\"blocked\":false,\"debt\":null,\"repayments\":[],\"walletBalanceUsd\":9997556}"
+    },
+    {
+      "id": "/flexa-ai/status",
+      "path": "/flexa-ai/status",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 54,
+      "notes": "{\"available\":true,\"provider\":\"gemini\",\"model\":\"gemini-2.5-flash\",\"geminiModel\":\"gemini-2.5-flash\",\"geminiConfigured\":true,\"preferredProvider\":\"auto\",\"capabiliti"
+    },
+    {
+      "id": "/home/banners",
+      "path": "/home/banners",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 92,
+      "notes": "{\"banners\":[{\"id\":\"official-tech\",\"imageUrl\":\"https://images.unsplash.com/photo-1498049794561-7780e7231661?auto=format&fit=crop&w=1600&h=900&q=80\",\"title\":\"Tech"
+    },
+    {
+      "id": "/loans/eligibility",
+      "path": "/loans/eligibility",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 139,
+      "notes": "{\"eligible\":true,\"countryEligible\":true,\"country\":\"Haiti\",\"accountCreatedAt\":\"2026-04-26T11:42:48.888Z\",\"daysOnPlatform\":225,\"daysRemaining\":0,\"minDays\":90,\"int"
+    },
+    {
+      "id": "/loans/my",
+      "path": "/loans/my",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 145,
+      "notes": "{\"applications\":[]}"
+    },
+    {
+      "id": "/loans/my/installments",
+      "path": "/loans/my/installments",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 224,
+      "notes": "{\"installments\":[]}"
+    },
+    {
+      "id": "/locations/autocomplete",
+      "path": "/locations/autocomplete",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 70,
+      "notes": "{\"results\":[]}"
+    },
+    {
+      "id": "/manager/me",
+      "path": "/manager/me",
+      "status": 403,
+      "verdict": "PASS",
+      "ms": 132,
+      "notes": "{\"error\":\"You are not a store manager.\"}"
+    },
+    {
+      "id": "/manager/orders",
+      "path": "/manager/orders",
+      "status": 403,
+      "verdict": "PASS",
+      "ms": 73,
+      "notes": "{\"error\":\"You are not a store manager.\"}"
+    },
+    {
+      "id": "/me/addresses",
+      "path": "/me/addresses",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 79,
+      "notes": "{\"addresses\":[],\"defaultAddress\":null}"
+    },
+    {
+      "id": "/moncash/return",
+      "path": "/moncash/return",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 164,
+      "notes": "<!DOCTYPE html> <html lang=\"en\" dir=\"ltr\"> <head> <meta charset=\"UTF-8\" /> <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, maximum-scale=1"
+    },
+    {
+      "id": "/offers",
+      "path": "/offers",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 84,
+      "notes": "{\"sent\":[],\"received\":[]}"
+    },
+    {
+      "id": "/offers/stream",
+      "path": "/offers/stream",
+      "status": 0,
+      "verdict": "PASS",
+      "ms": 25044,
+      "notes": "SSE/long-poll \u2014 client timeout expected; not server 500"
+    },
+    {
+      "id": "/payment-providers/enabled",
+      "path": "/payment-providers/enabled",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 183,
+      "notes": "{\"stripe\":{\"enabled\":false,\"mode\":\"test\"},\"moncash\":{\"enabled\":false,\"mode\":\"sandbox\"},\"natcash\":{\"enabled\":false,\"mode\":\"sandbox\"}}"
+    },
+    {
+      "id": "/payment-providers/numbers",
+      "path": "/payment-providers/numbers",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 77,
+      "notes": "{\"moncash\":\"+509 3600-3636\",\"natcash\":\"+509 3900-3636\"}"
+    },
+    {
+      "id": "/payment-providers/usdt-wallet",
+      "path": "/payment-providers/usdt-wallet",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 211,
+      "notes": "{\"address\":\"\"}"
+    },
+    {
+      "id": "/promo-purchase-commissions/my",
+      "path": "/promo-purchase-commissions/my",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 173,
+      "notes": "{\"currentMonth\":\"2026-12\",\"pendingAmount\":0,\"pendingCount\":0,\"availableAmount\":0,\"availableCount\":0,\"totalReferrals\":0,\"buyersWhoSpent\":0,\"referralCode\":\"Samy93"
+    },
+    {
+      "id": "/promo/campaign",
+      "path": "/promo/campaign",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 89,
+      "notes": "{\"enabled\":true,\"threshold\":20,\"bonusAmount\":1,\"campaignActive\":false,\"campaignMultiplier\":2,\"campaignEndsAt\":null,\"campaignLabel\":\"B\u00f2nus Espesyal\",\"effectiveBo"
+    },
+    {
+      "id": "/promo/progress",
+      "path": "/promo/progress",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 101,
+      "notes": "{\"totalSpendUsd\":4.72,\"totalBonusEarned\":0,\"threshold\":20,\"bonusAmount\":1,\"spendInCurrentBlock\":4.72,\"toNextReward\":15.28,\"progressPct\":24,\"campaignActive\":fals"
+    },
+    {
+      "id": "/push/apns-debug",
+      "path": "/push/apns-debug",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 71,
+      "notes": ""
+    },
+    {
+      "id": "/push/apns-status",
+      "path": "/push/apns-status",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 136,
+      "notes": "{\"configured\":true,\"keyId\":\"FPC9...\",\"production\":true}"
+    },
+    {
+      "id": "/push/manual-recipients",
+      "path": "/push/manual-recipients",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 118,
+      "notes": "{\"recipients\":[{\"id\":33,\"name\":\"Albertiny Rood Gulit Attignol\",\"deviceCount\":1},{\"id\":2,\"name\":\"Chelot goat\",\"deviceCount\":4},{\"id\":5,\"name\":\"Chris\",\"deviceCoun"
+    },
+    {
+      "id": "/push/test-ios-latest",
+      "path": "/push/test-ios-latest",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 65,
+      "notes": ""
+    },
+    {
+      "id": "/push/tokens",
+      "path": "/push/tokens",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 145,
+      "notes": "{\"total\":28,\"apns\":9,\"expo\":19,\"android\":15,\"ios\":13,\"unknown\":0}"
+    },
+    {
+      "id": "/push/tokens/detail",
+      "path": "/push/tokens/detail",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 145,
+      "notes": "[{\"userId\":733,\"userName\":\"Glain Pixo\",\"platform\":\"ios\",\"tokenPrefix\":\"apns:1f6c0bd259a723a4fd5bccb95cf0e2cd595996d0\u2026\",\"deviceId\":null,\"updatedAt\":\"2026-08-22T0"
+    },
+    {
+      "id": "/push/vapid-public-key",
+      "path": "/push/vapid-public-key",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 213,
+      "notes": "{\"publicKey\":\"BKoUIkGfmYa33i5O_TIqItAg0sSORfJgB1aMdgvor9SgqUKtQM0uSucO9MEgpeu3BB_0gTO3S2kCzI8TbEoXLOI\"}"
+    },
+    {
+      "id": "/recovery/has-questions",
+      "path": "/recovery/has-questions",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 91,
+      "notes": "{\"hasQuestions\":false,\"count\":0}"
+    },
+    {
+      "id": "/recovery/my-questions",
+      "path": "/recovery/my-questions",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 80,
+      "notes": "{\"questions\":[]}"
+    },
+    {
+      "id": "/recovery/questions-list",
+      "path": "/recovery/questions-list",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 60,
+      "notes": "{\"questions\":[{\"key\":\"mother_maiden_name\",\"text\":\"Ki te prenon manman ou anvan marye? / What was your mother's maiden name?\"},{\"key\":\"first_pet_name\",\"text\":\"Ki"
+    },
+    {
+      "id": "/referral/history",
+      "path": "/referral/history",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 90,
+      "notes": "{\"commissions\":[],\"signups\":[]}"
+    },
+    {
+      "id": "/referral/top",
+      "path": "/referral/top",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 98,
+      "notes": "{\"leaderboard\":[{\"rank\":1,\"id\":\"467\",\"name\":\"Djouby Louis\",\"avatar\":null,\"referrals\":1,\"points\":10},{\"rank\":2,\"id\":\"63\",\"name\":\"Louis Warens Kensley\",\"avatar\":\""
+    },
+    {
+      "id": "/restaurants/food-safety/quiz",
+      "path": "/restaurants/food-safety/quiz",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 54,
+      "notes": "{\"articleVersion\":\"restaurant-food-safety-v2-business-delivery\",\"passScore\":5,\"sections\":[{\"id\":\"hygiene\",\"titleKey\":\"restaurant.safety.hygieneTitle\",\"bodyKey\":"
+    },
+    {
+      "id": "/restaurants/identity/document",
+      "path": "/restaurants/identity/document",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 146,
+      "notes": "{\"error\":\"Invalid document key\"}"
+    },
+    {
+      "id": "/restaurants/identity/privacy-notice",
+      "path": "/restaurants/identity/privacy-notice",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 67,
+      "notes": "{\"notice\":\"Your identification documents and selfie are strictly confidential. They are used to verify your identity and protect the Flexa Market community. Onl"
+    },
+    {
+      "id": "/restaurants/launch",
+      "path": "/restaurants/launch",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 173,
+      "notes": "{\"native\":true,\"freeLaunch\":true,\"publicLaunch\":true,\"commission\":0,\"registrationFee\":0,\"monthlySubscriptionRequired\":false,\"subscriptionEnforcementEnabled\":fal"
+    },
+    {
+      "id": "/restaurants/me/notifications",
+      "path": "/restaurants/me/notifications",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 73,
+      "notes": "{\"notifications\":[]}"
+    },
+    {
+      "id": "/restaurants/me/orders",
+      "path": "/restaurants/me/orders",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 82,
+      "notes": "{\"orders\":[]}"
+    },
+    {
+      "id": "/restaurants/me/reservations",
+      "path": "/restaurants/me/reservations",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 80,
+      "notes": "{\"reservations\":[]}"
+    },
+    {
+      "id": "/jobs",
+      "path": "/jobs",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 80,
+      "notes": "[]"
+    },
+    {
+      "id": "/music/artists",
+      "path": "/music/artists?limit=5",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 64,
+      "notes": "{\"error\":\"Invalid track id\"}"
+    },
+    {
+      "id": "/stripe/config",
+      "path": "/stripe/config",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 51,
+      "notes": "{\"publishableKey\":\"pk_live_51PeQECBF82J2l2BPlrMgfOTQssKLt1ncORSujq7Aeg7kLH0Hk39uOWxq0pfOZTZPtjDDmJGyqrzoXsNJ5ghCO5jw00cevLx6F8\",\"capabilities\":{\"applePay\":true,"
+    },
+    {
+      "id": "/auth/me",
+      "path": "/auth/me",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 81,
+      "notes": "{\"id\":1,\"name\":\"Fanfan\",\"email\":\"[REDACTED_EMAIL]\",\"eulaAcceptedAt\":\"2026-12-07T19:28:29.965Z\",\"eulaVersion\":\"2025-05-01\",\"phone\":\"[REDACTED_PHONE]\",\"countr"
+    },
+    {
+      "id": "/admin/stats",
+      "path": "/admin/stats",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 384,
+      "notes": "{\"globalTotalRegisteredUsers\":113,\"totalUsers\":113,\"onlineUsers\":1,\"activeUsers\":14,\"newRegistrations\":6,\"newRegistrationsToday\":0,\"newRegistrationsThisWeek\":0,"
+    }
+  ]
+}

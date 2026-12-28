@@ -1,0 +1,33 @@
+{
+  "platform": "iOS",
+  "generatedAt": "2026-12-05T10:18:38Z",
+  "status": "BLOCKED",
+  "screens": {
+    "totalSupported": 241,
+    "inventoryRows": 246,
+    "PASS": 0,
+    "FAIL": 0,
+    "BLOCKED": 241,
+    "NOT_TESTED": 0,
+    "REMOVED": 5
+  },
+  "interactions": {
+    "totalInteractions": 1352,
+    "executed": 0,
+    "PASS": 0,
+    "FAIL": 0,
+    "BLOCKED": 1352,
+    "NOT_TESTED": 0,
+    "REMOVED": 4
+  },
+  "blocker": {
+    "blocker": "No iOS Simulator / Xcode (xcrun) and no Android SDK / adb / emulator on this Linux Cloud Agent VM",
+    "missingRequirements": [
+      "macOS host with Xcode + iOS Simulator, OR physical iOS device + provisioning for internal QA build install",
+      "Android SDK + emulator image OR physical Android device with USB/wireless debugging",
+      "Optional: EAS internal distribution build installable on devices (authorized) \u2014 not TestFlight/Play production without explicit approval"
+    ],
+    "note": "Expo Web results must not be classified as native results."
+  },
+  "wallet": "Zero native Wallet access targeted; code removed on shared RN tree (applies once native builds pick up branch)."
+}

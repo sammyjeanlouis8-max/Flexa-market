@@ -172,7 +172,7 @@ export function isBusinessCategoryEnabled(
   if (!row || !isCountryPubliclyActive(row)) return false;
   const t = String(businessType || "").toLowerCase().replace(/[\s-]+/g, "_");
   if (t === "food_truck" || t === "foodtruck") return row.foodTrucksEnabled;
-  if (t === "home_kitchen" || t === "homekitchen") return row.homeKitchensEnabled;
+  if (t === "home_kitchen" || t === "homekitchen") return normalizeRestaurantCountryCode(row.countryCode) === "HT" && row.homeKitchensEnabled;
   if (t === "catering") return row.cateringEnabled;
   return row.restaurantsEnabled;
 }
@@ -224,7 +224,7 @@ export function mergeCountryRow(
     enabled: dbRow.enabled ?? base.enabled,
     restaurantsEnabled: dbRow.restaurantsEnabled ?? base.restaurantsEnabled,
     foodTrucksEnabled: dbRow.foodTrucksEnabled ?? base.foodTrucksEnabled,
-    homeKitchensEnabled: dbRow.homeKitchensEnabled ?? base.homeKitchensEnabled,
+    // Temporary launch restriction: home kitchens are available only in Haiti.\n    homeKitchensEnabled: normalizeRestaurantCountryCode(dbRow.countryCode || base.countryCode) === "HT"\n      && (dbRow.homeKitchensEnabled ?? base.homeKitchensEnabled),
     cateringEnabled: dbRow.cateringEnabled ?? base.cateringEnabled,
   };
 }

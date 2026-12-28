@@ -12,32 +12,402 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* Home-only mobile density: two products per row on typical phones.
-   Keep search, seller pages, carousels and desktop card sizing unchanged. */
-@media (max-width: 767px) {
-  .home-product-grid .listing-card-media {
+/* Home Alibaba-density: three products per row on phones.
+   Keep search/seller/carousel pages and non-home card sizing unchanged. */
+:root {
+  --fm-home-gap: 6px;
+  --fm-home-pad-x: 10px;
+}
+
+/* Home promo strip: one row, 3 equal cells (videos + product fillers) */
+.fm-promo-single-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+  width: 100%;
+  align-items: stretch;
+  margin: 0;
+  padding: 0;
+}
+
+.fm-promo-single-row > * {
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* Desktop: keep full row width (no empty right gutter) but shorten tiles
+   so 3× portrait cells do not become billboard-tall. */
+@media (min-width: 768px) {
+  .fm-promo-single-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    width: 100%;
+  }
+
+  .fm-promo-single-row a,
+  .fm-promo-single-row .fm-home-card {
+    border-radius: 10px;
+  }
+
+  /* Override Tailwind aspect-[3/4] on promo video links */
+  .fm-promo-single-row [data-home-promo-video-card="true"] {
+    aspect-ratio: 1 / 1 !important;
+    max-height: 260px;
+  }
+
+  .fm-promo-single-row .fm-home-image {
+    aspect-ratio: 1 / 1;
+    max-height: 260px;
+  }
+}
+
+@media (min-width: 1200px) {
+  .fm-promo-single-row {
+    gap: 12px;
+  }
+
+  .fm-promo-single-row [data-home-promo-video-card="true"],
+  .fm-promo-single-row .fm-home-image {
+    max-height: 280px;
+  }
+}
+
+@media (min-width: 1024px) {
+  [data-testid="todays-deals-section"] {
+    padding: 0;
+    margin-inline: -1px;
+  }
+
+  .fm-home-amazon,
+  .fm-home-alibaba {
+    --fm-home-columns: 4;
+    --fm-home-grid-gap: 16px;
+    --fm-home-grid-padding: 8px;
+    --fm-home-media-ratio: 1 / 1;
+    --fm-home-media-radius: 0px;
+    --fm-home-media-max-height: 240px;
+  }
+
+  .fm-promo-single-row,
+  .fm-home-unified-promo-grid {
+    display: grid;
+    grid-template-columns: repeat(var(--fm-home-columns), minmax(0, 1fr));
+    gap: var(--fm-home-grid-gap);
+    padding: var(--fm-home-grid-padding);
+    width: 100%;
+    box-sizing: border-box;
+    align-items: start;
+  }
+
+  .fm-promo-single-row > *,
+  .fm-home-unified-promo-grid > * {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+  }
+
+  .fm-promo-single-row [data-home-promo-video-card="true"],
+  .fm-promo-single-row .fm-home-image,
+  .fm-home-unified-promo-grid .fm-home-image,
+  .fm-home-unified-promo-media {
+    position: relative;
+    width: 100%;
+    aspect-ratio: var(--fm-home-media-ratio);
+    max-height: var(--fm-home-media-max-height);
+    overflow: hidden;
+    box-sizing: border-box;
+    border-radius: var(--fm-home-media-radius);
+  }
+
+  .fm-promo-single-row [data-home-promo-video-card="true"] img,
+  .fm-promo-single-row [data-home-promo-video-card="true"] video,
+  .fm-promo-single-row .fm-home-image img,
+  .fm-home-unified-promo-grid .fm-home-image img,
+  .fm-home-unified-promo-media img,
+  .fm-home-unified-promo-media video {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center;
+  }
+}
+
+@media (min-width: 1280px) {
+  .fm-home-amazon,
+  .fm-home-alibaba {
+    --fm-home-columns: 5;
+  }
+}
+
+@media (min-width: 1440px) {
+  .fm-home-amazon,
+  .fm-home-alibaba {
+    --fm-home-columns: 6;
+  }
+}
+
+/* Premium home product grid — image + price only (Alibaba density) */
+.fm-home-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+  padding: 3px;
+  width: 100%;
+  box-sizing: border-box;
+  background: #eeeeee;
+}
+
+.fm-home-card {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: #ffffff;
+  box-shadow: none;
+  overflow: hidden;
+  cursor: pointer;
+  text-align: start;
+}
+
+.fm-home-image {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  background: #f7f7f7;
+}
+
+.fm-home-image img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.fm-home-image video.fm-home-video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  position: relative;
+  z-index: 1;
+  background: transparent;
+  pointer-events: none;
+}
+
+/* Poster sits under the looping muted grid video until the first frame paints. */
+.fm-home-image .fm-home-video-poster {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+
+.fm-home-video-mute {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.55);
+  color: #fff;
+  pointer-events: auto;
+}
+
+.fm-home-image-fallback {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+}
+
+@media (min-width: 1024px) {
+  .fm-home-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px;
+    padding: 8px;
+  }
+  .fm-home-image {
+    aspect-ratio: 1 / 1;
+    max-height: 240px;
+  }
+}
+
+@media (min-width: 1280px) {
+  .fm-home-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1440px) {
+  .fm-home-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 16px;
+  }
+}
+
+.fm-home-price {
+  padding: 7px 5px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 20px;
+  color: #111111;
+  overflow-wrap: anywhere;
+}
+
+.fm-home-sponsored {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(249, 115, 22, 0.92);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 12px;
+  pointer-events: none;
+}
+
+.fm-home-card:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+
+@media (max-width: 340px) {
+  .fm-home-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 768px) {
+  .fm-home-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    padding: 6px;
+    background: transparent;
+  }
+
+  .fm-home-card {
+    border-radius: 10px;
+  }
+
+  .fm-home-image {
+    /* Keep portrait feel without towering over the desktop viewport */
     aspect-ratio: 1 / 1;
   }
-  .home-product-grid .listing-card-info {
-    padding: 10px;
-  }
-  .home-product-grid .listing-card-title {
+
+  .fm-home-price {
     font-size: 14px;
     line-height: 18px;
-    min-height: 36px;
+    padding: 8px 8px 10px;
   }
-  .home-product-grid .listing-card-boost {
+}
+
+@media (min-width: 1024px) {
+  .fm-home-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px;
+    padding: 8px;
+  }
+}
+
+@media (min-width: 1280px) {
+  .fm-home-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1440px) {
+  .fm-home-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 16px;
+  }
+}
+
+/* Wholesale product grids — match Flexa Market `.fm-home-grid` density/size */
+.fw-product-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  width: 100%;
+  container-type: inline-size;
+}
+.fw-product-grid > * { min-width: 0; }
+.fw-store-grid { justify-items: stretch; direction: ltr; }
+.fw-store-grid p { overflow-wrap: anywhere; }
+@media (min-width: 768px) {
+  .fw-product-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (min-width: 1024px) {
+  .fw-product-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (min-width: 1280px) {
+  .fw-product-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+@media (min-width: 1440px) {
+  .fw-product-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 767px) {
+  .fm-home-alibaba {
+    --fm-home-gap: 3px;
+    --fm-home-pad-x: 10px;
+  }
+
+  /* Legacy home-product-grid helpers (promo + any remaining tiles) */
+  .home-product-grid {
+    gap: 3px !important;
+  }
+
+  .home-product-grid .listing-card-media {
+    aspect-ratio: 3 / 4;
+  }
+  .home-product-grid .listing-card-info {
+    padding: 6px;
+  }
+  .home-product-grid .listing-card-title {
     font-size: 11px;
     line-height: 14px;
-    padding: 6px 8px;
-    gap: 4px;
-    height: auto;
-    min-height: 32px;
+    min-height: 28px;
+    color: #333;
+    font-weight: 500;
   }
-  .home-product-grid .listing-card-boost svg {
-    width: 12px;
-    height: 12px;
-    flex-shrink: 0;
+  /* Alibaba-style price: primary, bold, clear — no Add to Cart on tiles */
+  .home-product-grid .listing-card-price {
+    font-size: 14px;
+    line-height: 18px;
+    font-weight: 800;
+    color: #222;
+    margin-top: 4px;
+  }
+  .home-product-grid .listing-card-boost {
+    display: none !important;
+  }
+
+  /* Promo video tiles stay square; product tiles use 3:4 above. */
+  .home-promo-video-grid {
+    gap: 3px !important;
+  }
+  .home-promo-video-grid [data-home-promo-video-card="true"] {
+    aspect-ratio: 1 / 1 !important;
+    max-height: none !important;
+    min-height: 0 !important;
+    border-radius: 10px !important;
   }
 }
 
@@ -250,7 +620,6 @@ main {
   }
 
   .mobile-bottom-nav-row {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
     width: 100%;
     margin-inline: 0;
     /* Compact e-commerce tab strip (~56px). Safe-area lives on the parent. */
@@ -311,6 +680,15 @@ main {
        fallback (see index.html bootstrap). Never add a third floor (the old
        8px min stacked with a heuristic --sat and inflated the green header). */
     padding-top: max(env(safe-area-inset-top, 0px), var(--sat, 0px)) !important;
+    transition: background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+  }
+
+  /* Home chrome is a single opaque, non-shrinking surface. */
+  .mobile-app-header[data-testid="home-sticky-chrome"] {
+    flex: 0 0 auto;
+    margin: 0;
+    isolation: isolate;
+    transition: none;
   }
 
   .mobile-app-header-row {
@@ -937,28 +1315,33 @@ main {
   }
 }
 
-/* Flexa Music — midnight navy premium listening room. */
+/* Flexa Music — Pro Max 2027 (premium dark + Flexa green). */
 .flexa-music-shell {
   --music-ink: #FFFFFF;
-  --music-muted: #A3A3A3;
-  --music-line: rgba(255,255,255,.10);
-  --music-orange: #FF6B00;
-  --music-orange-hot: #FF7A21;
-  --music-forest: #0B3022;
-  --music-forest-soft: #0F3D2C;
-  --music-charcoal: #121212;
-  --music-elevated: #1A1A1A;
-  /* Legacy aliases → new palette (keeps older inline styles on-brand) */
-  --music-cyan: #FF6B00;
-  --music-purple: #FF7A21;
-  --music-magenta: #FF8A3D;
-  --music-navy: #121212;
+  --music-muted: #A1A1AA;
+  --music-line: #2A2A30;
+  --music-orange: #1ED760; /* accent alias → Flexa green (legacy class names) */
+  --music-orange-hot: #159A68;
+  --music-forest: #0F241A;
+  --music-forest-soft: #131316;
+  --music-charcoal: #0B0B0F;
+  --music-elevated: #18181F;
+  --music-emerald: #159A68;
+  --music-green: #159A68;
+  --music-green-bright: #1ED760;
+  /* Legacy aliases → Pro Max 2027 green palette */
+  --music-cyan: #1ED760;
+  --music-purple: #159A68;
+  --music-magenta: #1ED760;
+  --music-navy: #0B0B0F;
   font-family: 'DM Sans', sans-serif;
   background:
-    radial-gradient(ellipse 70% 40% at 8% 0%, rgba(11,48,34,.55), transparent 68%),
-    radial-gradient(ellipse 50% 28% at 96% 4%, rgba(255,107,0,.10), transparent 70%),
+    radial-gradient(ellipse 70% 42% at 12% -4%, rgba(21,154,104,.18), transparent 62%),
+    radial-gradient(ellipse 48% 30% at 92% 8%, rgba(30,215,96,.08), transparent 68%),
     var(--music-charcoal) !important;
   color: var(--music-ink) !important;
+  min-height: 100vh;
+  height: 100%;
 }
 .flexa-music-shell h1,.flexa-music-shell h2,.flexa-music-shell h3,
 .flexa-music-shell .font-black { font-family: 'Space Grotesk', sans-serif; letter-spacing: -.035em; }
@@ -970,25 +1353,25 @@ main {
 .flexa-music-shell .rounded-2xl[style*="#1a1a1a"],
 .flexa-music-shell .rounded-full[style*="#1a1a1a"] { background: var(--music-elevated) !important; border-color: var(--music-line) !important; }
 .flexa-music-shell [style*="linear-gradient(135deg,#7c3aed,#c026d3)"] {
-  background: var(--music-orange) !important;
-  box-shadow: 0 10px 24px rgba(255,107,0,.28) !important;
+  background: var(--music-green-bright) !important;
+  box-shadow: 0 10px 24px rgba(30,215,96,.28) !important;
 }
 .flexa-music-shell .text-violet-400,.flexa-music-shell .text-violet-300,
-.flexa-music-shell .text-purple-400 { color: var(--music-orange) !important; }
-.flexa-music-shell .bg-violet-600 { background: var(--music-orange) !important; }
+.flexa-music-shell .text-purple-400 { color: var(--music-green-bright) !important; }
+.flexa-music-shell .bg-violet-600 { background: var(--music-green) !important; }
 .flexa-music-shell img { filter: saturate(1.05); }
 .flexa-music-shell [style*="rgba(255,255,255,0.07)"],
 .flexa-music-shell [style*="rgba(255,255,255,0.08)"] { border-color: var(--music-line) !important; }
 .flexa-music-shell .music-hero {
   position: relative; overflow: hidden; border-radius: 16px;
-  background: linear-gradient(115deg, #0B3022 0%, #121212 55%, #1A1A1A 100%);
-  box-shadow: 0 20px 45px rgba(0,0,0,.28);
+  background: linear-gradient(115deg, #0F241A 0%, #0B0B0F 55%, #18181F 100%);
+  box-shadow: 0 20px 45px rgba(0,0,0,.42);
 }
 .flexa-music-shell .music-hero:after { display: none; }
 .flexa-music-shell .music-hero > * { position: relative; z-index: 1; }
 .flexa-music-shell .music-view-root {
   background:
-    radial-gradient(ellipse 75% 30% at 12% 0%, rgba(11,48,34,.45), transparent 70%),
+    radial-gradient(ellipse 70% 34% at 10% -6%, rgba(21,154,104,.14), transparent 64%),
     var(--music-charcoal) !important;
   color: var(--music-ink) !important;
 }
@@ -1013,8 +1396,8 @@ main {
 .flexa-music-shell .music-discovery-hero:before { display: none; }
 .flexa-music-shell .music-kicker { color: #fff; font-size: 10px; font-weight: 800; letter-spacing: .16em; opacity: .9; }
 .flexa-music-shell .music-hero-play {
-  color:#111; background: var(--music-orange);
-  box-shadow: 0 8px 22px rgba(255,107,0,.35);
+  color:#111; background: var(--music-green-bright);
+  box-shadow: 0 8px 22px rgba(30,215,96,.35);
   border-radius: 999px;
 }
 .flexa-music-shell .music-feature-tile { aspect-ratio:1; background:rgba(255,255,255,.08); border-radius: 12px; overflow: hidden; }
@@ -1037,10 +1420,10 @@ main {
 .flexa-music-shell .music-upload-fab {
   display:flex; width:52px; height:52px; margin:0 10px; align-items:center; justify-content:center;
   color:#111; border:4px solid #000; border-radius:50%;
-  background:var(--music-orange); box-shadow:0 8px 22px rgba(255,107,0,.32);
+  background:var(--music-green-bright); box-shadow:0 8px 22px rgba(30,215,96,.32);
 }
 .flexa-music-shell .music-glass-tile {
-  background: rgba(11,48,34,.72);
+  background: rgba(24,24,31,.78);
   border: 1px solid rgba(255,255,255,.1);
   backdrop-filter: blur(12px);
 }
@@ -1048,7 +1431,7 @@ main {
 .flexa-music-shell .music-vinyl-stage { min-height:min(66vw, 330px); align-items:center; }
 .flexa-music-shell .music-vinyl {
   width:min(76vw,330px); height:min(76vw,330px); padding:5px; border-radius:50%;
-  box-shadow:0 0 28px rgba(255,107,0,.18), 0 26px 70px rgba(0,0,0,.72);
+  box-shadow:0 0 28px rgba(30,215,96,.18), 0 26px 70px rgba(0,0,0,.72);
 }
 .flexa-music-shell .music-vinyl-disc {
   width:100%; height:100%; display:flex; align-items:center; justify-content:center;
@@ -1066,9 +1449,9 @@ main {
 .flexa-music-shell .music-volume-control { background:rgba(255,255,255,.055); border:1px solid rgba(255,255,255,.12); }
 .flexa-music-shell .music-volume-range { height:4px; accent-color:var(--music-orange); }
 .flexa-music-shell .music-mini-player {
-  background: linear-gradient(135deg, rgba(11,48,34,0.96), rgba(15,61,44,0.98)) !important;
-  border: 1px solid rgba(255,107,0,0.22) !important;
-  box-shadow: 0 8px 28px rgba(0,0,0,0.45) !important;
+  background: linear-gradient(135deg, rgba(24,24,31,0.98), rgba(11,11,15,0.98)) !important;
+  border: 1px solid rgba(30,215,96,0.28) !important;
+  box-shadow: 0 8px 28px rgba(0,0,0,0.55) !important;
 }
 .flexa-music-shell .music-brand-mark {
   display:inline-flex; align-items:center; gap:8px; font-weight:800; letter-spacing:-.02em;
@@ -1084,6 +1467,17 @@ main {
 .flexa-music-shell .music-brand-mark .eq span:nth-child(3){height:16px}
 .flexa-music-shell .music-brand-mark .eq span:nth-child(4){height:10px}
 .flexa-music-shell .music-brand-mark .name-music { color: var(--music-orange); }
+.flexa-music-shell .music-full-player-backdrop {
+  position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none;
+}
+.flexa-music-shell .music-full-player-backdrop img {
+  width: 140%; height: 140%; object-fit: cover; filter: blur(48px) saturate(1.2);
+  transform: translate(-14%, -12%) scale(1.08); opacity: .45;
+}
+.flexa-music-shell .music-full-player-scrim {
+  position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  background: linear-gradient(180deg, rgba(11,11,15,.55) 0%, #0B0B0F 48%, #0B0B0F 100%);
+}
 @media (max-width: 380px) {
   .flexa-music-shell .music-vinyl-stage { min-height:240px; }
   .flexa-music-shell .music-vinyl { width:240px; height:240px; }
@@ -1329,5 +1723,37 @@ main {
   .fm-pdp-purchase-bar [data-testid="button-add-to-cart"] span,
   .fm-pdp-purchase-bar [data-testid="button-buy-now"] span:first-child {
     font-size: 11px;
+  }
+}
+
+/* Keep the listing owner's two touch rows below the desktop breakpoint. */
+@media (min-width: 64rem) {
+  .fm-pdp-amazon [data-testid="listing-owner-panel"] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    width: fit-content;
+    max-width: calc(100% - 2rem);
+  }
+
+  .fm-pdp-amazon [data-testid="listing-owner-panel"] > * {
+    margin-block: 0;
+  }
+
+  /* Let individual actions wrap without splitting their labels. */
+  .fm-pdp-amazon [data-testid="listing-owner-panel"] > div:has(> button) {
+    display: contents;
+  }
+
+  .fm-pdp-amazon [data-testid="listing-owner-panel"] > div > button,
+  .fm-pdp-amazon [data-testid="listing-owner-panel"] > [data-testid="button-restock"] {
+    flex: none;
+    width: auto;
+    max-width: 100%;
+    height: 2.25rem;
+    min-height: 2.25rem;
+    padding: 0 0.75rem;
+    gap: 0.375rem;
   }
 }

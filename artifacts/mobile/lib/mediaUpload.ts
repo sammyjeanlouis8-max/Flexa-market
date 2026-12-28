@@ -1,3 +1,4 @@
+import { requireTrustedUploadPath } from "./trustedUploadPath";
 /**
  * Wasabi upload via request-url + put-proxy with progress callbacks.
  * Used by Sell + Chat attachments. Never invents URLs.
@@ -34,10 +35,13 @@ export async function uploadLocalFile(
     contentType?: string;
     fileName?: string;
     onProgress?: (p: UploadProgress) => void;
+    /** Hard ceiling so a hung XHR cannot leave chat voice on Uploading forever. */
+    timeoutMs?: number;
   },
 ): Promise<UploadResult> {
   const contentType = opts.contentType || "image/jpeg";
   const fileName = opts.fileName || "upload.bin";
+  const timeoutMs = opts.timeoutMs ?? 45_000;
 
   const fileRes = await fetch(localUri);
   const blob = await fileRes.blob();
@@ -59,20 +63,34 @@ export async function uploadLocalFile(
   const uploadURL: string = reqData.uploadURL;
   if (!uploadURL) throw new Error("No upload URL returned");
 
-  const absolutePut = uploadURL.startsWith("http")
-    ? uploadURL
-    : `${getApiBase().replace(/\/api$/, "")}${uploadURL}`;
+  const absolutePut = `${getApiBase().replace(/\/api$/, "")}${requireTrustedUploadPath(uploadURL)}`;
 
   const putData = await new Promise<any>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
+    let settled = false;
+    const finish = (fn: () => void) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      fn();
+    };
+    const timer = setTimeout(() => {
+      finish(() => {
+        try { xhr.abort(); } catch { /* ignore */ }
+        reject(new Error("Upload timed out"));
+      });
+    }, timeoutMs);
+
     xhr.open("PUT", absolutePut);
     xhr.setRequestHeader("Content-Type", contentType);
     xhr.setRequestHeader("Authorization", `Bearer ${opts.token}`);
     xhr.responseType = "json";
     if (opts.signal) {
       const onAbort = () => {
-        xhr.abort();
-        reject(new Error("Upload cancelled"));
+        finish(() => {
+          xhr.abort();
+          reject(new Error("Upload cancelled"));
+        });
       };
       if (opts.signal.aborted) {
         onAbort();
@@ -89,16 +107,18 @@ export async function uploadLocalFile(
       });
     };
     xhr.onload = () => {
-      if (xhr.status >= 200 && xhr.status < 300) {
-        resolve(xhr.response ?? {});
-      } else {
-        const err =
-          (xhr.response && (xhr.response.error || xhr.response.message)) ||
-          `Upload failed (${xhr.status})`;
-        reject(new Error(String(err)));
-      }
+      finish(() => {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          resolve(xhr.response ?? {});
+        } else {
+          const err =
+            (xhr.response && (xhr.response.error || xhr.response.message)) ||
+            `Upload failed (${xhr.status})`;
+          reject(new Error(String(err)));
+        }
+      });
     };
-    xhr.onerror = () => reject(new Error("Network error during upload"));
+    xhr.onerror = () => finish(() => reject(new Error("Network error during upload")));
     xhr.send(blob);
   });
 

@@ -2,6 +2,7 @@ import { Router, type IRouter } from "express";
 import { db, platformSettingsTable, adminLogsTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { requireAuth, requireAdmin, requireSuperAdmin } from "../middlewares/auth";
+import { routeParam } from "../lib/routeParams";
 
 const router: IRouter = Router();
 
@@ -143,7 +144,7 @@ router.get("/admin/payment-providers", requireAuth, requireSuperAdmin, async (_r
  * (so the admin can update non-secret fields without re-entering keys).
  */
 router.put("/admin/payment-providers/:provider", requireAuth, requireSuperAdmin, async (req, res): Promise<void> => {
-  const provider = req.params.provider;
+  const provider = routeParam(req.params.provider);
   if (!isProvider(provider)) { res.status(400).json({ error: "Unknown provider" }); return; }
   const body = (req.body ?? {}) as Record<string, unknown>;
 

@@ -1,0 +1,69 @@
+{
+  "prefix": "QA-ISO-1796469102",
+  "created": {
+    "supportThread": 13,
+    "warehouse": 5,
+    "wholesaleProduct": 11,
+    "restaurant": 2,
+    "beauty": 1,
+    "services": 1,
+    "autopartsStore": 1,
+    "autopartsListing": 2,
+    "delivery": 29,
+    "wholesaleInquiry": 8,
+    "order": 40,
+    "servicesQuote": 2
+  },
+  "errors": [
+    {
+      "step": "inquiry",
+      "status": 400,
+      "body": {
+        "error": "Inquiry blocked: product must be in your account country with an active verified warehouse"
+      }
+    },
+    {
+      "step": "servicesQuote",
+      "status": 404,
+      "body": {
+        "error": "Business not found"
+      }
+    }
+  ],
+  "routes": {
+    "/support/[id]": "/support/13",
+    "/admin/support/[id]": "/admin/support/13",
+    "/wholesale/stores/[id]": "/wholesale/stores/3812",
+    "/wholesale/products/[id]": "/wholesale/products/11",
+    "/wholesale/seller/products/[id]/edit": "/wholesale/seller/products/11/edit",
+    "/wholesale/country/[code]": "/wholesale/country/HT",
+    "/wholesale/city/[city]": "/wholesale/city/Port-au-Prince",
+    "/wholesale/categories/[slug]": "/wholesale/categories/food",
+    "/restaurant/[id]": "/restaurant/2",
+    "/beauty/[id]": "/beauty/1",
+    "/services/[id]": "/services/1",
+    "/autoparts/[id]": "/autoparts/1",
+    "/autoparts/product/[id]": "/autoparts/product/1",
+    "/delivery/job/[id]": "/delivery/job/29",
+    "/track/[trackingNumber]": "/track/29",
+    "/services/digital/[id]": "/services/digital/1",
+    "/wholesale/inquiries/[id]": "/wholesale/inquiries/8",
+    "/wholesale/quotes/[id]": "/wholesale/quotes/8",
+    "/orders/[id]": "/orders/40"
+  },
+  "blockers": {
+    "autoparts_publish": "At least one product image is required before publication",
+    "delivery_job": "POST /delivery requires completed purchase as listing seller; QA buyer has no completed purchases. Creating fake paid orders would contaminate financial ledgers.",
+    "track": "Public /track/:tn requires FM-XXXXXXXXX; admin deliveries currently lack trackingNumber. Numeric /track/:id now maps client-side to /delivery/tracking/:id for party users.",
+    "orders_detail": "QA buyer has empty /orders/purchases; do not reuse unrelated live transactions for buyer role assertions.",
+    "wholesale_inquiry_detail": "GET /wholesale/inquiries/:id is in repo but not yet deployed to DigitalOcean App Platform (Cannot GET on production).",
+    "wholesale_stores": "GET /wholesale/stores/:sellerId missing on production; implement in API and deploy.",
+    "restaurant_owner_get": "GET /restaurants/:id 404 for owner on production until Number(ownerId) compare deploys; mobile fetchRestaurant falls back to /restaurants/mine.",
+    "digital_service": "POST offerings requires validated service image upload (Wasabi); sample remote images may be rejected."
+  },
+  "generatedAt": "2026-12-05T11:12:26Z",
+  "isolationNote": "No separate QA Postgres on this environment; QA accounts + QA-ISO-* titles on DigitalOcean production API with cleanup responsibility.",
+  "payloadMapSource": "subagent Map QA seed API payloads",
+  "updatedAt": "2026-12-05T11:12:15.070023Z",
+  "payloadMapApplied": true
+}

@@ -171,7 +171,7 @@ export function buildDevicesFromLoginLogs(
           browser: "Unavailable",
           sessionCount: active,
           activeSessionCount: active,
-          lastSeenAt: null,
+          lastSeenAt: "",
           lastSeenLabel: "Last seen unavailable",
           badges: [],
           history: [],

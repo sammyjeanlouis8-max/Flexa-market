@@ -1,4 +1,5 @@
 import { Feather } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
 import React, { useState } from "react";
 import {
   Linking,
@@ -13,10 +14,14 @@ import AuthShell, {
   AuthLink,
   AuthPrimaryButton,
 } from "../../components/auth/AuthShell";
+import { useLanguage } from "../../context/LanguageContext";
 import { loginWithEmail } from "../../lib/authApi";
 
 type LoginScreenProps = {
-  onSuccess: (token: string) => Promise<void> | void;
+  onSuccess: (
+    token: string,
+    user?: import("../../lib/authApi").AuthUser | null,
+  ) => Promise<void> | void;
   onGoRegister: () => void;
   onOpenWebsite?: (path: string) => void;
 };
@@ -26,6 +31,8 @@ export default function LoginScreen({
   onGoRegister,
   onOpenWebsite,
 }: LoginScreenProps) {
+  const router = useRouter();
+  const { t } = useLanguage();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [eulaAccepted, setEulaAccepted] = useState(false);
@@ -39,8 +46,26 @@ export default function LoginScreen({
   }>({});
 
   const openPath = (path: string) => {
+    // These screens are native even when a host supplies a website callback.
+    if (path === "/auth/forgot-password" || path === "/auth/login-phone") {
+      router.push(path);
+      return;
+    }
     if (onOpenWebsite) {
       onOpenWebsite(path);
+      return;
+    }
+    // Store-safe: keep legal docs in-app (no Safari steer to flexamarket.com).
+    const slug =
+      path === "/eula" || path.endsWith("/eula")
+        ? "eula"
+        : path === "/terms" || path.endsWith("/terms")
+          ? "terms"
+          : path === "/privacy" || path.includes("privacy")
+            ? "privacy"
+            : null;
+    if (slug) {
+      router.push(`/legal/${slug}` as any);
       return;
     }
     Linking.openURL(`https://flexamarket.com${path}`).catch(() => {});
@@ -50,13 +75,13 @@ export default function LoginScreen({
     const nextField: typeof fieldErrors = {};
     const trimmedEmail = email.trim().toLowerCase();
     if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-      nextField.email = "Invalid email address";
+      nextField.email = t("auth_invalidEmail");
     }
     if (!password.trim()) {
-      nextField.password = "Please enter your password";
+      nextField.password = t("auth_enterPassword");
     }
     if (!eulaAccepted) {
-      nextField.eula = "You must accept the EULA and Terms of Service";
+      nextField.eula = t("auth_mustAcceptEula");
     }
     setFieldErrors(nextField);
     if (Object.keys(nextField).length) {
@@ -75,12 +100,25 @@ export default function LoginScreen({
 
     if (!result.ok) {
       const { status, error: msg, field } = result.error;
-      if (status >= 500 || status === 0) {
-        setError(msg || "Could not connect to server");
+      if (status === 0) {
+        setError(msg || t("auth_serverUnreachable"));
         return;
       }
-      if (status === 403 || msg.toLowerCase().includes("suspend")) {
-        setError("Your account has been suspended. Contact support.");
+      if (status >= 500) {
+        setError(msg || t("auth_serverUnavailable"));
+        return;
+      }
+      if (status === 429) {
+        setError(msg || t("auth_tooManyAttempts"));
+        return;
+      }
+      const lower = msg.toLowerCase();
+      if (
+        lower.includes("suspend") ||
+        lower.includes("sispann") ||
+        lower.includes("banned")
+      ) {
+        setError(t("auth_accountSuspended"));
         return;
       }
       if (field === "email") {
@@ -88,31 +126,36 @@ export default function LoginScreen({
       } else if (field === "password") {
         setFieldErrors({ password: msg });
       } else {
-        setError(msg || "Incorrect email or password");
+        setError(msg || t("auth_incorrectCredentials"));
       }
       return;
     }
 
-    await onSuccess(result.data.token);
+    await onSuccess(result.data.token, result.data.user);
   };
 
   return (
     <AuthShell
-      title="Welcome back"
-      subtitle="Sign in to buy, sell, and chat"
+      title={t("auth_welcomeBack")}
+      subtitle={t("auth_signInSubtitle")}
       footer={
         <View style={styles.footerBlock}>
+          <AuthLink
+            label={t("auth_signInPhone")}
+            onPress={() => openPath("/auth/login-phone")}
+            testID="link-login-phone"
+          />
           <Text style={styles.footerMuted}>
-            Don&apos;t have an account?{" "}
+            {t("auth_noAccount")}{" "}
             <Text style={styles.footerLink} onPress={onGoRegister}>
-              Sign up
+              {t("auth_signUp")}
             </Text>
           </Text>
         </View>
       }
     >
       <View style={styles.field}>
-        <Text style={styles.label}>Email</Text>
+        <Text style={styles.label}>{t("auth_email")}</Text>
         <TextInput
           testID="input-email"
           value={email}
@@ -135,9 +178,9 @@ export default function LoginScreen({
 
       <View style={styles.field}>
         <View style={styles.labelRow}>
-          <Text style={styles.label}>Password</Text>
+          <Text style={styles.label}>{t("auth_password")}</Text>
           <AuthLink
-            label="Forgot password?"
+            label={t("auth_forgotPassword")}
             onPress={() => openPath("/auth/forgot-password")}
             testID="link-forgot-password"
           />
@@ -165,7 +208,7 @@ export default function LoginScreen({
           />
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={showPassword ? "Hide password" : "Show password"}
+            accessibilityLabel={showPassword ? t("auth_hidePassword") : t("auth_showPassword")}
             onPress={() => setShowPassword((v) => !v)}
             style={styles.eyeBtn}
             hitSlop={8}
@@ -188,36 +231,56 @@ export default function LoginScreen({
         </View>
       ) : null}
 
-      <Pressable
-        testID="checkbox-eula"
-        accessibilityRole="checkbox"
-        accessibilityState={{ checked: eulaAccepted }}
-        onPress={() => setEulaAccepted((v) => !v)}
-        style={styles.eulaRow}
-        disabled={loading}
-      >
-        <View style={[styles.checkbox, eulaAccepted && styles.checkboxOn]}>
-          {eulaAccepted ? <Feather name="check" size={12} color="#fff" /> : null}
-        </View>
+      <View style={styles.eulaRow}>
+        <Pressable
+          testID="checkbox-eula"
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: eulaAccepted }}
+          accessibilityLabel={t("auth_mustAcceptEula")}
+          onPress={() => setEulaAccepted((v) => !v)}
+          hitSlop={8}
+          disabled={loading}
+          style={styles.checkboxHit}
+        >
+          <View style={[styles.checkbox, eulaAccepted && styles.checkboxOn]}>
+            {eulaAccepted ? <Feather name="check" size={12} color="#fff" /> : null}
+          </View>
+        </Pressable>
         <Text style={styles.eulaText}>
-          I agree to the{" "}
-          <Text style={styles.inlineLink} onPress={() => openPath("/eula")}>
-            EULA
-          </Text>{" "}
-          and{" "}
-          <Text style={styles.inlineLink} onPress={() => openPath("/terms")}>
-            Terms of Service
+          {t("auth_agreePrefix")}{" "}
+          <Text
+            style={styles.inlineLink}
+            onPress={() => openPath("/eula")}
+            accessibilityRole="link"
+          >
+            {t("auth_eula")}
+          </Text>
+          ,{" "}
+          <Text
+            style={styles.inlineLink}
+            onPress={() => openPath("/terms")}
+            accessibilityRole="link"
+          >
+            {t("auth_terms")}
+          </Text>
+          , {t("auth_and")}{" "}
+          <Text
+            style={styles.inlineLink}
+            onPress={() => openPath("/privacy")}
+            accessibilityRole="link"
+          >
+            {t("auth_privacyPolicy")}
           </Text>
           .
         </Text>
-      </Pressable>
+      </View>
       {fieldErrors.eula ? (
         <Text style={styles.fieldError}>{fieldErrors.eula}</Text>
       ) : null}
 
       <AuthPrimaryButton
         testID="button-login"
-        title={loading ? "Signing in..." : "Sign In"}
+        title={loading ? t("auth_signingIn") : t("auth_signIn")}
         onPress={submit}
         loading={loading}
         disabled={loading}
@@ -238,8 +301,9 @@ const styles = StyleSheet.create({
   },
   label: {
     color: AUTH.fg,
-    fontSize: 13,
-    fontWeight: "600",
+    // Web FormLabel ≈ 14px
+    fontSize: 14,
+    fontWeight: "500",
   },
   input: {
     minHeight: 48,
@@ -288,10 +352,12 @@ const styles = StyleSheet.create({
     alignItems: "flex-start",
     gap: 12,
   },
-  checkbox: {
-    width: 20,
-    height: 20,
+  checkboxHit: {
     marginTop: 2,
+  },
+  checkbox: {
+    width: 22,
+    height: 22,
     borderRadius: 999,
     borderWidth: 1.5,
     borderColor: "#d1d5db",

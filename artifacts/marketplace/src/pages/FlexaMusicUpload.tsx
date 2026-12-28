@@ -1,3 +1,4 @@
+import { requireTrustedUploadPath } from "@workspace/object-storage-web";
 /**
  * FlexaMusicUpload — Artist self-upload page
  * • Picks audio file from phone storage (accept="audio/*")
@@ -137,6 +138,15 @@ function BrowserMusicUpload() {
       if (!planRes.ok) throw new Error(plan.error ?? t("music.planCheckFailed", "Unable to verify your Artist Plan. Please try again."));
       if (typeof plan.canUpload !== "boolean") throw new Error(t("music.planCheckFailed", "Unable to verify your Artist Plan. Please try again."));
       if (!plan.canUpload) throw new Error(t("music.planRequired", "Artist plan required"));
+      if (plan.licensingAgreement && plan.licensingAgreement.signed === false) {
+        setLocation("/music/licensing-agreement");
+        throw new Error(
+          t(
+            "music.agreementRequired",
+            "Sign the Flexa Music artist licensing agreement before uploading.",
+          ),
+        );
+      }
 
       // ── Step 1: Get Wasabi upload config ──────────────────────────────────────
       const sigRes = await fetch("/api/music/upload-signature", {
@@ -155,14 +165,20 @@ function BrowserMusicUpload() {
           } : null,
         }),
       });
-      if (!sigRes.ok) { const d = await sigRes.json().catch(()=>({})); throw new Error(d.error ?? "Signature failed"); }
+      if (!sigRes.ok) {
+        const d = await sigRes.json().catch(()=>({}));
+        if (d.error === "ARTIST_AGREEMENT_REQUIRED") {
+          setLocation("/music/licensing-agreement");
+        }
+        throw new Error(d.error ?? "Signature failed");
+      }
       const sig = await sigRes.json();
       setProgress(10);
 
       // ── Step 2: Upload audio via Wasabi proxy ──────────────────────────────────
       const audioResult = await new Promise<{storageKey:string;url:string}>((resolve, reject) => {
         const xhr = new XMLHttpRequest();
-        xhr.open("PUT", sig.audio.uploadUrl);
+        xhr.open("PUT", requireTrustedUploadPath(sig.audio.uploadUrl));
         xhr.setRequestHeader("Content-Type", audioFile.type || "audio/mpeg");
         if (token) xhr.setRequestHeader("Authorization", "Bearer " + token);
         xhr.upload.onprogress = (ev) => { if (ev.lengthComputable) setProgress(10 + Math.round((ev.loaded / ev.total) * 75)); };
@@ -190,7 +206,7 @@ function BrowserMusicUpload() {
         }
         const coverData = await new Promise<{storageKey:string;url:string}>((resolve, reject) => {
           const xhr = new XMLHttpRequest();
-          xhr.open("PUT", sig.cover.uploadUrl);
+          xhr.open("PUT", requireTrustedUploadPath(sig.cover.uploadUrl));
           xhr.setRequestHeader("Content-Type", coverFile.type || "image/jpeg");
           if (token) xhr.setRequestHeader("Authorization", "Bearer " + token);
           xhr.onload = () => {
@@ -236,9 +252,16 @@ function BrowserMusicUpload() {
           storageKey: audioResult.storageKey, audioUrl: audioResult.url,
           coverStorageKey: coverResult?.storageKey ?? null, coverUrl: coverResult?.url ?? null,
           duration_seconds: audioDuration !== null ? String(audioDuration) : undefined,
+          rightsAttested: true,
+          rightsAttestationText:
+            "Uploader attested ownership or licensed distribution rights in the Flexa Music upload form.",
         }),
       });
-      if (!regRes.ok) { const d = await regRes.json().catch(()=>({})); throw new Error(d.error ?? "Register failed"); }
+      if (!regRes.ok) {
+        const d = await regRes.json().catch(()=>({}));
+        if (d.error === "ARTIST_AGREEMENT_REQUIRED") setLocation("/music/licensing-agreement");
+        throw new Error(d.error ?? "Register failed");
+      }
 
       setProgress(100);
       setDone(true);
@@ -247,7 +270,7 @@ function BrowserMusicUpload() {
     } finally {
       setUploading(false);
     }
-  }, [title, artist, album, genre, audioFile, audioDuration, coverFile, t]);
+  }, [title, artist, album, genre, audioFile, audioDuration, coverFile, t, setLocation]);
 
   // ── Success screen ───────────────────────────────────────────────────────────
   if (done) {

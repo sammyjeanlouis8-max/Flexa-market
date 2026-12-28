@@ -3,7 +3,7 @@
  * Route: /admin/push-notifications
  * Super-admin only — view registered token counts and send a test push.
  */
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useLocation } from "wouter";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "@/contexts/auth";
@@ -42,9 +42,11 @@ export default function AdminPushNotificationsPage() {
 
   const [counts,     setCounts]     = useState<TokenCounts | null>(null);
   const [loading,    setLoading]    = useState(true);
+  const [statsError, setStatsError] = useState<string | null>(null);
   const [testToken,  setTestToken]  = useState("");
   const [sending,    setSending]    = useState(false);
   const [result,     setResult]     = useState<PushResult | null>(null);
+  const sendLockRef = useRef(false);
   const [audience, setAudience] = useState<"all" | "countries" | "country" | "user">("all");
   const [selectedCountry, setSelectedCountry] = useState("");
   const [selectedCountries, setSelectedCountries] = useState<string[]>([]);
@@ -62,10 +64,23 @@ export default function AdminPushNotificationsPage() {
 
   const fetchCounts = () => {
     setLoading(true);
+    setStatsError(null);
     fetch(`${BASE}/api/push/tokens`, { headers: { Authorization: authHeader } })
-      .then(r => r.ok ? r.json() : null)
-      .then(d => d && setCounts(d))
-      .catch(() => {})
+      .then(async (r) => {
+        if (!r.ok) {
+          const body = await r.json().catch(() => ({}));
+          throw new Error(body.error || t("pushNotificationsPage.loadError"));
+        }
+        return r.json();
+      })
+      .then((d) => {
+        setCounts(d);
+        setStatsError(null);
+      })
+      .catch((err: any) => {
+        setCounts(null);
+        setStatsError(err?.message || t("pushNotificationsPage.loadError"));
+      })
       .finally(() => setLoading(false));
   };
 
@@ -120,6 +135,8 @@ export default function AdminPushNotificationsPage() {
       toast({ title: t("pushNotificationsPage.chooseCountriesError"), variant: "destructive" });
       return;
     }
+    if (sendLockRef.current || manualSending) return;
+    sendLockRef.current = true;
     setConfirmManualOpen(false);
     setManualSending(true);
     setManualResult(null);
@@ -148,6 +165,7 @@ export default function AdminPushNotificationsPage() {
       toast({ title: error.message || t("pushNotificationsPage.sendError"), variant: "destructive" });
     } finally {
       setManualSending(false);
+      sendLockRef.current = false;
     }
   };
 
@@ -210,6 +228,17 @@ export default function AdminPushNotificationsPage() {
             </button>
           </div>
 
+          {statsError ? (
+            <div className="rounded-xl border border-red-200 bg-red-50 dark:bg-red-950/20 px-4 py-3 space-y-2" data-testid="admin-push-stats-error">
+              <p className="text-sm font-semibold text-red-700 dark:text-red-300">
+                {t("pushNotificationsPage.statsUnavailable", { defaultValue: "Push stats unavailable" })}
+              </p>
+              <p className="text-xs text-red-600 dark:text-red-400">{statsError}</p>
+              <Button type="button" size="sm" variant="outline" onClick={fetchCounts} data-testid="admin-push-stats-retry">
+                {t("common.retry", { defaultValue: "Try again" })}
+              </Button>
+            </div>
+          ) : (
           <div className="grid grid-cols-3 gap-3">
             <div className="flex flex-col items-center gap-1 bg-blue-50 dark:bg-blue-900/20 rounded-xl p-3">
               <Smartphone className="h-5 w-5 text-blue-500" />
@@ -233,8 +262,15 @@ export default function AdminPushNotificationsPage() {
               <span className="text-xs text-slate-500 text-center">{t("pushNotificationsPage.total")}</span>
             </div>
           </div>
+          )}
 
-          {!loading && counts?.apns === 0 && (
+          {!loading && !statsError && (counts?.total ?? 0) === 0 && (
+            <p className="text-xs text-muted-foreground" data-testid="admin-push-stats-empty">
+              {t("pushNotificationsPage.statsEmpty", { defaultValue: "0 registered devices (not an error)." })}
+            </p>
+          )}
+
+          {!loading && !statsError && counts?.apns === 0 && (
             <div className="flex items-start gap-3 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-xl px-4 py-3">
               <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
               <div className="text-sm text-amber-700 dark:text-amber-300 space-y-1">
@@ -244,7 +280,7 @@ export default function AdminPushNotificationsPage() {
             </div>
           )}
 
-          {!loading && (counts?.apns ?? 0) > 0 && (
+          {!loading && !statsError && (counts?.apns ?? 0) > 0 && (
             <div className="flex items-center gap-2 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-xl px-4 py-3 text-sm text-green-700 dark:text-green-300">
               <CheckCircle2 className="h-4 w-4 shrink-0" />
               <span>{t("pushNotificationsPage.activeDevices", { count: counts!.apns })}</span>

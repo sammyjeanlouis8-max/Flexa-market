@@ -79,12 +79,14 @@ export function MusicAdBreakHost() {
   );
 
   useEffect(() => {
+    let disposed = false;
     setMusicAdBreakHandler((req: MusicAdBreakRequest) => {
       impressionRef.current = false;
       return new Promise<void>((resolve) => {
         void (async () => {
           resolveRef.current = resolve;
           const listing = await fetchEligibleMusicAd(token);
+          if (disposed) return resolve();
           if (!listing?.boostVideoUrl) {
             if (req.intendsPlay) await req.continueQueue();
             resolve();
@@ -107,7 +109,12 @@ export function MusicAdBreakHost() {
         })();
       });
     });
-    return () => setMusicAdBreakHandler(null);
+    return () => {
+      disposed = true;
+      setMusicAdBreakHandler(null);
+      resolveRef.current?.();
+      resolveRef.current = null;
+    };
   }, [token]);
 
   if (!active) return null;

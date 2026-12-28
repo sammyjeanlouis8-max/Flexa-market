@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Loader2, Pause, Play, Volume2, VolumeX } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { captureVideoPosterFrame } from "@/lib/videoPoster";
+import { silenceOtherDocumentVideos } from "@/lib/promoVideoPlayerController";
 
 export type AdaptiveVideoMeta = {
   width: number;
@@ -317,7 +318,10 @@ export function AdaptiveVideoPlayer({
             const el = videoRef.current;
             if (el && !capturedPoster && !poster) takePoster(el);
           }}
-          onPlay={() => setPlaying(true)}
+          onPlay={() => {
+            silenceOtherDocumentVideos(videoRef.current);
+            setPlaying(true);
+          }}
           onPause={() => setPlaying(false)}
           onEnded={() => setPlaying(false)}
           onError={() => setFailed(true)}

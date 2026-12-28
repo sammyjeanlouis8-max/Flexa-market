@@ -60,13 +60,22 @@ export default function SellerCenterShell({
       icon: PlusCircle,
       match: (loc) => loc.startsWith("/sell"),
     },
-    { href: "/sales", label: t("nav.myProducts", { defaultValue: "My Products" }), icon: Package },
-    { href: "/sales", label: t("nav.inventory", { defaultValue: "Inventory" }), icon: Boxes },
+    {
+      href: "/my-drafts",
+      label: t("nav.myProducts", { defaultValue: "My Products" }),
+      icon: Package,
+      match: (loc) => loc.startsWith("/my-drafts") || loc.startsWith("/profile"),
+    },
     { href: "/orders", label: t("nav.orders", { defaultValue: "Orders" }), icon: ShoppingBag },
     { href: "/messages", label: t("nav.messages", { defaultValue: "Messages" }), icon: MessageCircle },
     { href: "/wallet", label: t("nav.earnings", { defaultValue: "Earnings" }), icon: Wallet },
     { href: "/settings", label: t("nav.storeSettings", { defaultValue: "Store Settings" }), icon: Settings },
-    { href: "/sales", label: t("nav.reports", { defaultValue: "Reports" }), icon: BarChart3 },
+    {
+      href: "/settings/analytics",
+      label: t("nav.reports", { defaultValue: "Reports" }),
+      icon: BarChart3,
+      match: (loc) => loc.startsWith("/settings/analytics"),
+    },
     { href: "/support", label: t("nav.helpSupport", { defaultValue: "Help & Support" }), icon: HelpCircle },
   ];
 

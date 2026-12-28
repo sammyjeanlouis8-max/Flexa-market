@@ -75,6 +75,10 @@ function pct(num: number, den: number): number | null {
 router.get("/boost-analytics", requireAuth, async (req, res): Promise<void> => {
   const userId = req.userId!;
   const range = parseRange(req.query.range);
+  const campaignId = req.query.boostId == null ? null : Number(req.query.boostId);
+  if (campaignId !== null && (!Number.isSafeInteger(campaignId) || campaignId < 1)) {
+    res.status(400).json({ error: "Invalid campaign" }); return;
+  }
   const statusFilter = String(req.query.status ?? "all").toLowerCase();
   const q = String(req.query.q ?? "").trim().toLowerCase();
 
@@ -105,7 +109,8 @@ router.get("/boost-analytics", requireAuth, async (req, res): Promise<void> => {
       })
       .from(boostsTable)
       .innerJoin(listingsTable, eq(listingsTable.id, boostsTable.listingId))
-      .where(eq(boostsTable.userId, userId))
+      .where(and(eq(boostsTable.userId, userId),
+        campaignId === null ? undefined : eq(boostsTable.id, campaignId)))
       .orderBy(desc(boostsTable.createdAt))
       .limit(200);
 

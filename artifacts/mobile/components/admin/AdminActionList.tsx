@@ -1,0 +1,3428 @@
+import {AdminHandoffs} from "@/components/Handoff";
+import { CatalogReviewButton } from "@/components/admin/CatalogReview";
+import { ListingDecisions } from "@/components/admin/ListingDecisions";
+import { moderationSummary, visibleListingIds } from "@/lib/adminModeration";
+import { useMusicEnabled } from "@/lib/musicFeature";
+/**
+ * Shared Flexa Control module list with real /api/admin/* reads & writes.
+ */
+import { Feather } from "@expo/vector-icons";
+import { useRouter, useLocalSearchParams } from "expo-router";
+import { forceReviewCopy } from "@/lib/forceReviewCopy";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  Image,
+  Alert,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import { useAuth } from "@/context/AuthContext";
+import { useAdminControl } from "@/context/AdminControlContext";
+import { useLanguage } from "@/context/LanguageContext";
+import { useTheme } from "@/context/ThemeContext";
+import { adminSurface } from "@/lib/adminTheme";
+import { AdminPushNotificationsPanel } from "@/components/admin/AdminPushNotificationsPanel";
+import { apiRequest, formatWhen, money } from "@/lib/request";
+import colors from "@/constants/colors";
+import { Blank, ControlSheet, Heading, SearchField, Segments, TileIcon, useControlUI } from "./ControlUI";
+import { ModuleMetric } from "./ModuleMetric";
+import { Avatar, ListingRecord, MoneyRecord, Status } from "./ControlRecords";
+import { amountText } from "@/lib/controlDesign";
+import { MORE_MODULES, adminPathAllowed } from "@/lib/adminModules";
+import {
+  AdminPromoVideoPlayer,
+  AdminPromoVideoThumbRow,
+} from "@/components/admin/AdminPromoVideoPlayer";
+
+function ActionChip({
+  wide,
+  label,
+  tone = "neutral",
+  onPress,
+  disabled,
+}: {
+  wide?: boolean;
+  label: string;
+  tone?: "neutral" | "danger" | "ok";
+  onPress: () => void;
+  disabled?: boolean;
+}) {
+  const c = useControlUI();
+  const bg=tone==="ok"?"#096841":tone==="danger"?c.card:c.chip;
+  const fg=tone==="ok"?"#fff":tone==="danger"?c.danger:c.text;
+  return (
+    <Pressable
+      accessibilityRole="button" accessibilityState={{ disabled: !!disabled }}
+      style={[baseStyles.chip,wide&&{flex:1,flexDirection:"row",gap:7,minHeight:50}, { backgroundColor: bg,borderWidth:1,borderColor:tone==="danger"?fg:bg }, disabled && { opacity: 0.45 }]}
+      onPress={onPress}
+      disabled={disabled}
+    >
+      {wide&&<Feather name={tone==="ok"?"check":"x"} color={fg} size={18}/>}
+      <Text style={[baseStyles.chipText,wide&&{fontSize:16,flexShrink:1}, { color: fg }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+export type ModuleKind =
+  | "users"
+  | "listings"
+  | "moderation"
+  | "payments"
+  | "refunds"
+  | "boosts"
+  | "support"
+  | "promo-videos"
+  | "operations"
+  | "team"
+  | "security"
+  | "orders"
+  | "analytics"
+  | "deliveries"
+  | "push-notifications"
+  | "loans"
+  | "flex-card"
+  | "transactions"
+  | "driver-applications"
+  | "agent-applications"
+  | "tv"
+  | "music"
+  | "vip"
+  | "rates"
+  | "reports"
+  | "appeals"
+  | "flagged"
+  | "live-support"
+  | "broadcast-email"
+  | "broadcast-sms"
+  | "wholesale"
+  | "beauty"
+  | "services"
+  | "restaurants"
+  | "autoparts"
+  | "system-health"
+  | "emergency"
+  | "global-search"
+  | "mfa"
+  | "finance"
+  | "delivery-live"
+  | "audit-logs"
+  | "stripe" | "activity" | "ai"
+  | "generic";
+
+export function AdminActionList(props: { slug?:string; kind: ModuleKind; title: string; emptyHint?: string }) {
+  const { effectiveCountry } = useAdminControl();
+  // Scope changes invalidate page offsets, pending reviews and the previous result set.
+  return <ScopedActionList key={JSON.stringify([props.kind, effectiveCountry])} {...props} />;
+}
+
+function ScopedActionList({
+  kind,
+  slug,
+  title,
+  emptyHint,
+}: {
+  kind: ModuleKind;
+  slug?:string;
+  title: string;
+  emptyHint?: string;
+}) {
+  const ui=useControlUI();
+  const moduleKey=slug??kind;
+  const def=MORE_MODULES.find(m=>m.slug===moduleKey);
+  const [selected,setSelected]=useState<number|null>(null);
+  const [filter,setFilter]=useState(kind==="moderation"?"pending":"all");
+  const [bulk,setBulk]=useState(false);
+  const [rejectNotes,setRejectNotes]=useState<Record<string,string>>({});
+  const enabled = useMusicEnabled();
+  const { isDark } = useTheme();
+  const surface = adminSurface(isDark);
+  const styles = useMemo(() => ({
+    ...baseStyles,
+    ...StyleSheet.create({
+      rowTitle:{...baseStyles.rowTitle,color:surface.text},
+      row:{...baseStyles.row,borderColor:surface.border,backgroundColor:surface.card,gap:12},
+      stat:{...baseStyles.stat,borderColor:surface.border,backgroundColor:surface.card},
+      statValue:{...baseStyles.statValue,color:ui.green},
+      statLabel:{...baseStyles.statLabel,color:surface.muted},
+      meta: { ...baseStyles.meta, color: surface.muted },
+      scope: { ...baseStyles.scope, color: surface.muted },
+      empty: { ...baseStyles.empty, color: surface.muted },
+      note: { ...baseStyles.note, color: surface.muted },
+      sectionHeading: { ...baseStyles.sectionHeading, color: surface.text },
+      input: { ...baseStyles.input, color: surface.text, backgroundColor: surface.input, borderColor: surface.border },
+    }),
+  }), [surface.muted, surface.text, surface.border, surface.input]);
+  const router = useRouter();
+  const { token,user } = useAuth();
+  const { t, lang } = useLanguage();
+  const forceCopy = forceReviewCopy(lang);
+  const { reviewId: rawReviewId } = useLocalSearchParams<{reviewId?: string}>();
+  const reviewId = typeof rawReviewId === "string" && /^[1-9][0-9]*$/.test(rawReviewId) ? rawReviewId : "";
+  const [forceNotes, setForceNotes] = useState<Record<number,string>>({});
+  const moderationUi = lang === "fr" ? ["Bloquer le compte", "Suspendre le compte", "Expliquez clairement le motif (10–500 caractères).", "Motif obligatoire", "Durée en jours (1–3650)", "Annuler", "Confirmer le blocage", "Confirmer la suspension"] : lang === "ht" ? ["Bloke kont", "Sispann kont", "Eksplike rezon an klè (10–500 karaktè).", "Rezon obligatwa", "Kantite jou (1–3650)", "Anile", "Konfime blokaj", "Konfime sispansyon"] : lang === "es" ? ["Bloquear cuenta", "Suspender cuenta", "Explique claramente el motivo (10–500 caracteres).", "Motivo obligatorio", "Duración en días (1–3650)", "Cancelar", "Confirmar bloqueo", "Confirmar suspensión"] : ["Block account", "Suspend account", "Enter a clear reason (10–500 characters).", "Reason required", "Duration in days (1–3650)", "Cancel", "Confirm block", "Confirm suspension"];
+  const { role, can, isAdmin, isSuperAdmin, effectiveCountry, me, period, setPeriod } = useAdminControl();
+  const finance=isSuperAdmin || (role==="admin" && !!user?.isAdmin && can("payments"));
+  const [items, setItems] = useState<any[]>([]);
+  const [extra, setExtra] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [userModeration, setUserModeration] = useState<{ id: number; name: string; action: "ban" | "restrict" } | null>(null);
+  const [userModerationReason, setUserModerationReason] = useState("");
+  const [userModerationDays, setUserModerationDays] = useState("7");
+  function openUserModeration(u: any, action: "ban" | "restrict") {
+    setUserModerationReason("");
+    setUserModerationDays("7");
+    setUserModeration({ id: u.id, name: u.name || u.email, action });
+  }
+  const [note, setNote] = useState<string | null>(null);
+  const [watchingBoost, setWatchingBoost] = useState<{
+    id: number;
+    title?: string | null;
+    playUrl?: string | null;
+    posterUrl?: string | null;
+  } | null>(null);
+  const [searchQ, setSearchQ] = useState("");
+  const [listQuery, setListQuery] = useState("");
+  const [moduleSection, setModuleSection] = useState<string | null>(null);
+  const [listPage, setListPage] = useState(1);
+  const [mfaCode, setMfaCode] = useState("");
+  const [emergencyConfirm, setEmergencyConfirm] = useState("");
+  const [importQ, setImportQ] = useState("");
+  const [importHits, setImportHits] = useState<any[]>([]);
+  const [importBusy, setImportBusy] = useState(false);
+  const [importNote, setImportNote] = useState<string | null>(null);
+  const [tvImportSource, setTvImportSource] = useState<"archive" | "tvmaze">("archive");
+  const [playlistTitle, setPlaylistTitle] = useState("");
+
+  const countryQs = effectiveCountry
+    ? `country=${encodeURIComponent(effectiveCountry)}`
+    : "";
+
+  const [partialErrors, setPartialErrors] = useState<string[]>([]);
+  const revision = useRef(0);
+  const [activityId, setActivityId] = useState<number | null>(null);
+  const [page, setPage] = useState(1);
+  const serverList = kind === "moderation" || kind === "audit-logs";
+  const load = useCallback(
+    async (mode: "initial" | "refresh" | "poll" = "initial") => {
+      const version = ++revision.current;
+      if (!token) return;
+      // Never fetch wallet/fintech admin APIs from the store binary.
+      if (
+        kind === "flex-card" ||
+        kind === "transactions" ||
+        kind === "loans" ||
+        kind === "agent-applications"
+      ) {
+        setItems([]);
+        setExtra(null);
+        setLoading(false);
+        setRefreshing(false);
+        setError(null);
+        return;
+      }
+      if (mode === "refresh") setRefreshing(true);
+      else if (mode === "initial") setLoading(true);
+      if (mode !== "poll") setNote(null);
+      try {
+        const failed: string[] = [];
+        function missing(section: string) {
+          failed.push(section);
+          return null;
+        }
+        let next: any[] = [];
+        let extraData: any = null;
+        const join = (path: string) => {
+          if (!countryQs) return path;
+          return path.includes("?") ? `${path}&${countryQs}` : `${path}?${countryQs}`;
+        };
+
+        switch (kind) {
+          case "ai": {
+            const res = await apiRequest<any>("/admin/ai/control", { token });
+            extraData = res.providerStatus;
+            break;
+          }
+          case "activity": {
+            if (activityId != null) {
+              const res = await apiRequest<any>(`/admin/users/${activityId}/activity`, { token });
+              next = (res.loginLogs ?? []).map((row: any) => ({ ...row, login: true }));
+              extraData = { listings: res.listings?.length, purchases: res.purchases?.length, sales: res.sales?.length };
+            } else {
+              const res = await apiRequest<any>(join("/admin/users?limit=50"), { token });
+              next = Array.isArray(res) ? res : res.users ?? res.items ?? [];
+            }
+            break;
+          }
+          case "users": {
+            const res = await apiRequest<any>(join("/admin/users?limit=50"), { token });
+            next = Array.isArray(res) ? res : res.users ?? res.items ?? [];
+            break;
+          }
+          case "listings": {
+            const res = await apiRequest<any>(join("/admin/listings?limit=50"), { token });
+            next = Array.isArray(res) ? res : res.listings ?? res.items ?? [];
+            break;
+          }
+          case "moderation": {
+            const res = await apiRequest<any>(join(`/admin/moderation?status=${filter}&limit=25&page=${page}`), { token });
+            if (!Array.isArray(res.items)) throw new Error("Invalid moderation response");
+            next = res.items;
+            extraData = { total: res.total };
+            break;
+          }
+          case "stripe": {
+            const res = await apiRequest<any>(`/admin/stripe-transactions?page=${page}&limit=50`, { token });
+            if (!Array.isArray(res.items)) throw new Error("Invalid Stripe response");
+            next = res.items;
+            extraData = res.pagination;
+            break;
+          }
+          case "payments":
+          case "refunds": {
+            const path = `/admin/payments?limit=50&offset=${(page-1)*50}${kind === "refunds" ? "&status=refunded" : filter==="all"?"":"&status="+filter}`;
+            const res = await apiRequest<any>(join(path), { token });
+            if (!Array.isArray(res)) throw new Error("Invalid payment response");
+            next = res;
+            break;
+          }
+          case "boosts": {
+            const res = await apiRequest<any>(join("/admin/boosts?limit=50"), { token });
+            next = Array.isArray(res) ? res : res.boosts ?? res.items ?? [];
+            break;
+          }
+          case "support": {
+            const res = await apiRequest<any>("/support/threads?all=1", { token });
+            next = Array.isArray(res) ? res : [];
+            break;
+          }
+          case "promo-videos": {
+            // Admin promo video moderation uses /admin/boosts (same as web AdminModerationCenter).
+            const res = await apiRequest<any>(join("/admin/boosts?limit=50"), { token });
+            const rows = Array.isArray(res) ? res : res.boosts ?? res.items ?? [];
+            next = rows.filter((row: any) => row.hasVideo || row.boostVideoUrl || row.playUrl || row.videoUrl || row.listingBoostVideoUrl);
+            break;
+          }
+          case "operations": {
+            const res = await apiRequest<any>("/admin/stats", { token });
+            extraData = res;
+            next = [
+              { id: "boosted", label: "BOOSTED", value: res?.boostedListings ?? 0, icon: "zap" },
+              { id: "featured", label: "FEATURED", value: res?.featuredListings ?? 0, icon: "star" },
+              { id: "reports", label: "PENDING REPORTS", value: res?.pendingReports ?? 0, icon: "flag" },
+              { id: "flagged", label: "FLAGGED USERS", value: res?.flaggedUsers ?? 0, icon: "alert-circle" },
+            ];
+            break;
+          }
+          case "team": {
+            const res = await apiRequest<any>("/admin/admins", { token }).catch(
+              () => apiRequest<any>("/admin/users?limit=100", { token }),
+            );
+            const all = Array.isArray(res) ? res : res.users ?? res.items ?? res.admins ?? [];
+            next = all.filter(
+              (u: any) => u.isAdmin || u.isSuperAdmin || ["admin", "superadmin", "moderator", "support"].includes(String(u.role || "").toLowerCase()),
+            );
+            break;
+          }
+          case "security": {
+            const res = await apiRequest<any>("/admin/logs?limit=50", { token });
+            next = Array.isArray(res) ? res : res.logs ?? res.items ?? [];
+            break;
+          }
+          case "orders": {
+            const rows = await apiRequest<any>(join(`/admin/orders-overview?limit=50&offset=${(page-1)*50}`), {token});
+            if (!Array.isArray(rows) || rows.some(row => !row.orderRef)) throw new Error("Invalid order response");
+            const seen = new Set<number>();
+            next = rows.filter((row) => {
+              const id = Number(row.id);
+              if (!Number.isFinite(id) || seen.has(id)) return false;
+              seen.add(id);
+              return true;
+            });
+            break;
+          }
+          case "analytics": {
+            const res = await apiRequest<any>(
+              join(`/admin/analytics/traffic?period=${period}`),
+              { token },
+            );
+            extraData = res;
+            if (res?.trafficRestricted) setNote("Estatistik trafik yo pa disponib pou zòn sa a.");
+            next = res?.series ?? [];
+            break;
+          }
+          case "deliveries": {
+            const res = await apiRequest<any>(join(`/admin/delivery/list?limit=50${reviewId ? "&reviewId="+reviewId : ""}`), { token }).catch(
+              () =>
+                apiRequest<any>(join(`/admin/deliveries?limit=50${reviewId ? "&reviewId="+reviewId : ""}`), { token }).catch(() => null),
+            );
+            if (!res) {
+              setNote("Deliveries endpoint returned no data for this role/scope.");
+              next = [];
+            } else {
+              next = Array.isArray(res) ? res : res.deliveries ?? res.items ?? [];
+            }
+            break;
+          }
+          case "push-notifications": {
+            // Stats + compose live in AdminPushNotificationsPanel (same /push/* APIs as web).
+            next = [];
+            break;
+          }
+          // loans / flex-card / transactions / agent-applications: store-blocked above (no API).
+          case "driver-applications": {
+            const res = await apiRequest<any>(join("/admin/delivery/applications"), { token });
+            next = Array.isArray(res) ? res : res.applications ?? res.items ?? [];
+            break;
+          }
+          case "tv": {
+            const [res, viewers, series] = await Promise.all([
+              apiRequest<any>("/admin/tv/programs", { token }).catch(() =>
+                apiRequest<any>("/tv/programs", { token }),
+              ),
+              apiRequest<any>("/admin/tv/broadcast/viewers", { token }).catch(() => null),
+              apiRequest<any>("/admin/tv/series", { token }).catch(() => []),
+            ]);
+            next = Array.isArray(res) ? res : res.programs ?? res.items ?? [];
+            extraData = {
+              viewers,
+              series: Array.isArray(series) ? series : series?.series ?? series?.items ?? [],
+            };
+            const active = next.filter((p: any) => p.isActive !== false).length;
+            setNote(
+              `Programs ${next.length} · active ${active} · series ${(extraData.series as any[]).length}` +
+                (viewers?.viewerCount != null
+                  ? ` · broadcast ${viewers.state || "—"} · viewers ${viewers.viewerCount}`
+                  : ""),
+            );
+            break;
+          }
+          case "music": {
+            if (!enabled) {
+              next = [];
+              extraData = null;
+              setNote("Flexa Music is temporarily disabled.");
+              break;
+            }
+
+            const [res, stats, storage, musicReports, artists, playlists, providers] = await Promise.all([
+              apiRequest<any>("/admin/music?limit=100", { token }),
+              apiRequest<any>("/admin/music/stats", { token }).catch(() => null),
+              apiRequest<any>("/admin/music/storage-stats", { token }).catch(() => null),
+              apiRequest<any>("/admin/reports?targetType=music_track", { token }).catch(() => []),
+              apiRequest<any>("/admin/music/artists", { token }).catch(() => []),
+              apiRequest<any>("/admin/music/playlists", { token }).catch(() => []),
+              apiRequest<any>("/admin/music/providers", { token }).catch(() => null),
+            ]);
+            next = Array.isArray(res) ? res : res.tracks ?? res.items ?? res.songs ?? [];
+            extraData = {
+              stats: stats?.summary ?? stats ?? null,
+              storage,
+              providers,
+              reports: Array.isArray(musicReports) ? musicReports : [],
+              artists: Array.isArray(artists) ? artists : artists?.artists ?? [],
+              playlists: Array.isArray(playlists) ? playlists : playlists?.playlists ?? [],
+            };
+            {
+              const pending = next.filter((t: any) => t.is_active === false || t.isActive === false).length;
+              const openReports = (extraData.reports as any[]).filter((r) =>
+                ["pending", "open", "reviewing"].includes(String(r.status || "")),
+              ).length;
+              const pendingStorage = storage?.pending_count ?? storage?.pendingCount;
+              setNote(
+                `Tracks ${next.length} · pending ${pending} · open music reports ${openReports}` +
+                  (extraData.stats?.total_valid_impressions != null
+                    ? ` · impressions ${extraData.stats.total_valid_impressions}`
+                    : "") +
+                  (pendingStorage != null ? ` · storage pending ${pendingStorage}` : ""),
+              );
+            }
+            break;
+          }
+          case "audit-logs": {
+            const res = await apiRequest<any>(`/admin/audit-logs?limit=25&page=${page}`, { token });
+            if (!Array.isArray(res.logs)) throw new Error("Invalid audit response");
+            extraData = { total: res.total };
+            next = res.logs;
+            break;
+          }
+          case "vip": {
+            const res = await apiRequest<any>("/admin/subscriptions", { token });
+            next = Array.isArray(res) ? res : res.subscriptions ?? res.items ?? [];
+            break;
+          }
+          case "rates": {
+            const res = await apiRequest<any>("/wallet/admin/settings", { token });
+            extraData = res;
+            // Store binary: show FX display rates only — no MonCash / cashout / wallet bonus ops.
+            next = [
+              { id: "htg", label: "HTG → USD", value: res?.rateHtgToUsd ?? "—" },
+              { id: "dop", label: "DOP → USD", value: res?.rateDopToUsd ?? "—" },
+            ];
+            break;
+          }
+          case "reports": {
+            const res = await apiRequest<any>("/admin/reports", { token });
+            next = Array.isArray(res) ? res : res.reports ?? res.items ?? [];
+            break;
+          }
+          case "appeals": {
+            const res = await apiRequest<any>("/admin/appeals", { token });
+            next = Array.isArray(res) ? res : res.appeals ?? res.items ?? [];
+            break;
+          }
+          case "flagged": {
+            const res = await apiRequest<any>(join("/admin/users?limit=100"), { token });
+            const all = Array.isArray(res) ? res : res.users ?? res.items ?? [];
+            next = all.filter(
+              (u: any) =>
+                u.isFlagged ||
+                u.flagged ||
+                u.isRestricted ||
+                u.isBanned ||
+                String(u.status || "").toLowerCase() === "flagged",
+            );
+            if (next.length === 0) {
+              setNote("No flagged/restricted/banned users in the first page of results.");
+            }
+            break;
+          }
+          case "live-support": {
+            const res = await apiRequest<any>("/support/threads?all=1", { token }).catch(() =>
+              apiRequest<any>("/admin/chat/admins", { token }),
+            );
+            next = Array.isArray(res) ? res : res.threads ?? res.items ?? [];
+            setNote("Live inbox: open a thread to reply (same staff support APIs as web).");
+            break;
+          }
+          case "broadcast-email": {
+            const res = await apiRequest<any>("/admin/broadcast-recipients", { token }).catch(() => null);
+            extraData = { canCompose: true, total: res?.total, recipients: res?.users?.length };
+            next = [];
+            setNote(
+              res?.total != null
+                ? `${res.total} email recipients available.`
+                : "Compose a broadcast email to all users.",
+            );
+            break;
+          }
+          case "broadcast-sms": {
+            const res = await apiRequest<any>("/admin/broadcast-sms-recipients", { token }).catch(
+              () => null,
+            );
+            extraData = {
+              canCompose: true,
+              total: res?.total,
+              twilioConfigured: res?.twilioConfigured,
+            };
+            next = [];
+            setNote(
+              res?.total != null
+                ? `${res.total} SMS recipients · Twilio ${res.twilioConfigured ? "OK" : "not configured"}.`
+                : "Compose a broadcast SMS.",
+            );
+            break;
+          }
+          case "wholesale": {
+            // Web parity: overview hub + sellers list + pending depot verification queue.
+            // Seller API shape uses sellerId/sellerName (not id/name) — map explicitly.
+            const [overview, sellersRes, warehousesRes, reportsRes] = await Promise.all([
+              apiRequest<any>(join("/wholesale/admin/overview"), { token }).catch(() => missing("overview")),
+              apiRequest<any>(join("/wholesale/admin/sellers"), { token }).catch(() => missing("sellers")),
+              apiRequest<any>(join("/wholesale/warehouses?admin=1&verified=0&status=pending"), {
+                token,
+              }).catch(() => missing("warehouses")),
+              apiRequest<any>(join("/wholesale/admin/reports"), { token }).catch(() => missing("reports")),
+            ]);
+            const sellersRaw = Array.isArray(sellersRes)
+              ? sellersRes
+              : sellersRes?.sellers ?? [];
+            const sellers = (sellersRaw as any[]).map((s) => ({
+              ...s,
+              id: s.id ?? s.sellerId,
+              name: s.name || s.sellerName || (s.sellerId != null ? `Seller #${s.sellerId}` : null),
+              status: s.status || s.verificationStatus || (Number(s.verified) > 0 ? "verified" : "unverified"),
+              country: s.country || s.city || null,
+              _kind: "seller" as const,
+            }));
+            const warehousesRaw = Array.isArray(warehousesRes)
+              ? warehousesRes
+              : warehousesRes?.warehouses ?? [];
+            const pendingDepots = (warehousesRaw as any[]).map((w) => ({
+              ...w,
+              id: w.id,
+              name: w.name || w.title || `Depot #${w.id}`,
+              status: w.verificationStatus || w.status || "pending",
+              country: w.country || null,
+              city: w.city || null,
+              sellerName: w.sellerName || (w.sellerId != null ? `Seller #${w.sellerId}` : null),
+              _kind: "depot" as const,
+            }));
+            extraData = {
+              overview,
+              sellers,
+              pendingDepots,
+              reports: reportsRes,
+            };
+            next = [
+              {
+                id: "products",
+                label: "PRODUCTS",
+                value: overview?.products?.total ?? overview?.productCount ?? "—",
+              },
+              {
+                id: "sellers",
+                label: "SELLERS",
+                value: overview?.sellers ?? (sellersRes ? sellers.length : "—"),
+              },
+              {
+                id: "depots",
+                label: "DEPOTS",
+                value: overview?.warehouses?.total ?? "—",
+              },
+              {
+                id: "pending-depots",
+                label: "PENDING DEPOTS",
+                value: overview?.warehouses?.pending ?? (warehousesRes ? pendingDepots.length : "—"),
+              },
+              ...pendingDepots.slice(0, 30),
+              ...sellers.slice(0, 40),
+            ];
+            setNote(
+              pendingDepots.length
+                ? `${pendingDepots.length} pending depot(s) · verify like web Wholesale admin.`
+                : sellers.length
+                  ? `${sellers.length} wholesale seller(s) · live depot verification queue empty.`
+                  : "No seller queue — verified wholesale sellers from live warehouse review appear here.",
+            );
+            break;
+          }
+          case "beauty": {
+            const [bizRes, overview, reports, categories, countries, identity, services, appointments] = await Promise.all([
+              apiRequest<any>(join("/beauty/admin/businesses?limit=50"), { token }).catch(() => missing("businesses")),
+              apiRequest<any>(join("/beauty/admin/overview"), { token }).catch(() => missing("overview")),
+              apiRequest<any>(join("/beauty/admin/reports?limit=20"), { token }).catch(() => missing("reports")),
+              isSuperAdmin ? apiRequest<any>(join("/beauty/admin/categories"), { token }).catch(() => missing("categories")) : Promise.resolve(null),
+              isSuperAdmin ? apiRequest<any>(join("/beauty/admin/countries"), { token }).catch(() => missing("countries")) : Promise.resolve(null),
+              isSuperAdmin ? apiRequest<any>(join("/beauty/admin/identity/pending"), { token }).catch(() => missing("pending")) : Promise.resolve(null),
+              apiRequest<any>(join("/beauty/admin/services"), { token }).catch(() => missing("services")),
+              isSuperAdmin ? apiRequest<any>(join("/beauty/admin/appointments"), { token }).catch(() => missing("appointments")) : Promise.resolve(null),
+            ]);
+            const businessesRaw = Array.isArray(bizRes)
+              ? bizRes
+              : bizRes?.businesses ?? bizRes?.items ?? [];
+            const businesses = businessesRaw;
+            const reportRows = Array.isArray(reports) ? reports : reports?.reports ?? [];
+            const categoryRows = Array.isArray(categories) ? categories : categories?.categories ?? [];
+            const countryRows = (Array.isArray(countries) ? countries : countries?.countries ?? []).filter((c:any) => c.enabled === true || c.status === "enabled" || c.status === "approved");
+            const identityRows = Array.isArray(identity)
+              ? identity
+              : identity?.submissions ?? [];
+            extraData = { overview, reports: reportRows, categories: categoryRows, countries: countryRows, identity: identityRows, services: services?.services ?? [], appointments: appointments?.appointments ?? [] };
+            next = [
+              {
+                id: "businesses",
+                label: overview?.businesses?.total > businesses.length ? "BUSINESSES · PARTIAL LIST" : "BUSINESSES",
+                value: overview?.businesses?.total ?? (bizRes ? businesses.length : "—"),
+              },
+              {
+                id: "pending",
+                label: "PENDING",
+                value: overview?.businesses?.submitted ?? (bizRes ? businesses.filter((b: any) => ["submitted","under_review"].includes(b.status)).length : "—"),
+              },
+              { id: "services", label: "SERVICES (LOADED)", value: services ? services.services?.length ?? 0 : "—" },
+              { id: "appointments", label: "APPOINTMENTS (LOADED)", value: appointments ? appointments.appointments?.length ?? 0 : "—" },
+              { id: "identity", label: "IDV QUEUE", value: identity ? identityRows.length : "—" },
+              { id: "reports", label: "REPORTS (LOADED)", value: reports ? reportRows.length : "—" },
+              { id: "categories", label: "CATEGORIES", value: categories ? categoryRows.length : "—" },
+              {
+                id: "countries",
+                label: "COUNTRIES ON",
+                value: countries ? countryRows.length : "—",
+              },
+              ...businesses,
+            ];
+            break;
+          }
+          case "services": {
+            const [bizRes, overview, live, reports, categories, countries, offerings, bookings] = await Promise.all([
+              apiRequest<any>(join("/services/admin/businesses?limit=50"), { token }).catch(() => missing("businesses")),
+              apiRequest<any>(join("/services/admin/overview"), { token }).catch(() => missing("overview")),
+              apiRequest<any>(join("/services/admin/live-monitoring"), { token }).catch(() => missing("live-monitoring")),
+              apiRequest<any>(join("/services/admin/reports?limit=20"), { token }).catch(() => missing("reports")),
+              apiRequest<any>(join("/services/admin/categories"), { token }).catch(() => missing("categories")),
+              apiRequest<any>(join("/services/admin/countries"), { token }).catch(() => missing("countries")),
+              isSuperAdmin ? apiRequest<any>(join("/services/admin/offerings"), { token }).catch(() => missing("offerings")) : Promise.resolve(null),
+              isSuperAdmin ? apiRequest<any>(join("/services/admin/bookings"), { token }).catch(() => missing("bookings")) : Promise.resolve(null),
+            ]);
+            const businesses = Array.isArray(bizRes)
+              ? bizRes
+              : bizRes?.businesses ?? bizRes?.items ?? [];
+            const reportRows = Array.isArray(reports) ? reports : reports?.reports ?? [];
+            const categoryRows = Array.isArray(categories) ? categories : categories?.categories ?? [];
+            const countryRows = (Array.isArray(countries) ? countries : countries?.countries ?? []).filter((c:any) => c.enabled === true || c.status === "enabled" || c.status === "approved");
+            extraData = { overview, live, reports: reportRows, categories: categoryRows, countries: countryRows, local: offerings?.offerings?.filter((r:any)=>r.serviceLocation!=="remote") ?? [], digital: offerings?.offerings?.filter((r:any)=>r.serviceLocation==="remote") ?? [], bookings: bookings?.bookings ?? [] };
+            next = [
+              {
+                id: "providers",
+                label: overview?.businesses?.total > businesses.length ? "PROVIDERS · PARTIAL LIST" : "PROVIDERS",
+                value: overview?.businesses?.total ?? (bizRes ? businesses.length : "—"),
+              },
+              {
+                id: "pending",
+                label: "PENDING",
+                value: overview?.businesses?.submitted ?? (bizRes ? businesses.filter((b: any) => ["pending","submitted","under_review"].includes(b.status)).length : "—"),
+              },
+              {
+                id: "live",
+                label: "LIVE JOBS (LOADED)",
+                value: live ? (live.bookings ?? []).length : "—",
+              },
+              {
+                id: "alerts",
+                label: "SAFETY ALERTS (LOADED)",
+                value: live ? (live.alerts ?? []).length : "—",
+              },
+              { id: "reports", label: "REPORTS (LOADED)", value: reports ? reportRows.length : "—" },
+              { id: "categories", label: "CATEGORIES", value: categories ? categoryRows.length : "—" },
+              {
+                id: "countries",
+                label: "COUNTRIES ON",
+                value: countries ? countryRows.length : "—",
+              },
+              ...(isSuperAdmin ? [
+                { id: "local", label: "LOCAL SERVICES (LOADED)", value: offerings ? extraData.local.length : "—" },
+                { id: "digital", label: "DIGITAL SERVICES (LOADED)", value: offerings ? extraData.digital.length : "—" },
+                { id: "bookings", label: "BOOKINGS (LOADED)", value: bookings ? extraData.bookings.length : "—" },
+              ] : []),
+              ...businesses,
+            ];
+            break;
+          }
+          case "restaurants": {
+            const [res, pending] = await Promise.all([
+              apiRequest<any>(join("/admin/restaurants"), { token }).catch(() => missing("restaurants")),
+              apiRequest<any>(join("/admin/restaurants/identity/pending"), { token }).catch(() => missing("identity")),
+            ]);
+            const restaurants = Array.isArray(res)
+              ? res
+              : res?.restaurants ?? res?.items ?? [];
+            const submissions = pending?.submissions ?? pending?.pending ?? [];
+            next = [
+              {
+                id: "open-native-mgmt",
+                label: "OPEN NATIVE MANAGEMENT",
+                value: "Tap Approve on any row or open /admin/restaurants",
+                href: "/admin/restaurants",
+              },
+              {
+                id: "idv-pending",
+                label: "IDENTITY PENDING",
+                value: Array.isArray(submissions) ? submissions.length : "—",
+              },
+              ...restaurants.slice(0, 40),
+            ];
+            break;
+          }
+          case "autoparts": {
+            const [res, metrics, catalog, reports, audit] = await Promise.all([
+              apiRequest<any>(join("/autoparts/admin/stores?limit=50"), { token }).catch(() => missing("stores")),
+              apiRequest<any>(join("/autoparts/admin/metrics"), { token }).catch(() => missing("metrics")),
+              apiRequest<any>(join("/autoparts/admin/catalog"), { token }).catch(() => missing("catalog")),
+              isSuperAdmin && !effectiveCountry ? apiRequest<any>("/autoparts/admin/reports", { token }).catch(() => missing("reports")) : Promise.resolve(null),
+              isSuperAdmin && !effectiveCountry ? apiRequest<any>("/autoparts/admin/audit", { token }).catch(() => missing("audit")) : Promise.resolve(null),
+            ]);
+            const stores = Array.isArray(res) ? res : res?.stores ?? res?.items ?? [];
+            const catalogRows = catalog?.products ?? [];
+            extraData = { catalog: catalogRows, reports: reports?.reports ?? [], audit: audit?.logs ?? [] };
+            next = [
+              { id: "stores", label: metrics?.stores?.total > stores.length ? "STORES · PARTIAL LIST" : "STORES", value: metrics?.stores?.total ?? (res ? stores.length : "—") },
+              { id: "pending", label: "PENDING", value: metrics?.stores?.submitted ?? (res ? stores.filter((r:any)=>["submitted","under_review"].includes(r.status)).length : "—") },
+              { id: "catalog", label: metrics?.catalog?.total > catalogRows.length ? "CATALOG · PARTIAL LIST" : "CATALOG", value: metrics?.catalog?.total ?? (catalog ? catalogRows.length : "—") },
+              ...(isSuperAdmin && !effectiveCountry ? [
+                { id: "reports", label: "REPORTS QUEUE", value: reports?.reports?.length ?? "—" },
+                { id: "audit", label: "AUDIT LOGS", value: audit?.logs?.length ?? "—" },
+              ] : []),
+              ...stores,
+            ];
+            break;
+          }
+          case "system-health": {
+            const res = await apiRequest<any>("/admin/system-health", { token });
+            extraData = res;
+            next = Array.isArray(res?.checks) ? res.checks : [];
+            break;
+          }
+          case "emergency": {
+            if (!isSuperAdmin) {
+              setNote("Super Admin only.");
+              next = [];
+              break;
+            }
+            const res = await apiRequest<any>("/admin/emergency", { token });
+            extraData = res?.flags ?? res;
+            next = [
+              { id: "emergency_freeze_boosts", label: "Freeze boosts", on: !!res?.flags?.freezeBoosts },
+              { id: "emergency_freeze_payouts", label: "Freeze payouts", on: !!res?.flags?.freezePayouts },
+              { id: "emergency_freeze_new_listings", label: "Freeze new listings", on: !!res?.flags?.freezeNewListings },
+              { id: "emergency_freeze_logins", label: "Freeze logins", on: !!res?.flags?.freezeLogins },
+            ];
+            break;
+          }
+          case "global-search": {
+            next = [];
+            setNote("Enter at least 2 characters and tap Search.");
+            break;
+          }
+          case "mfa": {
+            const res = await apiRequest<any>("/admin/mfa/status", { token });
+            extraData = res;
+            next = [{
+              id: "status",
+              label: res?.enabled ? "MFA enabled" : res?.enrolled ? "MFA enrolled, not enabled" : "MFA not enrolled",
+            }];
+            break;
+          }
+          case "finance": {
+            const res = await apiRequest<any>("/admin/finance/reconciliation?days=30", { token });
+            extraData = res;
+            next = Array.isArray(res?.buckets) ? res.buckets : [];
+            break;
+          }
+          case "delivery-live": {
+            const res = await apiRequest<any>("/admin/delivery/live?limit=50", { token });
+            extraData = res?.counts ?? null;
+            next = Array.isArray(res?.deliveries) ? res.deliveries : [];
+            break;
+          }
+          default:
+            next = [];
+            setNote("This module is registered. Backend wiring uses existing admin APIs when available.");
+        }
+        if (version !== revision.current) return;
+        setPartialErrors(failed);
+        if (failed.length) setNote(null);
+        setItems(next);
+        setExtra(extraData);
+        setError(null);
+      } catch (e) {
+        if (version !== revision.current) return;
+        setExtra(null);
+        setPartialErrors([]);
+        setError(e instanceof Error ? e.message : "Failed to load");
+        setItems([]);
+      } finally {
+        if (version !== revision.current) return;
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [token, kind, filter, countryQs, effectiveCountry, isSuperAdmin, period, page, activityId, enabled, reviewId],
+  );
+
+  useEffect(() => {
+    void load();
+    const timer = kind === "deliveries" || kind === "delivery-live" ? setInterval(() => void load("poll"), 15000) : undefined;
+    return () => { if(timer) clearInterval(timer); revision.current++; };
+  }, [load, kind]);
+
+  useEffect(() => {
+    setImportHits([]);
+    setImportNote(null);
+    setImportQ("");
+    setPlaylistTitle("");
+  }, [kind]);
+
+  useEffect(() => {
+    setListQuery("");
+    setListPage(1);
+  }, [kind, effectiveCountry]);
+
+  const listKinds = useMemo(() => new Set([
+    "users", "listings", "moderation", "boosts", "support", "promo-videos", "deliveries",
+    "driver-applications", "reports", "appeals", "flagged", "live-support", "security",
+    "audit-logs", "activity", "team", "vip", "delivery-live","orders","payments","stripe","refunds",
+  ]), []);
+  const filteredItems = useMemo(() => {
+    if (!listKinds.has(kind)) return items;
+    const q = listQuery.trim().toLowerCase();
+    const matches=kind==="listings"&&filter!=="all"?items.filter(row=>row.moderationStatus===filter):
+      (kind==="boosts"||kind==="promo-videos")&&filter!=="all"?items.filter(row=>String(row.status||row.reviewStatus)==filter):items;
+    if(!q)return matches;
+    return matches.filter((row) => JSON.stringify(row).toLowerCase().includes(q));
+  }, [items, kind, filter, listKinds, listQuery]);
+  const amounts=["orders","payments","stripe","refunds"].includes(kind);
+  const pageSize = amounts?50:25;
+  const visibleItems = useMemo(() => {
+    if (!listKinds.has(kind)) return items;
+    const start = (listPage - 1) * pageSize;
+    return filteredItems.slice(start, start + pageSize);
+  }, [filteredItems, items, kind, listKinds, listPage]);
+  const listPageCount = Math.max(1, Math.ceil(filteredItems.length / pageSize));
+
+  useEffect(()=>{if(listPage>listPageCount)setListPage(listPageCount)},[listPage,listPageCount]);
+  function changeFilter(next:string){
+    if(filter===next || busyId)return;
+    setSelected(null);setBulk(false);setItems([]);setExtra(null);setPage(1);setListPage(1);setFilter(next);
+  }
+  const visibleIds = kind === "moderation" ? visibleListingIds(visibleItems) : [];
+  const pages = Math.max(1, Math.ceil((extra?.total ?? 0) / pageSize));
+  useEffect(() => {
+    if (serverList && extra?.total != null && page > pages) setPage(pages);
+  }, [serverList, extra, page, pages]);
+
+  const [review, setReview] = useState<{id:number; refund:boolean} | null>(null);
+  const [reference, setReference] = useState("");
+  const [reason, setReason] = useState("");
+  const [code, setCode] = useState("");
+  function reviewPayment(id:number, refund:boolean) {
+    setReference("");
+    setReason("");
+    setCode("");
+    setReview({id,refund});
+  }
+  const actionPending = useRef(false);
+  const runAction = useCallback(
+    async (
+      key: string,
+      path: string,
+      opts: { method?: string; body?: unknown; confirm?: string } = {},
+    ) => {
+      if (!token) return;
+      const go = async () => {
+        if (actionPending.current) return;
+        actionPending.current = true;
+        setBusyId(key);
+        try {
+          const result = await apiRequest(path, {
+            token,
+            method: opts.method || "POST",
+            body: opts.body,
+          });
+          setSelected(null);
+          if (key.startsWith("user-moderation-")) setUserModeration(null);
+          if (key.startsWith("payment-")) {
+            setReview(null);
+            setCode("");
+          }
+          await load("refresh");
+          if (key === "bulk-mod") {
+            const summary = moderationSummary(result, (opts.body as { ids: number[] }).ids.length);
+            Alert.alert(summary.title, summary.message);
+          } else {
+            Alert.alert("Saved", "Action completed.");
+          }
+        } catch (e) {
+          Alert.alert("Action failed", e instanceof Error ? e.message : "Try again");
+        } finally {
+          actionPending.current = false;
+          setBusyId(null);
+        }
+      };
+      if (opts.confirm) {
+        Alert.alert("Confirm", opts.confirm, [
+          { text: "Cancel", style: "cancel" },
+          { text: "Continue", style: "destructive", onPress: () => void go() },
+        ]);
+      } else {
+        await go();
+      }
+    },
+    [token, load],
+  );
+
+  function deliveryReviewActions(d: any) {
+    const eligible = ["picked_up","on_the_way","arrived","buyer_absent"].includes(d.status);
+    const review = d.forceReview;
+    return <>
+      {(d.pickupPhotoUrl || d.dropoffPhotoUrl) && <View style={{ flexDirection:"row", gap:8, flexWrap:"wrap" }}>
+        {[d.pickupPhotoUrl,d.dropoffPhotoUrl].map((uri: string | null, i: number) => uri ?
+          <Image key={i} source={{uri}} accessibilityLabel={i === 0 ? "Pickup proof" : "Delivery proof"} resizeMode="contain"
+            style={{width:140,height:140,borderRadius:8,backgroundColor:surface.input}} /> : null)}
+      </View>}
+      {review && <View style={{gap:4,paddingVertical:8}}>
+        <Text style={styles.rowTitle}>{review.status === "requested" ? forceCopy[2] : review.status === "processing" ? forceCopy[3] : review.status === "closed" ? forceCopy[8] : forceCopy[4]}</Text>
+        {review.requestedBy ? <Text style={styles.meta}>{forceCopy[5]}: {review.requestedBy} · {formatWhen(review.requestedAt)}</Text> : null}
+        {review.reason ? <Text style={[styles.meta,{color:surface.text}]}>{review.reason}</Text> : null}
+        {review.claimedBy ? <Text style={styles.meta}>{forceCopy[6]}: {review.claimedBy} · {formatWhen(review.claimedAt)}</Text> : null}
+      </View>}
+      {isAdmin && eligible && !review && <View style={{gap:8}}>
+        <TextInput style={styles.input} value={forceNotes[d.id] || ""} onChangeText={value => setForceNotes(notes => ({...notes,[d.id]:value}))}
+          placeholder={forceCopy[1]} placeholderTextColor={surface.muted} maxLength={600} multiline accessibilityLabel={forceCopy[1]}/>
+        <ActionChip label={forceCopy[0]} tone="ok" disabled={(forceNotes[d.id] || "").trim().length < 5 || busyId === `del-${d.id}`}
+          onPress={() => void runAction(`del-${d.id}`, `/admin/deliveries/${d.id}/force-review`, {body:{reason:(forceNotes[d.id] || "").trim()}})} />
+      </View>}
+      {isSuperAdmin && <View style={styles.actions}>
+        {eligible && review?.status === "requested" && <ActionChip label={forceCopy[7]} tone="ok" disabled={busyId === `del-${d.id}`}
+          onPress={() => void runAction(`del-${d.id}`, `/admin/deliveries/${d.id}/force-complete`, {method:"POST",body:{},confirm:`${forceCopy[7]} #${d.id}?`})}/>}
+        {["waiting","driver_assigned"].includes(d.status) && <ActionChip label={lang==="ht"?"Anile":lang==="fr"?"Annuler":lang==="es"?"Cancelar":"Cancel"} tone="danger" disabled={busyId === `del-${d.id}`}
+          onPress={() => void runAction(`del-${d.id}`, `/admin/deliveries/${d.id}/cancel`, {method:"POST",body:{reason:"Cancelled from native Flexa Control"},confirm:`Cancel delivery #${d.id} and refund buyer?`})}/>}
+      </View>}
+    </>;
+  }
+
+  const searchMusicImport = useCallback(
+    async (provider: "jamendo" | "pixabay") => {
+      if (!token || !importQ.trim()) {
+        Alert.alert("Search", "Enter a query first");
+        return;
+      }
+      setImportBusy(true);
+      setImportNote(null);
+      try {
+        const path =
+          provider === "jamendo"
+            ? `/admin/music/jamendo/search?q=${encodeURIComponent(importQ.trim())}&limit=20`
+            : `/admin/music/pixabay/search?q=${encodeURIComponent(importQ.trim())}&limit=20`;
+        const res = await apiRequest<any>(path, { token });
+        const hits = Array.isArray(res?.results) ? res.results : [];
+        setImportHits(hits.map((h: any) => ({ ...h, _provider: provider })));
+        setImportNote(res?.note || `${hits.length} results from ${provider}`);
+      } catch (e) {
+        setImportHits([]);
+        Alert.alert("Import search failed", e instanceof Error ? e.message : "Try again");
+      } finally {
+        setImportBusy(false);
+      }
+    },
+    [token, importQ],
+  );
+
+  const searchTvImport = useCallback(async () => {
+    if (!token || !importQ.trim()) {
+      Alert.alert("Search", "Enter a query first");
+      return;
+    }
+    setImportBusy(true);
+    setImportNote(null);
+    try {
+      const path =
+        tvImportSource === "archive"
+          ? `/admin/tv/import/archive?q=${encodeURIComponent(importQ.trim())}&rows=20`
+          : `/admin/tv/import/tvmaze?q=${encodeURIComponent(importQ.trim())}`;
+      const res = await apiRequest<any>(path, { token });
+      const hits = Array.isArray(res?.results) ? res.results : [];
+      setImportHits(hits.map((h: any) => ({ ...h, _source: tvImportSource })));
+      setImportNote(`${hits.length} results · ${tvImportSource}`);
+    } catch (e) {
+      setImportHits([]);
+      Alert.alert("TV import search failed", e instanceof Error ? e.message : "Try again");
+    } finally {
+      setImportBusy(false);
+    }
+  }, [token, importQ, tvImportSource]);
+
+  /** Defense-in-depth: wallet/fintech admin kinds never render ops UI in store binaries. */
+  const STORE_BLOCKED_KINDS = new Set<ModuleKind>([
+    "flex-card",
+    "transactions",
+    "loans",
+    "agent-applications",
+  ]);
+  if (STORE_BLOCKED_KINDS.has(kind)) {
+    return (
+      <View style={styles.root} testID="admin-action-store-blocked">
+        <View style={styles.head}>
+          <Text style={styles.title}>{title}</Text>
+          <Text style={styles.scope}>
+            Wallet, card, cash-agent, and loan operations are restricted from this mobile console.
+          </Text>
+          <Pressable
+            testID="admin-action-store-blocked-back"
+            style={styles.chip}
+            onPress={() => router.replace("/admin" as any)}
+          >
+            <Text style={styles.chipText}>Back to Command Center</Text>
+          </Pressable>
+        </View>
+      </View>
+    );
+  }
+
+  const titleBar=<View style={styles.head}>
+    <Heading title={ui.tr(moduleKey,title)} icon={["listings","moderation","payments","orders","analytics"].includes(kind)?undefined:def?.icon}/>
+    {["ai","stripe","audit-logs"].includes(kind) ? <Text style={styles.scope}>{ui.tr("global")}</Text> :
+      !effectiveCountry && me?.scopeLevel && <Text style={styles.scope}>{me.scopeLevel}</Text>}
+  </View>;
+  if (kind === "push-notifications") {
+    return <View style={styles.root} testID="admin-push-notifications-module">{titleBar}<AdminPushNotificationsPanel/></View>;
+  }
+  return (
+    <View style={[styles.root, { backgroundColor: surface.bg }]}>
+      {titleBar}
+      {isAdmin && (kind === "wholesale" || kind === "beauty" || kind === "services" || kind === "autoparts" || kind === "restaurants") && (
+        <View style={{ paddingHorizontal: 14 }}><CatalogReviewButton module={kind === "restaurants" ? "restaurant" : kind} country={effectiveCountry} /></View>
+      )}
+      {loading && !refreshing ? (
+        <View style={styles.center}>
+          <ActivityIndicator color={colors.flexaGreen} />
+        </View>
+      ) : (
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={styles.content}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => void load("refresh")}
+              tintColor={colors.flexaGreen}
+            />
+          }
+        >
+          {error ? (
+            <View style={styles.banner}>
+              <Text style={styles.bannerText}>{error}</Text>
+              <Pressable onPress={() => void load()}>
+                <Text style={styles.retry}>Retry</Text>
+              </Pressable>
+            </View>
+          ) : null}
+          {partialErrors.length > 0 && <View style={styles.banner}>
+            <Text style={styles.bannerText}>Unavailable · {partialErrors.join(", ")}</Text>
+            <ActionChip label="Retry" onPress={() => void load()} />
+          </View>}
+          {note ? <Text style={styles.note}>{note}</Text> : null}
+          {listKinds.has(kind) ? (
+            <View style={{ gap: 8, marginBottom: 10 }}>
+              <SearchField value={listQuery} onChange={value=>{setListQuery(value);setListPage(1);}}
+                placeholder={ui.tr(kind==="listings"?"findListing":serverList||amounts?"findPage":"find")}/>
+              {["listings","boosts","promo-videos"].includes(kind) && <View style={styles.grid}>
+                {["all",...Array.from(new Set(items.map(row=>String(kind==="listings"?row.moderationStatus:row.status||row.reviewStatus||"")).filter(Boolean))).slice(0,5)].map(status=><ModuleMetric key={status}
+                  label={`${ui.tr(status,status)} · ${ui.tr("onPage","loaded")}`}
+                  value={status==="all"?items.length:items.filter(row=>String(kind==="listings"?row.moderationStatus:row.status||row.reviewStatus||"")===status).length}
+                  onPress={()=>{setFilter(status);setListPage(1);setSelected(null);}}/> )}
+              </View>}
+              {kind==="listings"&&<Segments choices={["all","pending","approved","rejected"]} value={filter} change={changeFilter}/>}
+              {kind==="moderation"&&<Segments choices={["pending","approved","rejected"]} value={filter} change={changeFilter}/>}
+              {kind==="payments"&&<Segments choices={["all","pending","completed","refunded"]} value={filter} change={changeFilter}/>}
+              <Text style={styles.meta}>
+                {filteredItems.length} · {ui.tr(moduleKey,title)}
+                {serverList && extra ? ` on this page · ${extra.total} total` : null}
+                {filteredItems.length > pageSize ? ` · page ${listPage} of ${listPageCount}` : ""}
+              </Text>
+            </View>
+          ) : null}
+
+          {kind === "analytics" && <View style={{marginBottom:14}}>
+            <Segments filled choices={["today","7d","30d","year"] as const} value={period} change={setPeriod}/>
+          </View>}
+          {kind === "analytics" && extra?.summary ? (
+            <View style={styles.grid}>
+              {Object.entries(extra.summary)
+                .map(([k, v]) => (
+                  <View key={k} style={styles.stat}>
+                    <Text style={styles.statLabel}>{k.replace(/([a-z])([A-Z])/g,"$1 $2").replace(/^./,x=>x.toUpperCase())}</Text>
+                    <Text style={styles.statValue}>{String(v)}</Text>
+                  </View>
+                ))}
+            </View>
+          ) : null}
+
+          {kind === "operations"
+            ? visibleItems.map((it) => (
+                <View key={it.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={styles.statLabel}>{it.label}</Text>
+                  <Text style={styles.statValue}>{String(it.value)}</Text>
+                </View>
+              ))
+            : null}
+
+          {kind === "wholesale"
+            ? (() => {
+                const stats = items.filter(
+                  (it) => it.label != null && it.value != null && !it._kind,
+                );
+                const depots = items.filter((it) => it._kind === "depot");
+                const sellers = items.filter((it) => it._kind === "seller");
+                return (
+                  <>
+                    <View style={styles.grid}>
+                      {stats.map((it) => (
+                        <ModuleMetric key={it.id} label={it.label} value={it.value} testID={`admin-wholesale-stat-${it.id}`}
+                          icon={it.id==="products"?"package":it.id==="sellers"?"users":it.id==="depots"?"box":"clock"} pending={it.id==="pending-depots"}
+                          onPress={isAdmin ? () => {
+                            const path = it.id==="products" ? "products" : it.id==="sellers" ? "sellers" : "warehouses";
+                            const params = new URLSearchParams(effectiveCountry ? {country: effectiveCountry} : {});
+                            if (it.id==="pending-depots") params.set("status","pending");
+                            else if (it.id==="depots") params.set("status","all");
+                            router.push(`/wholesale/admin/${path}?${params}` as any);
+                          } : undefined}/>
+                      ))}
+                    </View>
+
+                    {isAdmin && ["products","sellers","warehouses",...(isSuperAdmin && !effectiveCountry ? ["categories","countries"] : []),"reports","flags","chats"].map(path=><Pressable key={path} accessibilityRole="button" style={styles.row} onPress={()=>router.push(`/wholesale/admin/${path}${effectiveCountry ? "?country="+encodeURIComponent(effectiveCountry) : ""}` as any)}>
+                      <TileIcon name={path==="products"?"package":path==="sellers"?"users":"grid"}/><Text style={[styles.rowTitle,{flex:1}]}>{t(({products:"wholesale_titleAdminProducts",sellers:"wholesale_titleAdminSellers",warehouses:"wholesale_titleAdminDepots",categories:"wholesale_titleAdminCategories",countries:"wholesale_titleAdminCountries",reports:"wholesale_titleAdminReports",flags:"wholesale_titleAdminFlags",chats:"wholesale_titleAdminChats"} as Record<string,string>)[path]) || path}</Text><Feather name="chevron-right" size={18} color={ui.muted}/>
+                    </Pressable>)}
+                    <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                      <Text style={[styles.rowTitle, { color: surface.text }]}>{t("wholesale_subtitleAdminReports")}</Text>
+                      <Text style={styles.meta}>
+                        {t("wholesale_openReports")} · {extra?.reports?.overview?.openReports ?? "—"}{"  "}
+                        {t("wholesale_openDisputes")} · {extra?.reports?.overview?.openDisputes ?? "—"}
+                      </Text>
+                      <ActionChip label={t("wholesale_titleAdminReports")} onPress={() => router.push("/wholesale/admin/reports")} />
+                    </View>
+                    <Text style={styles.sectionHeading}>Pending depots</Text>
+                    {depots.length === 0 ? (
+                      <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]} testID="admin-wholesale-depots-empty">
+                        <Text style={styles.meta}>
+                          Pending seller warehouses will appear here for verification.
+                        </Text>
+                      </View>
+                    ) : (
+                      depots.map((w) => (
+                        <View key={`depot-${w.id}`} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]} testID={`admin-wholesale-depot-${w.id}`}>
+                          <Text style={[styles.rowTitle, { color: surface.text }]}>{w.name}</Text>
+                          <Text style={styles.meta}>
+                            {w.sellerName || "—"} · {[w.city, w.country].filter(Boolean).join(", ") || "—"} ·{" "}
+                            {w.status}
+                          </Text>
+                          {w.address ? <Text style={styles.meta}>{w.address}</Text> : null}
+                          <View style={styles.actions}>
+                            <ActionChip
+                              label="Verify"
+                              tone="ok"
+                              disabled={!isAdmin || busyId === `wh-verify-${w.id}`}
+                              onPress={() =>
+                                void runAction(`wh-verify-${w.id}`, `/wholesale/warehouses/${w.id}`, {
+                                  method: "PATCH",
+                                  body: { verificationStatus: "verified" },
+                                  confirm: `Verify depot ${w.name}?`,
+                                })
+                              }
+                            />
+                            <ActionChip
+                              label="Reject"
+                              tone="danger"
+                              disabled={!isAdmin || busyId === `wh-reject-${w.id}`}
+                              onPress={() =>
+                                void runAction(`wh-reject-${w.id}`, `/wholesale/warehouses/${w.id}`, {
+                                  method: "PATCH",
+                                  body: {
+                                    verificationStatus: "rejected",
+                                    rejectionReason: "Failed verification review",
+                                  },
+                                  confirm: `Reject depot ${w.name}?`,
+                                })
+                              }
+                            />
+                          </View>
+                        </View>
+                      ))
+                    )}
+
+                    <Text style={styles.sectionHeading}>Sellers</Text>
+                    {sellers.length === 0 ? (
+                      <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]} testID="admin-wholesale-sellers-empty">
+                        <Text style={styles.meta}>
+                          No seller queue — verified wholesale sellers from live warehouse review will
+                          appear here.
+                        </Text>
+                      </View>
+                    ) : (
+                      sellers.map((s) => (
+                        <View
+                          key={`seller-${s.id ?? s.sellerId}`}
+                          style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}
+                          testID={`admin-wholesale-seller-${s.id ?? s.sellerId}`}
+                        >
+                          <Text style={[styles.rowTitle, { color: surface.text }]}>
+                            {s.name || s.sellerName || `Seller #${s.sellerId ?? s.id}`}
+                          </Text>
+                          <Text style={styles.meta}>
+                            {s.warehouses ?? 0} warehouses · {s.status || s.verificationStatus || "—"} · #
+                            {s.sellerId ?? s.id ?? "—"}
+                          </Text>
+                          <Text style={[styles.meta, { textTransform: "uppercase", fontWeight: "700" }]}>
+                            {Number(s.verified) > 0 || s.status === "verified" ? "verified" : "pending"}
+                          </Text>
+                        </View>
+                      ))
+                    )}
+                  </>
+                );
+              })()
+            : null}
+
+          {["beauty","services","autoparts"].includes(kind) && (() => {
+            const metrics = items.filter(it=>it.label!=null && it.value!=null && !it.name && !it.businessName && !it.email);
+            const details = moduleSection==="live" ? extra?.live?.bookings : moduleSection==="alerts" ? extra?.live?.alerts : extra?.[moduleSection ?? ""];
+            const hasBusinesses = !moduleSection || ["businesses","providers","stores","pending"].includes(moduleSection);
+            return <>
+              <View style={styles.grid}>{metrics.map(it=><ModuleMetric key={it.id} label={it.label} value={it.value}
+                pending={it.id==="pending" || it.id==="alerts"} icon={it.id==="pending"?"clock":it.id==="reports"?"flag":it.id==="catalog"?"package":"grid"}
+                onPress={it.value !== "—" ? ()=>{setModuleSection(it.id);setListQuery("");} : undefined}/>)}</View>
+              {!!moduleSection && <Pressable accessibilityRole="button" style={styles.row} onPress={()=>{setModuleSection(null);setListQuery("");}}>
+                <Feather name="arrow-left" size={18} color={ui.green}/><Text style={styles.rowTitle}>{ui.tr("all")}</Text><Text style={styles.meta}>{metrics.find(it=>it.id===moduleSection)?.label}</Text>
+              </Pressable>}
+              <SearchField value={listQuery} onChange={setListQuery} placeholder={ui.tr("find")}/>
+              {!hasBusinesses && (Array.isArray(details) ? details.filter((row:any)=>!listQuery||[row.id,row.name,row.title,row.businessName,row.serviceName,row.country,row.status,row.reason,row.type,row.canonicalName].filter(Boolean).join(" ").toLowerCase().includes(listQuery.toLowerCase())).map((row:any,i:number)=>
+                <View key={String(row.id??i)} style={styles.row}><TileIcon name="file-text"/><View style={{flex:1,minWidth:0}}>
+                  <Text style={styles.rowTitle}>{row.name||row.businessName||row.serviceName||row.bookingRef||row.title||row.canonicalName||row.label||row.reason||row.type||`#${row.id??i+1}`}</Text>
+                  <Text style={styles.meta}>{[row.country||row.countryCode,row.city,row.status||row.verificationStatus,row.createdAt?formatWhen(row.createdAt):null].filter(Boolean).join(" · ")}</Text>
+                </View></View>) : <Text style={styles.empty}>{ui.tr("unavailable","Unavailable")}</Text>)}
+            </>;
+          })()}
+
+          {kind === "beauty" || kind === "services" || kind === "autoparts" || kind === "restaurants"
+            ? items.filter(it=>kind==="restaurants" || (!(it.label!=null && it.value!=null && !it.name && !it.businessName && !it.email)
+              && (!moduleSection || ["businesses","providers","stores","pending"].includes(moduleSection))
+              && (moduleSection!=="pending" || ["pending","submitted","under_review","pending_review"].includes(String(it.status||it.applicationStatus||it.reviewStatus||"")))
+              && (!listQuery || JSON.stringify(it).toLowerCase().includes(listQuery.toLowerCase()))))
+              .map((it, i) => {
+                if (kind === "restaurants" && it.label != null && it.value != null && !it.name && !it.businessName && !it.email && !it.href) {
+                  return <ModuleMetric key={it.id??i} label={it.label} value={it.value}/>;
+                }
+                const title =
+                  it.name ||
+                  it.businessName ||
+                  it.storeName ||
+                  it.title ||
+                  it.email ||
+                  `${kind} #${it.id ?? i}`;
+                const status = it.status || it.applicationStatus || it.reviewStatus || "—";
+                const decidePath =
+                  kind === "beauty"
+                    ? `/beauty/admin/businesses/${it.id}/decide`
+                    : kind === "services"
+                      ? `/services/admin/businesses/${it.id}/decide`
+                      : kind === "restaurants"
+                        ? it.id === "open-native-mgmt" || it.id === "idv-pending"
+                          ? null
+                          : `/admin/restaurants/${it.id}/application`
+                        : kind === "autoparts"
+                          ? `/autoparts/admin/stores/${it.id}/review`
+                          : null;
+                if (kind === "restaurants" && it.href === "/admin/restaurants") {
+                  return (
+                    <Pressable
+                      key={it.id ?? i}
+                      style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}
+                      onPress={() => router.push("/admin/restaurants" as any)}
+                    >
+                      <Text style={[styles.rowTitle, { color: surface.text }]}>Open Restaurant Management</Text>
+                      <Text style={styles.meta}>Native Super Admin · identity · moderation</Text>
+                    </Pressable>
+                  );
+                }
+                return (
+                  <View key={it.id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                    <View style={styles.record}><TileIcon name={def?.icon??"shopping-bag"}/>
+                      <View style={{flex:1}}><Text style={styles.rowTitle}>{title}</Text><Status value={status}/></View>
+                    </View>
+                    <Text style={styles.meta}>
+                      {it.country || it.city || "—"} · #{it.id ?? "—"}
+                    </Text>
+                    {decidePath && (kind === "beauty" ? isAdmin : isSuperAdmin) ? (
+                      <View style={styles.actions}>
+                        <ActionChip
+                          label="Approve"
+                          tone="ok"
+                          disabled={!isAdmin || busyId === `v-${kind}-${it.id}`}
+                          onPress={() =>
+                            void runAction(`v-${kind}-${it.id}`, decidePath, {
+                              method: kind === "restaurants" ? "PATCH" : "POST",
+                              body:
+                                kind === "restaurants"
+                                  ? { decision: "approved" }
+                                  : { decision: "approve" },
+                              confirm: `Approve ${title}?`,
+                            })
+                          }
+                        />
+                        <ActionChip
+                          label="Reject"
+                          tone="danger"
+                          disabled={!isAdmin || busyId === `v-${kind}-${it.id}`}
+                          onPress={() =>
+                            void runAction(`v-${kind}-${it.id}`, decidePath, {
+                              method: kind === "restaurants" ? "PATCH" : "POST",
+                              body:
+                                kind === "restaurants"
+                                  ? { decision: "rejected", note: "Rejected from native Flexa Control" }
+                                  : {
+                                      decision: "reject",
+                                      reason: "Rejected from native Flexa Control",
+                                    },
+                              confirm: `Reject ${title}?`,
+                            })
+                          }
+                        />
+                        {kind === "restaurants" && it.id ? (
+                          <ActionChip
+                            label="Open"
+                            tone="ok"
+                            disabled={false}
+                            onPress={() => router.push(`/admin/restaurant/${it.id}` as any)}
+                          />
+                        ) : null}
+                      </View>
+                    ) : null}
+                  </View>
+                );
+              })
+            : null}
+
+          {kind === "users"
+            ? visibleItems.map((u) => (
+                <View key={u.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <View style={styles.record}><Avatar name={u.name||u.email||"?"} uri={u.avatar}/><Text style={styles.rowTitle}>{u.name || u.email}</Text></View>
+                  <Text style={styles.meta}>
+                    {u.email} · {u.country || "—"} · {u.role || "user"}
+                    {u.isBanned ? " · banned" : ""}
+                  </Text>
+                  <AccountModerationStatus user={u} />
+                  <View style={styles.actions}>
+                    {u.isBanned ? (
+                      <ActionChip
+                        label="Unban"
+                        tone="ok"
+                        disabled={busyId === `u-${u.id}` || !isAdmin}
+                        onPress={() =>
+                          void runAction(`u-${u.id}`, `/admin/users/${u.id}/unban`, {
+                            confirm: `Unban ${u.email || u.name}?`,
+                          })
+                        }
+                      />
+                    ) : (
+                      <ActionChip
+                        label="Ban"
+                        tone="danger"
+                        disabled={busyId === `u-${u.id}` || !isAdmin}
+                        onPress={() => openUserModeration(u, "ban")}
+                      />
+                    )}
+                    <ActionChip
+                      label={u.isRestricted ? "Unrestrict" : "Restrict"}
+                      disabled={busyId === `u-${u.id}`}
+                      onPress={() => u.isRestricted ? void runAction(`u-${u.id}`, `/admin/users/${u.id}/unrestrict`) : openUserModeration(u, "restrict")}
+                    />
+                    <ActionChip
+                      label={u.isVerified ? "Unverify" : "Verify"}
+                      disabled={busyId === `u-${u.id}`}
+                      onPress={() =>
+                        void runAction(
+                          `u-${u.id}`,
+                          `/admin/users/${u.id}/${u.isVerified ? "unverify" : "verify"}`,
+                        )
+                      }
+                    />
+                  </View>
+                </View>
+              ))
+            : null}
+
+          {kind === "listings"
+            ? visibleItems.map((l) => (
+                <ListingRecord key={l.id} row={l} testID={`admin-listings-card-${l.id}`} open={selected===l.id}
+                   select={()=>setSelected(l.id)} close={()=>setSelected(null)}>
+                  <Text style={styles.meta}>
+                    #{l.id} · {l.country || "—"} · {ui.tr(l.status||"—")}
+                    {l.isBoosted ? " · boosted" : ""}
+                    {l.isFeatured ? " · featured" : ""}
+                  </Text>
+                  {isAdmin && <ListingDecisions
+                    id={Number(l.id)}
+                    title={l.title || "#" + l.id}
+                    rejected={l.moderationStatus === "rejected"}
+                    disabled={busyId != null}
+                    onComplete={()=>{setSelected(null);void load("refresh");}}
+                  />}
+                  <View style={styles.actions}>
+                    {isAdmin && <>
+                    <ActionChip
+                      label={t("admin_listings_feature") || "Feature"}
+                      tone="ok"
+                      disabled={!isAdmin || busyId === `l-${l.id}`}
+                      onPress={() =>
+                        void runAction(`l-${l.id}`, `/admin/listings/${l.id}/feature`, {
+                          method: "POST",
+                          body: { featured: !l.isFeatured },
+                        })
+                      }
+                    />
+                    <ActionChip
+                      label={t("admin_listings_boost7d") || "Boost 7d"}
+                      tone="ok"
+                      disabled={!isAdmin || busyId === `l-boost-${l.id}`}
+                      onPress={() =>
+                        void runAction(`l-boost-${l.id}`, `/admin/listings/${l.id}/boost`, {
+                          method: "POST",
+                          body: { days: 7 },
+                          confirm: `Grant 7 boost days to listing #${l.id}?`,
+                        })
+                      }
+                    />
+                    <ActionChip
+                      label={t("admin_listings_boost3d") || "Boost 3d"}
+                      disabled={!isAdmin || busyId === `l-boost3-${l.id}`}
+                      onPress={() =>
+                        void runAction(`l-boost3-${l.id}`, `/admin/listings/${l.id}/boost`, {
+                          method: "POST",
+                          body: { days: 3 },
+                        })
+                      }
+                    />
+                    </>}
+                    <ActionChip
+                      label={t("admin_listings_suspend") || "Suspend"}
+                      tone="danger"
+                      disabled={busyId === `l-sus-${l.id}`}
+                      onPress={() =>
+                        void runAction(`l-sus-${l.id}`, `/admin/moderation/${l.id}/suspend`, {
+                          method: "POST",
+                          body: { reason: "Suspended from native Flexa Control" },
+                          confirm: `Suspend listing #${l.id}?`,
+                        })
+                      }
+                    />
+                    <ActionChip
+                      label={t("admin_listings_remove") || "Remove"}
+                      tone="danger"
+                      disabled={busyId === `l-${l.id}`}
+                      onPress={() =>
+                        void runAction(`l-${l.id}`, `/admin/listings/${l.id}/remove`, {
+                          confirm: `Remove listing #${l.id}?`,
+                        })
+                      }
+                    />
+                    <ActionChip
+                      label={t("admin_listings_open") || "Open"}
+                      onPress={()=>{setSelected(null);router.push(`/listing/${l.id}`);}}
+                    />
+                  </View>
+                </ListingRecord>
+              ))
+            : null}
+
+          {kind === "moderation" && items.length > 0 ? (
+            <>
+              {filter==="pending"&&<Pressable style={[styles.row,{alignItems:"center"}]} accessibilityRole="button"
+                onPress={()=>setBulk(!bulk)} accessibilityState={{expanded:bulk}}>
+                <TileIcon name="check-square"/>
+                <Text style={[styles.rowTitle,{flex:1}]}>{ui.lang==="ht"?"Aksyon pou tout anons ki parèt yo":"Bulk review"} · {visibleIds.length}</Text>
+                <Feather name={bulk?"chevron-up":"chevron-down"} color={ui.green} size={18}/>
+              </Pressable>}
+              {bulk&&filter==="pending"&&<View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                <Text style={[styles.rowTitle, { color: surface.text }]}>Review visible listings · {visibleIds.length}</Text>
+                <TextInput accessibilityLabel="Rezon rejè a" style={[styles.input,{color:surface.text}]} multiline maxLength={450} placeholderTextColor={surface.muted} placeholder="Eksplike rezon rejè a ak sa machann nan dwe korije" value={rejectNotes["bulk"]??""} onChangeText={value=>setRejectNotes(prev=>({...prev,["bulk"]:value}))}/>
+                    <View style={styles.actions}>
+                  <ActionChip
+                    label="Approve all shown"
+                    tone="ok"
+                    disabled={!!busyId || refreshing || !visibleIds.length}
+                    onPress={() =>
+                      void runAction("bulk-mod", "/admin/moderation/bulk", {
+                        method: "POST",
+                        body: {
+                          action: "approve",
+                          ids: visibleIds,
+                        },
+                        confirm: `Approve ${visibleIds.length} visible ${visibleIds.length === 1 ? "listing" : "listings"}?`,
+                      })
+                    }
+                  />
+                  <ActionChip
+                    label="Reject all shown"
+                    tone="danger"
+                    disabled={!rejectNotes["bulk"]?.trim() || !!busyId || refreshing || !visibleIds.length}
+                    onPress={() =>
+                      void runAction("bulk-mod", "/admin/moderation/bulk", {
+                        method: "POST",
+                        body: {
+                          action: "reject",
+                          ids: visibleIds,
+                          reason: rejectNotes["bulk"]?.trim(),
+                        },
+                        confirm: `Reject ${visibleIds.length} visible ${visibleIds.length === 1 ? "listing" : "listings"}?`,
+                      })
+                    }
+                  />
+                </View>
+              </View>}
+              {visibleItems.map((m, i) => {
+                const id = m.listingId ?? m.id;
+                return (
+                  <ListingRecord key={m.id??i} row={m} open={selected===id} select={()=>setSelected(id)} close={()=>setSelected(null)}>
+                    <Text style={styles.meta}>
+                      #{id} ·{" "}
+                      {formatWhen(m.createdAt)}
+                      {m.moderationReason || m.aiReason
+                        ? ` · ${m.moderationReason || m.aiReason}`
+                        : ""}
+                    </Text>
+                    {filter==="pending"&&<>
+                    <TextInput accessibilityLabel="Rezon rejè a" style={[styles.input,{color:surface.text}]} multiline maxLength={450} placeholderTextColor={surface.muted} placeholder="Eksplike rezon rejè a ak sa machann nan dwe korije" value={rejectNotes[String(id)]??""} onChangeText={value=>setRejectNotes(prev=>({...prev,[String(id)]:value}))}/>
+                    <View style={[styles.actions,{flexDirection:"row-reverse"}]}>
+                      <ActionChip wide
+                        label={ui.tr("approve")}
+                        tone="ok"
+                        disabled={!id || !!busyId || refreshing}
+                        onPress={() => void runAction(`m-${id}`, `/admin/moderation/${id}/approve`)}
+                      />
+                      <ActionChip wide
+                        label={ui.tr("reject")}
+                        tone="danger"
+                        disabled={!rejectNotes[String(id)]?.trim() || !id || !!busyId || refreshing}
+                        onPress={() =>
+                          void runAction(`m-${id}`, `/admin/moderation/${id}/reject`, {
+                            body: { reason: rejectNotes[String(id)]?.trim() },
+                            confirm: "Reject this listing?",
+                          })
+                        }
+                      />
+                    </View></>}
+                    <View style={styles.actions}>
+                      <ActionChip
+                        label={t("admin_listings_suspend") || "Suspend"}
+                        tone="danger"
+                        disabled={!id || busyId === `m-sus-${id}`}
+                        onPress={() =>
+                          void runAction(`m-sus-${id}`, `/admin/moderation/${id}/suspend`, {
+                            method: "POST",
+                            body: { reason: "Suspended from native Flexa Control" },
+                            confirm: "Suspend this listing?",
+                          })
+                        }
+                      />
+                      {isAdmin && <ActionChip
+                        label={t("admin_listings_boost7d") || "Boost 7d"}
+                        tone="ok"
+                        disabled={!id || !isAdmin || busyId === `m-boost-${id}`}
+                        onPress={() =>
+                          void runAction(`m-boost-${id}`, `/admin/listings/${id}/boost`, {
+                            method: "POST",
+                            body: { days: 7 },
+                          })
+                        }
+                      />}
+                    </View>
+                  </ListingRecord>
+                );
+              })}
+            </>
+          ) : null}
+
+          {kind === "orders" && visibleItems.map(order => (
+            <View key={order.id} style={[styles.card,{backgroundColor:surface.card,borderColor:surface.border}]}>
+              <View style={styles.record}>
+                <TileIcon name="box"/>
+                <View style={{flex:1}}>
+                  <Text style={styles.rowTitle}>{order.orderRef}</Text>
+                  <Status value={order.orderStatus||"—"}/>
+                </View>
+              </View>
+              <Text style={styles.rowTitle}>{order.listingTitle || "Listing title unavailable"}</Text>
+              <Text style={styles.meta}>{order.listingCountry || "—"} · {order.paymentMethod} · {formatWhen(order.createdAt)}</Text>
+            </View>
+          ))}
+          {["payments","refunds","stripe"].includes(kind) && visibleItems.map(p => (
+            <React.Fragment key={p.id}>
+              <MoneyRecord title={p.listingTitle || p.userName || ui.tr("payments")+" #"+p.id}
+                subtitle={"#"+p.id+" · "+(p.paymentMethod||p.type||"—")} name={p.userName}
+                status={p.paymentStatus||p.status||"—"}
+                amount={amountText(kind==="stripe"?p.amountCents/100:p.amount,p.currency||"USD")}
+                onPress={()=>setSelected(p.id)}/>
+              {selected===p.id&&<ControlSheet title={ui.tr("paymentDetail")} close={()=>{setSelected(null);setReview(null);setCode("");setReason("");setReference("");}}>
+              <Text style={styles.rowTitle}>{p.listingTitle || `Payment #${p.id}`} · {p.paymentStatus || p.status || "—"}</Text>
+              <Text style={styles.statValue}>{amountText(kind==="stripe"?p.amountCents/100:p.amount,p.currency||"USD")}</Text>
+              <Text style={styles.meta}>#{p.id} · {p.paymentMethod || p.type || "—"} · {formatWhen(p.createdAt)}</Text>
+              {kind === "payments" && finance && p.status === "pending" &&
+                <ActionChip label={p.stripeManaged ? "Check with Stripe" : "Review receipt"} onPress={() => reviewPayment(p.id,false)} />}
+              {kind === "payments" && isSuperAdmin && p.status === "completed" && p.stripeManaged === false && Number(p.amount) > 0 &&
+                <ActionChip label="Record offline refund" tone="danger" onPress={() => reviewPayment(p.id,true)} />}
+              {kind === "payments" && finance && review?.id === p.id && <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                {review?.refund && <Text style={styles.meta}>Only record funds already returned. This action does not transfer money.</Text>}
+                {!p.stripeManaged && <>
+                  <TextInput style={styles.input} placeholder="Receipt reference" value={reference} onChangeText={setReference} maxLength={100} />
+                  <TextInput style={styles.input} placeholder="Reason (at least 10 characters)" value={reason} onChangeText={setReason} maxLength={350} multiline />
+                </>}
+                <TextInput style={styles.input} placeholder="MFA code if enrolled" value={code} onChangeText={setCode} secureTextEntry />
+                <View style={styles.actions}>
+                  <ActionChip label="Cancel" onPress={() => { setReview(null); setCode(""); }} />
+                  <ActionChip label="Confirm" disabled={!!busyId || (!p.stripeManaged && (!reference.trim() || reason.trim().length < 10))}
+                    onPress={() => void runAction(`payment-${p.id}`, `/admin/payments/${p.id}/${review?.refund ? "refund" : "mark-verified"}`, {
+                      confirm: `${review?.refund ? "Record offline refund" : "Verify payment"} #${p.id} · ${p.currency} ${p.amount}?`,
+                      body: {mfaCode:code.trim() || undefined, ...(review?.refund
+                        ? {reason: reason.trim() + " · " + reference.trim()}
+                        : {evidenceReason:reason.trim(), evidenceRef:reference.trim()})},
+                    })} />
+                </View>
+              </View>}
+              {kind === "payments" && isSuperAdmin && p.stripeManaged &&
+                <ActionChip label="Stripe transactions" onPress={()=>{setSelected(null);router.push("/admin/stripe-transactions" as any);}} />}
+              </ControlSheet>}
+            </React.Fragment>
+          ))}
+          {["orders","stripe","payments","refunds"].includes(kind) && <View style={styles.actions}>
+            <ActionChip label="Previous" disabled={page === 1} onPress={() => setPage(page - 1)} />
+            <Text style={styles.meta}>{page}</Text>
+            <ActionChip label="Next" disabled={kind === "stripe" ? !(page < extra?.totalPages) : items.length < 50} onPress={() => setPage(page + 1)} />
+          </View>}
+          {kind === "ai" && extra && <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+            <Text style={[styles.rowTitle, { color: surface.text }]}>{extra.primaryProvider} · {extra.activeModel}</Text>
+            <Text style={styles.meta}>AI {extra.masterEnabled ? "enabled" : "disabled"}</Text>
+            <Text style={styles.meta}>Gemini · {extra.geminiConfigured ? "configured" : "unavailable"}</Text>
+          </View>}
+          {kind === "activity" && <>
+            {activityId != null && <ActionChip label="All users" onPress={() => setActivityId(null)} />}
+            {extra && <Text style={styles.meta}>Recent listings {extra.listings} · Purchases {extra.purchases} · Sales {extra.sales}</Text>}
+            {visibleItems.map((row,i) => <View key={row.id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+              {activityId == null ? <ActionChip label={row.name || `User #${row.id}`} onPress={() => setActivityId(row.id)} /> :
+                <Text style={styles.meta}>{formatWhen(row.createdAt)} · {row.browser || row.device || "Sign-in"}</Text>}
+            </View>)}
+          </>}
+
+          {kind === "boosts"
+            ? visibleItems.map((b) => (
+                <View key={b.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>
+                    Boost #{b.id} · listing {b.listingId ?? "—"}
+                  </Text>
+                  <Text style={styles.meta}>
+                    {b.status || "—"} · {formatWhen(b.createdAt)}
+                  </Text>
+                  <View style={styles.actions}>
+                    <ActionChip
+                      label="Approve"
+                      tone="ok"
+                      disabled={!isAdmin || busyId === `b-${b.id}`}
+                      onPress={() => void runAction(`b-${b.id}`, `/admin/boosts/${b.id}/approve`)}
+                    />
+                    <ActionChip
+                      label="Reject"
+                      tone="danger"
+                      disabled={!isAdmin || busyId === `b-${b.id}`}
+                      onPress={() =>
+                        void runAction(`b-${b.id}`, `/admin/boosts/${b.id}/reject`, {
+                          body: { reason: "Rejected from native Flexa Control" },
+                        })
+                      }
+                    />
+                  </View>
+                </View>
+              ))
+            : null}
+
+          {kind === "support" || kind === "live-support"
+            ? visibleItems.map((t) => (
+                <Pressable
+                  key={t.id}
+                  style={styles.row}
+                  onPress={() => router.push(`/admin/support/${t.id}` as any)}
+                >
+                  <TileIcon name="message-square"/>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.rowTitle, { color: surface.text }]}>
+                      #{t.ticketRef || t.id} · {t.subject}
+                    </Text>
+                    <Text style={styles.meta}>
+                      {t.status} · {t.userName || ""}
+                    </Text>
+                  </View>
+                  <Feather name="chevron-right" size={18} color="#94A3B8" />
+                </Pressable>
+              ))
+            : null}
+
+          {kind === "promo-videos"
+            ? visibleItems.map((v, i) => {
+                const id = v.id ?? v.boostId;
+                const playUrl =
+                  v.boostVideoUrl || v.playUrl || v.videoUrl || v.listingBoostVideoUrl || null;
+                const hasVideo = !!(v.hasVideo || playUrl);
+                const poster = v.posterUrl || v.listingImage || (Array.isArray(v.images) ? v.images[0] : null);
+                return (
+                  <View key={id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]} testID={`admin-promo-card-${id}`}>
+                    <Text style={[styles.rowTitle, { color: surface.text }]}>
+                      {v.title || v.listingTitle || `Boost campaign #${id}`}
+                    </Text>
+                    <Text style={styles.meta}>
+                      {v.listingCountry || v.country || "—"} · {v.status || v.paymentStatus || "—"} · listing{" "}
+                      {v.listingId ?? "—"} · #{id}
+                    </Text>
+                    <AdminPromoVideoThumbRow
+                      boostId={Number(id)}
+                      hasVideo={hasVideo}
+                      posterUrl={poster}
+                        videoUrl={playUrl}
+                      onWatch={() =>
+                        setWatchingBoost({
+                          id: Number(id),
+                          title: v.title || v.listingTitle,
+                          // Prefer server-resolved stream; player refreshes via GET /admin/boosts/:id/video
+                          playUrl,
+                          posterUrl: poster,
+                        })
+                      }
+                    />
+                    <View style={styles.actions}>
+                      <ActionChip
+                        label={t("admin_promo_approve") || "Approve"}
+                        tone="ok"
+                        disabled={!id || busyId === `v-${id}` || !isAdmin}
+                        onPress={() =>
+                          void runAction(`v-${id}`, `/admin/boosts/${id}/approve`, {
+                            confirm: t("admin_promo_approveConfirm") || "Approve this promotional campaign?",
+                          })
+                        }
+                      />
+                      <ActionChip
+                        label={t("admin_promo_reject") || "Reject"}
+                        tone="danger"
+                        disabled={!id || busyId === `v-${id}` || !isAdmin}
+                        onPress={() =>
+                          void runAction(`v-${id}`, `/admin/boosts/${id}/reject`, {
+                            body: { reason: "Rejected from native Flexa Control" },
+                            confirm: t("admin_promo_rejectConfirm") || "Reject this promotional campaign?",
+                          })
+                        }
+                      />
+                      {v.listingId ? (
+                        <ActionChip
+                          label={t("admin_promo_openListing") || "Open listing"}
+                          onPress={() => router.push(`/listing/${v.listingId}`)}
+                        />
+                      ) : null}
+                    </View>
+                  </View>
+                );
+              })
+            : null}
+
+          {watchingBoost ? (
+            <AdminPromoVideoPlayer
+              boostId={watchingBoost.id}
+              visible
+              title={watchingBoost.title}
+              initialPlayUrl={watchingBoost.playUrl}
+              posterUrl={watchingBoost.posterUrl}
+              onClose={() => setWatchingBoost(null)}
+            />
+          ) : null}
+
+          {kind === "team"
+            ? visibleItems.map((u) => (
+                <View key={u.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <View style={styles.record}><Avatar name={u.name||u.email||"?"} uri={u.avatar}/><Text style={styles.rowTitle}>{u.name || u.email}</Text></View>
+                  <Text style={styles.meta}>
+                    {u.role || (u.isSuperAdmin ? "superadmin" : "admin")} ·{" "}
+                    {u.adminScopeCountry || u.country || "global"}
+                  </Text>
+                </View>
+              ))
+            : null}
+
+          {kind === "security"
+            ? visibleItems.map((log, i) => (
+                <View key={log.id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>{log.action || log.type || "Action"}</Text>
+                  <Text style={styles.meta}>
+                    {log.actorEmail || log.userId || "—"} · {formatWhen(log.createdAt)}
+                  </Text>
+                </View>
+              ))
+            : null}
+
+{kind==="deliveries"?<AdminHandoffs/>:null}
+          {kind==="deliveries" && reviewId ? <ActionChip label={`#${reviewId} · ${ui.tr("deliveries")} ×`} onPress={()=>router.replace("/admin/deliveries" as any)}/> : null}
+          {kind === "deliveries"
+            ? visibleItems.map((d, i) => (
+                <View key={d.id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <View style={styles.record}><TileIcon name="truck"/><Text style={styles.rowTitle}>{ui.tr("deliveries")} #{d.id}</Text><Status value={d.status||"—"}/></View>
+                  <Text style={styles.meta}>
+                    {d.driverName || d.driver?.name || "No driver"} ·{" "}
+                    {d.country || "—"} · {formatWhen(d.createdAt)}
+                  </Text>
+                  {deliveryReviewActions(d)}
+                </View>
+              ))
+            : null}
+
+          {kind === "loans"
+            ? visibleItems.map((loan) => (
+                <View key={loan.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>
+                    Loan #{loan.id} · {loan.userName || loan.email || `user ${loan.userId}`}
+                  </Text>
+                  <Text style={styles.meta}>
+                    {loan.status || "—"} · {money(loan.amountRequested ?? loan.amount ?? 0)} ·{" "}
+                    {loan.termMonths ? `${loan.termMonths} mo` : ""} · {formatWhen(loan.createdAt)}
+                  </Text>
+                  <View style={styles.actions}>
+                    <ActionChip
+                      label="Approve"
+                      tone="ok"
+                      disabled={!isAdmin || busyId === `loan-${loan.id}`}
+                      onPress={() =>
+                        void runAction(`loan-${loan.id}`, `/admin/loans/${loan.id}`, {
+                          method: "PATCH",
+                          body: { status: "approved" },
+                          confirm: `Approve loan #${loan.id}?`,
+                        })
+                      }
+                    />
+                    <ActionChip
+                      label="Reject"
+                      tone="danger"
+                      disabled={!isAdmin || busyId === `loan-${loan.id}`}
+                      onPress={() =>
+                        void runAction(`loan-${loan.id}`, `/admin/loans/${loan.id}`, {
+                          method: "PATCH",
+                          body: { status: "rejected", reviewerNote: "Rejected from native Flexa Control" },
+                          confirm: `Reject loan #${loan.id}?`,
+                        })
+                      }
+                    />
+                  </View>
+                </View>
+              ))
+            : null}
+
+          {kind === "flex-card" ? (
+            <>
+              {extra?.totalOutstandingUsd != null ? (
+                <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={styles.statLabel}>Total outstanding</Text>
+                  <Text style={styles.statValue}>{money(extra.totalOutstandingUsd)}</Text>
+                </View>
+              ) : null}
+              {visibleItems.map((u) => (
+                <View key={u.userId ?? u.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>{u.name || u.email || `User ${u.userId ?? u.id}`}</Text>
+                  <Text style={styles.meta}>
+                    Debt {money(u.debtUsd ?? u.outstandingUsd ?? u.balance ?? 0)}
+                    {u.isBlocked ? " · blocked" : ""}
+                  </Text>
+                  <View style={styles.actions}>
+                    {u.isBlocked ? (
+                      <ActionChip
+                        label="Unblock"
+                        tone="ok"
+                        disabled={!isAdmin || busyId === `fc-${u.userId ?? u.id}`}
+                        onPress={() =>
+                          void runAction(`fc-${u.userId ?? u.id}`, "/admin/flex-card/unblock", {
+                            body: { userId: u.userId ?? u.id },
+                            confirm: `Unblock Flex Card for ${u.email || u.name}?`,
+                          })
+                        }
+                      />
+                    ) : (
+                      <ActionChip
+                        label="Block"
+                        tone="danger"
+                        disabled={!isAdmin || busyId === `fc-${u.userId ?? u.id}`}
+                        onPress={() =>
+                          void runAction(`fc-${u.userId ?? u.id}`, "/admin/flex-card/block", {
+                            body: { userId: u.userId ?? u.id, reason: "Blocked from native Flexa Control" },
+                            confirm: `Block Flex Card for ${u.email || u.name}?`,
+                          })
+                        }
+                      />
+                    )}
+                  </View>
+                </View>
+              ))}
+            </>
+          ) : null}
+
+          {kind === "transactions" ? (
+            <>
+              {extra?.count != null || extra?.totalIn != null ? (
+                <View style={styles.grid}>
+                  {extra.count != null ? (
+                    <View style={styles.stat}>
+                      <Text style={styles.statLabel}>Count</Text>
+                      <Text style={styles.statValue}>{String(extra.count)}</Text>
+                    </View>
+                  ) : null}
+                  {extra.totalIn != null ? (
+                    <View style={styles.stat}>
+                      <Text style={styles.statLabel}>In</Text>
+                      <Text style={styles.statValue}>{money(extra.totalIn)}</Text>
+                    </View>
+                  ) : null}
+                  {extra.totalOut != null ? (
+                    <View style={styles.stat}>
+                      <Text style={styles.statLabel}>Out</Text>
+                      <Text style={styles.statValue}>{money(extra.totalOut)}</Text>
+                    </View>
+                  ) : null}
+                </View>
+              ) : null}
+              {visibleItems.map((tx, i) => (
+                <View key={tx.id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>
+                    {tx.type || tx.direction || "Tx"} · {money(tx.amountUsd ?? tx.amount ?? 0)}
+                  </Text>
+                  <Text style={styles.meta}>
+                    {tx.userEmail || tx.userName || tx.userId || "—"} · {formatWhen(tx.createdAt)}
+                  </Text>
+                </View>
+              ))}
+            </>
+          ) : null}
+
+          {kind === "driver-applications"
+            ? visibleItems.map((app) => (
+                <View key={app.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>
+                    {app.name || app.fullName || app.email || `Driver #${app.id}`}
+                  </Text>
+                  <Text style={styles.meta}>
+                    {app.status || "—"} · {app.country || "—"} · {app.phone || ""} ·{" "}
+                    {formatWhen(app.createdAt)}
+                  </Text>
+                  <View style={styles.actions}>
+                    <ActionChip
+                      label="Approve"
+                      tone="ok"
+                      disabled={!isAdmin || busyId === `drv-${app.id}`}
+                      onPress={() =>
+                        void runAction(`drv-${app.id}`, `/admin/delivery/applications/${app.id}/approve`, {
+                          method: "PATCH",
+                          confirm: `Approve driver application #${app.id}?`,
+                        })
+                      }
+                    />
+                    <ActionChip
+                      label="Reject"
+                      tone="danger"
+                      disabled={!isAdmin || busyId === `drv-${app.id}`}
+                      onPress={() =>
+                        void runAction(`drv-${app.id}`, `/admin/delivery/applications/${app.id}/reject`, {
+                          method: "PATCH",
+                          body: { reason: "Rejected from native Flexa Control" },
+                          confirm: `Reject driver application #${app.id}?`,
+                        })
+                      }
+                    />
+                  </View>
+                </View>
+              ))
+            : null}
+
+          {kind === "agent-applications"
+            ? visibleItems.map((app) => (
+                <View key={app.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>
+                    {app.name || app.businessName || app.email || `Agent #${app.id}`}
+                  </Text>
+                  <Text style={styles.meta}>
+                    {app.status || "—"} · {app.country || "—"} · {formatWhen(app.createdAt)}
+                  </Text>
+                  <View style={styles.actions}>
+                    <ActionChip
+                      label="Approve"
+                      tone="ok"
+                      disabled={!isAdmin || busyId === `agt-${app.id}`}
+                      onPress={() =>
+                        void runAction(`agt-${app.id}`, `/admin/agents/${app.id}/approve`, {
+                          method: "PATCH",
+                          confirm: `Approve agent #${app.id}?`,
+                        })
+                      }
+                    />
+                    <ActionChip
+                      label="Reject"
+                      tone="danger"
+                      disabled={!isAdmin || busyId === `agt-${app.id}`}
+                      onPress={() =>
+                        void runAction(`agt-${app.id}`, `/admin/agents/${app.id}/reject`, {
+                          method: "PATCH",
+                          body: { reason: "Rejected from native Flexa Control" },
+                          confirm: `Reject agent #${app.id}?`,
+                        })
+                      }
+                    />
+                  </View>
+                </View>
+              ))
+            : null}
+
+          {kind === "tv" ? (
+            <>
+              {(isAdmin || isSuperAdmin) ? (
+                <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>Import CMS</Text>
+                  <TextInput
+                    value={importQ}
+                    onChangeText={setImportQ}
+                    placeholder="Search Archive.org / TVMaze…"
+                    placeholderTextColor="#94A3B8"
+                    style={styles.input}
+                    autoCapitalize="none"
+                  />
+                  <View style={styles.actions}>
+                    <ActionChip
+                      label="Archive.org"
+                      tone={tvImportSource === "archive" ? "ok" : "neutral"}
+                      disabled={importBusy}
+                      onPress={() => setTvImportSource("archive")}
+                    />
+                    <ActionChip
+                      label="TVMaze"
+                      tone={tvImportSource === "tvmaze" ? "ok" : "neutral"}
+                      disabled={importBusy}
+                      onPress={() => setTvImportSource("tvmaze")}
+                    />
+                    <ActionChip
+                      label={importBusy ? "…" : "Search"}
+                      tone="ok"
+                      disabled={importBusy}
+                      onPress={() => void searchTvImport()}
+                    />
+                  </View>
+                  {importNote ? <Text style={styles.meta}>{importNote}</Text> : null}
+                  {importHits.map((h, i) => {
+                    const title = String(h.title || h.name || h.show?.name || "Program");
+                    const videoUrl =
+                      h.videoUrl ||
+                      h.embedUrl ||
+                      (h.identifier ? `https://archive.org/embed/${h.identifier}` : null) ||
+                      h.url ||
+                      null;
+                    const thumb =
+                      h.thumbnailUrl ||
+                      h.image ||
+                      h.show?.image?.medium ||
+                      h.show?.image?.original ||
+                      null;
+                    const description =
+                      h.description ||
+                      (typeof h.show?.summary === "string" ? h.show.summary.replace(/<[^>]+>/g, "") : null);
+                    return (
+                      <View key={`${h.identifier || h.id || i}-${title}`} style={{ marginTop: 8, gap: 6 }}>
+                        <Text style={styles.meta}>
+                          {title}
+                          {h.year ? ` · ${h.year}` : ""}
+                          {h._source ? ` · ${h._source}` : ""}
+                        </Text>
+                        <View style={styles.actions}>
+                          <ActionChip
+                            label="Add program"
+                            tone="ok"
+                            disabled={busyId === `tvimp-${i}`}
+                            onPress={() =>
+                              void runAction(`tvimp-${i}`, "/admin/tv/programs", {
+                                method: "POST",
+                                body: {
+                                  title,
+                                  description,
+                                  type: "program",
+                                  videoUrl,
+                                  thumbnailUrl: thumb,
+                                  durationMinutes: h.durationMinutes ?? null,
+                                  isActive: true,
+                                  isFeatured: false,
+                                },
+                              })
+                            }
+                          />
+                        </View>
+                      </View>
+                    );
+                  })}
+                </View>
+              ) : null}
+              {(isAdmin || isSuperAdmin) ? (
+                <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>Broadcast control</Text>
+                  <Text style={styles.meta}>
+                    State {extra?.viewers?.state || "—"} · viewers {extra?.viewers?.viewerCount ?? "—"}
+                  </Text>
+                  <View style={styles.actions}>
+                    <ActionChip
+                      label="Play"
+                      tone="ok"
+                      disabled={busyId === "tv-play"}
+                      onPress={() =>
+                        void runAction("tv-play", "/admin/tv/broadcast/play", {
+                          method: "POST",
+                          body: items[0]?.id ? { programId: items[0].id } : {},
+                        })
+                      }
+                    />
+                    <ActionChip
+                      label="Pause"
+                      disabled={busyId === "tv-pause"}
+                      onPress={() =>
+                        void runAction("tv-pause", "/admin/tv/broadcast/pause", {
+                          method: "POST",
+                          body: {},
+                        })
+                      }
+                    />
+                    <ActionChip
+                      label="Stop"
+                      tone="danger"
+                      disabled={busyId === "tv-stop"}
+                      onPress={() =>
+                        void runAction("tv-stop", "/admin/tv/broadcast/stop", {
+                          method: "POST",
+                          body: {},
+                          confirm: "Stop live broadcast?",
+                        })
+                      }
+                    />
+                  </View>
+                </View>
+              ) : null}
+              {(extra?.series as any[] | undefined)?.length ? (
+                <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>Series</Text>
+                  {(extra.series as any[]).slice(0, 12).map((s) => (
+                    <View key={s.id} style={{ marginTop: 8, gap: 6 }}>
+                      <Text style={styles.meta}>
+                        #{s.id} {s.title || s.name} · {s.isActive === false ? "inactive" : "active"}
+                      </Text>
+                      {(isAdmin || isSuperAdmin) ? (
+                        <View style={styles.actions}>
+                          <ActionChip
+                            label={s.isActive === false ? "Activate" : "Deactivate"}
+                            tone={s.isActive === false ? "ok" : "danger"}
+                            disabled={busyId === `tvs-${s.id}`}
+                            onPress={() =>
+                              void runAction(`tvs-${s.id}`, `/admin/tv/series/${s.id}`, {
+                                method: "PUT",
+                                body: { isActive: s.isActive === false },
+                              })
+                            }
+                          />
+                          <ActionChip
+                            label="Delete"
+                            tone="danger"
+                            disabled={busyId === `tvsdel-${s.id}`}
+                            onPress={() =>
+                              void runAction(`tvsdel-${s.id}`, `/admin/tv/series/${s.id}`, {
+                                method: "DELETE",
+                                confirm: `Delete series #${s.id}?`,
+                              })
+                            }
+                          />
+                        </View>
+                      ) : null}
+                    </View>
+                  ))}
+                </View>
+              ) : null}
+              {visibleItems.map((p, i) => (
+                <View key={p.id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>{p.title || p.name || `Program #${p.id}`}</Text>
+                  <Text style={styles.meta}>
+                    {p.type || p.category || "—"} · {p.isActive === false ? "inactive" : "active"}
+                    {p.isFeatured ? " · featured" : ""} · {formatWhen(p.createdAt)}
+                  </Text>
+                  {(isAdmin || isSuperAdmin) && p.id ? (
+                    <View style={styles.actions}>
+                      <ActionChip
+                        label={p.isActive === false ? "Activate" : "Deactivate"}
+                        tone={p.isActive === false ? "ok" : "danger"}
+                        disabled={busyId === `tv-${p.id}`}
+                        onPress={() =>
+                          void runAction(`tv-${p.id}`, `/admin/tv/programs/${p.id}`, {
+                            method: "PUT",
+                            body: { isActive: p.isActive === false },
+                          })
+                        }
+                      />
+                      <ActionChip
+                        label={p.isFeatured ? "Unfeature" : "Feature"}
+                        disabled={busyId === `tvf-${p.id}`}
+                        onPress={() =>
+                          void runAction(`tvf-${p.id}`, `/admin/tv/programs/${p.id}`, {
+                            method: "PUT",
+                            body: { isFeatured: !p.isFeatured },
+                          })
+                        }
+                      />
+                      <ActionChip
+                        label={String(p.type || "").toLowerCase() === "live" ? "Make program" : "Go live"}
+                        tone="ok"
+                        disabled={busyId === `tvl-${p.id}`}
+                        onPress={() =>
+                          void runAction(`tvl-${p.id}`, `/admin/tv/programs/${p.id}`, {
+                            method: "PUT",
+                            body: {
+                              type: String(p.type || "").toLowerCase() === "live" ? "program" : "live",
+                              isActive: true,
+                            },
+                            confirm:
+                              String(p.type || "").toLowerCase() === "live"
+                                ? `Switch #${p.id} back to program?`
+                                : `Make #${p.id} live now?`,
+                          })
+                        }
+                      />
+                      <ActionChip
+                        label="Broadcast this"
+                        disabled={busyId === `tvb-${p.id}`}
+                        onPress={() =>
+                          void runAction(`tvb-${p.id}`, "/admin/tv/broadcast/play", {
+                            method: "POST",
+                            body: { programId: p.id },
+                          })
+                        }
+                      />
+                      <ActionChip
+                        label="Delete"
+                        tone="danger"
+                        disabled={busyId === `tvd-${p.id}`}
+                        onPress={() =>
+                          void runAction(`tvd-${p.id}`, `/admin/tv/programs/${p.id}`, {
+                            method: "DELETE",
+                            confirm: `Delete program #${p.id}?`,
+                          })
+                        }
+                      />
+                    </View>
+                  ) : null}
+                </View>
+              ))}
+            </>
+          ) : null}
+
+          {kind === "music" ? (
+            <>
+              {!enabled && <Text style={[styles.rowTitle, { color: surface.text }]}>Flexa Music is temporarily disabled.</Text>}
+              {extra?.stats || extra?.storage || extra?.providers ? (
+                <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>Music KPIs</Text>
+                  <Text style={styles.meta}>
+                    Impressions {extra?.stats?.total_valid_impressions ?? "—"}
+                    {" · "}Pending storage {extra?.storage?.pending_count ?? extra?.storage?.pendingCount ?? "—"}
+                    {" · "}Bytes {extra?.storage?.estimated_storage_bytes ?? extra?.storage?.estimatedStorageBytes ?? "—"}
+                  </Text>
+                  {extra?.providers?.connected ? (
+                    <Text style={styles.meta}>
+                      Providers:{" "}
+                      {Object.entries(extra.providers.connected as Record<string, boolean>)
+                        .filter(([, on]) => on)
+                        .map(([k]) => k)
+                        .join(", ") || "none configured"}
+                    </Text>
+                  ) : null}
+                </View>
+              ) : null}
+              {enabled && (isAdmin || isSuperAdmin) ? (
+                <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>Import CMS</Text>
+                  <TextInput
+                    value={importQ}
+                    onChangeText={setImportQ}
+                    placeholder="Search Jamendo / Pixabay…"
+                    placeholderTextColor="#94A3B8"
+                    style={styles.input}
+                    autoCapitalize="none"
+                  />
+                  <View style={styles.actions}>
+                    <ActionChip
+                      label={importBusy ? "…" : "Jamendo"}
+                      tone="ok"
+                      disabled={importBusy}
+                      onPress={() => void searchMusicImport("jamendo")}
+                    />
+                    <ActionChip
+                      label={importBusy ? "…" : "Pixabay"}
+                      disabled={importBusy}
+                      onPress={() => void searchMusicImport("pixabay")}
+                    />
+                    <ActionChip
+                      label="Bulk Jamendo 20"
+                      disabled={busyId === "jam-bulk" || importBusy}
+                      onPress={() =>
+                        void runAction("jam-bulk", "/admin/music/jamendo/bulk", {
+                          method: "POST",
+                          body: { count: 20 },
+                          confirm: "Import 20 popular Jamendo tracks?",
+                        })
+                      }
+                    />
+                  </View>
+                  {importNote ? <Text style={styles.meta}>{importNote}</Text> : null}
+                  {importHits.map((h, i) => {
+                    const title = String(h.name || h.title || "Track");
+                    const artist = String(h.artist_name || h.artist || h.user || "Unknown");
+                    const audio = h.audio || h.previewURL || h.audio_url;
+                    return (
+                      <View key={`${h.id ?? i}-${title}`} style={{ marginTop: 8, gap: 6 }}>
+                        <Text style={styles.meta}>
+                          {title} · {artist}
+                          {h._provider ? ` · ${h._provider}` : ""}
+                        </Text>
+                        <View style={styles.actions}>
+                          <ActionChip
+                            label="Import"
+                            tone="ok"
+                            disabled={!audio || busyId === `imp-${i}`}
+                            onPress={() =>
+                              void runAction(`imp-${i}`, "/admin/music/import", {
+                                method: "POST",
+                                body: {
+                                  title,
+                                  artist,
+                                  audio_url: audio,
+                                  cover_url: h.image || h.cover_url || null,
+                                  duration_seconds: h.duration ? Number(h.duration) : null,
+                                  license: h.license_ccurl || "creative_commons",
+                                  tags: h.tags || null,
+                                  source: h._provider || "import",
+                                },
+                              })
+                            }
+                          />
+                        </View>
+                      </View>
+                    );
+                  })}
+                </View>
+              ) : null}
+              {enabled && (isAdmin || isSuperAdmin) ? (
+                <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>Create playlist</Text>
+                  <TextInput
+                    value={playlistTitle}
+                    onChangeText={setPlaylistTitle}
+                    placeholder="Playlist title"
+                    placeholderTextColor="#94A3B8"
+                    style={styles.input}
+                  />
+                  <View style={styles.actions}>
+                    <ActionChip
+                      label="Create"
+                      tone="ok"
+                      disabled={!playlistTitle.trim() || busyId === "pl-create"}
+                      onPress={() =>
+                        void runAction("pl-create", "/admin/music/playlists", {
+                          method: "POST",
+                          body: { title: playlistTitle.trim(), is_featured: false },
+                        }).then(() => setPlaylistTitle(""))
+                      }
+                    />
+                  </View>
+                </View>
+              ) : null}
+              {enabled && (isAdmin || isSuperAdmin) ? (
+                <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>Bulk queue</Text>
+                  <View style={styles.actions}>
+                    <ActionChip
+                      label="Approve all pending"
+                      tone="ok"
+                      disabled={
+                        busyId === "music-bulk-approve" ||
+                        !items.some((t) => t.is_active === false || t.isActive === false)
+                      }
+                      onPress={() => {
+                        const ids = items
+                          .filter((t) => t.is_active === false || t.isActive === false)
+                          .map((t) => t.id)
+                          .filter(Boolean)
+                          .slice(0, 100);
+                        void runAction("music-bulk-approve", "/admin/music/bulk-action", {
+                          method: "POST",
+                          body: { action: "approve", ids },
+                          confirm: `Approve ${ids.length} pending tracks?`,
+                        });
+                      }}
+                    />
+                  </View>
+                </View>
+              ) : null}
+              {(extra?.playlists as any[] | undefined)?.length ? (
+                <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>Playlists</Text>
+                  {(extra.playlists as any[]).slice(0, 10).map((pl) => (
+                    <View key={pl.id} style={{ marginTop: 8, gap: 6 }}>
+                      <Text style={styles.meta}>
+                        #{pl.id} {pl.title || pl.name} · tracks {pl.track_count ?? pl.trackCount ?? "—"}
+                        {pl.is_featured || pl.isFeatured ? " · featured" : ""}
+                      </Text>
+                      {enabled && (isAdmin || isSuperAdmin) ? (
+                        <View style={styles.actions}>
+                          <ActionChip
+                            label={pl.is_featured || pl.isFeatured ? "Unfeature" : "Feature"}
+                            disabled={busyId === `mpl-${pl.id}`}
+                            onPress={() =>
+                              void runAction(`mpl-${pl.id}`, `/admin/music/playlists/${pl.id}`, {
+                                method: "PUT",
+                                body: { is_featured: !(pl.is_featured || pl.isFeatured) },
+                              })
+                            }
+                          />
+                          <ActionChip
+                            label="Delete"
+                            tone="danger"
+                            disabled={busyId === `mpldel-${pl.id}`}
+                            onPress={() =>
+                              void runAction(`mpldel-${pl.id}`, `/admin/music/playlists/${pl.id}`, {
+                                method: "DELETE",
+                                confirm: `Delete playlist #${pl.id}?`,
+                              })
+                            }
+                          />
+                        </View>
+                      ) : null}
+                    </View>
+                  ))}
+                </View>
+              ) : null}
+              {(extra?.artists as any[] | undefined)?.length ? (
+                <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>Artists</Text>
+                  {(extra.artists as any[]).slice(0, 12).map((a, i) => {
+                    const name = a.artist || a.name || a.artistName || `Artist ${i}`;
+                    const verified = !!(a.is_verified || a.isVerified || a.is_artist_verified);
+                    return (
+                      <View key={`${name}-${i}`} style={{ marginTop: 8, gap: 6 }}>
+                        <Text style={styles.meta}>
+                          {name} · {verified ? "verified" : "unverified"} · tracks {a.track_count ?? a.count ?? "—"}
+                        </Text>
+                        {enabled && (isAdmin || isSuperAdmin) ? (
+                          <View style={styles.actions}>
+                            <ActionChip
+                              label={verified ? "Unverify" : "Verify"}
+                              tone={verified ? "danger" : "ok"}
+                              disabled={busyId === `art-${i}`}
+                              onPress={() =>
+                                void runAction(`art-${i}`, "/admin/music/artists/verify", {
+                                  method: "PUT",
+                                  body: { artist: name, is_verified: !verified },
+                                })
+                              }
+                            />
+                          </View>
+                        ) : null}
+                      </View>
+                    );
+                  })}
+                </View>
+              ) : null}
+              {(extra?.reports as any[] | undefined)?.length ? (
+                <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>Music reports</Text>
+                  {(extra.reports as any[]).slice(0, 8).map((r) => (
+                    <View key={r.id} style={{ marginTop: 8, gap: 6 }}>
+                      <Text style={styles.meta}>
+                        #{r.id} track {r.targetId} · {r.reason} · {r.status}
+                      </Text>
+                      <View style={styles.actions}>
+                        <ActionChip
+                          label="Review"
+                          disabled={busyId === `mrep-${r.id}`}
+                          onPress={() =>
+                            void runAction(`mrep-${r.id}`, `/admin/reports/${r.id}`, {
+                              method: "PATCH",
+                              body: { status: "reviewing" },
+                            })
+                          }
+                        />
+                        <ActionChip
+                          label="Takedown"
+                          tone="danger"
+                          disabled={busyId === `mtd-${r.id}`}
+                          onPress={() =>
+                            void runAction(`mtd-${r.id}`, `/admin/reports/${r.id}`, {
+                              method: "PATCH",
+                              body: { status: "taken_down" },
+                              confirm: `Take down track #${r.targetId}? Artist will be notified.`,
+                            })
+                          }
+                        />
+                        <ActionChip
+                          label="Resolve"
+                          tone="ok"
+                          disabled={busyId === `mres-${r.id}`}
+                          onPress={() =>
+                            void runAction(`mres-${r.id}`, `/admin/reports/${r.id}`, {
+                              method: "PATCH",
+                              body: { status: "resolved" },
+                            })
+                          }
+                        />
+                      </View>
+                    </View>
+                  ))}
+                </View>
+              ) : null}
+              {visibleItems.map((t, i) => (
+                <View key={t.id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>{t.title || t.name || `Track #${t.id}`}</Text>
+                  <Text style={styles.meta}>
+                    {t.artist || "—"} ·{" "}
+                    {t.is_active === false || t.isActive === false ? "pending/inactive" : "active"}
+                    {t.is_featured || t.isFeatured ? " · featured" : ""}
+                    {t.copyright_status ? ` · ${t.copyright_status}` : ""}
+                  </Text>
+                  {enabled && (isAdmin || isSuperAdmin) ? (
+                    <View style={styles.actions}>
+                      {(t.is_active === false || t.isActive === false) ? (
+                        <ActionChip
+                          label="Approve"
+                          tone="ok"
+                          disabled={busyId === `map-${t.id}`}
+                          onPress={() =>
+                            void runAction(`map-${t.id}`, "/admin/music/bulk-action", {
+                              method: "POST",
+                              body: { action: "approve", ids: [t.id] },
+                            })
+                          }
+                        />
+                      ) : (
+                        <ActionChip
+                          label="Deactivate"
+                          tone="danger"
+                          disabled={busyId === `mde-${t.id}`}
+                          onPress={() =>
+                            void runAction(`mde-${t.id}`, "/admin/music/bulk-action", {
+                              method: "POST",
+                              body: { action: "reject", ids: [t.id] },
+                              confirm: `Deactivate "${t.title}"?`,
+                            })
+                          }
+                        />
+                      )}
+                      <ActionChip
+                        label={t.is_featured || t.isFeatured ? "Unfeature" : "Feature"}
+                        disabled={busyId === `mf-${t.id}`}
+                        onPress={() =>
+                          void runAction(`mf-${t.id}`, "/admin/music/bulk-action", {
+                            method: "POST",
+                            body: {
+                              action: t.is_featured || t.isFeatured ? "unfeature" : "feature",
+                              ids: [t.id],
+                            },
+                          })
+                        }
+                      />
+                      <ActionChip
+                        label="Copyright OK"
+                        disabled={busyId === `mc-${t.id}`}
+                        onPress={() =>
+                          void runAction(`mc-${t.id}`, `/admin/music/${t.id}/copyright`, {
+                            method: "PUT",
+                            body: { copyright_status: "verified" },
+                          })
+                        }
+                      />
+                      <ActionChip
+                        label="DMCA flag"
+                        tone="danger"
+                        disabled={busyId === `mcd-${t.id}`}
+                        onPress={() =>
+                          void runAction(`mcd-${t.id}`, `/admin/music/${t.id}/copyright`, {
+                            method: "PUT",
+                            body: { copyright_status: "dmca" },
+                            confirm: `Flag "${t.title}" as DMCA?`,
+                          })
+                        }
+                      />
+                      <ActionChip
+                        label="Free"
+                        disabled={busyId === `mmf-${t.id}`}
+                        onPress={() =>
+                          void runAction(`mmf-${t.id}`, `/admin/music/${t.id}/monetization`, {
+                            method: "PUT",
+                            body: { monetization_type: "free", price_usd: 0 },
+                          })
+                        }
+                      />
+                      <ActionChip
+                        label="Paid $0.99"
+                        disabled={busyId === `mmp-${t.id}`}
+                        onPress={() =>
+                          void runAction(`mmp-${t.id}`, `/admin/music/${t.id}/monetization`, {
+                            method: "PUT",
+                            body: { monetization_type: "paid", price_usd: 0.99 },
+                          })
+                        }
+                      />
+                      <ActionChip
+                        label="Delete"
+                        tone="danger"
+                        disabled={busyId === `mdel-${t.id}`}
+                        onPress={() =>
+                          void runAction(`mdel-${t.id}`, "/admin/music/bulk-action", {
+                            method: "POST",
+                            body: { action: "delete", ids: [t.id] },
+                            confirm: `Permanently delete "${t.title}"?`,
+                          })
+                        }
+                      />
+                    </View>
+                  ) : null}
+                </View>
+              ))}
+            </>
+          ) : null}
+
+          {kind === "audit-logs"
+            ? visibleItems.map((l, i) => (
+                <View key={l.id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>{l.actionType || l.action || "Action"}</Text>
+                  <Text style={styles.meta}>
+                    {l.actorName || l.adminName || `admin #${l.actorId ?? l.adminId ?? "—"}`} · {l.targetType || "—"}{" "}
+                    {l.targetId != null ? `#${l.targetId}` : ""} · {formatWhen(l.createdAt)}
+                  </Text>
+                  {l.details ? <Text style={styles.meta}>{String(l.details).slice(0, 160)}</Text> : null}
+                </View>
+              ))
+            : null}
+
+          {kind === "vip"
+            ? visibleItems.map((s, i) => (
+                <View key={s.id ?? s.userId ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>
+                    {s.userName || s.email || `User ${s.userId}`} · {s.plan || s.status || "VIP"}
+                  </Text>
+                  <Text style={styles.meta}>
+                    {s.status || "—"} · ends {formatWhen(s.endsAt || s.expiresAt)}
+                  </Text>
+                  {isSuperAdmin ? (
+                    <View style={styles.actions}>
+                      <ActionChip
+                        label="Revoke"
+                        tone="danger"
+                        disabled={busyId === `vip-${s.userId ?? s.id}`}
+                        onPress={() =>
+                          void runAction(`vip-${s.userId ?? s.id}`, "/admin/subscriptions/revoke", {
+                            body: { userId: s.userId ?? s.id },
+                            confirm: `Revoke VIP for ${s.email || s.userName}?`,
+                          })
+                        }
+                      />
+                    </View>
+                  ) : null}
+                </View>
+              ))
+            : null}
+
+          {kind === "rates" ? (
+            <>
+              {visibleItems.map((row) => (
+                <View key={row.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={styles.statLabel}>{row.label}</Text>
+                  <Text style={styles.statValue}>{String(row.value)}</Text>
+                </View>
+              ))}
+              {isSuperAdmin ? (
+                <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>Update HTG rate</Text>
+                  <RatesCompose
+                    busy={busyId === "rates"}
+                    initialRate={extra?.rateHtgToUsd}
+                    onSave={async (body) => {
+                      setBusyId("rates");
+                      try {
+                        await apiRequest("/wallet/admin/settings", {
+                          token,
+                          method: "POST",
+                          body,
+                        });
+                        Alert.alert("Saved", "FX display rates updated.");
+                        await load("refresh");
+                      } catch (e) {
+                        Alert.alert("Save failed", e instanceof Error ? e.message : "Try again");
+                      } finally {
+                        setBusyId(null);
+                      }
+                    }}
+                  />
+                </View>
+              ) : null}
+            </>
+          ) : null}
+
+          {kind === "reports"
+            ? visibleItems.map((r, i) => (
+                <View key={r.id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>
+                    {r.reason || r.type || `Report #${r.id}`} · {r.status || "open"}
+                  </Text>
+                  <Text style={styles.meta}>
+                    target {r.targetType || "—"} #{r.targetId ?? "—"} · {formatWhen(r.createdAt)}
+                  </Text>
+                  <View style={styles.actions}>
+                    <ActionChip
+                      label="Dismiss"
+                      disabled={!isAdmin || busyId === `rep-${r.id}`}
+                      onPress={() =>
+                        void runAction(`rep-${r.id}`, `/admin/reports/${r.id}/decision`, {
+                          body: {
+                            decision: "dismiss",
+                            resolution: "Dismissed from native Flexa Control",
+                          },
+                          confirm: `Dismiss report #${r.id}?`,
+                        })
+                      }
+                    />
+                    <ActionChip
+                      label="Resolve"
+                      tone="ok"
+                      disabled={!isAdmin || busyId === `rep-${r.id}`}
+                      onPress={() =>
+                        void runAction(`rep-${r.id}`, `/admin/reports/${r.id}/decision`, {
+                          body: {
+                            decision: "resolve",
+                            resolution: "Resolved from native Flexa Control",
+                          },
+                          confirm: `Resolve report #${r.id}?`,
+                        })
+                      }
+                    />
+                  </View>
+                </View>
+              ))
+            : null}
+
+          {kind === "appeals"
+            ? visibleItems.map((a, i) => (
+                <View key={a.id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>
+                    Appeal #{a.id} · {a.status || "open"}
+                  </Text>
+                  <Text style={styles.meta}>
+                    {a.reason || a.note || "—"} · {formatWhen(a.createdAt)}
+                  </Text>
+                  {isAdmin ? (
+                    <View style={styles.actions}>
+                      <ActionChip
+                        label="Overturn"
+                        tone="ok"
+                        disabled={busyId === `apl-${a.id}`}
+                        onPress={() =>
+                          void runAction(`apl-${a.id}`, `/admin/appeals/${a.id}/decision`, {
+                            body: {
+                              decision: "overturn",
+                              decisionReason: "Overturned from native Flexa Control",
+                            },
+                            confirm: `Overturn appeal #${a.id}?`,
+                          })
+                        }
+                      />
+                      <ActionChip
+                        label="Uphold"
+                        tone="danger"
+                        disabled={busyId === `apl-${a.id}`}
+                        onPress={() =>
+                          void runAction(`apl-${a.id}`, `/admin/appeals/${a.id}/decision`, {
+                            body: {
+                              decision: "uphold",
+                              decisionReason: "Upheld from native Flexa Control",
+                            },
+                            confirm: `Uphold appeal #${a.id}?`,
+                          })
+                        }
+                      />
+                    </View>
+                  ) : null}
+                </View>
+              ))
+            : null}
+
+          {kind === "flagged"
+            ? visibleItems.map((u) => (
+                <View key={u.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <View style={styles.record}><Avatar name={u.name||u.email||"?"} uri={u.avatar}/><Text style={styles.rowTitle}>{u.name || u.email}</Text></View>
+                  <Text style={styles.meta}>
+                    {u.email} · {u.isBanned ? "banned" : ""} {u.isRestricted ? "restricted" : ""}{" "}
+                    {u.isFlagged || u.flagged ? "flagged" : ""}
+                  </Text>
+                  <AccountModerationStatus user={u} />
+                  <View style={styles.actions}>
+                    {!u.isBanned && !u.isRestricted && <>
+                      <ActionChip label="Ban" tone="danger" disabled={!!busyId || !isAdmin} onPress={() => openUserModeration(u, "ban")} />
+                      <ActionChip label="Restrict" disabled={!!busyId} onPress={() => openUserModeration(u, "restrict")} />
+                    </>}
+                    {u.isBanned ? (
+                      <ActionChip
+                        label="Unban"
+                        tone="ok"
+                        disabled={busyId === `flg-${u.id}`}
+                        onPress={() =>
+                          void runAction(`flg-${u.id}`, `/admin/users/${u.id}/unban`, {
+                            confirm: `Unban ${u.email || u.name}?`,
+                          })
+                        }
+                      />
+                    ) : null}
+                    {u.isRestricted ? (
+                      <ActionChip
+                        label="Unrestrict"
+                        disabled={busyId === `flg-${u.id}`}
+                        onPress={() =>
+                          void runAction(`flg-${u.id}`, `/admin/users/${u.id}/unrestrict`)
+                        }
+                      />
+                    ) : null}
+                  </View>
+                </View>
+              ))
+            : null}
+
+          {kind === "broadcast-email" ? (
+            <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+              <Text style={[styles.rowTitle, { color: surface.text }]}>Compose broadcast email</Text>
+              <BroadcastEmailCompose
+                disabled={!isSuperAdmin}
+                busy={busyId === "bemail"}
+                onSend={async (body) => {
+                  setBusyId("bemail");
+                  try {
+                    const res = await apiRequest<any>("/admin/broadcast-email", {
+                      token,
+                      method: "POST",
+                      body,
+                    });
+                    Alert.alert(
+                      "Sent",
+                      res?.mode === "test"
+                        ? "Test email sent."
+                        : `Broadcast sent to ${res?.sent ?? "?"} / ${res?.total ?? "?"}.`,
+                    );
+                  } catch (e) {
+                    Alert.alert("Send failed", e instanceof Error ? e.message : "Try again");
+                  } finally {
+                    setBusyId(null);
+                  }
+                }}
+              />
+            </View>
+          ) : null}
+
+          {kind === "broadcast-sms" ? (
+            <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+              <Text style={[styles.rowTitle, { color: surface.text }]}>Compose broadcast SMS</Text>
+              <BroadcastSmsCompose
+                disabled={!isSuperAdmin}
+                busy={busyId === "bsms"}
+                onSend={async (body) => {
+                  setBusyId("bsms");
+                  try {
+                    const res = await apiRequest<any>("/admin/broadcast-sms", {
+                      token,
+                      method: "POST",
+                      body,
+                    });
+                    Alert.alert(
+                      "Sent",
+                      res?.mode === "test"
+                        ? "Test SMS sent."
+                        : `SMS broadcast: ${res?.sent ?? "?"} sent, ${res?.failed ?? 0} failed.`,
+                    );
+                  } catch (e) {
+                    Alert.alert("Send failed", e instanceof Error ? e.message : "Try again");
+                  } finally {
+                    setBusyId(null);
+                  }
+                }}
+              />
+            </View>
+          ) : null}
+
+          {kind === "system-health" ? (
+            <>
+              <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                <Text style={styles.statLabel}>Status</Text>
+                <Text style={styles.statValue}>{String(extra?.status || "—").toUpperCase()}</Text>
+                <Text style={styles.meta}>
+                  Online {extra?.onlineUsers ?? "—"} · Sockets {extra?.activeSockets ?? "—"}
+                </Text>
+              </View>
+              {visibleItems.map((c) => (
+                <View key={c.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>
+                    {c.ok ? "OK" : "DOWN"} · {c.label}
+                  </Text>
+                  <Text style={styles.meta}>
+                    {c.detail || (c.latencyMs != null ? `${c.latencyMs} ms` : "")}
+                  </Text>
+                </View>
+              ))}
+            </>
+          ) : null}
+
+          {kind === "emergency" ? (
+            <>
+              <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                <Text style={[styles.rowTitle, { color: surface.text }]}>Confirm phrase</Text>
+                <TextInput
+                  style={styles.input}
+                  value={emergencyConfirm}
+                  onChangeText={setEmergencyConfirm}
+                  placeholder="Type EMERGENCY"
+                  autoCapitalize="characters"
+                />
+              </View>
+              {visibleItems.map((row) => (
+                <View key={row.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>{row.label}</Text>
+                  <Text style={styles.meta}>{row.on ? "ON" : "OFF"}</Text>
+                  <View style={styles.actions}>
+                    <ActionChip
+                      label={row.on ? "Turn off" : "Turn on"}
+                      tone={row.on ? "danger" : "ok"}
+                      disabled={!isSuperAdmin || busyId === row.id || emergencyConfirm.trim().toUpperCase() !== "EMERGENCY"}
+                      onPress={() =>
+                        void runAction(row.id, "/admin/emergency", {
+                          method: "PUT",
+                          body: {
+                            key: row.id,
+                            value: !row.on,
+                            confirm: "EMERGENCY",
+                          },
+                          confirm: `${row.on ? "Disable" : "Enable"} ${row.label}?`,
+                        })
+                      }
+                    />
+                  </View>
+                </View>
+              ))}
+            </>
+          ) : null}
+
+          {kind === "global-search" ? (
+            <>
+              <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                <TextInput
+                  style={styles.input}
+                  value={searchQ}
+                  onChangeText={setSearchQ}
+                  placeholder="Name, email, phone, or ID"
+                  autoCapitalize="none"
+                />
+                <View style={styles.actions}>
+                  <ActionChip
+                    label="Search"
+                    tone="ok"
+                    disabled={searchQ.trim().length < 2 || busyId === "search"}
+                    onPress={() => {
+                      void (async () => {
+                        setBusyId("search");
+                        try {
+                          const res = await apiRequest<any>(
+                            `/admin/global-search?q=${encodeURIComponent(searchQ.trim())}`,
+                            { token: token! },
+                          );
+                          const results = Array.isArray(res?.results) ? res.results : [];
+                          setItems(results.flatMap((hit:{href?:string;bucket:string;id:number})=>{
+                            const href=hit.bucket==="orders"?"/admin/orders?orderId="+hit.id:String(hit.href??"");
+                            const target=href.split("?")[0];
+                            return adminPathAllowed(target,role,can) && (target!=="/admin/music" || enabled) ? [{...hit,href}]:[];
+                          }));
+                          setNote(null);
+                        } catch (e) {
+                          Alert.alert("Search failed", e instanceof Error ? e.message : "Try again");
+                        } finally {
+                          setBusyId(null);
+                        }
+                      })();
+                    }}
+                  />
+                </View>
+              </View>
+              {visibleItems.map((h, i) => (
+                <Pressable
+                  key={`${h.bucket}-${h.id}-${i}`}
+                  style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}
+                  onPress={() => {
+                    const href = String(h.href || "");
+                    if (href.startsWith("/admin/")) router.push(href as any);
+                  }}
+                >
+                  <Text style={styles.meta}>{String(h.bucket || "").toUpperCase()}</Text>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>{h.title}</Text>
+                  {h.subtitle ? <Text style={styles.meta}>{h.subtitle}</Text> : null}
+                </Pressable>
+              ))}
+            </>
+          ) : null}
+
+          {kind === "mfa" ? (
+            <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+              <Text style={[styles.rowTitle, { color: surface.text }]}>
+                {extra?.enabled ? "MFA enabled" : extra?.enrolled ? "MFA enrolled, not enabled" : "MFA not enrolled"}
+              </Text>
+              {extra?.note ? <Text style={styles.meta}>{extra.note}</Text> : null}
+              {!extra?.enabled ? (
+                <>
+                  <View style={styles.actions}>
+                    <ActionChip
+                      label="Start enrollment"
+                      tone="ok"
+                      disabled={busyId === "mfa-enroll"}
+                      onPress={() =>
+                        void (async () => {
+                          setBusyId("mfa-enroll");
+                          try {
+                            const res = await apiRequest<any>("/admin/mfa/enroll", {
+                              token: token!,
+                              method: "POST",
+                              body: {},
+                            });
+                            setExtra((prev: any) => ({ ...prev, pendingSecret: res?.secret, otpauthUrl: res?.otpauthUrl }));
+                            Alert.alert("Secret ready", res?.secret || "Add secret to authenticator, then confirm.");
+                          } catch (e) {
+                            Alert.alert("Enroll failed", e instanceof Error ? e.message : "Try again");
+                          } finally {
+                            setBusyId(null);
+                          }
+                        })()
+                      }
+                    />
+                  </View>
+                  {extra?.pendingSecret ? (
+                    <>
+                      <Text style={styles.meta}>Secret: {extra.pendingSecret}</Text>
+                      <TextInput
+                        style={styles.input}
+                        value={mfaCode}
+                        onChangeText={setMfaCode}
+                        placeholder="6-digit code"
+                        keyboardType="number-pad"
+                      />
+                      <ActionChip
+                        label="Confirm MFA"
+                        tone="ok"
+                        disabled={mfaCode.trim().length < 6 || busyId === "mfa-confirm"}
+                        onPress={() =>
+                          void runAction("mfa-confirm", "/admin/mfa/confirm", {
+                            method: "POST",
+                            body: { code: mfaCode.trim() },
+                          })
+                        }
+                      />
+                    </>
+                  ) : null}
+                </>
+              ) : null}
+            </View>
+          ) : null}
+
+          {kind === "finance" ? (
+            <>
+              <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                <Text style={styles.statLabel}>Pending escrow releases</Text>
+                <Text style={styles.statValue}>{extra?.pendingEscrowReleases ?? "—"}</Text>
+                <Text style={styles.meta}>{extra?.note || "30-day native currency buckets"}</Text>
+              </View>
+              {visibleItems.map((b, i) => (
+                <View key={`${b.paymentMethod}-${b.paymentStatus}-${b.currency}-${i}`} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>
+                    {b.paymentMethod || "—"} · {b.paymentStatus || "—"}
+                  </Text>
+                  <Text style={styles.meta}>
+                    {b.currency || "—"} · count {b.count ?? 0} · sum {money(b.amountSum ?? 0)}
+                  </Text>
+                </View>
+              ))}
+            </>
+          ) : null}
+
+          {kind === "delivery-live" ? (
+            <>
+              <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                <Text style={[styles.rowTitle, { color: surface.text }]}>Live ops</Text>
+                <Text style={styles.meta}>
+                  Waiting {extra?.waiting ?? "—"} · In progress {extra?.inProgress ?? "—"}
+                </Text>
+              </View>
+              {visibleItems.map((d, i) => (
+                <View key={d.id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>
+                    #{d.id} · {d.status || "—"}
+                  </Text>
+                  <Text style={styles.meta}>
+                    {[d.city, d.country].filter(Boolean).join(", ") || "—"}
+                    {d.driverId ? ` · driver #${d.driverId}` : " · no driver"}
+                  </Text>
+                  {deliveryReviewActions(d)}
+                </View>
+              ))}
+            </>
+          ) : null}
+
+          {kind === "generic" ? (
+            <Text style={styles.note}>
+              This module slug is registered in the catalog but has no dedicated native list yet.
+            </Text>
+          ) : null}
+
+          {!error && !partialErrors.length &&
+          items.length === 0 &&
+          kind !== "ai" && kind !== "analytics" &&
+          kind !== "broadcast-email" &&
+          kind !== "broadcast-sms" &&
+          kind !== "rates" &&
+          kind !== "system-health" &&
+          kind !== "emergency" &&
+          kind !== "global-search" &&
+          kind !== "mfa" &&
+          kind !== "finance" &&
+          kind !== "delivery-live" &&
+          kind !== "generic" ? (
+            <Blank message={kind==="moderation"?ui.tr("none"):emptyHint||ui.tr("none")}/>
+          ) : null}
+          {listKinds.has(kind) && !!items.length && !filteredItems.length && (
+            <Blank icon="search" message={ui.tr("none")}/>
+          )}
+          {serverList && extra && pages > 1 ? (
+            <View style={styles.pager}>
+              <ActionChip label="Previous" disabled={page <= 1 || !!busyId} onPress={() => setPage(page - 1)} />
+              <Text style={{ color: surface.text }}>{page} / {pages}</Text>
+              <ActionChip label="Next" disabled={page >= pages || !!busyId} onPress={() => setPage(page + 1)} />
+            </View>
+          ) : null}
+          {listKinds.has(kind) && filteredItems.length > pageSize ? (
+            <View style={styles.actions}>
+              <ActionChip label="Previous" disabled={listPage <= 1} onPress={() => setListPage((p) => Math.max(1, p - 1))} />
+              <ActionChip label="Next" disabled={listPage >= listPageCount} onPress={() => setListPage((p) => Math.min(listPageCount, p + 1))} />
+            </View>
+          ) : null}
+        </ScrollView>
+      )}
+      {userModeration && <ControlSheet title={moderationUi[userModeration.action === "ban" ? 0 : 1]} close={() => { if (!busyId) setUserModeration(null); }}>
+        <Text style={styles.rowTitle}>{userModeration.name}</Text>
+        <Text style={styles.meta}>{moderationUi[2]}</Text>
+        <TextInput style={[styles.input, { color: surface.text }]} accessibilityLabel="Account moderation reason" placeholder={moderationUi[3]} placeholderTextColor={surface.muted} multiline maxLength={500} value={userModerationReason} onChangeText={setUserModerationReason} editable={!busyId} />
+        {userModeration.action === "restrict" && <>
+          <Text style={styles.meta}>{moderationUi[4]}</Text>
+          <TextInput style={[styles.input, { color: surface.text }]} accessibilityLabel="Suspension days" keyboardType="number-pad" maxLength={4} value={userModerationDays} onChangeText={setUserModerationDays} editable={!busyId} />
+        </>}
+        <View style={styles.actions}>
+          <ActionChip label={moderationUi[5]} disabled={!!busyId} onPress={() => setUserModeration(null)} />
+          <ActionChip label={moderationUi[userModeration.action === "ban" ? 6 : 7]} tone="danger" disabled={!!busyId || userModerationReason.trim().length < 10 || (userModeration.action === "restrict" && (!Number.isInteger(Number(userModerationDays)) || Number(userModerationDays) < 1 || Number(userModerationDays) > 3650))} onPress={() => void runAction(`user-moderation-${userModeration.id}`, `/admin/users/${userModeration.id}/${userModeration.action}`, { body: { reason: userModerationReason.trim(), ...(userModeration.action === "restrict" ? { durationDays: Number(userModerationDays) } : {}) } })} />
+        </View>
+      </ControlSheet>}
+    </View>
+  );
+}
+
+function AccountModerationStatus({ user }: { user: any }) {
+  const { lang } = useLanguage();
+  const { isDark } = useTheme();
+  const surface = adminSurface(isDark);
+  const words = lang === "fr" ? ["Bloqué", "Suspendu", "Signalé — à vérifier", "Aucun motif enregistré — à vérifier", "Jusqu’au"] : lang === "ht" ? ["Bloke", "Sispann", "Siyale — pou revize", "Pa gen rezon anrejistre — verifye", "Jiska"] : lang === "es" ? ["Bloqueado", "Suspendido", "Marcado — por revisar", "Sin motivo registrado — revisar", "Hasta"] : ["Blocked", "Suspended", "Flagged — review only", "No recorded reason — review required", "Until"];
+  if (!user.isBanned && !user.isRestricted && !user.isFlagged && !user.flagged) return null;
+  const label = words[user.isBanned ? 0 : user.isRestricted ? 1 : 2];
+  const reason = user.isRestricted && !user.isBanned ? user.restrictionReason : user.flagReason;
+  return <View style={{ gap: 4 }}>
+    <Text style={{ color: surface.text, fontWeight: "700" }}>{label}</Text>
+    <Text style={{ color: surface.muted }}>{reason || words[3]}</Text>
+    {user.isRestricted && user.restrictedUntil ? <Text style={{ color: surface.muted }}>{words[4]}: {formatWhen(user.restrictedUntil)}</Text> : null}
+  </View>;
+}
+
+function RatesCompose({
+  onSave,
+  busy,
+  initialRate,
+}: {
+  onSave: (body: Record<string, unknown>) => Promise<void>;
+  busy: boolean;
+  initialRate?: number | string;
+}) {
+  const [rate, setRate] = useState(String(initialRate ?? ""));
+  useEffect(() => {
+    if (initialRate != null) setRate(String(initialRate));
+  }, [initialRate]);
+  return (
+    <View style={{ gap: 8 }}>
+      <TextInput
+        style={baseStyles.input}
+        value={rate}
+        onChangeText={setRate}
+        placeholder="HTG → USD rate"
+        keyboardType="decimal-pad"
+      />
+      <ActionChip
+        label={busy ? "Saving…" : "Save rate"}
+        tone="ok"
+        disabled={busy || !rate.trim()}
+        onPress={() => {
+          const n = Number(rate);
+          if (!Number.isFinite(n)) {
+            Alert.alert("Invalid", "Enter a numeric HTG rate.");
+            return;
+          }
+          void onSave({ rateHtgToUsd: n });
+        }}
+      />
+    </View>
+  );
+}
+
+function BroadcastEmailCompose({
+  onSend,
+  busy,
+  disabled,
+}: {
+  onSend: (body: Record<string, unknown>) => Promise<void>;
+  busy: boolean;
+  disabled?: boolean;
+}) {
+  const [subject, setSubject] = useState("");
+  const [htmlBody, setHtmlBody] = useState("");
+  const [testEmail, setTestEmail] = useState("");
+  return (
+    <View style={{ gap: 8 }}>
+      <TextInput
+        style={baseStyles.input}
+        value={subject}
+        onChangeText={setSubject}
+        placeholder="Subject"
+        editable={!disabled}
+      />
+      <TextInput
+        style={[baseStyles.input, { minHeight: 88, textAlignVertical: "top" }]}
+        value={htmlBody}
+        onChangeText={setHtmlBody}
+        placeholder="HTML / message body"
+        multiline
+        editable={!disabled}
+      />
+      <TextInput
+        style={baseStyles.input}
+        value={testEmail}
+        onChangeText={setTestEmail}
+        placeholder="Optional test email (sends only there)"
+        autoCapitalize="none"
+        keyboardType="email-address"
+        editable={!disabled}
+      />
+      <ActionChip
+        label={busy ? "Sending…" : testEmail.trim() ? "Send test email" : "Broadcast to all"}
+        tone="ok"
+        disabled={disabled || busy || !subject.trim() || !htmlBody.trim()}
+        onPress={() =>
+          void onSend({
+            subject: subject.trim(),
+            htmlBody: htmlBody.trim(),
+            ...(testEmail.trim() ? { testEmail: testEmail.trim() } : {}),
+          })
+        }
+      />
+    </View>
+  );
+}
+
+function BroadcastSmsCompose({
+  onSend,
+  busy,
+  disabled,
+}: {
+  onSend: (body: Record<string, unknown>) => Promise<void>;
+  busy: boolean;
+  disabled?: boolean;
+}) {
+  const [message, setMessage] = useState("");
+  const [testPhone, setTestPhone] = useState("");
+  return (
+    <View style={{ gap: 8 }}>
+      <TextInput
+        style={[baseStyles.input, { minHeight: 72, textAlignVertical: "top" }]}
+        value={message}
+        onChangeText={setMessage}
+        placeholder="SMS message"
+        multiline
+        editable={!disabled}
+      />
+      <TextInput
+        style={baseStyles.input}
+        value={testPhone}
+        onChangeText={setTestPhone}
+        placeholder="Optional test phone"
+        keyboardType="phone-pad"
+        editable={!disabled}
+      />
+      <ActionChip
+        label={busy ? "Sending…" : testPhone.trim() ? "Send test SMS" : "Broadcast SMS"}
+        tone="ok"
+        disabled={disabled || busy || !message.trim()}
+        onPress={() =>
+          void onSend({
+            message: message.trim(),
+            ...(testPhone.trim() ? { testPhone: testPhone.trim() } : {}),
+          })
+        }
+      />
+    </View>
+  );
+}
+
+const baseStyles = StyleSheet.create({
+  root: { flex: 1 },
+  record: { flexDirection:"row",gap:12,alignItems:"center" },
+  head: { width: "100%", maxWidth: 820, alignSelf: "center", paddingHorizontal: 16, paddingVertical: 12 },
+  content: { width: "100%", maxWidth: 820, alignSelf: "center", paddingHorizontal: 16, paddingBottom: 40 },
+  pager: { flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "space-between", alignItems: "center", marginVertical: 12 },
+  title: { fontSize: 20, fontWeight: "800", color: "#0F172A" },
+  scope: { color: "#64748B", fontSize: 12, marginTop: 2 },
+  center: { flex: 1, alignItems: "center", justifyContent: "center" },
+  banner: { backgroundColor: "#FEF2F2", padding: 10, borderRadius: 10, marginBottom: 10 },
+  bannerText: { color: "#B91C1C" },
+  retry: { color: colors.flexaGreen, fontWeight: "700", marginTop: 4 },
+  note: { color: "#64748B", marginBottom: 10, fontSize: 12 },
+  sectionHeading: {
+    marginTop: 8,
+    marginBottom: 8,
+    fontSize: 18,
+    fontWeight: "800",
+    color: "#0F172A",
+    letterSpacing: 0.2,
+  },
+  grid: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginBottom: 10 },
+  stat: {
+    width: "47%",
+    backgroundColor: "#fff",
+    borderRadius: 15,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    padding: 12,
+  },
+  statLabel: { color: "#536071", fontSize: 13, fontWeight: "600" },
+  statValue: { marginTop: 4, fontSize: 20, fontWeight: "800", color: "#0F172A" },
+  card: {
+    backgroundColor: "#fff",
+    borderRadius: 15,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    padding: 14,
+    marginBottom: 12,
+    gap: 8,
+  },
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#fff",
+    borderRadius: 15,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    padding: 12,
+    marginBottom: 8,
+  },
+  rowTitle: { fontSize: 16, lineHeight: 22, flexShrink: 1, fontWeight: "700", color: "#0F172A" },
+  meta: { color: "#64748B", fontSize: 13, lineHeight: 19, marginTop: 2 },
+  actions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 6 },
+  chip: { minHeight: 44, minWidth: 44, maxWidth: "100%", justifyContent: "center", alignItems: "center", paddingHorizontal: 14, paddingVertical: 9, borderRadius: 11 },
+  chipText: { textAlign: "center", fontSize: 13, fontWeight: "700" },
+  input: {
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    minHeight: 46,
+    fontSize: 16,
+    paddingVertical: 10,
+    backgroundColor: "#fff",
+    color: "#0F172A",
+  },
+  empty: { color: "#475569", marginTop: 12, fontSize: 14, lineHeight: 20 },
+});

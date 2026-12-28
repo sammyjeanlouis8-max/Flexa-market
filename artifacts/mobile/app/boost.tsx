@@ -1,11 +1,7 @@
-import NativePlaceholder from "@/components/NativePlaceholder";
+// Both routes share one duration, localized store price and checkout.
 import React from "react";
+import BoostVideoScreen from "./boost-video";
 
-export default function Screen() {
-  return (
-    <NativePlaceholder
-      title='Boost'
-      subtitle='Native Boost purchase UI is queued (Play billing rules apply on Android).'
-    />
-  );
+export default function BoostScreen() {
+  return <BoostVideoScreen productFirst />;
 }

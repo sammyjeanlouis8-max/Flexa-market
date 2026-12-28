@@ -2,6 +2,9 @@ import { createServer, type Server } from "node:http";
 import express, { type NextFunction, type Request, type Response } from "express";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+process.env.DATABASE_URL ??= "postgres://localhost:5432/flexa_test";
+process.env.SESSION_SECRET ??= "videos-unit-test-session-secret";
+
 const dbMocks = vi.hoisted(() => ({
   execute: vi.fn(),
   select: vi.fn(),
@@ -168,12 +171,21 @@ describe("promo video analytics", () => {
     expect(canonicalLegacyUser.isSuperAdmin).toBe(false);
     expect(canonicalLegacyUser.isAdmin).toBe(true);
 
+    // Shoppers switching storefront country can browse that valid single country's promo feed;
+    // empty/invalid falls back to registration country and never grants global access.
     const regularUser = resolveViewerScope({
       user: { role: "user", isAdmin: false, isSuperAdmin: false, country: "Haiti" },
       headers: {},
     } as Request, "USA");
-    expect(regularUser.visibleCountries).toEqual(["Haiti"]);
+    expect(regularUser.visibleCountries).toEqual(["USA"]);
     expect(regularUser.globalCountryAccess).toBe(false);
+
+    const regularUserDefault = resolveViewerScope({
+      user: { role: "user", isAdmin: false, isSuperAdmin: false, country: "Haiti" },
+      headers: {},
+    } as Request, "");
+    expect(regularUserDefault.visibleCountries).toEqual(["Haiti"]);
+    expect(regularUserDefault.globalCountryAccess).toBe(false);
 
     // Guest browsing USA must not receive Haiti-only CF fallback when country is set.
     const guestUsa = resolveViewerScope({
@@ -302,6 +314,6 @@ describe("promo video analytics", () => {
       headers: {},
     } as Request, "Dominican Republic", { forceAllCountries: true });
     expect(regularForced.globalCountryAccess).toBe(false);
-    expect(regularForced.visibleCountries).toEqual(["Haiti"]);
+    expect(regularForced.visibleCountries).toEqual(["Dominican Republic"]);
   });
 });

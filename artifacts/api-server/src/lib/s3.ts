@@ -201,6 +201,8 @@ export async function getWasabiPresignedUrl(
   key: string,
   expiresIn = 3600,
 ): Promise<string> {
+  const { restrictedMusicObject } = await import("./musicMedia");
+  if (await restrictedMusicObject(key)) throw new Error("MUSIC_TEMPORARILY_DISABLED");
   const client = getWasabiClient();
   const command = new GetObjectCommand({
     Bucket: WASABI_BUCKET,
@@ -338,10 +340,14 @@ export async function uploadBufferToWasabi(
     stream: NodeJS.ReadableStream,
     mimeType: string,
     contentLength: number,
+    imageOwnerId?: number,
     ): Promise<string> {
     validateMimeType(mimeType);
     const client = getWasabiClient();
-    const key = buildKey(mimeType);
+    const rawKey = buildKey(mimeType);
+    const key = imageOwnerId && mimeType.startsWith("image/")
+      ? rawKey.replace("uploads/images/", `uploads/images/${imageOwnerId}/`)
+      : rawKey;
     await client.send(
       new PutObjectCommand({
         Bucket:        WASABI_BUCKET,

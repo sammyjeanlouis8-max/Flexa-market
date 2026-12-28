@@ -5,12 +5,18 @@ import { Input } from "@/components/ui/input";
 import { useSendOtp, useVerifyOtp, useLoginPhone } from "@workspace/api-client-react";
 import { useAuth } from "@/contexts/auth";
 import { useToast } from "@/hooks/use-toast";
-import { Phone, ShieldCheck } from "lucide-react";
+import { Phone, ShieldCheck, Mail } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 import { PHONE_COUNTRIES, getPhoneCountry, ISO_TO_COUNTRY } from "@/lib/phoneCountries";
 import { appPath, spaNavigate } from "@/lib/spaNavigate";
+import {
+  authFailureMessageKey,
+  classifyAuthFailure,
+} from "@/lib/auth";
 import AuthShell, { AuthPrimaryButton } from "@/components/auth/AuthShell";
+
+type OtpChannel = "sms" | "email";
 
 export default function LoginPhone() {
   const { t } = useTranslation();
@@ -27,41 +33,50 @@ export default function LoginPhone() {
   const [otp, setOtp] = useState("");
   const [devCode, setDevCode] = useState<string | null>(null);
   const [eulaAccepted, setEulaAccepted] = useState(false);
+  const [channel, setChannel] = useState<OtpChannel>("email");
+  const [maskedEmail, setMaskedEmail] = useState<string | null>(null);
   const countryDef = getPhoneCountry(phoneIso)!;
   const countryName = ISO_TO_COUNTRY[phoneIso] ?? countryDef.name;
+  const fullPhone = `${countryDef.dialCode}${phone.replace(/\D/g, "")}`;
 
   const steps = [
     { label: t("auth.phone"), icon: Phone },
     { label: t("auth.verify", "Verify"), icon: ShieldCheck },
   ];
 
-  const handleSendOtp = () => {
+  const requestOtp = (_nextChannel: OtpChannel = "email") => {
     if (!phone.trim()) return;
+    // OTP is email-only (SMS delivery is disabled server-side).
     sendOtp.mutate(
-      { data: { phone: phone.trim(), country: countryName } },
+      { data: { phone: fullPhone, country: countryName, channel: "email" } as any },
       {
         onSuccess: (res: any) => {
+          setChannel("email");
+          setMaskedEmail(res?.maskedEmail ?? null);
           setDevCode(res?.devCode ?? null);
           toast({
             title: t("auth.codeSent", "Code sent"),
-            description: t("auth.checkPhone", "Check your phone for the code."),
+            description: t("auth.checkEmail", "Check your email for the code."),
           });
           setStep(2);
         },
-        onError: (e: any) =>
+        onError: (e: any) => {
           toast({
             title: t("auth.couldNotSend", "Could not send code"),
             description: e?.data?.error ?? t("auth.connectionError"),
             variant: "destructive",
-          }),
+          });
+        },
       },
     );
   };
 
+  const handleSendOtp = () => requestOtp("email");
+
   const handleVerifyAndLogin = () => {
     if (otp.length < 4) return;
     verifyOtp.mutate(
-      { data: { phone: phone.trim(), country: countryName, code: otp } },
+      { data: { phone: fullPhone, country: countryName, code: otp } },
       {
         onSuccess: (vRes: any) => {
           loginPhone.mutate(
@@ -79,18 +94,20 @@ export default function LoginPhone() {
                 }
               },
               onError: (e: any) => {
-                const status: number = e?.status ?? 0;
-                const rawMsg: string = e?.data?.error ?? "";
-                if (status >= 500 || status === 0) {
-                  toast({
-                    title: t("auth.loginFailed"),
-                    description: t("auth.networkError"),
-                    variant: "destructive",
-                  });
+                const status: number | undefined = e?.status;
+                const data = e?.data ?? {};
+                const rawMsg: string = data.error ?? "";
+                const kind = classifyAuthFailure(status, data);
+                if (kind === "suspended") {
+                  spaNavigate(appPath("/auth/suspended"), { replace: true });
                   return;
                 }
-                if (status === 403 || rawMsg.toLowerCase().includes("suspend")) {
-                  spaNavigate(appPath("/auth/suspended"), { replace: true });
+                if (kind === "network" || kind === "server" || kind === "rate_limit") {
+                  toast({
+                    title: t("auth.loginFailed"),
+                    description: t(authFailureMessageKey(kind)),
+                    variant: "destructive",
+                  });
                   return;
                 }
                 const msg =
@@ -181,7 +198,10 @@ export default function LoginPhone() {
           <div>
             <h3 className="text-lg font-bold text-[var(--auth-fg)]">{t("auth.phone")}</h3>
             <p className="mt-1 text-sm text-[var(--auth-muted)]">
-              {t("auth.weWillSendCode", "We'll send you a code via SMS.")}
+              {t(
+                "auth.weWillSendCodeEmail",
+                "We'll send a verification code to the email linked to this phone.",
+              )}
             </p>
           </div>
 
@@ -241,6 +261,8 @@ export default function LoginPhone() {
               setStep(1);
               setOtp("");
               setDevCode(null);
+              setMaskedEmail(null);
+              setChannel("email");
             }}
             className="text-xs font-semibold text-[var(--auth-muted)] hover:text-[var(--auth-accent)]"
           >
@@ -252,9 +274,9 @@ export default function LoginPhone() {
               {t("auth.enterOtp", "Enter the code")}
             </h3>
             <p className="mt-1 text-sm text-[var(--auth-muted)]">
-              {t("auth.otpSentTo", "Code sent to")}{" "}
+              {t("auth.otpSentToEmail", "Code sent to email")}{" "}
               <strong className="text-[var(--auth-fg)]">
-                {countryDef.dialCode} {phone}
+                {maskedEmail || t("auth.yourEmail", "your email")}
               </strong>
             </p>
           </div>
@@ -313,17 +335,18 @@ export default function LoginPhone() {
             {isPending ? t("auth.signingIn", "Signing in…") : t("auth.signIn", "Sign in")}
           </AuthPrimaryButton>
 
-          <button
-            type="button"
-            onClick={() => {
-              setStep(1);
-              setOtp("");
-              setDevCode(null);
-            }}
-            className="w-full text-xs font-medium text-[var(--auth-muted)] hover:text-[var(--auth-accent)]"
-          >
-            {t("auth.resend", "Didn't get it? Resend")}
-          </button>
+          <div className="space-y-2 text-center">
+            <button
+              type="button"
+              onClick={() => requestOtp("email")}
+              disabled={sendOtp.isPending}
+              className="inline-flex w-full items-center justify-center gap-1.5 text-xs font-medium text-[var(--auth-muted)] hover:text-[var(--auth-accent)]"
+              data-testid="button-otp-via-email"
+            >
+              <Mail className="h-3.5 w-3.5" />
+              {t("auth.resendEmail", "Didn't get it? Resend to email")}
+            </button>
+          </div>
         </div>
       )}
     </AuthShell>

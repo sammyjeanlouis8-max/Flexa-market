@@ -1,0 +1,166 @@
+{
+  "workflow": "Add Product \u2192 Photo \u2192 Wasabi \u2192 PostgreSQL \u2192 Media Review \u2192 Public Display",
+  "listingId": 169,
+  "imageUrl": "/api/storage/wasabi-image?key=uploads%2Fimages%2F2f5247b0-e5c6-475f-9733-f8ea5cefabae.png",
+  "wasabiKey": "uploads%2Fimages%2F2f5247b0-e5c6-475f-9733-f8ea5cefabae.png",
+  "publicUrl": "https://flexamarket.com/listings/169",
+  "criticalPath": {
+    "wasabi_upload": "PASS",
+    "listing_create_pg": "PASS",
+    "media_review_gate": "PASS",
+    "media_approve": "PASS",
+    "public_images": "PASS",
+    "feed_discovery": "PASS"
+  },
+  "steps": [
+    {
+      "name": "login",
+      "status": 200,
+      "verdict": "PASS",
+      "detail": {
+        "role": "superadmin"
+      }
+    },
+    {
+      "name": "wasabi_upload",
+      "status": 200,
+      "verdict": "PASS",
+      "detail": "/api/storage/wasabi-image?key=uploads%2Fimages%2F2f5247b0-e5c6-475f-9733-f8ea5cefabae.png"
+    },
+    {
+      "name": "wasabi_fetch",
+      "status": 200,
+      "verdict": "PASS",
+      "detail": {
+        "_bytes": 323,
+        "_magic": [
+          137,
+          80,
+          78,
+          71,
+          13,
+          10,
+          26,
+          10
+        ],
+        "_ct": "image/png"
+      }
+    },
+    {
+      "name": "listing_create",
+      "status": 201,
+      "verdict": "PASS",
+      "detail": {
+        "id": 169,
+        "status": "available",
+        "moderationStatus": "approved",
+        "lifecycleStatus": "published",
+        "country": "Haiti",
+        "images": [
+          "/api/storage/wasabi-image?key=uploads%2Fimages%2F2f5247b0-e5c6-475f-9733-f8ea5cefabae.png"
+        ]
+      }
+    },
+    {
+      "name": "media_review_locate",
+      "status": 200,
+      "verdict": "PASS",
+      "detail": {
+        "id": 9,
+        "status": "pending",
+        "scope": "listing_image",
+        "entityId": 169,
+        "assetUrl": "/api/storage/wasabi-image?key=uploads%2Fimages%2F2f5247b0-e5c6-475f-9733-f8ea5cefabae.png",
+        "progressLabel": "verification"
+      }
+    },
+    {
+      "name": "public_before_media_approve",
+      "status": 200,
+      "verdict": "PASS",
+      "detail": {
+        "images": [],
+        "note": "expect empty until media approved"
+      }
+    },
+    {
+      "name": "media_review_approve",
+      "status": 200,
+      "verdict": "PASS",
+      "detail": {
+        "ok": true
+      }
+    },
+    {
+      "name": "media_review_sweep",
+      "status": 200,
+      "verdict": "PASS",
+      "detail": {
+        "ok": true
+      }
+    },
+    {
+      "name": "public_after_media_approve",
+      "status": 200,
+      "verdict": "PASS",
+      "detail": {
+        "images": [
+          "/api/storage/wasabi-image?key=uploads%2Fimages%2F2f5247b0-e5c6-475f-9733-f8ea5cefabae.png"
+        ],
+        "title": "AUDIT FINAL PUBLIC DISPLAY QA",
+        "status": "available"
+      }
+    },
+    {
+      "name": "feed_discovery",
+      "status": 200,
+      "verdict": "PASS",
+      "detail": {
+        "found": true,
+        "count": 34
+      }
+    },
+    {
+      "name": "seller_public_listings",
+      "status": 200,
+      "verdict": "PASS",
+      "detail": {
+        "found": true,
+        "ids": [
+          169,
+          163
+        ]
+      }
+    },
+    {
+      "name": "web_pdp_shell",
+      "status": 200,
+      "verdict": "PASS",
+      "detail": {
+        "url": "https://flexamarket.com/listings/169",
+        "bytes": 27998
+      }
+    },
+    {
+      "name": "cleanup_delete",
+      "status": 200,
+      "verdict": "PASS",
+      "detail": {
+        "message": "Deleted",
+        "error": null
+      }
+    }
+  ],
+  "totals": {
+    "pass": 13,
+    "fail": 0,
+    "steps": 13
+  },
+  "verdict": "PASS",
+  "defectNotes": [
+    "Public PDP/feed hide listing images until media-review status=approved (filterPublicMediaUrls). Create returns approved listing moderation but images stay gated.",
+    "Anonymous GET /listings/:id requires ?country= (COUNTRY_REQUIRED) \u2014 expected product behavior.",
+    "Home/search feed excludes listings with zero public-approved images (keepPublicListingsWithPhotos)."
+  ],
+  "finishedAt": "2026-12-07T18:16:24Z"
+}

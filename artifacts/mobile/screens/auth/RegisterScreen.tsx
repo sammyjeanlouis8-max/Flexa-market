@@ -1,9 +1,11 @@
 import { Feather } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
 import React, { useMemo, useState, type ComponentProps, type ReactNode } from "react";
 import {
   FlatList,
   Linking,
   Modal,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -14,8 +16,15 @@ import AuthShell, {
   AUTH,
   AuthPrimaryButton,
 } from "../../components/auth/AuthShell";
+import { useLanguage } from "../../context/LanguageContext";
 import { registerAccount } from "../../lib/authApi";
 import { COUNTRY_FLAGS, SUPPORTED_COUNTRIES } from "../../lib/countries";
+import {
+  COUNTRY_TO_ISO,
+  getPhoneCountry,
+  ISO_TO_COUNTRY,
+  PHONE_COUNTRIES,
+} from "../../lib/phoneCountries";
 
 type RegisterScreenProps = {
   onSuccess: (token: string) => Promise<void> | void;
@@ -30,16 +39,21 @@ export default function RegisterScreen({
   onOpenWebsite,
   initialPromoCode = "",
 }: RegisterScreenProps) {
+  const router = useRouter();
+  const { t } = useLanguage();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [country, setCountry] = useState("");
-  const [phone, setPhone] = useState("");
+  const [location, setLocation] = useState("");
+  const [phoneIso, setPhoneIso] = useState("US");
+  const [phoneNumber, setPhoneNumber] = useState("");
   const [promoCode, setPromoCode] = useState(initialPromoCode);
   const [eulaAccepted, setEulaAccepted] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [countryOpen, setCountryOpen] = useState(false);
+  const [dialOpen, setDialOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -53,9 +67,24 @@ export default function RegisterScreen({
     [],
   );
 
+  const selectedPhone = getPhoneCountry(phoneIso) ?? PHONE_COUNTRIES[1];
+
   const openPath = (path: string) => {
     if (onOpenWebsite) {
       onOpenWebsite(path);
+      return;
+    }
+    // Store-safe: keep legal docs in-app (no Safari steer to flexamarket.com).
+    const slug =
+      path === "/eula" || path.endsWith("/eula")
+        ? "eula"
+        : path === "/terms" || path.endsWith("/terms")
+          ? "terms"
+          : path === "/privacy" || path.includes("privacy")
+            ? "privacy"
+            : null;
+    if (slug) {
+      router.push(`/legal/${slug}` as any);
       return;
     }
     Linking.openURL(`https://flexamarket.com${path}`).catch(() => {});
@@ -66,26 +95,30 @@ export default function RegisterScreen({
     const trimmedName = name.trim();
     const trimmedEmail = email.trim().toLowerCase();
     const trimmedPassword = password.trim();
-    const normalizedPhone = phone.trim().replace(/[\s\-().]/g, "");
+    const digits = phoneNumber.trim().replace(/[\s\-().]/g, "");
 
-    if (trimmedName.length < 2) next.name = "Name must be at least 2 characters";
+    if (trimmedName.length < 2) next.name = t("auth_nameMin2");
     if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-      next.email = "Invalid email address";
+      next.email = t("auth_invalidEmail");
     }
-    if (trimmedPassword.length < 6) {
-      next.password = "Password must be at least 6 characters";
+    if (trimmedPassword.length < 8) {
+      next.password = t("auth_passwordMin8");
     }
     if (!confirmPassword.trim()) {
-      next.confirmPassword = "Please confirm your password";
+      next.confirmPassword = t("auth_confirmPasswordRequired");
     } else if (trimmedPassword !== confirmPassword.trim()) {
-      next.confirmPassword = "Passwords don't match";
+      next.confirmPassword = t("auth_passwordsMismatch");
     }
-    if (!country) next.country = "Please select your country";
-    if (normalizedPhone && !/^\+?[0-9]{8,16}$/.test(normalizedPhone)) {
-      next.phone = "Use an international number, e.g. +50934455823";
+    if (!country) next.country = t("auth_selectCountryRequired");
+    if (digits && !/^[0-9]{6,15}$/.test(digits)) {
+      next.phone = t("auth_phoneDigits");
+    }
+    const trimmedPromo = promoCode.trim().toUpperCase();
+    if (trimmedPromo && !/^[A-Z0-9]{4,16}$/.test(trimmedPromo)) {
+      next.promoCode = t("auth_promoInvalid");
     }
     if (!eulaAccepted) {
-      next.eulaAccepted = "You must accept the EULA and Terms of Service";
+      next.eulaAccepted = t("auth_mustAcceptEula");
     }
 
     setFieldErrors(next);
@@ -96,21 +129,15 @@ export default function RegisterScreen({
 
     setLoading(true);
     setError(null);
+    const phone = digits ? `${selectedPhone.dialCode}${digits}` : undefined;
     const result = await registerAccount({
       name: trimmedName,
       email: trimmedEmail,
       password: trimmedPassword,
       country,
-      ...(normalizedPhone
-        ? {
-            phone: normalizedPhone.startsWith("+")
-              ? normalizedPhone
-              : `+${normalizedPhone}`,
-          }
-        : {}),
-      ...(promoCode.trim()
-        ? { promoCode: promoCode.trim().toUpperCase() }
-        : {}),
+      ...(phone ? { phone } : {}),
+      ...(location.trim() ? { location: location.trim() } : {}),
+      ...(trimmedPromo ? { promoCode: trimmedPromo } : {}),
       eulaAccepted: true,
     });
     setLoading(false);
@@ -118,13 +145,15 @@ export default function RegisterScreen({
     if (!result.ok) {
       const { status, error: msg, field } = result.error;
       if (status >= 500 || status === 0) {
-        setError(msg || "Could not connect to server");
+        setError(msg || t("auth_registerUnreachable"));
         return;
       }
       if (field) {
         setFieldErrors({ [field]: msg });
+      } else if (/promo/i.test(msg || "")) {
+        setFieldErrors({ promoCode: msg });
       } else {
-        setError(msg || "Could not create account");
+        setError(msg || t("auth_registerFailed"));
       }
       return;
     }
@@ -134,32 +163,34 @@ export default function RegisterScreen({
 
   return (
     <AuthShell
-      title="Create Account"
-      subtitle="Join to buy and sell in your country or anywhere in the world."
+      title={t("auth_createAccount")}
+      subtitle={t("auth_registerSubtitle")}
       footer={
         <Text style={styles.footerMuted}>
-          Already have an account?{" "}
+          {t("auth_alreadyAccount")}{" "}
           <Text style={styles.footerLink} onPress={onGoLogin}>
-            Sign In
+            {t("auth_signIn")}
           </Text>
         </Text>
       }
     >
-      <Text style={styles.sectionLabel}>Your account</Text>
+      <Text style={styles.sectionLabel}>{t("auth_yourAccount")}</Text>
 
       <Field
-        label="Full Name"
+        label={t("auth_fullName")}
         error={fieldErrors.name}
         value={name}
         onChangeText={setName}
-        placeholder="Your full name"
+        placeholder={t("auth_fullNamePlaceholder")}
         autoComplete="name"
+        returnKeyType="next"
+        blurOnSubmit={false}
         testID="input-name"
         editable={!loading}
       />
 
       <Field
-        label="Email"
+        label={t("auth_email")}
         error={fieldErrors.email}
         value={email}
         onChangeText={setEmail}
@@ -167,49 +198,69 @@ export default function RegisterScreen({
         autoCapitalize="none"
         keyboardType="email-address"
         autoComplete="email"
+        returnKeyType="next"
+        blurOnSubmit={false}
         testID="input-email"
         editable={!loading}
       />
 
-      <Field
-        label="Password"
-        error={fieldErrors.password}
-        value={password}
-        onChangeText={setPassword}
-        placeholder="••••••••"
-        secureTextEntry={!showPassword}
-        autoCapitalize="none"
-        autoComplete="password-new"
-        testID="input-password"
-        editable={!loading}
-        right={
-          <Pressable onPress={() => setShowPassword((v) => !v)} hitSlop={8}>
-            <Feather
-              name={showPassword ? "eye-off" : "eye"}
-              size={18}
-              color={AUTH.muted}
-            />
-          </Pressable>
-        }
-      />
-      <Text style={styles.hint}>Password must be at least 6 characters</Text>
-
-      <Field
-        label="Confirm Password"
-        error={fieldErrors.confirmPassword}
-        value={confirmPassword}
-        onChangeText={setConfirmPassword}
-        placeholder="••••••••"
-        secureTextEntry={!showPassword}
-        autoCapitalize="none"
-        testID="input-confirm-password"
-        editable={!loading}
-      />
+      {/* Web: grid-cols-2 password + confirm */}
+      <View style={styles.passwordRow}>
+        <View style={styles.passwordCol}>
+          <Field
+            label={t("auth_password")}
+            error={fieldErrors.password}
+            value={password}
+            onChangeText={setPassword}
+            placeholder="••••••••"
+            secureTextEntry={!showPassword}
+            autoCapitalize="none"
+            autoComplete="password-new"
+            testID="input-password"
+            editable={!loading}
+            right={
+              <Pressable onPress={() => setShowPassword((v) => !v)} hitSlop={8}>
+                <Feather
+                  name={showPassword ? "eye-off" : "eye"}
+                  size={18}
+                  color={AUTH.muted}
+                />
+              </Pressable>
+            }
+          />
+        </View>
+        <View style={styles.passwordCol}>
+          <Field
+            label={t("auth_confirmPassword")}
+            error={fieldErrors.confirmPassword}
+            value={confirmPassword}
+            onChangeText={setConfirmPassword}
+            placeholder="••••••••"
+            secureTextEntry={!showPassword}
+            autoCapitalize="none"
+            testID="input-confirm-password"
+            editable={!loading}
+            right={
+              <Pressable onPress={() => setShowPassword((v) => !v)} hitSlop={8}>
+                <Feather
+                  name={showPassword ? "eye-off" : "eye"}
+                  size={18}
+                  color={AUTH.muted}
+                />
+              </Pressable>
+            }
+          />
+        </View>
+      </View>
+      {!fieldErrors.password && !fieldErrors.confirmPassword ? (
+        <Text style={styles.hint}>{t("auth_passwordMin8")}</Text>
+      ) : null}
 
       <View style={styles.divider} />
-      <Text style={styles.sectionLabel}>Location & contact</Text>
+      <Text style={styles.sectionLabel}>{t("auth_locationContact")}</Text>
 
-      <Text style={styles.label}>Country</Text>
+      <Text style={styles.label}>{t("auth_yourCountry")}</Text>
+      <Text style={styles.labelHint}>{t("auth_countryListingsHint")}</Text>
       <Pressable
         testID="select-country"
         onPress={() => setCountryOpen(true)}
@@ -219,7 +270,7 @@ export default function RegisterScreen({
         <Text style={country ? styles.selectValue : styles.selectPlaceholder}>
           {country
             ? `${COUNTRY_FLAGS[country] ?? ""}  ${country}`
-            : "Select your country"}
+            : t("auth_selectCountry")}
         </Text>
         <Feather name="chevron-down" size={18} color={AUTH.muted} />
       </Pressable>
@@ -228,25 +279,79 @@ export default function RegisterScreen({
       ) : null}
 
       <Field
-        label="Phone Number (optional)"
-        error={fieldErrors.phone}
-        value={phone}
-        onChangeText={setPhone}
-        placeholder="+509..."
-        keyboardType="phone-pad"
-        testID="input-phone"
+        label={t("auth_city")}
+        labelHint={t("auth_optional")}
+        value={location}
+        onChangeText={setLocation}
+        placeholder={t("auth_cityPlaceholder")}
+        autoComplete="postal-address-locality"
+        testID="input-register-city"
         editable={!loading}
       />
+      <Text style={styles.hintBelow}>
+        {t("auth_streetLater")}
+      </Text>
 
-      <Field
-        label="Promo Code (optional)"
-        value={promoCode}
-        onChangeText={setPromoCode}
-        placeholder="e.g. FXAB1234"
-        autoCapitalize="characters"
-        testID="input-promo"
-        editable={!loading}
-      />
+      <Text style={styles.label}>
+        {t("auth_phone")} <Text style={styles.labelHint}>{t("auth_optional")}</Text>
+      </Text>
+      <View style={styles.phoneRow}>
+        <Pressable
+          testID="select-calling-code"
+          onPress={() => setDialOpen(true)}
+          style={[styles.input, styles.dialSelect]}
+          disabled={loading}
+        >
+          <Text style={styles.dialText} numberOfLines={1}>
+            {selectedPhone.flag} {selectedPhone.dialCode}
+          </Text>
+          <Feather name="chevron-down" size={16} color={AUTH.muted} />
+        </Pressable>
+        <View style={styles.phoneInputWrap}>
+          <TextInput
+            testID="input-phone"
+            value={phoneNumber}
+            onChangeText={setPhoneNumber}
+            placeholder={selectedPhone.example}
+            placeholderTextColor="#9ca3af"
+            keyboardType="phone-pad"
+            editable={!loading}
+            style={[styles.input, fieldErrors.phone ? styles.inputError : null]}
+          />
+        </View>
+      </View>
+      {fieldErrors.phone ? (
+        <Text style={styles.fieldError}>{fieldErrors.phone}</Text>
+      ) : null}
+
+      <View style={styles.promoBlock}>
+        <Text style={styles.label}>
+          <Feather name="gift" size={14} color={AUTH.accent} /> {t("auth_promoCode")}{" "}
+          <Text style={styles.labelHint}>{t("auth_optional")}</Text>
+        </Text>
+        <TextInput
+          testID="input-promo"
+          value={promoCode}
+          onChangeText={(v) => setPromoCode(v.toUpperCase().replace(/[^A-Z0-9]/g, ""))}
+          placeholder={t("auth_promoPlaceholder")}
+          placeholderTextColor="#9ca3af"
+          autoCapitalize="characters"
+          maxLength={16}
+          editable={!loading}
+          style={[
+            styles.input,
+            styles.promoInput,
+            fieldErrors.promoCode ? styles.inputError : null,
+          ]}
+        />
+        {fieldErrors.promoCode ? (
+          <Text style={styles.fieldError}>{fieldErrors.promoCode}</Text>
+        ) : (
+          <Text style={styles.hintBelow}>
+            {t("auth_promoHint")}
+          </Text>
+        )}
+      </View>
 
       {error ? (
         <View style={styles.errorBox} accessibilityRole="alert">
@@ -266,13 +371,17 @@ export default function RegisterScreen({
           {eulaAccepted ? <Feather name="check" size={12} color="#fff" /> : null}
         </View>
         <Text style={styles.eulaText}>
-          I agree to the{" "}
+          {t("auth_agreeAge")}{" "}
           <Text style={styles.inlineLink} onPress={() => openPath("/eula")}>
-            EULA
-          </Text>{" "}
-          and{" "}
+            {t("auth_eula")}
+          </Text>
+          ,{" "}
           <Text style={styles.inlineLink} onPress={() => openPath("/terms")}>
-            Terms of Service
+            {t("auth_terms")}
+          </Text>
+          , {t("auth_and")}{" "}
+          <Text style={styles.inlineLink} onPress={() => openPath("/privacy")}>
+            {t("auth_privacyPolicy")}
           </Text>
           .
         </Text>
@@ -283,7 +392,7 @@ export default function RegisterScreen({
 
       <AuthPrimaryButton
         testID="button-register"
-        title={loading ? "Creating account..." : "Create Account"}
+        title={loading ? t("auth_creatingAccount") : t("auth_createAccount")}
         onPress={submit}
         loading={loading}
         disabled={loading}
@@ -297,7 +406,7 @@ export default function RegisterScreen({
       >
         <Pressable style={styles.modalBackdrop} onPress={() => setCountryOpen(false)}>
           <View style={styles.modalSheet}>
-            <Text style={styles.modalTitle}>Select your country</Text>
+            <Text style={styles.modalTitle}>{t("auth_selectCountry")}</Text>
             <FlatList
               data={countries}
               keyExtractor={(item) => item.name}
@@ -307,11 +416,47 @@ export default function RegisterScreen({
                   style={styles.countryRow}
                   onPress={() => {
                     setCountry(item.name);
+                    const iso = COUNTRY_TO_ISO[item.name];
+                    if (iso) setPhoneIso(iso);
                     setCountryOpen(false);
                   }}
                 >
                   <Text style={styles.countryFlag}>{item.flag}</Text>
                   <Text style={styles.countryName}>{item.name}</Text>
+                </Pressable>
+              )}
+            />
+          </View>
+        </Pressable>
+      </Modal>
+
+      <Modal
+        visible={dialOpen}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setDialOpen(false)}
+      >
+        <Pressable style={styles.modalBackdrop} onPress={() => setDialOpen(false)}>
+          <View style={styles.modalSheet}>
+            <Text style={styles.modalTitle}>{t("auth_callingCode")}</Text>
+            <FlatList
+              data={[...PHONE_COUNTRIES]}
+              keyExtractor={(item) => item.iso}
+              keyboardShouldPersistTaps="handled"
+              renderItem={({ item }) => (
+                <Pressable
+                  style={styles.countryRow}
+                  onPress={() => {
+                    setPhoneIso(item.iso);
+                    const mapped = ISO_TO_COUNTRY[item.iso];
+                    if (mapped) setCountry(mapped);
+                    setDialOpen(false);
+                  }}
+                >
+                  <Text style={styles.countryFlag}>{item.flag}</Text>
+                  <Text style={styles.countryName}>
+                    {item.name} ({item.dialCode})
+                  </Text>
                 </Pressable>
               )}
             />
@@ -324,18 +469,23 @@ export default function RegisterScreen({
 
 function Field({
   label,
+  labelHint,
   error,
   right,
   style,
   ...inputProps
 }: {
   label: string;
+  labelHint?: string;
   error?: string;
   right?: ReactNode;
 } & ComponentProps<typeof TextInput>) {
   return (
     <View style={styles.field}>
-      <Text style={styles.label}>{label}</Text>
+      <Text style={styles.label}>
+        {label}
+        {labelHint ? <Text style={styles.labelHint}> {labelHint}</Text> : null}
+      </Text>
       <View style={styles.inputWrap}>
         <TextInput
           placeholderTextColor="#9ca3af"
@@ -368,8 +518,13 @@ const styles = StyleSheet.create({
   },
   label: {
     color: AUTH.fg,
-    fontSize: 13,
-    fontWeight: "600",
+    fontSize: 14,
+    fontWeight: "500",
+  },
+  labelHint: {
+    color: AUTH.muted,
+    fontSize: 12,
+    fontWeight: "400",
   },
   inputWrap: {
     position: "relative",
@@ -397,6 +552,14 @@ const styles = StyleSheet.create({
     height: 48,
     justifyContent: "center",
   },
+  passwordRow: {
+    flexDirection: "row",
+    gap: 12,
+  },
+  passwordCol: {
+    flex: 1,
+    minWidth: 0,
+  },
   select: {
     flexDirection: "row",
     alignItems: "center",
@@ -405,15 +568,55 @@ const styles = StyleSheet.create({
   selectValue: {
     color: AUTH.fg,
     fontSize: 16,
+    flex: 1,
+    minWidth: 0,
   },
   selectPlaceholder: {
     color: "#9ca3af",
     fontSize: 16,
+    flex: 1,
+  },
+  phoneRow: {
+    flexDirection: "row",
+    gap: 8,
+    alignItems: "center",
+  },
+  dialSelect: {
+    width: "38%",
+    maxWidth: 148,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 10,
+    gap: 4,
+  },
+  dialText: {
+    color: AUTH.fg,
+    fontSize: 14,
+    flex: 1,
+    minWidth: 0,
+  },
+  phoneInputWrap: {
+    flex: 1,
+    minWidth: 0,
+  },
+  promoBlock: {
+    gap: 6,
+  },
+  promoInput: {
+    fontFamily: Platform.select({ ios: "Menlo", android: "monospace", default: undefined }),
+    letterSpacing: 2,
   },
   hint: {
     marginTop: -8,
     color: AUTH.muted,
     fontSize: 12,
+  },
+  hintBelow: {
+    marginTop: -6,
+    color: AUTH.muted,
+    fontSize: 12,
+    lineHeight: 16,
   },
   fieldError: {
     color: "#b91c1c",
@@ -509,5 +712,6 @@ const styles = StyleSheet.create({
   countryName: {
     fontSize: 16,
     color: AUTH.fg,
+    flex: 1,
   },
 });

@@ -1,0 +1,11 @@
+{
+  "name": "flexa-music-now-playing",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Flexa Music Now Playing / MediaSession bridge (iOS Control Center + Android media notification)",
+  "main": "src/index.ts",
+  "peerDependencies": {
+    "expo-modules-core": "*",
+    "react-native": "*"
+  }
+}

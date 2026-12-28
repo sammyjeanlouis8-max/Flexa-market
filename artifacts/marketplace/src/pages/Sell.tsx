@@ -1,3 +1,4 @@
+import { reviewNotice } from "@/lib/reviewNotice";
 import { useForm, type FieldErrors } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -6,9 +7,9 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
-import { useCreateListing, useUpdateListing, useGetListing, useGetCategories, getGetListingsQueryKey, getGetListingQueryKey, getGetUserListingsQueryKey } from "@workspace/api-client-react";
+import { useCreateListing, useUpdateListing, useGetListing, useGetCategories, getGetListingsQueryKey, getGetListingQueryKey, getGetUserListingsQueryKey, type Category } from "@workspace/api-client-react";
 import { useUpload } from "@workspace/object-storage-web";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/auth";
 import { useRestriction } from "@/hooks/useRestriction";
@@ -17,13 +18,17 @@ import { X, Globe, Loader2, ChevronRight, ArrowLeft, Check, Images, ImagePlus, V
 import { useTranslation } from "react-i18next";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { COUNTRY_FLAGS, SUPPORTED_COUNTRIES, citiesFor, stateForCity, statesFor } from "@/lib/countries";
-import { MULTI_CURRENCY_COUNTRIES, getCurrencySymbolByCode } from "@/lib/currency";
+import {
+  defaultCurrencyForCountry,
+  getCurrencySymbolByCode,
+  multiCurrencyOptionsForCountry,
+} from "@/lib/currency";
 import { cn } from "@/lib/utils";
 import { STRIPE_SUPPORTED_COUNTRIES, MONCASH_COUNTRIES, isStripeOnlySale } from "@/lib/paymentCountries";
 import ListingCard from "@/components/ListingCard";
 import { VideoUploadChooser } from "@/components/VideoUploadCenter";
 import { apiFetch } from "@/lib/api";
-import { isAndroidApp } from "@/lib/androidPurchasePolicy";
+import { areNativeDigitalPurchasesDisabled } from "@/lib/androidPurchasePolicy";
 import { startVideoUpload } from "@/lib/videoUploadQueue";
 import { probeVideoDuration } from "@/lib/probeVideoDuration";
 import sellPreviewCar from "@/assets/sell-preview-car.webp";
@@ -39,6 +44,7 @@ import {
   formatSectionMissingLabel,
   sectionForField,
   type SellSectionId,
+  type SellValidationMessages,
 } from "@/lib/sellValidation";
 import { cleanListingImageUrls } from "@/lib/listingImages";
 
@@ -82,7 +88,7 @@ function FieldErrorIcon({ show }: { show: boolean }) {
   );
 }
 
-function buildSellSchema(messages: typeof SELL_VALIDATION_EN) {
+function buildSellSchema(messages: SellValidationMessages) {
   return z.object({
     title: z
       .string()
@@ -92,8 +98,8 @@ function buildSellSchema(messages: typeof SELL_VALIDATION_EN) {
     description: z
       .string()
       .trim()
-      .min(1, messages.descriptionRequired)
-      .min(10, messages.descriptionRequired),
+      .max(5000)
+      .default(""),
     price: z.preprocess(
       (val) => {
         if (val === "" || val === null || val === undefined) return undefined;
@@ -150,7 +156,7 @@ function getStorageUrl(objectPath: string): string {
 }
 
 export default function Sell() {
-  const purchasesDisabled = isAndroidApp();
+  const purchasesDisabled = areNativeDigitalPurchasesDisabled();
   const { user, token, isLoading: authLoading } = useAuth();
   const { isRestricted, showRestrictionToast } = useRestriction();
   const userRole = (user as any)?.role;
@@ -164,6 +170,19 @@ export default function Sell() {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const [aiDescLoading, setAiDescLoading] = useState(false);
+  type AssistSuggestion = {
+    type?: string;
+    message: string;
+    recommendedCategorySlug?: string;
+    recommendedCategoryName?: string;
+    optional?: boolean;
+  };
+  const [assistSuggestions, setAssistSuggestions] = useState<AssistSuggestion[]>([]);
+  const [assistLoading, setAssistLoading] = useState(false);
+  const [assistDismissed, setAssistDismissed] = useState(false);
+  const [categoryChallengePending, setCategoryChallengePending] = useState(false);
+  const categoryChallengeAckRef = useRef(false);
+  const assistAbortRef = useRef(0);
 
   // ── Edit mode detection ────────────────────────────────────────────────────
   const editId = (() => {
@@ -173,7 +192,7 @@ export default function Sell() {
   })();
   const isEditMode = editId !== null;
 
-  const [currency, setCurrency] = useState<"USD" | "HTG" | "DOP">("USD");
+  const [currency, setCurrency] = useState<string>(defaultCurrencyForCountry("Haiti"));
   const [uploadedImages, setUploadedImages] = useState<UploadedImage[]>([]);
   const [uploadingSlot, setUploadingSlot] = useState<number | null>(null);
   const [uploadingSource, setUploadingSource] = useState<"gallery" | null>(null);
@@ -199,7 +218,7 @@ export default function Sell() {
   const [editPrefilled, setEditPrefilled] = useState(false);
 
   const { uploadFile } = useUpload({
-    onError: (error) => setUploadErrorMessage(error.message),
+    onError: (error: Error) => setUploadErrorMessage(error.message),
     throwOnError: true,
   });
 
@@ -222,7 +241,21 @@ export default function Sell() {
   const [pkgLength, setPkgLength] = useState<string>("");
   const [pkgWidth,  setPkgWidth]  = useState<string>("");
   const [pkgHeight, setPkgHeight] = useState<string>("");
-  const [myListingCount, setMyListingCount] = useState<{ totalCount: number; activeCount: number } | null>(null);
+  const { data: sellerAccess, isError: accessFailed, refetch: retryAccess } = useQuery<{
+    activeMarketListings: number;
+    entitlement: { marketListingLimit: number | null; videoEnabled: boolean };
+  }>({
+    queryKey: ["/api/subscription/native/entitlement", user?.id],
+    enabled: !!token && !!user && !isAdmin,
+    staleTime: 0,
+    queryFn: async ({ signal }) => {
+      const response = await fetch("/api/subscription/native/entitlement", {
+        headers: { Authorization: `Bearer ${token}` }, signal,
+      });
+      if (!response.ok) throw new Error("Seller access unavailable");
+      return response.json();
+    },
+  });
   const [showValidationBanner, setShowValidationBanner] = useState(false);
   const [sectionErrorCounts, setSectionErrorCounts] = useState<Record<SellSectionId, number>>({
     info: 0,
@@ -234,7 +267,7 @@ export default function Sell() {
   const validationBannerRef = useRef<HTMLDivElement | null>(null);
 
   const validationMessages = useMemo(
-    () => defaultSellValidationMessages((key, opts) => t(key, opts as any)),
+    () => defaultSellValidationMessages((key, opts) => String(t(key, opts as any))),
     [t, i18n.language],
   );
   const sellSchema = useMemo(() => buildSellSchema(validationMessages), [validationMessages]);
@@ -287,15 +320,6 @@ export default function Sell() {
       .catch(() => null);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editId]);
-
-  useEffect(() => {
-    const tk = localStorage.getItem("flexamarket_token") ?? "";
-    if (!tk) return;
-    fetch("/api/listings/my-count", { headers: { Authorization: `Bearer ${tk}` } })
-      .then(r => r.ok ? r.json() : null)
-      .then(d => { if (d) setMyListingCount(d); })
-      .catch(() => null);
-  }, []);
 
   // Payment method validation
   useEffect(() => {
@@ -420,7 +444,7 @@ export default function Sell() {
   const draftTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const draftRestoreAttemptedRef = useRef(false);
   const draftDataRef = useRef({
-    currency: "USD" as "USD" | "HTG" | "DOP", uploadedImages: [] as UploadedImage[], listingVideoUrl: null as string | null,
+    currency: "USD", uploadedImages: [] as UploadedImage[], listingVideoUrl: null as string | null,
     dominicanDeliveryChoice, sellerDeliveryMethod, intlShippingCost, intlCarriers,
     weightLbs, pkgLength, pkgWidth, pkgHeight,
   });
@@ -478,12 +502,68 @@ export default function Sell() {
     return null;
   };
 
+  const runProductAssist = useCallback(async (opts?: { imageCount?: number }) => {
+    if (!token) return;
+    const title = (form.getValues("title") || "").trim();
+    const description = (form.getValues("description") || "").trim();
+    const cat = categories?.find((c: Category) => c.id === selectedCategoryId)
+      ?? categories?.flatMap((c: any) => c.children ?? []).find((c: any) => c.id === selectedCategoryId);
+    const requestId = ++assistAbortRef.current;
+    setAssistLoading(true);
+    try {
+      const data = await apiFetch<{
+        suggestions?: AssistSuggestion[];
+        substantialMismatch?: { suggestion?: AssistSuggestion } | null;
+      }>("/api/flexa-ai/product-assist", {
+        method: "POST",
+        body: JSON.stringify({
+          title,
+          description,
+          categorySlug: (cat as any)?.slug,
+          categoryName: (cat as any)?.name,
+          imageCount: opts?.imageCount ?? uploadedImages.length,
+        }),
+      });
+      if (requestId !== assistAbortRef.current) return;
+      const next = [
+        ...(data?.substantialMismatch?.suggestion ? [data.substantialMismatch.suggestion] : []),
+        ...(Array.isArray(data?.suggestions) ? data.suggestions : []),
+      ].filter((s) => s?.message);
+      setAssistSuggestions(next);
+      setAssistDismissed(false);
+    } catch {
+      /* Assist is optional — never block the sell form. */
+    } finally {
+      if (requestId === assistAbortRef.current) setAssistLoading(false);
+    }
+  }, [token, categories, selectedCategoryId, uploadedImages.length, form, t]);
+
+  const acceptRecommendedCategory = useCallback((slug?: string, name?: string) => {
+    if (!slug || !categories?.length) return;
+    const parent = categories.find((c: any) => c.slug === slug || String(c.name).toLowerCase() === String(name || "").toLowerCase());
+    const child = categories.flatMap((c: any) => (c.children ?? []).map((s: any) => ({ ...s, parent: c }))).find(
+      (s: any) => s.slug === slug || String(s.name).toLowerCase() === String(name || "").toLowerCase(),
+    );
+    if (child?.parent) {
+      form.setValue("categoryId", child.parent.id, { shouldDirty: true, shouldValidate: true });
+      form.setValue("subcategoryId", child.id, { shouldDirty: true });
+      setSelectedCategoryId(child.parent.id);
+    } else if (parent) {
+      form.setValue("categoryId", parent.id, { shouldDirty: true, shouldValidate: true });
+      form.setValue("subcategoryId", null);
+      setSelectedCategoryId(parent.id);
+    }
+    setAssistSuggestions((prev) => prev.filter((s) => s.recommendedCategorySlug !== slug));
+    toast({ title: t("sell.moderation.acceptCategory", { name: name || slug }) });
+  }, [categories, form, t, toast]);
+
   const handleFiles = async (files: FileList | File[]) => {
     setUploadErrorMessage(null);
     const fileArray = Array.from(files);
     const currentCount = uploadedImages.length;
     const remaining = MAX_IMAGES - currentCount;
     const toUpload = fileArray.slice(0, remaining);
+    let uploadedAny = false;
 
     for (let i = 0; i < toUpload.length; i++) {
       const file = toUpload[i];
@@ -509,6 +589,7 @@ export default function Sell() {
         };
         setUploadedImages(prev => prev.length < MAX_IMAGES ? [...prev, newImage] : prev);
         setUploadErrorMessage(null);
+        uploadedAny = true;
       } catch (error) {
         const message = error instanceof Error ? error.message : "Could not upload the image.";
         setUploadErrorMessage(message);
@@ -517,6 +598,10 @@ export default function Sell() {
         setUploadingSlot(null);
         setUploadingSource(null);
       }
+    }
+    // Start assist analysis automatically after upload — seller can keep editing.
+    if (uploadedAny) {
+      void runProductAssist({ imageCount: Math.min(MAX_IMAGES, currentCount + toUpload.length) });
     }
   };
 
@@ -562,7 +647,7 @@ export default function Sell() {
     }
     const minPhotos = isEditMode ? 1 : MIN_IMAGES;
     const isLocalDelivery = LOCAL_DELIVERY_COUNTRIES.has(values.country ?? "");
-    const isDominicanSelfDelivery = values.country === "Dominican Republic" && dominicanDeliveryChoice === "self_delivery";
+    const isDominicanSelfDelivery = !isLocalDelivery && dominicanDeliveryChoice === "self_delivery";
     const shippingCarriers = values.country === "Dominican Republic"
       ? intlCarriers.filter(carrier => listingCarriersForCountry(values.country).includes(carrier))
       : intlCarriers;
@@ -576,7 +661,7 @@ export default function Sell() {
         imageUrls,
         minPhotos,
         country: values.country ?? "",
-        dominicanDeliveryChoice: values.country === "Dominican Republic" ? dominicanDeliveryChoice : null,
+        dominicanDeliveryChoice: !isLocalDelivery ? dominicanDeliveryChoice : null,
         intlCarriers: shippingCarriers,
         sellerDeliveryMethod,
         isLocalDeliveryCountry: isLocalDelivery,
@@ -587,7 +672,24 @@ export default function Sell() {
       applyPublishErrors(extraErrors);
       return;
     }
-    const payload = { ...values, currency, images: imageUrls, subcategoryId: values.subcategoryId ?? undefined, stockQuantity: values.stockQuantity ?? undefined, itemSize: itemSize || undefined, listingVideoUrl: listingVideoUrl ?? undefined, shippingCost: !isLocalDelivery ? Number(intlShippingCost || 0) : null, shippingCarriers: !isLocalDelivery && !isDominicanSelfDelivery ? shippingCarriers : [], deliveryMethod: isLocalDelivery ? sellerDeliveryMethod : isDominicanSelfDelivery ? "self_delivery" : null, weightLbs: weightLbs ? Number(weightLbs) : undefined, packageLengthIn: pkgLength ? Number(pkgLength) : undefined, packageWidthIn: pkgWidth ? Number(pkgWidth) : undefined, packageHeightIn: pkgHeight ? Number(pkgHeight) : undefined };
+    const payload = {
+      ...values,
+      description: values.description ?? "",
+      currency,
+      images: imageUrls,
+      subcategoryId: values.subcategoryId ?? undefined,
+      stockQuantity: values.stockQuantity ?? undefined,
+      itemSize: itemSize || undefined,
+      listingVideoUrl: listingVideoUrl ?? undefined,
+      shippingCost: !isLocalDelivery ? Number(intlShippingCost || 0) : null,
+      shippingCarriers: !isLocalDelivery && !isDominicanSelfDelivery ? shippingCarriers : [],
+      deliveryMethod: isLocalDelivery ? sellerDeliveryMethod : isDominicanSelfDelivery ? "self_delivery" : null,
+      weightLbs: weightLbs ? Number(weightLbs) : undefined,
+      packageLengthIn: pkgLength ? Number(pkgLength) : undefined,
+      packageWidthIn: pkgWidth ? Number(pkgWidth) : undefined,
+      packageHeightIn: pkgHeight ? Number(pkgHeight) : undefined,
+      ...(categoryChallengeAckRef.current ? { categoryChallengeAcknowledged: true } : {}),
+    };
 
     const persistSellerShipFrom = () => {
       const tk = localStorage.getItem("flexamarket_token") ?? "";
@@ -620,7 +722,15 @@ export default function Sell() {
     const handleSuccess = (_listing: any) => {
       publishInFlightRef.current = false;
       publishIdempotencyKeyRef.current = null;
+      categoryChallengeAckRef.current = false;
+      setCategoryChallengePending(false);
       const l = _listing as any;
+      const softTips = Array.isArray(l?.verification?.suggestions)
+        ? l.verification.suggestions.filter((s: AssistSuggestion) => s?.optional !== false && s?.message)
+        : [];
+      if (softTips.length && (l?.verification?.decision === "APPROVED_WITH_SUGGESTIONS" || l?.verification?.decision === "APPROVED")) {
+        setAssistSuggestions(softTips);
+      }
       // Persist seller shipping origin separately from buyer delivery addresses.
       persistSellerShipFrom();
       if (isEditMode && editId) {
@@ -642,11 +752,11 @@ export default function Sell() {
       queryClient.invalidateQueries({ queryKey: ["/api/stats/home"] });
       if (l.moderationStatus === "rejected") {
         toast({ title: t("sell.moderation.rejectedTitle"), description: t("sell.moderation.rejectedDesc"), variant: "destructive" });
-        setLocation("/profile");
+        setLocation(user?.id ? `/profile/${user.id}` : "/settings");
       } else if (l.moderationStatus === "pending") {
-        toast({ title: t("sell.moderation.pendingTitle"), description: t("sell.moderation.pendingDesc") });
+        toast(reviewNotice(i18n.language));
         queryClient.invalidateQueries({ queryKey: getGetListingsQueryKey() });
-        setLocation("/profile");
+        setLocation(user?.id ? `/profile/${user.id}` : "/settings");
       } else {
         toast({ title: t("sell.moderation.approvedTitle"), description: t("sell.moderation.approvedDesc") });
         queryClient.invalidateQueries({ queryKey: getGetListingsQueryKey() });
@@ -660,6 +770,15 @@ export default function Sell() {
       const raw: unknown = e?.data?.error ?? e?.message;
       const status: number = e?.status ?? e?.data?.status ?? 0;
       const code: unknown = e?.data?.code ?? e?.code;
+      const verificationDecision = e?.data?.verificationDecision as string | undefined;
+      const serverSuggestions = Array.isArray(e?.data?.suggestions) ? e.data.suggestions as AssistSuggestion[] : [];
+      if (serverSuggestions.length) {
+        setAssistSuggestions(serverSuggestions);
+        setAssistDismissed(false);
+      }
+      if (verificationDecision === "CORRECTION_REQUIRED") {
+        setCategoryChallengePending(true);
+      }
       if (code === "USER_RESTRICTED" || raw === "USER_RESTRICTED") {
         setSubmitRestricted(true);
         setSubmitError(t("sell.accountRestricted"));
@@ -690,8 +809,12 @@ export default function Sell() {
       setSubmitError(description);
       persistDraftNow();
       toast({
-        title: t("errors.submitFailed", { defaultValue: "Submission failed" }),
-        description,
+        title: verificationDecision === "CORRECTION_REQUIRED" || verificationDecision === "REJECTED"
+          ? t("sell.moderation.correctionTitle")
+          : t("errors.submitFailed", { defaultValue: "Submission failed" }),
+        description: verificationDecision === "CORRECTION_REQUIRED"
+          ? t("sell.moderation.correctionKeepData")
+          : description,
         variant: "destructive",
       });
     };
@@ -795,7 +918,7 @@ export default function Sell() {
         imageUrls,
         minPhotos,
         country,
-        dominicanDeliveryChoice: country === "Dominican Republic" ? dominicanDeliveryChoice : null,
+        dominicanDeliveryChoice: !isLocalDelivery ? dominicanDeliveryChoice : null,
         intlCarriers: shippingCarriers,
         sellerDeliveryMethod,
         isLocalDeliveryCountry: isLocalDelivery,
@@ -817,16 +940,13 @@ export default function Sell() {
   const cityOptions = useMemo(() => citiesFor(selectedCountry), [selectedCountry]);
   const stateOptions = useMemo(() => statesFor(selectedCountry), [selectedCountry]);
 
-  // Reset currency to USD whenever country changes (unless the selected currency
-  // is still valid for the new country).
+  // Publication country drives currency options. Default to local ISO currency
+  // (never GPS / device locale). Do not auto-convert the price amount.
   useEffect(() => {
-    const options = MULTI_CURRENCY_COUNTRIES[selectedCountry];
-    if (!options) {
-      // Country has no local currency option — always USD
-      setCurrency("USD");
-    } else {
-      const valid = options.some(o => o.code === currency);
-      if (!valid) setCurrency("USD");
+    const options = multiCurrencyOptionsForCountry(selectedCountry);
+    const valid = options.some((o) => o.code === currency);
+    if (!valid) {
+      setCurrency(defaultCurrencyForCountry(selectedCountry));
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedCountry]);
@@ -874,7 +994,7 @@ export default function Sell() {
         imageUrls,
         minPhotos,
         country,
-        dominicanDeliveryChoice: country === "Dominican Republic" ? dominicanDeliveryChoice : null,
+        dominicanDeliveryChoice: !isLocalDelivery ? dominicanDeliveryChoice : null,
         intlCarriers: shippingCarriers,
         sellerDeliveryMethod,
         isLocalDeliveryCountry: isLocalDelivery,
@@ -900,15 +1020,12 @@ export default function Sell() {
     form,
   ]);
   const videoFileInputRef = useRef<HTMLInputElement | null>(null);
-  const MAX_VIDEO_SECONDS = 300;
-  const MAX_VIDEO_BYTES   = 300 * 1024 * 1024; // 300 MB — matches server cap
+  const MIN_VIDEO_SECONDS = 9;
+  const MAX_VIDEO_SECONDS = 120;
+  const MAX_VIDEO_BYTES   = 100 * 1024 * 1024; // 100 MB — product video (not Boost)
 
-  // Subscription plan check — user.subscriptionPlan comes from the API (all DB fields returned)
-  const userPlan = (user as any)?.subscriptionPlan as string | null | undefined;
-  const planExpiry = (user as any)?.subscriptionExpiresAt as string | null | undefined;
-  const planExpired = planExpiry ? new Date(planExpiry) < new Date() : false;
-  const hasVideoPlan = !!userPlan && userPlan !== "basic" && !planExpired;
-  const hasActivePlan = !!userPlan && !planExpired;
+  const hasVideoPlan = isAdmin || sellerAccess?.entitlement.videoEnabled;
+  const cap = isAdmin ? null : sellerAccess?.entitlement.marketListingLimit;
 
   const handleVideoSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -925,6 +1042,15 @@ export default function Sell() {
         return;
       }
       const seconds = await probeVideoDuration(file);
+      if (Number.isFinite(seconds) && seconds < MIN_VIDEO_SECONDS - 0.5) {
+        toast({
+          title: t("sell.videoTooShort", {
+            defaultValue: `Minimum video duration is ${MIN_VIDEO_SECONDS} seconds.`,
+          }),
+          variant: "destructive",
+        });
+        return;
+      }
       if (Number.isFinite(seconds) && seconds > MAX_VIDEO_SECONDS + 0.5) {
         toast({ title: validationMessages.videoTooLong, variant: "destructive" });
         return;
@@ -1035,6 +1161,8 @@ export default function Sell() {
   const requiredPhotoCount = isEditMode ? 1 : MIN_IMAGES;
   const isPublishBusy =
     isPending || uploadingSlot !== null || videoUploading || savingPayoutMethod;
+  const publishDisabled = isPublishBusy || uploadedImages.length < 1 || uploadedImages.length > 5 ||
+    cleanListingImageUrls(uploadedImages.map(img => getStorageUrl(img.objectPath))).length !== uploadedImages.length;
   const publishBusyLabel = uploadingSlot !== null
     ? t("sell.photosUploading", { defaultValue: "Photos are uploading" })
     : videoUploading
@@ -1047,7 +1175,7 @@ export default function Sell() {
   const checklist = {
     title: (watchedVals.title ?? "").trim().length >= 3,
     category: Number(watchedVals.categoryId) > 0,
-    description: (watchedVals.description ?? "").trim().length >= 10,
+    description: true, // optional — AI or manual; empty description may publish
     photos: uploadedImages.length >= requiredPhotoCount,
     price: Number(watchedVals.price) > 0,
     stock: true, // optional
@@ -1091,7 +1219,7 @@ export default function Sell() {
         type="button"
         size="sm"
         onClick={handlePublishClick}
-        disabled={isPublishBusy}
+        disabled={publishDisabled}
         className="flex-[1.15] h-8 min-h-8 max-h-8 px-2 text-[12px] leading-none bg-gradient-to-r from-[#F97316] to-[#FBBF24] hover:from-[#ea6a0c] hover:to-[#f59e0b] text-white font-semibold rounded-full gap-1 shadow-sm"
         data-testid="button-publish-mobile"
       >
@@ -1209,23 +1337,12 @@ export default function Sell() {
           </div>
         )}
 
-      {myListingCount !== null && myListingCount.activeCount >= 3 && myListingCount.activeCount < 4 && !hasActivePlan && (
-        <div className="mb-4 flex items-start gap-3 rounded-xl border border-amber-400/40 bg-amber-50 px-4 py-3">
-          <span className="text-2xl leading-none mt-0.5">⚠️</span>
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-bold text-amber-700">{t("sell.lastFreeSlot")}</p>
-            <p className="text-xs text-amber-600 mt-0.5">{t("sell.lastFreeSlotDesc")}</p>
-          </div>
-        </div>
-      )}
-      {myListingCount !== null && myListingCount.activeCount >= 4 && !hasActivePlan && (
+      {sellerAccess && cap != null && sellerAccess.activeMarketListings >= cap && !editId && (
         <div className="mb-4 flex items-start gap-3 rounded-xl border border-orange-400/40 bg-orange-50 px-4 py-3">
           <span className="text-2xl leading-none mt-0.5">🚫</span>
           <div className="flex-1 min-w-0">
-            <p className="text-sm font-bold text-orange-700">{t("sell.freeLimit", { count: myListingCount.activeCount, max: 4 })}</p>
-            <p className="text-xs text-orange-600 mt-0.5">
-              {purchasesDisabled ? t("androidPurchasePolicy.unavailable") : t("sell.freeLimitDesc")}
-            </p>
+            <p className="text-sm font-bold text-orange-700">Flexa Market · {sellerAccess.activeMarketListings} / {cap}</p>
+            {purchasesDisabled && <p className="text-xs text-orange-600 mt-0.5">{t("androidPurchasePolicy.unavailable")}</p>}
             {!purchasesDisabled && <button
               type="button"
               onClick={() => setLocation("/subscription")}
@@ -1267,7 +1384,7 @@ export default function Sell() {
                   form.reset();
                   setUploadedImages([]);
                   setListingVideoUrl(null);
-                  setCurrency("USD");
+                  setCurrency(defaultCurrencyForCountry(selectedCountry));
                 }}
                 style={{ fontSize: 11, color: "#93C5FD", background: "none", border: "none", cursor: "pointer", padding: "4px 8px", borderRadius: 6, whiteSpace: "nowrap" }}
               >
@@ -1314,7 +1431,7 @@ export default function Sell() {
           {/* Category picker — sheet-based, Facebook Marketplace style */}
           <FormField control={form.control} name="categoryId" render={({ field }) => {
             const selectedSubId = form.watch("subcategoryId");
-            const selectedCat = categories?.find(c => c.id === field.value);
+            const selectedCat = categories?.find((c: Category) => c.id === field.value);
             const selectedSub = selectedCat
               ? (selectedCat as any).children?.find((s: any) => s.id === selectedSubId)
               : null;
@@ -1382,7 +1499,7 @@ export default function Sell() {
                           </div>
                           {selectedSub && (
                             <div className="text-xs text-muted-foreground truncate mt-0.5">
-                              {selectedSub.name}
+                              {t(`categories.${selectedSub.slug}`, { defaultValue: selectedSub.name as string })}
                             </div>
                           )}
                         </div>
@@ -1435,7 +1552,7 @@ export default function Sell() {
                     <div className="flex-1 overflow-y-auto overscroll-contain">
                       {sheetStep === "parents" && (
                         <ul className="divide-y divide-border">
-                          {(categories ?? []).map(cat => {
+                          {(categories ?? []).map((cat: Category) => {
                             const isSelected = field.value === cat.id;
                             return (
                               <li key={cat.id}>
@@ -1486,7 +1603,7 @@ export default function Sell() {
                                   {sub.icon && (
                                     <span className="text-xl w-8 text-center shrink-0">{sub.icon}</span>
                                   )}
-                                  <span className="flex-1 text-sm font-medium">{sub.name}</span>
+                                  <span className="flex-1 text-sm font-medium">{t(`categories.${sub.slug}`, { defaultValue: sub.name as string })}</span>
                                   {isSelected && <Check className="h-4 w-4 text-primary shrink-0" />}
                                 </button>
                               </li>
@@ -1503,11 +1620,99 @@ export default function Sell() {
 
           <FormField control={form.control} name="description" render={({ field, fieldState }) => (
             <FormItem>
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
                 <FormLabel className={cn("mb-0", fieldState.error && "text-red-600")}>
-                  {t("sell.description")} *
-                  <ReqDot filled={(field.value ?? "").trim().length >= 10} />
+                  {t("sell.description")}
+                  <span className="ml-1 text-xs font-normal text-muted-foreground">
+                    ({t("sell.optional", { defaultValue: "optional" })})
+                  </span>
                 </FormLabel>
+                <div className="flex flex-wrap gap-1.5">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-8 text-xs"
+                  disabled={aiDescLoading || !token || uploadedImages.length < 1}
+                  data-testid="button-ai-scan-image"
+                  onClick={async () => {
+                    if (!token || !uploadedImages[0]) {
+                      toast({
+                        title: t("sell.aiScanNeedPhoto", { defaultValue: "Add a photo first" }),
+                        variant: "destructive",
+                      });
+                      return;
+                    }
+                    setAiDescLoading(true);
+                    try {
+                      // Fetch first image blob and send to Gemini scan (suggestions only)
+                      const imgUrl = uploadedImages[0].previewUrl;
+                      const blobRes = await fetch(imgUrl);
+                      const blob = await blobRes.blob();
+                      const formData = new FormData();
+                      formData.append("image", blob, uploadedImages[0].fileName || "product.jpg");
+                      formData.append("language", (i18n.language || "en").slice(0, 2));
+                      formData.append("module", "market");
+                      formData.append("title", form.getValues("title") || "");
+                      formData.append("description", field.value || "");
+                      const res = await fetch("/api/flexa-ai/scan-product", {
+                        method: "POST",
+                        headers: { Authorization: `Bearer ${token}` },
+                        body: formData,
+                      });
+                      const data = await res.json();
+                      if (!res.ok) throw new Error(data.error || "Scan failed");
+                      (window as any).__flexaAiSuggestion = data.suggestion;
+                      toast({
+                        title: t("sell.aiScanReady", { defaultValue: "Suggestions ready — review then Apply" }),
+                        description: data.suggestion?.title || data.suggestion?.description || undefined,
+                      });
+                      setAssistSuggestions((prev) => [
+                        {
+                          type: "general",
+                          message: t("sell.aiScanHint", { defaultValue: "AI suggestions ready. Use Apply Suggestions to fill fields." }),
+                          optional: true,
+                        },
+                        ...prev,
+                      ]);
+                    } catch (err: any) {
+                      toast({
+                        title: t("sell.aiScanFailed", { defaultValue: "Scan unavailable — continue manually" }),
+                        description: err?.message,
+                        variant: "destructive",
+                      });
+                    } finally {
+                      setAiDescLoading(false);
+                    }
+                  }}
+                >
+                  {aiDescLoading ? <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" /> : <Sparkles className="h-3.5 w-3.5 mr-1" />}
+                  {t("sell.scanImage", { defaultValue: "Scan Image" })}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-8 text-xs"
+                  disabled={aiDescLoading || !token}
+                  data-testid="button-ai-apply-suggestions"
+                  onClick={() => {
+                    const suggestion = (window as any).__flexaAiSuggestion;
+                    if (!suggestion) {
+                      toast({ title: t("sell.aiNoSuggestion", { defaultValue: "No suggestions yet — Scan Image first" }) });
+                      return;
+                    }
+                    if (suggestion.title && !(form.getValues("title") || "").trim()) {
+                      form.setValue("title", String(suggestion.title).trim(), { shouldDirty: true, shouldValidate: true });
+                    }
+                    if (suggestion.description) {
+                      form.setValue("description", String(suggestion.description).trim(), { shouldDirty: true, shouldValidate: true });
+                    }
+                    toast({ title: t("sell.aiApplied", { defaultValue: "Suggestions applied — review before publishing" }) });
+                  }}
+                >
+                  {t("sell.applySuggestions", { defaultValue: "Apply Suggestions" })}
+                </Button>
                 <Button
                   type="button"
                   variant="outline"
@@ -1543,6 +1748,11 @@ export default function Sell() {
                       if (!data?.content) {
                         throw new Error(t("sell.aiDescriptionFailed", { defaultValue: "Could not generate description" }));
                       }
+                      // Generate Description — stage only; seller confirms via Apply if they want
+                      (window as any).__flexaAiSuggestion = {
+                        ...((window as any).__flexaAiSuggestion || {}),
+                        description: String(data.content).trim(),
+                      };
                       form.setValue("description", String(data.content).trim(), { shouldDirty: true, shouldValidate: true });
                       toast({ title: t("sell.aiDescriptionDone", { defaultValue: "Description drafted with Flexa AI" }) });
                     } catch (err: any) {
@@ -1559,8 +1769,23 @@ export default function Sell() {
                   {aiDescLoading
                     ? <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />
                     : <Sparkles className="h-3.5 w-3.5 mr-1" />}
-                  {t("sell.aiDescription", { defaultValue: "Flexa AI" })}
+                  {t("sell.generateDescription", { defaultValue: "Generate Description" })}
                 </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-8 text-xs"
+                  data-testid="button-ai-skip"
+                  onClick={() => {
+                    (window as any).__flexaAiSuggestion = null;
+                    setAssistSuggestions([]);
+                    toast({ title: t("sell.continueManually", { defaultValue: "Continuing manually" }) });
+                  }}
+                >
+                  {t("sell.skipAi", { defaultValue: "Skip" })}
+                </Button>
+                </div>
               </div>
               <FormControl>
                 <Textarea
@@ -1618,7 +1843,7 @@ export default function Sell() {
               )}
               data-testid="sell-media-tab-videos"
             >
-              {t("sell.videos", { defaultValue: "Videos" })} ({listingVideoUrl ? 1 : 0}/1)
+              {t("sell.productVideo", { defaultValue: "Product Video (Optional)" })} ({listingVideoUrl ? 1 : 0}/1)
             </button>
           </div>
 
@@ -1756,6 +1981,80 @@ export default function Sell() {
                 <p className="mt-1">{t("sell.uploadRetryHint")}</p>
               </div>
             )}
+            {(assistLoading || (assistSuggestions.length > 0 && !assistDismissed) || categoryChallengePending) && (
+              <div
+                className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50/80 px-3 py-2.5 text-sm text-emerald-950"
+                data-testid="sell-assist-suggestions"
+                role="status"
+              >
+                {assistLoading ? (
+                  <p className="flex items-center gap-2 text-xs font-medium text-emerald-800">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    {t("sell.moderation.analyzing")}
+                  </p>
+                ) : (
+                  <>
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="font-semibold text-emerald-900">{t("sell.moderation.suggestionsTitle")}</p>
+                        <p className="text-xs text-emerald-800/90 mt-0.5">{t("sell.moderation.suggestionsHint")}</p>
+                      </div>
+                      <button
+                        type="button"
+                        className="text-xs text-emerald-800/80 underline shrink-0"
+                        onClick={() => {
+                          setAssistDismissed(true);
+                          setCategoryChallengePending(false);
+                        }}
+                      >
+                        {t("sell.moderation.keepCategory")}
+                      </button>
+                    </div>
+                    <ul className="mt-2 space-y-2">
+                      {assistSuggestions.slice(0, 4).map((s, idx) => (
+                        <li key={`${s.message}-${idx}`} className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between">
+                          <span className="text-xs leading-snug">{s.message}</span>
+                          {s.recommendedCategorySlug && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              className="h-7 text-xs shrink-0 border-emerald-300"
+                              onClick={() => acceptRecommendedCategory(s.recommendedCategorySlug, s.recommendedCategoryName)}
+                            >
+                              {t("sell.moderation.acceptCategory", {
+                                name: s.recommendedCategoryName || s.recommendedCategorySlug,
+                              })}
+                            </Button>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                    {categoryChallengePending && (
+                      <div className="mt-3 flex flex-col gap-2 border-t border-emerald-200/80 pt-2">
+                        <p className="text-xs text-emerald-900">
+                          {t("sell.moderation.challengeHint")}
+                        </p>
+                        <Button
+                          type="button"
+                          size="sm"
+                          className="h-8 text-xs self-start"
+                          data-testid="sell-challenge-category"
+                          onClick={() => {
+                            categoryChallengeAckRef.current = true;
+                            setCategoryChallengePending(false);
+                            toast({ title: t("sell.moderation.challengeConfirmToast") });
+                            void form.handleSubmit(onSubmit, onInvalidSubmit)();
+                          }}
+                        >
+                          {t("sell.moderation.challengeConfirm")}
+                        </Button>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
 
             <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
               <p className="text-xs font-semibold text-amber-800 mb-2 flex items-center gap-1.5">
@@ -1781,7 +2080,13 @@ export default function Sell() {
 
           {mediaTab === "videos" && (
             <div className="space-y-3" data-testid="sell-video-panel">
-              {hasVideoPlan ? (
+              {hasVideoPlan == null && accessFailed ? (
+                <Button type="button" variant="outline" onClick={() => void retryAccess()}>
+                  {t("subscription.loadFailed")} · {t("subscription.retry")}
+                </Button>
+              ) : hasVideoPlan == null ? (
+                <p role="status">{t("subscription.loadingPlans")}</p>
+              ) : hasVideoPlan ? (
                 <>
                   <p className="text-xs text-muted-foreground">{t("sell.videoHint")}</p>
                   <input
@@ -1874,23 +2179,23 @@ export default function Sell() {
                 </FormLabel>
                 {/* Country-aware currency selector */}
                 {(() => {
-                  const options = MULTI_CURRENCY_COUNTRIES[selectedCountry] ?? [{ code: "USD", symbol: "$", label: "$ USD" }];
+                  const options = multiCurrencyOptionsForCountry(selectedCountry);
                   if (options.length <= 1) return null;
                   return (
-                    <div className="flex items-center gap-0 border border-border rounded-lg overflow-hidden">
+                    <div className="flex items-center gap-0 border border-border rounded-lg overflow-hidden" data-testid="currency-selector">
                       {options.map(opt => (
                         <button
                           key={opt.code}
                           type="button"
-                          onClick={() => setCurrency(opt.code as "USD" | "HTG" | "DOP")}
+                          onClick={() => setCurrency(opt.code)}
                           className={cn(
-                            "px-3 py-1 text-xs font-bold transition-colors",
+                            "px-2.5 py-1 text-[11px] font-bold tracking-wide transition-colors",
                             currency === opt.code
                               ? "bg-primary text-white"
                               : "bg-background text-muted-foreground hover:bg-muted"
                           )}
                         >
-                          {opt.label}
+                          {opt.code}
                         </button>
                       ))}
                     </div>
@@ -2356,7 +2661,7 @@ export default function Sell() {
             </div>
           )}
 
-          {selectedCountry === "Dominican Republic" && (
+          {selectedCountry && !isLocalDeliveryCountry && (
             <div className="rounded-xl border border-border bg-muted/30 p-4 space-y-3">
               <p className="text-sm font-semibold">{t("sell.deliveryMethodTitle")}</p>
               <div className="grid grid-cols-2 gap-2">
@@ -2382,8 +2687,8 @@ export default function Sell() {
           {selectedCountry && !isLocalDeliveryCountry && (
             <div className="rounded-xl border border-border bg-muted/30 p-4 space-y-3">
               <div>
-                <p className="text-sm font-semibold">{t(selectedCountry === "Dominican Republic" && dominicanDeliveryChoice === "self_delivery" ? "sell.deliverySelf" : "sell.shippingOptionsTitle")}</p>
-                <p className="text-xs text-muted-foreground mt-0.5">{t(selectedCountry === "Dominican Republic" && dominicanDeliveryChoice === "self_delivery" ? "sell.deliverySelfDescription" : "sell.shippingOptionsDescription")}</p>
+                <p className="text-sm font-semibold">{t(!isLocalDeliveryCountry && dominicanDeliveryChoice === "self_delivery" ? "sell.deliverySelf" : "sell.shippingOptionsTitle")}</p>
+                <p className="text-xs text-muted-foreground mt-0.5">{t(!isLocalDeliveryCountry && dominicanDeliveryChoice === "self_delivery" ? "sell.deliverySelfDescription" : "sell.shippingOptionsDescription")}</p>
               </div>
               <div>
                 <label className="text-xs font-medium text-muted-foreground uppercase tracking-wide block mb-1.5">{t("sell.shippingCostLabel")}</label>
@@ -2401,7 +2706,7 @@ export default function Sell() {
                   />
                 </div>
               </div>
-              {!(selectedCountry === "Dominican Republic" && dominicanDeliveryChoice === "self_delivery") && <div>
+              {!(!isLocalDeliveryCountry && dominicanDeliveryChoice === "self_delivery") && <div>
                 <label className="text-xs font-medium text-muted-foreground uppercase tracking-wide block mb-1.5">{t("sell.acceptedCarriersLabel")}</label>
                 <div className="flex flex-wrap gap-2">
                   {listingCarriersForCountry(selectedCountry).map(carrier => {
@@ -2443,7 +2748,7 @@ export default function Sell() {
           {/* ── Live listing preview ─────────────────────────────────────────── */}
           {(() => {
             const vals = form.watch();
-            const selCat = categories?.find(c => c.id === vals.categoryId);
+            const selCat = categories?.find((c: Category) => c.id === vals.categoryId);
             const selSub = selCat
               ? (selCat as any).children?.find((s: any) => s.id === vals.subcategoryId)
               : null;
@@ -2511,12 +2816,10 @@ export default function Sell() {
               <button
                 type="button"
                 onClick={() => submitRestricted ? setLocation("/support") : handlePublishClick()}
-                disabled={isPublishBusy}
+                disabled={publishDisabled}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-4 py-1.5 text-[13px] font-semibold text-white disabled:opacity-65"
               >
-                {submitRestricted
-                  ? t("restriction.contactSupport")
-                  : t("common.tryAgain", { defaultValue: "Try again" })}
+                {submitRestricted ? t("restriction.contactSupport") : t("common.tryAgain", { defaultValue: "Try again" })}
               </button>
             </div>
           )}
@@ -2657,7 +2960,7 @@ export default function Sell() {
           </p>
           {(() => {
             const vals = watchedVals;
-            const selCat = categories?.find(c => c.id === vals.categoryId);
+            const selCat = categories?.find((c: Category) => c.id === vals.categoryId);
             const selSub = selCat ? (selCat as any).children?.find((s: any) => s.id === vals.subcategoryId) : null;
             const imgs = uploadedImages.map(img => img.previewUrl);
             const usingSample = imgs.length === 0;

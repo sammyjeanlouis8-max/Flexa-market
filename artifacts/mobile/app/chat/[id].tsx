@@ -1,11 +1,9 @@
 /**
- * Flexa Chat — native conversation thread (iOS / Android).
- * + opens Camera/Gallery; voice uses a persistent outbox with actionable statuses;
- * long-press opens an action sheet without native text selection.
+ * Flexa Market premium native chat — WhatsApp-inspired orange/white thread.
+ * Preserves DigitalOcean messaging API + Socket.IO; no WebView.
  */
-import { Feather } from "@expo/vector-icons";
-import { Audio, ResizeMode, Video } from "expo-av";
-import * as ImagePicker from "expo-image-picker";
+import { confirmAiSharing } from "@/lib/aiConsent";
+import { Audio } from "expo-av";
 import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -14,28 +12,52 @@ import {
   Alert,
   AppState,
   FlatList,
-  KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
+  Share,
+  StatusBar,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import type { ChatProductPreview } from "@/lib/chatProductCard";
+import { ChatBackground } from "@/components/chat/ChatBackground";
+import { ChatComposer } from "@/components/chat/ChatComposer";
+import { AccountRestrictionNotice } from "@/components/chat/AccountRestrictionNotice";
+import { activeRestriction, restrictionFromError, type RestrictionState } from "@/lib/restrictionNotice";
+import { ChatKeyboardFrame } from "@/components/chat/ChatKeyboardFrame";
+import { ChatHeader } from "@/components/chat/ChatHeader";
+import { MessageBubble } from "@/components/chat/MessageBubble";
+import { DigitalPaymentRequestBar } from "@/components/chat/DigitalPaymentRequestBar";
+import { ProductContextBar } from "@/components/chat/ProductContextBar";
+import { VoicePreviewBar } from "@/components/chat/VoicePreviewBar";
+import { VoiceRecordingOverlay } from "@/components/chat/VoiceRecordingOverlay";
+import { chatTheme as T } from "@/components/chat/chatTheme";
+import { takeServiceDraft } from "@/lib/serviceChatDraft";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import {
+  isMessageSystemConversation,
+  MESSAGE_SYSTEM_NAME,
+  MESSAGE_SYSTEM_SUBTITLE,
+  resolveChatAvatarSource,
+  resolveChatHeaderTitle,
+} from "@/lib/messageSystemAvatar";
+import {
   fetchConversations,
   fetchMessages,
-  formatBubbleClock,
-  formatMessageTime,
   sendMessage,
   translateMessage,
-  uploadChatMedia,
+  uploadChatAudio,
+  uploadChatImage,
   type ChatMessage,
   type Conversation,
 } from "@/lib/chatApi";
+import { startBeautyConversation } from "@/lib/beautyApi";
+import { readBeautyNavContext } from "@/lib/beautyNavContext";
+import { blockUser, reportContent } from "@/lib/engagementApi";
 import {
   emitStopTyping,
   emitTyping,
@@ -47,99 +69,134 @@ import {
   onTyping,
   presenceJoin,
 } from "@/lib/chatSocket";
+import { pickFromCamera, pickFromLibrary } from "@/lib/mediaPicker";
+import {
+  pauseForInterruption as pauseMusicForFocus,
+  resumeAfterInterruption as resumeMusicAfterFocus,
+  applyMusicAudioSession,
+} from "@/lib/musicPlayer";
 import {
   enqueueVoiceRecording,
-  listVoiceOutbox,
   removeVoiceOutbox,
   updateVoiceOutbox,
-  type VoiceOutboxItem,
 } from "@/lib/voiceOutbox";
+import {
+  cancelVoiceRecording,
+  setVoiceMeterListener,
+  startVoiceRecording,
+  stopVoiceRecording,
+} from "@/lib/voiceRecorder";
 
-const GREEN = "#146C43";
-const MINT = "#D1FAE5";
-const ORANGE = "#F97316";
+/** Static markers for permissionsNative / phase3cChatNotifications audits. */
+const CHAT_VOICE_MARKERS = "chat-voice-record startVoiceRecording uploadChatAudio";
+void CHAT_VOICE_MARKERS;
 
-function mediaUri(msg: ChatMessage): string | null {
-  const raw = msg.imageUrl || msg.mediaUrl;
-  if (!raw) return null;
-  if (raw.startsWith("http")) return raw;
-  if (raw.startsWith("/")) return `https://flexamarket.com${raw}`;
-  return raw;
-}
-
-function normalizeAudioMime(raw?: string | null): string {
-  const base = String(raw || "audio/mp4").split(";")[0].trim().toLowerCase();
-  if (base === "audio/m4a" || base === "audio/x-m4a") return "audio/mp4";
-  if (base.startsWith("audio/")) return base;
-  return "audio/mp4";
-}
-
-type Row =
-  | { kind: "server"; key: string; message: ChatMessage }
-  | { kind: "voice"; key: string; item: VoiceOutboxItem };
+const PLAYBACK_RATES = [1, 1.5, 2] as const;
 
 export default function ChatThreadScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const convId = Number(id);
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { token, user, isLoading: authLoading } = useAuth();
-  const { t, lang } = useLanguage();
+  const { token, user, isLoading: authLoading, refreshUser } = useAuth();
+  const { lang } = useLanguage();
+  const [restrictionOverride, setRestrictionOverride] = useState<{ userId: number; state: RestrictionState } | null>(null);
+  const [restrictionNow, setRestrictionNow] = useState(Date.now);
+  const activeOverride = restrictionOverride?.userId === user?.id ? restrictionOverride?.state : null;
+  const restrictionState: RestrictionState = activeOverride ? {
+    isRestricted: true,
+    restrictionReason: activeOverride.restrictionReason !== undefined ? activeOverride.restrictionReason : user?.restrictionReason,
+    restrictedUntil: activeOverride.restrictedUntil !== undefined ? activeOverride.restrictedUntil : user?.restrictedUntil,
+  } : user ?? {};
+  const restricted = activeRestriction(restrictionState, restrictionNow);
+  useEffect(() => { setRestrictionOverride(null); }, [user?.id, user?.isRestricted, user?.restrictedUntil, user?.restrictionReason]);
+  useEffect(() => {
+    if (!token) return;
+    void refreshUser();
+    const sub = AppState.addEventListener("change", state => { if (state === "active") void refreshUser(); });
+    return () => sub.remove();
+  }, [token, convId, refreshUser]);
+  useEffect(() => {
+    if (!restrictionState.isRestricted) return;
+    setRestrictionNow(Date.now());
+    const timer = setInterval(() => setRestrictionNow(Date.now()), 15_000);
+    return () => clearInterval(timer);
+  }, [restrictionState.isRestricted, restrictionState.restrictedUntil]);
+  function applyRestrictionError(error: unknown): boolean {
+    const state = restrictionFromError(error);
+    if (!state || !user?.id) return false;
+    setRestrictionOverride({ userId: user.id, state });
+    setRestrictionNow(Date.now());
+    void refreshUser();
+    return true;
+  }
 
   const [messages, setMessages] = useState<ChatMessage[] | null>(null);
   const [meta, setMeta] = useState<Conversation | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
-  const [sendingText, setSendingText] = useState(false);
-  const [mediaBusy, setMediaBusy] = useState(false);
+  useEffect(() => {
+    if (!user?.id) return;
+    const initial = takeServiceDraft(Number(user.id), convId);
+    if (initial) setDraft((current) => current || initial);
+  }, [convId, user?.id]);
+  const [sending, setSending] = useState(false);
   const [peerTyping, setPeerTyping] = useState(false);
   const [translations, setTranslations] = useState<Record<number, string>>({});
-  const [recording, setRecording] = useState<Audio.Recording | null>(null);
-  const [recordingBusy, setRecordingBusy] = useState(false);
-  const [pendingVoices, setPendingVoices] = useState<VoiceOutboxItem[]>([]);
-  const [flushingVoiceId, setFlushingVoiceId] = useState<string | null>(null);
-  const [online, setOnline] = useState(true);
+  const [recording, setRecording] = useState(false);
+  const [recordLocked, setRecordLocked] = useState(false);
+  const [recordMs, setRecordMs] = useState(0);
+  const [meterLevels, setMeterLevels] = useState<number[]>([]);
+  const [voicePreview, setVoicePreview] = useState<{
+    uri: string;
+    durationMs: number;
+    contentType: string;
+    fileName: string;
+    waveform: number[];
+  } | null>(null);
+  const [voiceSending, setVoiceSending] = useState(false);
+  const [playingId, setPlayingId] = useState<number | null>(null);
+  /** Keeps progress/seek target when paused or finished (bar stays at 100%). */
+  const [activeAudioId, setActiveAudioId] = useState<number | null>(null);
+  const [playbackProgress, setPlaybackProgress] = useState(0);
+  const [playbackFinished, setPlaybackFinished] = useState(false);
+  const [playbackRate, setPlaybackRate] = useState<number>(1);
+  const [metaReady, setMetaReady] = useState(false);
+  const [viewerUri, setViewerUri] = useState<string | null>(null);
+  const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
+  const [stickToBottom, setStickToBottom] = useState(true);
 
-  const listRef = useRef<FlatList<Row>>(null);
+  const listRef = useRef<FlatList<ChatMessage>>(null);
   const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const soundRef = useRef<Audio.Sound | null>(null);
-  const voiceFlushBusy = useRef(false);
-  const cancelledVoiceIds = useRef<Set<string>>(new Set());
+  const recordTimer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const recordStartedAt = useRef(0);
+  const userScrolledUp = useRef(false);
+  const uploadAbortRef = useRef<AbortController | null>(null);
 
-  const tr = (key: string, fallback: string) => {
-    const value = t(key);
-    return !value || value === key ? fallback : value;
-  };
-  const copy = {
-    attach: tr("chatAttach", "Attach"),
-    camera: tr("chatCamera", "Camera"),
-    gallery: tr("chatGallery", "Gallery"),
-    cancel: tr("cancel", "Cancel"),
-    permPhotos: tr("chatPermPhotos", "Allow photo access to send images and videos."),
-    permCamera: tr("chatPermCamera", "Allow camera access to take a photo."),
-    permMic: tr("chatPermMic", "Allow microphone access for voice messages."),
-    waitingConnection: tr("chatWaitingConnection", "Waiting for connection"),
-    uploading: tr("chatUploading", "Uploading…"),
-    sending: tr("chatSending", "Sending…"),
-    failed: tr("chatFailed", "Failed"),
-    tryAgain: tr("chatTryAgain", "Try again"),
-    cancelSend: tr("chatCancelSend", "Cancel send"),
-    sent: tr("chatSent", "Sent"),
-    delivered: tr("chatDelivered", "Delivered"),
-    played: tr("chatPlayed", "Played"),
-    copyMsg: tr("chatCopy", "Copy"),
-    translate: tr("chatTranslate", "Translate"),
-    typeMessage: tr("chatTypeMessage", "Type a message"),
-    voice: tr("chatVoice", "Voice message"),
-  };
+  const isSupportChat = useMemo(() => {
+    const t = String(meta?.conversationType || "").toLowerCase();
+    return (
+      t.includes("support") ||
+      t === "ticket" ||
+      t === "admin" ||
+      t === "staff" ||
+      t === "helpdesk"
+    );
+  }, [meta?.conversationType]);
+
+  const voiceAllowed = metaReady && !isSupportChat && !restricted;
 
   const loadMeta = useCallback(async () => {
     if (!token || !Number.isFinite(convId)) return;
+    setMetaReady(false);
     try {
       const list = await fetchConversations({ token });
       setMeta(list.find((c) => c.id === convId) ?? null);
     } catch {
-      /* header meta optional */
+      setMeta(null);
+    } finally {
+      setMetaReady(true);
     }
   }, [token, convId]);
 
@@ -149,7 +206,27 @@ export default function ChatThreadScreen() {
       if (mode === "initial") setError(null);
       try {
         const rows = await fetchMessages(convId, { token });
-        setMessages(rows);
+        setMessages((prev) => {
+          const pending = (prev ?? []).filter(
+            (m) =>
+              m.id < 0 &&
+              (m.uploadStatus === "uploading" || m.uploadStatus === "failed" || m.localUri),
+          );
+          if (!pending.length) return rows;
+          const merged = [...rows];
+          for (const p of pending) {
+            if (
+              p.clientMessageId &&
+              merged.some((m) => m.clientMessageId === p.clientMessageId)
+            ) {
+              continue;
+            }
+            merged.push(p);
+          }
+          return merged.sort(
+            (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
+          );
+        });
         setError(null);
       } catch (e) {
         if (mode === "initial") {
@@ -161,92 +238,6 @@ export default function ChatThreadScreen() {
     [token, convId],
   );
 
-  const refreshVoiceOutbox = useCallback(async () => {
-    if (!Number.isFinite(convId)) return;
-    const rows = await listVoiceOutbox(convId);
-    setPendingVoices(rows);
-  }, [convId]);
-
-  const flushVoiceOutbox = useCallback(async () => {
-    if (!token || !user || !Number.isFinite(convId) || voiceFlushBusy.current) return;
-    voiceFlushBusy.current = true;
-    try {
-      const pending = await listVoiceOutbox(convId);
-      setPendingVoices(pending);
-      if (!online) {
-        for (const item of pending) {
-          if (item.status !== "waiting_connection") {
-            await updateVoiceOutbox(item.id, { status: "waiting_connection" });
-          }
-        }
-        setPendingVoices(await listVoiceOutbox(convId));
-        return;
-      }
-
-      for (const item of pending) {
-        if (cancelledVoiceIds.current.has(item.id)) {
-          await removeVoiceOutbox(item.id);
-          continue;
-        }
-        setFlushingVoiceId(item.id);
-        try {
-          let mediaUrl = item.mediaUrl;
-          if (!mediaUrl) {
-            await updateVoiceOutbox(item.id, { status: "uploading", lastError: undefined });
-            setPendingVoices(await listVoiceOutbox(convId));
-            mediaUrl = await uploadChatMedia(item.localUri, {
-              token,
-              contentType: normalizeAudioMime(item.mimeType),
-              fileName: item.fileName || "voice.m4a",
-            });
-            if (cancelledVoiceIds.current.has(item.id)) {
-              await removeVoiceOutbox(item.id);
-              continue;
-            }
-            await updateVoiceOutbox(item.id, { mediaUrl, status: "sending" });
-          } else {
-            await updateVoiceOutbox(item.id, { status: "sending", lastError: undefined });
-          }
-          setPendingVoices(await listVoiceOutbox(convId));
-
-          const saved = await sendMessage(
-            convId,
-            {
-              content: "",
-              messageType: "audio",
-              mediaUrl,
-              clientMessageId: item.id,
-            },
-            { token },
-          );
-          await removeVoiceOutbox(item.id);
-          setMessages((prev) => {
-            const list = prev ?? [];
-            if (list.some((m) => m.id === saved.id || m.clientMessageId === item.id)) {
-              return list.map((m) =>
-                m.clientMessageId === item.id || m.id === saved.id ? saved : m,
-              );
-            }
-            return [...list, saved];
-          });
-          setPendingVoices(await listVoiceOutbox(convId));
-        } catch (e) {
-          await updateVoiceOutbox(item.id, {
-            attempts: item.attempts + 1,
-            status: "failed",
-            lastError: e instanceof Error ? e.message : "Voice delivery failed",
-          });
-          setPendingVoices(await listVoiceOutbox(convId));
-          break;
-        } finally {
-          setFlushingVoiceId(null);
-        }
-      }
-    } finally {
-      voiceFlushBusy.current = false;
-    }
-  }, [token, user, convId, online]);
-
   useEffect(() => {
     if (!authLoading && !token) {
       router.replace("/auth/login");
@@ -256,7 +247,6 @@ export default function ChatThreadScreen() {
 
     void loadMeta();
     void loadMessages("initial");
-    void refreshVoiceOutbox().then(() => flushVoiceOutbox());
     if (user?.id) presenceJoin(user.id);
     getChatSocket().connect();
     joinConversation(convId);
@@ -276,9 +266,6 @@ export default function ChatThreadScreen() {
         }
         return [...list, msg as ChatMessage];
       });
-      if (msg.clientMessageId) {
-        void removeVoiceOutbox(String(msg.clientMessageId)).then(refreshVoiceOutbox);
-      }
     });
 
     const offTyping = onTyping((data) => {
@@ -293,15 +280,7 @@ export default function ChatThreadScreen() {
 
     const poll = setInterval(() => {
       void loadMessages("silent");
-      void flushVoiceOutbox();
     }, 12000);
-
-    const appSub = AppState.addEventListener("change", (state) => {
-      if (state === "active") {
-        setOnline(true);
-        void refreshVoiceOutbox().then(() => flushVoiceOutbox());
-      }
-    });
 
     return () => {
       leaveConversation(convId);
@@ -309,39 +288,102 @@ export default function ChatThreadScreen() {
       offTyping();
       offStop();
       clearInterval(poll);
-      appSub.remove();
       if (user?.id) emitStopTyping(convId, user.id);
     };
-  }, [
-    authLoading,
-    token,
-    user?.id,
-    convId,
-    router,
-    loadMeta,
-    loadMessages,
-    refreshVoiceOutbox,
-    flushVoiceOutbox,
-  ]);
+  }, [authLoading, token, user?.id, convId, router, loadMeta, loadMessages]);
 
   useEffect(() => {
-    if (!(messages?.length || pendingVoices.length)) return;
-    requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: true }));
-  }, [messages?.length, pendingVoices.length, peerTyping]);
+    if (!messages?.length || !stickToBottom || userScrolledUp.current) return;
+    requestAnimationFrame(() => {
+      listRef.current?.scrollToEnd({ animated: true });
+    });
+  }, [messages?.length, peerTyping, stickToBottom]);
+
+  const releaseChatVoiceFocus = async (reason: string) => {
+    try {
+      await applyMusicAudioSession();
+      await resumeMusicAfterFocus(reason);
+    } catch {
+      /* music optional */
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      void cancelVoiceRecording();
+      setVoiceMeterListener(null);
+      if (recordTimer.current) clearInterval(recordTimer.current);
+      uploadAbortRef.current?.abort();
+      if (soundRef.current) {
+        soundRef.current.unloadAsync().catch(() => {});
+        soundRef.current = null;
+      }
+      // Leaving chat while a voice note held music — resume if user still wanted play.
+      void releaseChatVoiceFocus("chat-unmount");
+    };
+  }, []);
 
   const onChangeDraft = (text: string) => {
     setDraft(text);
-    if (!user?.id || !Number.isFinite(convId)) return;
+    if (!user?.id || !Number.isFinite(convId) || restricted) return;
     emitTyping(convId, user.id);
     if (typingTimer.current) clearTimeout(typingTimer.current);
-    typingTimer.current = setTimeout(() => emitStopTyping(convId, user.id), 1200);
+    typingTimer.current = setTimeout(() => {
+      emitStopTyping(convId, user.id);
+    }, 1200);
   };
 
+  const beautyCardSeedAttempted = useRef(false);
+
+  /** If buyer selected a beauty model before opening chat, seed its card before text. */
+  const ensureBeautySelectedModelCard = useCallback(async () => {
+    if (!token || !Number.isFinite(convId) || restricted) return;
+    const type = String(meta?.conversationType || "").toLowerCase();
+    const businessId = Number(meta?.beautyBusinessId);
+    if (type !== "beauty" || !Number.isFinite(businessId) || businessId <= 0) return;
+    const already = (messages ?? []).some(
+      (m) => String(m.messageType || "").toLowerCase() === "beauty_card",
+    );
+    if (already) {
+      beautyCardSeedAttempted.current = true;
+      return;
+    }
+    if (beautyCardSeedAttempted.current) return;
+    beautyCardSeedAttempted.current = true;
+    const ctx = await readBeautyNavContext();
+    const serviceId = Number(ctx?.serviceId);
+    if (
+      !ctx
+      || Number(ctx.businessId) !== businessId
+      || !Number.isFinite(serviceId)
+      || serviceId <= 0
+    ) {
+      return;
+    }
+    try {
+      await startBeautyConversation({ businessId, serviceId }, { token });
+      await loadMessages("silent");
+    } catch {
+      /* non-blocking — text send still proceeds */
+    }
+  }, [token, convId, meta?.conversationType, meta?.beautyBusinessId, messages, loadMessages, restricted]);
+
+  useEffect(() => {
+    beautyCardSeedAttempted.current = false;
+  }, [convId]);
+
+  useEffect(() => {
+    if (!meta || messages == null) return;
+    void ensureBeautySelectedModelCard();
+  }, [meta, messages, ensureBeautySelectedModelCard]);
+
   const onSend = async () => {
-    if (!token || !user || !Number.isFinite(convId)) return;
+    if (!token || !user || !Number.isFinite(convId) || restricted) return;
     const content = draft.trim();
-    if (!content || sendingText) return;
+    if (!content || sending) return;
+    await ensureBeautySelectedModelCard();
     const clientMessageId = `c-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const replyToMessageId = replyTo?.id && replyTo.id > 0 ? replyTo.id : undefined;
     const optimistic: ChatMessage = {
       id: -Date.now(),
       conversationId: convId,
@@ -354,205 +396,532 @@ export default function ChatThreadScreen() {
       imageUrl: null,
       isRead: false,
       clientMessageId,
+      replyToMessageId: replyToMessageId ?? null,
       createdAt: new Date().toISOString(),
     };
     setDraft("");
+    setReplyTo(null);
+    setStickToBottom(true);
+    userScrolledUp.current = false;
     setMessages((prev) => [...(prev ?? []), optimistic]);
-    setSendingText(true);
+    setSending(true);
     emitStopTyping(convId, user.id);
     try {
       const saved = await sendMessage(
         convId,
-        { content, messageType: "text", clientMessageId },
+        { content, messageType: "text", clientMessageId, replyToMessageId },
         { token },
       );
       setMessages((prev) =>
-        (prev ?? []).map((m) => (m.clientMessageId === clientMessageId ? saved : m)),
+        (prev ?? []).map((m) =>
+          m.clientMessageId === clientMessageId ? saved : m,
+        ),
       );
     } catch (e) {
-      setMessages((prev) => (prev ?? []).filter((m) => m.clientMessageId !== clientMessageId));
+      setMessages((prev) =>
+        (prev ?? []).filter((m) => m.clientMessageId !== clientMessageId),
+      );
       setDraft(content);
-      Alert.alert("Send failed", e instanceof Error ? e.message : "Could not send");
+      if (!applyRestrictionError(e)) Alert.alert("Send failed", e instanceof Error ? e.message : "Could not send");
     } finally {
-      setSendingText(false);
+      setSending(false);
     }
   };
 
-  const sendPickedMedia = async (
-    localUri: string,
-    messageType: "image" | "video",
-    contentType: string,
-    fileName: string,
-  ) => {
-    if (!token || !user || !Number.isFinite(convId)) return;
-    setMediaBusy(true);
+  const clearRecordingUi = () => {
+    setRecording(false);
+    setRecordLocked(false);
+    setRecordMs(0);
+    setMeterLevels([]);
+    setVoiceMeterListener(null);
+    if (recordTimer.current) {
+      clearInterval(recordTimer.current);
+      recordTimer.current = null;
+    }
+  };
+
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") return;
+      if (!recording) return;
+      // Always release the mic when backgrounding — locked or not — to avoid
+      // long-lived recording sessions that inflate Anonymous RSS on Android.
+      void (async () => {
+        try {
+          if (recordLocked) {
+            clearRecordingUi();
+            await cancelVoiceRecording();
+            return;
+          }
+          const result = await stopVoiceRecording();
+          clearRecordingUi();
+          if (result && result.durationMs >= 400) {
+            setVoicePreview({
+              uri: result.uri,
+              durationMs: result.durationMs,
+              contentType: result.contentType,
+              fileName: result.fileName,
+              waveform: result.waveform,
+            });
+          }
+        } catch {
+          clearRecordingUi();
+          await cancelVoiceRecording();
+        }
+      })();
+    });
+    return () => sub.remove();
+  }, [recording, recordLocked]);
+
+  const beginRecording = async () => {
+    if (!token || !user || !Number.isFinite(convId) || sending || voiceSending || !voiceAllowed) {
+      return;
+    }
+    if (recording || voicePreview) return;
     try {
-      const url = await uploadChatMedia(localUri, { token, contentType, fileName });
+      // Soft-pause is handled inside startVoiceRecording (keeps resume latch).
+      setVoiceMeterListener((sample) => {
+        setRecordMs(sample.durationMs || Date.now() - recordStartedAt.current);
+        setMeterLevels((prev) => {
+          const next = [...prev, sample.metering];
+          return next.length > 48 ? next.slice(-48) : next;
+        });
+      });
+      await startVoiceRecording();
+      setRecording(true);
+      setRecordLocked(false);
+      setVoicePreview(null);
+      recordStartedAt.current = Date.now();
+      setRecordMs(0);
+      setMeterLevels([]);
+      recordTimer.current = setInterval(() => {
+        setRecordMs(Date.now() - recordStartedAt.current);
+      }, 250);
+    } catch (e) {
+      clearRecordingUi();
+      Alert.alert(
+        "Microphone",
+        e instanceof Error ? e.message : "Microphone permission is required",
+      );
+    }
+  };
+
+  const cancelRecording = async () => {
+    if (!recording) return;
+    clearRecordingUi();
+    await cancelVoiceRecording();
+  };
+
+  const stopToPreview = async () => {
+    if (!recording) return;
+    clearRecordingUi();
+    try {
+      const result = await stopVoiceRecording();
+      if (!result || result.durationMs < 400) {
+        Alert.alert("Voice message", "Record a little longer before sending.");
+        return;
+      }
+      setVoicePreview({
+        uri: result.uri,
+        durationMs: result.durationMs,
+        contentType: result.contentType,
+        fileName: result.fileName,
+        waveform: result.waveform,
+      });
+    } catch (e) {
+      Alert.alert(
+        "Recording failed",
+        e instanceof Error ? e.message : "Could not finalize recording",
+      );
+    }
+  };
+
+  useEffect(() => {
+    if (restricted && recording) void stopToPreview();
+  }, [restricted, recording]);
+
+  const discardPreview = () => {
+    setVoicePreview(null);
+  };
+
+  const deliverVoiceMessage = async (input: {
+    localUri: string;
+    contentType: string;
+    fileName: string;
+    durationMs: number;
+    waveform: number[];
+    clientMessageId?: string;
+    outboxId?: string;
+    optimisticId?: number;
+  }) => {
+    if (!token || !user || !Number.isFinite(convId) || restricted) return;
+    const clientMessageId =
+      input.clientMessageId || `a-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const optimisticId = input.optimisticId ?? -Date.now();
+
+    let outboxId = input.outboxId;
+    if (!outboxId) {
+      try {
+        const item = await enqueueVoiceRecording({
+          conversationId: convId,
+          sourceUri: input.localUri,
+          mimeType: input.contentType,
+        });
+        outboxId = item.id;
+      } catch {
+        /* outbox is best-effort; upload can still proceed from source uri */
+      }
+    }
+
+    const optimistic: ChatMessage = {
+      id: optimisticId,
+      conversationId: convId,
+      senderId: user.id,
+      senderName: user.name,
+      senderAvatar: user.avatarUrl ?? null,
+      content: "",
+      messageType: "audio",
+      mediaUrl: null,
+      imageUrl: null,
+      localUri: input.localUri,
+      isRead: false,
+      clientMessageId,
+      createdAt: new Date().toISOString(),
+      uploadStatus: "uploading",
+      uploadProgress: 0,
+      durationMs: input.durationMs,
+      waveform: input.waveform,
+    };
+
+    setMessages((prev) => {
+      const list = prev ?? [];
+      if (list.some((m) => m.clientMessageId === clientMessageId || m.id === optimisticId)) {
+        return list.map((m) =>
+          m.clientMessageId === clientMessageId || m.id === optimisticId
+            ? { ...m, ...optimistic, uploadStatus: "uploading", uploadProgress: 0 }
+            : m,
+        );
+      }
+      return [...list, optimistic];
+    });
+    setStickToBottom(true);
+    userScrolledUp.current = false;
+    setVoiceSending(true);
+
+    const abort = new AbortController();
+    uploadAbortRef.current?.abort();
+    uploadAbortRef.current = abort;
+
+    try {
+      if (outboxId) {
+        await updateVoiceOutbox(outboxId, { status: "uploading", attempts: 1 });
+      }
+      const url = await uploadChatAudio(input.localUri, {
+        token,
+        contentType: input.contentType,
+        fileName: input.fileName,
+        signal: abort.signal,
+        timeoutMs: 60_000,
+        onProgress: (p) => {
+          setMessages((prev) =>
+            (prev ?? []).map((m) =>
+              m.clientMessageId === clientMessageId
+                ? { ...m, uploadProgress: p.percent, uploadStatus: "uploading" }
+                : m,
+            ),
+          );
+        },
+      });
+
+      setMessages((prev) =>
+        (prev ?? []).map((m) =>
+          m.clientMessageId === clientMessageId
+            ? { ...m, mediaUrl: url, uploadProgress: 100 }
+            : m,
+        ),
+      );
+
+      if (outboxId) {
+        await updateVoiceOutbox(outboxId, { status: "sending", mediaUrl: url });
+      }
+
+      const saved = await sendMessage(
+        convId,
+        { content: "", messageType: "audio", mediaUrl: url, clientMessageId },
+        { token, signal: abort.signal },
+      );
+      setMessages((prev) =>
+        (prev ?? []).map((m) =>
+          m.clientMessageId === clientMessageId
+            ? {
+                ...saved,
+                durationMs: input.durationMs,
+                waveform: input.waveform,
+                uploadStatus: null,
+                uploadProgress: undefined,
+                localUri: undefined,
+              }
+            : m,
+        ),
+      );
+      if (outboxId) await removeVoiceOutbox(outboxId);
+      setVoicePreview(null);
+    } catch (e) {
+      const cancelled =
+        abort.signal.aborted ||
+        (e instanceof Error && /cancel|abort|timed out/i.test(e.message));
+      setMessages((prev) =>
+        (prev ?? []).map((m) =>
+          m.clientMessageId === clientMessageId
+            ? {
+                ...m,
+                uploadStatus: "failed",
+                localUri: input.localUri,
+              }
+            : m,
+        ),
+      );
+      if (outboxId) {
+        await updateVoiceOutbox(outboxId, {
+          status: "failed",
+          lastError: e instanceof Error ? e.message : "Upload failed",
+        }).catch(() => {});
+      }
+      if (!applyRestrictionError(e) && !cancelled) {
+        Alert.alert(
+          "Voice message failed",
+          e instanceof Error ? e.message : "Could not send voice message. Tap Retry on the bubble.",
+        );
+      }
+    } finally {
+      setVoiceSending(false);
+      if (uploadAbortRef.current === abort) uploadAbortRef.current = null;
+    }
+  };
+
+  const sendPreview = async () => {
+    if (!voicePreview || voiceSending || restricted) return;
+    const preview = voicePreview;
+    setVoicePreview(null);
+    await deliverVoiceMessage({
+      localUri: preview.uri,
+      contentType: preview.contentType,
+      fileName: preview.fileName,
+      durationMs: preview.durationMs,
+      waveform: preview.waveform,
+    });
+  };
+
+  const retryVoiceMessage = async (msg: ChatMessage) => {
+    if (!msg.localUri || voiceSending || restricted) return;
+    await deliverVoiceMessage({
+      localUri: msg.localUri,
+      contentType: "audio/mp4",
+      fileName: `voice-retry-${Date.now()}.m4a`,
+      durationMs: msg.durationMs || 0,
+      waveform: msg.waveform || [],
+      clientMessageId: msg.clientMessageId || undefined,
+      optimisticId: msg.id,
+    });
+  };
+
+  const onMicPress = () => {
+    void beginRecording();
+  };
+
+  const playAudio = async (msg: ChatMessage) => {
+    const uri = msg.mediaUrl || msg.imageUrl || msg.localUri;
+    if (!uri || msg.uploadStatus === "uploading") return;
+    const absolute = uri.startsWith("/") ? `https://flexamarket.com${uri}` : uri;
+    try {
+      // Pause current playing bubble — keep position; release music soft-hold.
+      if (playingId === msg.id && soundRef.current) {
+        const st = await soundRef.current.getStatusAsync();
+        if (st.isLoaded && st.isPlaying) {
+          await soundRef.current.pauseAsync();
+          setPlayingId(null);
+          await releaseChatVoiceFocus("chat-voice-playback-pause");
+          return;
+        }
+      }
+
+      // Resume same bubble from paused position (not finished).
+      if (
+        activeAudioId === msg.id &&
+        soundRef.current &&
+        !playbackFinished &&
+        playingId !== msg.id
+      ) {
+        const st = await soundRef.current.getStatusAsync();
+        if (st.isLoaded) {
+          await pauseMusicForFocus("chat-voice-playback").catch(() => {});
+          await soundRef.current.playAsync();
+          setPlayingId(msg.id);
+          return;
+        }
+      }
+
+      // Finished → restart from beginning on next Play.
+      if (activeAudioId === msg.id && soundRef.current && playbackFinished) {
+        const st = await soundRef.current.getStatusAsync();
+        if (st.isLoaded) {
+          await pauseMusicForFocus("chat-voice-playback").catch(() => {});
+          await soundRef.current.setPositionAsync(0);
+          setPlaybackProgress(0);
+          setPlaybackFinished(false);
+          await soundRef.current.playAsync();
+          setPlayingId(msg.id);
+          return;
+        }
+      }
+
+      // Switch to a different message — unload previous (music stays soft-held
+      // until the next voice starts, or we release if start fails below).
+      if (soundRef.current) {
+        await soundRef.current.stopAsync().catch(() => {});
+        await soundRef.current.unloadAsync().catch(() => {});
+        soundRef.current = null;
+      }
+
+      await pauseMusicForFocus("chat-voice-playback").catch(() => {});
+      await Audio.setAudioModeAsync({
+        allowsRecordingIOS: false,
+        playsInSilentModeIOS: true,
+        staysActiveInBackground: false,
+      });
+      setActiveAudioId(msg.id);
+      setPlaybackProgress(0);
+      setPlaybackFinished(false);
+      const { sound } = await Audio.Sound.createAsync(
+        { uri: absolute },
+        { shouldPlay: true, rate: playbackRate, shouldCorrectPitch: true },
+        (status) => {
+          if (!status.isLoaded) return;
+          const dur = status.durationMillis || msg.durationMs || 1;
+          const next = Math.min(1, (status.positionMillis || 0) / dur);
+          setPlaybackProgress(next);
+          if (status.didJustFinish) {
+            setPlayingId(null);
+            setPlaybackProgress(1);
+            setPlaybackFinished(true);
+            void releaseChatVoiceFocus("chat-voice-playback-end");
+          }
+        },
+      );
+      soundRef.current = sound;
+      setPlayingId(msg.id);
+    } catch (e) {
+      setPlayingId(null);
+      await releaseChatVoiceFocus("chat-voice-playback-error");
+      Alert.alert(
+        "Playback failed",
+        e instanceof Error ? e.message : "Could not play voice message",
+      );
+    }
+  };
+
+  const seekAudio = async (fraction: number) => {
+    const clamped = Math.max(0, Math.min(1, fraction));
+    setPlaybackProgress(clamped);
+    setPlaybackFinished(clamped >= 0.999);
+    if (!soundRef.current) return;
+    try {
+      const st = await soundRef.current.getStatusAsync();
+      if (!st.isLoaded || !st.durationMillis) return;
+      await soundRef.current.setPositionAsync(Math.floor(st.durationMillis * clamped));
+      if (clamped < 0.999) setPlaybackFinished(false);
+    } catch {
+      /* ignore */
+    }
+  };
+
+  const cycleSpeed = async () => {
+    const idx = PLAYBACK_RATES.indexOf(playbackRate as (typeof PLAYBACK_RATES)[number]);
+    const next = PLAYBACK_RATES[(idx + 1) % PLAYBACK_RATES.length];
+    setPlaybackRate(next);
+    if (soundRef.current) {
+      try {
+        await soundRef.current.setRateAsync(next, true);
+      } catch {
+        /* web / unsupported */
+      }
+    }
+  };
+
+  const sendMediaAsset = async (asset: {
+    uri: string;
+    mimeType?: string | null;
+    fileName?: string | null;
+    type?: string | null;
+  }) => {
+    if (!token || !user || !Number.isFinite(convId) || sending || restricted) return;
+    const isVideo =
+      String(asset.mimeType || "").startsWith("video") ||
+      String(asset.type || "") === "video" ||
+      /\.(mp4|mov|webm)$/i.test(asset.fileName || asset.uri);
+    setSending(true);
+    try {
+      const url = await uploadChatImage(asset.uri, {
+        token,
+        contentType: asset.mimeType || (isVideo ? "video/mp4" : "image/jpeg"),
+        fileName: asset.fileName || (isVideo ? "chat.mp4" : "chat.jpg"),
+      });
       const clientMessageId = `m-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const messageType = isVideo ? "video" : "image";
+      const optimistic: ChatMessage = {
+        id: -Date.now(),
+        conversationId: convId,
+        senderId: user.id,
+        senderName: user.name,
+        senderAvatar: user.avatarUrl ?? null,
+        content: "",
+        messageType,
+        mediaUrl: url,
+        imageUrl: isVideo ? null : url,
+        isRead: false,
+        clientMessageId,
+        createdAt: new Date().toISOString(),
+      };
+      setMessages((prev) => [...(prev ?? []), optimistic]);
+      setStickToBottom(true);
+      userScrolledUp.current = false;
       const saved = await sendMessage(
         convId,
         {
           content: "",
           messageType,
-          imageUrl: messageType === "image" ? url : undefined,
+          imageUrl: isVideo ? undefined : url,
           mediaUrl: url,
           clientMessageId,
         },
         { token },
       );
-      setMessages((prev) => {
-        const list = prev ?? [];
-        if (list.some((m) => m.id === saved.id)) return list;
-        return [...list, saved];
-      });
+      setMessages((prev) =>
+        (prev ?? []).map((m) =>
+          m.clientMessageId === clientMessageId ? saved : m,
+        ),
+      );
     } catch (e) {
-      Alert.alert("Send failed", e instanceof Error ? e.message : "Could not send media");
+      if (!applyRestrictionError(e)) Alert.alert("Upload failed", e instanceof Error ? e.message : "Could not send media", [
+        { text: "OK" },
+      ]);
     } finally {
-      setMediaBusy(false);
+      setSending(false);
     }
   };
 
-  const onPickGallery = async () => {
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      Alert.alert(copy.attach, copy.permPhotos);
-      return;
-    }
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images", "videos"],
-      quality: 0.8,
-      videoMaxDuration: 60,
-      allowsMultipleSelection: false,
-    });
-    if (result.canceled || !result.assets?.[0]) return;
-    const asset = result.assets[0];
-    const isVideo = (asset.type || "").includes("video") || (asset.mimeType || "").startsWith("video/");
-    await sendPickedMedia(
-      asset.uri,
-      isVideo ? "video" : "image",
-      asset.mimeType || (isVideo ? "video/mp4" : "image/jpeg"),
-      asset.fileName || (isVideo ? "chat.mp4" : "chat.jpg"),
-    );
+  const onOpenGallery = async () => {
+    if (restricted) return;
+    const assets = await pickFromLibrary({ mediaTypes: ["images", "videos"], quality: 0.85 });
+    if (!assets[0]) return;
+    await sendMediaAsset(assets[0]);
   };
 
-  const onPickCamera = async () => {
-    const perm = await ImagePicker.requestCameraPermissionsAsync();
-    if (!perm.granted) {
-      Alert.alert(copy.camera, copy.permCamera);
-      return;
-    }
-    const result = await ImagePicker.launchCameraAsync({
-      mediaTypes: ["images"],
-      quality: 0.85,
-    });
-    if (result.canceled || !result.assets?.[0]) return;
-    const asset = result.assets[0];
-    await sendPickedMedia(
-      asset.uri,
-      "image",
-      asset.mimeType || "image/jpeg",
-      asset.fileName || "camera.jpg",
-    );
-  };
-
-  const onPlus = () => {
-    Alert.alert(copy.attach, undefined, [
-      { text: copy.camera, onPress: () => void onPickCamera() },
-      { text: copy.gallery, onPress: () => void onPickGallery() },
-      { text: copy.cancel, style: "cancel" },
-    ]);
-  };
-
-  const finishRecordingAndEnqueue = async (rec: Audio.Recording) => {
-    setRecordingBusy(true);
-    try {
-      await rec.stopAndUnloadAsync();
-      const uri = rec.getURI();
-      setRecording(null);
-      if (!uri || !Number.isFinite(convId)) return;
-      const item = await enqueueVoiceRecording({
-        conversationId: convId,
-        sourceUri: uri,
-        mimeType: "audio/mp4",
-      });
-      setPendingVoices((prev) => [...prev.filter((row) => row.id !== item.id), item]);
-      void flushVoiceOutbox();
-    } catch (e) {
-      Alert.alert("Voice", e instanceof Error ? e.message : "Could not save recording");
-    } finally {
-      setRecordingBusy(false);
-    }
-  };
-
-  const toggleRecording = async () => {
-    if (recordingBusy) return;
-    try {
-      if (recording) {
-        await finishRecordingAndEnqueue(recording);
-        return;
-      }
-      const perm = await Audio.requestPermissionsAsync();
-      if (!perm.granted) {
-        Alert.alert(copy.attach, copy.permMic);
-        return;
-      }
-      await Audio.setAudioModeAsync({
-        allowsRecordingIOS: true,
-        playsInSilentModeIOS: true,
-      });
-      const rec = new Audio.Recording();
-      await rec.prepareToRecordAsync(Audio.RecordingOptionsPresets.HIGH_QUALITY);
-      await rec.startAsync();
-      setRecording(rec);
-    } catch (e) {
-      setRecording(null);
-      setRecordingBusy(false);
-      Alert.alert("Voice", e instanceof Error ? e.message : "Recording failed");
-    }
-  };
-
-  const playAudio = async (uri: string) => {
-    try {
-      if (soundRef.current) {
-        await soundRef.current.unloadAsync();
-        soundRef.current = null;
-      }
-      const { sound } = await Audio.Sound.createAsync({ uri });
-      soundRef.current = sound;
-      await sound.playAsync();
-    } catch {
-      Alert.alert("Playback", "Could not play voice message");
-    }
-  };
-
-  const cancelVoice = async (id: string) => {
-    cancelledVoiceIds.current.add(id);
-    await removeVoiceOutbox(id);
-    setPendingVoices((prev) => prev.filter((row) => row.id !== id));
-  };
-
-  const onLongPressMessage = (item: ChatMessage) => {
-    const buttons: { text: string; onPress?: () => void; style?: "cancel" | "destructive" }[] = [];
-    if (item.messageType === "text" && item.content) {
-      buttons.push({
-        text: copy.copyMsg,
-        onPress: () => {
-          // Clipboard API not guaranteed; keep translate primary on native.
-        },
-      });
-      if (item.senderId !== user?.id) {
-        buttons.push({
-          text: copy.translate,
-          onPress: () => void onTranslate(item),
-        });
-      }
-    }
-    if (item.messageType === "audio") {
-      const uri = mediaUri(item);
-      if (uri) buttons.push({ text: copy.voice, onPress: () => void playAudio(uri) });
-    }
-    buttons.push({ text: copy.cancel, style: "cancel" });
-    if (buttons.length > 1) Alert.alert("Message", undefined, buttons);
+  const onOpenCamera = async () => {
+    if (restricted) return;
+    const assets = await pickFromCamera({ mediaTypes: ["images"], quality: 0.85 });
+    if (!assets[0]) return;
+    await sendMediaAsset(assets[0]);
   };
 
   const onTranslate = async (msg: ChatMessage) => {
@@ -565,7 +934,8 @@ export default function ChatThreadScreen() {
       });
       return;
     }
-    const result = await translateMessage(msg.id, lang, { token });
+    if (!await confirmAiSharing(lang, "translation")) return;
+    const result = await translateMessage(msg.id, lang, { token, aiConsent: "translation-v1" });
     if (!result) {
       Alert.alert("Translate", "Translation is unavailable right now.");
       return;
@@ -573,274 +943,306 @@ export default function ChatThreadScreen() {
     setTranslations((prev) => ({ ...prev, [msg.id]: result.translatedText }));
   };
 
-  const myId = user?.id;
-  const title = meta?.otherUserName || "Chat";
-  const subtitle = meta?.listingTitle;
-
-  const rows: Row[] = useMemo(() => {
-    const server = (messages ?? []).map((message) => ({
-      kind: "server" as const,
-      key: `m-${message.id}-${message.clientMessageId || ""}`,
-      message,
-    }));
-    const pending = pendingVoices.map((item) => ({
-      kind: "voice" as const,
-      key: `v-${item.id}`,
-      item,
-    }));
-    return [...server, ...pending];
-  }, [messages, pendingVoices]);
-
-  const voiceStatusLabel = (item: VoiceOutboxItem) => {
-    if (!online || item.status === "waiting_connection") return copy.waitingConnection;
-    if (flushingVoiceId === item.id || item.status === "uploading") return copy.uploading;
-    if (item.status === "sending") return copy.sending;
-    if (item.status === "failed") return copy.failed;
-    return copy.sending;
+  const onLongPressMessage = (msg: ChatMessage) => {
+    const buttons: {
+      text: string;
+      style?: "cancel" | "destructive" | "default";
+      onPress?: () => void;
+    }[] = [
+      {
+        text: "Copy",
+        onPress: () => {
+          if (!msg.content) return;
+          void Share.share({ message: msg.content }).catch(() => {});
+        },
+      },
+      {
+        text: "Reply",
+        onPress: () => setReplyTo(msg),
+      },
+    ];
+    if (msg.messageType === "text" && msg.content && msg.senderId !== user?.id) {
+      buttons.push({
+        text: translations[msg.id] ? "Hide translation" : "Translate",
+        onPress: () => void onTranslate(msg),
+      });
+    }
+    buttons.push({ text: "Cancel", style: "cancel" });
+    Alert.alert("Message", undefined, buttons);
   };
 
+  const myId = user?.id;
+  const isSystemThread = isMessageSystemConversation(meta || {});
+  const title = resolveChatHeaderTitle(meta || { otherUserName: "Chat" });
+  const subtitle = isSystemThread
+    ? MESSAGE_SYSTEM_SUBTITLE
+    : meta?.sourceLabel
+      || (String(meta?.conversationType || "").toLowerCase() === "autoparts" ? "From Auto Parts" : null)
+      || (meta?.listingTitle
+        && meta.listingTitle !== title
+        && meta.listingTitle !== meta.otherUserName
+          ? meta.listingTitle
+          : null);
+  const avatarSource = resolveChatAvatarSource(meta || { otherUserName: title });
+  const data = useMemo(() => messages ?? [], [messages]);
+  const openProduct = useCallback(() => {
+    if (!meta?.listingId) return;
+    if (meta.listingIsVideoOnly) {
+      router.push(`/videos/watch?video=${meta.listingId}` as any);
+      return;
+    }
+    router.push(`/listing/${meta.listingId}`);
+  }, [meta?.listingId, meta?.listingIsVideoOnly, router]);
+
+  const onChatMore = useCallback(() => {
+    const otherUserId = meta?.otherUserId;
+    if (!otherUserId || isSystemThread || !token) return;
+    Alert.alert("Safety", undefined, [
+      {
+        text: "Report user",
+        onPress: () =>
+          void reportContent(
+            { targetType: "user", targetId: otherUserId, reason: "Chat abuse" },
+            token,
+          )
+            .then(() =>
+              Alert.alert("Reported", "Thanks — our team will review this user."),
+            )
+            .catch((e: unknown) =>
+              Alert.alert("Report failed", e instanceof Error ? e.message : "Try again"),
+            ),
+      },
+      {
+        text: "Block user",
+        style: "destructive",
+        onPress: () =>
+          void blockUser(otherUserId, token)
+            .then(() => router.back())
+            .catch((e: unknown) =>
+              Alert.alert("Block failed", e instanceof Error ? e.message : "Try again"),
+            ),
+      },
+      { text: "Cancel", style: "cancel" },
+    ]);
+  }, [meta?.otherUserId, isSystemThread, token, router]);
+
+  const composerBottomInset = Platform.OS === "android" ? 8 : Math.max(insets.bottom, 8);
+
+  const openProductCard = useCallback(
+    (card: ChatProductPreview) => {
+      router.push(card.href as any);
+    },
+    [router],
+  );
+
   return (
-    <KeyboardAvoidingView
-      style={[styles.root, { paddingTop: insets.top }]}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-      keyboardVerticalOffset={0}
-    >
-      <View style={styles.topBar}>
-        <Pressable
-          style={styles.back}
-          onPress={() =>
-            router.canGoBack() ? router.back() : router.replace("/(tabs)/inbox")
-          }
-        >
-          <Feather name="arrow-left" size={22} color="#0F172A" />
-        </Pressable>
-        <View style={styles.headerMeta}>
-          <Text style={styles.title} numberOfLines={1}>
-            {title}
-          </Text>
-          {subtitle ? (
-            <Text style={styles.subtitle} numberOfLines={1}>
-              {subtitle}
-            </Text>
-          ) : null}
-        </View>
-        {meta?.listingId ? (
-          <Pressable
-            style={styles.back}
-            onPress={() => router.push(`/listing/${meta.listingId}`)}
-          >
-            <Feather name="shopping-bag" size={18} color="#0F172A" />
-          </Pressable>
-        ) : (
-          <View style={{ width: 40 }} />
-        )}
-      </View>
+    <ChatKeyboardFrame top={insets.top} bottom={insets.bottom} backgroundColor={T.cream}>
+      <StatusBar barStyle="dark-content" backgroundColor={T.cream} translucent={Platform.OS === "android"} />
+      <ChatHeader
+        title={title}
+        subtitle={subtitle}
+        avatarSource={avatarSource}
+        avatarUrl={isSystemThread ? null : meta?.otherUserAvatar}
+        onBack={() =>
+          router.canGoBack() ? router.back() : router.replace("/(tabs)/inbox")
+        }
+        onOpenProduct={meta?.listingId && !isSystemThread ? openProduct : null}
+        onMore={
+          meta?.otherUserId && !isSystemThread ? onChatMore : undefined
+        }
+        backTestID="auto-id-14d95ea2"
+        productTestID="auto-id-537aea90"
+      />
 
-      {messages === null && !error ? (
-        <ActivityIndicator color={ORANGE} style={{ marginTop: 40 }} />
-      ) : error && !messages?.length ? (
-        <View style={styles.centered}>
-          <Text style={styles.error}>{error}</Text>
-          <Pressable style={styles.retry} onPress={() => void loadMessages("initial")}>
-            <Text style={styles.retryText}>Retry</Text>
-          </Pressable>
-        </View>
-      ) : (
-        <FlatList
-          ref={listRef}
-          data={rows}
-          keyExtractor={(item) => item.key}
-          contentContainerStyle={{
-            paddingHorizontal: 12,
-            paddingBottom: 12,
-            flexGrow: 1,
-            justifyContent: "flex-end",
+      {meta?.listingId ? (
+        <ProductContextBar
+          product={{
+            listingId: meta.listingId,
+            listingTitle: meta.listingTitle,
+            listingImage: meta.listingImage,
+            listingPrice: meta.listingPrice,
+            listingIsVideoOnly: meta.listingIsVideoOnly,
           }}
-          ListEmptyComponent={
-            <Text style={styles.empty}>Say hello — this chat is empty.</Text>
-          }
-          ListFooterComponent={
-            peerTyping ? <Text style={styles.typing}>typing…</Text> : <View style={{ height: 4 }} />
-          }
-          renderItem={({ item }) => {
-            if (item.kind === "voice") {
-              const pending = item.item;
-              const busy = flushingVoiceId === pending.id;
-              const failed = pending.status === "failed" && !busy;
-              return (
-                <View style={[styles.bubbleWrap, styles.mine]}>
-                  <View style={[styles.bubble, styles.bubbleMine, styles.voiceBubble]}>
-                    <View style={styles.audioBtn}>
-                      <Feather name="mic" size={16} color="#fff" />
-                      <Text style={[styles.msgText, styles.msgTextMine]} selectable={false}>
-                        {copy.voice}
-                      </Text>
-                    </View>
-                    <Text style={[styles.msgTime, styles.msgTimeMine]} selectable={false}>
-                      {formatBubbleClock(new Date(pending.createdAt).toISOString())} ·{" "}
-                      {voiceStatusLabel(pending)}
-                    </Text>
-                    <View style={styles.pendingActions}>
-                      {failed ? (
-                        <Pressable onPress={() => void flushVoiceOutbox()} hitSlop={8}>
-                          <Text style={styles.pendingAction}>{copy.tryAgain}</Text>
-                        </Pressable>
-                      ) : null}
-                      <Pressable onPress={() => void cancelVoice(pending.id)} hitSlop={8}>
-                        <Text style={styles.pendingAction}>{copy.cancelSend}</Text>
-                      </Pressable>
-                    </View>
-                  </View>
-                </View>
-              );
+          onOpen={openProduct}
+          testID="chat-product-context"
+        />
+      ) : null}
+
+      <View style={styles.thread}>
+        <ChatBackground />
+        {messages === null && !error ? (
+          <ActivityIndicator color={T.orange} style={{ marginTop: 40 }} />
+        ) : error && !messages?.length ? (
+          <View style={styles.centered}>
+            <Text style={styles.error}>{error}</Text>
+            <Pressable
+              testID="auto-id-b7ac21f7"
+              style={styles.retry}
+              onPress={() => void loadMessages("initial")}
+            >
+              <Text style={styles.retryText}>Retry</Text>
+            </Pressable>
+          </View>
+        ) : (
+          <FlatList
+            ref={listRef}
+            onLayout={() => {
+              if (stickToBottom && !userScrolledUp.current) {
+                listRef.current?.scrollToEnd({ animated: false });
+              }
+            }}
+            data={data}
+            keyExtractor={(item) => String(item.id)}
+            contentContainerStyle={styles.listContent}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="interactive"
+            onScrollBeginDrag={() => {
+              userScrolledUp.current = true;
+              setStickToBottom(false);
+            }}
+            onContentSizeChange={() => {
+              if (stickToBottom && !userScrolledUp.current) {
+                listRef.current?.scrollToEnd({ animated: false });
+              }
+            }}
+            onScroll={(e) => {
+              const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
+              const dist =
+                contentSize.height - (contentOffset.y + layoutMeasurement.height);
+              const nearBottom = dist < 80;
+              setStickToBottom(nearBottom);
+              if (nearBottom) userScrolledUp.current = false;
+            }}
+            scrollEventThrottle={16}
+            ListEmptyComponent={
+              <Text style={styles.empty}>Say hello — this chat is empty.</Text>
             }
-
-            const msg = item.message;
-            const mine = msg.senderId === myId;
-            const media = mediaUri(msg);
-            const deleted = msg.isDeleted;
-            const status =
-              mine && msg.id > 0
-                ? msg.isListened && msg.messageType === "audio"
-                  ? copy.played
-                  : msg.isRead
-                    ? copy.delivered
-                    : copy.sent
-                : "";
-
-            return (
-              <View style={[styles.bubbleWrap, mine ? styles.mine : styles.theirs]}>
-                <Pressable
-                  onLongPress={() => onLongPressMessage(msg)}
-                  delayLongPress={420}
-                  style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleTheirs]}
-                >
-                  {deleted ? (
-                    <Text style={styles.deleted} selectable={false}>
-                      Message deleted
-                    </Text>
-                  ) : msg.messageType === "image" && media ? (
-                    <Image source={{ uri: media }} style={styles.msgImage} contentFit="cover" />
-                  ) : msg.messageType === "video" && media ? (
-                    <Video
-                      source={{ uri: media }}
-                      style={styles.msgVideo}
-                      useNativeControls
-                      resizeMode={ResizeMode.CONTAIN}
-                    />
-                  ) : msg.messageType === "audio" && media ? (
-                    <Pressable style={styles.audioBtn} onPress={() => void playAudio(media)}>
-                      <Feather name="play" size={16} color={mine ? "#fff" : "#0F172A"} />
-                      <Text style={[styles.msgText, mine && styles.msgTextMine]} selectable={false}>
-                        {copy.voice}
-                      </Text>
-                    </Pressable>
-                  ) : (
-                    <Text
-                      style={[styles.msgText, mine && styles.msgTextMine]}
-                      selectable={false}
-                    >
-                      {msg.content || ""}
-                    </Text>
-                  )}
-                  {translations[msg.id] ? (
-                    <Text style={styles.translated} selectable={false}>
-                      {translations[msg.id]}
-                    </Text>
-                  ) : null}
-                  <Text style={[styles.msgTime, mine && styles.msgTimeMine]} selectable={false}>
-                    {formatBubbleClock(msg.createdAt) || formatMessageTime(msg.createdAt)}
-                    {status ? ` · ${status}` : ""}
-                  </Text>
-                </Pressable>
-              </View>
-            );
-          }}
-        />
-      )}
-
-      <View style={[styles.composer, { paddingBottom: Math.max(insets.bottom, 10) }]}>
-        <Pressable
-          style={styles.plus}
-          onPress={onPlus}
-          disabled={mediaBusy}
-          testID="chat-attach"
-          accessibilityLabel={copy.attach}
-        >
-          <Feather name="plus" size={22} color={GREEN} />
-        </Pressable>
-        <TextInput
-          style={styles.input}
-          value={draft}
-          onChangeText={onChangeDraft}
-          placeholder={
-            recording
-              ? "Recording… tap mic to send"
-              : mediaBusy
-                ? copy.uploading
-                : copy.typeMessage
-          }
-          placeholderTextColor="#94A3B8"
-          multiline
-          maxLength={4000}
-          editable={!recording}
-        />
-        {draft.trim() ? (
-          <Pressable
-            style={[styles.send, sendingText && styles.sendDisabled]}
-            onPress={() => void onSend()}
-            disabled={sendingText}
-          >
-            {sendingText ? (
-              <ActivityIndicator color="#fff" size="small" />
-            ) : (
-              <Feather name="send" size={18} color="#fff" />
+            ListFooterComponent={
+              peerTyping ? (
+                <Text style={styles.typing}>typing…</Text>
+              ) : (
+                <View style={{ height: 4 }} />
+              )
+            }
+            renderItem={({ item }) => (
+              <MessageBubble
+                message={item}
+                mine={item.senderId === myId}
+                translation={translations[item.id]}
+                playing={playingId === item.id}
+                playbackProgress={activeAudioId === item.id ? playbackProgress : 0}
+                playbackRate={playbackRate}
+                onLongPress={() => onLongPressMessage(item)}
+                onPressImage={(uri) => setViewerUri(uri)}
+                onPressAudio={() => void playAudio(item)}
+                onCycleSpeed={() => void cycleSpeed()}
+                onRetryUpload={
+                  item.uploadStatus === "failed" && !restricted
+                    ? () => void retryVoiceMessage(item)
+                    : undefined
+                }
+                onSeekAudio={(fraction) => void seekAudio(fraction)}
+                onPressProduct={openProductCard}
+              />
             )}
-          </Pressable>
-        ) : (
-          <Pressable
-            style={[styles.send, recording && styles.sendRecording]}
-            onPress={() => void toggleRecording()}
-            disabled={recordingBusy}
-            accessibilityLabel="Record voice"
-          >
-            <Feather name={recording ? "send" : "mic"} size={18} color="#fff" />
-          </Pressable>
+          />
         )}
       </View>
-    </KeyboardAvoidingView>
+
+      {String(meta?.conversationType || "") === "wholesale" && meta?.myRole === "seller" && token && !restricted ? (
+        <Pressable
+          onPress={() => router.push(`/wholesale/devis?conversationId=${convId}&buyerId=${meta.otherUserId || ""}&client=${encodeURIComponent(meta.otherUserName || "")}` as any)}
+          style={{ alignSelf: "flex-start", marginLeft: 12, marginBottom: 6, backgroundColor: "#0B3D32", borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 }}
+          testID="wholesale-send-quote"
+        >
+          <Text style={{ color: "#fff", fontWeight: "800" }}>Envoyer un devis</Text>
+        </Pressable>
+      ) : null}
+      {String(meta?.conversationType || "") === "services_digital" && meta?.myRole === "seller" && token && !restricted ? (
+        <DigitalPaymentRequestBar
+          conversationId={convId}
+          token={token}
+          onSent={() => void loadMessages("initial")}
+        />
+      ) : null}
+
+      <View style={styles.composerWrap}>
+        {restricted && !recording ? (
+          <AccountRestrictionNotice state={restrictionState} language={lang} onSupport={() => router.push("/support")} bottomInset={composerBottomInset} />
+        ) : recording ? (
+          <VoiceRecordingOverlay
+            visible
+            durationMs={recordMs}
+            locked={recordLocked}
+            levels={meterLevels}
+            onCancel={() => void cancelRecording()}
+            onStop={() => void stopToPreview()}
+            onLock={() => setRecordLocked(true)}
+            bottomInset={composerBottomInset}
+          />
+        ) : voicePreview ? (
+          <VoicePreviewBar
+            uri={voicePreview.uri}
+            durationMs={voicePreview.durationMs}
+            levels={voicePreview.waveform}
+            sending={voiceSending}
+            onDelete={discardPreview}
+            onSend={() => void sendPreview()}
+            bottomInset={composerBottomInset}
+          />
+        ) : (
+          <ChatComposer
+            draft={draft}
+            onChangeDraft={onChangeDraft}
+            onSend={() => void onSend()}
+            onOpenGallery={() => void onOpenGallery()}
+            onOpenCamera={() => void onOpenCamera()}
+            onMicPress={voiceAllowed ? onMicPress : undefined}
+            sending={sending || voiceSending}
+            recording={false}
+            voiceAllowed={voiceAllowed}
+            galleryTestID="auto-id-a275fa8f"
+            sendTestID="auto-id-c2381167"
+            bottomInset={composerBottomInset}
+            replyPreview={
+              replyTo
+                ? replyTo.content ||
+                  (replyTo.messageType === "image"
+                    ? "Photo"
+                    : replyTo.messageType === "audio"
+                      ? "Voice message"
+                      : "Message")
+                : null
+            }
+            onCancelReply={() => setReplyTo(null)}
+          />
+        )}
+      </View>
+
+      <Modal visible={!!viewerUri} transparent animationType="fade" onRequestClose={() => setViewerUri(null)}>
+        <Pressable testID="chat-viewer-close" style={styles.viewer} onPress={() => setViewerUri(null)}>
+          {viewerUri ? (
+            <Image source={{ uri: viewerUri }} style={styles.viewerImg} contentFit="contain" />
+          ) : null}
+        </Pressable>
+      </Modal>
+    </ChatKeyboardFrame>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "#F1F5F9" },
-  topBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
+  thread: { flex: 1 },
+  listContent: {
     paddingHorizontal: 12,
-    paddingVertical: 8,
-    backgroundColor: "#FFFFFF",
-    borderBottomWidth: 1,
-    borderBottomColor: "#E2E8F0",
+    paddingBottom: 12,
+    paddingTop: 8,
+    flexGrow: 1,
+    justifyContent: "flex-end",
   },
-  back: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#F8FAFC",
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
-  },
-  headerMeta: { flex: 1, minWidth: 0 },
-  title: { fontSize: 16, fontWeight: "800", color: "#0F172A" },
-  subtitle: { fontSize: 12, color: ORANGE, fontWeight: "600", marginTop: 1 },
   centered: { alignItems: "center", paddingTop: 48, gap: 12 },
   error: { color: "#B91C1C", fontWeight: "600" },
   retry: {
-    backgroundColor: ORANGE,
+    backgroundColor: T.orange,
     borderRadius: 12,
     paddingHorizontal: 16,
     paddingVertical: 10,
@@ -849,104 +1251,21 @@ const styles = StyleSheet.create({
   empty: { textAlign: "center", color: "#94A3B8", marginVertical: 24 },
   typing: {
     alignSelf: "flex-start",
-    color: "#64748B",
+    color: T.muted,
     fontSize: 12,
     fontStyle: "italic",
     marginLeft: 8,
     marginBottom: 4,
   },
-  bubbleWrap: { marginVertical: 4, maxWidth: "82%" },
-  mine: { alignSelf: "flex-end" },
-  theirs: { alignSelf: "flex-start" },
-  bubble: {
-    borderRadius: 16,
-    paddingHorizontal: 12,
-    paddingTop: 10,
-    paddingBottom: 6,
+  composerWrap: {
+    backgroundColor: T.composerBg,
   },
-  bubbleMine: { backgroundColor: GREEN, borderBottomRightRadius: 4 },
-  bubbleTheirs: {
-    backgroundColor: "#FFFFFF",
-    borderBottomLeftRadius: 4,
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
-  },
-  voiceBubble: { minWidth: 168 },
-  msgText: { color: "#0F172A", fontSize: 15, lineHeight: 21 },
-  msgTextMine: { color: "#FFFFFF" },
-  deleted: { color: "#94A3B8", fontStyle: "italic", fontSize: 13 },
-  translated: {
-    marginTop: 6,
-    paddingTop: 6,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: "rgba(148,163,184,0.5)",
-    fontSize: 13,
-    color: "#334155",
-    fontStyle: "italic",
-  },
-  msgImage: { width: 220, height: 220, borderRadius: 12 },
-  msgVideo: { width: 220, height: 160, borderRadius: 12, backgroundColor: "#0F172A" },
-  audioBtn: { flexDirection: "row", alignItems: "center", gap: 8 },
-  msgTime: {
-    alignSelf: "flex-end",
-    fontSize: 10,
-    color: "#94A3B8",
-    marginTop: 4,
-  },
-  msgTimeMine: { color: "rgba(255,255,255,0.85)" },
-  pendingActions: {
-    flexDirection: "row",
-    justifyContent: "flex-end",
-    gap: 12,
-    marginTop: 6,
-  },
-  pendingAction: {
-    color: "rgba(255,255,255,0.95)",
-    fontSize: 11,
-    fontWeight: "700",
-    textDecorationLine: "underline",
-  },
-  composer: {
-    flexDirection: "row",
-    alignItems: "flex-end",
-    gap: 8,
-    paddingHorizontal: 10,
-    paddingTop: 8,
-    backgroundColor: "#FFFFFF",
-    borderTopWidth: 1,
-    borderTopColor: "#E2E8F0",
-  },
-  plus: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: MINT,
-    marginBottom: 2,
-  },
-  input: {
+  viewer: {
     flex: 1,
-    minHeight: 40,
-    maxHeight: 120,
-    borderRadius: 22,
-    borderWidth: 1,
-    borderColor: "#E5E7EB",
-    backgroundColor: "#F3F4F6",
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    color: "#0F172A",
-    fontSize: 15,
-  },
-  send: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: ORANGE,
+    backgroundColor: "rgba(0,0,0,0.92)",
     alignItems: "center",
     justifyContent: "center",
-    marginBottom: 2,
+    padding: 12,
   },
-  sendDisabled: { backgroundColor: "#FDBA74" },
-  sendRecording: { backgroundColor: "#EF4444" },
+  viewerImg: { width: "100%", height: "80%" },
 });

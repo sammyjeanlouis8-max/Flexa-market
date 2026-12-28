@@ -1,47 +1,39 @@
 /**
- * Native multi-step checkout:
- * 1) Shipping address  2) Shipping method  3) Payment (wallet / Card FM)  4) Place order
- * Uses POST /api/cart/checkout — same wallet-only rules as the website.
+ * Native cart checkout — Stripe card only (no Wallet / FM Card / MonCash).
+ * Multi-item carts check out one listing at a time via /stripe-checkout
+ * (honest sequential Stripe — no multi-listing session).
  */
 import { Feather } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo } from "react";
 import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { AppHeader } from "@/components/shell/AppHeader";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
-import { useMarketplace } from "@/context/MarketplaceContext";
-import {
-  calculateDeliveryPrice,
-  cartCheckout,
-  cartHasDominicanItems,
-  fetchUserAddresses,
-  fetchWalletBalance,
-  persistCheckoutAddress,
-  type CheckoutOrder,
-} from "@/lib/checkoutApi";
-
-type Step = "address" | "shipping" | "payment" | "review";
-
-const STEPS: Step[] = ["address", "shipping", "payment", "review"];
+import { useLanguage } from "@/context/LanguageContext";
+import colors from "@/constants/colors";
+import { beginOtaBusy, endOtaBusy } from "@/lib/otaBusyGate";
+import { cartTotalsByCurrency, formatCompactAmount } from "@/lib/flexaCurrency";
 
 export default function CheckoutScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { ids } = useLocalSearchParams<{ ids?: string }>();
   const { token, user } = useAuth();
-  const { country } = useMarketplace();
-  const { items, removeItem, clearCart } = useCart();
+  const { items } = useCart();
+  const { t } = useLanguage();
+
+  useEffect(() => {
+    beginOtaBusy("checkout");
+    return () => endOtaBusy("checkout");
+  }, []);
 
   const selectedIds = useMemo(() => {
     if (!ids) return new Set(items.map((i) => i.listingId));
@@ -58,622 +50,252 @@ export default function CheckoutScreen() {
     [items, selectedIds],
   );
 
-  const [step, setStep] = useState<Step>("address");
-  const [name, setName] = useState(user?.name ?? "");
-  const [phone, setPhone] = useState(user?.phone ?? "");
-  const [city, setCity] = useState(user?.city ?? user?.location ?? "");
-  const [street, setStreet] = useState("");
-  const [region, setRegion] = useState("");
-  const [deliveryMethod, setDeliveryMethod] = useState<"motorcycle" | "car">(
-    "motorcycle",
-  );
-  const [deliveryTotal, setDeliveryTotal] = useState(0);
-  const [deliveryLoading, setDeliveryLoading] = useState(false);
-  const [walletAvailable, setWalletAvailable] = useState<number | null>(null);
-  const [walletLoading, setWalletLoading] = useState(false);
-  const [error, setError] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-  const submitLock = useRef(false);
-
-  const subtotal = useMemo(
-    () =>
-      Math.round(
-        checkoutItems.reduce((s, i) => s + i.price * i.quantity, 0) * 100,
-      ) / 100,
+  const currencyTotals = useMemo(
+    () => cartTotalsByCurrency(checkoutItems),
     [checkoutItems],
   );
-  const referralFee =
-    (user as { referredByUserId?: number } | null)?.referredByUserId &&
-    subtotal > 14.99
-      ? 0.5
-      : 0;
-  const estimatedTotal =
-    Math.round((subtotal + deliveryTotal + referralFee) * 100) / 100;
 
-  const hasDominican = cartHasDominicanItems(checkoutItems);
-  const stepIndex = STEPS.indexOf(step);
-
-  // Prefill from saved addresses
-  useEffect(() => {
-    if (!token) return;
-    let cancelled = false;
-    (async () => {
-      const { defaultAddress } = await fetchUserAddresses({ token });
-      if (cancelled || !defaultAddress) return;
-      setName((v) => v || defaultAddress.fullName);
-      setPhone((v) => v || defaultAddress.phone);
-      setCity((v) => v || defaultAddress.city);
-      setStreet((v) => v || defaultAddress.street || "");
-      setRegion((v) => v || defaultAddress.region || "");
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [token]);
-
-  // Wallet balance for payment step
-  useEffect(() => {
-    if (!token || (step !== "payment" && step !== "review")) return;
-    let cancelled = false;
-    setWalletLoading(true);
-    fetchWalletBalance({ token })
-      .then((w) => {
-        if (!cancelled) setWalletAvailable(w.availableUsd);
-      })
-      .catch(() => {
-        if (!cancelled) setWalletAvailable(null);
-      })
-      .finally(() => {
-        if (!cancelled) setWalletLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [token, step]);
-
-  const quoteDelivery = useCallback(async () => {
-    if (!token || !city.trim() || checkoutItems.length === 0) {
-      setDeliveryTotal(0);
+  const payItem = (listingId: number, quantity: number) => {
+    if (!token || !user) {
+      router.push("/auth/login");
       return;
     }
-    setDeliveryLoading(true);
-    try {
-      // One quote per seller group (first item’s city as pickup), same UX as website.
-      const bySeller = new Map<number, typeof checkoutItems>();
-      for (const item of checkoutItems) {
-        const g = bySeller.get(item.sellerId) ?? [];
-        g.push(item);
-        bySeller.set(item.sellerId, g);
-      }
-      let total = 0;
-      for (const group of bySeller.values()) {
-        const head = group[0];
-        const sellerCity = head.city?.trim() || "Port-au-Prince";
-        const listingCountry = head.country || country || "Haiti";
-        try {
-          const quote = await calculateDeliveryPrice(
-            {
-              sellerCity,
-              buyerCity: city.trim(),
-              country: listingCountry,
-              method: deliveryMethod,
-              listingPriceUsd: head.price,
-            },
-            { token },
-          );
-          total += quote.feeUsd;
-        } catch {
-          /* preview optional — server recalculates on submit */
-        }
-      }
-      setDeliveryTotal(Math.round(total * 100) / 100);
-    } finally {
-      setDeliveryLoading(false);
+    if (!Number.isSafeInteger(quantity) || quantity < 1) {
+      return;
     }
-  }, [token, city, checkoutItems, country, deliveryMethod]);
-
-  useEffect(() => {
-    if (step === "shipping" || step === "review" || step === "payment") {
-      void quoteDelivery();
-    }
-  }, [step, quoteDelivery]);
-
-  useEffect(() => {
-    if (!token) {
-      router.replace("/auth/login");
-    }
-  }, [token, router]);
-
-  useEffect(() => {
-    if (checkoutItems.length === 0) {
-      router.replace("/cart");
-    }
-  }, [checkoutItems.length, router]);
-
-  const validateAddress = () => {
-    if (!name.trim() || !phone.trim() || !city.trim()) {
-      setError("Full name, phone, and city are required.");
-      return false;
-    }
-    setError("");
-    return true;
+    router.push({
+      pathname: "/stripe-checkout",
+      params: {
+        listingId: String(listingId),
+        quantity: String(quantity),
+      },
+    });
   };
 
-  const goNext = () => {
-    if (step === "address" && !validateAddress()) return;
-    if (hasDominican) {
-      setError(
-        "Dominican Republic items require individual listing checkout.",
-      );
-      return;
-    }
-    const next = STEPS[stepIndex + 1];
-    if (next) setStep(next);
-  };
-
-  const goBack = () => {
-    setError("");
-    if (stepIndex === 0) {
-      router.back();
-      return;
-    }
-    setStep(STEPS[stepIndex - 1]);
-  };
-
-  const placeOrder = async () => {
-    if (submitLock.current || submitting || !token) return;
-    if (!validateAddress()) {
-      setStep("address");
-      return;
-    }
-    if (hasDominican) {
-      setError(
-        "Dominican Republic items require individual listing checkout.",
-      );
-      return;
-    }
-    submitLock.current = true;
-    setSubmitting(true);
-    setError("");
-    try {
-      const result = await cartCheckout(
-        {
-          items: checkoutItems.map((i) => ({
-            listingId: i.listingId,
-            quantity: i.quantity,
-          })),
-          shippingName: name.trim(),
-          shippingPhone: phone.trim(),
-          shippingStreet: street.trim() || null,
-          shippingCity: city.trim(),
-          shippingRegion: region.trim() || null,
-          paymentMethod: "wallet",
-          deliveryMethod,
-        },
-        { token },
-      );
-      if (!result.ok) {
-        if (result.code === "DOMINICAN_ITEM_CHECKOUT_REQUIRED") {
-          setError(
-            result.error ||
-              "Dominican listings must be purchased on the product page.",
-          );
-        } else {
-          setError(result.error || "Checkout failed. Try again.");
-        }
-        return;
-      }
-      void persistCheckoutAddress(
-        { token },
-        {
-          fullName: name.trim(),
-          phone: phone.trim(),
-          street: street.trim(),
-          city: city.trim(),
-          region: region.trim() || "N/A",
-          country: user?.country || country || "Haiti",
-        },
-      );
-      // Remove purchased lines (or clear if all selected)
-      const purchased = new Set(checkoutItems.map((i) => i.listingId));
-      if (purchased.size >= items.length) clearCart();
-      else for (const id of purchased) removeItem(id);
-
-      const orders: CheckoutOrder[] = result.orders ?? [];
+  // Single selected item → jump straight to Stripe with quantity preserved
+  useEffect(() => {
+    if (checkoutItems.length === 1 && token && user) {
+      const item = checkoutItems[0];
       router.replace({
-        pathname: "/checkout-success",
+        pathname: "/stripe-checkout",
         params: {
-          orders: JSON.stringify(orders),
-          deliveryTotal: String(result.deliveryTotal ?? deliveryTotal),
+          listingId: String(item.listingId),
+          quantity: String(item.quantity),
         },
       });
-    } catch {
-      setError("Network error. Check your connection and try again.");
-    } finally {
-      setSubmitting(false);
-      submitLock.current = false;
     }
-  };
-
-  const stepLabel =
-    step === "address"
-      ? "Shipping address"
-      : step === "shipping"
-        ? "Shipping method"
-        : step === "payment"
-          ? "Payment"
-          : "Review & confirm";
+  }, [checkoutItems, token, user, router]);
 
   return (
-    <KeyboardAvoidingView
-      style={[styles.root, { paddingTop: insets.top }]}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-    >
-      <View style={styles.topBar}>
-        <Pressable style={styles.iconBtn} onPress={goBack}>
-          <Feather name="arrow-left" size={22} color="#0F172A" />
-        </Pressable>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.topTitle}>Checkout</Text>
-          <Text style={styles.topSub}>
-            Step {stepIndex + 1} of {STEPS.length} · {stepLabel}
-          </Text>
+    <View style={styles.root} testID="checkout-stripe-only">
+      <AppHeader
+        title={t("market_checkoutTitle")}
+        showBack
+        showMenu={false}
+        showBell={false}
+        showCart={false}
+        showProfile={false}
+        onBack={() => (router.canGoBack() ? router.back() : router.replace("/cart"))}
+      />
+
+      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 24 }}>
+        {checkoutItems.length > 0 ? (
+          <View style={styles.heroCard}>
+            <View style={styles.heroDecorA} />
+            <View style={styles.heroDecorB} />
+            <Text style={styles.heroEyebrow}>{t("market_orderSummary")}</Text>
+            {currencyTotals.map((row) => (
+              <Text key={row.currency} style={styles.heroTotal} testID={`checkout-total-${row.currency}`}>
+                {formatCompactAmount(row.total, row.currency)}
+              </Text>
+            ))}
+            <Text style={styles.heroMeta}>
+              {checkoutItems.length} {checkoutItems.length === 1 ? t("market_checkoutOne") : t("market_checkoutMany")}
+            </Text>
+          </View>
+        ) : null}
+
+        <View style={styles.trustStrip}>
+          <Feather name="lock" size={14} color={colors.flexaEmerald} />
+          <Text style={styles.trustText}>{t("cart_secureStripe")}</Text>
+          <Feather name="shield" size={14} color={colors.flexaGreen} />
         </View>
-      </View>
 
-      <View style={styles.progress}>
-        {STEPS.map((s, i) => (
-          <View
-            key={s}
-            style={[
-              styles.progressDot,
-              i <= stepIndex && styles.progressDotOn,
-            ]}
-          />
-        ))}
-      </View>
+        <View style={styles.sectionCard}>
+          <View style={styles.sectionHeader}>
+            <View style={styles.sectionIcon}>
+              <Feather name="credit-card" size={16} color={colors.flexaGreen} />
+            </View>
+            <Text style={styles.sectionTitle}>{t("market_checkoutHow")}</Text>
+          </View>
+          <Text style={styles.bannerText}>{t("market_checkoutSequentialNote")}</Text>
 
-      <ScrollView
-        contentContainerStyle={{
-          padding: 16,
-          paddingBottom: 120,
-          gap: 14,
-        }}
-        keyboardShouldPersistTaps="handled"
-      >
-        <View style={styles.summaryCard}>
-          <Text style={styles.sectionLabel}>Order</Text>
-          <Text style={styles.summaryLine}>
-            {checkoutItems.length} item(s) · ${subtotal.toFixed(2)}
-          </Text>
-          {checkoutItems.slice(0, 4).map((i) => (
-            <Text key={i.listingId} style={styles.itemLine} numberOfLines={1}>
-              {i.quantity}× {i.title}
-            </Text>
-          ))}
-          {checkoutItems.length > 4 ? (
-            <Text style={styles.itemLine}>
-              +{checkoutItems.length - 4} more
-            </Text>
+          {checkoutItems.length > 1 ? (
+            <View style={styles.multiHint} testID="checkout-multi-item-hint">
+              <Feather name="info" size={14} color="#B45309" />
+              <Text style={styles.multiHintText}>
+                {`${t("market_checkoutMultiItemHint")} (${checkoutItems.length})`}
+              </Text>
+            </View>
           ) : null}
+
+          {checkoutItems.length === 0 ? (
+            <Text style={styles.empty}>{t("market_checkoutEmpty")}</Text>
+          ) : (
+            checkoutItems.map((item, index) => (
+              <View key={item.listingId} style={styles.itemCard}>
+                <View style={styles.itemDetails}>
+                  <View style={styles.itemIndex}>
+                    <Text style={styles.itemIndexText}>{index + 1}</Text>
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={styles.itemTitle} numberOfLines={2}>
+                      {item.title}
+                    </Text>
+                    <Text style={styles.itemMeta}>
+                      {t("market_qty")} {item.quantity}
+                      {" · "}
+                      {formatCompactAmount(
+                        Number(item.price) * item.quantity,
+                        item.currency || "USD",
+                      )}
+                    </Text>
+                  </View>
+                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t("market_payWithCard") + " · " + item.title}
+                  style={styles.payBtn}
+                  onPress={() => payItem(item.listingId, item.quantity)}
+                  testID={`checkout-pay-${item.listingId}`}
+                >
+                  <Text style={styles.payBtnText}>{t("market_payWithCard")}</Text>
+                </Pressable>
+              </View>
+            ))
+          )}
         </View>
-
-        {step === "address" ? (
-          <View style={styles.block}>
-            <Text style={styles.sectionLabel}>Shipping address</Text>
-            {(
-              [
-                ["Full name *", name, setName, "name"],
-                ["Phone *", phone, setPhone, "phone-pad"],
-                ["City *", city, setCity, "default"],
-                ["Street (optional)", street, setStreet, "default"],
-                ["Region (optional)", region, setRegion, "default"],
-              ] as const
-            ).map(([label, value, setter, keyboard]) => (
-              <View key={label} style={styles.field}>
-                <Text style={styles.fieldLabel}>{label}</Text>
-                <TextInput
-                  value={value}
-                  onChangeText={setter}
-                  placeholder={label.replace(" *", "")}
-                  placeholderTextColor="#94A3B8"
-                  keyboardType={keyboard === "phone-pad" ? "phone-pad" : "default"}
-                  autoCapitalize={keyboard === "phone-pad" ? "none" : "words"}
-                  style={styles.input}
-                />
-              </View>
-            ))}
-          </View>
-        ) : null}
-
-        {step === "shipping" ? (
-          <View style={styles.block}>
-            <Text style={styles.sectionLabel}>Shipping method</Text>
-            <Text style={styles.hint}>
-              Delivery to {city.trim() || "your city"} · {country}
-            </Text>
-            {(
-              [
-                ["motorcycle", "Motorcycle", "Fast local delivery"],
-                ["car", "Car", "Larger packages"],
-              ] as const
-            ).map(([id, title, sub]) => (
-              <Pressable
-                key={id}
-                style={[
-                  styles.methodRow,
-                  deliveryMethod === id && styles.methodRowOn,
-                ]}
-                onPress={() => setDeliveryMethod(id)}
-              >
-                <Feather
-                  name={id === "motorcycle" ? "truck" : "box"}
-                  size={20}
-                  color={deliveryMethod === id ? "#F97316" : "#64748B"}
-                />
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.methodTitle}>{title}</Text>
-                  <Text style={styles.methodSub}>{sub}</Text>
-                </View>
-                <Feather
-                  name={deliveryMethod === id ? "check-circle" : "circle"}
-                  size={20}
-                  color={deliveryMethod === id ? "#F97316" : "#CBD5E1"}
-                />
-              </Pressable>
-            ))}
-            <View style={styles.feeRow}>
-              <Text style={styles.feeLabel}>Estimated shipping</Text>
-              {deliveryLoading ? (
-                <ActivityIndicator color="#F97316" size="small" />
-              ) : (
-                <Text style={styles.feeValue}>${deliveryTotal.toFixed(2)}</Text>
-              )}
-            </View>
-            <Text style={styles.hint}>
-              Final shipping is calculated securely on the server at payment.
-            </Text>
-          </View>
-        ) : null}
-
-        {step === "payment" ? (
-          <View style={styles.block}>
-            <Text style={styles.sectionLabel}>Payment</Text>
-            <View style={[styles.methodRow, styles.methodRowOn]}>
-              <Feather name="credit-card" size={20} color="#F97316" />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.methodTitle}>Flexa Wallet (Card FM)</Text>
-                <Text style={styles.methodSub}>
-                  Cart checkout uses wallet balance only — same as the website.
-                </Text>
-              </View>
-              <Feather name="check-circle" size={20} color="#F97316" />
-            </View>
-            <View style={styles.feeRow}>
-              <Text style={styles.feeLabel}>Available balance</Text>
-              {walletLoading ? (
-                <ActivityIndicator color="#F97316" size="small" />
-              ) : (
-                <Text style={styles.feeValue}>
-                  {walletAvailable == null
-                    ? "—"
-                    : `$${walletAvailable.toFixed(2)}`}
-                </Text>
-              )}
-            </View>
-            <Text style={styles.hint}>
-              Stripe card checkout is available for single-item purchases and
-              wallet top-ups — not multi-item cart checkout.
-            </Text>
-            {walletAvailable != null && walletAvailable < estimatedTotal ? (
-              <Text style={styles.warn}>
-                Balance may be insufficient for the estimated total ($
-                {estimatedTotal.toFixed(2)}). Top up your wallet if checkout
-                fails.
-              </Text>
-            ) : null}
-          </View>
-        ) : null}
-
-        {step === "review" ? (
-          <View style={styles.block}>
-            <Text style={styles.sectionLabel}>Review</Text>
-            <Text style={styles.reviewLine}>
-              {name} · {phone}
-            </Text>
-            <Text style={styles.reviewLine}>
-              {[street, city, region].filter(Boolean).join(", ")}
-            </Text>
-            <Text style={styles.reviewLine}>
-              {deliveryMethod === "motorcycle" ? "Motorcycle" : "Car"} delivery
-            </Text>
-            <Text style={styles.reviewLine}>Pay with Flexa Wallet</Text>
-            <View style={styles.totals}>
-              <View style={styles.feeRow}>
-                <Text style={styles.feeLabel}>Products</Text>
-                <Text style={styles.feeValue}>${subtotal.toFixed(2)}</Text>
-              </View>
-              <View style={styles.feeRow}>
-                <Text style={styles.feeLabel}>Shipping (est.)</Text>
-                <Text style={styles.feeValue}>${deliveryTotal.toFixed(2)}</Text>
-              </View>
-              {referralFee > 0 ? (
-                <View style={styles.feeRow}>
-                  <Text style={styles.feeLabel}>Referral fee</Text>
-                  <Text style={styles.feeValue}>${referralFee.toFixed(2)}</Text>
-                </View>
-              ) : null}
-              <View style={styles.feeRow}>
-                <Text style={styles.totalLabel}>Estimated total</Text>
-                <Text style={styles.totalValue}>
-                  ${estimatedTotal.toFixed(2)}
-                </Text>
-              </View>
-            </View>
-          </View>
-        ) : null}
-
-        {error ? <Text style={styles.error}>{error}</Text> : null}
       </ScrollView>
-
-      <View
-        style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}
-      >
-        {step !== "review" ? (
-          <Pressable style={styles.primaryBtn} onPress={goNext}>
-            <Text style={styles.primaryBtnText}>Continue</Text>
-          </Pressable>
-        ) : (
-          <Pressable
-            style={[styles.primaryBtn, submitting && styles.primaryBtnDisabled]}
-            onPress={placeOrder}
-            disabled={submitting}
-          >
-            {submitting ? (
-              <ActivityIndicator color="#fff" />
-            ) : (
-              <Text style={styles.primaryBtnText}>
-                Place order · ${estimatedTotal.toFixed(2)}
-              </Text>
-            )}
-          </Pressable>
-        )}
-      </View>
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "#F8FAFC" },
-  topBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+  root: { flex: 1, backgroundColor: colors.light.background },
+  heroCard: {
+    borderRadius: colors.radius + 4,
+    padding: 18,
+    marginBottom: 12,
+    overflow: "hidden",
+    backgroundColor: colors.flexaGreenDeep,
   },
-  iconBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#FFFFFF",
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
+  heroDecorA: {
+    position: "absolute",
+    width: 110,
+    height: 110,
+    borderRadius: 55,
+    backgroundColor: "rgba(255,255,255,0.08)",
+    top: -28,
+    right: -12,
   },
-  topTitle: { fontSize: 17, fontWeight: "800", color: "#0F172A" },
-  topSub: { fontSize: 12, color: "#64748B", fontWeight: "600" },
-  progress: {
-    flexDirection: "row",
-    gap: 6,
-    paddingHorizontal: 16,
-    marginBottom: 4,
+  heroDecorB: {
+    position: "absolute",
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: "rgba(255,255,255,0.06)",
+    bottom: 10,
+    left: 16,
   },
-  progressDot: {
-    flex: 1,
-    height: 4,
-    borderRadius: 999,
-    backgroundColor: "#E2E8F0",
-  },
-  progressDotOn: { backgroundColor: "#F97316" },
-  summaryCard: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 16,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
-    gap: 4,
-  },
-  block: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 16,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
-    gap: 10,
-  },
-  sectionLabel: {
+  heroEyebrow: {
+    color: "rgba(255,255,255,0.72)",
     fontSize: 11,
     fontWeight: "800",
-    color: "#94A3B8",
-    textTransform: "uppercase",
-    letterSpacing: 0.7,
+    letterSpacing: 0.8,
   },
-  summaryLine: { fontSize: 15, fontWeight: "800", color: "#0F172A" },
-  itemLine: { fontSize: 13, color: "#64748B" },
-  field: { gap: 4 },
-  fieldLabel: { fontSize: 12, fontWeight: "700", color: "#475569" },
-  input: {
-    height: 46,
-    borderRadius: 12,
+  heroTotal: { color: "#fff", fontSize: 28, fontWeight: "900", marginTop: 6 },
+  heroMeta: { color: "rgba(255,255,255,0.82)", fontSize: 13, marginTop: 6, fontWeight: "600" },
+  trustStrip: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    backgroundColor: colors.flexaEmeraldLight,
+    borderRadius: colors.radius,
     borderWidth: 1,
-    borderColor: "#E2E8F0",
-    backgroundColor: "#F8FAFC",
+    borderColor: "#A7F3D0",
+    paddingVertical: 10,
     paddingHorizontal: 12,
-    fontSize: 15,
-    color: "#0F172A",
+    marginBottom: 14,
   },
-  hint: { fontSize: 12, color: "#64748B", lineHeight: 17 },
-  methodRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    padding: 12,
-    borderRadius: 14,
-    borderWidth: 1.5,
-    borderColor: "#E2E8F0",
-    backgroundColor: "#F8FAFC",
+  trustText: { fontSize: 12, fontWeight: "700", color: colors.flexaEmerald, flex: 1, textAlign: "center" },
+  sectionCard: {
+    backgroundColor: colors.light.card,
+    borderRadius: colors.radius,
+    borderWidth: 1,
+    borderColor: colors.light.border,
+    padding: 14,
   },
-  methodRowOn: {
-    borderColor: "#FDBA74",
-    backgroundColor: "#FFF7ED",
-  },
-  methodTitle: { fontSize: 14, fontWeight: "800", color: "#0F172A" },
-  methodSub: { fontSize: 12, color: "#64748B", marginTop: 2 },
-  feeRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  feeLabel: { color: "#64748B", fontSize: 13, fontWeight: "600" },
-  feeValue: { color: "#0F172A", fontSize: 14, fontWeight: "800" },
-  totalLabel: { color: "#0F172A", fontSize: 15, fontWeight: "900" },
-  totalValue: { color: "#F97316", fontSize: 18, fontWeight: "900" },
-  totals: { gap: 8, marginTop: 4 },
-  reviewLine: { fontSize: 14, color: "#334155", fontWeight: "600" },
-  warn: {
-    color: "#C2410C",
-    fontSize: 12,
-    fontWeight: "600",
-    lineHeight: 17,
-  },
-  error: {
-    color: "#B91C1C",
-    backgroundColor: "#FEE2E2",
-    padding: 12,
-    borderRadius: 12,
-    fontWeight: "700",
-    overflow: "hidden",
-  },
-  footer: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: "#FFFFFF",
-    borderTopWidth: 1,
-    borderTopColor: "#E2E8F0",
-    paddingHorizontal: 16,
-    paddingTop: 12,
-  },
-  primaryBtn: {
-    height: 50,
-    borderRadius: 14,
-    backgroundColor: "#F97316",
+  sectionHeader: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 10 },
+  sectionIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: colors.flexaEmeraldLight,
     alignItems: "center",
     justifyContent: "center",
   },
-  primaryBtnDisabled: { opacity: 0.7 },
-  primaryBtnText: { color: "#FFFFFF", fontWeight: "800", fontSize: 15 },
+  sectionTitle: { flexShrink: 1, fontSize: 16, fontWeight: "800", color: colors.light.text },
+  bannerText: { fontSize: 13, lineHeight: 19, color: colors.light.mutedForeground, fontWeight: "600" },
+  multiHint: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 8,
+    marginTop: 12,
+    backgroundColor: "#FFFBEB",
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "#FDE68A",
+    padding: 10,
+  },
+  multiHintText: { flex: 1, fontSize: 13, lineHeight: 18, color: "#92400E", fontWeight: "600" },
+  empty: {
+    color: colors.light.mutedForeground,
+    fontWeight: "600",
+    marginTop: 16,
+    textAlign: "center",
+    paddingVertical: 12,
+  },
+  itemDetails: { flexDirection: "row", alignItems: "center", gap: 10 },
+  itemCard: {
+    gap: 10,
+    backgroundColor: colors.light.secondary,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.light.border,
+    padding: 12,
+    marginTop: 10,
+  },
+  itemIndex: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: colors.flexaGreen,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  itemIndexText: { color: "#fff", fontWeight: "800", fontSize: 12 },
+  itemTitle: { fontSize: 14, fontWeight: "800", color: colors.light.text },
+  itemMeta: { fontSize: 12, color: colors.light.mutedForeground, marginTop: 4, fontWeight: "600" },
+  payBtn: {
+    alignItems: "center",
+    justifyContent: "center",
+    minHeight: 48,
+    backgroundColor: colors.flexaGreen,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  payBtnText: {
+    textAlign: "center", color: colors.light.primaryForeground, fontWeight: "800", fontSize: 15},
 });

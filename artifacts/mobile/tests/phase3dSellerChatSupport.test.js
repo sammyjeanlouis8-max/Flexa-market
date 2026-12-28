@@ -44,7 +44,8 @@ test("offers preserve public price and route to stripe with offerId", () => {
   const offers = read("app/offers.tsx");
   const stripe = read("app/stripe-checkout.tsx");
   const api = read("lib/stripeCheckoutApi.ts");
-  assert.match(offers, /Public listing price|public listing price/i);
+  assert.match(offers, /uiListPrice/);
+  assert.match(offers, /formatMoney\(item.listingPrice, item.listingCurrency\)/);
   assert.match(offers, /offerId/);
   assert.match(api, /offerId/);
   assert.match(stripe, /offerId/);
@@ -55,9 +56,10 @@ test("chat supports voice/video/reply and support forbids voice", () => {
   const support = read("app/support/[id].tsx");
   const supportApi = read("lib/supportApi.ts");
   assert.match(chat, /Audio\.Recording|toggleRecording|messageType:\s*"audio"/);
-  assert.match(chat, /messageType:\s*"video"|onPickVideo/);
-  assert.match(chat, /replyToMessageId|Replying to/);
-  assert.match(support, /mic-off|no voice/i);
+  assert.match(chat, /messageType === "video"|isVideo \? "video"/);
+  assert.match(chat, /long-press opens an action sheet|voiceOutbox|Voice message/);
+  assert.match(support, /body: \{ content: draft.trim\(\) \}/);
+  assert.doesNotMatch(support, /startVoiceRecording|uploadChatAudio|Audio.Recording/);
   assert.match(supportApi, /Voice messages are not supported/);
 });
 

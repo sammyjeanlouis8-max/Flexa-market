@@ -5,6 +5,7 @@ import { eq, desc, sql, and, ne } from "drizzle-orm";
 import { requireAuth } from "../middlewares/auth";
 import { requireAdmin } from "../middlewares/auth";
 import { logger } from "../lib/logger";
+import { routeParam } from "../lib/routeParams";
 
 const router = Router();
 
@@ -36,10 +37,11 @@ router.get("/referrals/my-stats", requireAuth, async (req, res): Promise<void> =
     if (!user) { res.status(404).json({ error: "User not found" }); return; }
 
     // Leaderboard position (rank by referralPoints DESC)
-    const [rankRow] = await db.execute<{ rank: string }>(
+    const rankResult = await db.execute<{ rank: string }>(
       sql`SELECT COUNT(*)::int AS rank FROM users WHERE referral_points > ${user.referralPoints}`
     );
-    const rank = Number((rankRow as any)?.rank ?? 0) + 1;
+    const rankRow = rankResult.rows[0];
+    const rank = Number(rankRow?.rank ?? 0) + 1;
 
     // Recent referral history (last 50)
     const history = await db
@@ -171,11 +173,11 @@ router.get("/admin/referrals", requireAdmin, async (req, res): Promise<void> => 
 // Admin: manually adjust points awarded for a referral
 router.put("/admin/referrals/:id/adjust", requireAdmin, async (req, res): Promise<void> => {
   try {
-    const referralId = parseInt(req.params.id, 10);
+    const referralId = parseInt(routeParam(req.params.id), 10);
     const newPoints = parseInt(req.body.points, 10);
     const adminNote: string = req.body.adminNote ?? "";
 
-    if (isNaN(newPoints) || newPoints < 0) {
+    if (isNaN(referralId) || isNaN(newPoints) || newPoints < 0) {
       res.status(400).json({ error: "Invalid points value" });
       return;
     }
@@ -213,7 +215,11 @@ router.put("/admin/referrals/:id/adjust", requireAdmin, async (req, res): Promis
 // Admin: flag or unflag a suspicious referral, optionally revoke points
 router.put("/admin/referrals/:id/flag", requireAdmin, async (req, res): Promise<void> => {
   try {
-    const referralId = parseInt(req.params.id, 10);
+    const referralId = parseInt(routeParam(req.params.id), 10);
+    if (isNaN(referralId)) {
+      res.status(400).json({ error: "Invalid referral id" });
+      return;
+    }
     const { flag, reason, revokePoints } = req.body as {
       flag: boolean;
       reason?: string;
@@ -254,24 +260,18 @@ router.put("/admin/referrals/:id/flag", requireAdmin, async (req, res): Promise<
 // ── GET /api/admin/referrals/stats ────────────────────────────────────────
 router.get("/admin/referrals/stats", requireAdmin, async (_req, res): Promise<void> => {
   try {
-    const [totals] = await db.execute<{ total: string; flagged: string; total_points: string }>(
+    const totalsResult = await db.execute<{ total: string; flagged: string; total_points: string }>(
       sql`SELECT
         COUNT(*)::int AS total,
         SUM(CASE WHEN is_flagged THEN 1 ELSE 0 END)::int AS flagged,
         SUM(points_awarded)::int AS total_points
       FROM referrals`
     );
-    const [topReferrers] = await db.execute<{ rows: unknown[] }>(
-      sql`SELECT u.id, u.name, u.referral_points, u.referral_count
-          FROM users u
-          WHERE u.referral_points > 0
-          ORDER BY u.referral_points DESC
-          LIMIT 10`
-    );
+    const totals = totalsResult.rows[0];
     res.json({
-      total: Number((totals as any)?.total ?? 0),
-      flagged: Number((totals as any)?.flagged ?? 0),
-      totalPoints: Number((totals as any)?.total_points ?? 0),
+      total: Number(totals?.total ?? 0),
+      flagged: Number(totals?.flagged ?? 0),
+      totalPoints: Number(totals?.total_points ?? 0),
     });
   } catch (err) {
     logger.error({ err }, "GET /admin/referrals/stats error");

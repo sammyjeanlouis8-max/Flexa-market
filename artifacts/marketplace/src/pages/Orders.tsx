@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "wouter";
-import { ChevronRight, Loader2, ShoppingBag, AlertTriangle, XCircle } from "lucide-react";
+import { ChevronRight, Loader2, ShoppingBag, AlertTriangle, XCircle, Package } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/auth";
 import { cn } from "@/lib/utils";
@@ -128,13 +128,78 @@ export default function Orders() {
     );
   }, [orders, statusFilter]);
 
+  const orderKpis = useMemo(() => {
+    if (!orders) return null;
+    let processing = 0;
+    let shipped = 0;
+    let delivered = 0;
+    for (const o of orders) {
+      if (matchesOrderFilter("processing", o)) processing += 1;
+      if (matchesOrderFilter("shipped", o)) shipped += 1;
+      if (matchesOrderFilter("delivered", o)) delivered += 1;
+    }
+    return { all: orders.length, processing, shipped, delivered };
+  }, [orders]);
+
   if (!user) return null;
 
   return (
     <div className="max-w-2xl mx-auto px-4 py-5 pb-24" data-testid="orders-page">
-      <h1 className="text-2xl font-black tracking-tight text-foreground mb-4">
-        {t("orderTracking.myOrders", { defaultValue: "My Orders" })}
-      </h1>
+      <div
+        className="rounded-2xl p-5 mb-5 text-white shadow-sm"
+        style={{ background: "linear-gradient(135deg, #146C43 0%, #105D33 100%)" }}
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <p className="text-[11px] font-extrabold uppercase tracking-wider text-white/75">
+              {t("orderTracking.purchases", { defaultValue: "Purchases" })}
+            </p>
+            <h1 className="text-2xl sm:text-3xl font-black tracking-tight mt-1">
+              {t("orderTracking.myOrders", { defaultValue: "My Orders" })}
+            </h1>
+            <p className="text-sm text-white/85 mt-2 max-w-md leading-relaxed">
+              {t("orderTracking.heroHint", {
+                defaultValue: "Track shipping, delivery, and refunds for your Flexa purchases.",
+              })}
+            </p>
+          </div>
+          <div className="hidden sm:flex h-12 w-12 rounded-2xl bg-white/15 items-center justify-center shrink-0">
+            <Package className="h-6 w-6 text-white" />
+          </div>
+        </div>
+        {orderKpis ? (
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-4">
+            {(
+              [
+                ["all", t("orderTracking.kpiAll", { defaultValue: "Total" }), orderKpis.all],
+                [
+                  "processing",
+                  t("orderTracking.filter.processing", { defaultValue: "Processing" }),
+                  orderKpis.processing,
+                ],
+                [
+                  "shipped",
+                  t("orderTracking.filter.shipped", { defaultValue: "Shipped" }),
+                  orderKpis.shipped,
+                ],
+                [
+                  "delivered",
+                  t("orderTracking.filter.delivered", { defaultValue: "Delivered" }),
+                  orderKpis.delivered,
+                ],
+              ] as const
+            ).map(([key, label, count]) => (
+              <div
+                key={key}
+                className="rounded-xl border border-white/20 bg-white/10 px-3 py-2.5"
+              >
+                <p className="text-lg font-black tabular-nums">{count}</p>
+                <p className="text-[11px] font-bold text-white/85">{label}</p>
+              </div>
+            ))}
+          </div>
+        ) : null}
+      </div>
 
       <div className="flex gap-2 overflow-x-auto pb-3 mb-4 scrollbar-none" data-testid="orders-filters">
         {ORDER_FILTERS.map((filter) => {
@@ -180,10 +245,19 @@ export default function Orders() {
       )}
 
       {orders && orders.length === 0 && (
-        <div className="text-center py-20 border-2 border-dashed border-border rounded-3xl bg-card/50">
-          <ShoppingBag className="h-12 w-12 mx-auto text-muted-foreground mb-4 opacity-50" />
+        <div className="text-center py-16 rounded-2xl border border-emerald-200 bg-emerald-50/80 px-6">
+          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-white border border-emerald-100">
+            <ShoppingBag className="h-7 w-7" style={{ color: FLEXA_BRAND.success }} />
+          </div>
           <p className="font-black text-lg text-foreground">{t("orders.noOrdersTitle")}</p>
           <p className="text-sm font-medium text-muted-foreground mt-1 max-w-md mx-auto">{t("orders.noOrdersDesc")}</p>
+          <Button
+            className="mt-6 font-bold rounded-xl text-white"
+            style={{ background: FLEXA_BRAND.header }}
+            onClick={() => setLocation("/")}
+          >
+            {t("orders.browseMarketplace", { defaultValue: "Browse marketplace" })}
+          </Button>
         </div>
       )}
 
@@ -315,11 +389,15 @@ export default function Orders() {
       )}
 
       {filteredOrders && filteredOrders.length === 0 && orders && orders.length > 0 && (
-        <div className="text-center py-16">
+        <div className="text-center py-14 rounded-2xl border border-border bg-card">
           <p className="font-bold text-muted-foreground">
             {t("orderTracking.noFilterMatches", { defaultValue: "No orders match this filter." })}
           </p>
-          <Button variant="link" onClick={() => setStatusFilter("all")} className="mt-2" style={{ color: FLEXA_BRAND.success }}>
+          <Button
+            variant="outline"
+            onClick={() => setStatusFilter("all")}
+            className="mt-4 font-bold rounded-xl border-emerald-200 text-emerald-800 hover:bg-emerald-50"
+          >
             {t("orderTracking.clearFilters", { defaultValue: "Show all orders" })}
           </Button>
         </div>

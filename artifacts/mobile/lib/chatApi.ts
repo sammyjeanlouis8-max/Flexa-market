@@ -3,6 +3,7 @@
  * Realtime is handled separately via socket.io (/api/socket.io).
  */
 import { getApiBase } from "./api";
+import { ApiError } from "./request";
 
 export type Conversation = {
   id: number;
@@ -11,6 +12,12 @@ export type Conversation = {
   listingImage: string | null;
   listingPrice: number;
   listingIsVideoOnly?: boolean;
+  restaurantId?: number | null;
+  beautyBusinessId?: number | null;
+  servicesBusinessId?: number | null;
+  autopartsListingId?: number | null;
+  autopartsStoreId?: number | null;
+  sourceLabel?: string | null;
   otherUserId: number | null;
   otherUserName: string;
   otherUserAvatar: string | null;
@@ -40,6 +47,12 @@ export type ChatMessage = {
   replyToMessageId?: number | null;
   createdAt: string;
   duplicate?: boolean;
+  /** Client-only pending voice upload fields (never persisted by API). */
+  localUri?: string | null;
+  uploadStatus?: "uploading" | "failed" | null;
+  uploadProgress?: number;
+  durationMs?: number;
+  waveform?: number[];
 };
 
 type AuthOpts = { token: string; signal?: AbortSignal };
@@ -132,19 +145,19 @@ export async function sendMessage(
     },
   });
   const data = await readJson(res);
-  if (!res.ok) throw new Error(data.error || `Send failed (${res.status})`);
+  if (!res.ok) throw new ApiError(res.status, data.error || `Send failed (${res.status})`, data);
   return data as ChatMessage;
 }
 
 export async function translateMessage(
   messageId: number,
   targetLanguage: string,
-  opts: AuthOpts,
+  opts: AuthOpts & { aiConsent: "translation-v1" },
 ): Promise<{ translatedText: string; detectedLanguage?: string } | null> {
   const res = await authedFetch(`/messages/${messageId}/translate`, {
     ...opts,
     method: "POST",
-    body: { targetLanguage },
+    body: { targetLanguage, aiConsent: opts.aiConsent },
   });
   const data = await readJson(res);
   if (!res.ok) return null;
@@ -155,27 +168,54 @@ export async function translateMessage(
   };
 }
 
-/** Upload chat media (image/video/audio) via Wasabi put-proxy. */
-export async function uploadChatMedia(
+/** Upload image/audio for chat attachment via existing Wasabi put-proxy flow (with timeout). */
+export async function uploadChatImage(
   localUri: string,
-  opts: AuthOpts & { contentType?: string; fileName?: string },
+  opts: AuthOpts & {
+    contentType?: string;
+    fileName?: string;
+    onProgress?: (p: { loaded: number; total: number; percent: number }) => void;
+    timeoutMs?: number;
+  },
 ): Promise<string> {
+  // Route through mediaUpload XHR path so hung PUTs cannot spin forever.
   const { uploadLocalFile } = await import("./mediaUpload");
   const result = await uploadLocalFile(localUri, {
     token: opts.token,
     signal: opts.signal,
     contentType: opts.contentType || "image/jpeg",
-    fileName: opts.fileName || "chat.bin",
+    fileName: opts.fileName || "chat.jpg",
+    onProgress: opts.onProgress,
+    timeoutMs: opts.timeoutMs ?? 45_000,
   });
   return result.url;
 }
 
-/** @deprecated prefer uploadChatMedia */
-export async function uploadChatImage(
+/**
+ * Upload a recorded voice note for chat.
+ * Always request + PUT as audio/mp4 so Wasabi token and Content-Type stay aligned
+ * (legacy audio/m4a labels caused silent PUT mismatches / hung clients waiting forever).
+ */
+export async function uploadChatAudio(
   localUri: string,
-  opts: AuthOpts & { contentType?: string; fileName?: string },
+  opts: AuthOpts & {
+    contentType?: string;
+    fileName?: string;
+    onProgress?: (p: { loaded: number; total: number; percent: number }) => void;
+    timeoutMs?: number;
+  },
 ): Promise<string> {
-  return uploadChatMedia(localUri, opts);
+  const raw = (opts.contentType || "audio/mp4").split(";")[0].trim().toLowerCase();
+  const contentType =
+    raw === "audio/m4a" || raw === "audio/x-m4a" || raw === "audio/aac" || raw === "video/mp4"
+      ? "audio/mp4"
+      : raw || "audio/mp4";
+  return uploadChatImage(localUri, {
+    ...opts,
+    contentType,
+    fileName: opts.fileName || `voice-${Date.now()}.m4a`,
+    timeoutMs: opts.timeoutMs ?? 60_000,
+  });
 }
 
 export function formatMessageTime(iso: string | null | undefined): string {
@@ -191,16 +231,4 @@ export function formatMessageTime(iso: string | null | undefined): string {
     return d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
   }
   return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
-}
-
-/** Bubble clock e.g. "11:48". */
-export function formatBubbleClock(iso: string | null | undefined): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  return d.toLocaleTimeString(undefined, {
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  });
 }

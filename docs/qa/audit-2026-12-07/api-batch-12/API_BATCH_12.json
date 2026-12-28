@@ -1,0 +1,410 @@
+{
+  "generatedAt": "2026-12-07T19:40:10.123196+00:00",
+  "batch": "API_BATCH_12",
+  "counts": {
+    "PASS": 50
+  },
+  "total": 50,
+  "results": [
+    {
+      "id": "/beauty/businesses",
+      "path": "/beauty/businesses",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 65,
+      "notes": "{\"businesses\":[],\"total\":0,\"code\":\"COUNTRY_REQUIRED\",\"message\":\"Select a country or city to browse nearby beauty businesses.\",\"platformFees\":{\"commission\":0}}"
+    },
+    {
+      "id": "/beauty/categories",
+      "path": "/beauty/categories",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 497,
+      "notes": "{\"categories\":[{\"id\":1,\"kind\":\"primary\",\"slug\":\"beauty-studio\",\"nameEn\":\"Beauty Studio\",\"nameFr\":\"Studio de beaut\u00e9\",\"nameHt\":\"Estidyo bote\",\"nameEs\":\"Estudio de"
+    },
+    {
+      "id": "/beauty/countries",
+      "path": "/beauty/countries",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 76,
+      "notes": "{\"countries\":[{\"countryCode\":\"HT\",\"enabled\":true,\"status\":\"approved\",\"publiclyActive\":true,\"notes\":\"Public launch market for S\u00e9duire Beauty\"}]}"
+    },
+    {
+      "id": "/beauty/favorites",
+      "path": "/beauty/favorites",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 67,
+      "notes": "{\"favorites\":[],\"businesses\":[]}"
+    },
+    {
+      "id": "/beauty/launch",
+      "path": "/beauty/launch",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 61,
+      "notes": "{\"native\":true,\"publicLaunch\":true,\"access\":\"public\",\"privacyNotice\":\"Your identification documents and selfie are strictly confidential. They are used to verif"
+    },
+    {
+      "id": "/beauty/recently-viewed",
+      "path": "/beauty/recently-viewed",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 100,
+      "notes": "{\"recentlyViewed\":[]}"
+    },
+    {
+      "id": "/boost-analytics",
+      "path": "/boost-analytics",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 265,
+      "notes": "{\"range\":{\"key\":\"30d\",\"from\":\"2026-11-08T00:00:00.000Z\",\"to\":\"2026-12-07T19:40:05.029Z\"},\"attributionWindowDays\":7,\"summary\":{\"totalBoostSpend\":{\"value\":0.53,\"a"
+    },
+    {
+      "id": "/booster/audiences",
+      "path": "/booster/audiences",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 96,
+      "notes": "{\"audiences\":[]}"
+    },
+    {
+      "id": "/booster/campaigns",
+      "path": "/booster/campaigns",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 111,
+      "notes": "{\"campaigns\":[{\"boostId\":105,\"listingId\":135,\"title\":\"Video Promo\",\"description\":null,\"thumbnail\":null,\"boostVideoUrl\":null,\"boostImageUrl\":null,\"adFormat\":\"vid"
+    },
+    {
+      "id": "/booster/meta",
+      "path": "/booster/meta",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 65,
+      "notes": "{\"maxVideoSeconds\":120,\"budgetPresets\":[2,5,10,20],\"haitiDepartments\":[\"Ouest\",\"Nord\",\"Nord-Est\",\"Nord-Ouest\",\"Artibonite\",\"Centre\",\"Sud\",\"Sud-Est\",\"Grand'Anse\""
+    },
+    {
+      "id": "/conversations/unread-count",
+      "path": "/conversations/unread-count",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 63,
+      "notes": "{\"count\":0}"
+    },
+    {
+      "id": "/delivery/application",
+      "path": "/delivery/application",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 96,
+      "notes": "{\"application\":null,\"driver\":null}"
+    },
+    {
+      "id": "/delivery/application/document",
+      "path": "/delivery/application/document",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 72,
+      "notes": "{\"error\":\"Invalid document key\"}"
+    },
+    {
+      "id": "/delivery/available",
+      "path": "/delivery/available",
+      "status": 403,
+      "verdict": "PASS",
+      "ms": 83,
+      "notes": "{\"error\":\"Not an approved driver\"}"
+    },
+    {
+      "id": "/delivery/browse",
+      "path": "/delivery/browse",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 173,
+      "notes": "{\"deliveries\":[{\"id\":29,\"deliveryMethod\":\"motorcycle\",\"pickupAddress\":null,\"pickupCity\":\"P\u00e9tion-Ville\",\"deliveryAddress\":\"12 Rue Capois, Port-au-Prince, Ouest\","
+    },
+    {
+      "id": "/delivery/buyer/active",
+      "path": "/delivery/buyer/active",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 200,
+      "notes": "{\"delivery\":null}"
+    },
+    {
+      "id": "/delivery/cities",
+      "path": "/delivery/cities",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 136,
+      "notes": "{\"cities\":[]}"
+    },
+    {
+      "id": "/delivery/countries",
+      "path": "/delivery/countries",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 48,
+      "notes": "{\"driverMatchingCountries\":[\"Haiti\",\"Dominican Republic\"],\"carrierCountries\":[\"USA\",\"Canada\",\"Mexico\",\"Brazil\",\"Colombia\",\"Chile\",\"Jamaica\",\"Trinidad and Tobago"
+    },
+    {
+      "id": "/delivery/driver/stats",
+      "path": "/delivery/driver/stats",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 154,
+      "notes": "{\"driver\":{\"id\":null,\"userId\":1,\"status\":\"active\",\"isOnline\":true,\"country\":\"Haiti\",\"department\":null,\"commune\":null,\"workZones\":[]},\"stats\":{\"deliveriesToday\":"
+    },
+    {
+      "id": "/delivery/driver/zones",
+      "path": "/delivery/driver/zones",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 64,
+      "notes": "{\"country\":\"Haiti\",\"departments\":{\"Ouest\":[\"Port-au-Prince\",\"Delmas\",\"P\u00e9tion-Ville\",\"Tabarre\",\"Cit\u00e9 Soleil\",\"Carrefour\",\"Kenscoff\",\"Gressier\",\"Ganthier\",\"Croix-"
+    },
+    {
+      "id": "/delivery/my",
+      "path": "/delivery/my",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 96,
+      "notes": "{\"deliveries\":[]}"
+    },
+    {
+      "id": "/delivery/my-suspension",
+      "path": "/delivery/my-suspension",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 71,
+      "notes": "{\"suspended\":false}"
+    },
+    {
+      "id": "/delivery/seller-self",
+      "path": "/delivery/seller-self",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 104,
+      "notes": "{\"deliveries\":[]}"
+    },
+    {
+      "id": "/driver/delivery-history",
+      "path": "/driver/delivery-history",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 85,
+      "notes": "{\"deliveries\":[],\"isAdminView\":true}"
+    },
+    {
+      "id": "/driver/my-application",
+      "path": "/driver/my-application",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 103,
+      "notes": "{\"application\":null,\"driver\":null}"
+    },
+    {
+      "id": "/jobs/employer-status",
+      "path": "/jobs/employer-status",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 82,
+      "notes": "{\"status\":\"approved\",\"isVerifiedEmployer\":true,\"adminBypass\":true,\"phoneVerified\":true,\"kycStatus\":\"approved\",\"kycApproved\":true,\"canApply\":true,\"canPost\":true,"
+    },
+    {
+      "id": "/jobs/me",
+      "path": "/jobs/me",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 63,
+      "notes": "[]"
+    },
+    {
+      "id": "/jobs/my-applications",
+      "path": "/jobs/my-applications",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 108,
+      "notes": "[]"
+    },
+    {
+      "id": "/listings/boosted-feed",
+      "path": "/listings/boosted-feed",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 93,
+      "notes": "{\"listings\":[]}"
+    },
+    {
+      "id": "/listings/featured",
+      "path": "/listings/featured",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 95,
+      "notes": "[]"
+    },
+    {
+      "id": "/listings/foryou",
+      "path": "/listings/foryou",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 612,
+      "notes": "[{\"id\":157,\"title\":\"Bout pantalon\",\"description\":\"Bon kalite\",\"price\":1000,\"currency\":\"DOP\",\"category\":\"Fashion\",\"categorySlug\":\"fashion\",\"categoryIcon\":\"\ud83d\udc57\",\"su"
+    },
+    {
+      "id": "/listings/my-count",
+      "path": "/listings/my-count",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 89,
+      "notes": "{\"activeCount\":1,\"totalCount\":7}"
+    },
+    {
+      "id": "/listings/trending",
+      "path": "/listings/trending",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 215,
+      "notes": "[{\"id\":1,\"title\":\"Multi-Head Body Massager \u2013 Deep Tissue Muscle Relief (Portable\",\"description\":\"Powerful multi-head body massager designed to relieve muscle te"
+    },
+    {
+      "id": "/media-reviews/mine",
+      "path": "/media-reviews/mine",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 110,
+      "notes": "{\"reviews\":[{\"id\":11,\"scope\":\"listing_image\",\"entityId\":171,\"assetUrl\":\"https://flexamarket.com/api/storage/wasabi-image?key=uploads/images/4a216a22-6e63-454e-b"
+    },
+    {
+      "id": "/music",
+      "path": "/music",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 71,
+      "notes": "{\"tracks\":[{\"id\":6,\"title\":\"Menm nou menm nan\",\"artist\":\"It's desor l\u00f2m japon\u00e8 a wi\",\"album\":null,\"genre\":\"Rap Krey\u00f2l\",\"cover_url\":\"https://res.cloudinary.com/d"
+    },
+    {
+      "id": "/music/activity",
+      "path": "/music/activity",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 100,
+      "notes": "{\"activity\":[]}"
+    },
+    {
+      "id": "/music/artist/earnings",
+      "path": "/music/artist/earnings",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 96,
+      "notes": "{\"earnings\":[],\"monthly\":[],\"sales\":[],\"salesTotals\":{\"totalSales\":0,\"totalRevenue\":0},\"musicEarningsBalance\":0,\"minWithdraw\":1,\"followerCount\":0,\"freeLaunch\":t"
+    },
+    {
+      "id": "/music/artist/plan",
+      "path": "/music/artist/plan",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 65,
+      "notes": "{\"isArtistPlan\":false,\"canUpload\":true,\"songCount\":1,\"freeSongLimit\":9007199254740991,\"expiresAt\":\"2027-01-06T02:26:09.783Z\",\"priceUsd\":50}"
+    },
+    {
+      "id": "/music/artist/stats",
+      "path": "/music/artist/stats",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 75,
+      "notes": "{\"tracks\":[{\"id\":14,\"title\":\"L\u2019eclat de lumi\u00e8re\",\"artist\":\"Claude\",\"cover_url\":null,\"genre\":\"Rap Krey\u00f2l\",\"valid_impressions\":0,\"total_impressions\":0,\"play_count"
+    },
+    {
+      "id": "/music/diagnose",
+      "path": "/music/diagnose",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 279,
+      "notes": "{\"timestamp\":\"2026-12-07T19:40:09.203Z\",\"durationMs\":201,\"env\":{\"WASABI_ACCESS_KEY\":\"\u2705 found as \\\"WASABI_ACCESS_KEY_ID\\\" (20 chars) \u2014 rename to \\\"WASABI_ACCESS_"
+    },
+    {
+      "id": "/music/library",
+      "path": "/music/library",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 84,
+      "notes": "{\"tracks\":[]}"
+    },
+    {
+      "id": "/music/me/history",
+      "path": "/music/me/history",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 69,
+      "notes": "{\"tracks\":[]}"
+    },
+    {
+      "id": "/music/me/playlists",
+      "path": "/music/me/playlists",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 65,
+      "notes": "{\"playlists\":[]}"
+    },
+    {
+      "id": "/music/purchased",
+      "path": "/music/purchased",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 69,
+      "notes": "{\"purchasedIds\":[4]}"
+    },
+    {
+      "id": "/music/sponsored-ad",
+      "path": "/music/sponsored-ad",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 217,
+      "notes": "{\"listing\":null}"
+    },
+    {
+      "id": "/notifications/unread-count",
+      "path": "/notifications/unread-count",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 66,
+      "notes": "{\"count\":39}"
+    },
+    {
+      "id": "/orders/carriers",
+      "path": "/orders/carriers",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 83,
+      "notes": "{\"carriers\":[\"UPS\",\"FedEx\",\"DHL\",\"USPS\",\"Canada Post\",\"Royal Mail\",\"La Poste\",\"Australia Post\",\"Colissimo\",\"Amazon Logistics\",\"Other\"]}"
+    },
+    {
+      "id": "/orders/purchases",
+      "path": "/orders/purchases",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 95,
+      "notes": "[{\"id\":40,\"amount\":4,\"currency\":\"USD\",\"paymentMethod\":\"wallet\",\"paymentStatus\":\"completed\",\"orderStatus\":\"completed\",\"trackingNumber\":null,\"carrier\":null,\"track"
+    },
+    {
+      "id": "/orders/sales",
+      "path": "/orders/sales",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 83,
+      "notes": "[]"
+    },
+    {
+      "id": "/referrals/leaderboard",
+      "path": "/referrals/leaderboard",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 73,
+      "notes": "{\"leaderboard\":[{\"rank\":1,\"id\":467,\"name\":\"Djouby Louis\",\"avatar\":null,\"referralPoints\":10,\"referralCount\":1},{\"rank\":2,\"id\":63,\"name\":\"Louis Warens Kensley\",\"a"
+    }
+  ]
+}

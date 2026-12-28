@@ -1,18 +1,23 @@
+import { readControlPayouts } from "../lib/controlPayouts";
 import { Router } from "express";
+import { summarizeAccountSharing } from "../lib/accountSharingPolicy";
 import crypto from "node:crypto";
-import { db, usersTable, listingsTable, boostsTable, reportsTable, adminLogsTable, adminAuditLogsTable, categoriesTable, loginLogsTable, notificationsTable, transactionsTable, jobsTable, platformSettingsTable, messagesTable, conversationsTable, listingViewsTable, userRestrictionsTable, deliveriesTable, vendorSubscriptionsTable, promoWalletTable, flexCardDebtsTable, siteDailyVisitsTable, adminAppealsTable } from "@workspace/db";
-import { eq, count, sql, desc, and, ilike, or, ne, inArray, gte, lte, like, isNotNull } from "drizzle-orm";
+import { db, usersTable, listingsTable, boostsTable, reportsTable, adminLogsTable, adminAuditLogsTable, categoriesTable, loginLogsTable, notificationsTable, transactionsTable, jobsTable, platformSettingsTable, messagesTable, conversationsTable, listingViewsTable, userRestrictionsTable, deliveriesTable, vendorSubscriptionsTable, promoWalletTable, flexCardDebtsTable, siteDailyVisitsTable, adminAppealsTable, walletTransactionsTable } from "@workspace/db";
+import { eq, count, sql, desc, asc, and, ilike, or, ne, inArray, gte, lte, like, isNotNull, isNull } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { requireAdmin, requireSuperAdmin, requireRole, getRole, getOnlineUserCount } from "../middlewares/auth";
+import { requireAdmin, requireSuperAdmin, requireRole, requireFinanceAdmin, getRole, getOnlineUserCount, hasFinanceAdminAccess } from "../middlewares/auth";
 import { countActiveSessions, getVisitorBreakdown } from "./analytics";
 import { hashPassword } from "../lib/auth";
 import { logAdminAction } from "../lib/auditLogger";
 import { sendEmailBatch, sendEmail } from "../lib/email";
+import { parseAccountModerationReason } from "../lib/accountModerationReason";
 import { accountRestrictedEmail, broadcastEmail } from "../lib/emailTemplates";
 import { verifyAndCanonicalizeBoostVideoUrl } from "../lib/boostVideoAsset";
 import { listingAudienceFieldsForActivation } from "../lib/boostDelivery";
-import { SCOPE_OPTIONS, userInAdminScope } from "../lib/adminScope";
-import { hasUsableListingImage } from "../lib/listingMedia";
+import { SCOPE_OPTIONS, userInAdminScope, getAdminScopeCities } from "../lib/adminScope";
+import { operationalScopeWhere } from "../lib/adminOperationalScope";
+import { DELIVERY_FORCE_REVIEW_TYPE, forceReviewHref, withForceReviewInfo } from "../lib/deliveryForceReview";
+import { cleanListingImages, hasUsableListingImage } from "../lib/listingMedia";
 import { parseAdminUserSearchQuery } from "../lib/adminUserSearch";
 import {
   MESSAGE_SYSTEM_AVATAR,
@@ -24,7 +29,7 @@ import {
   isMessageSystemAccount,
   parseUserAgentLoose,
 } from "../lib/adminUserPresence";
-import { getActiveSocketCount, isUserOnline } from "../lib/socketServer";
+import { getActiveSocketCount, getOnlinePresenceTotals, isUserOnline } from "../lib/socketServer";
 import {
   buildDevicesFromLoginLogs,
   formatControlUserDisplayId,
@@ -32,10 +37,54 @@ import {
   maskPhone,
   resolveControlRoles,
 } from "../lib/adminUserProfile";
+import { reconcileStripePayment, transactionLooksLikeStripe } from "../lib/adminPaymentVerify";
+import { assertCanActivateMarketListing } from "../lib/marketQuota";
+import { notifySellerListingModeration } from "../lib/listingModerationNotify";
+import {
+  assertAdminResetRateLimit,
+  buildPasswordResetEmail,
+  generateResetToken,
+  storeAdminResetToken,
+} from "../lib/adminPasswordReset";
+import {
+  requireAdminMfaIfEnrolled,
+  getAdminMfaStatus,
+  generateTotpSecret,
+  generateRecoveryCodes,
+  buildOtpauthUrl,
+  upsertPendingMfaSecret,
+  enableMfa,
+  replaceRecoveryCodes,
+  getPendingSecret,
+  verifyTotp,
+} from "../lib/adminMfa";
+import {
+  EMERGENCY_KEYS,
+  getEmergencyBlock,
+  getEmergencyFlags,
+  isBoolEmergencyKey,
+  setEmergencyFlag,
+  type EmergencyKey,
+} from "../lib/emergencyControls";
+import {
+  globalSearchIlikePattern,
+  looksLikeIdQuery,
+  normalizeGlobalSearchQuery,
+  rankSearchHit,
+} from "../lib/adminGlobalSearch";
+import { isGeminiConfigured } from "../lib/geminiProvider";
+
+import { adminPermissions, adminSearchBuckets, ownActivityOnly, validSearchScope } from "../lib/adminAccessPolicy";
+import { aggregateCountryDistribution } from "../lib/adminCountryDistribution";
 
 const router = Router();
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
+
+function routeParam(value: string | string[] | undefined): string {
+  if (Array.isArray(value)) return String(value[0] ?? "");
+  return String(value ?? "");
+}
 
 function formatUser(user: typeof usersTable.$inferSelect) {
   const { passwordHash: _, ...rest } = user;
@@ -78,6 +127,8 @@ function formatControlUserListRow(
     restrictedUntil: user.restrictedUntil,
     restrictionReason: user.restrictionReason,
     flagReason: user.flagReason,
+    isFlagged: user.isFlagged,
+    isVerified: user.isVerified,
     // Verified presence timestamp only (null for system / never-seen humans).
     lastSeenAt: isSystem ? null : user.lastSeenAt,
     createdAt: user.createdAt,
@@ -99,33 +150,7 @@ function computeRisk(
   linkedByIpCount = 0,
   linkedByDeviceCount = 0,
 ): RiskResult {
-  if (user.isTrusted) return { score: 0, level: "low", factors: ["Marked as trusted by admin"] };
-  if (user.isBanned) return { score: 100, level: "high", factors: ["Account is banned"] };
-
-  let score = 0;
-  const factors: string[] = [];
-
-  if (user.isFlagged) {
-    score += 25;
-    factors.push("Account was auto-flagged during registration");
-  }
-  if (linkedByIpCount >= 3) {
-    score += 45;
-    factors.push(`${linkedByIpCount} other accounts share the same registration IP`);
-  } else if (linkedByIpCount >= 1) {
-    score += 20;
-    factors.push(`${linkedByIpCount} other account(s) share the same registration IP`);
-  }
-  if (linkedByDeviceCount >= 2) {
-    score += 40;
-    factors.push(`${linkedByDeviceCount} other accounts share the same device`);
-  } else if (linkedByDeviceCount === 1) {
-    score += 25;
-    factors.push("Another account shares the same device fingerprint");
-  }
-
-  const level: RiskLevel = score >= 60 ? "high" : score >= 25 ? "medium" : "low";
-  return { score: Math.min(score, 99), level, factors };
+  return summarizeAccountSharing({ ...user, linkedByIpCount, linkedByDeviceCount });
 }
 
 async function log(adminId: number, action: string, targetType?: string, targetId?: number, details?: string) {
@@ -139,7 +164,10 @@ type AdminUser = typeof usersTable.$inferSelect;
 /** Parse adminScopeCountries JSON field into a string array (empty = not set) */
 function parseAdminCountries(admin: AdminUser): string[] {
   if (!admin.adminScopeCountries) return [];
-  try { return JSON.parse(admin.adminScopeCountries) as string[]; } catch { return []; }
+  try {
+    const countries: unknown = JSON.parse(admin.adminScopeCountries);
+    return Array.isArray(countries) ? countries.filter((country): country is string => typeof country === "string") : [];
+  } catch { return []; }
 }
 
 /** Returns ALL countries this admin has scope over (combines single + multi-country fields). Empty = super/global. */
@@ -160,7 +188,8 @@ function isCountryInAdminScope(admin: AdminUser, country: string | null | undefi
 
 /** Returns a human-readable scope level label */
 export function getScopeLevel(admin: AdminUser): string {
-  if (admin.isSuperAdmin) return "Super Admin";
+  if (getRole(admin) === "superadmin") return "Super Admin";
+  if (!validSearchScope(admin)) return "Invalid scope assignment";
   if (admin.adminScopeCity) return "City Admin";
   if (admin.adminScopeDepartment) return "Department Admin";
   const countries = parseAdminCountries(admin);
@@ -171,51 +200,32 @@ export function getScopeLevel(admin: AdminUser): string {
 
 /** Builds listing-table WHERE conditions enforcing admin's geographic scope */
 function getListingScopeConditions(admin: AdminUser): ReturnType<typeof eq>[] {
-  if (admin.isSuperAdmin) return [];
+  if (getRole(admin) === "superadmin") return [];
+  if (!validSearchScope(admin)) return [sql`false` as any];
   const conds: ReturnType<typeof eq>[] = [];
   const countries = parseAdminCountries(admin);
-  if (countries.length > 1) {
-    conds.push(inArray(listingsTable.country!, countries) as any);
-  } else if (countries.length === 1) {
-    conds.push(eq(listingsTable.country!, countries[0]));
-  } else if (admin.adminScopeCountry) {
-    conds.push(eq(listingsTable.country!, admin.adminScopeCountry));
-  }
-  if (admin.adminScopeCity) {
-    conds.push(eq(listingsTable.city!, admin.adminScopeCity));
-  } else if (admin.adminScopeDepartment && admin.adminScopeCountry) {
-    const scopeData = SCOPE_OPTIONS[admin.adminScopeCountry];
-    const deptCities = scopeData?.citiesByDept[admin.adminScopeDepartment] ?? [];
-    if (deptCities.length > 0) {
-      conds.push(inArray(listingsTable.city!, deptCities) as any);
-    } else {
-      conds.push(sql`false` as any);
-    }
+  if (countries.length > 0) conds.push(inArray(listingsTable.country!, countries) as any);
+  else if (admin.adminScopeCountry) conds.push(eq(listingsTable.country!, admin.adminScopeCountry));
+  if (admin.adminScopeCity) conds.push(eq(listingsTable.city!, admin.adminScopeCity));
+  else if (admin.adminScopeDepartment) {
+    const cities = getAdminScopeCities(admin);
+    conds.push(cities.length ? inArray(listingsTable.city!, cities) as any : sql`false` as any);
   }
   return conds;
 }
 
 /** Builds user-table WHERE conditions enforcing admin's geographic scope */
 function getUserScopeConditions(admin: AdminUser): ReturnType<typeof eq>[] {
-  if (admin.isSuperAdmin) return [];
+  if (getRole(admin) === "superadmin") return [];
+  if (!validSearchScope(admin)) return [sql`false` as any];
   const conds: ReturnType<typeof eq>[] = [];
   const countries = parseAdminCountries(admin);
-  if (countries.length > 1) {
-    conds.push(inArray(usersTable.country!, countries) as any);
-  } else if (countries.length === 1) {
-    conds.push(eq(usersTable.country!, countries[0]));
-  } else if (admin.adminScopeCountry) {
-    conds.push(eq(usersTable.country!, admin.adminScopeCountry));
-  }
-  if (admin.adminScopeCity) {
-    conds.push(eq(usersTable.location!, admin.adminScopeCity));
-  } else if (admin.adminScopeDepartment && admin.adminScopeCountry) {
-    const departmentCities = SCOPE_OPTIONS[admin.adminScopeCountry]?.citiesByDept[admin.adminScopeDepartment] ?? [];
-    if (departmentCities.length > 0) {
-      conds.push(inArray(usersTable.location!, departmentCities) as any);
-    } else {
-      conds.push(sql`false` as any);
-    }
+  if (countries.length > 0) conds.push(inArray(usersTable.country!, countries) as any);
+  else if (admin.adminScopeCountry) conds.push(eq(usersTable.country!, admin.adminScopeCountry));
+  if (admin.adminScopeCity) conds.push(eq(usersTable.location!, admin.adminScopeCity));
+  else if (admin.adminScopeDepartment) {
+    const cities = getAdminScopeCities(admin);
+    conds.push(cities.length ? inArray(usersTable.location!, cities) as any : sql`false` as any);
   }
   return conds;
 }
@@ -263,18 +273,51 @@ function assertListingInScope(admin: AdminUser, listing: typeof listingsTable.$i
 
 // ─── Stats ────────────────────────────────────────────────────────────────────
 
+/** Exclude soft-deleted / anonymized tombstone accounts from registered-user totals. */
+const LIVE_USER_EMAIL = sql`${usersTable.email} NOT LIKE '%@anonymized.flexamarket.invalid'`;
+
+router.get("/admin/stats/online", requireRole("moderator"), async (req, res): Promise<void> => {
+  if (req.query.country || (getRole(req.user) !== "superadmin" && (getRole(req.user) !== "admin" || getAdminCountryList(req.user!).length))) {
+    res.json({ onlineUsers: null, trafficRestricted: true });
+    return;
+  }
+  // Lightweight presence-only endpoint for 30s dashboard refresh — no heavy aggregates.
+  res.json({
+    onlineUsers: getOnlineUserCount(),
+    definition: "Authenticated users with an active presence heartbeat (not anonymous visitors)",
+    refreshedAt: new Date().toISOString(),
+  });
+});
+
 router.get("/admin/stats", requireRole("moderator"), async (req, res): Promise<void> => {
   const admin = req.user!;
   const lScope = getListingScopeConditions(admin);
   const uScope = getUserScopeConditions(admin);
+  const role = getRole(admin);
+  const canSeeFinance = hasFinanceAdminAccess(admin) || role === "superadmin";
+  const canSeeGlobalTraffic = role === "superadmin" || (role === "admin" && !admin.adminScopeCountry && parseAdminCountries(admin).length === 0);
+  const isSuperAdmin = role === "superadmin" || !!admin.isSuperAdmin;
+
+  // Optional country filter for secondary (filtered) stats — never replaces global registered total for Super Admin.
+  const countryFilterRaw = typeof req.query.country === "string" ? req.query.country.trim() : "";
+  const countryFilter = countryFilterRaw && countryFilterRaw !== "all" ? countryFilterRaw : null;
+  if (countryFilter && !isSuperAdmin && !isCountryInAdminScope(admin, countryFilter)) {
+    res.status(403).json({ error: `Access denied: country "${countryFilter}" is outside your scope` });
+    return;
+  }
 
   const listingWhere = (extra?: any) => {
-    const all = [...lScope, ...(extra ? [extra] : [])];
+    const all = [...lScope, ...(extra ? [extra] : []), ...(countryFilter ? [eq(listingsTable.country!, countryFilter)] : [])];
     return all.length ? and(...all) : undefined;
   };
   const userWhere = (extra?: any) => {
-    const all = [...uScope, ...(extra ? [extra] : [])];
-    return all.length ? and(...all) : undefined;
+    const all = [
+      LIVE_USER_EMAIL as any,
+      ...uScope,
+      ...(countryFilter ? [eq(usersTable.country!, countryFilter)] : []),
+      ...(extra ? [extra] : []),
+    ];
+    return and(...all);
   };
   const scopedReporterIds = db
     .select({ id: usersTable.id })
@@ -284,6 +327,30 @@ router.get("/admin/stats", requireRole("moderator"), async (req, res): Promise<v
   const today = new Date().toISOString().slice(0, 10);
   const monthPrefix = today.slice(0, 7); // YYYY-MM
   const yearPrefix = today.slice(0, 4);  // YYYY
+  const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+  const startOfTodayUtc = new Date();
+  startOfTodayUtc.setUTCHours(0, 0, 0, 0);
+  // ISO week start (Monday UTC)
+  const startOfWeekUtc = new Date(startOfTodayUtc);
+  const day = startOfWeekUtc.getUTCDay(); // 0=Sun
+  const diffToMonday = day === 0 ? 6 : day - 1;
+  startOfWeekUtc.setUTCDate(startOfWeekUtc.getUTCDate() - diffToMonday);
+  const startOfMonthUtc = new Date(Date.UTC(startOfTodayUtc.getUTCFullYear(), startOfTodayUtc.getUTCMonth(), 1));
+  const activeSince = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+
+  // Paid promotional revenue only — never SUM(boosts.price) without payment_status filter.
+  // Scoped admins only see boost revenue tied to listings in their geography.
+  const boostRevenueConds: any[] = [eq(boostsTable.paymentStatus, "completed")];
+  const boostCountConds: any[] = [eq(boostsTable.paymentStatus, "completed")];
+  if (!admin.isSuperAdmin && lScope.length > 0) {
+    // Restrict via listing join countries already encoded in listingWhere scope.
+  }
+
+  // Global registered users (unique accounts) — Super Admin always sees unscoped platform total.
+  // Scoped admins see the maximum their geographic scope allows (never invent broader totals).
+  const globalUserWhere = isSuperAdmin
+    ? and(LIVE_USER_EMAIL as any)
+    : and(LIVE_USER_EMAIL as any, ...uScope);
 
   const [
     [totalUsers], [totalListings], [activeListings],
@@ -292,13 +359,24 @@ router.get("/admin/stats", requireRole("moderator"), async (req, res): Promise<v
     revenueResult,
     [activeSubscriptions], [graceSubscriptions],
     [visitsToday], [visitsMonth], [visitsYear], [visitsAllTime],
+    [verifiedSellers], [pendingListings], [newRegistrations],
+    [totalOrders], [completedOrders], [cancelledOrders],
+    gmvResult, commissionResult, refundResult,
+    [globalTotalRegisteredUsers],
+    [newRegistrationsToday], [newRegistrationsThisWeek], [newRegistrationsThisMonth],
+    [activeUsers], [registeredSellers], [registeredBuyers], [suspendedAccounts],
+    usersByCountryRows,
   ] = await Promise.all([
     db.select({ count: count() }).from(usersTable).where(userWhere()),
     db.select({ count: count() }).from(listingsTable).where(listingWhere()),
     db.select({ count: count() }).from(listingsTable).where(listingWhere(eq(listingsTable.status, "available"))),
     db.select({ count: count() }).from(listingsTable).where(listingWhere(eq(listingsTable.isBoosted, true))),
     db.select({ count: count() }).from(listingsTable).where(listingWhere(eq(listingsTable.isFeatured, true))),
-    db.select({ count: count() }).from(boostsTable),
+    admin.isSuperAdmin || lScope.length === 0
+      ? db.select({ count: count() }).from(boostsTable).where(and(...boostCountConds))
+      : db.select({ count: count() }).from(boostsTable)
+          .innerJoin(listingsTable, eq(boostsTable.listingId, listingsTable.id))
+          .where(and(...boostCountConds, ...lScope)),
     db.select({ count: count() }).from(reportsTable).where(and(
       eq(reportsTable.status, "pending"),
       inArray(reportsTable.reporterId, scopedReporterIds),
@@ -306,7 +384,13 @@ router.get("/admin/stats", requireRole("moderator"), async (req, res): Promise<v
     db.select({ count: count() }).from(usersTable).where(userWhere(eq(usersTable.isFlagged, true))),
     db.select({ count: count() }).from(usersTable).where(userWhere(eq(usersTable.isBanned, true))),
     db.select({ count: count() }).from(usersTable).where(eq(usersTable.isAdmin, true)),
-    db.select({ total: sql<number>`COALESCE(SUM(price), 0)` }).from(boostsTable),
+    admin.isSuperAdmin || lScope.length === 0
+      ? db.select({ total: sql<number>`COALESCE(SUM(${boostsTable.price}), 0)`, currency: sql<string>`'USD'` })
+          .from(boostsTable).where(and(...boostRevenueConds))
+      : db.select({ total: sql<number>`COALESCE(SUM(${boostsTable.price}), 0)`, currency: sql<string>`'USD'` })
+          .from(boostsTable)
+          .innerJoin(listingsTable, eq(boostsTable.listingId, listingsTable.id))
+          .where(and(...boostRevenueConds, ...lScope)),
     db.select({ count: count() }).from(vendorSubscriptionsTable).where(eq(vendorSubscriptionsTable.status, "active")),
     db.select({ count: count() }).from(vendorSubscriptionsTable).where(eq(vendorSubscriptionsTable.status, "grace_period")),
     db.select({ total: sql<number>`COALESCE(SUM(${siteDailyVisitsTable.visitCount}), 0)` })
@@ -320,6 +404,83 @@ router.get("/admin/stats", requireRole("moderator"), async (req, res): Promise<v
       .where(like(siteDailyVisitsTable.date, `${yearPrefix}%`)),
     db.select({ total: sql<number>`COALESCE(SUM(${siteDailyVisitsTable.visitCount}), 0)` })
       .from(siteDailyVisitsTable),
+    db.select({ count: count() }).from(usersTable).where(userWhere(eq(usersTable.isVerified, true))),
+    db.select({ count: count() }).from(listingsTable).where(listingWhere(inArray(listingsTable.moderationStatus, ["pending", "flagged"]))),
+    db.select({ count: count() }).from(usersTable).where(userWhere(gte(usersTable.createdAt, sevenDaysAgo))),
+    db.select({ count: count() }).from(transactionsTable).where(and(
+      eq(transactionsTable.type, "purchase"),
+      ...(uScope.length || countryFilter ? [inArray(transactionsTable.userId, scopedReporterIds)] : []),
+    )),
+    db.select({ count: count() }).from(transactionsTable).where(and(
+      eq(transactionsTable.type, "purchase"),
+      inArray(transactionsTable.paymentStatus, ["completed", "paid", "released"]),
+      ...(uScope.length || countryFilter ? [inArray(transactionsTable.userId, scopedReporterIds)] : []),
+    )),
+    db.select({ count: count() }).from(transactionsTable).where(and(
+      eq(transactionsTable.type, "purchase"),
+      inArray(transactionsTable.paymentStatus, ["cancelled", "canceled", "refunded"]),
+      ...(uScope.length || countryFilter ? [inArray(transactionsTable.userId, scopedReporterIds)] : []),
+    )),
+    db.select({
+      total: sql<number>`COALESCE(SUM(${transactionsTable.amount}), 0)`,
+      currency: sql<string>`COALESCE(MIN(${transactionsTable.currency}), 'USD')`,
+    }).from(transactionsTable).where(and(
+      eq(transactionsTable.type, "purchase"),
+      inArray(transactionsTable.paymentStatus, ["completed", "paid", "released"]),
+      ...(uScope.length || countryFilter ? [inArray(transactionsTable.userId, scopedReporterIds)] : []),
+    )),
+    db.select({
+      total: sql<number>`COALESCE(SUM(${transactionsTable.commissionAmount}), 0)`,
+    }).from(transactionsTable).where(and(
+      eq(transactionsTable.type, "purchase"),
+      inArray(transactionsTable.paymentStatus, ["completed", "paid", "released"]),
+      ...(uScope.length || countryFilter ? [inArray(transactionsTable.userId, scopedReporterIds)] : []),
+    )),
+    db.select({
+      total: sql<number>`COALESCE(SUM(${transactionsTable.amount}), 0)`,
+    }).from(transactionsTable).where(and(
+      eq(transactionsTable.paymentStatus, "refunded"),
+      ...(uScope.length || countryFilter ? [inArray(transactionsTable.userId, scopedReporterIds)] : []),
+    )),
+    // Unique registered accounts (one row per user across all modules)
+    db.select({ count: count() }).from(usersTable).where(globalUserWhere),
+    db.select({ count: count() }).from(usersTable).where(userWhere(gte(usersTable.createdAt, startOfTodayUtc))),
+    db.select({ count: count() }).from(usersTable).where(userWhere(gte(usersTable.createdAt, startOfWeekUtc))),
+    db.select({ count: count() }).from(usersTable).where(userWhere(gte(usersTable.createdAt, startOfMonthUtc))),
+    // Active = seen in last 30 days and not banned
+    db.select({ count: count() }).from(usersTable).where(userWhere(and(
+      gte(usersTable.lastSeenAt, activeSince),
+      eq(usersTable.isBanned, false),
+    ))),
+    // Sellers = users with listing_count > 0 (unique accounts, not per-module)
+    db.select({ count: count() }).from(usersTable).where(userWhere(sql`${usersTable.listingCount} > 0`)),
+    // Buyers = distinct users with at least one purchase transaction
+    db.select({ count: sql<number>`COUNT(DISTINCT ${transactionsTable.userId})` })
+      .from(transactionsTable)
+      .innerJoin(usersTable, eq(transactionsTable.userId, usersTable.id))
+      .where(and(
+        eq(transactionsTable.type, "purchase"),
+        LIVE_USER_EMAIL as any,
+        ...uScope,
+        ...(countryFilter ? [eq(usersTable.country!, countryFilter)] : []),
+      )),
+    // Suspended = banned or restricted
+    db.select({ count: count() }).from(usersTable).where(userWhere(or(
+      eq(usersTable.isBanned, true),
+      eq(usersTable.isRestricted, true),
+    ))),
+    // Country distribution — scoped for non-SA; platform-wide for Super Admin (ignores countryFilter so breakdown stays complete)
+    db.select({
+      country: usersTable.country,
+      count: count(),
+    })
+      .from(usersTable)
+      .where(and(
+        LIVE_USER_EMAIL as any,
+        ...(isSuperAdmin ? [] : uScope),
+      ))
+      .groupBy(usersTable.country)
+      .orderBy(sql`COUNT(*) DESC`),
   ]);
 
   const visitStats = {
@@ -329,37 +490,139 @@ router.get("/admin/stats", requireRole("moderator"), async (req, res): Promise<v
     visitsAllTime: Number(visitsAllTime?.total ?? 0),
   };
 
-  // Extended comparisons are available via GET /admin/analytics/traffic.
+  const promotionalRevenueUsd = Number(revenueResult[0]?.total ?? 0);
+  const gmv = Number(gmvResult[0]?.total ?? 0);
+  const platformCommissions = Number(commissionResult[0]?.total ?? 0);
+  const refunds = Number(refundResult[0]?.total ?? 0);
+  // Net platform revenue = confirmed commissions + paid promotional boosts − refunds.
+  // Currencies are reported separately; amounts are not FX-converted.
+  const netPlatformRevenue = platformCommissions + promotionalRevenueUsd - refunds;
+
+  const globalRegistered = Number(globalTotalRegisteredUsers.count);
+  const scopedRegistered = Number(totalUsers.count);
+  const usersByCountry = aggregateCountryDistribution(usersByCountryRows);
+
+  const metricDefinitions = {
+    globalTotalRegisteredUsers: isSuperAdmin
+      ? "Unique registered user accounts across all countries and modules (excludes anonymized deleted accounts). Not module registrations."
+      : "Unique registered user accounts within administrator geographic scope (excludes anonymized deleted accounts)",
+    totalUsers: "Registered users in current filter/scope (filtered when country query applied)",
+    onlineUsers: "Authenticated users with an active presence heartbeat — not anonymous visitors",
+    activeUsers: "Registered users with lastSeenAt within the last 30 days and not banned",
+    newRegistrations: "Users created in the last 7 days (rolling) within current filter/scope",
+    newRegistrationsToday: "Users created since 00:00 UTC today within current filter/scope",
+    newRegistrationsThisWeek: "Users created since Monday 00:00 UTC within current filter/scope",
+    newRegistrationsThisMonth: "Users created since the 1st of the current UTC month within current filter/scope",
+    registeredBuyers: "Distinct users with at least one purchase transaction",
+    registeredSellers: "Users with listing_count > 0 (unique accounts)",
+    verifiedUsers: "Users with is_verified=true (KYC-backed)",
+    verifiedSellers: "Alias of verifiedUsers for backward compatibility",
+    suspendedAccounts: "Users with is_banned=true OR is_restricted=true",
+    anonymousVisitors: "Not counted in registered/online user metrics — see traffic visits* fields",
+    activeListings: "Listings with status=available within scope",
+    pendingListings: "Listings with moderation_status in (pending, flagged)",
+    totalOrders: "Purchase transactions within scope",
+    completedOrders: "Purchases with payment_status in (completed, paid, released)",
+    cancelledOrders: "Purchases with payment_status in (cancelled, canceled, refunded)",
+    gmv: "Sum of purchase amounts with confirmed payment status — not FX-converted across currencies",
+    promotionalRevenue: "SUM(boosts.price) WHERE payment_status='completed' only",
+    platformCommissions: "SUM(commission_amount) on confirmed purchases",
+    refunds: "SUM(amount) WHERE payment_status='refunded'",
+    netPlatformRevenue: "platformCommissions + promotionalRevenue − refunds (same-currency assumption; see currencyNote)",
+    totalRevenue: "Deprecated alias of promotionalRevenue for backward compatibility — paid boosts only",
+  };
+
+  const userStatsBlock = {
+    globalTotalRegisteredUsers: globalRegistered,
+    totalUsers: scopedRegistered,
+    onlineUsers: canSeeGlobalTraffic && !countryFilter ? getOnlineUserCount() : null,
+    activeUsers: Number(activeUsers.count),
+    newRegistrations: Number(newRegistrations.count),
+    newRegistrationsToday: Number(newRegistrationsToday.count),
+    newRegistrationsThisWeek: Number(newRegistrationsThisWeek.count),
+    newRegistrationsThisMonth: Number(newRegistrationsThisMonth.count),
+    registeredBuyers: Number(registeredBuyers.count),
+    registeredSellers: Number(registeredSellers.count),
+    verifiedUsers: Number(verifiedSellers.count),
+    verifiedSellers: Number(verifiedSellers.count),
+    suspendedAccounts: Number(suspendedAccounts.count),
+    bannedUsers: Number(bannedUsers.count),
+    usersByCountry,
+    countryFilter: countryFilter,
+    filteredActive: !!countryFilter,
+  };
 
   const safeStats = {
-    totalUsers: Number(totalUsers.count),
+    ...userStatsBlock,
     totalListings: Number(totalListings.count),
     activeListings: Number(activeListings.count),
+    pendingListings: Number(pendingListings.count),
     pendingReports: Number(pendingReports.count),
     flaggedUsers: Number(flaggedUsers.count),
-    bannedUsers: Number(bannedUsers.count),
     // Scope metadata for the frontend to display
     scopeLevel: getScopeLevel(admin),
     scopeCountry: admin.adminScopeCountry ?? null,
     scopeDepartment: admin.adminScopeDepartment ?? null,
     scopeCity: admin.adminScopeCity ?? null,
+    metricDefinitions,
   };
-  if (getRole(admin) === "moderator") {
+  if (role === "moderator") {
     res.json(safeStats);
     return;
   }
-  res.json({
+
+  const payload: Record<string, unknown> = {
     ...safeStats,
-    ...visitStats,
-    onlineUsers: getOnlineUserCount(),
     boostedListings: Number(boostedListings.count),
     featuredListings: Number(featuredListings.count),
     totalBoosts: Number(totalBoosts.count),
     adminUsers: Number(adminUsers.count),
-    totalRevenue: Number(revenueResult[0]?.total ?? 0),
     activeSubscriptions: Number(activeSubscriptions.count),
     graceSubscriptions: Number(graceSubscriptions.count),
-  });
+    totalOrders: Number(totalOrders.count),
+    completedOrders: Number(completedOrders.count),
+    cancelledOrders: Number(cancelledOrders.count),
+  };
+
+  if (canSeeGlobalTraffic && !countryFilter) {
+    Object.assign(payload, visitStats);
+  } else {
+    // Scoped admins must not receive unscoped global traffic aggregates.
+    Object.assign(payload, {
+      visitsToday: null,
+      visitsMonth: null,
+      visitsYear: null,
+      visitsAllTime: null,
+      trafficRestricted: true,
+    });
+  }
+
+  if (canSeeFinance) {
+    Object.assign(payload, {
+      // Backward-compatible field — now correctly filtered to paid boosts only.
+      totalRevenue: promotionalRevenueUsd,
+      promotionalRevenue: promotionalRevenueUsd,
+      gmv,
+      platformCommissions,
+      refunds,
+      netPlatformRevenue,
+      currencyNote: "Amounts are summed in native recorded currency without FX conversion. Prefer currency-aware finance endpoints for multi-currency reporting.",
+      gmvCurrency: gmvResult[0]?.currency ?? "USD",
+      promotionalRevenueCurrency: "USD",
+    });
+  } else {
+    Object.assign(payload, {
+      totalRevenue: null,
+      promotionalRevenue: null,
+      gmv: null,
+      platformCommissions: null,
+      refunds: null,
+      netPlatformRevenue: null,
+      financeRestricted: true,
+    });
+  }
+
+  res.json(payload);
 });
 
 
@@ -391,6 +654,12 @@ function utcMonthPrefix(monthsAgo: number): string {
  * Page refresh does not mint a new unique visitor (deduped per visitorKey + UTC day).
  */
 router.get("/admin/analytics/traffic", requireAdmin, async (req, res): Promise<void> => {
+  // Daily visit totals have no country dimension. Never substitute global counts.
+  const admin = req.user!;
+  if (req.query.country || (!admin.isSuperAdmin && (admin.adminScopeCountry || parseAdminCountries(admin).length))) {
+    res.json({ trafficRestricted: true, series: [] });
+    return;
+  }
   const period = String(req.query.period ?? "").trim().toLowerCase();
   const daysRaw = parseInt(String(req.query.days ?? "30"), 10);
   let days = Number.isFinite(daysRaw) ? Math.min(Math.max(daysRaw, 1), 366) : 30;
@@ -876,7 +1145,7 @@ function rejectAdminCountryMutation(res: import("express").Response): void {
 
 /** Flexa Control user detail — Overview / Sales / Activity / Audit payload. */
 router.get("/admin/users/:id", requireAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   if (!Number.isFinite(id)) { res.status(400).json({ error: "Invalid user id" }); return; }
   const [user] = await db.select().from(usersTable).where(eq(usersTable.id, id));
   if (!user) { res.status(404).json({ error: "User not found" }); return; }
@@ -1178,7 +1447,7 @@ router.get("/admin/users/:id", requireAdmin, async (req, res): Promise<void> => 
 
 /** Devices & Sessions — login-history devices + live socket session counts. */
 router.get("/admin/users/:id/devices", requireAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   if (!Number.isFinite(id)) { res.status(400).json({ error: "Invalid user id" }); return; }
   const [user] = await db.select().from(usersTable).where(eq(usersTable.id, id));
   if (!user) { res.status(404).json({ error: "User not found" }); return; }
@@ -1253,7 +1522,7 @@ router.get("/admin/users/:id/devices", requireAdmin, async (req, res): Promise<v
 
 /** Invalidate all JWTs for the user (sign out every session). */
 router.post("/admin/users/:id/sign-out-all", requireAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   if (!Number.isFinite(id)) { res.status(400).json({ error: "Invalid user id" }); return; }
   const [target] = await db.select().from(usersTable).where(eq(usersTable.id, id));
   if (!target) { res.status(404).json({ error: "User not found" }); return; }
@@ -1282,7 +1551,7 @@ router.post("/admin/users/:id/sign-out-all", requireAdmin, async (req, res): Pro
 
 /** Add an internal admin note to the audit trail. */
 router.post("/admin/users/:id/internal-note", requireAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   if (!Number.isFinite(id)) { res.status(400).json({ error: "Invalid user id" }); return; }
   const note = typeof req.body?.note === "string" ? req.body.note.trim() : "";
   if (!note || note.length < 3) {
@@ -1306,7 +1575,7 @@ router.post("/admin/users/:id/internal-note", requireAdmin, async (req, res): Pr
 });
 
 router.get("/admin/users/:id/activity", requireAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const [user] = await db.select().from(usersTable).where(eq(usersTable.id, id));
   if (!user) { res.status(404).json({ error: "User not found" }); return; }
   const scopeErr = assertUserInScope(req.user!, user);
@@ -1422,7 +1691,7 @@ function parseUserAgent(ua: string | null): { device: string; os: string; browse
 }
 
 router.get("/admin/users/:id/security", requireAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const isSuperAdmin = !!(req.user as any)?.isSuperAdmin;
 
   const [target] = await db.select().from(usersTable).where(eq(usersTable.id, id));
@@ -1499,7 +1768,7 @@ router.get("/admin/users/:id/security", requireAdmin, async (req, res): Promise<
 
 // PATCH /admin/users/:id/phone — any admin can override a user's phone number
 router.patch("/admin/users/:id/phone", requireAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const phone = typeof req.body?.phone === "string" ? req.body.phone.trim() : null;
   if (!phone) { res.status(400).json({ error: "phone is required" }); return; }
 
@@ -1518,18 +1787,18 @@ router.patch("/admin/users/:id/phone", requireAdmin, async (req, res): Promise<v
 });
 
 router.post("/admin/users/:id/trust", requireAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const [target] = await db.select().from(usersTable).where(eq(usersTable.id, id));
   if (!target) { res.status(404).json({ error: "User not found" }); return; }
   const scopeErr = assertUserInScope(req.user!, target);
   if (scopeErr) { res.status(403).json({ error: scopeErr }); return; }
-  await db.update(usersTable).set({ isTrusted: true, isFlagged: false, flagReason: null }).where(eq(usersTable.id, id));
+  await db.update(usersTable).set({ isTrusted: true, isFlagged: false, flagReason: target.isBanned ? target.flagReason : null }).where(eq(usersTable.id, id));
   await log(req.userId!, "trust_user", "user", id, `Marked ${target.name} as trusted`);
   res.json({ message: "User marked as trusted" });
 });
 
 router.post("/admin/users/:id/untrust", requireAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const [target] = await db.select().from(usersTable).where(eq(usersTable.id, id));
   if (!target) { res.status(404).json({ error: "User not found" }); return; }
   const scopeErr = assertUserInScope(req.user!, target);
@@ -1540,7 +1809,7 @@ router.post("/admin/users/:id/untrust", requireAdmin, async (req, res): Promise<
 });
 
 router.post("/admin/users/:id/ban", requireAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const [target] = await db.select().from(usersTable).where(eq(usersTable.id, id));
   if (!target) { res.status(404).json({ error: "User not found" }); return; }
   if (target.isSuperAdmin) { res.status(403).json({ error: "Cannot ban a Super Admin" }); return; }
@@ -1548,9 +1817,9 @@ router.post("/admin/users/:id/ban", requireAdmin, async (req, res): Promise<void
   if (target.isBanned) { res.status(409).json({ error: "User is already blocked" }); return; }
   const scopeErr = assertUserInScope(req.user!, target);
   if (scopeErr) { res.status(403).json({ error: scopeErr }); return; }
-  const reasonRaw = req.body?.reason != null ? String(req.body.reason).trim() : "";
-  if (!reasonRaw) { res.status(400).json({ error: "A reason is required to block a user" }); return; }
-  const reason = reasonRaw.slice(0, 500);
+  const reason = parseAccountModerationReason(req.body?.reason, req.body?.notes);
+  if (!reason) { res.status(400).json({ error: "A clear explanation of 10-500 characters is required to block a user" }); return; }
+  if (id === req.userId || isMessageSystemAccount(target)) { res.status(403).json({ error: "Cannot block this account" }); return; }
   const now = new Date();
   // Block keeps isRestricted untouched so suspension expiry never lifts a block.
   await db.update(usersTable).set({
@@ -1571,24 +1840,27 @@ router.post("/admin/users/:id/ban", requireAdmin, async (req, res): Promise<void
     riskLevel: "critical",
     metadata: { reason },
   });
+  await db.insert(notificationsTable).values({ userId: id, actorId: req.userId!, type: "system_alert", message: `Your account was blocked by an administrator. Reason: ${reason}. Contact Flexa support if you believe this is a mistake.` });
+  void sendEmail({ to: target.email, subject: "Your Flexa Market account has been blocked", html: `<p>Your account has been blocked by an administrator.</p><p>Reason: ${reason.replace(/[&<>"\x27]/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "\x27": "&#39;" }[char] ?? char))}</p><p><a href="https://flexamarket.com/support">Contact Flexa support</a> if you believe this is a mistake.</p>`, text: `An administrator blocked your account. Reason: ${reason}. Contact https://flexamarket.com/support if you believe this is a mistake.` }).catch(() => {});
   res.json({ message: "User blocked", reason });
 });
 
 router.post("/admin/users/:id/unban", requireAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const [target] = await db.select().from(usersTable).where(eq(usersTable.id, id));
   if (!target) { res.status(404).json({ error: "User not found" }); return; }
   if (!target.isBanned) { res.status(409).json({ error: "User is not blocked" }); return; }
   const scopeErr = assertUserInScope(req.user!, target);
   if (scopeErr) { res.status(403).json({ error: scopeErr }); return; }
-  await db.update(usersTable).set({ isBanned: false, flagReason: null, tokenInvalidatedAt: null }).where(eq(usersTable.id, id));
+  // Lifting a block must not reactivate JWTs revoked before the block.
+  await db.update(usersTable).set({ isBanned: false, flagReason: null }).where(eq(usersTable.id, id));
   await log(req.userId!, "unban_user", "user", id, `Unblocked user: ${target.name}`);
   await logAdminAction(req, { actionType: "user_unban", actionCategory: "user", description: `Unblock ${target.name}`, targetType: "user", targetId: id, targetName: target.name, riskLevel: "high" });
   res.json({ message: "User unblocked" });
 });
 
 router.post("/admin/users/:id/restrict", requireRole("moderator"), async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const [target] = await db.select().from(usersTable).where(eq(usersTable.id, id));
   if (!target) { res.status(404).json({ error: "User not found" }); return; }
   if (target.isSuperAdmin) { res.status(403).json({ error: "Cannot suspend a Super Admin" }); return; }
@@ -1597,29 +1869,25 @@ router.post("/admin/users/:id/restrict", requireRole("moderator"), async (req, r
   const scopeErr = assertUserInScope(req.user!, target);
   if (scopeErr) { res.status(403).json({ error: scopeErr }); return; }
 
-  const VALID_REASONS = ["spam", "abuse", "suspicious_activity", "other", "policy_violation", "fraud"];
-  const reasonRaw = req.body?.reason != null ? String(req.body.reason).trim() : "";
-  if (!reasonRaw) { res.status(400).json({ error: "A reason is required to suspend a user" }); return; }
-  const reason = VALID_REASONS.includes(reasonRaw) ? reasonRaw : "other";
-  const notes = req.body?.notes
-    ? String(req.body.notes).slice(0, 500)
-    : (reason === "other" ? reasonRaw.slice(0, 500) : null);
-
-  const durationDays = req.body?.durationDays != null ? parseInt(req.body.durationDays, 10) : NaN;
-  if (!Number.isFinite(durationDays) || durationDays <= 0) {
-    res.status(400).json({ error: "Suspension requires a positive number of days" });
+  const VALID_REASONS = ["spam", "abuse", "suspicious_activity", "other", "policy_violation", "fraud", "fake_account"];
+  const explanation = parseAccountModerationReason(req.body?.reason, req.body?.notes);
+  if (!explanation) { res.status(400).json({ error: "A clear explanation of 10-500 characters is required to suspend a user" }); return; }
+  if (id === req.userId || isMessageSystemAccount(target)) { res.status(403).json({ error: "Cannot suspend this account" }); return; }
+  const reason = VALID_REASONS.includes(req.body?.reason) ? req.body.reason : "other";
+  const notes = explanation;
+  const durationDays = Number(req.body?.durationDays);
+  if (!Number.isInteger(durationDays) || durationDays < 1 || durationDays > 3650) {
+    res.status(400).json({ error: "Suspension requires 1-3650 whole days" });
     return;
   }
 
   const expiresAt = new Date(Date.now() + durationDays * 86_400_000);
-  const now = new Date();
-
+  // Keep the session available for the restriction notice and support. Each
+  // protected request reloads account state; the restriction guard enforces it.
   await db.update(usersTable).set({
     isRestricted: true,
     restrictedUntil: expiresAt,
-    restrictionReason: reason,
-    // Invalidate active sessions for the suspension window
-    tokenInvalidatedAt: now,
+    restrictionReason: explanation,
   }).where(eq(usersTable.id, id));
 
   await db.update(userRestrictionsTable).set({ isActive: false })
@@ -1636,7 +1904,7 @@ router.post("/admin/users/:id/restrict", requireRole("moderator"), async (req, r
   });
 
   const durLabel = `${durationDays} days`;
-  await log(req.userId!, "restrict_user", "user", id, `Suspended ${target.name} — reason: ${reason}, until: ${expiresAt.toISOString()}`);
+  await log(req.userId!, "restrict_user", "user", id, `Suspended ${target.name} — reason: ${explanation}, until: ${expiresAt.toISOString()}`);
   await logAdminAction(req, {
     actionType: "user_suspend",
     actionCategory: "user",
@@ -1648,21 +1916,21 @@ router.post("/admin/users/:id/restrict", requireRole("moderator"), async (req, r
     metadata: { reason, durationDays, expiresAt: expiresAt.toISOString(), notes },
   });
 
-  void (async () => {
-    const tpl = accountRestrictedEmail({ name: target.name, reason, durationLabel: durLabel });
-    await sendEmail({ to: target.email, ...tpl });
-  })();
+  await db.insert(notificationsTable).values({ userId: id, actorId: req.userId!, type: "system_alert", message: `Your account was suspended by an administrator until ${expiresAt.toISOString()}. Reason: ${explanation}. Contact Flexa support if you believe this is a mistake.` });
+  const escapeHtml = (value: string) => value.replace(/[&<>"\x27]/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "\x27": "&#39;" }[char] ?? char));
+  const tpl = accountRestrictedEmail({ name: escapeHtml(target.name), reason: escapeHtml(explanation), durationLabel: durLabel });
+  void sendEmail({ to: target.email, ...tpl, text: `Your account has been restricted for ${durLabel}. Reason: ${explanation}. Contact https://flexamarket.com/support if you need help.` }).catch(() => {});
 
   res.json({
     message: "User suspended",
     restrictedUntil: expiresAt.toISOString(),
     durationDays,
-    reason,
+    reason: explanation,
   });
 });
 
 router.post("/admin/users/:id/unrestrict", requireRole("moderator"), async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const [target] = await db.select().from(usersTable).where(eq(usersTable.id, id));
   if (!target) { res.status(404).json({ error: "User not found" }); return; }
   if (!target.isRestricted) { res.status(409).json({ error: "User is not suspended" }); return; }
@@ -1673,7 +1941,7 @@ router.post("/admin/users/:id/unrestrict", requireRole("moderator"), async (req,
     isRestricted: false,
     restrictedUntil: null,
     restrictionReason: null,
-    tokenInvalidatedAt: null,
+    // Preserve prior password-reset/sign-out token revocation.
   }).where(eq(usersTable.id, id));
   await db.update(userRestrictionsTable).set({ isActive: false })
     .where(and(eq(userRestrictionsTable.userId, id), eq(userRestrictionsTable.isActive, true)));
@@ -1684,7 +1952,7 @@ router.post("/admin/users/:id/unrestrict", requireRole("moderator"), async (req,
 
 // ── Admin / Moderator Suspension (Super Admin only) ────────────────────────
 router.post("/admin/users/:id/admin-suspend", requireSuperAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const { reason, durationDays } = req.body as { reason?: string; durationDays?: number };
 
   const [target] = await db.select().from(usersTable).where(eq(usersTable.id, id)).limit(1);
@@ -1710,7 +1978,7 @@ router.post("/admin/users/:id/admin-suspend", requireSuperAdmin, async (req, res
 });
 
 router.post("/admin/users/:id/admin-unsuspend", requireSuperAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const [target] = await db.select().from(usersTable).where(eq(usersTable.id, id)).limit(1);
   if (!target) { res.status(404).json({ error: "User not found" }); return; }
 
@@ -1727,7 +1995,7 @@ router.post("/admin/users/:id/admin-unsuspend", requireSuperAdmin, async (req, r
 });
 
 router.post("/admin/users/:id/reset-country-lock", requireSuperAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const [target] = await db.select().from(usersTable).where(eq(usersTable.id, id));
   if (!target) { res.status(404).json({ error: "User not found" }); return; }
   const scopeErr = assertUserInScope(req.user!, target);
@@ -1741,30 +2009,142 @@ router.post("/admin/users/:id/set-country", requireAdmin, async (_req, res): Pro
 });
 
 router.post("/admin/users/:id/unflag", requireRole("moderator"), async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const [target] = await db.select().from(usersTable).where(eq(usersTable.id, id));
   if (!target) { res.status(404).json({ error: "User not found" }); return; }
   const scopeErr = assertUserInScope(req.user!, target);
   if (scopeErr) { res.status(403).json({ error: scopeErr }); return; }
-  await db.update(usersTable).set({ isFlagged: false, flagReason: null }).where(eq(usersTable.id, id));
+  await db.update(usersTable).set({ isFlagged: false, flagReason: target.isBanned ? target.flagReason : null }).where(eq(usersTable.id, id));
   await log(req.userId!, "unflag_user", "user", id, `Cleared flag on: ${target.name}`);
   await logAdminAction(req, { actionType: "user_unflag", actionCategory: "user", description: `Retire flag sou ${target.name}`, targetType: "user", targetId: id, targetName: target.name, riskLevel: "low" });
   res.json({ message: "User cleared" });
 });
 
-router.delete("/admin/users/:id", requireAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+router.delete("/admin/users/:id", requireSuperAdmin, async (req, res): Promise<void> => {
+  const id = parseInt(routeParam(req.params.id), 10);
+  const body = (req.body ?? {}) as { confirm?: boolean; reason?: string; mfaCode?: string };
+  const reason = typeof body.reason === "string" ? body.reason.trim() : "";
+  if (body.confirm !== true) {
+    res.status(400).json({ error: "Explicit confirmation required", code: "confirmation_required" });
+    return;
+  }
+  if (!reason || reason.length < 5 || reason.length > 2000) {
+    res.status(400).json({ error: "A deletion reason (5–2000 characters) is required", code: "reason_required" });
+    return;
+  }
+  const mfaErr = await requireAdminMfaIfEnrolled(req.userId!, body.mfaCode ?? (req.headers["x-admin-mfa-code"] as string | undefined));
+  if (mfaErr) { res.status(403).json({ error: mfaErr, code: "mfa_required" }); return; }
+
   const [target] = await db.select().from(usersTable).where(eq(usersTable.id, id));
   if (!target) { res.status(404).json({ error: "User not found" }); return; }
+  if (target.id === req.userId) { res.status(403).json({ error: "Cannot delete your own account via admin tools" }); return; }
   if (target.isSuperAdmin) { res.status(403).json({ error: "Cannot delete a Super Admin" }); return; }
-  if (target.isAdmin && !req.user?.isSuperAdmin) { res.status(403).json({ error: "Only Super Admins can delete admins" }); return; }
+  if (target.isAdmin || ["admin", "superadmin", "moderator", "support"].includes(getRole(target))) {
+    res.status(403).json({ error: "Staff accounts cannot be deleted through this workflow. Demote the role first." });
+    return;
+  }
   const scopeErr = assertUserInScope(req.user!, target);
   if (scopeErr) { res.status(403).json({ error: scopeErr }); return; }
-  await db.update(listingsTable).set({ status: "removed" }).where(eq(listingsTable.sellerId, id));
-  await db.delete(usersTable).where(eq(usersTable.id, id));
-  await log(req.userId!, "delete_user", "user", id, `Deleted user: ${target.name} (${target.email})`);
-  await logAdminAction(req, { actionType: "user_delete", actionCategory: "user", description: `Efase kont itilizatè: ${target.name} (${target.email})`, targetType: "user", targetId: id, targetName: target.name, riskLevel: "critical" });
-  res.json({ message: "User deleted" });
+
+  // Block deletion when unresolved paid orders / open escrow remain — preserve financial integrity.
+  const [openOrders] = await db.select({ count: count() }).from(transactionsTable).where(and(
+    or(
+      eq(transactionsTable.userId, id),
+      eq(transactionsTable.sellerUserId, id),
+    )!,
+    eq(transactionsTable.type, "purchase"),
+    inArray(transactionsTable.paymentStatus, ["completed", "paid", "pending"]),
+    eq(transactionsTable.escrowReleased, false),
+  ));
+  if (Number(openOrders?.count ?? 0) > 0) {
+    res.status(409).json({
+      error: "Cannot delete account with unresolved orders or open escrow. Resolve financial obligations first.",
+      code: "unresolved_orders",
+      openOrders: Number(openOrders.count),
+    });
+    return;
+  }
+
+  const loan = await hasActiveLoan(id);
+  if (loan.blocked) {
+    res.status(409).json({
+      error: "Cannot delete account with active financing obligations",
+      code: "active_loan",
+      loanStatus: loan.status,
+    });
+    return;
+  }
+
+  const anonymizedEmail = `deleted+${id}@anonymized.flexamarket.invalid`;
+  const tombstoneName = `Deleted User ${id}`;
+  const now = new Date();
+
+  await db.transaction(async (tx) => {
+    await tx.update(listingsTable).set({
+      status: "removed",
+      moderationStatus: "removed",
+      moderationReason: `Account deletion: ${reason}`.slice(0, 2000),
+      moderatedAt: now,
+      moderatedBy: req.userId!,
+    }).where(eq(listingsTable.sellerId, id));
+
+    // Soft-delete / anonymize — preserve financial rows that reference user_id.
+    await tx.update(usersTable).set({
+      name: tombstoneName,
+      email: anonymizedEmail,
+      phone: null,
+      avatar: null,
+      bio: null,
+      videoBio: null,
+      location: null,
+      state: null,
+      neighborhood: null,
+      latitude: null,
+      longitude: null,
+      username: null,
+      isBanned: true,
+      isFlagged: false,
+      flagReason: null,
+      isRestricted: true,
+      restrictedUntil: null,
+      restrictionReason: `Account deleted by admin: ${reason}`.slice(0, 2000),
+      passwordHash: hashPassword(crypto.randomBytes(32).toString("hex")),
+      tokenInvalidatedAt: now,
+      notifyPush: false,
+      notifyEmail: false,
+      notifySms: false,
+      stripeCustomerId: null,
+      // Keep stripeAccountId linkage for payout audit trails; mark status.
+      stripeAccountStatus: "deleted",
+    }).where(eq(usersTable.id, id));
+
+    await tx.insert(adminLogsTable).values({
+      adminId: req.userId!,
+      action: "delete_user",
+      targetType: "user",
+      targetId: id,
+      details: `Soft-deleted/anonymized user formerly "${target.name}" (${maskEmail(target.email)}) — reason: ${reason}`,
+    });
+  });
+
+  await logAdminAction(req, {
+    actionType: "user_soft_delete",
+    actionCategory: "user",
+    description: `Soft-deleted account ${id}`,
+    targetType: "user",
+    targetId: id,
+    targetName: tombstoneName,
+    beforeState: { name: target.name, email: maskEmail(target.email), country: target.country },
+    afterState: { anonymized: true, email: anonymizedEmail, isBanned: true },
+    metadata: { reason, requestId: req.headers["x-request-id"] ?? null },
+    riskLevel: "critical",
+  });
+
+  res.json({
+    message: "User account deactivated and personal data anonymized. Financial records retained.",
+    mode: "soft_delete_anonymize",
+    userId: id,
+  });
 });
 
 // ─── Admin Team Management (Super Admin only) ──────────────────────────────────
@@ -1790,7 +2170,7 @@ async function hasActiveLoan(userId: number): Promise<{ blocked: boolean; status
 }
 
 router.get("/admin/users/:id/loan-status", requireSuperAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const loan = await hasActiveLoan(id);
   const histRes = await db.execute(sql`
     SELECT status, amount_requested, term_months, created_at, amount_paid_usd, total_repayment_usd
@@ -1801,7 +2181,7 @@ router.get("/admin/users/:id/loan-status", requireSuperAdmin, async (req, res): 
 });
 
 router.post("/admin/users/:id/set-role", requireSuperAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const { role, scopeCountry, scopeCountries, scopeDepartment, scopeCity } = req.body as {
     role: "user" | "support" | "moderator" | "admin" | "superadmin";
     scopeCountry?: string; scopeCountries?: string[]; scopeDepartment?: string; scopeCity?: string;
@@ -1858,7 +2238,7 @@ router.post("/admin/users/:id/set-role", requireSuperAdmin, async (req, res): Pr
 });
 
 router.post("/admin/users/:id/set-scope", requireSuperAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const { scopeCountry, scopeCountries, scopeDepartment, scopeCity } = req.body as {
     scopeCountry?: string; scopeCountries?: string[]; scopeDepartment?: string; scopeCity?: string;
   };
@@ -1928,37 +2308,43 @@ router.get("/admin/listings", requireRole("moderator"), async (req, res): Promis
     .leftJoin(categoriesTable, eq(listingsTable.categoryId, categoriesTable.id))
     .where(conditions.length ? and(...conditions) : undefined)
     .orderBy(desc(listingsTable.createdAt));
-  res.json(rows.map(r => ({
-    id: r.listings.id, title: r.listings.title, description: r.listings.description, price: r.listings.price,
-    category: r.categories?.name ?? "Other", condition: r.listings.condition, location: r.listings.location,
-    country: r.listings.country, images: r.listings.images ?? [], status: r.listings.status,
-    isBoosted: r.listings.isBoosted, boostExpiresAt: r.listings.boostExpiresAt?.toISOString() ?? null,
-    isFeatured: r.listings.isFeatured,
-    viewCount: r.listings.viewCount, favoriteCount: r.listings.favoriteCount, sellerId: r.listings.sellerId,
-    sellerName: r.users?.name ?? "Unknown", sellerAvatar: r.users?.avatar ?? null,
-    sellerRating: r.users?.rating ?? 0, sellerIsVerified: r.users?.isVerified ?? false,
-    moderationStatus: r.listings.moderationStatus,
-    moderationReason: r.listings.moderationReason,
-    moderationSource: r.listings.moderationSource,
-    moderatedAt: r.listings.moderatedAt?.toISOString() ?? null,
-    moderatedBy: r.listings.moderatedBy,
-    createdAt: r.listings.createdAt.toISOString(),
-  })));
+  res.json(rows.map(r => {
+    // Same clean/order rules as product detail — cover stays first; full gallery for admin cards.
+    const images = cleanListingImages(r.listings.images ?? []);
+    return {
+      id: r.listings.id, title: r.listings.title, description: r.listings.description, price: r.listings.price,
+      category: r.categories?.name ?? "Other", condition: r.listings.condition, location: r.listings.location,
+      country: r.listings.country, images, imageCount: images.length, status: r.listings.status,
+      isBoosted: r.listings.isBoosted, boostExpiresAt: r.listings.boostExpiresAt?.toISOString() ?? null,
+      isFeatured: r.listings.isFeatured,
+      viewCount: r.listings.viewCount, favoriteCount: r.listings.favoriteCount, sellerId: r.listings.sellerId,
+      sellerName: r.users?.name ?? "Unknown", sellerAvatar: r.users?.avatar ?? null,
+      sellerRating: r.users?.rating ?? 0, sellerIsVerified: r.users?.isVerified ?? false,
+      moderationStatus: r.listings.moderationStatus,
+      moderationReason: r.listings.moderationReason,
+      moderationSource: r.listings.moderationSource,
+      moderatedAt: r.listings.moderatedAt?.toISOString() ?? null,
+      moderatedBy: r.listings.moderatedBy,
+      createdAt: r.listings.createdAt.toISOString(),
+    };
+  }));
 });
 
 router.put("/admin/listings/:id", requireRole("moderator"), async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const [existing] = await db.select().from(listingsTable).where(eq(listingsTable.id, id));
   if (!existing) { res.status(404).json({ error: "Listing not found" }); return; }
   const scopeErr = assertListingInScope(req.user!, existing);
   if (scopeErr) { res.status(403).json({ error: scopeErr }); return; }
-  const { title, description, price, condition, status, reason } = req.body;
+  const { title, description, price, condition, status, reason, categoryId, subcategoryId } = req.body;
   const updates: Record<string, unknown> = {};
-  if (title) updates.title = title;
+  if (title) updates.title = String(title).replace(/\s+/g, " ").trim();
   if (description) updates.description = description;
   if (price !== undefined) updates.price = parseFloat(price);
   if (condition) updates.condition = condition;
   if (status) updates.status = status;
+  if (categoryId !== undefined) updates.categoryId = Number(categoryId);
+  if (subcategoryId !== undefined) updates.subcategoryId = subcategoryId == null ? null : Number(subcategoryId);
   if (status === "available" && !hasUsableListingImage(existing.images)) {
     res.status(400).json({ error: "A listing must have at least one real product image before it can be published." });
     return;
@@ -1987,20 +2373,21 @@ router.put("/admin/listings/:id", requireRole("moderator"), async (req, res): Pr
       }
       await db.update(usersTable).set({ listingCount: sql`GREATEST(${usersTable.listingCount} - 1, 0)` }).where(eq(usersTable.id, existing.sellerId));
     }
-    await db.insert(notificationsTable).values({
-      userId: existing.sellerId,
-      actorId: req.userId!,
-      type: "moderation_rejected",
+    await notifySellerListingModeration({
+      sellerId: existing.sellerId,
       listingId: id,
-      message: String(updates.moderationReason),
+      listingTitle: existing.title,
+      event: "rejected",
+      actorId: req.userId!,
+      reason: String(updates.moderationReason || ""),
     });
   } else if (status === "available" && existing.status === "removed") {
-    await db.insert(notificationsTable).values({
-      userId: existing.sellerId,
-      actorId: req.userId!,
-      type: "moderation_approved",
+    await notifySellerListingModeration({
+      sellerId: existing.sellerId,
       listingId: id,
-      message: "Pwodwi a apwouve ankò pa yon administratè.",
+      listingTitle: existing.title,
+      event: "approved",
+      actorId: req.userId!,
     });
   }
   await log(req.userId!, "edit_listing", "listing", id, `Updated: ${Object.keys(updates).join(", ")}`);
@@ -2008,7 +2395,7 @@ router.put("/admin/listings/:id", requireRole("moderator"), async (req, res): Pr
 });
 
 router.post("/admin/listings/:id/remove", requireRole("moderator"), async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
   const [listing] = await db.select().from(listingsTable).where(eq(listingsTable.id, id));
   if (!listing) { res.status(404).json({ error: "Listing not found" }); return; }
@@ -2022,7 +2409,8 @@ router.post("/admin/listings/:id/remove", requireRole("moderator"), async (req, 
     moderationSource: "admin",
     moderatedAt: new Date(),
     moderatedBy: req.userId!,
-  }).where(eq(listingsTable.id, id));
+    autoApproveAt: null,
+  } as any).where(eq(listingsTable.id, id));
   if (listing.status !== "removed") {
     if (listing.moderationStatus === "approved") {
       await db.update(categoriesTable).set({ listingCount: sql`GREATEST(${categoriesTable.listingCount} - 1, 0)` }).where(eq(categoriesTable.id, listing.categoryId));
@@ -2031,12 +2419,13 @@ router.post("/admin/listings/:id/remove", requireRole("moderator"), async (req, 
       }
       await db.update(usersTable).set({ listingCount: sql`GREATEST(${usersTable.listingCount} - 1, 0)` }).where(eq(usersTable.id, listing.sellerId));
     }
-    await db.insert(notificationsTable).values({
-      userId: listing.sellerId,
-      actorId: req.userId!,
-      type: "moderation_rejected",
+    await notifySellerListingModeration({
+      sellerId: listing.sellerId,
       listingId: id,
-      message: moderationReason,
+      listingTitle: listing.title,
+      event: "rejected",
+      actorId: req.userId!,
+      reason: moderationReason,
     });
   }
   await log(req.userId!, "remove_listing", "listing", id, `Removed listing: "${listing.title}" — ${moderationReason}`);
@@ -2129,7 +2518,7 @@ router.get("/admin/jobs", requireAdmin, async (req, res): Promise<void> => {
 
 /** PUT /api/admin/jobs/:id — admin can edit any field. */
 router.put("/admin/jobs/:id", requireAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   if (!Number.isFinite(id)) { res.status(400).json({ error: "Invalid id" }); return; }
   // Scope guard: fetch job country and check against full multi-country scope
   if (!req.user!.isSuperAdmin) {
@@ -2174,7 +2563,7 @@ router.put("/admin/jobs/:id", requireAdmin, async (req, res): Promise<void> => {
  *  Verifies the row was actually deleted (returning()) so we never log a
  *  ghost deletion under concurrent requests. */
 router.delete("/admin/jobs/:id", requireAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   if (!Number.isFinite(id)) { res.status(400).json({ error: "Invalid id" }); return; }
   // Scope guard: full multi-country scope check
   if (!req.user!.isSuperAdmin) {
@@ -2404,7 +2793,7 @@ router.get("/admin/moderation", requireRole("moderator"), async (req, res): Prom
     .leftJoin(usersTable, eq(listingsTable.sellerId, usersTable.id))
     .leftJoin(categoriesTable, eq(listingsTable.categoryId, categoriesTable.id))
     .where(whereClause)
-    .orderBy(desc(listingsTable.createdAt))
+    .orderBy(desc(listingsTable.createdAt), desc(listingsTable.id))
     .limit(limit)
     .offset(offset);
 
@@ -2448,12 +2837,29 @@ router.get("/admin/moderation", requireRole("moderator"), async (req, res): Prom
 });
 
 router.post("/admin/moderation/:id/approve", requireRole("moderator"), async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const [listing] = await db.select().from(listingsTable).where(eq(listingsTable.id, id));
   if (!listing) { res.status(404).json({ error: "Listing not found" }); return; }
   const scopeErr = assertListingInScope(req.user!, listing);
   if (scopeErr) { res.status(403).json({ error: scopeErr }); return; }
   const wasApproved = listing.moderationStatus === "approved";
+  // Approving makes a listing active — enforce the seller's Market quota.
+  if (!wasApproved || listing.status !== "available") {
+    const alreadyActive =
+      wasApproved &&
+      listing.status === "available" &&
+      (listing as any).lifecycleStatus !== "suspended" &&
+      (listing as any).lifecycleStatus !== "archived";
+    const quota = await assertCanActivateMarketListing({
+      sellerId: listing.sellerId,
+      lang: String(req.headers["accept-language"] || "en").split(",")[0],
+      alreadyActive,
+    });
+    if (!quota.ok) {
+      res.status(quota.status).json(quota.body);
+      return;
+    }
+  }
   await db.update(listingsTable).set({
     moderationStatus: "approved",
     moderationRiskLevel: "low",
@@ -2465,6 +2871,7 @@ router.post("/admin/moderation/:id/approve", requireRole("moderator"), async (re
     eligibilityClass: "allowed",
     lifecycleStatus: "published",
     rejectionCode: null,
+    autoApproveAt: null,
   } as any).where(eq(listingsTable.id, id));
   if (!wasApproved) {
     await db.update(categoriesTable).set({ listingCount: sql`${categoriesTable.listingCount} + 1` }).where(eq(categoriesTable.id, listing.categoryId));
@@ -2472,12 +2879,12 @@ router.post("/admin/moderation/:id/approve", requireRole("moderator"), async (re
       await db.update(categoriesTable).set({ listingCount: sql`${categoriesTable.listingCount} + 1` }).where(eq(categoriesTable.id, listing.subcategoryId));
     }
     await db.update(usersTable).set({ listingCount: sql`${usersTable.listingCount} + 1` }).where(eq(usersTable.id, listing.sellerId));
-    await db.insert(notificationsTable).values({
-      userId: listing.sellerId,
-      actorId: req.userId!,
-      type: "moderation_approved",
+    await notifySellerListingModeration({
+      sellerId: listing.sellerId,
       listingId: id,
-      message: "Pwodwi a apwouve pa yon administratè.",
+      listingTitle: listing.title,
+      event: "approved",
+      actorId: req.userId!,
     });
   }
   await log(req.userId!, "moderation_approve", "listing", id, `Approved listing: "${listing.title}"`);
@@ -2485,7 +2892,7 @@ router.post("/admin/moderation/:id/approve", requireRole("moderator"), async (re
 });
 
 router.post("/admin/moderation/:id/reject", requireRole("moderator"), async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const { reason } = req.body as { reason?: string };
   const [listing] = await db.select().from(listingsTable).where(eq(listingsTable.id, id));
   // Rejection is idempotent. A stale admin detail/queue can outlive a
@@ -2496,6 +2903,10 @@ router.post("/admin/moderation/:id/reject", requireRole("moderator"), async (req
   }
   const scopeErr = assertListingInScope(req.user!, listing);
   if (scopeErr) { res.status(403).json({ error: scopeErr }); return; }
+  if(listing.moderationStatus==="rejected"){res.json({message:"Listing already rejected"});return;}
+  if(typeof reason!=="string"||!reason.trim()||reason.trim()==="Rejected from native Flexa Control"){
+    res.status(400).json({error:"Explain the reason for the rejection to the seller."});return;
+  }
   const wasApproved = listing.moderationStatus === "approved";
   await db.update(listingsTable).set({
     moderationStatus: "rejected",
@@ -2508,6 +2919,7 @@ router.post("/admin/moderation/:id/reject", requireRole("moderator"), async (req
     eligibilityClass: "prohibited",
     lifecycleStatus: "rejected",
     rejectionCode: "PROHIBITED_ILLEGAL",
+    autoApproveAt: null,
   } as any).where(eq(listingsTable.id, id));
   if (wasApproved) {
     await db.update(categoriesTable).set({ listingCount: sql`GREATEST(${categoriesTable.listingCount} - 1, 0)` }).where(eq(categoriesTable.id, listing.categoryId));
@@ -2516,12 +2928,13 @@ router.post("/admin/moderation/:id/reject", requireRole("moderator"), async (req
     }
     await db.update(usersTable).set({ listingCount: sql`GREATEST(${usersTable.listingCount} - 1, 0)` }).where(eq(usersTable.id, listing.sellerId));
   }
-  await db.insert(notificationsTable).values({
-    userId: listing.sellerId,
-    actorId: req.userId!,
-    type: "moderation_rejected",
+  await notifySellerListingModeration({
+    sellerId: listing.sellerId,
     listingId: id,
-    message: reason || listing.moderationReason || "Pwodwi a rejte pa yon administratè.",
+    listingTitle: listing.title,
+    event: "rejected",
+    actorId: req.userId!,
+    reason: reason || listing.moderationReason,
   });
   // Promo videos must leave automatic delivery immediately on reject.
   if (listing.boostVideoUrl) {
@@ -2536,7 +2949,7 @@ router.post("/admin/moderation/:id/reject", requireRole("moderator"), async (req
 
 /** Suspend a listing from discovery without deleting history (UGC enforcement). */
 router.post("/admin/moderation/:id/suspend", requireRole("moderator"), async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const reason = String((req.body as { reason?: string })?.reason ?? "Suspended by moderator").slice(0, 500);
   const [listing] = await db.select().from(listingsTable).where(eq(listingsTable.id, id));
   if (!listing) { res.status(404).json({ error: "Listing not found" }); return; }
@@ -2566,7 +2979,7 @@ router.post("/admin/moderation/:id/suspend", requireRole("moderator"), async (re
 });
 
 router.post("/admin/listings/:id/feature", requireAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const [existing] = await db.select().from(listingsTable).where(eq(listingsTable.id, id));
   if (!existing) { res.status(404).json({ error: "Listing not found" }); return; }
   const scopeErr = assertListingInScope(req.user!, existing);
@@ -2595,11 +3008,13 @@ router.get("/admin/boosts", requireAdmin, async (req, res): Promise<void> => {
       paymentRef:    boostsTable.paymentRef,
       expiresAt:     boostsTable.expiresAt,
       createdAt:     boostsTable.createdAt,
+      campaignVideoUrl: (boostsTable as any).videoUrl,
       listingId:     listingsTable.id,
       listingTitle:  listingsTable.title,
       listingImage:  listingsTable.images,
       listingCountry: listingsTable.country,
       listingPrice:  listingsTable.price,
+      listingBoostVideoUrl: listingsTable.boostVideoUrl,
       isBoosted:     listingsTable.isBoosted,
       sellerId:      usersTable.id,
       sellerName:    usersTable.name,
@@ -2622,13 +3037,77 @@ router.get("/admin/boosts", requireAdmin, async (req, res): Promise<void> => {
   if (payMethod && payMethod !== "all") filtered = filtered.filter(r => r.paymentMethod === payMethod);
   if (status   && status   !== "all") filtered = filtered.filter(r => r.paymentStatus  === status);
 
-  res.json(filtered.map(r => ({
-    ...r,
-    expiresAt: r.expiresAt.toISOString(),
-    createdAt: r.createdAt.toISOString(),
-    isExpired: r.expiresAt < new Date(),
-    listingImage: (r.listingImage as string[])?.[0] ?? null,
-  })));
+  const { resolveAdminBoostVideoListFields } = await import("../lib/adminBoostVideo");
+  const shaped = await Promise.all(filtered.map(async (r) => {
+    const video = await resolveAdminBoostVideoListFields({
+      boostId: r.id,
+      boostVideoUrl: (r as any).campaignVideoUrl,
+      listingBoostVideoUrl: r.listingBoostVideoUrl,
+      listingImage: r.listingImage as string[],
+      adminUserId: req.userId!,
+    });
+    const { listingBoostVideoUrl: _lbv, campaignVideoUrl: _cv, ...rest } = r as any;
+    return {
+      ...rest,
+      expiresAt: r.expiresAt.toISOString(),
+      createdAt: r.createdAt.toISOString(),
+      isExpired: r.expiresAt < new Date(),
+      listingImage: (r.listingImage as string[])?.[0] ?? null,
+      hasVideo: video.hasVideo,
+      boostVideoUrl: video.boostVideoUrl,
+      posterUrl: video.posterUrl ?? ((r.listingImage as string[])?.[0] ?? null),
+      videoSource: video.videoSource,
+      title: r.listingTitle,
+    };
+  }));
+
+  res.json(shaped);
+});
+
+/**
+ * Admin-only campaign video playback URL.
+ * Does not change moderation status, impressions, videoViews, or seller budget.
+ * Allows viewing videos still under media review. Refreshes private asset proof.
+ */
+router.get("/admin/boosts/:boostId/video", requireAdmin, async (req, res): Promise<void> => {
+  const boostId = parseInt(routeParam(req.params.boostId), 10);
+  const { resolveAdminBoostVideo } = await import("../lib/adminBoostVideo");
+  const result = await resolveAdminBoostVideo({
+    boostId,
+    adminUserId: req.userId!,
+  });
+  if (!result.ok) {
+    const status = result.code === "NOT_FOUND" ? 404 : result.code === "FORBIDDEN" ? 403 : 404;
+    res.status(status).json({ error: result.error, code: result.code });
+    return;
+  }
+
+  // Country scope for non–super-admins
+  const [listing] = await db
+    .select({ country: listingsTable.country })
+    .from(listingsTable)
+    .where(eq(listingsTable.id, result.listingId))
+    .limit(1);
+  if (listing) {
+    const scopeErr = assertListingInScope(req.user!, { country: listing.country } as any);
+    if (scopeErr) {
+      res.status(403).json({ error: scopeErr, code: "FORBIDDEN" });
+      return;
+    }
+  }
+
+  res.json({
+    boostId: result.boostId,
+    listingId: result.listingId,
+    playUrl: result.playUrl,
+    posterUrl: result.posterUrl,
+    mediaReviewStatus: result.mediaReviewStatus,
+    source: result.source,
+    // Explicit: admin preview is not monetized delivery.
+    countsAsImpression: false,
+    countsAsVideoView: false,
+    usesSellerBudget: false,
+  });
 });
 
 // ─── Boost Control ────────────────────────────────────────────────────────────
@@ -2657,7 +3136,7 @@ router.get("/admin/free-boost-quota", requireAdmin, async (req, res): Promise<vo
 });
 
 router.post("/admin/listings/:id/boost", requireAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
 
   const isSuperAdmin = !!req.user?.isSuperAdmin;
 
@@ -2772,6 +3251,7 @@ router.post("/admin/listings/:id/boost", requireAdmin, async (req, res): Promise
     audienceGender: audGender,
     objective: audObjective,
     audienceType: audAudienceType,
+    videoUrl,
   });
 
   await log(req.userId!, "boost_listing", "listing", id,
@@ -2788,7 +3268,7 @@ router.post("/admin/listings/:id/boost", requireAdmin, async (req, res): Promise
 });
 
 router.delete("/admin/listings/:id/boost", requireAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const [listing] = await db.select().from(listingsTable).where(eq(listingsTable.id, id));
   if (!listing) { res.status(404).json({ error: "Listing not found" }); return; }
   const scopeErr = assertListingInScope(req.user!, listing);
@@ -2799,7 +3279,7 @@ router.delete("/admin/listings/:id/boost", requireAdmin, async (req, res): Promi
 });
 
 router.post("/admin/listings/:id/boost/extend", requireAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const days = parseInt(req.body.days ?? "3", 10);
   const [listing] = await db.select().from(listingsTable).where(eq(listingsTable.id, id));
   if (!listing) { res.status(404).json({ error: "Listing not found" }); return; }
@@ -2820,7 +3300,12 @@ router.post("/admin/listings/:id/boost/extend", requireAdmin, async (req, res): 
 // Approve a pending_review boost: verify the payment reference against the
 // stated method, then activate the listing boost.
 router.post("/admin/boosts/:boostId/approve", requireAdmin, async (req, res): Promise<void> => {
-  const boostId = parseInt(req.params.boostId, 10);
+  const boostFreeze = await getEmergencyBlock("boosts");
+  if (boostFreeze) {
+    res.status(423).json(boostFreeze);
+    return;
+  }
+  const boostId = parseInt(routeParam(req.params.boostId), 10);
   const [boost] = await db.select().from(boostsTable).where(eq(boostsTable.id, boostId));
   if (!boost) { res.status(404).json({ error: "Boost not found" }); return; }
   if (boost.paymentStatus !== "pending_review") {
@@ -2888,7 +3373,7 @@ router.post("/admin/boosts/:boostId/approve", requireAdmin, async (req, res): Pr
 
 // Reject a pending_review boost: payment could not be verified.
 router.post("/admin/boosts/:boostId/reject", requireAdmin, async (req, res): Promise<void> => {
-  const boostId = parseInt(req.params.boostId, 10);
+  const boostId = parseInt(routeParam(req.params.boostId), 10);
   const reason  = String(req.body?.reason ?? "Payment could not be verified").trim();
 
   const [boost] = await db.select().from(boostsTable).where(eq(boostsTable.id, boostId));
@@ -2940,7 +3425,7 @@ router.get("/admin/logs", requireRole("moderator"), async (req, res): Promise<vo
   const conditions: any[] = [];
   // Scoped admins can only see their own activity log — they cannot inspect
   // the action history of admins from other countries / scopes.
-  if (!admin.isSuperAdmin) {
+  if (ownActivityOnly(getRole(admin))) {
     conditions.push(eq(adminLogsTable.adminId, admin.id));
   }
   if (since) {
@@ -2966,54 +3451,257 @@ router.get("/admin/logs", requireRole("moderator"), async (req, res): Promise<vo
   })));
 });
 
-// ─── Identity Verification ────────────────────────────────────────────────────
+router.get("/admin/logs/export.csv", requireRole("moderator"), async (req, res): Promise<void> => {
+  const days = Math.min(90, Math.max(1, parseInt(String(req.query.days ?? "30"), 10) || 30));
+  const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+  const admin = req.user!;
+  const conditions: any[] = [gte(adminLogsTable.createdAt, since)];
+  if (ownActivityOnly(getRole(admin))) {
+    conditions.push(eq(adminLogsTable.adminId, admin.id));
+  }
+  const rows = await db
+    .select({ log: adminLogsTable, admin: { name: usersTable.name } })
+    .from(adminLogsTable)
+    .leftJoin(usersTable, eq(adminLogsTable.adminId, usersTable.id))
+    .where(and(...conditions))
+    .orderBy(desc(adminLogsTable.createdAt))
+    .limit(5000);
 
-router.post("/admin/users/:id/verify", requireRole("moderator"), async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
-  const { reason } = (req.body ?? {}) as { reason?: string };
-  const [target] = await db.select().from(usersTable).where(eq(usersTable.id, id));
-  if (!target) { res.status(404).json({ error: "User not found" }); return; }
-  const scopeErr = assertUserInScope(req.user!, target);
-  if (scopeErr) { res.status(403).json({ error: scopeErr }); return; }
-  await db.update(usersTable).set({ isVerified: true }).where(eq(usersTable.id, id));
-  await db.insert(notificationsTable).values({
-    userId: id, actorId: req.userId!, type: "identity_verified",
-  });
-  await log(req.userId!, "verify_user", "user", id, `Verified ${target.name}${reason ? ` — ${reason}` : ""}`);
-  res.json({ ok: true });
+  const esc = (v: unknown) => {
+    const raw = v == null ? "" : String(v);
+    const s = /^[\s]*[=+@-]/.test(raw) || /^[\t\r\n]/.test(raw) ? "'" + raw : raw;
+    return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const lines = ["id,createdAt,adminId,adminName,action,targetType,targetId,details"];
+  for (const r of rows) {
+    lines.push([
+      r.log.id,
+      r.log.createdAt instanceof Date ? r.log.createdAt.toISOString() : r.log.createdAt,
+      r.log.adminId,
+      r.admin?.name ?? "",
+      r.log.action,
+      r.log.targetType,
+      r.log.targetId,
+      r.log.details,
+    ].map(esc).join(","));
+  }
+  await log(req.userId!, "audit_csv_export", "admin_logs", undefined, `days=${days}; rows=${rows.length}`);
+  res.setHeader("Content-Type", "text/csv; charset=utf-8");
+  res.setHeader("Content-Disposition", `attachment; filename="flexa-admin-audit-${days}d.csv"`);
+  res.send(lines.join("\n"));
 });
 
-router.post("/admin/users/:id/unverify", requireRole("moderator"), async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+// ─── Identity Verification ────────────────────────────────────────────────────
+// Verified status requires a pending KYC application with document + selfie evidence.
+// Moderators cannot bypass KYC. Use PATCH /api/admin/kyc/:userId/decide for the review workflow.
+
+router.post("/admin/users/:id/verify", requireAdmin, async (req, res): Promise<void> => {
+  const id = parseInt(routeParam(req.params.id), 10);
+  const { reason, decision } = (req.body ?? {}) as { reason?: string; decision?: string };
+  const [target] = await db
+    .select({
+      id: usersTable.id,
+      name: usersTable.name,
+      email: usersTable.email,
+      country: usersTable.country,
+      location: usersTable.location,
+      isVerified: usersTable.isVerified,
+      isSuperAdmin: usersTable.isSuperAdmin,
+      isAdmin: usersTable.isAdmin,
+      role: usersTable.role,
+      isBanned: usersTable.isBanned,
+      adminScopeCountry: usersTable.adminScopeCountry,
+      adminScopeDepartment: usersTable.adminScopeDepartment,
+      adminScopeCity: usersTable.adminScopeCity,
+      adminScopeCountries: usersTable.adminScopeCountries,
+      kycStatus: sql<string>`kyc_status`,
+      kycDocumentUrl: sql<string>`kyc_document_url`,
+      kycSelfieUrl: sql<string>`kyc_selfie_url`,
+      kycSubmittedAt: sql<string>`kyc_submitted_at`,
+    })
+    .from(usersTable)
+    .where(eq(usersTable.id, id));
+  if (!target) { res.status(404).json({ error: "User not found" }); return; }
+  const scopeErr = assertUserInScope(req.user!, target as any);
+  if (scopeErr) { res.status(403).json({ error: scopeErr }); return; }
+
+  if (target.kycStatus !== "pending") {
+    res.status(409).json({
+      error: "Identity verification requires a pending KYC application with submitted documents",
+      code: "kyc_required",
+      kycStatus: target.kycStatus ?? "not_submitted",
+      hint: "User must submit ID + selfie via /api/kyc/submit, then review via /api/admin/kyc/:userId/decide",
+    });
+    return;
+  }
+  if (!target.kycDocumentUrl || !target.kycSelfieUrl) {
+    res.status(409).json({
+      error: "KYC application is missing identity document or selfie evidence",
+      code: "kyc_evidence_missing",
+    });
+    return;
+  }
+
+  const approve = decision !== "reject";
+  if (!approve && (!reason || !String(reason).trim())) {
+    res.status(400).json({ error: "rejection reason is required" }); return;
+  }
+
+  const now = new Date();
+  if (approve) {
+    await db.execute(sql`
+      UPDATE users
+      SET is_verified = true,
+          kyc_status = 'approved',
+          kyc_rejection_reason = NULL,
+          kyc_reviewed_at = NOW(),
+          kyc_reviewed_by = ${req.userId!}
+      WHERE id = ${id}
+    `);
+  } else {
+    await db.execute(sql`
+      UPDATE users
+      SET is_verified = false,
+          kyc_status = 'rejected',
+          kyc_rejection_reason = ${String(reason).trim()},
+          kyc_reviewed_at = NOW(),
+          kyc_reviewed_by = ${req.userId!}
+      WHERE id = ${id}
+    `);
+  }
+
+  await db.insert(notificationsTable).values({
+    userId: id, actorId: req.userId!, type: approve ? "identity_verified" : "identity_rejected",
+  });
+  await log(req.userId!, approve ? "verify_user" : "reject_user_kyc", "user", id,
+    `${approve ? "Approved" : "Rejected"} KYC for ${target.name}${reason ? ` — ${reason}` : ""}`);
+  await logAdminAction(req, {
+    actionType: approve ? "kyc_approve" : "kyc_reject",
+    actionCategory: "security",
+    description: `${approve ? "Approved" : "Rejected"} identity verification for user ${id}`,
+    targetType: "user",
+    targetId: id,
+    targetName: target.name,
+    beforeState: { kycStatus: "pending", isVerified: target.isVerified },
+    afterState: { kycStatus: approve ? "approved" : "rejected", isVerified: approve, reviewedAt: now.toISOString() },
+    metadata: { reason: reason ?? null, hasDocument: true, hasSelfie: true },
+    riskLevel: "high",
+  });
+  res.json({ ok: true, status: approve ? "approved" : "rejected", isVerified: approve });
+});
+
+router.post("/admin/users/:id/unverify", requireAdmin, async (req, res): Promise<void> => {
+  const id = parseInt(routeParam(req.params.id), 10);
+  const { reason } = (req.body ?? {}) as { reason?: string };
+  if (!reason || !String(reason).trim()) {
+    res.status(400).json({ error: "A reason is required to remove verified status" }); return;
+  }
   const [target] = await db.select().from(usersTable).where(eq(usersTable.id, id));
   if (!target) { res.status(404).json({ error: "User not found" }); return; }
   const scopeErr = assertUserInScope(req.user!, target);
   if (scopeErr) { res.status(403).json({ error: scopeErr }); return; }
-  await db.update(usersTable).set({ isVerified: false }).where(eq(usersTable.id, id));
-  await log(req.userId!, "unverify_user", "user", id, `Removed verification from ${target.name}`);
+  await db.execute(sql`
+    UPDATE users
+    SET is_verified = false,
+        kyc_status = CASE WHEN kyc_status = 'approved' THEN 'rejected' ELSE kyc_status END,
+        kyc_rejection_reason = ${String(reason).trim()},
+        kyc_reviewed_at = NOW(),
+        kyc_reviewed_by = ${req.userId!}
+    WHERE id = ${id}
+  `);
+  await log(req.userId!, "unverify_user", "user", id, `Removed verification from ${target.name} — ${reason}`);
+  await logAdminAction(req, {
+    actionType: "kyc_unverify",
+    actionCategory: "security",
+    description: `Removed verified status from user ${id}`,
+    targetType: "user",
+    targetId: id,
+    targetName: target.name,
+    metadata: { reason },
+    riskLevel: "high",
+  });
   res.json({ ok: true });
 });
 
 // ─── Reset Password (Super Admin only) ───────────────────────────────────────
+// Never returns a temporary password. Issues a single-use hashed token delivered
+// to the user's verified email; revokes sessions; user chooses their own password.
 
 router.post("/admin/users/:id/reset-password", requireSuperAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
+  const mfaErr = await requireAdminMfaIfEnrolled(
+    req.userId!,
+    (req.body as any)?.mfaCode ?? (req.headers["x-admin-mfa-code"] as string | undefined),
+  );
+  if (mfaErr) { res.status(403).json({ error: mfaErr, code: "mfa_required" }); return; }
+
   const [target] = await db.select().from(usersTable).where(eq(usersTable.id, id));
   if (!target) { res.status(404).json({ error: "User not found" }); return; }
   if (target.id === req.userId) {
     res.status(403).json({ error: "Cannot reset your own password this way" }); return;
   }
-  const tempPassword = crypto.randomBytes(8).toString("base64url");
-  await db.update(usersTable).set({ passwordHash: hashPassword(tempPassword) }).where(eq(usersTable.id, id));
+  if (target.isSuperAdmin) {
+    res.status(403).json({ error: "Cannot reset another Super Admin password via this tool" }); return;
+  }
+  if (!target.email || target.email.includes("@anonymized.")) {
+    res.status(400).json({ error: "User has no deliverable email channel for password recovery" }); return;
+  }
+
+  const rate = await assertAdminResetRateLimit(id);
+  if (!rate.ok) { res.status(429).json({ error: rate.error }); return; }
+
+  const { raw, hash, expiresAt } = generateResetToken();
+  const requestId = `PWR-${Date.now()}-${crypto.randomBytes(4).toString("hex")}`;
+  try {
+    await storeAdminResetToken({
+      userId: id,
+      adminId: req.userId!,
+      tokenHash: hash,
+      expiresAt,
+      requestId,
+    });
+  } catch (err: any) {
+    res.status(503).json({ error: "Password reset storage unavailable. Retry after migrations apply.", detail: String(err?.message ?? err).slice(0, 200) });
+    return;
+  }
+
+  // Revoke all existing sessions immediately.
+  await db.update(usersTable).set({ tokenInvalidatedAt: new Date() }).where(eq(usersTable.id, id));
+
+  const base = process.env["PUBLIC_BASE_URL"] ?? "https://flexamarket.com";
+  const resetUrl = `${base}/auth/forgot-password?adminResetToken=${encodeURIComponent(raw)}`;
+  const tpl = buildPasswordResetEmail({ name: target.name, resetUrl });
+  void sendEmail({ to: target.email, ...tpl });
+
   await db.insert(notificationsTable).values({
     userId: id, actorId: req.userId!, type: "password_reset",
   });
-  await log(req.userId!, "reset_password", "user", id, `Reset password for ${target.name}`);
-  // Returned only once to the requesting admin so they can communicate it securely.
-  res.json({ ok: true, tempPassword });
+  await log(req.userId!, "reset_password", "user", id, `Initiated secure password reset for ${target.name} (${requestId})`);
+  await logAdminAction(req, {
+    actionType: "password_reset_initiated",
+    actionCategory: "security",
+    description: `Secure password reset initiated for user ${id}`,
+    targetType: "user",
+    targetId: id,
+    targetName: target.name,
+    metadata: { requestId, expiresAt: expiresAt.toISOString(), delivery: "email", sessionsRevoked: true },
+    riskLevel: "critical",
+  });
+
+  // Never expose tokens or passwords to administrators.
+  res.json({
+    ok: true,
+    delivered: true,
+    channel: "email",
+    expiresAt: expiresAt.toISOString(),
+    requestId,
+    message: "A single-use password reset link was sent to the user's verified email. Sessions were revoked. No password was shared with administrators.",
+  });
 });
 
 // ─── Payments / Transactions ─────────────────────────────────────────────────
+
+router.get("/admin/control-payouts", requireFinanceAdmin, readControlPayouts);
 
 router.get("/admin/payments", requireRole("admin"), async (req, res): Promise<void> => {
   const { status, method, suspicious } = req.query as Record<string, string>;
@@ -3021,6 +3709,9 @@ router.get("/admin/payments", requireRole("admin"), async (req, res): Promise<vo
   const conditions: any[] = [];
   if (status) conditions.push(eq(transactionsTable.paymentStatus, status));
   if (method) conditions.push(eq(transactionsTable.paymentMethod, method));
+  if (typeof req.query.country === "string" && req.query.country.trim()) {
+    conditions.push(eq(usersTable.country, req.query.country.trim()));
+  }
   // Enforce country scope: scoped admins only see transactions for users in their country(ies)
   const adminTxCountries = getAdminCountryList(admin);
   if (!admin.isSuperAdmin && adminTxCountries.length > 0) {
@@ -3040,6 +3731,8 @@ router.get("/admin/payments", requireRole("admin"), async (req, res): Promise<vo
       paymentMethod: transactionsTable.paymentMethod,
       paymentStatus: transactionsTable.paymentStatus,
       paymentRef: transactionsTable.paymentRef,
+      stripePaymentIntentId: transactionsTable.stripePaymentIntentId,
+      stripeCheckoutSessionId: transactionsTable.stripeCheckoutSessionId,
       description: transactionsTable.description,
       createdAt: transactionsTable.createdAt,
       listingTitle: listingsTable.title,
@@ -3052,8 +3745,9 @@ router.get("/admin/payments", requireRole("admin"), async (req, res): Promise<vo
     .leftJoin(listingsTable, eq(transactionsTable.listingId, listingsTable.id))
     .leftJoin(usersTable, eq(transactionsTable.userId, usersTable.id))
     .where(conditions.length ? and(...conditions) : undefined)
-    .orderBy(desc(transactionsTable.createdAt))
-    .limit(500);
+    .orderBy(desc(transactionsTable.createdAt), desc(transactionsTable.id))
+    .limit(Math.max(1, Math.min(500, parseInt(String(req.query.limit), 10) || 500)))
+    .offset(Math.max(0, parseInt(String(req.query.offset), 10) || 0));
 
   // Suspicion heuristics: high-value pending/failed payments, banned/flagged user, or
   // 3+ failed payments by the same user in the last 24h.
@@ -3078,6 +3772,9 @@ router.get("/admin/payments", requireRole("admin"), async (req, res): Promise<vo
     // Normalized contract for frontend: nested user{} + status/isSuspicious aliases.
     return {
       ...t,
+      stripeManaged: transactionLooksLikeStripe(t),
+      stripePaymentIntentId: undefined,
+      stripeCheckoutSessionId: undefined,
       status: t.paymentStatus,
       isSuspicious: reasons.length > 0,
       suspicionReasons: reasons,
@@ -3098,69 +3795,231 @@ router.get("/admin/payments", requireRole("admin"), async (req, res): Promise<vo
   res.json(filtered);
 });
 
-router.post("/admin/payments/:id/mark-verified", requireRole("admin"), async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+router.post("/admin/payments/:id/mark-verified", requireFinanceAdmin, async (req, res): Promise<void> => {
+  const id = parseInt(routeParam(req.params.id), 10);
   const admin = req.user!;
+  const body = (req.body ?? {}) as {
+    evidenceReason?: string;
+    evidenceRef?: string;
+    mfaCode?: string;
+  };
+  const mfaErr = await requireAdminMfaIfEnrolled(
+    req.userId!,
+    body.mfaCode ?? (req.headers["x-admin-mfa-code"] as string | undefined),
+    { failClosed: true },
+  );
+  if (mfaErr) { res.status(403).json({ error: mfaErr, code: "mfa_required" }); return; }
+
   const [tx] = await db.select().from(transactionsTable).where(eq(transactionsTable.id, id));
   if (!tx) { res.status(404).json({ error: "Transaction not found" }); return; }
-  if (tx.paymentStatus === "refunded") { res.status(400).json({ error: "Cannot verify a refunded payment" }); return; }
+  if (tx.paymentStatus === "refunded" || tx.paymentStatus === "partially_refunded") { res.status(400).json({ error: "Cannot verify a refunded payment" }); return; }
+  if (tx.paymentStatus === "completed" || tx.paymentStatus === "paid" || tx.paymentStatus === "released") {
+    res.status(409).json({
+      error: "Payment already completed — duplicate verification blocked",
+      code: "already_completed",
+      paymentStatus: tx.paymentStatus,
+      stripeVerifiedAt: tx.stripeVerifiedAt ?? null,
+    });
+    return;
+  }
+
   // Scope guard: scoped admins can only verify transactions for users in their country(ies)
-  if (!admin.isSuperAdmin && tx.userId) {
+  if (!admin.isSuperAdmin) {
     const adminTxVerifyCountries = getAdminCountryList(admin);
     if (adminTxVerifyCountries.length > 0) {
+      if (!tx.userId) { res.status(403).json({error:"Missing payment country"}); return; }
       const [txUser] = await db.select({ country: usersTable.country }).from(usersTable).where(eq(usersTable.id, tx.userId));
-      if (txUser && !adminTxVerifyCountries.includes(txUser.country ?? "")) {
-        res.status(403).json({ error: `Access denied: this transaction belongs to a user in "${txUser.country ?? "unknown"}" — outside your scope (${adminTxVerifyCountries.join(", ")})` });
+      if (!txUser || !adminTxVerifyCountries.includes(txUser.country ?? "")) {
+        res.status(403).json({ error: "Payment outside authorized countries" });
         return;
       }
     }
   }
-  await db.update(transactionsTable).set({ paymentStatus: "completed" }).where(eq(transactionsTable.id, id));
-  await log(req.userId!, "verify_payment", "transaction", id, `Marked tx #${id} as completed`);
-  res.json({ ok: true });
+
+  const before = {
+    paymentStatus: tx.paymentStatus,
+    stripeVerifiedStatus: tx.stripeVerifiedStatus,
+    stripeVerifiedAmountCents: tx.stripeVerifiedAmountCents,
+  };
+
+  if (transactionLooksLikeStripe(tx)) {
+    const verified = await reconcileStripePayment(tx);
+    if (!verified.ok) {
+      await logAdminAction(req, {
+        actionType: "payment_verify_rejected",
+        actionCategory: "fintech",
+        description: `Stripe reconciliation failed for tx #${id}: ${verified.error}`,
+        targetType: "transaction",
+        targetId: id,
+        beforeState: before,
+        metadata: { code: verified.code },
+        riskLevel: "high",
+      });
+      res.status(402).json({
+        error: verified.error,
+        code: verified.code,
+        message: "Payment was not marked completed. Stripe must confirm a successful charge.",
+      });
+      return;
+    }
+
+    const [updated] = await db.update(transactionsTable).set({
+      paymentStatus: "completed",
+      stripePaymentIntentId: verified.paymentIntentId,
+      stripeCheckoutSessionId: verified.checkoutSessionId ?? tx.stripeCheckoutSessionId,
+      stripeVerifiedAmountCents: verified.amountCents,
+      stripeVerifiedStatus: verified.status,
+      stripeVerifiedCurrency: verified.currency,
+      stripeVerifiedAt: new Date(),
+    }).where(and(eq(transactionsTable.id, id), eq(transactionsTable.paymentStatus, tx.paymentStatus)))
+      .returning({ id: transactionsTable.id });
+    if (!updated) {
+      res.status(409).json({ error: "Payment status changed. Refresh before continuing." });
+      return;
+    }
+
+    await log(req.userId!, "verify_payment", "transaction", id,
+      `Stripe-reconciled tx #${id} as completed (PI ${verified.paymentIntentId})`);
+    await logAdminAction(req, {
+      actionType: "payment_verify_stripe",
+      actionCategory: "fintech",
+      description: `Verified tx #${id} via Stripe PaymentIntent ${verified.paymentIntentId}`,
+      targetType: "transaction",
+      targetId: id,
+      beforeState: before,
+      afterState: {
+        paymentStatus: "completed",
+        stripeVerifiedStatus: verified.status,
+        stripeVerifiedAmountCents: verified.amountCents,
+        stripeVerifiedCurrency: verified.currency,
+      },
+      riskLevel: "critical",
+    });
+    res.json({
+      ok: true,
+      method: "stripe_reconciliation",
+      paymentStatus: "completed",
+      stripeVerifiedAmountCents: verified.amountCents,
+      stripeVerifiedCurrency: verified.currency,
+    });
+    return;
+  }
+
+  // Offline / non-Stripe methods require evidence + reason — never blind completion.
+  const evidenceReason = typeof body.evidenceReason === "string" ? body.evidenceReason.trim() : "";
+  const evidenceRef = typeof body.evidenceRef === "string" ? body.evidenceRef.trim() : "";
+  if (!evidenceReason || evidenceReason.length < 10) {
+    res.status(400).json({
+      error: "Offline payment verification requires evidenceReason (min 10 chars)",
+      code: "evidence_required",
+    });
+    return;
+  }
+  if (!evidenceRef) {
+    res.status(400).json({
+      error: "Offline payment verification requires evidenceRef (receipt / transfer reference)",
+      code: "evidence_ref_required",
+    });
+    return;
+  }
+
+  const [updated] = await db.update(transactionsTable).set({
+    paymentStatus: "completed",
+    description: `${tx.description ?? ""} | MANUAL_VERIFY: ${evidenceReason} | REF: ${evidenceRef}`.trim().slice(0, 2000),
+    stripeVerifiedStatus: "manual_offline_evidence",
+    stripeVerifiedAt: new Date(),
+  }).where(and(eq(transactionsTable.id, id), eq(transactionsTable.paymentStatus, tx.paymentStatus)))
+    .returning({ id: transactionsTable.id });
+  if (!updated) {
+    res.status(409).json({ error: "Payment status changed. Refresh before continuing." });
+    return;
+  }
+
+  await log(req.userId!, "verify_payment_offline", "transaction", id,
+    `Offline-verified tx #${id} with evidence ref ${evidenceRef}`);
+  await logAdminAction(req, {
+    actionType: "payment_verify_offline",
+    actionCategory: "fintech",
+    description: `Offline verification for tx #${id}`,
+    targetType: "transaction",
+    targetId: id,
+    beforeState: before,
+    afterState: { paymentStatus: "completed", evidenceRef },
+    metadata: { evidenceReason, evidenceRef },
+    riskLevel: "critical",
+  });
+  res.json({
+    ok: true,
+    method: "offline_evidence",
+    paymentStatus: "completed",
+  });
 });
 
 router.post("/admin/payments/:id/refund", requireSuperAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
-  const { reason } = (req.body ?? {}) as { reason?: string };
-  const [tx] = await db.select().from(transactionsTable).where(eq(transactionsTable.id, id));
-  if (!tx) { res.status(404).json({ error: "Transaction not found" }); return; }
-  if (tx.paymentStatus === "refunded") { res.status(400).json({ error: "Already refunded" }); return; }
-
-  await db.update(transactionsTable).set({
-    paymentStatus: "refunded",
-    description: `${tx.description ?? ""} | REFUND: ${reason ?? "no reason provided"}`.trim(),
-  }).where(eq(transactionsTable.id, id));
-
-  // If this transaction was for a boost, only deactivate the listing's boost flag if
-  // there is no other active (paid + unexpired) boost on the same listing.
-  if (tx.type === "boost" && tx.listingId) {
-    const otherActive = await db
-      .select({ id: boostsTable.id })
-      .from(boostsTable)
-      .where(and(
-        eq(boostsTable.listingId, tx.listingId),
-        eq(boostsTable.paymentStatus, "completed"),
-        sql`${boostsTable.expiresAt} > NOW()`,
-      ))
-      .limit(1);
-    if (otherActive.length === 0) {
-      await db.update(listingsTable).set({ isBoosted: false, boostExpiresAt: null }).where(eq(listingsTable.id, tx.listingId));
-    }
+  const id = Number(routeParam(req.params.id));
+  const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
+  if (!Number.isSafeInteger(id) || id < 1 || !reason || reason.length > 500) {
+    res.status(400).json({error: "Provide a valid payment ID and refund reference (1–500 characters)"});
+    return;
   }
+  const mfaErr = await requireAdminMfaIfEnrolled(req.userId!, req.body?.mfaCode ?? req.get("x-admin-mfa-code"), { failClosed: true });
+  if (mfaErr) { res.status(403).json({error: mfaErr, code: "mfa_required"}); return; }
 
-  await db.insert(notificationsTable).values({
-    userId: tx.userId, actorId: req.userId!, type: "payment_refunded",
-    listingId: tx.listingId ?? null,
+  // Record a completed external refund only. Lock before checking provider
+  // and status so a concurrent request cannot repeat the side effects.
+  const result = await db.transaction(async store => {
+    const [tx] = await store.select().from(transactionsTable)
+      .where(eq(transactionsTable.id, id)).for("update");
+    if (!tx) return {error: "Transaction not found", status: 404} as const;
+    if (transactionLooksLikeStripe(tx)) return {error: "Use Stripe transaction refunds", status: 409} as const;
+    if (tx.paymentStatus !== "completed" || !(Number(tx.amount) > 0)) {
+      return {error: "Only completed positive payments can be refunded", status: 409} as const;
+    }
+    await store.update(transactionsTable).set({
+      paymentStatus: "refunded",
+      description: `${tx.description ?? ""} | OFFLINE REFUND: ${reason}`.trim(),
+    }).where(eq(transactionsTable.id, id));
+
+    // If this transaction was for a boost, only deactivate the listing's boost flag if
+    // there is no other active (paid + unexpired) boost on the same listing.
+    if (tx.type === "boost" && tx.listingId) {
+      const otherActive = await store
+        .select({ id: boostsTable.id })
+        .from(boostsTable)
+        .where(and(
+          eq(boostsTable.listingId, tx.listingId),
+          eq(boostsTable.paymentStatus, "completed"),
+          sql`${boostsTable.expiresAt} > NOW()`,
+        ))
+        .limit(1);
+      if (otherActive.length === 0) {
+        await store.update(listingsTable).set({ isBoosted: false, boostExpiresAt: null }).where(eq(listingsTable.id, tx.listingId));
+      }
+    }
+
+    await store.insert(notificationsTable).values({
+      userId: tx.userId, actorId: req.userId!, type: "payment_refunded",
+      listingId: tx.listingId ?? null,
+    });
+    await store.insert(adminLogsTable).values({
+      adminId: req.userId!, action: "refund_payment", targetType: "transaction", targetId: id,
+      details: `Recorded offline refund #${id} (${tx.currency} ${tx.amount}) — ${reason}`,
+    });
+    return {ok: true} as const;
   });
-  await log(req.userId!, "refund_payment", "transaction", id, `Refunded tx #${id} (${tx.currency} ${tx.amount})${reason ? ` — ${reason}` : ""}`);
+  if ("error" in result) { res.status(result.status!).json({error: result.error}); return; }
+  void import("../lib/referralCommissions")
+    .then(({ reverseReferralCommissionForTransaction }) =>
+      reverseReferralCommissionForTransaction(id),
+    )
+    .catch((err) => req.log?.error?.({ err }, "referral reverse on admin refund failed"));
   res.json({ ok: true });
 });
 
 // ─── Admin Audit Trail (super-admin only) ────────────────────────────────────
 
 router.get("/admin/users/:id/admin-audit", requireSuperAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const [target] = await db.select({ id: usersTable.id, name: usersTable.name, isAdmin: usersTable.isAdmin, isSuperAdmin: usersTable.isSuperAdmin, role: usersTable.role })
     .from(usersTable).where(eq(usersTable.id, id));
   if (!target || (!target.isAdmin && !target.isSuperAdmin)) {
@@ -3316,20 +4175,7 @@ router.get("/admin/me", requireRole("support"), async (req, res): Promise<void> 
     scopeCountries: parsedCountries.length > 0 ? parsedCountries : null,
     scopeDepartment: admin.adminScopeDepartment ?? null,
     scopeCity: admin.adminScopeCity ?? null,
-    permissions: {
-      users: role !== "user",
-      bans: role === "moderator" || role === "admin" || role === "superadmin",
-      moderation: role === "moderator" || role === "admin" || role === "superadmin",
-      listings: role === "moderator" || role === "admin" || role === "superadmin",
-      payments: role === "admin" || role === "superadmin",
-      refunds: role === "superadmin",
-      boosts: role === "admin" || role === "superadmin",
-      adminTeam: role === "superadmin",
-      resetPasswords: role === "superadmin",
-      logs: role === "admin" || role === "superadmin",
-      reports: role !== "user",
-      setScope: role === "superadmin",
-    },
+    permissions: adminPermissions(role, hasFinanceAdminAccess(admin)),
   });
 });
 
@@ -3351,7 +4197,7 @@ router.get("/admin/chargebacks", requireSuperAdmin, async (req, res): Promise<vo
 });
 
 router.post("/admin/chargebacks/:id/resolve", requireSuperAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(routeParam(req.params.id), 10);
   const { notes, restoreWallet, unrestrictUser, banUser } = req.body as {
     notes?: string; restoreWallet?: boolean; unrestrictUser?: boolean; banUser?: boolean;
   };
@@ -3360,6 +4206,12 @@ router.post("/admin/chargebacks/:id/resolve", requireSuperAdmin, async (req, res
   const cb = (rows.rows as any[])[0];
   if (!cb) { res.status(404).json({ error: "Chargeback not found" }); return; }
   if (cb.status === "admin_resolved") { res.status(400).json({ error: "Already resolved" }); return; }
+  const banReason = banUser ? parseAccountModerationReason(notes) : null;
+  if (banUser && !banReason) { res.status(400).json({ error: "A clear explanation is required to block an account" }); return; }
+  if (banUser && cb.user_id) {
+    const [target] = await db.select().from(usersTable).where(eq(usersTable.id, cb.user_id));
+    if (!target || target.isSuperAdmin || target.id === req.userId || isMessageSystemAccount(target)) { res.status(403).json({ error: "Cannot block this account" }); return; }
+  }
 
   if (restoreWallet && cb.wallet_deducted && cb.user_id) {
     await db.execute(sql`
@@ -3381,7 +4233,8 @@ router.post("/admin/chargebacks/:id/resolve", requireSuperAdmin, async (req, res
   }
 
   if (banUser && cb.user_id) {
-    await db.update(usersTable).set({ isBanned: true }).where(eq(usersTable.id, cb.user_id));
+    await db.update(usersTable).set({ isBanned: true, isFlagged: false, flagReason: banReason, tokenInvalidatedAt: new Date() }).where(eq(usersTable.id, cb.user_id));
+    await db.insert(notificationsTable).values({ userId: cb.user_id, actorId: req.userId!, type: "system_alert", message: `Your account was blocked by an administrator. Reason: ${banReason}. Contact Flexa support if you need help.` });
   }
 
   await db.execute(sql`
@@ -3402,22 +4255,17 @@ router.post("/admin/chargebacks/:id/resolve", requireSuperAdmin, async (req, res
 // ══ Orders Overview (all admins, scoped by country) ══════════════════════
 router.get("/admin/orders-overview", requireAdmin, async (req, res): Promise<void> => {
   const { status, search, limit: limitStr = "100", offset: offsetStr = "0" } = req.query as Record<string, string>;
-  const lim = Math.min(parseInt(limitStr) || 100, 200);
-  const off = parseInt(offsetStr) || 0;
+  const lim = Math.max(1, Math.min(parseInt(limitStr) || 100, 200));
+  const off = Math.max(0, parseInt(offsetStr) || 0);
   const admin = req.user!;
 
   let whereClause = sql`t.type = 'purchase'`;
 
-  // Enforce country scope for non-super-admins
-  const adminOrderCountries = getAdminCountryList(admin);
-  if (!admin.isSuperAdmin && adminOrderCountries.length > 0) {
-    if (adminOrderCountries.length === 1) {
-      whereClause = sql`${whereClause} AND t.listing_country = ${adminOrderCountries[0]}`;
-    } else {
-      const countryList = sql.join(adminOrderCountries.map(c => sql`${c}`), sql`, `);
-      whereClause = sql`${whereClause} AND t.listing_country IN (${countryList})`;
-    }
-  }
+  const selectedCountry = typeof req.query.country === "string" ? req.query.country.trim() : "";
+  if (selectedCountry) whereClause = sql`${whereClause} AND t.listing_country = ${selectedCountry}`;
+  // Scope orders to the persisted listing's market location; do not infer
+  // authorization from the staff member's personal profile or shipping address.
+  whereClause = sql`${whereClause} AND ${operationalScopeWhere(admin, sql`t.listing_country`, sql`l.city`)}`;
 
   if (status && status !== "all") {
     whereClause = sql`${whereClause} AND t.order_status = ${status}`;
@@ -3447,14 +4295,20 @@ router.get("/admin/orders-overview", requireAdmin, async (req, res): Promise<voi
     LEFT JOIN users b  ON b.id  = t.user_id
     LEFT JOIN users s  ON s.id  = t.seller_user_id
     LEFT JOIN listings l ON l.id = t.listing_id
-    LEFT JOIN deliveries d ON d.transaction_id = t.id
+    LEFT JOIN LATERAL (
+      SELECT id, status, verification_code, driver_user_id
+      FROM deliveries
+      WHERE transaction_id = t.id
+      ORDER BY id DESC
+      LIMIT 1
+    ) d ON true
     LEFT JOIN users du ON du.id = d.driver_user_id
     WHERE ${whereClause}
     ORDER BY t.id DESC
     LIMIT ${lim} OFFSET ${off}
   `);
 
-  res.json((rows as any[]).map(r => ({
+  res.json(rows.rows.map(r => ({
     id: r.id,
     orderRef: `BZH-${String(r.id).padStart(6, "0")}`,
     orderStatus: r.order_status,
@@ -3477,7 +4331,7 @@ router.get("/admin/orders-overview", requireAdmin, async (req, res): Promise<voi
     delivery: r.delivery_id ? {
       id:               r.delivery_id,
       status:           r.delivery_status,
-      verificationCode: r.verification_code,
+      verificationCode: getRole(admin) === "superadmin" ? r.verification_code : undefined,
       driverUserName:   r.driver_user_name,
       driverUserPhone:  r.driver_user_phone,
     } : null,
@@ -3486,32 +4340,38 @@ router.get("/admin/orders-overview", requireAdmin, async (req, res): Promise<voi
 
 // ── Super Admin: Cancel any order ─────────────────────────────────────────
 router.post("/admin/orders/:id/cancel", requireSuperAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id);
-  const order = await db.select().from(transactionsTable).where(eq(transactionsTable.id, id)).then(r => r[0]);
-  if (!order) { res.status(404).json({ error: "Oder pa jwenn" }); return; }
-  if (["cancelled", "completed", "return_refunded"].includes(order.orderStatus ?? "")) {
-    res.status(400).json({ error: "Oder sa a deja fini" }); return;
+  const id = Number(routeParam(req.params.id));
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    res.status(400).json({error: "Invalid order"}); return;
   }
-
-  await db.update(transactionsTable)
-    .set({ orderStatus: "cancelled" })
-    .where(eq(transactionsTable.id, id));
-
-  await db.execute(sql`
-    UPDATE deliveries SET status = 'cancelled', updated_at = NOW()
-    WHERE transaction_id = ${id}
-  `);
-
-  if (order.userId) {
-    await db.insert(notificationsTable).values({
-      userId: order.userId,
-      type: "order_update",
-      isRead: false,
-      message: `Kòmand ou a BZH-${String(id).padStart(6, "0")} te anile pa admin. Kontakte sipò si ou gen kesyon.`,
-    } as any).catch(() => {});
+  const outcome = await db.transaction(async store => {
+    const [order] = await store.select().from(transactionsTable)
+      .where(and(eq(transactionsTable.id, id), eq(transactionsTable.type, "purchase"))).for("update");
+    if (!order) return 404;
+    if (["cancelled", "completed", "return_refunded", "delivered"].includes(order.orderStatus)) return 409;
+    const deliveries = await store.execute(sql`SELECT status FROM deliveries WHERE transaction_id = ${id} FOR UPDATE`);
+    if (deliveries.rows.some(row => ["completed", "delivered"].includes(String(row.status)))) return 409;
+    await store.update(transactionsTable).set({orderStatus: "cancelled"}).where(eq(transactionsTable.id, id));
+    await store.execute(sql`
+      UPDATE deliveries SET status = 'cancelled', updated_at = NOW()
+      WHERE transaction_id = ${id} AND status NOT IN ('completed', 'delivered', 'cancelled')
+    `);
+    if (order.userId) {
+      await store.insert(notificationsTable).values({
+        userId: order.userId, actorId: req.userId!, type: "order_update", isRead: false,
+        message: `Kòmand ou a BZH-${String(id).padStart(6, "0")} te anile pa admin. Kontakte sipò si ou gen kesyon.`,
+      });
+    }
+    await store.insert(adminLogsTable).values({
+      adminId: req.userId!, action: "cancel_order", targetType: "transaction", targetId: id,
+      details: `Super admin anile kòmand #${id}`,
+    });
+    return 200;
+  });
+  if (outcome !== 200) {
+    res.status(outcome).json({error: outcome === 404 ? "Kòmand lan pa jwenn" : "Kòmand lan deja fini"});
+    return;
   }
-
-  await log(req.userId!, "cancel_order", "transaction", id, `Super admin anile kòmand #${id}`);
   res.json({ ok: true });
 });
 
@@ -3543,7 +4403,7 @@ router.get("/admin/platform-fees", requireSuperAdmin, async (_req, res): Promise
   const keyList = Array.from(FEE_KEYS);
   const rows = await db.select({ key: platformSettingsTable.key, value: platformSettingsTable.value })
     .from(platformSettingsTable)
-    .where(sql`${platformSettingsTable.key} = ANY(${keyList})`);
+    .where(inArray(platformSettingsTable.key, keyList));
   const m = new Map(rows.map(r => [r.key, r.value]));
   const out: Record<string, number> = {};
   for (const key of keyList) {
@@ -3736,6 +4596,854 @@ router.post("/admin/broadcast-email", requireSuperAdmin, async (req, res): Promi
   } as any).catch(() => {});
 
   res.json({ ok: true, mode: "broadcast", total: recipients.length, sent });
+});
+
+// ─── Super Admin: Flexa AI Product Verification policy ───────────────────────
+
+router.get("/admin/product-verification-policy", requireSuperAdmin, async (_req, res): Promise<void> => {
+  const { getProductVerificationPolicy, MANDATORY_BLOCKS, DEFAULT_PRODUCT_VERIFICATION_POLICY } = await import(
+    "../lib/productVerificationPolicy"
+  );
+  const policy = await getProductVerificationPolicy();
+  res.json({
+    policy,
+    defaults: DEFAULT_PRODUCT_VERIFICATION_POLICY,
+    mandatoryBlocks: MANDATORY_BLOCKS,
+    modes: [
+      { id: "monitoring_only", label: "Monitoring Only" },
+      { id: "balanced", label: "Balanced Enforcement" },
+      { id: "strict", label: "Strict Enforcement" },
+    ],
+    intendedProductionMode: "balanced",
+  });
+});
+
+router.put("/admin/product-verification-policy", requireSuperAdmin, async (req, res): Promise<void> => {
+  const { saveProductVerificationPolicy, MANDATORY_BLOCKS } = await import("../lib/productVerificationPolicy");
+  const body = req.body && typeof req.body === "object" ? req.body : {};
+  const mode = body.mode;
+  if (mode != null && !["monitoring_only", "balanced", "strict"].includes(String(mode))) {
+    res.status(400).json({ error: "mode must be monitoring_only, balanced, or strict" });
+    return;
+  }
+  const partial: Record<string, unknown> = {};
+  if (mode != null) partial.mode = mode;
+  for (const key of [
+    "substantialMismatchConfidence",
+    "prohibitedAiConfidence",
+    "fallbackAllowLowRisk",
+    "fallbackQueueForLaterAnalysis",
+    "alwaysReviewCategorySlugs",
+    "softReviewCategorySlugs",
+    "dailyAiBudget",
+    "monthlyAiBudget",
+    "falsePositiveMonitoring",
+  ] as const) {
+    if (body[key] !== undefined) partial[key] = body[key];
+  }
+  const policy = await saveProductVerificationPolicy(partial as any);
+  await log(req.userId!, "product_verification_policy", "settings", undefined, `Updated product verification policy mode=${policy.mode}`);
+  res.json({ policy, mandatoryBlocks: MANDATORY_BLOCKS });
+});
+
+// ─── Bulk moderation ─────────────────────────────────────────────────────────
+
+router.post("/admin/moderation/bulk", requireRole("moderator"), async (req, res): Promise<void> => {
+  const body = (req.body ?? {}) as { action?: string; ids?: unknown; reason?: string };
+  const action = String(body.action ?? "").trim().toLowerCase();
+  if (!["approve", "reject", "suspend"].includes(action)) {
+    res.status(400).json({ error: "action must be approve | reject | suspend" });
+    return;
+  }
+  const ids = Array.isArray(body.ids)
+    ? body.ids.map((x) => parseInt(String(x), 10)).filter((n) => Number.isFinite(n) && n > 0)
+    : [];
+  const uniqueIds = [...new Set(ids)].slice(0, 100);
+  if (!uniqueIds.length) {
+    res.status(400).json({ error: "Provide up to 100 listing ids" });
+    return;
+  }
+  const reason = String(body.reason ?? "").trim().slice(0, 500);
+  if ((action === "reject" || action === "suspend") && reason.length < 3) {
+    res.status(400).json({ error: "Reason required for reject/suspend" });
+    return;
+  }
+
+  const results: Array<{ id: number; ok: boolean; error?: string }> = [];
+  for (const id of uniqueIds) {
+    try {
+      const [listing] = await db.select().from(listingsTable).where(eq(listingsTable.id, id));
+      if (!listing) {
+        results.push({ id, ok: false, error: "not_found" });
+        continue;
+      }
+      if (!req.user!.isSuperAdmin) {
+        const countries = getAdminCountryList(req.user!);
+        if (countries.length > 0 && listing.country && !countries.includes(listing.country)) {
+          results.push({ id, ok: false, error: "out_of_scope" });
+          continue;
+        }
+      }
+      if (action === "approve") {
+        await db.update(listingsTable).set({
+          moderationStatus: "approved",
+          lifecycleStatus: "published",
+          moderationReason: null,
+          moderationSource: "admin",
+          autoApproveAt: null,
+          moderatedAt: new Date(),
+          moderatedBy: req.userId!,
+        } as any).where(eq(listingsTable.id, id));
+        await log(req.userId!, "moderation_bulk_approve", "listing", id, listing.title);
+      } else if (action === "reject") {
+        await db.update(listingsTable).set({
+          moderationStatus: "rejected",
+          moderationReason: reason,
+          moderationSource: "admin",
+          autoApproveAt: null,
+          status: "removed",
+          lifecycleStatus: "rejected",
+          moderatedAt: new Date(),
+          moderatedBy: req.userId!,
+        } as any).where(eq(listingsTable.id, id));
+        await log(req.userId!, "moderation_bulk_reject", "listing", id, reason);
+      } else {
+        await db.update(listingsTable).set({
+          moderationStatus: listing.moderationStatus === "approved" ? "pending" : listing.moderationStatus,
+          status: "unavailable",
+          moderationReason: reason,
+          moderationSource: "admin",
+          autoApproveAt: null,
+          moderatedAt: new Date(),
+          moderatedBy: req.userId!,
+        } as any).where(eq(listingsTable.id, id));
+        await log(req.userId!, "moderation_bulk_suspend", "listing", id, reason);
+      }
+      if ((action==="approve"&&listing.moderationStatus!=="approved") || (action==="reject"&&listing.moderationStatus!=="rejected")){
+        await notifySellerListingModeration({sellerId:listing.sellerId,listingId:id,listingTitle:listing.title,
+          event:action==="approve"?"approved":"rejected", actorId:req.userId!,reason:action==="reject"?reason:null});
+      }
+      results.push({ id, ok: true });
+    } catch (e: any) {
+      results.push({ id, ok: false, error: e?.message || "failed" });
+    }
+  }
+
+  const okCount = results.filter((r) => r.ok).length;
+  await logAdminAction(req, {
+    actionType: "moderation_bulk",
+    actionCategory: "moderation",
+    description: `Bulk ${action}: ${okCount}/${uniqueIds.length}`,
+    targetType: "listing",
+    riskLevel: "high",
+  });
+  res.json({ action, total: uniqueIds.length, ok: okCount, results });
+});
+
+// ─── Finance reconciliation + CSV export ─────────────────────────────────────
+
+router.get("/admin/finance/reconciliation", requireFinanceAdmin, async (req, res): Promise<void> => {
+  const days = Math.min(90, Math.max(1, parseInt(String(req.query.days ?? "30"), 10) || 30));
+  const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+  const rows = await db
+    .select({
+      paymentMethod: transactionsTable.paymentMethod,
+      paymentStatus: transactionsTable.paymentStatus,
+      currency: transactionsTable.currency,
+      count: count(),
+      amountSum: sql<number>`COALESCE(SUM(${transactionsTable.amount}), 0)`,
+    })
+    .from(transactionsTable)
+    .where(gte(transactionsTable.createdAt, since))
+    .groupBy(transactionsTable.paymentMethod, transactionsTable.paymentStatus, transactionsTable.currency);
+
+  const [pendingPayouts] = await db
+    .select({ count: count() })
+    .from(transactionsTable)
+    .where(and(
+      eq(transactionsTable.paymentStatus, "completed"),
+      sql`COALESCE(${transactionsTable.escrowReleased}, false) = false`,
+      gte(transactionsTable.createdAt, since),
+    ))
+    .catch(() => [{ count: 0 }]);
+
+  const emergency = await getEmergencyFlags().catch(() => null);
+  res.json({
+    days,
+    since: since.toISOString(),
+    generatedAt: new Date().toISOString(),
+    note: "Sums are native recorded currency — no FX conversion.",
+    buckets: rows.map((r) => ({
+      paymentMethod: r.paymentMethod,
+      paymentStatus: r.paymentStatus,
+      currency: r.currency,
+      count: Number(r.count ?? 0),
+      amountSum: Number(r.amountSum ?? 0),
+    })),
+    pendingEscrowReleases: Number(pendingPayouts?.count ?? 0),
+    emergency,
+  });
+});
+
+router.get("/admin/finance/export.csv", requireFinanceAdmin, async (req, res): Promise<void> => {
+  const days = Math.min(90, Math.max(1, parseInt(String(req.query.days ?? "30"), 10) || 30));
+  const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+  const limit = Math.min(5000, Math.max(1, parseInt(String(req.query.limit ?? "2000"), 10) || 2000));
+  const rows = await db
+    .select({
+      id: transactionsTable.id,
+      createdAt: transactionsTable.createdAt,
+      userId: transactionsTable.userId,
+      listingId: transactionsTable.listingId,
+      type: transactionsTable.type,
+      amount: transactionsTable.amount,
+      currency: transactionsTable.currency,
+      paymentMethod: transactionsTable.paymentMethod,
+      paymentStatus: transactionsTable.paymentStatus,
+      orderStatus: transactionsTable.orderStatus,
+      paymentRef: transactionsTable.paymentRef,
+    })
+    .from(transactionsTable)
+    .where(gte(transactionsTable.createdAt, since))
+    .orderBy(desc(transactionsTable.createdAt))
+    .limit(limit);
+
+  const esc = (v: unknown) => {
+    const s = v == null ? "" : String(v);
+    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const header = [
+    "id", "createdAt", "userId", "listingId", "type", "amount", "currency",
+    "paymentMethod", "paymentStatus", "orderStatus", "paymentRef",
+  ];
+  const lines = [header.join(",")];
+  for (const r of rows) {
+    lines.push([
+      r.id,
+      r.createdAt instanceof Date ? r.createdAt.toISOString() : r.createdAt,
+      r.userId,
+      r.listingId,
+      r.type,
+      r.amount,
+      r.currency,
+      r.paymentMethod,
+      r.paymentStatus,
+      r.orderStatus,
+      r.paymentRef,
+    ].map(esc).join(","));
+  }
+  await log(req.userId!, "finance_csv_export", "transactions", undefined, `days=${days}; rows=${rows.length}`);
+  res.setHeader("Content-Type", "text/csv; charset=utf-8");
+  res.setHeader("Content-Disposition", `attachment; filename="flexa-finance-${days}d.csv"`);
+  res.send(lines.join("\n"));
+});
+
+// ─── Delivery live ops snapshot ──────────────────────────────────────────────
+
+router.get("/admin/delivery/live", requireAdmin, async (req, res): Promise<void> => {
+  const limit = Math.min(100, Math.max(1, parseInt(String(req.query.limit ?? "40"), 10) || 40));
+  const activeStatuses = ["waiting", "driver_assigned", "accepted", "picked_up", "on_the_way", "in_transit", "arrived", "arriving", "buyer_absent"];
+  const scope = operationalScopeWhere(req.user, deliveriesTable.country, deliveriesTable.deliveryCity);
+  const rows = await db
+    .select({
+      id: deliveriesTable.id,
+      status: deliveriesTable.status,
+      country: deliveriesTable.country,
+      city: deliveriesTable.deliveryCity,
+      buyerId: deliveriesTable.buyerId,
+      driverId: deliveriesTable.driverId,
+      driverUserId: deliveriesTable.driverUserId,
+      totalAmount: deliveriesTable.totalAmount,
+      currency: deliveriesTable.currency,
+      acceptedAt: deliveriesTable.acceptedAt,
+      pickedUpAt: deliveriesTable.pickedUpAt,
+      updatedAt: deliveriesTable.updatedAt,
+      pickupPhotoUrl: deliveriesTable.pickupPhotoUrl,
+      dropoffPhotoUrl: deliveriesTable.dropoffPhotoUrl,
+    })
+    .from(deliveriesTable)
+    .where(and(scope, inArray(deliveriesTable.status, activeStatuses)))
+    .orderBy(desc(deliveriesTable.updatedAt))
+    .limit(limit)
+    .catch(() => []);
+
+  const [waiting] = await db
+    .select({ count: count() })
+    .from(deliveriesTable)
+    .where(and(scope, eq(deliveriesTable.status, "waiting")))
+    .catch(() => [{ count: 0 }]);
+  const [inProgress] = await db
+    .select({ count: count() })
+    .from(deliveriesTable)
+    .where(and(scope, inArray(deliveriesTable.status, activeStatuses.filter(status => status !== "waiting"))))
+    .catch(() => [{ count: 0 }]);
+
+  res.json({
+    generatedAt: new Date().toISOString(),
+    counts: {
+      waiting: Number(waiting?.count ?? 0),
+      inProgress: Number(inProgress?.count ?? 0),
+      shown: rows.length,
+    },
+    deliveries: await withForceReviewInfo(rows),
+  });
+});
+
+// ─── System health / Emergency / Global search / Staff notification feed ─────
+
+router.get("/admin/system-health", requireRole("admin"), async (_req, res): Promise<void> => {
+  const started = Date.now();
+  let dbOk = false;
+  let dbLatencyMs: number | null = null;
+  try {
+    const t0 = Date.now();
+    await db.execute(sql`SELECT 1`);
+    dbLatencyMs = Date.now() - t0;
+    dbOk = true;
+  } catch {
+    dbOk = false;
+  }
+
+  const emergency = await getEmergencyFlags().catch(() => null);
+  const [openReports] = await db
+    .select({ count: count() })
+    .from(reportsTable)
+    .where(sql`${reportsTable.status} IS NULL OR ${reportsTable.status} NOT IN ('resolved', 'dismissed', 'closed')`)
+    .catch(() => [{ count: 0 }]);
+  const [pendingBoosts] = await db
+    .select({ count: count() })
+    .from(boostsTable)
+    .where(eq(boostsTable.paymentStatus, "pending_review"))
+    .catch(() => [{ count: 0 }]);
+  const [openAppeals] = await db
+    .select({ count: count() })
+    .from(adminAppealsTable)
+    .where(sql`${adminAppealsTable.status} = 'open' OR ${adminAppealsTable.status} = 'pending'`)
+    .catch(() => [{ count: 0 }]);
+
+  const stripeConfigured = Boolean(
+    process.env.STRIPE_SECRET_KEY?.trim() || process.env.STRIPE_API_KEY?.trim(),
+  );
+  const checks = [
+    { id: "database", label: "Postgres", ok: dbOk, latencyMs: dbLatencyMs },
+    { id: "sockets", label: "Realtime sockets", ok: true, detail: `${getOnlinePresenceTotals().sockets} active` },
+    { id: "stripe", label: "Stripe credentials", ok: stripeConfigured, detail: stripeConfigured ? "configured" : "missing" },
+    { id: "twilio", label: "Twilio SMS", ok: isTwilioConfigured(), detail: isTwilioConfigured() ? "configured" : "missing" },
+    { id: "gemini", label: "Gemini AI", ok: isGeminiConfigured(), detail: isGeminiConfigured() ? "configured" : "missing" },
+  ];
+  const criticalDown = !dbOk;
+  const anyWarn = checks.some((c) => !c.ok);
+  const presence = getOnlinePresenceTotals();
+  res.json({
+    status: criticalDown ? "critical" : anyWarn ? "degraded" : "ok",
+    generatedAt: new Date().toISOString(),
+    latencyMs: Date.now() - started,
+    onlineUsers: getOnlineUserCount() || presence.users,
+    activeSockets: presence.sockets,
+    queues: {
+      openReports: Number(openReports?.count ?? 0),
+      pendingBoosts: Number(pendingBoosts?.count ?? 0),
+      openAppeals: Number(openAppeals?.count ?? 0),
+    },
+    emergency: emergency ?? null,
+    checks,
+  });
+});
+
+/** Read-only freeze status for any admin staff (banner / ops awareness). */
+router.get("/admin/emergency/status", requireRole("admin"), async (_req, res): Promise<void> => {
+  const flags = await getEmergencyFlags();
+  res.json({
+    freezeBoosts: flags.freezeBoosts,
+    freezePayouts: flags.freezePayouts,
+    freezeNewListings: flags.freezeNewListings,
+    freezeLogins: flags.freezeLogins,
+    maintenanceMessage: flags.maintenanceMessage,
+    anyActive:
+      flags.freezeBoosts ||
+      flags.freezePayouts ||
+      flags.freezeNewListings ||
+      flags.freezeLogins,
+  });
+});
+
+router.get("/admin/emergency", requireSuperAdmin, async (_req, res): Promise<void> => {
+  const flags = await getEmergencyFlags({ bypassCache: true });
+  res.json({ flags, keys: EMERGENCY_KEYS });
+});
+
+router.put("/admin/emergency", requireSuperAdmin, async (req, res): Promise<void> => {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const key = String(body.key ?? "") as EmergencyKey;
+  if (!(EMERGENCY_KEYS as readonly string[]).includes(key)) {
+    res.status(400).json({ error: "Invalid emergency key" });
+    return;
+  }
+  const confirm = String(body.confirm ?? "").trim().toUpperCase();
+  if (confirm !== "EMERGENCY") {
+    res.status(400).json({ error: "Type confirm: EMERGENCY to apply kill-switch changes." });
+    return;
+  }
+  let next: boolean | string;
+  if (key === "emergency_maintenance_message") {
+    next = String(body.value ?? "").slice(0, 500);
+  } else if (!isBoolEmergencyKey(key)) {
+    res.status(400).json({ error: "Invalid boolean emergency key" });
+    return;
+  } else {
+    next = body.value === true || body.value === "true" || body.value === 1 || body.value === "1";
+  }
+  const flags = await setEmergencyFlag(key, next);
+  await log(
+    req.userId!,
+    "emergency_control",
+    "platform_settings",
+    undefined,
+    `${key}=${typeof next === "boolean" ? (next ? "true" : "false") : String(next).slice(0, 80)}`,
+  );
+  await logAdminAction(req, {
+    actionType: "emergency_control",
+    actionCategory: "security",
+    description: `Emergency control updated: ${key}`,
+    targetType: "platform_settings",
+    riskLevel: "critical",
+  });
+  res.json({ ok: true, flags });
+});
+
+router.get("/admin/global-search", requireRole("moderator"), async (req, res): Promise<void> => {
+  const q = normalizeGlobalSearchQuery(String(req.query.q ?? ""));
+  if (q.length < 2) {
+    res.status(400).json({ error: "Query must be at least 2 characters", results: [] });
+    return;
+  }
+  const pattern = globalSearchIlikePattern(q);
+  const idQuery = looksLikeIdQuery(q) ? parseInt(q, 10) : null;
+  const limit = 8;
+  const admin = req.user!;
+  const buckets = adminSearchBuckets(getRole(admin));
+  const userScope = getUserScopeConditions(admin);
+  const listingScope = getListingScopeConditions(admin);
+  const phoneDigits = q.replace(/\D/g, "");
+
+  const [users, listings, orders, deliveries, reports] = await Promise.all([
+    buckets.users ? db
+      .select({
+        id: usersTable.id,
+        name: usersTable.name,
+        email: usersTable.email,
+        phone: usersTable.phone,
+        country: usersTable.country,
+        isBanned: usersTable.isBanned,
+      })
+      .from(usersTable)
+      .where(and(...userScope,
+        idQuery != null
+          ? eq(usersTable.id, idQuery)
+          : or(
+              ilike(usersTable.name, pattern),
+              ilike(usersTable.email, pattern),
+              ...(phoneDigits.length >= 3 ? [sql`regexp_replace(coalesce(${usersTable.phone}, ''), '[^0-9]', '', 'g') LIKE ${`%${phoneDigits}%`}`] : []),
+            ),
+      ))
+      .limit(limit) : Promise.resolve([]),
+    buckets.listings ? db
+      .select({
+        id: listingsTable.id,
+        title: listingsTable.title,
+        status: listingsTable.status,
+        country: listingsTable.country,
+        sellerId: listingsTable.sellerId,
+      })
+      .from(listingsTable)
+      .where(and(...listingScope,
+        idQuery != null
+          ? eq(listingsTable.id, idQuery)
+          : or(ilike(listingsTable.title, pattern), sql`${listingsTable.id}::text ILIKE ${pattern}`),
+      ))
+      .limit(limit) : Promise.resolve([]),
+    buckets.orders ? db
+      .select({
+        id: transactionsTable.id,
+        status: transactionsTable.paymentStatus,
+        orderStatus: transactionsTable.orderStatus,
+        amount: transactionsTable.amount,
+        userId: transactionsTable.userId,
+        listingId: transactionsTable.listingId,
+      })
+      .from(transactionsTable)
+      .where(idQuery != null ? eq(transactionsTable.id, idQuery) : sql`${transactionsTable.id}::text ILIKE ${pattern}`)
+      .limit(limit) : Promise.resolve([]),
+    buckets.deliveries ? db
+      .select({
+        id: deliveriesTable.id,
+        status: deliveriesTable.status,
+        country: deliveriesTable.country,
+        buyerId: deliveriesTable.buyerId,
+        driverId: deliveriesTable.driverId,
+      })
+      .from(deliveriesTable)
+      .where(idQuery != null ? eq(deliveriesTable.id, idQuery) : sql`${deliveriesTable.id}::text ILIKE ${pattern}`)
+      .limit(limit) : Promise.resolve([]),
+    buckets.reports ? db
+      .select({
+        id: reportsTable.id,
+        reason: reportsTable.reason,
+        status: reportsTable.status,
+        targetType: reportsTable.targetType,
+        targetId: reportsTable.targetId,
+      })
+      .from(reportsTable)
+      .where(
+        idQuery != null
+          ? eq(reportsTable.id, idQuery)
+          : or(ilike(reportsTable.reason, pattern), sql`${reportsTable.id}::text ILIKE ${pattern}`),
+      )
+      .limit(limit) : Promise.resolve([]),
+  ]);
+
+  const results = [
+    ...users.map((u) => ({
+      bucket: "users" as const,
+      id: u.id,
+      title: u.name || u.email || `User #${u.id}`,
+      subtitle: [u.email, u.phone, u.country].filter(Boolean).join(" · "),
+      href: `/admin/users?userId=${u.id}`,
+      meta: { isBanned: u.isBanned },
+      score: rankSearchHit({ query: q, id: u.id, title: u.name }),
+    })),
+    ...listings.map((l) => ({
+      bucket: "listings" as const,
+      id: l.id,
+      title: l.title || `Listing #${l.id}`,
+      subtitle: [l.status, l.country].filter(Boolean).join(" · "),
+      href: `/admin/listings?listingId=${l.id}`,
+      meta: { sellerId: l.sellerId },
+      score: rankSearchHit({ query: q, id: l.id, title: l.title }),
+    })),
+    ...orders.map((o) => ({
+      bucket: "orders" as const,
+      id: o.id,
+      title: `Order #${o.id}`,
+      subtitle: [o.status, o.orderStatus, o.amount != null ? String(o.amount) : null].filter(Boolean).join(" · "),
+      href: `/admin?tab=orders&orderId=${o.id}`,
+      meta: { userId: o.userId, listingId: o.listingId },
+      score: rankSearchHit({ query: q, id: o.id, title: `Order #${o.id}` }),
+    })),
+    ...deliveries.map((d) => ({
+      bucket: "deliveries" as const,
+      id: d.id,
+      title: `Delivery #${d.id}`,
+      subtitle: [d.status, d.country].filter(Boolean).join(" · "),
+      href: `/admin/deliveries?id=${d.id}`,
+      meta: { buyerId: d.buyerId, driverId: d.driverId },
+      score: rankSearchHit({ query: q, id: d.id, title: `Delivery #${d.id}` }),
+    })),
+    ...reports.map((r) => ({
+      bucket: "reports" as const,
+      id: r.id,
+      title: r.reason || `Report #${r.id}`,
+      subtitle: [r.status, r.targetType ? `${r.targetType} #${r.targetId}` : null].filter(Boolean).join(" · "),
+      href: `/admin/reports?reportId=${r.id}`,
+      meta: { targetType: r.targetType, targetId: r.targetId },
+      score: rankSearchHit({ query: q, id: r.id, title: r.reason }),
+    })),
+  ].sort((a, b) => b.score - a.score);
+
+  res.json({ q, count: results.length, results, buckets });
+});
+
+router.get("/admin/notifications/feed", requireRole("moderator"), async (req, res): Promise<void> => {
+  const limit = Math.min(50, Math.max(1, parseInt(String(req.query.limit ?? "20"), 10) || 20));
+  const rows = await db
+    .select({
+      id: adminLogsTable.id,
+      adminId: adminLogsTable.adminId,
+      action: adminLogsTable.action,
+      targetType: adminLogsTable.targetType,
+      targetId: adminLogsTable.targetId,
+      details: adminLogsTable.details,
+      createdAt: adminLogsTable.createdAt,
+    })
+    .from(adminLogsTable)
+    .where(ownActivityOnly(getRole(req.user)) ? eq(adminLogsTable.adminId, req.userId!) : undefined)
+    .orderBy(desc(adminLogsTable.createdAt))
+    .limit(limit);
+  const reviewNotices = ["admin", "superadmin"].includes(getRole(req.user)) ? await db.select({
+    id: notificationsTable.id, body: notificationsTable.message, createdAt: notificationsTable.createdAt, deliveryId: deliveriesTable.id,
+  }).from(notificationsTable).innerJoin(deliveriesTable, eq(deliveriesTable.id, notificationsTable.referenceId)).where(and(
+    eq(notificationsTable.userId, req.userId!), eq(notificationsTable.type, DELIVERY_FORCE_REVIEW_TYPE),
+    operationalScopeWhere(req.user, deliveriesTable.country, deliveriesTable.deliveryCity),
+  )).orderBy(desc(notificationsTable.createdAt)).limit(limit) : [];
+  res.json({
+    items: [...rows.map((r) => ({
+      id: r.id,
+      title: r.action,
+      body: r.details || [r.targetType, r.targetId].filter(Boolean).join(" #"),
+      createdAt: r.createdAt,
+      href:
+        r.targetType === "user" && r.targetId
+          ? `/admin/users?userId=${r.targetId}`
+          : r.targetType === "listing" && r.targetId
+            ? `/admin/listings?listingId=${r.targetId}`
+            : "/admin/security",
+    })), ...reviewNotices.map(r => ({id: -r.id, title: "Flexa Control", body: r.body, createdAt: r.createdAt, href: forceReviewHref(r.deliveryId)}))]
+      .sort((a,b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()).slice(0,limit),
+  });
+});
+
+// ─── Administrative MFA (soft migration — no lockout for unenrolled admins) ──
+
+router.get("/admin/mfa/status", requireRole("moderator"), async (req, res): Promise<void> => {
+  const status = await getAdminMfaStatus(req.userId!);
+  res.json({
+    ...status,
+    migration: "soft",
+    note: "MFA is optional until enrolled. Once enabled, critical actions require X-Admin-Mfa-Code.",
+  });
+});
+
+router.post("/admin/mfa/enroll", requireRole("moderator"), async (req, res): Promise<void> => {
+  const existing = await getAdminMfaStatus(req.userId!);
+  if (existing.enabled) {
+    res.status(409).json({ error: "MFA already enabled. Disable before re-enrolling." });
+    return;
+  }
+  const secret = generateTotpSecret();
+  await upsertPendingMfaSecret(req.userId!, secret);
+  const otpauthUrl = buildOtpauthUrl({ email: req.user!.email, secret });
+  // Secret returned once during enrollment only — never after confirmation.
+  res.json({
+    ok: true,
+    secret,
+    otpauthUrl,
+    message: "Scan with an authenticator app, then confirm with POST /api/admin/mfa/confirm",
+  });
+});
+
+router.post("/admin/mfa/confirm", requireRole("moderator"), async (req, res): Promise<void> => {
+  const code = String((req.body ?? {}).code ?? "");
+  const pending = await getPendingSecret(req.userId!);
+  if (!pending) {
+    res.status(400).json({ error: "No pending MFA enrollment. Call /admin/mfa/enroll first." });
+    return;
+  }
+  if (!verifyTotp(pending, code)) {
+    res.status(400).json({ error: "Invalid authenticator code" });
+    return;
+  }
+  const recoveryCodes = generateRecoveryCodes(8);
+  await enableMfa(req.userId!);
+  await replaceRecoveryCodes(req.userId!, recoveryCodes);
+  await logAdminAction(req, {
+    actionType: "admin_mfa_enabled",
+    actionCategory: "security",
+    description: `Administrator ${req.userId} enabled MFA`,
+    targetType: "user",
+    targetId: req.userId!,
+    riskLevel: "high",
+  });
+  // Recovery codes shown once.
+  res.json({
+    ok: true,
+    enabled: true,
+    recoveryCodes,
+    message: "Store recovery codes securely. They will not be shown again.",
+  });
+});
+
+// ─── Marketplace Category & Subcategory Administration ────────────────────────
+router.get("/admin/categories", requireRole("moderator"), async (_req, res): Promise<void> => {
+  const rows = await db
+    .select()
+    .from(categoriesTable)
+    .orderBy(asc(categoriesTable.name));
+  res.json({ categories: rows });
+});
+
+router.post("/admin/categories", requireAdmin, async (req, res): Promise<void> => {
+  const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
+  const rawSlug = typeof req.body?.slug === "string" ? req.body.slug.trim().toLowerCase() : "";
+  const slug = (rawSlug || name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "")).slice(0, 80);
+  const icon = typeof req.body?.icon === "string" && req.body.icon.trim() ? req.body.icon.trim().slice(0, 16) : "📦";
+  const parentId = req.body?.parentId != null && req.body.parentId !== "" ? Number(req.body.parentId) : null;
+  const commissionRateRaw = req.body?.commissionRate;
+  const commissionRate =
+    commissionRateRaw === null || commissionRateRaw === undefined || commissionRateRaw === ""
+      ? null
+      : Number(commissionRateRaw);
+
+  if (!name || name.length > 80) {
+    res.status(400).json({ error: "Category name is required (max 80 chars)" });
+    return;
+  }
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
+    res.status(400).json({ error: "Slug must use lowercase letters, numbers, and hyphens" });
+    return;
+  }
+  if (parentId !== null && (!Number.isInteger(parentId) || parentId <= 0)) {
+    res.status(400).json({ error: "Invalid parentId" });
+    return;
+  }
+  if (commissionRate !== null && (!Number.isFinite(commissionRate) || commissionRate < 0 || commissionRate > 1)) {
+    res.status(400).json({ error: "commissionRate must be between 0 and 1" });
+    return;
+  }
+
+  const [existingSlug] = await db
+    .select({ id: categoriesTable.id })
+    .from(categoriesTable)
+    .where(eq(categoriesTable.slug, slug));
+  if (existingSlug) {
+    res.status(409).json({ error: "A category with this slug already exists" });
+    return;
+  }
+
+  if (parentId !== null) {
+    const [parent] = await db
+      .select({ id: categoriesTable.id, parentId: categoriesTable.parentId })
+      .from(categoriesTable)
+      .where(eq(categoriesTable.id, parentId));
+    if (!parent) {
+      res.status(404).json({ error: "Parent category not found" });
+      return;
+    }
+    if (parent.parentId !== null) {
+      res.status(400).json({ error: "Parent category cannot itself be a subcategory" });
+      return;
+    }
+  }
+
+  const [created] = await db
+    .insert(categoriesTable)
+    .values({ name, slug, icon, parentId, commissionRate })
+    .returning();
+
+  await logAdminAction(req, {
+    actionType: "category_create",
+    actionCategory: "moderation",
+    description: `Created category ${created.name} (${created.slug})`,
+    targetType: "category",
+    targetId: created.id,
+    riskLevel: "medium",
+  });
+  res.status(201).json({ category: created });
+});
+
+router.patch("/admin/categories/:id", requireAdmin, async (req, res): Promise<void> => {
+  const id = Number(routeParam(req.params.id));
+  if (!Number.isInteger(id) || id <= 0) {
+    res.status(400).json({ error: "Invalid category id" });
+    return;
+  }
+  const [existing] = await db.select().from(categoriesTable).where(eq(categoriesTable.id, id));
+  if (!existing) {
+    res.status(404).json({ error: "Category not found" });
+    return;
+  }
+
+  const patch: Partial<typeof categoriesTable.$inferInsert> = {};
+  if (req.body?.name !== undefined) {
+    const name = String(req.body.name).trim();
+    if (!name || name.length > 80) {
+      res.status(400).json({ error: "Category name must be 1..80 characters" });
+      return;
+    }
+    patch.name = name;
+  }
+  if (req.body?.icon !== undefined) {
+    const icon = String(req.body.icon).trim();
+    if (icon) patch.icon = icon.slice(0, 16);
+  }
+  if (req.body?.parentId !== undefined) {
+    const nextParent = req.body.parentId === null || req.body.parentId === "" ? null : Number(req.body.parentId);
+    if (nextParent === id) {
+      res.status(400).json({ error: "Category cannot be its own parent" });
+      return;
+    }
+    if (nextParent !== null) {
+      if (!Number.isInteger(nextParent) || nextParent <= 0) {
+        res.status(400).json({ error: "Invalid parentId" });
+        return;
+      }
+      const [parent] = await db.select().from(categoriesTable).where(eq(categoriesTable.id, nextParent));
+      if (!parent) {
+        res.status(404).json({ error: "Parent category not found" });
+        return;
+      }
+      if (parent.parentId !== null) {
+        res.status(400).json({ error: "Parent category cannot itself be a subcategory" });
+        return;
+      }
+    }
+    patch.parentId = nextParent;
+  }
+  if (req.body?.commissionRate !== undefined) {
+    const rate = req.body.commissionRate === null || req.body.commissionRate === "" ? null : Number(req.body.commissionRate);
+    if (rate !== null && (!Number.isFinite(rate) || rate < 0 || rate > 1)) {
+      res.status(400).json({ error: "commissionRate must be between 0 and 1" });
+      return;
+    }
+    patch.commissionRate = rate;
+  }
+
+  const [updated] = await db
+    .update(categoriesTable)
+    .set(patch)
+    .where(eq(categoriesTable.id, id))
+    .returning();
+
+  await logAdminAction(req, {
+    actionType: "category_update",
+    actionCategory: "moderation",
+    description: `Updated category #${id} (${updated.slug})`,
+    targetType: "category",
+    targetId: id,
+    riskLevel: "medium",
+  });
+  res.json({ category: updated });
+});
+
+router.delete("/admin/categories/:id", requireSuperAdmin, async (req, res): Promise<void> => {
+  const id = Number(routeParam(req.params.id));
+  if (!Number.isInteger(id) || id <= 0) {
+    res.status(400).json({ error: "Invalid category id" });
+    return;
+  }
+  const [existing] = await db.select().from(categoriesTable).where(eq(categoriesTable.id, id));
+  if (!existing) {
+    res.status(404).json({ error: "Category not found" });
+    return;
+  }
+  const [child] = await db
+    .select({ id: categoriesTable.id })
+    .from(categoriesTable)
+    .where(eq(categoriesTable.parentId, id))
+    .limit(1);
+  if (child) {
+    res.status(409).json({ error: "Cannot delete category with active subcategories" });
+    return;
+  }
+  const [listingRef] = await db
+    .select({ id: listingsTable.id })
+    .from(listingsTable)
+    .where(or(eq(listingsTable.categoryId, id), eq(listingsTable.subcategoryId, id)))
+    .limit(1);
+  if (listingRef) {
+    res.status(409).json({ error: "Cannot delete category still referenced by listings" });
+    return;
+  }
+
+  await db.delete(categoriesTable).where(eq(categoriesTable.id, id));
+  await logAdminAction(req, {
+    actionType: "category_delete",
+    actionCategory: "moderation",
+    description: `Deleted empty category ${existing.name} (${existing.slug})`,
+    targetType: "category",
+    targetId: id,
+    riskLevel: "high",
+  });
+  res.json({ ok: true, deletedId: id });
 });
 
 export default router;

@@ -1,32 +1,39 @@
-import { sql } from "drizzle-orm";
+import { sql, type SQLWrapper } from "drizzle-orm";
 import { db, favoritesTable, listingsTable } from "@workspace/db";
 import {
   cleanListingImages,
   hasUsableListingImage,
   isDisplayableListingImageUrl,
+  keepPublicListingsWithPhotos,
 } from "./listingImageUrls";
 
 export {
   cleanListingImages,
   hasUsableListingImage,
   isDisplayableListingImageUrl,
+  keepPublicListingsWithPhotos,
 };
 
 /**
- * The images column is a PostgreSQL text[]; use the same rules in SQL so
- * invalid legacy rows cannot briefly leak into a public feed before cleanup.
+ * Conservative SQL prefilter. JavaScript validates URLs in full after reading
+ * them. Never mark a legacy row removed just because its URL needs trimming or
+ * its storage path uses uppercase letters (both are accepted by the decoder).
  */
-export function listingHasUsableImageSql() {
+export function listingHasUsableImageSql(images: SQLWrapper = listingsTable.images) {
   return sql<boolean>`EXISTS (
     SELECT 1
-    FROM unnest(${listingsTable.images}) AS listing_image
-    WHERE btrim(listing_image) <> ''
+    FROM unnest(${images}) AS raw_image
+    CROSS JOIN LATERAL (
+      SELECT regexp_replace(raw_image, '^[[:space:]]+|[[:space:]]+$', '', 'g') AS listing_image
+    ) AS normalized
+    WHERE listing_image <> ''
       AND listing_image NOT ILIKE '%placehold.co%'
       AND listing_image NOT ILIKE '%via.placeholder.com%'
       AND (
         listing_image ~* '^https?://[^[:space:]]+'
-        OR listing_image ~ '^/api/storage/objects/[^[:space:]]+'
-        OR listing_image ~ '^/objects/[^[:space:]]+'
+        OR listing_image ~* '^/api/storage/objects/.+'
+        OR listing_image ~* '^/objects/.+'
+        OR listing_image ~* '^/api/storage/wasabi-image[?][^#]*=[^&#]+'
       )
   )`;
 }
@@ -42,18 +49,7 @@ export async function runListingMediaCleanup(): Promise<number> {
     .set({ status: "removed", isBoosted: false })
     .where(sql`
       ${listingsTable.status} = 'available'
-      AND NOT EXISTS (
-        SELECT 1
-        FROM unnest(${listingsTable.images}) AS listing_image
-        WHERE btrim(listing_image) <> ''
-          AND listing_image NOT ILIKE '%placehold.co%'
-          AND listing_image NOT ILIKE '%via.placeholder.com%'
-          AND (
-            listing_image ~* '^https?://[^[:space:]]+'
-            OR listing_image ~ '^/api/storage/objects/[^[:space:]]+'
-            OR listing_image ~ '^/objects/[^[:space:]]+'
-          )
-      )
+      AND NOT (${listingHasUsableImageSql()})
     `)
     .returning({ id: listingsTable.id });
 

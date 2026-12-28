@@ -3,6 +3,7 @@ import {
   MAX_GEO_PLACES,
   normalizePlaceInput,
   placesToLegacyAudience,
+  resolveHaitiPlaceIdsByName,
   serializeGeoPlaces,
   type GeoPlace,
 } from "./geoPlaces";
@@ -19,7 +20,101 @@ export const PLAN_META: Record<Plan, { days: number; basePrice: number }> = {
   "7day": { days: 7, basePrice: 10.00 },
 };
 
-export const VALID_RADIUS_KM = [5, 10, 20, 25, 50, 100] as const;
+/**
+ * Native iOS/Android Boost Video only — fixed store-billing SKUs.
+ * Web / PLAN_META stay on the flexible $2/$5/$10 catalog.
+ */
+export const NATIVE_VIDEO_BOOST_PLAN_IDS = ["1day", "7day"] as const;
+export type NativeVideoBoostPlanId = (typeof NATIVE_VIDEO_BOOST_PLAN_IDS)[number];
+
+export const NATIVE_VIDEO_BOOST_PLANS: Record<
+  NativeVideoBoostPlanId,
+  { days: number; amountUsd: number; iapProductId: string; label: string }
+> = {
+  "1day": {
+    days: 1,
+    amountUsd: 5.0,
+    iapProductId: "com.flexamarket.mobile.boost.video.1day",
+    label: "1 day",
+  },
+  "7day": {
+    days: 7,
+    amountUsd: 15.0,
+    iapProductId: "com.flexamarket.mobile.boost.video.7day",
+    label: "7 days",
+  },
+};
+
+export function isNativeVideoBoostPlanId(raw: unknown): raw is NativeVideoBoostPlanId {
+  return raw === "1day" || raw === "7day";
+}
+
+const LEGACY_NATIVE_VIDEO_BOOST_PRODUCTS: Record<string, NativeVideoBoostPlanId> = {
+  "com.flexamarket.boost.video.1day": "1day",
+  "com.flexamarket.boost.video.7day": "7day",
+};
+
+export function nativeVideoBoostPlanIdForProduct(productId: unknown): NativeVideoBoostPlanId | null {
+  if (typeof productId !== "string") return null;
+  const id = productId.trim();
+  if (id === NATIVE_VIDEO_BOOST_PLANS["1day"].iapProductId) return "1day";
+  if (id === NATIVE_VIDEO_BOOST_PLANS["7day"].iapProductId) return "7day";
+  return Object.prototype.hasOwnProperty.call(LEGACY_NATIVE_VIDEO_BOOST_PRODUCTS, id)
+    ? LEGACY_NATIVE_VIDEO_BOOST_PRODUCTS[id] ?? null : null;
+}
+
+/** Strict fixed-price validation for native video boosts (no custom budget). */
+export function validateNativeVideoBoostPricing(input: {
+  planId?: unknown;
+  budget?: unknown;
+  durationDays?: unknown;
+}):
+  | {
+      ok: true;
+      planId: NativeVideoBoostPlanId;
+      days: number;
+      amountUsd: number;
+      iapProductId: string;
+    }
+  | { ok: false; error: string } {
+  if (!isNativeVideoBoostPlanId(input.planId)) {
+    return { ok: false, error: "Native video boosts only support 1-day ($5) or 7-day ($15) plans" };
+  }
+  const meta = NATIVE_VIDEO_BOOST_PLANS[input.planId];
+  if (input.durationDays != null && input.durationDays !== "") {
+    const days = Number(input.durationDays);
+    if (!Number.isFinite(days) || Math.round(days) !== meta.days) {
+      return { ok: false, error: `Duration must be ${meta.days} day(s) for the selected plan` };
+    }
+  }
+  if (input.budget != null && input.budget !== "") {
+    const budget = roundUsdCents(typeof input.budget === "number" ? input.budget : parseFloat(String(input.budget)));
+    if (!Number.isFinite(budget) || Math.abs(budget - meta.amountUsd) > 0.009) {
+      return {
+        ok: false,
+        error: `Payable amount must be $${meta.amountUsd.toFixed(2)} USD for the ${meta.label} plan`,
+      };
+    }
+  }
+  return {
+    ok: true,
+    planId: input.planId,
+    days: meta.days,
+    amountUsd: meta.amountUsd,
+    iapProductId: meta.iapProductId,
+  };
+}
+
+/** Preset chips shown in UI; continuous 1–50 km also accepted on validate. */
+export const VALID_RADIUS_KM = [1, 5, 10, 20, 25, 50] as const;
+export const MIN_RADIUS_KM = 1;
+export const MAX_RADIUS_KM = 50;
+
+export function isValidRadiusKm(n: number | null | undefined): boolean {
+  if (n == null || !Number.isFinite(n)) return false;
+  const r = Math.round(n);
+  return r >= MIN_RADIUS_KM && r <= MAX_RADIUS_KM;
+}
 
 export const EUROPE_COUNTRIES = new Set<string>([
   "France", "Germany", "Spain", "Italy", "Portugal", "Belgium", "Netherlands",
@@ -167,6 +262,9 @@ export function validateAudience(
     cities = [a.city.trim()];
   }
 
+  // New Facebook-like fields (all optional)
+  const audienceType = VALID_AUDIENCE_TYPES.includes(a.audienceType as AudienceType) ? (a.audienceType as AudienceType) : "advantage_plus";
+
   // Merge structured places into legacy columns for delivery SQL.
   if (places && places.length > 0) {
     const legacy = placesToLegacyAudience(places);
@@ -174,14 +272,31 @@ export function validateAudience(
     cities = Array.from(new Set([...(cities ?? []), ...legacy.cities]));
     if (states.length === 0) states = null;
     if (cities.length === 0) cities = null;
+  } else if (country === "Haiti" && audienceType === "custom" && (cities?.length || states?.length)) {
+    // Legacy text-only Custom campaigns: resolve exact/alias names to a single
+    // catalog place. Ambiguous names are dropped (never expand to whole country).
+    const resolved: GeoPlace[] = [];
+    const seen = new Set<string>();
+    for (const s of states ?? []) {
+      const r = resolveHaitiPlaceIdsByName(s, null);
+      if (r.place?.kind === "department" && !seen.has(r.place.id)) {
+        seen.add(r.place.id);
+        resolved.push(r.place);
+      }
+    }
+    for (const c of cities ?? []) {
+      const r = resolveHaitiPlaceIdsByName(c, (states ?? [])[0] ?? null);
+      if (r.place && !seen.has(r.place.id)) {
+        seen.add(r.place.id);
+        resolved.push(r.place);
+      }
+    }
+    if (resolved.length > 0) places = dedupeOverlappingPlaces(resolved);
   }
 
   const state = states && states.length > 0 ? states[0] : null;
   // Legacy single-city field (kept for backward compat).
   const city = cities && cities.length > 0 ? cities[0] : null;
-
-  // New Facebook-like fields (all optional)
-  const audienceType = VALID_AUDIENCE_TYPES.includes(a.audienceType as AudienceType) ? (a.audienceType as AudienceType) : "advantage_plus";
 
   if (country === "Haiti" && audienceType === "custom") {
     const hasPlaces = (places?.length ?? 0) > 0;
@@ -197,8 +312,8 @@ export function validateAudience(
 
   const interests = serializeGeoPlaces(places);
 
-  if (radiusKm !== null && !VALID_RADIUS_KM.includes(radiusKm as typeof VALID_RADIUS_KM[number])) {
-    return { ok: false, error: "Invalid radius" };
+  if (radiusKm !== null && !isValidRadiusKm(radiusKm)) {
+    return { ok: false, error: `Radius must be between ${MIN_RADIUS_KM} and ${MAX_RADIUS_KM} km` };
   }
 
   const ageMinRaw = typeof a.ageMin === "number" ? a.ageMin : parseInt(String(a.ageMin ?? "18"), 10);
@@ -231,23 +346,171 @@ export function validateAudience(
   };
 }
 
-export function estimateReach(budget: number, plan: Plan, audience: Audience): number {
-  const { days } = PLAN_META[plan];
-  // ~667 impressions per dollar per day → $5 × 3 days ≈ 10 000 views (no geo filter)
-  let base = Math.max(50, Math.floor(budget * 667 * days));
+/**
+ * @deprecated Prefer countEligibleAudienceUsers — never invent reach from budget.
+ * Kept as a sync fallback only when DB is unavailable (returns 0, not a fabrication).
+ */
+export function estimateReach(_budget: number, _plan: Plan, _audience: Audience): number {
+  return 0;
+}
+
+export type EligibleAudienceCountResult = {
+  /** Real eligible Flexa Market users matching geo targeting. */
+  eligibleUsers: number;
+  /** Source of the number — always "users" when counted from Postgres. */
+  source: "users";
+};
+
+/**
+ * Count real eligible users in DigitalOcean Postgres for audience targeting.
+ * Uses country + structured places (state/city/radius/polygon). Never fabricates.
+ */
+export async function countEligibleAudienceUsers(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  db: any,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  usersTable: any,
+  audience: Audience,
+  activity?: { days: number; sellerId: number },
+): Promise<EligibleAudienceCountResult> {
+  const { sql, and, eq, or } = await import("drizzle-orm");
+  const country = audience.country;
   const effectivePlaces = audience.places?.length
     ? dedupeOverlappingPlaces(audience.places)
     : [];
-  const cityCount = effectivePlaces.length > 0
-    ? effectivePlaces.filter((p) => p.kind === "city" || p.kind === "commune" || p.kind === "district").length
-    : (audience.cities?.length ?? (audience.city ? 1 : 0));
-  const stateCount = effectivePlaces.length > 0
-    ? effectivePlaces.filter((p) => p.kind === "department" || p.kind === "state" || p.kind === "region").length
-    : (audience.states?.length ?? (audience.state ? decodeAudienceStates(audience.state).length : 0));
-  if (audience.neighborhood) base = Math.floor(base * 0.35);
-  else if (cityCount > 0) base = Math.floor(base * Math.min(0.55 + cityCount * 0.03, 0.85));
-  else if (stateCount > 0) base = Math.floor(base * Math.min(0.55 + stateCount * 0.04, 0.95));
-  return Math.max(50, base);
+  const nationwide =
+    audience.audienceType !== "custom" ||
+    effectivePlaces.some((p) => p.kind === "country") ||
+    (effectivePlaces.length === 0 &&
+      !(audience.states?.length) &&
+      !(audience.cities?.length) &&
+      !audience.city &&
+      !audience.state);
+
+  const baseConds = [
+    eq(usersTable.country, country),
+    eq(usersTable.isBanned, false),
+  ];
+
+  if (activity) {
+    // Look back over a window equal to the selected campaign duration.
+    baseConds.push(
+      sql`${usersTable.id} <> ${activity.sellerId}`,
+      sql`${usersTable.lastSeenAt} BETWEEN now() - ${activity.days}::int * interval '24 hours' AND now()`,
+    );
+  }
+
+  if (nationwide) {
+    const [row] = await db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(usersTable)
+      .where(and(...baseConds));
+    return { eligibleUsers: Number(row?.n ?? 0), source: "users" };
+  }
+
+  // Pull a bounded candidate set and match in JS (radius + polygon + overlapping dedupe).
+  const states = new Set(
+    (audience.states?.length
+      ? audience.states
+      : audience.state
+        ? decodeAudienceStates(audience.state)
+        : []
+    ).map((s) => s.toLowerCase()),
+  );
+  for (const p of effectivePlaces) {
+    if (p.state) states.add(p.state.toLowerCase());
+    if (p.kind === "department" || p.kind === "state" || p.kind === "region") {
+      states.add((p.state || p.name).toLowerCase());
+    }
+  }
+  const cities = new Set(
+    (audience.cities?.length
+      ? audience.cities
+      : audience.city
+        ? [audience.city]
+        : []
+    ).map((c) => c.toLowerCase()),
+  );
+  for (const p of effectivePlaces) {
+    if (p.kind === "city" || p.kind === "commune" || p.kind === "district") {
+      cities.add((p.city || p.name).toLowerCase());
+    }
+  }
+
+  const stateList = Array.from(states);
+  const cityList = Array.from(cities);
+  const geoOr: ReturnType<typeof sql>[] = [];
+  if (stateList.length) {
+    geoOr.push(
+      sql`lower(coalesce(${usersTable.state}, '')) in (${sql.join(
+        stateList.map((s) => sql`${s}`),
+        sql`, `,
+      )})`,
+    );
+  }
+  if (cityList.length) {
+    geoOr.push(
+      sql`lower(coalesce(${usersTable.location}, '')) in (${sql.join(
+        cityList.map((c) => sql`${c}`),
+        sql`, `,
+      )})`,
+    );
+  }
+  // Users with coordinates near any place centroid (radius filter applied in JS).
+  const hasRadiusTargets = effectivePlaces.some(
+    (p) => (p.radiusKm ?? audience.radiusKm) && p.lat != null && p.lng != null,
+  ) || effectivePlaces.some((p) => p.polygon && p.polygon.length >= 3);
+  if (hasRadiusTargets) {
+    geoOr.push(sql`(${usersTable.latitude} IS NOT NULL AND ${usersTable.longitude} IS NOT NULL)`);
+  }
+
+  if (geoOr.length === 0) {
+    if (activity) return { eligibleUsers: 0, source: "users" };
+    const [row] = await db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(usersTable)
+      .where(and(...baseConds));
+    return { eligibleUsers: Number(row?.n ?? 0), source: "users" };
+  }
+
+  const candidates = await db
+    .select({
+      id: usersTable.id,
+      state: usersTable.state,
+      location: usersTable.location,
+      latitude: usersTable.latitude,
+      longitude: usersTable.longitude,
+    })
+    .from(usersTable)
+    .where(and(...baseConds, or(...geoOr)))
+    .limit(activity ? 50_001 : 50_000);
+  // Never show a truncated regional sample as the complete audience.
+  if (activity && candidates.length > 50_000) return { eligibleUsers: 0, source: "users" };
+
+  const { viewerMatchesGeoPlaces } = await import("./geoPlaces");
+  let matched = 0;
+  for (const u of candidates) {
+    const viewer = {
+      country,
+      state: u.state,
+      city: u.location,
+      lat: u.latitude,
+      lng: u.longitude,
+    };
+    if (effectivePlaces.length > 0) {
+      if (viewerMatchesGeoPlaces(effectivePlaces, viewer, audience.radiusKm ?? null)) matched += 1;
+    } else {
+      const st = (u.state || "").toLowerCase();
+      const city = (u.location || "").toLowerCase();
+      if ((stateList.length === 0 || stateList.includes(st)) &&
+          (cityList.length === 0 || cityList.includes(city))) {
+        matched += 1;
+      } else if (stateList.includes(st) || cityList.includes(city)) {
+        matched += 1;
+      }
+    }
+  }
+  return { eligibleUsers: matched, source: "users" };
 }
 
 /** Minimum total campaign budget in USD (flexible custom budgets start here). */

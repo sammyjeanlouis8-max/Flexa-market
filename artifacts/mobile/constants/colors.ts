@@ -1,11 +1,18 @@
-/** Flexa Market brand tokens — aligned with marketplace web (--flexa-green). */
+/** Flexa Market brand tokens — Pro Max PDP palette + marketplace web. */
 const FLEXA_GREEN = "#146C43"; // hsl(152, 65%, 18%)
 const FLEXA_GREEN_DEEP = "#0F5434"; // hsl(152, 65%, 14%)
+/** Approved Pro Max emerald strip / header accent */
+const FLEXA_EMERALD = "#065F46";
+const FLEXA_EMERALD_DARK = "#064E3B";
+const FLEXA_EMERALD_LIGHT = "#ECFDF5";
 const FLEXA_ORANGE = "#F97316";
 
 const colors = {
   flexaGreen: FLEXA_GREEN,
   flexaGreenDeep: FLEXA_GREEN_DEEP,
+  flexaEmerald: FLEXA_EMERALD,
+  flexaEmeraldDark: FLEXA_EMERALD_DARK,
+  flexaEmeraldLight: FLEXA_EMERALD_LIGHT,
   flexaOrange: FLEXA_ORANGE,
   light: {
     text: "#0F172A",

@@ -1,0 +1,1411 @@
+{
+  "generatedAt": "2026-12-07T20:05:44.003644+00:00",
+  "batch": "API_BATCH_21",
+  "counts": {
+    "PASS": 136,
+    "FAIL": 4
+  },
+  "total": 140,
+  "results": [
+    {
+      "id": "PATCH /admin/international-business-documents/:id",
+      "method": "PATCH",
+      "path": "/admin/international-business-documents/:id",
+      "probedPath": "/admin/international-business-documents/1",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 68,
+      "notes": "{\"document\":{\"id\":1,\"countryCode\":\"HT\",\"countryName\":\"Haiti\",\"documentKey\":\"patente\",\"officialName\":\"Patente\",\"nameEn\":\"Commercial Patent (Patente)\",\"nameFr\":\"P"
+    },
+    {
+      "id": "DELETE /admin/jobs/:id",
+      "method": "DELETE",
+      "path": "/admin/jobs/:id",
+      "probedPath": "/admin/jobs/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 87,
+      "notes": "{\"error\":\"Job not found\"}"
+    },
+    {
+      "id": "PUT /admin/jobs/:id",
+      "method": "PUT",
+      "path": "/admin/jobs/:id",
+      "probedPath": "/admin/jobs/1",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 70,
+      "notes": "{\"error\":\"No fields to update\"}"
+    },
+    {
+      "id": "PATCH /admin/kyc/:userId/decide",
+      "method": "PATCH",
+      "path": "/admin/kyc/:userId/decide",
+      "probedPath": "/admin/kyc/1/decide",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 83,
+      "notes": "{\"error\":\"decision dwe 'approve' oswa 'reject'\"}"
+    },
+    {
+      "id": "PUT /admin/listings/:id",
+      "method": "PUT",
+      "path": "/admin/listings/:id",
+      "probedPath": "/admin/listings/1",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 93,
+      "notes": "{\"error\":\"No fields to update\"}"
+    },
+    {
+      "id": "DELETE /admin/listings/:id/boost",
+      "method": "DELETE",
+      "path": "/admin/listings/:id/boost",
+      "probedPath": "/admin/listings/1/boost",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 87,
+      "notes": "{\"message\":\"Boost removed\"}"
+    },
+    {
+      "id": "PATCH /admin/loans/:id",
+      "method": "PATCH",
+      "path": "/admin/loans/:id",
+      "probedPath": "/admin/loans/1",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 50,
+      "notes": "{\"error\":\"Invalid status\"}"
+    },
+    {
+      "id": "DELETE /admin/music/:id",
+      "method": "DELETE",
+      "path": "/admin/music/:id",
+      "probedPath": "/admin/music/1",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 194,
+      "notes": "{\"ok\":true}"
+    },
+    {
+      "id": "PUT /admin/music/:id",
+      "method": "PUT",
+      "path": "/admin/music/:id",
+      "probedPath": "/admin/music/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 75,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "PUT /admin/music/:id/copyright",
+      "method": "PUT",
+      "path": "/admin/music/:id/copyright",
+      "probedPath": "/admin/music/1/copyright",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 77,
+      "notes": "{\"ok\":true}"
+    },
+    {
+      "id": "PUT /admin/music/:id/monetization",
+      "method": "PUT",
+      "path": "/admin/music/:id/monetization",
+      "probedPath": "/admin/music/1/monetization",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 75,
+      "notes": "{\"ok\":true}"
+    },
+    {
+      "id": "PUT /admin/music/artists/verify",
+      "method": "PUT",
+      "path": "/admin/music/artists/verify",
+      "probedPath": "/admin/music/artists/verify",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 96,
+      "notes": "{\"ok\":true}"
+    },
+    {
+      "id": "DELETE /admin/music/playlists/:id",
+      "method": "DELETE",
+      "path": "/admin/music/playlists/:id",
+      "probedPath": "/admin/music/playlists/1",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 57,
+      "notes": "{\"ok\":true}"
+    },
+    {
+      "id": "PUT /admin/music/playlists/:id",
+      "method": "PUT",
+      "path": "/admin/music/playlists/:id",
+      "probedPath": "/admin/music/playlists/1",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 88,
+      "notes": "{}"
+    },
+    {
+      "id": "PUT /admin/payment-providers/:provider",
+      "method": "PUT",
+      "path": "/admin/payment-providers/:provider",
+      "probedPath": "/admin/payment-providers/1",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 60,
+      "notes": "{\"error\":\"Unknown provider\"}"
+    },
+    {
+      "id": "PUT /admin/platform-fees",
+      "method": "PUT",
+      "path": "/admin/platform-fees",
+      "probedPath": "/admin/platform-fees",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 58,
+      "notes": "{\"error\":\"Kle envalid\"}"
+    },
+    {
+      "id": "PUT /admin/product-verification-policy",
+      "method": "PUT",
+      "path": "/admin/product-verification-policy",
+      "probedPath": "/admin/product-verification-policy",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 98,
+      "notes": "{\"policy\":{\"mode\":\"balanced\",\"substantialMismatchConfidence\":0.82,\"prohibitedAiConfidence\":0.9,\"fallbackAllowLowRisk\":true,\"fallbackQueueForLaterAnalysis\":true,"
+    },
+    {
+      "id": "PUT /admin/promo/campaign",
+      "method": "PUT",
+      "path": "/admin/promo/campaign",
+      "probedPath": "/admin/promo/campaign",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 73,
+      "notes": "{\"enabled\":true,\"threshold\":20,\"bonusAmount\":1,\"campaignActive\":false,\"campaignMultiplier\":2,\"campaignEndsAt\":\"\",\"campaignLabel\":\"B\u00f2nus Espesyal\",\"htgRate\":138}"
+    },
+    {
+      "id": "PATCH /admin/promo/codes/:id",
+      "method": "PATCH",
+      "path": "/admin/promo/codes/:id",
+      "probedPath": "/admin/promo/codes/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 71,
+      "notes": "{\"error\":\"Pa jwenn\"}"
+    },
+    {
+      "id": "PUT /admin/referral/settings",
+      "method": "PUT",
+      "path": "/admin/referral/settings",
+      "probedPath": "/admin/referral/settings",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 154,
+      "notes": "{\"referralOfNetPct\":0.05,\"minPayoutMinor\":500,\"validationDays\":14,\"payoutMethods\":\"stripe,fm_card\",\"countryAllowlist\":\"\",\"requirePayoutApproval\":false}"
+    },
+    {
+      "id": "PUT /admin/referrals/:id/adjust",
+      "method": "PUT",
+      "path": "/admin/referrals/:id/adjust",
+      "probedPath": "/admin/referrals/1/adjust",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 68,
+      "notes": "{\"error\":\"Invalid points value\"}"
+    },
+    {
+      "id": "PUT /admin/referrals/:id/flag",
+      "method": "PUT",
+      "path": "/admin/referrals/:id/flag",
+      "probedPath": "/admin/referrals/1/flag",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 79,
+      "notes": "{\"ok\":true}"
+    },
+    {
+      "id": "PATCH /admin/reports/:id",
+      "method": "PATCH",
+      "path": "/admin/reports/:id",
+      "probedPath": "/admin/reports/1",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 55,
+      "notes": "{\"error\":\"Valid id and status required\"}"
+    },
+    {
+      "id": "PATCH /admin/restaurants/:id/application",
+      "method": "PATCH",
+      "path": "/admin/restaurants/:id/application",
+      "probedPath": "/admin/restaurants/1/application",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 38,
+      "notes": "{\"error\":\"Invalid application decision\"}"
+    },
+    {
+      "id": "PUT /admin/restaurants/countries/:countryCode",
+      "method": "PUT",
+      "path": "/admin/restaurants/countries/:countryCode",
+      "probedPath": "/admin/restaurants/countries/1",
+      "status": 500,
+      "verdict": "FAIL",
+      "ms": 112,
+      "notes": "{\"error\":\"Internal server error\"}"
+    },
+    {
+      "id": "PUT /admin/restaurants/countries/:countryCode/jurisdictions",
+      "method": "PUT",
+      "path": "/admin/restaurants/countries/:countryCode/jurisdictions",
+      "probedPath": "/admin/restaurants/countries/1/jurisdictions",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 48,
+      "notes": "{\"error\":\"level and name are required\"}"
+    },
+    {
+      "id": "PATCH /admin/restaurants/identity/:idvId/decide",
+      "method": "PATCH",
+      "path": "/admin/restaurants/identity/:idvId/decide",
+      "probedPath": "/admin/restaurants/identity/1/decide",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 41,
+      "notes": "{\"error\":\"decision must be verified or rejected\"}"
+    },
+    {
+      "id": "PATCH /admin/seller-business-documents/:id/decide",
+      "method": "PATCH",
+      "path": "/admin/seller-business-documents/:id/decide",
+      "probedPath": "/admin/seller-business-documents/1/decide",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 42,
+      "notes": "{\"error\":\"decision must be verified or rejected\"}"
+    },
+    {
+      "id": "PATCH /admin/seller-identity/:id/decide",
+      "method": "PATCH",
+      "path": "/admin/seller-identity/:id/decide",
+      "probedPath": "/admin/seller-identity/1/decide",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 43,
+      "notes": "{\"error\":\"decision must be verified or rejected\"}"
+    },
+    {
+      "id": "PATCH /admin/translation-settings",
+      "method": "PATCH",
+      "path": "/admin/translation-settings",
+      "probedPath": "/admin/translation-settings",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 54,
+      "notes": "{\"enabled\":false}"
+    },
+    {
+      "id": "DELETE /admin/tv/programs/:id",
+      "method": "DELETE",
+      "path": "/admin/tv/programs/:id",
+      "probedPath": "/admin/tv/programs/1",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 54,
+      "notes": "{\"ok\":true}"
+    },
+    {
+      "id": "PUT /admin/tv/programs/:id",
+      "method": "PUT",
+      "path": "/admin/tv/programs/:id",
+      "probedPath": "/admin/tv/programs/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 74,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "DELETE /admin/tv/series/:id",
+      "method": "DELETE",
+      "path": "/admin/tv/series/:id",
+      "probedPath": "/admin/tv/series/1",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 55,
+      "notes": "{\"ok\":true}"
+    },
+    {
+      "id": "PUT /admin/tv/series/:id",
+      "method": "PUT",
+      "path": "/admin/tv/series/:id",
+      "probedPath": "/admin/tv/series/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 72,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "PUT /admin/usdt-wallet",
+      "method": "PUT",
+      "path": "/admin/usdt-wallet",
+      "probedPath": "/admin/usdt-wallet",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 69,
+      "notes": "{\"error\":\"address must be a string\"}"
+    },
+    {
+      "id": "DELETE /admin/users/:id",
+      "method": "DELETE",
+      "path": "/admin/users/:id",
+      "probedPath": "/admin/users/1",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 44,
+      "notes": "{\"error\":\"Explicit confirmation required\",\"code\":\"confirmation_required\"}"
+    },
+    {
+      "id": "PATCH /admin/users/:id/phone",
+      "method": "PATCH",
+      "path": "/admin/users/:id/phone",
+      "probedPath": "/admin/users/1/phone",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 43,
+      "notes": "{\"error\":\"phone is required\"}"
+    },
+    {
+      "id": "DELETE /admin/vehicle-images/:id",
+      "method": "DELETE",
+      "path": "/admin/vehicle-images/:id",
+      "probedPath": "/admin/vehicle-images/1",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 63,
+      "notes": "{\"ok\":true}"
+    },
+    {
+      "id": "PUT /admin/vehicle-images/:id",
+      "method": "PUT",
+      "path": "/admin/vehicle-images/:id",
+      "probedPath": "/admin/vehicle-images/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 75,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "PATCH /agents/my/profile",
+      "method": "PATCH",
+      "path": "/agents/my/profile",
+      "probedPath": "/agents/my/profile",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 60,
+      "notes": "{\"ok\":true}"
+    },
+    {
+      "id": "PATCH /agents/set-online",
+      "method": "PATCH",
+      "path": "/agents/set-online",
+      "probedPath": "/agents/set-online",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 65,
+      "notes": "{\"isOnline\":false}"
+    },
+    {
+      "id": "POST /analytics/site-visit",
+      "method": "POST",
+      "path": "/analytics/site-visit",
+      "probedPath": "/analytics/site-visit",
+      "status": 204,
+      "verdict": "PASS",
+      "ms": 48,
+      "notes": ""
+    },
+    {
+      "id": "POST /auth/change-country",
+      "method": "POST",
+      "path": "/auth/change-country",
+      "probedPath": "/auth/change-country",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 48,
+      "notes": "{\"error\":\"[\\n  {\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"received\\\": \\\"undefined\\\",\\n    \\\"path\\\": [\\n      \\\"phoneToken\\\"\\n    ]"
+    },
+    {
+      "id": "POST /auth/change-email",
+      "method": "POST",
+      "path": "/auth/change-email",
+      "probedPath": "/auth/change-email",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 41,
+      "notes": "{\"error\":\"password and newEmail are required\"}"
+    },
+    {
+      "id": "PATCH /auth/language",
+      "method": "PATCH",
+      "path": "/auth/language",
+      "probedPath": "/auth/language",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 44,
+      "notes": "{\"error\":\"Invalid language.\"}"
+    },
+    {
+      "id": "POST /auth/login-phone",
+      "method": "POST",
+      "path": "/auth/login-phone",
+      "probedPath": "/auth/login-phone",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 42,
+      "notes": "{\"error\":\"[\\n  {\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"received\\\": \\\"undefined\\\",\\n    \\\"path\\\": [\\n      \\\"phoneToken\\\"\\n    ]"
+    },
+    {
+      "id": "POST /auth/login-temp",
+      "method": "POST",
+      "path": "/auth/login-temp",
+      "probedPath": "/auth/login-temp",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 44,
+      "notes": "{\"error\":\"Identifier and password are required\"}"
+    },
+    {
+      "id": "POST /auth/logout",
+      "method": "POST",
+      "path": "/auth/logout",
+      "probedPath": "/auth/logout",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 44,
+      "notes": "{\"message\":\"Logged out\"}"
+    },
+    {
+      "id": "POST /auth/refresh",
+      "method": "POST",
+      "path": "/auth/refresh",
+      "probedPath": "/auth/refresh",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 56,
+      "notes": "{\"token\":\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VySWQiOjEsImlhdCI6MTc5NjY3MzkzOCwiZXhwIjoxNzk3Mjc4NzM4fQ.SxP5uQ3BoMWfzuJnvi5u3JrclnAxGcaegpVeZr7xYXA\",\"user"
+    },
+    {
+      "id": "POST /auth/send-otp",
+      "method": "POST",
+      "path": "/auth/send-otp",
+      "probedPath": "/auth/send-otp",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 52,
+      "notes": "{\"error\":\"Nimewo telef\u00f2n pa valid\",\"field\":\"phone\"}"
+    },
+    {
+      "id": "POST /auth/setup",
+      "method": "POST",
+      "path": "/auth/setup",
+      "probedPath": "/auth/setup",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 39,
+      "notes": "{\"error\":\"name, email, and password are required\"}"
+    },
+    {
+      "id": "PATCH /auth/theme",
+      "method": "PATCH",
+      "path": "/auth/theme",
+      "probedPath": "/auth/theme",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 41,
+      "notes": "{\"error\":\"Invalid theme. Must be light or dark.\"}"
+    },
+    {
+      "id": "PATCH /auth/translate-preference",
+      "method": "PATCH",
+      "path": "/auth/translate-preference",
+      "probedPath": "/auth/translate-preference",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 54,
+      "notes": "{\"translateMessages\":false}"
+    },
+    {
+      "id": "POST /auth/verify-otp",
+      "method": "POST",
+      "path": "/auth/verify-otp",
+      "probedPath": "/auth/verify-otp",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 43,
+      "notes": "{\"error\":\"Phone and country are required\"}"
+    },
+    {
+      "id": "POST /autoparts/admin/catalog/:id/moderate",
+      "method": "POST",
+      "path": "/autoparts/admin/catalog/:id/moderate",
+      "probedPath": "/autoparts/admin/catalog/1/moderate",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 59,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "PATCH /autoparts/admin/reports/:id/decide",
+      "method": "PATCH",
+      "path": "/autoparts/admin/reports/:id/decide",
+      "probedPath": "/autoparts/admin/reports/1/decide",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 44,
+      "notes": "{\"error\":\"decision must be resolved|dismissed|reviewing|open\"}"
+    },
+    {
+      "id": "POST /autoparts/admin/stores/:id/review",
+      "method": "POST",
+      "path": "/autoparts/admin/stores/:id/review",
+      "probedPath": "/autoparts/admin/stores/1/review",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 63,
+      "notes": "{\"error\":\"Invalid decision\",\"allowed\":[\"approve\",\"reject\",\"additional_info\",\"under_review\",\"suspend\",\"reactivate\"]}"
+    },
+    {
+      "id": "POST /autoparts/conversations",
+      "method": "POST",
+      "path": "/autoparts/conversations",
+      "probedPath": "/autoparts/conversations",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 42,
+      "notes": "{\"error\":\"listingId is required\"}"
+    },
+    {
+      "id": "DELETE /autoparts/favorites/stores/:id",
+      "method": "DELETE",
+      "path": "/autoparts/favorites/stores/:id",
+      "probedPath": "/autoparts/favorites/stores/1",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 53,
+      "notes": "{\"ok\":true}"
+    },
+    {
+      "id": "POST /autoparts/favorites/stores/:id",
+      "method": "POST",
+      "path": "/autoparts/favorites/stores/:id",
+      "probedPath": "/autoparts/favorites/stores/1",
+      "status": 201,
+      "verdict": "PASS",
+      "ms": 65,
+      "notes": "{\"ok\":true}"
+    },
+    {
+      "id": "DELETE /autoparts/fitment/:id",
+      "method": "DELETE",
+      "path": "/autoparts/fitment/:id",
+      "probedPath": "/autoparts/fitment/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 44,
+      "notes": "{\"error\":\"Fitment not found\"}"
+    },
+    {
+      "id": "PATCH /autoparts/fitment/:id",
+      "method": "PATCH",
+      "path": "/autoparts/fitment/:id",
+      "probedPath": "/autoparts/fitment/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 57,
+      "notes": "{\"error\":\"Fitment not found\"}"
+    },
+    {
+      "id": "POST /autoparts/garage",
+      "method": "POST",
+      "path": "/autoparts/garage",
+      "probedPath": "/autoparts/garage",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 50,
+      "notes": "{\"error\":\"make and model are required\"}"
+    },
+    {
+      "id": "DELETE /autoparts/garage/:id",
+      "method": "DELETE",
+      "path": "/autoparts/garage/:id",
+      "probedPath": "/autoparts/garage/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 44,
+      "notes": "{\"error\":\"Vehicle not found\"}"
+    },
+    {
+      "id": "PATCH /autoparts/garage/:id",
+      "method": "PATCH",
+      "path": "/autoparts/garage/:id",
+      "probedPath": "/autoparts/garage/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 48,
+      "notes": "{\"error\":\"Vehicle not found\"}"
+    },
+    {
+      "id": "POST /autoparts/listings/:id/publish",
+      "method": "POST",
+      "path": "/autoparts/listings/:id/publish",
+      "probedPath": "/autoparts/listings/1/publish",
+      "status": 403,
+      "verdict": "PASS",
+      "ms": 64,
+      "notes": "{\"error\":\"Not authorized for this listing\"}"
+    },
+    {
+      "id": "POST /autoparts/listings/me",
+      "method": "POST",
+      "path": "/autoparts/listings/me",
+      "probedPath": "/autoparts/listings/me",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 59,
+      "notes": "{\"error\":\"Register a store before creating listings\"}"
+    },
+    {
+      "id": "PATCH /autoparts/listings/me/:id",
+      "method": "PATCH",
+      "path": "/autoparts/listings/me/:id",
+      "probedPath": "/autoparts/listings/me/1",
+      "status": 403,
+      "verdict": "PASS",
+      "ms": 58,
+      "notes": "{\"error\":\"Not authorized for this listing\"}"
+    },
+    {
+      "id": "POST /autoparts/listings/me/:id/fitment",
+      "method": "POST",
+      "path": "/autoparts/listings/me/:id/fitment",
+      "probedPath": "/autoparts/listings/me/1/fitment",
+      "status": 403,
+      "verdict": "PASS",
+      "ms": 68,
+      "notes": "{\"error\":\"Not authorized for this listing\"}"
+    },
+    {
+      "id": "POST /autoparts/orders",
+      "method": "POST",
+      "path": "/autoparts/orders",
+      "probedPath": "/autoparts/orders",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 48,
+      "notes": "{\"error\":\"listingId is required\"}"
+    },
+    {
+      "id": "POST /autoparts/orders/:id/confirm-delivered",
+      "method": "POST",
+      "path": "/autoparts/orders/:id/confirm-delivered",
+      "probedPath": "/autoparts/orders/1/confirm-delivered",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 48,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "POST /autoparts/orders/:id/pay",
+      "method": "POST",
+      "path": "/autoparts/orders/:id/pay",
+      "probedPath": "/autoparts/orders/1/pay",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 46,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "POST /autoparts/orders/:id/review",
+      "method": "POST",
+      "path": "/autoparts/orders/:id/review",
+      "probedPath": "/autoparts/orders/1/review",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 64,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "POST /autoparts/orders/:id/ship",
+      "method": "POST",
+      "path": "/autoparts/orders/:id/ship",
+      "probedPath": "/autoparts/orders/1/ship",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 67,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "POST /autoparts/orders/:id/verify-payment",
+      "method": "POST",
+      "path": "/autoparts/orders/:id/verify-payment",
+      "probedPath": "/autoparts/orders/1/verify-payment",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 49,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "POST /autoparts/part-offers/:id/accept",
+      "method": "POST",
+      "path": "/autoparts/part-offers/:id/accept",
+      "probedPath": "/autoparts/part-offers/1/accept",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 65,
+      "notes": "{\"error\":\"Pending offer not found\"}"
+    },
+    {
+      "id": "POST /autoparts/part-offers/:id/decline",
+      "method": "POST",
+      "path": "/autoparts/part-offers/:id/decline",
+      "probedPath": "/autoparts/part-offers/1/decline",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 50,
+      "notes": "{\"error\":\"Pending offer not found\"}"
+    },
+    {
+      "id": "POST /autoparts/part-requests",
+      "method": "POST",
+      "path": "/autoparts/part-requests",
+      "probedPath": "/autoparts/part-requests",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 42,
+      "notes": "{\"error\":\"title is required\"}"
+    },
+    {
+      "id": "POST /autoparts/part-requests/:id/offers",
+      "method": "POST",
+      "path": "/autoparts/part-requests/:id/offers",
+      "probedPath": "/autoparts/part-requests/1/offers",
+      "status": 403,
+      "verdict": "PASS",
+      "ms": 55,
+      "notes": "{\"error\":\"Approved store required to offer parts\"}"
+    },
+    {
+      "id": "POST /autoparts/reports",
+      "method": "POST",
+      "path": "/autoparts/reports",
+      "probedPath": "/autoparts/reports",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 46,
+      "notes": "{\"error\":\"reason is required\"}"
+    },
+    {
+      "id": "POST /autoparts/reviews/:id/reply",
+      "method": "POST",
+      "path": "/autoparts/reviews/:id/reply",
+      "probedPath": "/autoparts/reviews/1/reply",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 55,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "POST /autoparts/stores/:id/submit",
+      "method": "POST",
+      "path": "/autoparts/stores/:id/submit",
+      "probedPath": "/autoparts/stores/1/submit",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 54,
+      "notes": "{\"error\":\"Store not found\"}"
+    },
+    {
+      "id": "PATCH /autoparts/stores/me",
+      "method": "PATCH",
+      "path": "/autoparts/stores/me",
+      "probedPath": "/autoparts/stores/me",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 94,
+      "notes": "{\"error\":\"No store found\"}"
+    },
+    {
+      "id": "POST /autoparts/stores/me",
+      "method": "POST",
+      "path": "/autoparts/stores/me",
+      "probedPath": "/autoparts/stores/me",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 61,
+      "notes": "{\"error\":\"name, country, and city are required\"}"
+    },
+    {
+      "id": "POST /beauty/admin/businesses/:id/decide",
+      "method": "POST",
+      "path": "/beauty/admin/businesses/:id/decide",
+      "probedPath": "/beauty/admin/businesses/1/decide",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 142,
+      "notes": "{\"error\":\"Invalid decision\",\"allowed\":[\"approve\",\"reject\",\"additional_info\",\"suspend\",\"reactivate\",\"under_review\"]}"
+    },
+    {
+      "id": "PUT /beauty/admin/categories",
+      "method": "PUT",
+      "path": "/beauty/admin/categories",
+      "probedPath": "/beauty/admin/categories",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 190,
+      "notes": "{\"error\":\"categories array required\"}"
+    },
+    {
+      "id": "PUT /beauty/admin/countries",
+      "method": "PUT",
+      "path": "/beauty/admin/countries",
+      "probedPath": "/beauty/admin/countries",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 195,
+      "notes": "{\"error\":\"countries array or countryCode required\"}"
+    },
+    {
+      "id": "PATCH /beauty/admin/identity/:idvId/decide",
+      "method": "PATCH",
+      "path": "/beauty/admin/identity/:idvId/decide",
+      "probedPath": "/beauty/admin/identity/1/decide",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 126,
+      "notes": "{\"error\":\"decision must be verified or rejected\"}"
+    },
+    {
+      "id": "POST /beauty/appointments",
+      "method": "POST",
+      "path": "/beauty/appointments",
+      "probedPath": "/beauty/appointments",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 88,
+      "notes": "{\"error\":\"businessId, serviceId, and startsAt are required\"}"
+    },
+    {
+      "id": "POST /beauty/appointments/:id/cancel",
+      "method": "POST",
+      "path": "/beauty/appointments/:id/cancel",
+      "probedPath": "/beauty/appointments/1/cancel",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 98,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "POST /beauty/appointments/:id/pay",
+      "method": "POST",
+      "path": "/beauty/appointments/:id/pay",
+      "probedPath": "/beauty/appointments/1/pay",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 52,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "POST /beauty/appointments/:id/reschedule",
+      "method": "POST",
+      "path": "/beauty/appointments/:id/reschedule",
+      "probedPath": "/beauty/appointments/1/reschedule",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 49,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "POST /beauty/appointments/:id/review",
+      "method": "POST",
+      "path": "/beauty/appointments/:id/review",
+      "probedPath": "/beauty/appointments/1/review",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 53,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "PATCH /beauty/appointments/:id/status",
+      "method": "PATCH",
+      "path": "/beauty/appointments/:id/status",
+      "probedPath": "/beauty/appointments/1/status",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 52,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "POST /beauty/appointments/:id/verify-payment",
+      "method": "POST",
+      "path": "/beauty/appointments/:id/verify-payment",
+      "probedPath": "/beauty/appointments/1/verify-payment",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 46,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "POST /beauty/businesses",
+      "method": "POST",
+      "path": "/beauty/businesses",
+      "probedPath": "/beauty/businesses",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 46,
+      "notes": "{\"error\":\"Name, country, and city are required\"}"
+    },
+    {
+      "id": "POST /beauty/center/:businessId/appointments/manual",
+      "method": "POST",
+      "path": "/beauty/center/:businessId/appointments/manual",
+      "probedPath": "/beauty/center/1/appointments/manual",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 54,
+      "notes": "{\"error\":\"serviceId and startsAt are required\"}"
+    },
+    {
+      "id": "POST /beauty/center/:businessId/blocks",
+      "method": "POST",
+      "path": "/beauty/center/:businessId/blocks",
+      "probedPath": "/beauty/center/1/blocks",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 57,
+      "notes": "{\"error\":\"Valid startAt and endAt are required\"}"
+    },
+    {
+      "id": "POST /beauty/conversations",
+      "method": "POST",
+      "path": "/beauty/conversations",
+      "probedPath": "/beauty/conversations",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 44,
+      "notes": "{\"error\":\"businessId is required\"}"
+    },
+    {
+      "id": "DELETE /beauty/favorites/businesses/:id",
+      "method": "DELETE",
+      "path": "/beauty/favorites/businesses/:id",
+      "probedPath": "/beauty/favorites/businesses/1",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 47,
+      "notes": "{\"ok\":true}"
+    },
+    {
+      "id": "POST /beauty/favorites/businesses/:id",
+      "method": "POST",
+      "path": "/beauty/favorites/businesses/:id",
+      "probedPath": "/beauty/favorites/businesses/1",
+      "status": 201,
+      "verdict": "PASS",
+      "ms": 80,
+      "notes": "{\"ok\":true}"
+    },
+    {
+      "id": "PATCH /beauty/my-businesses/:id",
+      "method": "PATCH",
+      "path": "/beauty/my-businesses/:id",
+      "probedPath": "/beauty/my-businesses/1",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 83,
+      "notes": "{\"business\":{\"id\":1,\"ownerId\":3812,\"businessType\":\"beauty_studio\",\"name\":\"QA-ISO-1796467899 Salon\",\"slug\":\"qa-iso-1796467899-salon\",\"description\":\"Isolated QA b"
+    },
+    {
+      "id": "PUT /beauty/my-businesses/:id/hours",
+      "method": "PUT",
+      "path": "/beauty/my-businesses/:id/hours",
+      "probedPath": "/beauty/my-businesses/1/hours",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 101,
+      "notes": "{\"hours\":[]}"
+    },
+    {
+      "id": "POST /beauty/my-businesses/:id/identity",
+      "method": "POST",
+      "path": "/beauty/my-businesses/:id/identity",
+      "probedPath": "/beauty/my-businesses/1/identity",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 53,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "POST /beauty/my-businesses/:id/portfolio",
+      "method": "POST",
+      "path": "/beauty/my-businesses/:id/portfolio",
+      "probedPath": "/beauty/my-businesses/1/portfolio",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 62,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "DELETE /beauty/my-businesses/:id/portfolio/:itemId",
+      "method": "DELETE",
+      "path": "/beauty/my-businesses/:id/portfolio/:itemId",
+      "probedPath": "/beauty/my-businesses/1/portfolio/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 48,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "POST /beauty/my-businesses/:id/professionals",
+      "method": "POST",
+      "path": "/beauty/my-businesses/:id/professionals",
+      "probedPath": "/beauty/my-businesses/1/professionals",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 57,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "PATCH /beauty/my-businesses/:id/professionals/:proId",
+      "method": "PATCH",
+      "path": "/beauty/my-businesses/:id/professionals/:proId",
+      "probedPath": "/beauty/my-businesses/1/professionals/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 62,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "POST /beauty/my-businesses/:id/services",
+      "method": "POST",
+      "path": "/beauty/my-businesses/:id/services",
+      "probedPath": "/beauty/my-businesses/1/services",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 51,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "PATCH /beauty/my-businesses/:id/services/:serviceId",
+      "method": "PATCH",
+      "path": "/beauty/my-businesses/:id/services/:serviceId",
+      "probedPath": "/beauty/my-businesses/1/services/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 63,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "POST /beauty/recently-viewed/:businessId",
+      "method": "POST",
+      "path": "/beauty/recently-viewed/:businessId",
+      "probedPath": "/beauty/recently-viewed/1",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 74,
+      "notes": "{\"ok\":true}"
+    },
+    {
+      "id": "POST /beauty/reports",
+      "method": "POST",
+      "path": "/beauty/reports",
+      "probedPath": "/beauty/reports",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 47,
+      "notes": "{\"error\":\"reason is required\"}"
+    },
+    {
+      "id": "POST /beauty/reviews/:id/reply",
+      "method": "POST",
+      "path": "/beauty/reviews/:id/reply",
+      "probedPath": "/beauty/reviews/1/reply",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 76,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "POST /boost-analytics/events",
+      "method": "POST",
+      "path": "/boost-analytics/events",
+      "probedPath": "/boost-analytics/events",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 48,
+      "notes": "{\"error\":\"listingId and type required\"}"
+    },
+    {
+      "id": "POST /boost/:boostId/cancel",
+      "method": "POST",
+      "path": "/boost/:boostId/cancel",
+      "probedPath": "/boost/1/cancel",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 51,
+      "notes": "{\"error\":\"Boost not found\"}"
+    },
+    {
+      "id": "PATCH /boost/:boostId/video",
+      "method": "PATCH",
+      "path": "/boost/:boostId/video",
+      "probedPath": "/boost/1/video",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 50,
+      "notes": "{\"error\":\"Boost not found\"}"
+    },
+    {
+      "id": "POST /boost/estimate",
+      "method": "POST",
+      "path": "/boost/estimate",
+      "probedPath": "/boost/estimate",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 49,
+      "notes": "{\"error\":\"Invalid plan\"}"
+    },
+    {
+      "id": "POST /boost/native-video/quote",
+      "method": "POST",
+      "path": "/boost/native-video/quote",
+      "probedPath": "/boost/native-video/quote",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 46,
+      "notes": "{\"error\":\"Native video boosts only support 1-day ($5) or 7-day ($15) plans\",\"code\":\"NATIVE_VIDEO_BOOST_PRICING\"}"
+    },
+    {
+      "id": "POST /boost/verify-stripe-payment",
+      "method": "POST",
+      "path": "/boost/verify-stripe-payment",
+      "probedPath": "/boost/verify-stripe-payment",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 44,
+      "notes": "{\"error\":\"sessionId is required\"}"
+    },
+    {
+      "id": "POST /boost/video-only",
+      "method": "POST",
+      "path": "/boost/video-only",
+      "probedPath": "/boost/video-only",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 40,
+      "notes": "{\"error\":\"Video must be a completed normalized Boost upload.\"}"
+    },
+    {
+      "id": "POST /booster/audiences",
+      "method": "POST",
+      "path": "/booster/audiences",
+      "probedPath": "/booster/audiences",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 39,
+      "notes": "{\"error\":\"Name required\"}"
+    },
+    {
+      "id": "DELETE /booster/audiences/:id",
+      "method": "DELETE",
+      "path": "/booster/audiences/:id",
+      "probedPath": "/booster/audiences/1",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 52,
+      "notes": "{\"ok\":true}"
+    },
+    {
+      "id": "POST /booster/campaigns",
+      "method": "POST",
+      "path": "/booster/campaigns",
+      "probedPath": "/booster/campaigns",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 47,
+      "notes": "{\"error\":\"Ad title required\"}"
+    },
+    {
+      "id": "POST /booster/campaigns/:id/pause",
+      "method": "POST",
+      "path": "/booster/campaigns/:id/pause",
+      "probedPath": "/booster/campaigns/1/pause",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 51,
+      "notes": "{\"error\":\"Campaign not found\"}"
+    },
+    {
+      "id": "POST /booster/campaigns/:id/resume",
+      "method": "POST",
+      "path": "/booster/campaigns/:id/resume",
+      "probedPath": "/booster/campaigns/1/resume",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 52,
+      "notes": "{\"error\":\"Campaign not found\"}"
+    },
+    {
+      "id": "POST /booster/events",
+      "method": "POST",
+      "path": "/booster/events",
+      "probedPath": "/booster/events",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 58,
+      "notes": "{\"error\":\"listingId and type required\"}"
+    },
+    {
+      "id": "POST /bridge/v1/users/search",
+      "method": "POST",
+      "path": "/bridge/v1/users/search",
+      "probedPath": "/bridge/v1/users/search",
+      "status": 504,
+      "verdict": "FAIL",
+      "ms": 49,
+      "notes": "      <!DOCTYPE html>       <html>       <head>           <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">           <meta name=\"robots\" con"
+    },
+    {
+      "id": "POST /bridge/v1/wallet/credits",
+      "method": "POST",
+      "path": "/bridge/v1/wallet/credits",
+      "probedPath": "/bridge/v1/wallet/credits",
+      "status": 504,
+      "verdict": "FAIL",
+      "ms": 51,
+      "notes": "      <!DOCTYPE html>       <html>       <head>           <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">           <meta name=\"robots\" con"
+    },
+    {
+      "id": "POST /calculator/ask",
+      "method": "POST",
+      "path": "/calculator/ask",
+      "probedPath": "/calculator/ask",
+      "status": 504,
+      "verdict": "FAIL",
+      "ms": 55,
+      "notes": "      <!DOCTYPE html>       <html>       <head>           <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">           <meta name=\"robots\" con"
+    },
+    {
+      "id": "POST /chatbot/message",
+      "method": "POST",
+      "path": "/chatbot/message",
+      "probedPath": "/chatbot/message",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 45,
+      "notes": "{\"error\":\"messages required\"}"
+    },
+    {
+      "id": "DELETE /comments/:id",
+      "method": "DELETE",
+      "path": "/comments/:id",
+      "probedPath": "/comments/1",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 92,
+      "notes": "{\"message\":\"Comment deleted\"}"
+    },
+    {
+      "id": "PATCH /comments/:id",
+      "method": "PATCH",
+      "path": "/comments/:id",
+      "probedPath": "/comments/1",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 51,
+      "notes": "{\"error\":\"Content required\"}"
+    },
+    {
+      "id": "DELETE /comments/:id/like",
+      "method": "DELETE",
+      "path": "/comments/:id/like",
+      "probedPath": "/comments/1/like",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 66,
+      "notes": "{\"likeCount\":0,\"isLikedByMe\":false,\"isLiked\":false}"
+    },
+    {
+      "id": "POST /comments/:id/like",
+      "method": "POST",
+      "path": "/comments/:id/like",
+      "probedPath": "/comments/1/like",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 57,
+      "notes": "{\"error\":\"Comment not found\"}"
+    },
+    {
+      "id": "POST /comments/:id/reactions",
+      "method": "POST",
+      "path": "/comments/:id/reactions",
+      "probedPath": "/comments/1/reactions",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 55,
+      "notes": "{\"error\":\"Comment not found\"}"
+    },
+    {
+      "id": "POST /conversations",
+      "method": "POST",
+      "path": "/conversations",
+      "probedPath": "/conversations",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 43,
+      "notes": "{\"error\":\"[\\n  {\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"expected\\\": \\\"number\\\",\\n    \\\"received\\\": \\\"undefined\\\",\\n    \\\"path\\\": [\\n      \\\"listingId\\\"\\n    ],"
+    },
+    {
+      "id": "POST /conversations/:id/messages",
+      "method": "POST",
+      "path": "/conversations/:id/messages",
+      "probedPath": "/conversations/1/messages",
+      "status": 201,
+      "verdict": "PASS",
+      "ms": 129,
+      "notes": "{\"id\":669,\"conversationId\":1,\"senderId\":1,\"senderName\":\"Fanfan\",\"senderAvatar\":\"\",\"senderIsAdmin\":true,\"content\":\"\",\"messageType\":\"text\",\"mediaUrl\":null,\"imageU"
+    },
+    {
+      "id": "DELETE /conversations/:id/messages/:msgId",
+      "method": "DELETE",
+      "path": "/conversations/:id/messages/:msgId",
+      "probedPath": "/conversations/1/messages/1",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 107,
+      "notes": "{\"ok\":true}"
+    },
+    {
+      "id": "PATCH /conversations/:id/messages/:msgId/listened",
+      "method": "PATCH",
+      "path": "/conversations/:id/messages/:msgId/listened",
+      "probedPath": "/conversations/1/messages/1/listened",
+      "status": 403,
+      "verdict": "PASS",
+      "ms": 61,
+      "notes": "{\"error\":\"Cannot mark own message\"}"
+    },
+    {
+      "id": "POST /delivery",
+      "method": "POST",
+      "path": "/delivery",
+      "probedPath": "/delivery",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 45,
+      "notes": "{\"error\":\"Missing required fields\"}"
+    }
+  ]
+}

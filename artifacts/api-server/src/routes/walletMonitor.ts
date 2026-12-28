@@ -2,24 +2,26 @@ import { Router } from "express";
 import { requireAdmin, requireSuperAdmin } from "../middlewares/auth";
 import { db } from "@workspace/db";
 import { sql } from "drizzle-orm";
-import Anthropic from "@anthropic-ai/sdk";
+import { completeChat, isFlexaAiMasterEnabled } from "../lib/flexaAi";
 
 const router = Router();
 
-const anthropicBaseURL = process.env.AI_INTEGRATIONS_ANTHROPIC_BASE_URL;
-const anthropicApiKey  = process.env.AI_INTEGRATIONS_ANTHROPIC_API_KEY;
-const ai = anthropicBaseURL && anthropicApiKey
-  ? new Anthropic({ baseURL: anthropicBaseURL, apiKey: anthropicApiKey })
-  : null;
+/** drizzle `db.execute` may return RowList or a pg Result-like `{ rows }`. */
+function rowsOf(result: unknown): any[] {
+  if (Array.isArray(result)) return result as any[];
+  const rows = (result as { rows?: unknown } | null)?.rows;
+  return Array.isArray(rows) ? rows : [];
+}
 
 // ─── GET /api/admin/wallet-monitor ────────────────────────────────────────────
 // Returns per-user wallet audit: balance, sum_in, sum_out, expected, gap, flags
 router.get("/admin/wallet-monitor", requireAdmin, async (req, res): Promise<void> => {
   try {
-    const rows = await db.execute(sql`
+    // Schema note: `users.name` (not a separate display-name column).
+    const executed = await db.execute(sql`
       SELECT
         u.id                                                        AS user_id,
-        u.full_name,
+        u.name                                                      AS full_name,
         u.email,
         u.phone,
         u.country,
@@ -56,8 +58,7 @@ router.get("/admin/wallet-monitor", requireAdmin, async (req, res): Promise<void
       FROM users u
       LEFT JOIN promo_wallets pw ON pw.user_id = u.id
       LEFT JOIN wallet_transactions wt ON wt.user_id = u.id
-      WHERE u.is_deleted IS DISTINCT FROM true
-      GROUP BY u.id, u.full_name, u.email, u.phone, u.country,
+      GROUP BY u.id, u.name, u.email, u.phone, u.country,
                u.is_flagged, u.is_banned, pw.balance_usd, pw.promo_balance
       HAVING COALESCE(pw.balance_usd, 0) > 0
           OR COUNT(wt.id) > 0
@@ -67,8 +68,9 @@ router.get("/admin/wallet-monitor", requireAdmin, async (req, res): Promise<void
       )) DESC, u.id
       LIMIT 500
     `);
+    const rows = rowsOf(executed);
 
-    const accounts = (rows as unknown as any[]).map((r) => {
+    const accounts = rows.map((r) => {
       const balance       = parseFloat(r.balance_usd)    ?? 0;
       const sumIn         = parseFloat(r.sum_in)         ?? 0;
       const sumOut        = parseFloat(r.sum_out)        ?? 0;
@@ -156,14 +158,15 @@ router.get("/admin/wallet-monitor/:userId/transactions", requireAdmin, async (re
   if (isNaN(userId)) { res.status(400).json({ error: "Invalid userId" }); return; }
 
   try {
-    const rows = await db.execute(sql`
-      SELECT id, type, amount_usd, description, created_at, reference_id
+    // wallet_transactions columns: note / payment_ref (not description / reference_id).
+    const executed = await db.execute(sql`
+      SELECT id, type, amount_usd, note AS description, created_at, payment_ref AS reference_id
       FROM wallet_transactions
       WHERE user_id = ${userId}
       ORDER BY created_at DESC
       LIMIT 100
     `);
-    res.json({ transactions: rows as unknown as any[] });
+    res.json({ transactions: rowsOf(executed) });
   } catch (err: any) {
     req.log.error({ err }, "wallet-monitor tx error");
     res.status(500).json({ error: "Server error" });
@@ -171,34 +174,37 @@ router.get("/admin/wallet-monitor/:userId/transactions", requireAdmin, async (re
 });
 
 // ─── POST /api/admin/wallet-monitor/:userId/analyze ───────────────────────────
-// AI analysis of a user's wallet activity
+// AI analysis of a user's wallet activity (Gemini-first via completeChat).
 router.post("/admin/wallet-monitor/:userId/analyze", requireSuperAdmin, async (req, res): Promise<void> => {
-  if (!ai) { res.status(503).json({ error: "AI pa konfigire" }); return; }
+  // Never emit 503 — App Platform HTML-wraps gateway-class statuses.
+  if (!isFlexaAiMasterEnabled()) {
+    res.status(500).json({ error: "AI pa konfigire", code: "AI_DISABLED" });
+    return;
+  }
 
   const userId = parseInt(String(req.params.userId));
   if (isNaN(userId)) { res.status(400).json({ error: "Invalid userId" }); return; }
 
   try {
     // Fetch user + their recent transactions
-    const userRows = await db.execute(sql`
-      SELECT u.id, u.full_name, u.email, u.country,
+    const userRows = rowsOf(await db.execute(sql`
+      SELECT u.id, u.name AS full_name, u.email, u.country,
              COALESCE(pw.balance_usd, 0) AS balance_usd
       FROM users u
       LEFT JOIN promo_wallets pw ON pw.user_id = u.id
       WHERE u.id = ${userId}
       LIMIT 1
-    `);
-    if ((userRows as unknown as any[]).length === 0) { res.status(404).json({ error: "Kont pa jwenn" }); return; }
-    const user = (userRows as unknown as any[])[0];
+    `));
+    if (userRows.length === 0) { res.status(404).json({ error: "Kont pa jwenn" }); return; }
+    const user = userRows[0];
 
-    const txRows = await db.execute(sql`
-      SELECT type, amount_usd, description, created_at
+    const txs = rowsOf(await db.execute(sql`
+      SELECT type, amount_usd, note AS description, created_at
       FROM wallet_transactions
       WHERE user_id = ${userId}
       ORDER BY created_at DESC
       LIMIT 60
-    `);
-    const txs = txRows as unknown as any[];
+    `));
 
     const sumIn  = txs.filter(t => parseFloat(t.amount_usd) > 0).reduce((s, t) => s + parseFloat(t.amount_usd), 0);
     const sumOut = txs.filter(t => parseFloat(t.amount_usd) < 0).reduce((s, t) => s + parseFloat(t.amount_usd), 0);
@@ -233,24 +239,31 @@ Fè yon analiz kout (4-8 fraz) ki di:
 
 Repon an dwe kout, kler, ak pratik.`;
 
-    const msg = await ai.messages.create({
-      model:      "claude-opus-4-5",
-      max_tokens: 800,
-      messages:   [{ role: "user", content: prompt }],
+    const result = await completeChat({
+      system: "You are a financial fraud analyst for Flexa Market. Reply in Haitian Creole. Keep answers short and practical.",
+      messages: [{ role: "user", content: prompt }],
+      maxTokens: 800,
+      temperature: 0.3,
+      timeoutMs: 12_000,
     });
 
-    const analysis = (msg.content[0] as any)?.text ?? "";
     res.json({
       userId,
       userName:  user.full_name,
       balance,
       expected:  parseFloat(expected.toFixed(2)),
       gap:       parseFloat(gap),
-      analysis,
+      analysis: result.text,
+      provider: result.provider,
+      model: result.model,
     });
   } catch (err: any) {
     req.log.error({ err }, "wallet-monitor analyze error");
-    res.status(500).json({ error: "Analiz echwe" });
+    res.status(500).json({
+      error: "Analiz echwe",
+      code: err?.code ?? "AI_ERROR",
+      detail: String(err?.message ?? "").slice(0, 200) || undefined,
+    });
   }
 });
 

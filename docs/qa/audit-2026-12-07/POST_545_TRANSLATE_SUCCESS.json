@@ -1,0 +1,41 @@
+{
+  "generatedAt": "2026-12-07T20:21:12.568016+00:00",
+  "lastModified": "Mon, 07 Dec 2026 20:18:46 GMT",
+  "businessWorkflowSuccess": true,
+  "probes": [
+    {
+      "path": "POST /flexa-ai/translate",
+      "status": 200,
+      "translatedText": "Hello everyone. How are you?",
+      "model": "gemini-3.5-flash-lite",
+      "provider": "gemini",
+      "ms": 1263
+    },
+    {
+      "path": "POST /messages/2/translate",
+      "status": 200,
+      "translatedText": "hello",
+      "model": "gemini-3.5-flash-lite",
+      "provider": "gemini",
+      "ms": 4612
+    },
+    {
+      "path": "POST /messages/3/translate",
+      "status": 200,
+      "translatedText": "hello",
+      "fromCache": false,
+      "model": "gemini-3.5-flash-lite",
+      "ms": 106
+    }
+  ],
+  "alsoPass": {
+    "GET /delivery/1/rating-status": 200,
+    "GET /admin/tv/import/anime": "200 soft-degrade",
+    "POST /admin/wallet-monitor/1/analyze": "200 with Creole analysis"
+  },
+  "stillFailPendingDeployOrFix": {
+    "GET /tv/movies": "500 fetch failed (soft-degrade may not be live yet / mirror)",
+    "POST /music/1/like": "ON CONFLICT unique missing \u2014 follow-up PR",
+    "POST /loans/1/retry-payment": "await #546 deploy for 400 validation"
+  }
+}

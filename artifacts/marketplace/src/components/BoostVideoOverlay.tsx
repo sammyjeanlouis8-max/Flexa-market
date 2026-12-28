@@ -3,35 +3,49 @@ import { createPortal } from "react-dom";
 import { useLocation } from "wouter";
 import { useTranslation } from "react-i18next";
 import { X } from "lucide-react";
-import { isAudioUnlocked, setAudioUnlocked } from "@/lib/audioUnlocked";
+import { silenceOtherDocumentVideos } from "@/lib/promoVideoPlayerController";
+import {
+  isAudioUnlocked,
+  setAudioUnlocked,
+  isUserMutedPreference,
+  setUserMutedPreference,
+  preferUnmutedAutoplay,
+} from "@/lib/audioUnlocked";
+import { isNativeMobileApp } from "@/lib/nativeMobileApp";
+import {
+  buildPromoChatDraft,
+  getPublicPromoVideoUrl,
+  openWhatsAppWithPromoVideo,
+  storePromoChatDraft,
+} from "@/lib/promoVideoContact";
+import {
+  resolveBoostAdCtaLabel,
+  resolveBoostAdSkipInLabel,
+  resolveBoostAdSkipLabel,
+} from "@/lib/boostAdControls";
+import {
+  clearBoostAdCooldown,
+  getBoostViewerScopeKey,
+  markBoostAdShown,
+  recordBoostPlaybackExposure,
+  shouldShowBoostAd,
+} from "@/lib/boostAdRotation";
 
 /**
  * Video Booster overlay — floating player, no dark background.
  *
- * Layout: fixed top-of-screen card (video + controls).
+ * Layout: fixed top-of-screen player with in-frame controls.
  *   - No full-screen dark overlay: page content visible below the player.
  *   - Video plays at natural aspect ratio (object-contain).
  *   - Sound locked ON; browser-forced mute unmutes on first user interaction.
  *   - No pause: video plays uninterrupted until skip or end.
- *   - Skip/countdown always visible BELOW the video.
+ *   - Message + Skip/countdown anchored INSIDE the video frame (no bottom banner).
  */
 
 const SKIP_AFTER_SEC = 10;
-const AD_INTERVAL_MS = 5 * 60_000;
-const STORAGE_KEY    = "flexamarket_boost_last_shown";
 
-// ─── Public helpers ───────────────────────────────────────────────────────────
-export function shouldShowBoostAd(): boolean {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return true;
-    return Date.now() - Number(raw) >= AD_INTERVAL_MS;
-  } catch { return true; }
-}
-
-export function markBoostAdShown(): void {
-  try { localStorage.setItem(STORAGE_KEY, String(Date.now())); } catch { /* private */ }
-}
+// ─── Public helpers (re-exported from boostAdRotation for Layout / tests) ─────
+export { shouldShowBoostAd, markBoostAdShown, clearBoostAdCooldown };
 
 // ─── URL helper ──────────────────────────────────────────────────────────────
 function toFetchableUrl(stored: string): string {
@@ -57,8 +71,11 @@ interface BoostListing {
   title: string;
   price: number;
   thumbnail: string | null;
-  boostVideoUrl: string;
+  boostVideoUrl: string | null;
+  boostImageUrl?: string | null;
+  adFormat?: "video" | "image" | string | null;
   sellerName: string | null;
+  sellerId?: number | null;
   boostCtaType: string | null;
   boostExternalLink: string | null;
   boostWhatsappNumber: string | null;
@@ -68,24 +85,70 @@ interface BoostListing {
   isVideoOnly?: boolean;
 }
 
+function trackBoostEvent(listingId: number, type: "view" | "click" | "skip" | "video_view") {
+  try {
+    const tk = localStorage.getItem("flexamarket_token");
+    void fetch("/api/booster/events", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(tk ? { Authorization: `Bearer ${tk}` } : {}),
+      },
+      body: JSON.stringify({ listingId, type }),
+      keepalive: true,
+    });
+  } catch { /* non-critical */ }
+}
+
 interface Props {
   listing: BoostListing;
   onClose: () => void;
+  /** Signed-in account id; omit/null scopes rotation history to a stable guest id. */
+  viewerUserId?: number | null;
+  /** Current browsing / preview country — history is persisted per market. */
+  browsingCountry?: string | null;
 }
 
 // ─── Component ───────────────────────────────────────────────────────────────
-export default function BoostVideoOverlay({ listing, onClose }: Props) {
+export default function BoostVideoOverlay({
+  listing,
+  onClose,
+  viewerUserId = null,
+  browsingCountry = null,
+}: Props) {
   const { t } = useTranslation();
   const [, setLocation] = useLocation();
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const skipHandledRef = useRef(false);
+  const exposureRecordedRef = useRef(false);
+  const isImageAd =
+    listing.adFormat === "image" ||
+    (!listing.boostVideoUrl && !!listing.boostImageUrl);
 
   const [countdown, setCountdown] = useState(SKIP_AFTER_SEC);
   const skipReady = countdown === 0;
-  const [soundLocked, setSoundLocked] = useState(false); // true = iOS forced muted start
-  const [muted, setMuted] = useState(true);
+  const [soundLocked, setSoundLocked] = useState(false); // true = browser forced muted start
+  const [muted, setMuted] = useState(
+    () => isUserMutedPreference() ? true : !preferUnmutedAutoplay(isNativeMobileApp()),
+  );
   const [videoPct, setVideoPct] = useState(0); // 0–100 for the progress bar
   const [videoFailed, setVideoFailed] = useState(false);
+
+  const recordOnScreenExposure = useCallback(() => {
+    if (exposureRecordedRef.current) return;
+    exposureRecordedRef.current = true;
+    const scopeKey = getBoostViewerScopeKey(viewerUserId, browsingCountry);
+    // Persist rotation before any navigation / force-close can wipe in-memory state.
+    recordBoostPlaybackExposure(scopeKey, listing.id);
+    trackBoostEvent(listing.id, isImageAd ? "view" : "video_view");
+  }, [viewerUserId, browsingCountry, listing.id, isImageAd]);
+  const recordOnScreenExposureRef = useRef(recordOnScreenExposure);
+  recordOnScreenExposureRef.current = recordOnScreenExposure;
+
+  // Image creatives are on-screen at mount — that counts as delivery exposure.
+  useEffect(() => {
+    if (isImageAd) recordOnScreenExposureRef.current();
+  }, [isImageAd]);
 
   // ── Video progress bar ────────────────────────────────────────────────────
   useEffect(() => {
@@ -116,10 +179,10 @@ export default function BoostVideoOverlay({ listing, onClose }: Props) {
     return () => window.clearInterval(id);
   }, []); // run once on mount
 
-  // ── Autoplay with sound ON ────────────────────────────────────────────────
-  // Boost ads always START muted to avoid unwanted background audio.
-  // The user taps the speaker icon (or anywhere) to enable sound.
-  // Once unlocked, subsequent ads in the same session start with sound.
+  // ── Autoplay with sound ON when the platform allows it ───────────────────
+  // Prefer unmuted autoplay (native WebViews + prior session unlock). Browsers
+  // that block unmuted play fall back to muted, then unlock on first gesture.
+  // No microphone / recording permission is requested for playback.
   useEffect(() => {
     const vid = videoRef.current;
     if (!vid) return;
@@ -127,13 +190,22 @@ export default function BoostVideoOverlay({ listing, onClose }: Props) {
 
     // Turn sound on, persist the unlock session-wide, and clear listeners.
     const unlockAudio = () => {
+      if (isUserMutedPreference()) return;
       const v = videoRef.current;
       if (v) { v.muted = false; setMuted(false); v.play().catch(() => {}); }
       setSoundLocked(false);
+      setUserMutedPreference(false);
       setAudioUnlocked(true);
       window.removeEventListener("touchstart",  unlockAudio, { capture: true });
       window.removeEventListener("pointerdown", unlockAudio, { capture: true });
       window.removeEventListener("click",       unlockAudio, { capture: true });
+    };
+
+    const armGestureUnlock = () => {
+      if (!isAudioUnlocked() && !isUserMutedPreference()) setSoundLocked(true);
+      window.addEventListener("touchstart",  unlockAudio, { capture: true, once: true, passive: true });
+      window.addEventListener("pointerdown", unlockAudio, { capture: true, once: true, passive: true });
+      window.addEventListener("click",       unlockAudio, { capture: true, once: true });
     };
 
     const attemptPlay = async (withSound: boolean) => {
@@ -142,19 +214,13 @@ export default function BoostVideoOverlay({ listing, onClose }: Props) {
       try {
         await vid.play();
         if (cancelled) return;
+        // Playback actually started on screen — persist rotation + frequency.
+        recordOnScreenExposureRef.current();
         if (withSound) {
-          // Sound is on — remember it so the next ad needs no gesture.
           setSoundLocked(false);
           setAudioUnlocked(true);
         } else {
-          // Browser forced a muted start. Arm the first-gesture unlock so any
-          // tap turns sound on. Only show the visible hint if audio has NEVER
-          // been unlocked this session — once unlocked, later ads recover sound
-          // silently with no repeated prompt.
-          if (!isAudioUnlocked()) setSoundLocked(true);
-          window.addEventListener("touchstart",  unlockAudio, { capture: true, once: true, passive: true });
-          window.addEventListener("pointerdown", unlockAudio, { capture: true, once: true, passive: true });
-          window.addEventListener("click",       unlockAudio, { capture: true, once: true });
+          armGestureUnlock();
         }
       } catch {
         if (cancelled) return;
@@ -162,7 +228,12 @@ export default function BoostVideoOverlay({ listing, onClose }: Props) {
       }
     };
 
-    attemptPlay(false); // always start muted — user taps to enable sound
+    // Honor explicit mute; otherwise try unmuted first (Safari may reject → muted).
+    if (isUserMutedPreference()) {
+      void attemptPlay(false);
+    } else {
+      void attemptPlay(true);
+    }
 
     // If audio gets unlocked elsewhere (e.g. the video feed) while this ad plays.
     const onUnlocked = (e: Event) => {
@@ -203,8 +274,31 @@ export default function BoostVideoOverlay({ listing, onClose }: Props) {
     if (skipHandledRef.current) return;
     skipHandledRef.current = true;
     videoRef.current?.pause();
+    trackBoostEvent(listing.id, "skip");
     onClose();
-  }, [onClose]);
+  }, [onClose, listing.id]);
+
+  const toggleMute = useCallback((e: React.MouseEvent | React.TouchEvent) => {
+    e.stopPropagation();
+    e.preventDefault();
+    const vid = videoRef.current;
+    const turnOn = muted;
+    if (turnOn) {
+      setUserMutedPreference(false);
+      setAudioUnlocked(true);
+      setSoundLocked(false);
+      setMuted(false);
+      if (vid) {
+        vid.muted = false;
+        vid.play().catch(() => {});
+      }
+    } else {
+      setUserMutedPreference(true);
+      setMuted(true);
+      setSoundLocked(false);
+      if (vid) vid.muted = true;
+    }
+  }, [muted]);
 
   const retryVideo = useCallback((e: React.MouseEvent | React.TouchEvent) => {
     e.stopPropagation();
@@ -218,226 +312,292 @@ export default function BoostVideoOverlay({ listing, onClose }: Props) {
 
   // ── CTA ───────────────────────────────────────────────────────────────────
   // Video-only boosts (status="hidden") have no product page — never navigate
-  // to /listings/:id for them. Only open external link or WhatsApp if set.
+  // to /listings/:id for them unless CTA is buy_now on a real product.
   const isVideoOnly = listing.isVideoOnly || listing.status === "hidden";
-  const hasExternalCta =
-    (listing.boostCtaType === "link" && !!listing.boostExternalLink) ||
-    (listing.boostCtaType === "whatsapp" && !!listing.boostWhatsappNumber);
+  const ctaType = listing.boostCtaType;
+  const hasCta =
+    ctaType === "buy_now" && !isVideoOnly
+    || ctaType === "message"
+    || (ctaType === "whatsapp" && !!listing.boostWhatsappNumber)
+    || (ctaType === "link" && !!listing.boostExternalLink)
+    || (!ctaType && !isVideoOnly); // legacy: default view listing
 
-  const handleCta = useCallback((e: React.MouseEvent | React.TouchEvent) => {
+  const handleCta = useCallback(async (e: React.MouseEvent | React.TouchEvent) => {
     e.stopPropagation();
     e.preventDefault();
     videoRef.current?.pause();
+    trackBoostEvent(listing.id, "click");
     const type = listing.boostCtaType;
+    if (type === "none") {
+      onClose();
+      return;
+    }
     if (type === "link" && listing.boostExternalLink) {
       window.open(listing.boostExternalLink, "_blank", "noopener,noreferrer");
       onClose();
-    } else if (type === "whatsapp" && listing.boostWhatsappNumber) {
-      window.open(`https://wa.me/${listing.boostWhatsappNumber.replace(/\D/g, "")}`, "_blank", "noopener,noreferrer");
+      return;
+    }
+    if (type === "whatsapp" && listing.boostWhatsappNumber) {
+      openWhatsAppWithPromoVideo({
+        phone: listing.boostWhatsappNumber,
+        videoId: listing.id,
+        title: listing.title,
+        origin: window.location.origin,
+      });
       onClose();
-    } else if (!isVideoOnly) {
-      // Only navigate to product page for real listings
+      return;
+    }
+    if (type === "message" && listing.sellerId) {
+      try {
+        const token =
+          localStorage.getItem("flexamarket_token")
+          || localStorage.getItem("token")
+          || sessionStorage.getItem("token");
+        const headers: Record<string, string> = { "Content-Type": "application/json" };
+        if (token) headers.Authorization = `Bearer ${token}`;
+        const response = await fetch("/api/conversations", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            listingId: listing.id,
+            sellerId: listing.sellerId,
+            source: "boost_ad",
+          }),
+        });
+        if (response.ok) {
+          const conversation = await response.json();
+          const videoUrl = getPublicPromoVideoUrl(listing.id, window.location.origin);
+          storePromoChatDraft(conversation.id, {
+            text: buildPromoChatDraft({
+              videoId: listing.id,
+              title: listing.title,
+              origin: window.location.origin,
+            }),
+            videoId: listing.id,
+            videoTitle: listing.title ?? "",
+            videoUrl,
+            thumbnailUrl: listing.boostImageUrl
+              ?? listing.thumbnail
+              ?? null,
+          });
+          setLocation(`/messages/${conversation.id}?composeVideo=${listing.id}`);
+          onClose();
+          return;
+        }
+      } catch { /* fall through */ }
+      setLocation(`/messages?listingId=${listing.id}&sellerId=${listing.sellerId}`);
+      onClose();
+      return;
+    }
+    if ((type === "buy_now" || !type) && !isVideoOnly) {
       setLocation(`/listings/${listing.id}?buy=1`);
       onClose();
-    } else {
-      // Video-only, no external CTA → just close the overlay
-      onClose();
+      return;
     }
+    onClose();
   }, [listing, onClose, setLocation, isVideoOnly]);
 
+  const ctaLabel = resolveBoostAdCtaLabel({
+    ctaType,
+    customText: listing.boostCtaText,
+    t,
+  });
+  const skipLabel = resolveBoostAdSkipLabel(t);
+  const skipInLabel = resolveBoostAdSkipInLabel(t, countdown);
+  const showInFrameCta = hasCta && ctaType !== "none";
+
   // ── Render ────────────────────────────────────────────────────────────────
-  // Split layout: video pinned to TOP, controls bar pinned to BOTTOM.
-  // Marketplace content stays visible in the middle.
-  // Escape app-shell's isolated stacking context so both fixed layers stay
-  // above body-level purchase bars and outside the shell's overflow clipping.
+  // Single fixed player at TOP. Message + Skip live INSIDE the video frame so
+  // they scroll with the ad and never cover marketplace content below.
+  // Escape app-shell's isolated stacking context so the player stays above
+  // body-level bars and outside the shell's overflow clipping.
   return createPortal(
-    <>
-      {/* ── VIDEO — fixed top of screen ─────────────────────────────────── */}
+    <div
+      className="fixed top-0 left-0 right-0 z-[100]"
+      style={{ paddingTop: "env(safe-area-inset-top, 0px)" }}
+      role="dialog"
+      aria-modal="true"
+      aria-label={t("boostAd.sponsored")}
+      data-testid="boost-video-overlay"
+    >
       <div
-        className="fixed top-0 left-0 right-0 z-[100]"
-        style={{ paddingTop: "env(safe-area-inset-top, 0px)" }}
-        role="dialog"
-        aria-modal="true"
-        aria-label={t("boostAd.sponsored")}
-        data-testid="boost-video-overlay"
+        className="relative w-full bg-black"
+        style={{ maxHeight: "55vh", overflow: "hidden" }}
+        data-testid="boost-ad-player-frame"
       >
-        <div className="relative w-full bg-black" style={{ maxHeight: "55vh", overflow: "hidden" }}>
-          {/* A listing image remains visible while the first decoded video frame arrives. */}
-          {listing.thumbnail && (
-            <img
-              src={listing.thumbnail}
-              alt=""
-              aria-hidden="true"
-              className="absolute inset-0 h-full w-full object-contain"
-            />
-          )}
-          {/* pointer-events:none on video is CRITICAL for iOS tap handling */}
-          <video
-            ref={videoRef}
-            src={toFetchableUrl(listing.boostVideoUrl)}
-            autoPlay
-            muted={muted}
-            playsInline
-            preload="auto"
-            loop={false}
-            onEnded={onClose}
-            onLoadedData={() => setVideoFailed(false)}
-            onError={() => setVideoFailed(true)}
+        {isImageAd ? (
+          <img
+            src={toFetchableUrl(listing.boostImageUrl || listing.thumbnail || "")}
+            alt={listing.title}
             className="w-full"
-            style={{
-              display: "block",
-              maxHeight: "55vh",
-              objectFit: "contain",
-              pointerEvents: "none",
-              willChange: "transform",
-            }}
-            data-testid="video-boost-ad"
+            style={{ display: "block", maxHeight: "55vh", objectFit: "contain" }}
+            data-testid="image-boost-ad"
           />
-
-          {/* Do not leave people staring at an unexplained black rectangle if a
-              legacy/broken asset is unavailable. Modern normalized videos reach
-              the player through the Range stream route above. */}
-          {videoFailed && (
-            <button
-              type="button"
-              onClick={retryVideo}
-              onTouchEnd={retryVideo}
-              className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/65 text-white"
-              aria-label={t("boostAd.retryVideo", "Eseye videyo a ankò")}
-            >
-              <span className="rounded-full border border-white/70 px-4 py-2 text-sm font-semibold">
-                {t("boostAd.retryVideo", "Eseye videyo a ankò")}
-              </span>
-            </button>
-          )}
-
-          {/* SPONSORED badge — overlaid top-left on the video */}
-          <div className="absolute top-3 left-3 flex items-center gap-2 pointer-events-none">
-            <span className="bg-yellow-400 text-black text-xs font-bold uppercase px-2 py-1 rounded">
-              {t("boostAd.sponsored")}
-            </span>
-            {listing.sellerName && (
-              <span
-                className="text-white text-xs font-medium"
-                style={{ textShadow: "0 1px 4px rgba(0,0,0,0.9)" }}
-              >
-                {t("boostAd.sponsoredBy", { name: listing.sellerName })}
-              </span>
+        ) : (
+          <>
+            {listing.thumbnail && (
+              <img
+                src={listing.thumbnail}
+                alt=""
+                aria-hidden="true"
+                className="absolute inset-0 h-full w-full object-contain"
+              />
             )}
-          </div>
-
-          {/* ── Video progress bar — thin strip at the very bottom of the video ── */}
-          <div
-            className="absolute bottom-0 left-0 right-0 h-1 bg-white/20 pointer-events-none"
-            aria-hidden="true"
-          >
-            <div
-              className="h-full bg-white rounded-r-full transition-none"
-              style={{ width: `${videoPct}%` }}
+            <video
+              ref={videoRef}
+              src={listing.boostVideoUrl ? toFetchableUrl(listing.boostVideoUrl) : undefined}
+              autoPlay
+              muted={muted}
+              playsInline
+              preload="auto"
+              loop={false}
+              onPlay={() => silenceOtherDocumentVideos(videoRef.current)}
+              onEnded={onClose}
+              onLoadedData={() => setVideoFailed(false)}
+              onError={() => setVideoFailed(true)}
+              className="w-full"
+              style={{
+                display: "block",
+                maxHeight: "55vh",
+                objectFit: "contain",
+                pointerEvents: "none",
+                willChange: "transform",
+              }}
+              data-testid="video-boost-ad"
             />
-          </div>
-
-          {/* Sound-locked hint — center of video, disappears on first touch */}
-          {soundLocked && (
-            <div
-              className="absolute inset-0 flex items-center justify-center pointer-events-none"
-              aria-live="polite"
-            >
-              <div
-                className="flex items-center gap-2 bg-black/70 rounded-full px-4 py-2"
-                style={{ animation: "pulse 1.8s ease-in-out infinite" }}
+            {videoFailed && (
+              <button
+                type="button"
+                onClick={retryVideo}
+                onTouchEnd={retryVideo}
+                className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/65 text-white"
+                aria-label={t("boostAd.retryVideo", "Eseye videyo a ankò")}
               >
-                <svg viewBox="0 0 24 24" className="w-5 h-5 text-white fill-current">
-                  <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02z"/>
-                </svg>
-                <span className="text-white text-sm font-semibold">{t("tr.tapForSound")}</span>
-              </div>
-            </div>
+                <span className="rounded-full border border-white/70 px-4 py-2 text-sm font-semibold">
+                  {t("boostAd.retryVideo", "Eseye videyo a ankò")}
+                </span>
+              </button>
+            )}
+          </>
+        )}
+
+        {/* SPONSORED badge — overlaid top-left on the video */}
+        <div className="absolute top-3 left-3 z-10 flex items-center gap-2 pointer-events-none max-w-[70%]">
+          <span className="bg-yellow-400 text-black text-xs font-bold uppercase px-2 py-1 rounded">
+            {t("boostAd.sponsored")}
+          </span>
+          {listing.sellerName && (
+            <span
+              className="text-white text-xs font-medium truncate"
+              style={{ textShadow: "0 1px 4px rgba(0,0,0,0.9)" }}
+            >
+              {t("boostAd.sponsoredBy", { name: listing.sellerName })}
+            </span>
           )}
         </div>
-      </div>
 
-      {/* ── CONTROLS BAR — fixed bottom of screen ───────────────────────── */}
-      {/* CTA first, then Skip/countdown below — both pinned to bottom */}
-      <div
-        data-testid="boost-controls-bar"
-        className="fixed bottom-0 left-0 right-0 z-[100] bg-gray-900 px-4 pt-3"
-        style={{ paddingBottom: "max(env(safe-area-inset-bottom, 12px), 12px)", touchAction: "manipulation" }}
-      >
-        {/* CTA button — hidden for video-only boosts with no external action */}
-        {(!isVideoOnly || hasExternalCta) && (
+        {/* Mute / Unmute */}
+        {!isImageAd && (
           <button
             type="button"
-            onClick={handleCta}
-            onTouchEnd={e => { e.preventDefault(); handleCta(e); }}
-            className="w-full bg-primary hover:bg-primary/90 active:scale-[0.98] text-primary-foreground font-bold py-3 px-4 rounded-xl shadow-lg flex items-center justify-between gap-3 transition-all"
-            data-testid="button-boost-view-listing"
+            onClick={toggleMute}
+            onTouchEnd={toggleMute}
+            className="absolute top-3 right-3 z-10 bg-black/60 text-white rounded-full px-3 py-1.5 text-xs font-bold flex items-center gap-1.5 max-w-[42%]"
+            data-testid="button-boost-mute"
+            aria-label={muted ? t("boostAd.unmute", "Unmute") : t("boostAd.mute", "Mute")}
           >
-            <div className="flex items-center gap-3 min-w-0">
-              {listing.thumbnail && (
-                <img
-                  src={listing.thumbnail}
-                  alt=""
-                  loading="eager"
-                  className="h-10 w-10 rounded object-cover flex-shrink-0"
-                />
-              )}
-              <div className="text-left min-w-0">
-                <div className="text-sm font-bold truncate">{listing.title}</div>
-                {listing.price > 0 && (
-                  <div className="text-xs opacity-90">${listing.price.toFixed(2)}</div>
-                )}
-              </div>
-            </div>
-            <span className="text-sm whitespace-nowrap shrink-0">
-              {listing.boostCtaType === "link"
-                ? <>{t("boostAd.visitLink")} →</>
-                : listing.boostCtaType === "whatsapp"
-                  ? <>{t("boostAd.chatWhatsApp")} →</>
-                  : <>{t("boostAd.viewListing")} →</>}
+            <span aria-hidden>{muted ? "🔇" : "🔊"}</span>
+            <span className="truncate">
+              {muted ? t("boostAd.unmute", "Unmute") : t("boostAd.mute", "Mute")}
             </span>
           </button>
         )}
 
-        {/* Skip / countdown — right-aligned, below CTA */}
-        <div className="flex items-center justify-end mt-3 mb-1">
-          {skipReady ? (
-            <button
-              type="button"
-              onClick={handleSkip}
-              onPointerUp={handleSkip}
-              onTouchEnd={handleSkip}
-              className="relative z-10 bg-white text-black rounded-full px-5 py-2 text-sm font-bold hover:bg-white/90 active:scale-95 flex items-center gap-1.5 transition-all"
-              style={{ touchAction: "manipulation", WebkitTapHighlightColor: "transparent" }}
-              data-testid="button-boost-skip"
-            >
-              {t("boostAd.skip")} <X className="h-4 w-4" />
-            </button>
-          ) : (
+        {/* Sound-locked hint — center of video, disappears on first touch */}
+        {!isImageAd && soundLocked && (
+          <div
+            className="absolute inset-0 flex items-center justify-center pointer-events-none z-10"
+            aria-live="polite"
+          >
             <div
-              className="relative bg-white/20 rounded-full w-11 h-11 flex items-center justify-center"
-              data-testid="text-boost-skip-countdown"
-              aria-label={t("boostAd.skipIn", { seconds: countdown })}
+              className="flex items-center gap-2 bg-black/70 rounded-full px-4 py-2"
+              style={{ animation: "pulse 1.8s ease-in-out infinite" }}
             >
-              <svg className="absolute inset-0 w-full h-full -rotate-90" viewBox="0 0 44 44">
-                <circle cx="22" cy="22" r="19" fill="none" stroke="white" strokeOpacity="0.25" strokeWidth="2.5" />
-                <circle
-                  cx="22" cy="22" r="19"
-                  fill="none"
-                  stroke="white"
-                  strokeWidth="2.5"
-                  strokeDasharray={`${2 * Math.PI * 19}`}
-                  strokeDashoffset={`${2 * Math.PI * 19 * (1 - countdown / SKIP_AFTER_SEC)}`}
-                  strokeLinecap="round"
-                  style={{ transition: "stroke-dashoffset 1s linear" }}
-                />
+              <svg viewBox="0 0 24 24" className="w-5 h-5 text-white fill-current">
+                <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02z" />
               </svg>
-              <span className="text-white text-xs font-bold relative z-10">{countdown}</span>
+              <span className="text-white text-sm font-semibold">{t("tr.tapForSound")}</span>
+            </div>
+          </div>
+        )}
+
+        {/* In-frame controls — same baseline above the progress strip */}
+        <div
+          data-testid="boost-controls-bar"
+          className="absolute inset-x-0 bottom-0 z-20 pointer-events-none"
+          style={{ touchAction: "manipulation" }}
+        >
+          <div className="flex items-end justify-between gap-2 px-2.5 pb-3 pt-8 bg-gradient-to-t from-black/55 via-black/15 to-transparent">
+            {showInFrameCta ? (
+              <button
+                type="button"
+                onClick={(e) => { void handleCta(e); }}
+                onTouchEnd={(e) => { e.preventDefault(); void handleCta(e); }}
+                className="pointer-events-auto min-h-11 max-w-[58%] shrink bg-[#2563eb] hover:bg-[#1d4ed8] active:scale-[0.98] text-white font-bold text-sm sm:text-[15px] leading-tight rounded-full px-3.5 py-2.5 shadow-lg transition-all"
+                style={{ WebkitTapHighlightColor: "transparent" }}
+                data-testid="button-boost-view-listing"
+                aria-label={ctaLabel}
+              >
+                <span className="block truncate">{ctaLabel}</span>
+              </button>
+            ) : (
+              <span className="min-w-0 flex-1" aria-hidden="true" />
+            )}
+
+            {/* Skip stays in the same bottom-right slot before and after countdown */}
+            <div className="pointer-events-auto flex justify-end min-w-0 max-w-[48%] shrink-0">
+              {skipReady ? (
+                <button
+                  type="button"
+                  onClick={handleSkip}
+                  onPointerUp={handleSkip}
+                  onTouchEnd={handleSkip}
+                  className="min-h-11 bg-white text-black rounded-full px-3.5 py-2.5 text-sm font-bold hover:bg-white/90 active:scale-95 flex items-center gap-1.5 shadow-lg transition-all max-w-full"
+                  style={{ touchAction: "manipulation", WebkitTapHighlightColor: "transparent" }}
+                  data-testid="button-boost-skip"
+                  aria-label={skipLabel}
+                >
+                  <span className="truncate">{skipLabel}</span>
+                  <X className="h-4 w-4 shrink-0" aria-hidden="true" />
+                </button>
+              ) : (
+                <div
+                  className="min-h-11 bg-white/20 backdrop-blur-[2px] text-white rounded-full px-3.5 py-2.5 text-sm font-bold flex items-center justify-center shadow-md max-w-full"
+                  data-testid="text-boost-skip-countdown"
+                  aria-live="polite"
+                  aria-label={skipInLabel}
+                >
+                  <span className="truncate">{skipInLabel}</span>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Progress strip — below the control baseline */}
+          {!isImageAd && (
+            <div
+              className="h-1 bg-white/20 pointer-events-none"
+              aria-hidden="true"
+            >
+              <div
+                className="h-full bg-white rounded-r-full transition-none"
+                style={{ width: `${videoPct}%` }}
+              />
             </div>
           )}
         </div>
       </div>
-    </>,
-    document.body
+    </div>,
+    document.body,
   );
 }

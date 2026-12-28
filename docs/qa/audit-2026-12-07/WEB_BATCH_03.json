@@ -1,0 +1,193 @@
+{
+  "generatedAt": "2026-12-07T19:04:46.367Z",
+  "batch": "WEB_BATCH_03",
+  "counts": {
+    "PASS": 15,
+    "FAIL": 5,
+    "BLOCKED": 1,
+    "NOT_TESTED": 0
+  },
+  "total": 21,
+  "multiRoleSecrets": "BLOCKED — only superadmin",
+  "nativeE2ECredit": 0,
+  "results": [
+    {
+      "id": "login",
+      "url": "https://flexamarket.com/",
+      "verdict": "PASS",
+      "notes": "landed=https://flexamarket.com/"
+    },
+    {
+      "id": "admin_dashboard",
+      "url": "https://flexamarket.com/admin",
+      "status": 200,
+      "verdict": "FAIL",
+      "notes": "http=200; title=Flexa Market — Buy & sell online | flexamarket.com; url=https://flexamarket.com/admin; rawI18n:admin.tabAppeals|adminNav.homeBanners|adminNav.groupModules|adminNav.restaurants|adminNav.services|adminNav.wholesale|adminNav.aiControl",
+      "ms": 3799,
+      "screenshot": "admin_dashboard.png"
+    },
+    {
+      "id": "admin_wallet_monitor",
+      "url": "https://flexamarket.com/admin/wallet-monitor",
+      "status": 200,
+      "verdict": "FAIL",
+      "notes": "http=200; title=Flexa Market — Buy & sell online | flexamarket.com; url=https://flexamarket.com/admin/wallet-monitor; rawI18n:admin.tabAppeals|adminNav.homeBanners|adminNav.groupModules|adminNav.restaurants|adminNav.services|adminNav.wholesale|adminNav.aiControl",
+      "ms": 3170,
+      "screenshot": "admin_wallet_monitor.png"
+    },
+    {
+      "id": "admin_wallet_monitor_hash",
+      "url": "https://flexamarket.com/admin#wallet-monitor",
+      "status": 200,
+      "verdict": "FAIL",
+      "notes": "http=200; title=Flexa Market — Buy & sell online | flexamarket.com; url=https://flexamarket.com/admin#wallet-monitor; rawI18n:admin.tabAppeals|adminNav.homeBanners|adminNav.groupModules|adminNav.restaurants|adminNav.services|adminNav.wholesale|adminNav.aiControl",
+      "ms": 4076,
+      "screenshot": "admin_wallet_monitor_hash.png"
+    },
+    {
+      "id": "admin_media_review",
+      "url": "https://flexamarket.com/admin/media-review",
+      "status": 200,
+      "verdict": "FAIL",
+      "notes": "http=200; title=Flexa Market — Buy & sell online | flexamarket.com; url=https://flexamarket.com/admin/media-review; rawI18n:admin.tabAppeals|adminNav.homeBanners|adminNav.groupModules|adminNav.restaurants|adminNav.services|adminNav.wholesale|adminNav.aiControl",
+      "ms": 3272,
+      "screenshot": "admin_media_review.png"
+    },
+    {
+      "id": "admin_home_banners",
+      "url": "https://flexamarket.com/admin/home-banners",
+      "status": 200,
+      "verdict": "FAIL",
+      "notes": "http=200; title=Flexa Market — Buy & sell online | flexamarket.com; url=https://flexamarket.com/admin/home-banners; rawI18n:admin.tabAppeals|adminNav.homeBanners|adminNav.groupModules|adminNav.restaurants|adminNav.services|adminNav.wholesale|adminNav.aiControl",
+      "ms": 3283,
+      "screenshot": "admin_home_banners.png"
+    },
+    {
+      "id": "music_home",
+      "url": "https://flexamarket.com/music",
+      "status": 200,
+      "verdict": "PASS",
+      "notes": "http=200; title=Flexa Market — Buy & sell online | flexamarket.com; url=https://flexamarket.com/music",
+      "ms": 5623,
+      "screenshot": "music_home.png"
+    },
+    {
+      "id": "beauty_home",
+      "url": "https://flexamarket.com/beauty",
+      "status": 200,
+      "verdict": "PASS",
+      "notes": "http=200; title=Séduire Beauty; url=https://flexamarket.com/beauty",
+      "ms": 3290,
+      "screenshot": "beauty_home.png"
+    },
+    {
+      "id": "services_home",
+      "url": "https://flexamarket.com/services",
+      "status": 200,
+      "verdict": "PASS",
+      "notes": "http=200; title=Flexa Services; url=https://flexamarket.com/services",
+      "ms": 3531,
+      "screenshot": "services_home.png"
+    },
+    {
+      "id": "jobs_home",
+      "url": "https://flexamarket.com/jobs",
+      "status": 200,
+      "verdict": "PASS",
+      "notes": "http=200; title=Djòb — Travay ann Ayiti — Flexa Market; url=https://flexamarket.com/jobs",
+      "ms": 3394,
+      "screenshot": "jobs_home.png"
+    },
+    {
+      "id": "autoparts_home",
+      "url": "https://flexamarket.com/autoparts",
+      "status": 200,
+      "verdict": "PASS",
+      "notes": "http=200; title=Flexa Market — Buy & sell online | flexamarket.com; url=https://flexamarket.com/autoparts/",
+      "ms": 3342,
+      "screenshot": "autoparts_home.png"
+    },
+    {
+      "id": "delivery_home",
+      "url": "https://flexamarket.com/delivery",
+      "status": 200,
+      "verdict": "PASS",
+      "notes": "http=200; title=Flexa Market — Buy & sell online | flexamarket.com; url=https://flexamarket.com/delivery",
+      "ms": 3206,
+      "screenshot": "delivery_home.png"
+    },
+    {
+      "id": "livrezon_home",
+      "url": "https://flexamarket.com/livrezon",
+      "status": 200,
+      "verdict": "PASS",
+      "notes": "http=200; title=Flexa Market — Buy & sell online | flexamarket.com; url=https://flexamarket.com/livrezon",
+      "ms": 3148,
+      "screenshot": "livrezon_home.png"
+    },
+    {
+      "id": "favorites",
+      "url": "https://flexamarket.com/favorites",
+      "status": 200,
+      "verdict": "PASS",
+      "notes": "http=200; title=Flexa Market — Buy & sell online | flexamarket.com; url=https://flexamarket.com/saved",
+      "ms": 3697,
+      "screenshot": "favorites.png"
+    },
+    {
+      "id": "saved",
+      "url": "https://flexamarket.com/saved",
+      "status": 200,
+      "verdict": "PASS",
+      "notes": "http=200; title=Flexa Market — Buy & sell online | flexamarket.com; url=https://flexamarket.com/saved",
+      "ms": 3746,
+      "screenshot": "saved.png"
+    },
+    {
+      "id": "settings_privacy",
+      "url": "https://flexamarket.com/settings/privacy",
+      "status": 200,
+      "verdict": "PASS",
+      "notes": "http=200; title=Flexa Market — Buy & sell online | flexamarket.com; url=https://flexamarket.com/settings/privacy",
+      "ms": 3787,
+      "screenshot": "settings_privacy.png"
+    },
+    {
+      "id": "profile",
+      "url": "https://flexamarket.com/profile",
+      "status": 200,
+      "verdict": "PASS",
+      "notes": "http=200; title=Flexa Market — Buy & sell online | flexamarket.com; url=https://flexamarket.com/profile",
+      "ms": 3215,
+      "screenshot": "profile.png"
+    },
+    {
+      "id": "admin_wallet_monitor_nav",
+      "verdict": "BLOCKED",
+      "notes": "clicked=none; consumerHits=moncash|fm card; adminHits=wallet|transaction|user|balance|monitor; rawI18n=admin.tabAppeals|adminNav.homeBanners|adminNav.groupModules|adminNav.restaurants|adminNav.services|adminNav.wholesale; url=https://flexamarket.com/admin"
+    },
+    {
+      "id": "music_play_attempt",
+      "verdict": "PASS",
+      "notes": "control= Play"
+    },
+    {
+      "id": "mobile_home",
+      "url": "https://flexamarket.com/",
+      "status": 200,
+      "verdict": "PASS",
+      "notes": "http=200; title=Flexa Market — Buy & sell online | flexamarket.com; url=https://flexamarket.com/",
+      "ms": 3306,
+      "screenshot": "mobile_home.png"
+    },
+    {
+      "id": "mobile_messages",
+      "url": "https://flexamarket.com/messages",
+      "status": 200,
+      "verdict": "PASS",
+      "notes": "http=200; title=Flexa Market — Buy & sell online | flexamarket.com; url=https://flexamarket.com/messages",
+      "ms": 3096,
+      "screenshot": "mobile_messages.png"
+    }
+  ]
+}

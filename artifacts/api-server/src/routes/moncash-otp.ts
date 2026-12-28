@@ -24,6 +24,7 @@
  */
 
 import { Router, type IRouter } from "express";
+import crypto from "node:crypto";
 import { db, boostsTable } from "@workspace/db";
 import { eq, and } from "drizzle-orm";
 import { requireAuth } from "../middlewares/auth";
@@ -52,7 +53,7 @@ function oKey(boostId: number, listingId: number): string {
 }
 
 function generateOtp(): string {
-  return String(Math.floor(100000 + Math.random() * 900000));
+  return String(crypto.randomInt(100000, 1000000));
 }
 
 // Periodic cleanup so the Map doesn't grow unbounded.
@@ -115,7 +116,8 @@ router.post("/moncash/otp/send", requireAuth, async (req, res): Promise<void> =>
 
   const amount    = boost.price.toFixed(2);
   const userEmail = req.user!.email;
-  const isDev     = process.env["NODE_ENV"] !== "production";
+  const nodeEnv   = process.env["NODE_ENV"];
+  const isDev     = nodeEnv === "development" || nodeEnv === "test";
 
   const emailHtml = `<div style="font-family:Arial,sans-serif;max-width:480px;margin:auto;padding:24px;background:#fff;border-radius:12px">
     <h2 style="color:#f97316;margin:0 0 8px">FLEXA MARKET – MonCash</h2>
@@ -180,7 +182,9 @@ router.post("/moncash/otp/verify", requireAuth, async (req, res): Promise<void> 
 
   entry.attempts += 1;
 
-  if (inputCode !== entry.code) {
+  const expectedBuf = Buffer.from(entry.code, "utf8");
+  const providedBuf = Buffer.from(inputCode, "utf8");
+  if (expectedBuf.length !== providedBuf.length || !crypto.timingSafeEqual(expectedBuf, providedBuf)) {
     const remaining = OTP_MAX_ATT - entry.attempts;
     res.status(400).json({
       error: `Kòd la pa kòrèk. ${remaining} eseye rete.`,

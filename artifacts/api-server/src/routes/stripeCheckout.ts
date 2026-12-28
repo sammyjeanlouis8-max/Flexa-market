@@ -1,16 +1,34 @@
+import { checkDelivery, handoffFields } from "../lib/handoffPolicy";
+import { listingPaymentKey, resolveListingAttempt } from "../lib/listingPaymentKey";
+import { contactOnlyError, hasContactOnlyListing } from "../lib/contactOnlyCheckout";
+import {
+  parseCheckoutQuantity,
+  recordListingCheckout,
+  settleListingCheckout,
+  validateCheckoutQuantity,
+} from "../lib/listingCheckoutOrder";
+import {
+  createMarketPaymentIntent,
+  markMarketOrderPaidFromStripe,
+  markMarketOrderPaymentFailed,
+  recordListingPaymentIntent,
+} from "../lib/marketStripe";
+import { mapStripeCheckoutPaymentState } from "../lib/stripeCheckoutPaymentState";
+import { calculateDeliveryPrice } from "../lib/deliveryPricing";
 import { Router } from "express";
 import { db, usersTable, transactionsTable, listingsTable, promoWalletTable, walletTransactionsTable, boostsTable, notificationsTable, sellerPayoutAccountsTable, offersTable } from "@workspace/db";
 import { sendPushToUser } from "../lib/push";
 import { sendExpoPushToUser, sendNewOrderAlertsForSeller } from "../lib/expo-push";
 import { sendEmail } from "../lib/email";
 import { orderPlacedBuyerEmail, orderSoldSellerEmail } from "../lib/emailTemplates";
-import { handleSubscriptionCheckoutCompleted, handleSubscriptionInvoicePaid, handleSubscriptionDeleted, handleSubscriptionPaymentFailed, handleSubscriptionUpdated } from "./subscription";
+import { syncWebPlan, handleSubscriptionCheckoutCompleted, handleSubscriptionInvoicePaid, handleSubscriptionDeleted, handleSubscriptionPaymentFailed, handleSubscriptionUpdated } from "./subscription";
 import { eq, desc, sql, and, inArray } from "drizzle-orm";
 import { payReferralBonusIfEligible, applyRechargeCredits, getRechargeFeeRate } from "./wallet";
 import { quoteStripeMarketplacePurchase } from "../lib/commission";
-import { requireAuth, requireFinanceAdmin, requireSuperAdmin } from "../middlewares/auth";
-import { getStripeClient, getStripeWebhookSecret } from "../lib/stripeClient";
+import { requireAuth, optionalAuth, requireFinanceAdmin, requireSuperAdmin } from "../middlewares/auth";
+import { getStripeClient, getStripePublishableKey, getStripeWebhookSecret } from "../lib/stripeClient";
 import { logger } from "../lib/logger";
+import { createFraudAlert } from "../lib/fraudEngine";
 import type { Request, Response } from "express";
 import Stripe from "stripe";
 import { deriveStripeConnectStatus } from "../lib/stripeConnectStatus";
@@ -22,10 +40,288 @@ import {
 } from "../lib/settlementRecovery";
 import { convertToUsd, getAllRates } from "../lib/exchange-rate";
 import { requireNewSalePayout, NEW_SALE_PAYOUT_ERROR } from "../lib/newSalePayoutPolicy";
+import { getOrCreateStripeCustomer } from "../lib/stripeCustomer";
+import {
+  modernCheckoutSessionExtras,
+  resolveWalletCapabilities,
+} from "../lib/stripePaymentCapabilities";
 
 import { resolveDominicanCheckout } from "../lib/dominicanFulfillment";
 
+const FM_DELIVERY_COUNTRIES = new Set(["Haiti"]);
+
 const router = Router();
+
+function checkoutAttempt(supplied: unknown, buyerId: number, listingId: number) {
+  return resolveListingAttempt(supplied, async () => {
+    const [last] = await db.select({ id: transactionsTable.id }).from(transactionsTable)
+      .where(and(
+        eq(transactionsTable.userId, buyerId),
+        eq(transactionsTable.listingId, listingId),
+        eq(transactionsTable.type, "purchase"),
+        eq(transactionsTable.paymentMethod, "stripe"),
+        inArray(transactionsTable.paymentStatus, [
+          "completed", "paid", "refunded", "disputed", "failed", "canceled", "expired", "amount_mismatch",
+        ]),
+      ))
+      .orderBy(desc(transactionsTable.id)).limit(1);
+    return last?.id;
+  });
+}
+
+/**
+ * GET /api/stripe/config
+ * Publishable key + country-aware wallet capabilities (never returns secrets).
+ */
+router.get("/stripe/config", optionalAuth, async (req: any, res) => {
+  try {
+    const publishableKey = await getStripePublishableKey();
+    const checkoutCountry = typeof req.query.country === "string" ? req.query.country : null;
+    const accountCountry = req.user?.country ?? null;
+    const capabilities = resolveWalletCapabilities({
+      checkoutCountry,
+      accountCountry,
+    });
+    res.json({
+      publishableKey,
+      capabilities,
+    });
+  } catch (err) {
+    logger.error({ err }, "stripe/config error");
+    res.status(503).json({ error: "Stripe is not configured" });
+  }
+});
+
+/** Keep the displayed quote and both Stripe payment paths on the same price. */
+async function checkoutUnitPrice(
+  listing: typeof listingsTable.$inferSelect,
+  buyerId: number,
+  offerId: unknown,
+) {
+  if (offerId == null) return listing.price;
+  if (typeof offerId !== "number" || !Number.isSafeInteger(offerId) || offerId <= 0) return null;
+  const [offer] = await db.select().from(offersTable).where(and(
+    eq(offersTable.id, offerId),
+    eq(offersTable.listingId, listing.id),
+    eq(offersTable.buyerId, buyerId),
+    eq(offersTable.sellerId, listing.sellerId),
+    eq(offersTable.status, "accepted"),
+  ));
+  return offer ? offer.counterAmount ?? offer.amount : null;
+}
+
+/**
+ * POST /api/stripe/checkout/quote
+ * Authoritative marketplace quote (no charge). Same pricing path as payment creation.
+ */
+router.post("/stripe/checkout/quote", requireAuth, async (req: any, res) => {
+  try {
+    const {
+      listingId,
+      deliveryMethod,
+      shippingCity,
+      shippingCountry,
+      deliveryPickupCity,
+    } = req.body ?? {};
+
+    if (!listingId) return res.status(400).json({ error: "listingId is required" });
+
+    const quantity = validateCheckoutQuantity(req.body?.quantity);
+    if (quantity === null) {
+      return res.status(400).json({ error: "INVALID_QUANTITY", code: "INVALID_QUANTITY" });
+    }
+
+    const [listing] = await db
+      .select()
+      .from(listingsTable)
+      .where(eq(listingsTable.id, Number(listingId)));
+
+    if (!listing) return res.status(404).json({ error: "Listing not found" });
+    if (listing.moderationStatus && listing.moderationStatus!=="approved")return res.status(409).json({error:"Listing under review"});
+    if (listing.status !== "available") return res.status(400).json({ error: "Listing is not available" });
+    if (listing.sellerId === req.userId) return res.status(400).json({ error: "Cannot buy your own listing" });
+
+    if (listing.stockQuantity === null || listing.stockQuantity === undefined) {
+      if (quantity !== 1) {
+        return res.status(400).json({ error: "SINGLE_QUANTITY_ONLY", code: "SINGLE_QUANTITY_ONLY" });
+      }
+    } else if (listing.stockQuantity <= 0) {
+      return res.status(409).json({ error: "OUT_OF_STOCK", code: "OUT_OF_STOCK" });
+    } else if (listing.stockQuantity < quantity) {
+      return res.status(409).json({ error: "INSUFFICIENT_STOCK", code: "INSUFFICIENT_STOCK" });
+    }
+
+    const marketplaceCountry = listing.country;
+    if (!marketplaceCountry) {
+      return res.status(400).json({ error: "Listing country is required", code: "INVALID_COUNTRY" });
+    }
+    if (typeof shippingCountry === "string" && shippingCountry.trim() && shippingCountry.trim() !== marketplaceCountry) {
+      return res.status(400).json({ error: "Shipping country must match listing country", code: "INVALID_COUNTRY" });
+    }
+
+    const listingCurrency = listing.currency ?? "USD";
+    const exchangeRates = await getAllRates();
+    const unitPrice = await checkoutUnitPrice(listing, req.userId, req.body?.offerId);
+    if (unitPrice == null) {
+      return res.status(400).json({ error: "Offer is invalid or no longer accepted", code: "INVALID_OFFER" });
+    }
+    const unitPriceUsd = convertToUsd(
+      unitPrice,
+      listingCurrency,
+      exchangeRates.htg.displayRate,
+      exchangeRates.dop.rate,
+    );
+    const listingPriceUsd = unitPriceUsd * quantity;
+
+    let safeDeliveryFee = 0;
+    let safeDeliveryMethod = typeof deliveryMethod === "string" ? deliveryMethod : null;
+    if(safeDeliveryMethod==="auto"){
+      safeDeliveryMethod=listing.deliveryMethod==="self_delivery"?"self_delivery":listing.country==="Haiti"?(listing.deliveryMethod==="car"?"car":"motorcycle"):listing.shippingCarriers?.[0]??"Other";
+    }
+    const safePickupCity = typeof deliveryPickupCity === "string" && deliveryPickupCity.trim()
+      ? deliveryPickupCity.trim()
+      : (listing.city || listing.location || null);
+
+    try {
+      const personalFee = checkDelivery(listing,safeDeliveryMethod,req.body.shippingCountry);
+      if (personalFee !== null) { safeDeliveryFee=personalFee; }
+      else if (safeDeliveryMethod === "motorcycle" || safeDeliveryMethod === "car") {
+        if (FM_DELIVERY_COUNTRIES.has(marketplaceCountry)) {
+          const pickupCity = safePickupCity || marketplaceCountry;
+          const destCity = typeof shippingCity === "string" && shippingCity.trim()
+            ? shippingCity.trim()
+            : pickupCity;
+          const priced = calculateDeliveryPrice(
+            pickupCity,
+            destCity,
+            marketplaceCountry,
+            safeDeliveryMethod,
+            exchangeRates.htg.displayRate,
+            undefined,
+            false,
+            listingPriceUsd,
+          );
+          safeDeliveryFee = priced.feeUsd;
+        }
+      } else if (safeDeliveryMethod === "pickup" || safeDeliveryMethod === "self") {
+        safeDeliveryFee = 0;
+      } else if (safeDeliveryMethod) {
+        const shipping = resolveDominicanCheckout(listing, safeDeliveryMethod);
+        if (shipping) {
+          safeDeliveryFee = shipping.fee;
+          safeDeliveryMethod = shipping.method;
+        }
+      } else {
+        return res.status(400).json({ error: "deliveryMethod is required", code: "DELIVERY_REQUIRED" });
+      }
+    } catch (error) {
+      return res.status(400).json({ error: (error as Error).message, code: "DELIVERY_QUOTE_FAILED" });
+    }
+
+    if (!Number.isFinite(safeDeliveryFee) || safeDeliveryFee < 0) {
+      return res.status(400).json({ error: "INVALID_DELIVERY_QUOTE", code: "INVALID_DELIVERY_QUOTE" });
+    }
+
+    const quote = await quoteStripeMarketplacePurchase(
+      { sellerId: listing.sellerId, price: listingPriceUsd },
+      safeDeliveryFee,
+    );
+
+    return res.json({
+      listingId: listing.id,
+      quantity,
+      offerId: req.body?.offerId ?? null,
+      originalCurrency: listingCurrency,
+      originalUnitPrice: unitPrice,
+      originalSubtotal: unitPrice * quantity,
+      paymentCurrency: "USD",
+      convertedSubtotal: quote.totalAmount,
+      deliveryFee: quote.deliveryFeeUsd,
+      buyerFees: quote.buyerFeeAmount,
+      discount: 0,
+      total: quote.buyerTotal,
+      deliveryMethod: safeDeliveryMethod,
+      stockQuantity: listing.stockQuantity ?? null,
+      expiresAt: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
+    });
+  } catch (err) {
+    logger.error({ err }, "stripe/checkout/quote error");
+    return res.status(500).json({ error: "Could not build checkout quote" });
+  }
+});
+
+/**
+ * GET /api/stripe/payment-methods
+ * List saved cards for the authenticated Stripe customer.
+ */
+router.get("/stripe/payment-methods", requireAuth, async (req: any, res) => {
+  try {
+    const [user] = await db.select().from(usersTable).where(eq(usersTable.id, req.userId));
+    if (!user) {
+      res.status(401).json({ error: "Unauthorized" });
+      return;
+    }
+    if (!user.stripeCustomerId) {
+      res.json({ paymentMethods: [] });
+      return;
+    }
+
+    const stripe = await getStripeClient();
+    const list = await stripe.paymentMethods.list({
+      customer: user.stripeCustomerId,
+      type: "card",
+      limit: 20,
+    });
+    res.json({
+      paymentMethods: list.data.map((pm) => ({
+        id: pm.id,
+        brand: pm.card?.brand ?? "card",
+        last4: pm.card?.last4 ?? "····",
+        expMonth: pm.card?.exp_month ?? null,
+        expYear: pm.card?.exp_year ?? null,
+        allowRedisplay: pm.allow_redisplay ?? null,
+      })),
+    });
+    return;
+  } catch (err) {
+    logger.error({ err }, "stripe/payment-methods list error");
+    res.status(500).json({ error: "Failed to load saved cards" });
+  }
+});
+
+/**
+ * DELETE /api/stripe/payment-methods/:id
+ * Detach a saved PaymentMethod belonging to the authenticated customer.
+ */
+router.delete("/stripe/payment-methods/:id", requireAuth, async (req: any, res) => {
+  try {
+    const pmId = String(req.params.id || "");
+    if (!pmId.startsWith("pm_")) {
+      res.status(400).json({ error: "Invalid payment method" });
+      return;
+    }
+
+    const [user] = await db.select().from(usersTable).where(eq(usersTable.id, req.userId));
+    if (!user?.stripeCustomerId) {
+      res.status(404).json({ error: "No saved cards" });
+      return;
+    }
+
+    const stripe = await getStripeClient();
+    const pm = await stripe.paymentMethods.retrieve(pmId);
+    if (pm.customer !== user.stripeCustomerId) {
+      res.status(403).json({ error: "Payment method does not belong to this account" });
+      return;
+    }
+    await stripe.paymentMethods.detach(pmId);
+    logger.info({ userId: req.userId, pmId }, "Detached Stripe payment method");
+    res.json({ ok: true });
+    return;
+  } catch (err) {
+    logger.error({ err }, "stripe/payment-methods delete error");
+    res.status(500).json({ error: "Failed to remove card" });
+  }
+});
 
 let artistPlanLedgerReady: Promise<void> | null = null;
 async function ensureArtistPlanPaymentLedger(): Promise<void> {
@@ -55,14 +351,6 @@ const BASE_URL = (() => {
   return domain ? `https://${domain}` : "https://flexamarket.com";
 })();
 
-function decrementStock(listing: typeof listingsTable.$inferSelect): Partial<typeof listingsTable.$inferInsert> {
-  if (listing.stockQuantity === null || listing.stockQuantity === undefined) {
-    return { status: "sold" };
-  }
-  const next = listing.stockQuantity - 1;
-  return next > 0 ? { stockQuantity: next } : { stockQuantity: 0, status: "sold" };
-}
-
 const DEFAULT_COMMISSION = 0.07; // 7%
 
 async function getPlatformCommission(): Promise<number> {
@@ -85,9 +373,24 @@ async function getPlatformCommission(): Promise<number> {
  */
 router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
   try {
-    const { listingId, shippingName, shippingPhone, shippingEmail, shippingStreet, shippingCity, shippingRegion, shippingZip, deliveryFeeUsd, deliveryMethod, deliveryPickupCity } = req.body;
+    const {
+      listingId, shippingName, shippingPhone, shippingEmail, shippingStreet,
+      shippingCity, shippingRegion, shippingZip, shippingCountry, deliveryMethod,
+      deliveryPickupCity, uiMode, saveCard,
+    } = req.body;
 
     if (!listingId) return res.status(400).json({ error: "listingId is required" });
+    if (!String(shippingName ?? "").trim()
+      || !String(shippingPhone ?? "").trim()
+      || (deliveryMethod !== "pickup" && !String(shippingStreet ?? "").trim())
+      || !String(shippingCity ?? "").trim()) {
+      return res.status(400).json({ error: "Name, phone and city are required. Delivery also requires a street address." });
+    }
+
+    const quantity = validateCheckoutQuantity(req.body.quantity);
+    if (quantity === null) {
+      return res.status(400).json({ error: "INVALID_QUANTITY", code: "INVALID_QUANTITY" });
+    }
 
     const [listing] = await db
       .select()
@@ -95,45 +398,105 @@ router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
       .where(eq(listingsTable.id, Number(listingId)));
 
     if (!listing) return res.status(404).json({ error: "Listing not found" });
+    if (await hasContactOnlyListing([listing])) {
+      res.status(409).json(contactOnlyError);
+      return;
+    }
     if (listing.status !== "available") return res.status(400).json({ error: "Listing is not available" });
+    if ((listing as any).moderationStatus && (listing as any).moderationStatus !== "approved") {
+      return res.status(409).json({ error: "Listing is not available for purchase", code: "LISTING_NOT_APPROVED" });
+    }
     if (listing.sellerId === req.userId) return res.status(400).json({ error: "Cannot buy your own listing" });
 
-    // Offer price override — buyer may have negotiated a custom price.
-    const offerIdRaw = typeof req.body?.offerId === "number" ? req.body.offerId : null;
-    let listingPriceUsd = listing.price;
-    if (offerIdRaw !== null) {
-      const [offerRow] = await db.select()
-        .from(offersTable)
-        .where(and(
-          eq(offersTable.id, offerIdRaw),
-          eq(offersTable.listingId, Number(listingId)),
-          eq(offersTable.buyerId, req.userId),
-          eq(offersTable.status, "accepted"),
-        ));
-      if (!offerRow) return res.status(400).json({ error: "Offer not found or not accepted for this listing" });
-      listingPriceUsd = offerRow.counterAmount ?? offerRow.amount;
+    const marketplaceCountry = listing.country;
+    if (!marketplaceCountry) {
+      return res.status(400).json({ error: "Listing country is required", code: "INVALID_COUNTRY" });
+    }
+    if (typeof shippingCountry === "string" && shippingCountry.trim() && shippingCountry.trim() !== marketplaceCountry) {
+      return res.status(400).json({ error: "Shipping country must match listing country", code: "INVALID_COUNTRY" });
+    }
+
+    if (listing.stockQuantity === null || listing.stockQuantity === undefined) {
+      if (quantity !== 1) {
+        return res.status(400).json({ error: "SINGLE_QUANTITY_ONLY", code: "SINGLE_QUANTITY_ONLY" });
+      }
+    } else if (listing.stockQuantity <= 0) {
+      return res.status(409).json({ error: "OUT_OF_STOCK", code: "OUT_OF_STOCK" });
+    } else if (listing.stockQuantity < quantity) {
+      return res.status(409).json({ error: "INSUFFICIENT_STOCK", code: "INSUFFICIENT_STOCK" });
+    }
+
+    const [buyer] = await db.select().from(usersTable).where(eq(usersTable.id, req.userId));
+    if (!buyer) return res.status(401).json({ error: "Unauthorized" });
+
+    const capabilities = resolveWalletCapabilities({
+      checkoutCountry: marketplaceCountry,
+      accountCountry: buyer.country,
+    });
+    if (!capabilities.card) {
+      return res.status(400).json({
+        error: capabilities.reason || "Card checkout is not available for this market",
+        code: "PAYMENT_METHOD_UNAVAILABLE",
+      });
+    }
+
+    // Offer price override — buyer may have negotiated a custom unit price.
+    const unitPrice = await checkoutUnitPrice(listing, req.userId, req.body?.offerId);
+    if (unitPrice == null) {
+      return res.status(400).json({ error: "Offer is invalid or no longer accepted", code: "INVALID_OFFER" });
     }
 
     const listingCurrency = listing.currency ?? "USD";
     const exchangeRates = await getAllRates();
-    listingPriceUsd = convertToUsd(
-      listingPriceUsd,
+    const unitPriceUsd = convertToUsd(
+      unitPrice,
       listingCurrency,
       exchangeRates.htg.displayRate,
       exchangeRates.dop.rate,
     );
+    // Server prices only — never trust client totals.
+    const listingPriceUsd = unitPriceUsd * quantity;
     const stripe = await getStripeClient();
 
-    // Sanitise the optional delivery fee passed from the frontend
-    let safeDeliveryFee = typeof deliveryFeeUsd === "number" && deliveryFeeUsd > 0 ? deliveryFeeUsd : 0;
+    // Recalculate delivery fee server-side. Do not trust client deliveryFeeUsd to raise the fee.
+    let safeDeliveryFee = 0;
     let safeDeliveryMethod = typeof deliveryMethod === "string" ? deliveryMethod : null;
+    const safePickupCity = typeof deliveryPickupCity === "string" && deliveryPickupCity.trim()
+      ? deliveryPickupCity.trim()
+      : (listing.city || listing.location || null);
     try {
-      const shipping = resolveDominicanCheckout(listing, safeDeliveryMethod);
-      if (shipping) { safeDeliveryFee = shipping.fee; safeDeliveryMethod = shipping.method; }
+      const personalFee = checkDelivery(listing,safeDeliveryMethod,req.body.shippingCountry);
+      if (personalFee !== null) { safeDeliveryFee=personalFee; }
+      else if (safeDeliveryMethod === "motorcycle" || safeDeliveryMethod === "car") {
+        if (FM_DELIVERY_COUNTRIES.has(marketplaceCountry)) {
+          const pickupCity = safePickupCity || marketplaceCountry;
+          const destCity = typeof shippingCity === "string" && shippingCity.trim()
+            ? shippingCity.trim()
+            : pickupCity;
+          const priced = calculateDeliveryPrice(
+            pickupCity,
+            destCity,
+            marketplaceCountry,
+            safeDeliveryMethod,
+            exchangeRates.htg.displayRate,
+            undefined,
+            false,
+            listingPriceUsd,
+          );
+          safeDeliveryFee = priced.feeUsd;
+        }
+      } else if (safeDeliveryMethod === "pickup" || safeDeliveryMethod === "self") {
+        safeDeliveryFee = 0;
+      } else {
+        const shipping = resolveDominicanCheckout(listing, safeDeliveryMethod);
+        if (shipping) {
+          safeDeliveryFee = shipping.fee;
+          safeDeliveryMethod = shipping.method;
+        }
+      }
     } catch (error) {
       res.status(400).json({ error: (error as Error).message }); return;
     }
-    const safePickupCity = typeof deliveryPickupCity === "string" ? deliveryPickupCity : null;
 
     // Commission + buyer fee breakdown (unified system — delivery fee added on top of product price)
     const quote = await quoteStripeMarketplacePurchase(
@@ -143,23 +506,30 @@ router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
 
     // Buyer pays: listing price + 3% buyer service fee + delivery fee.
     // All amounts in USD (Stripe always charges in USD for this platform)
-    // listingPriceUsd is already set above (possibly overridden by accepted offer price)
     const buyerTotalUsd = quote.buyerTotal;
     const productCents = Math.round(quote.totalAmount * 100);
     const buyerFeeCents = Math.round(quote.buyerFeeAmount * 100);
     const deliveryCents = Math.round(quote.deliveryFeeUsd * 100);
     const buyerTotalCents = productCents + buyerFeeCents + deliveryCents;
+    const productTitle = quantity > 1 ? `${listing.title} (×${quantity})` : listing.title;
+    const expected = req.body.expectedTotalCents;
+    if (expected !== undefined && expected !== buyerTotalCents) {
+      return res.status(409).json({
+        code: "QUOTE_CHANGED", error: "Total changed. Review your cart before paying.",
+      });
+    }
     const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = [{
       quantity: 1,
       price_data: {
         currency: "usd",
         unit_amount: productCents,
         product_data: {
-          name: listing.title,
+          name: productTitle,
           description: listing.description?.slice(0, 180) || undefined,
           metadata: {
             listingId: String(listing.id),
             sellerId: String(listing.sellerId),
+            quantity: String(quantity),
           },
         },
       },
@@ -192,16 +562,30 @@ router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
       res.status(409).json({ code: "STRIPE_SETUP_REQUIRED", error: NEW_SALE_PAYOUT_ERROR });
       return;
     }
+    const customerId = await getOrCreateStripeCustomer(stripe, {
+      id: buyer.id,
+      email: buyer.email,
+      name: buyer.name,
+      stripeCustomerId: buyer.stripeCustomerId,
+    });
+
+    const embedded = uiMode === "embedded";
+    // Explicit consent only — Checkout shows a save-card checkbox; never force-save.
+    const allowSaveCardPrompt = saveCard !== false && saveCard !== "false";
+    const modern = modernCheckoutSessionExtras({
+      customerId,
+      allowSaveCard: allowSaveCardPrompt,
+    });
+
     const sessionParams: Stripe.Checkout.SessionCreateParams = {
-      payment_method_types: ["card"],
+      ...modern,
       mode: "payment",
       line_items: lineItems,
-      success_url: `${BASE_URL}/checkout/success?session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${BASE_URL}/listings/${listing.id}`,
       metadata: {
         listingId: String(listing.id),
         buyerUserId: String(req.userId),
         sellerUserId: String(listing.sellerId),
+        quantity: String(quantity),
         commissionRate: String(quote.rate),
         buyerFeeRate: String(quote.buyerFeeRate),
         deliveryFeeUsd: String(safeDeliveryFee),
@@ -215,13 +599,28 @@ router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
         shippingCity: shippingCity ?? "",
         shippingRegion: shippingRegion ?? "",
         shippingZip: shippingZip ?? "",
+        shippingCountry: marketplaceCountry,
       },
     };
 
-    const session = await stripe.checkout.sessions.create(sessionParams);
+    if (embedded) {
+      sessionParams.ui_mode = "embedded" as Stripe.Checkout.SessionCreateParams["ui_mode"];
+      sessionParams.return_url = `${BASE_URL}/checkout/success?session_id={CHECKOUT_SESSION_ID}`;
+    } else {
+      sessionParams.success_url = `${BASE_URL}/checkout/success?session_id={CHECKOUT_SESSION_ID}`;
+      sessionParams.cancel_url = expected !== undefined
+        ? `${BASE_URL}/cart?checkout=1&remaining=1`
+        : `${BASE_URL}/listings/${listing.id}`;
+    }
 
-    // Create a pending transaction record — amount = listing price (seller side)
-    await db.insert(transactionsTable).values({
+    const idempotencyKey = listingPaymentKey("checkout", req.userId,
+      await checkoutAttempt(req.body.checkoutAttemptId, req.userId, listing.id), sessionParams);
+    const session = await stripe.checkout.sessions.create(sessionParams, {
+      idempotencyKey,
+    });
+
+    // Create a pending transaction record — amount = listing price × quantity (seller side)
+    const orderId = await recordListingCheckout(session.id, {
       userId: req.userId,
       listingId: listing.id,
       requiresStripePayout,
@@ -232,20 +631,22 @@ router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
       paymentMethod: "stripe",
       paymentStatus: "pending",
       orderStatus: "pending",
+      description: quantity > 1 ? `qty:${quantity}` : null,
       commissionRate: quote.rate,
       commissionAmount: quote.commissionAmount,
       sellerEarnings: quote.sellerEarnings,
       buyerFeeRate: quote.buyerFeeRate,
       buyerFeeAmount: quote.buyerFeeAmount,
       deliveryFeeUsd: safeDeliveryFee > 0 ? safeDeliveryFee : null,
+      ...handoffFields(safeDeliveryMethod,req.body),
       deliveryMethod: safeDeliveryMethod,
+      deliveryType: safeDeliveryMethod === "pickup" ? "pickup" : "delivery",
       deliveryPickupCity: safePickupCity,
       deliveryDestCity: shippingCity ?? null,
       buyerTotal: buyerTotalUsd,
       listingCurrency,
       listingPriceOriginal: listing.price,
-      stripeCheckoutSessionId: session.id,
-      listingCountry: listing.country ?? null,
+      listingCountry: marketplaceCountry,
       shippingName: shippingName ?? null,
       shippingPhone: shippingPhone ?? null,
       shippingEmail: shippingEmail ?? null,
@@ -253,13 +654,291 @@ router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
       shippingCity: shippingCity ?? null,
       shippingRegion: shippingRegion ?? null,
       shippingZip: shippingZip ?? null,
+      shippingCountry: marketplaceCountry,
     });
 
-    return res.json({ url: session.url, sessionId: session.id });
+    const publishableKey = await getStripePublishableKey();
+    if (embedded) {
+      return res.json({
+        sessionId: session.id,
+        clientSecret: session.client_secret,
+        publishableKey,
+        uiMode: "embedded",
+        capabilities,
+      });
+    }
+    return res.json({
+      url: session.url,
+      sessionId: session.id,
+      orderId,
+      publishableKey,
+      uiMode: "hosted",
+      capabilities,
+    });
   } catch (err) {
     logger.error({ err }, "stripe/checkout error");
     return res.status(500).json({ error: "Failed to create checkout session" });
   }
+});
+
+/**
+ * POST /api/stripe/payment-intent
+ * Creates a Stripe PaymentIntent (not Checkout Session) for a market listing
+ * purchase — returns PI client_secret for native PaymentSheet.
+ * flexaModule metadata is always "market".
+ */
+router.post("/stripe/payment-intent", requireAuth, async (req: any, res) => {
+  try {
+    const {
+      listingId, shippingName, shippingPhone, shippingEmail, shippingStreet,
+      shippingCity, shippingRegion, shippingZip, shippingCountry, deliveryMethod,
+      deliveryPickupCity, saveCard,
+    } = req.body;
+
+    if (!listingId) return res.status(400).json({ error: "listingId is required" });
+    if (!String(shippingName ?? "").trim()
+      || !String(shippingPhone ?? "").trim()
+      || (deliveryMethod !== "pickup" && !String(shippingStreet ?? "").trim())
+      || !String(shippingCity ?? "").trim()) {
+      return res.status(400).json({ error: "Name, phone and city are required. Delivery also requires a street address." });
+    }
+
+    const quantity = validateCheckoutQuantity(req.body.quantity);
+    if (quantity === null) {
+      return res.status(400).json({ error: "INVALID_QUANTITY", code: "INVALID_QUANTITY" });
+    }
+
+    const [listing] = await db
+      .select()
+      .from(listingsTable)
+      .where(eq(listingsTable.id, Number(listingId)));
+
+    if (!listing) return res.status(404).json({ error: "Listing not found" });
+    if (await hasContactOnlyListing([listing])) {
+      res.status(409).json(contactOnlyError);
+      return;
+    }
+    if (listing.status !== "available") return res.status(400).json({ error: "Listing is not available" });
+    if ((listing as any).moderationStatus && (listing as any).moderationStatus !== "approved") {
+      return res.status(409).json({ error: "Listing is not available for purchase", code: "LISTING_NOT_APPROVED" });
+    }
+    if (listing.sellerId === req.userId) return res.status(400).json({ error: "Cannot buy your own listing" });
+
+    const marketplaceCountry = listing.country;
+    if (!marketplaceCountry) {
+      return res.status(400).json({ error: "Listing country is required", code: "INVALID_COUNTRY" });
+    }
+    if (typeof shippingCountry === "string" && shippingCountry.trim() && shippingCountry.trim() !== marketplaceCountry) {
+      return res.status(400).json({ error: "Shipping country must match listing country", code: "INVALID_COUNTRY" });
+    }
+
+    if (listing.stockQuantity === null || listing.stockQuantity === undefined) {
+      if (quantity !== 1) {
+        return res.status(400).json({ error: "SINGLE_QUANTITY_ONLY", code: "SINGLE_QUANTITY_ONLY" });
+      }
+    } else if (listing.stockQuantity <= 0) {
+      return res.status(409).json({ error: "OUT_OF_STOCK", code: "OUT_OF_STOCK" });
+    } else if (listing.stockQuantity < quantity) {
+      return res.status(409).json({ error: "INSUFFICIENT_STOCK", code: "INSUFFICIENT_STOCK" });
+    }
+
+    const [buyer] = await db.select().from(usersTable).where(eq(usersTable.id, req.userId));
+    if (!buyer) return res.status(401).json({ error: "Unauthorized" });
+
+    const capabilities = resolveWalletCapabilities({
+      checkoutCountry: marketplaceCountry,
+      accountCountry: buyer.country,
+    });
+    if (!capabilities.card) {
+      return res.status(400).json({
+        error: capabilities.reason || "Card checkout is not available for this market",
+        code: "PAYMENT_METHOD_UNAVAILABLE",
+      });
+    }
+
+    const unitPrice = await checkoutUnitPrice(listing, req.userId, req.body?.offerId);
+    if (unitPrice == null) {
+      return res.status(400).json({ error: "Offer is invalid or no longer accepted", code: "INVALID_OFFER" });
+    }
+
+    const listingCurrency = listing.currency ?? "USD";
+    const exchangeRates = await getAllRates();
+    const unitPriceUsd = convertToUsd(
+      unitPrice,
+      listingCurrency,
+      exchangeRates.htg.displayRate,
+      exchangeRates.dop.rate,
+    );
+    const listingPriceUsd = unitPriceUsd * quantity;
+    const stripe = await getStripeClient();
+
+    let safeDeliveryFee = 0;
+    let safeDeliveryMethod = typeof deliveryMethod === "string" ? deliveryMethod : null;
+    const safePickupCity = typeof deliveryPickupCity === "string" && deliveryPickupCity.trim()
+      ? deliveryPickupCity.trim()
+      : (listing.city || listing.location || null);
+    try {
+      const personalFee = checkDelivery(listing,safeDeliveryMethod,req.body.shippingCountry);
+      if (personalFee !== null) { safeDeliveryFee=personalFee; }
+      else if (safeDeliveryMethod === "motorcycle" || safeDeliveryMethod === "car") {
+        if (FM_DELIVERY_COUNTRIES.has(marketplaceCountry)) {
+          const pickupCity = safePickupCity || marketplaceCountry;
+          const destCity = typeof shippingCity === "string" && shippingCity.trim()
+            ? shippingCity.trim()
+            : pickupCity;
+          const priced = calculateDeliveryPrice(
+            pickupCity,
+            destCity,
+            marketplaceCountry,
+            safeDeliveryMethod,
+            exchangeRates.htg.displayRate,
+            undefined,
+            false,
+            listingPriceUsd,
+          );
+          safeDeliveryFee = priced.feeUsd;
+        }
+      } else if (safeDeliveryMethod === "pickup" || safeDeliveryMethod === "self") {
+        safeDeliveryFee = 0;
+      } else {
+        const shipping = resolveDominicanCheckout(listing, safeDeliveryMethod);
+        if (shipping) {
+          safeDeliveryFee = shipping.fee;
+          safeDeliveryMethod = shipping.method;
+        }
+      }
+    } catch (error) {
+      res.status(400).json({ error: (error as Error).message }); return;
+    }
+
+    const quote = await quoteStripeMarketplacePurchase(
+      { sellerId: listing.sellerId, price: listingPriceUsd },
+      safeDeliveryFee,
+    );
+    const buyerTotalUsd = quote.buyerTotal;
+    const buyerTotalCents = Math.round(buyerTotalUsd * 100);
+
+    let requiresStripePayout: boolean;
+    try {
+      requiresStripePayout = await requireNewSalePayout(listing);
+    } catch {
+      res.status(409).json({ code: "STRIPE_SETUP_REQUIRED", error: NEW_SALE_PAYOUT_ERROR });
+      return;
+    }
+
+    const customerId = await getOrCreateStripeCustomer(stripe, {
+      id: buyer.id,
+      email: buyer.email,
+      name: buyer.name,
+      stripeCustomerId: buyer.stripeCustomerId,
+    });
+
+    const intentParams = {
+      amountMinor: buyerTotalCents,
+      currency: "usd",
+      buyerId: req.userId,
+      sellerId: listing.sellerId,
+      listingId: listing.id,
+      quantity,
+      customerId,
+      metadata: {
+        commissionRate: String(quote.rate),
+        buyerFeeRate: String(quote.buyerFeeRate),
+        deliveryFeeUsd: String(safeDeliveryFee),
+        deliveryMethod: safeDeliveryMethod ?? "",
+        deliveryPickupCity: safePickupCity ?? "",
+        deliveryDestCity: shippingCity ?? "",
+        shippingName: shippingName ?? "",
+        shippingPhone: shippingPhone ?? "",
+        shippingEmail: shippingEmail ?? "",
+        shippingStreet: shippingStreet ?? "",
+        shippingCity: shippingCity ?? "",
+        shippingRegion: shippingRegion ?? "",
+        shippingZip: shippingZip ?? "",
+        shippingCountry: marketplaceCountry,
+        saveCard: saveCard === false || saveCard === "false" ? "0" : "1",
+      },
+    };
+    const payment = await createMarketPaymentIntent({
+      ...intentParams,
+      idempotencyKey: listingPaymentKey("intent", req.userId,
+        await checkoutAttempt(req.body.checkoutAttemptId, req.userId, listing.id), intentParams),
+    });
+
+    if (!payment.clientSecret || !payment.paymentIntentId) {
+      return res.status(503).json({ error: "PaymentIntent unavailable" });
+    }
+
+    const orderId = await recordListingPaymentIntent(payment.paymentIntentId, {
+      userId: req.userId,
+      listingId: listing.id,
+      requiresStripePayout,
+      sellerUserId: listing.sellerId,
+      type: "purchase",
+      amount: listingPriceUsd,
+      currency: "USD",
+      paymentMethod: "stripe",
+      paymentStatus: "pending",
+      orderStatus: "pending",
+      description: quantity > 1 ? `qty:${quantity}` : null,
+      commissionRate: quote.rate,
+      commissionAmount: quote.commissionAmount,
+      sellerEarnings: quote.sellerEarnings,
+      buyerFeeRate: quote.buyerFeeRate,
+      buyerFeeAmount: quote.buyerFeeAmount,
+      deliveryFeeUsd: safeDeliveryFee > 0 ? safeDeliveryFee : null,
+      ...handoffFields(safeDeliveryMethod,req.body),
+      deliveryMethod: safeDeliveryMethod,
+      deliveryType: safeDeliveryMethod === "pickup" ? "pickup" : "delivery",
+      deliveryPickupCity: safePickupCity,
+      deliveryDestCity: shippingCity ?? null,
+      buyerTotal: buyerTotalUsd,
+      listingCurrency,
+      listingPriceOriginal: listing.price,
+      listingCountry: marketplaceCountry,
+      shippingName: shippingName ?? null,
+      shippingPhone: shippingPhone ?? null,
+      shippingEmail: shippingEmail ?? null,
+      shippingStreet: shippingStreet ?? null,
+      shippingCity: shippingCity ?? null,
+      shippingRegion: shippingRegion ?? null,
+      shippingZip: shippingZip ?? null,
+      shippingCountry: marketplaceCountry,
+    });
+
+    const publishableKey = await getStripePublishableKey();
+    return res.json({
+      clientSecret: payment.clientSecret,
+      paymentIntentId: payment.paymentIntentId,
+      orderId,
+      publishableKey,
+      uiMode: "payment_sheet",
+      capabilities,
+      flexaModule: "market",
+    });
+  } catch (err) {
+    logger.error({ err }, "stripe/payment-intent error");
+    return res.status(500).json({ error: "Failed to create payment intent" });
+  }
+});
+
+// Order details may be unavailable before settlement. Expose just the
+// authenticated buyer's own listing payment state, without shipping details.
+router.get("/stripe/checkout/order-status/:id", requireAuth, async (req: any, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id <= 0) return res.status(400).json({ error: "Invalid order" });
+  const [row] = await db.select({
+    orderId: transactionsTable.id,
+    listingId: transactionsTable.listingId,
+    paymentStatus: transactionsTable.paymentStatus,
+  }).from(transactionsTable).where(and(
+    eq(transactionsTable.id, id),
+    eq(transactionsTable.userId, req.userId),
+    eq(transactionsTable.type, "purchase"),
+    eq(transactionsTable.paymentMethod, "stripe"),
+  )).limit(1);
+  if (!row?.listingId) return res.status(404).json({ error: "Order not found" });
+  return res.set("Cache-Control", "no-store").json(row);
 });
 
 /**
@@ -292,16 +971,66 @@ router.get("/stripe/checkout/session", requireAuth, async (req: any, res) => {
       }
     }
 
+    const buyerUserId = Number(session.metadata?.buyerUserId || session.client_reference_id || 0);
+    const isOwner =
+      (buyerUserId > 0 && buyerUserId === req.userId)
+      || (session.metadata?.userId && Number(session.metadata.userId) === req.userId);
+    if (!isOwner && !req.user?.isAdmin && !req.user?.isSuperAdmin) {
+      // Avoid leaking whether the session exists to non-owners.
+      return res.status(404).json({ error: "Session not found" });
+    }
+
     const [tx] = await db
       .select()
       .from(transactionsTable)
       .where(eq(transactionsTable.stripeCheckoutSessionId, session_id));
 
+    if (tx && tx.userId !== req.userId && !req.user?.isAdmin && !req.user?.isSuperAdmin) {
+      return res.status(404).json({ error: "Session not found" });
+    }
+
+    const paymentIntent = session.payment_intent;
+    const paymentIntentStatus =
+      typeof paymentIntent === "object" && paymentIntent && "status" in paymentIntent
+        ? paymentIntent.status
+        : null;
+
+    const paymentState = mapStripeCheckoutPaymentState({
+      sessionStatus: session.status,
+      paymentStatus: session.payment_status,
+      paymentIntentStatus,
+      transactionPaymentStatus: tx?.paymentStatus,
+    });
+
+    // Owner-scoped summary only — do not dump full shipping street/phone/email here.
+    const safeTx = tx
+      ? {
+          id: tx.id,
+          paymentStatus: tx.paymentStatus,
+          orderStatus: tx.orderStatus,
+          amount: tx.amount,
+          currency: tx.currency,
+          listingId: tx.listingId,
+          buyerTotal: tx.buyerTotal,
+          deliveryFeeUsd: tx.deliveryFeeUsd,
+          shippingName: tx.shippingName,
+          sellerUserId: tx.sellerUserId,
+        }
+      : null;
+
+    const listingIdFromMeta = session.metadata?.listingId ? Number(session.metadata.listingId) : null;
+
     return res.json({
       status: session.payment_status,
+      paymentState,
+      sessionStatus: session.status,
+      paymentIntentStatus,
       amount: (session.amount_total ?? 0) / 100,
       currency: session.currency,
-      transaction: tx ?? null,
+      listingId: tx?.listingId ?? (Number.isFinite(listingIdFromMeta) ? listingIdFromMeta : null),
+      quantity: parseCheckoutQuantity(session.metadata?.quantity),
+      buyerUserId: buyerUserId > 0 ? buyerUserId : null,
+      transaction: safeTx,
     });
   } catch (err) {
     logger.error({ err }, "stripe/checkout/session error");
@@ -575,7 +1304,12 @@ export async function stripeWebhookHandler(req: Request, res: Response): Promise
 async function handleStripeEvent(event: Stripe.Event): Promise<void> {
   logger.info({ type: event.type }, "Processing Stripe event");
 
+  const { handleDigitalChatStripeEvent } = await import("../lib/digitalChatPayment");
+  if (await handleDigitalChatStripeEvent(event)) return;
+
+  if (await syncWebPlan(event)) return;
   switch (event.type) {
+    case "checkout.session.async_payment_succeeded":
     case "checkout.session.completed": {
       const session = event.data.object as Stripe.Checkout.Session;
       await handleCheckoutCompleted(session);
@@ -597,6 +1331,16 @@ async function handleStripeEvent(event: Stripe.Event): Promise<void> {
       await handlePaymentIntentFailed(pi);
       break;
     }
+    case "payment_intent.canceled": {
+      const pi = event.data.object as Stripe.PaymentIntent;
+      await handlePaymentIntentCanceled(pi);
+      break;
+    }
+    case "payment_intent.processing": {
+      const pi = event.data.object as Stripe.PaymentIntent;
+      await handlePaymentIntentProcessing(pi);
+      break;
+    }
     case "account.updated": {
       const account = event.data.object as Stripe.Account;
       await handleAccountUpdated(account);
@@ -615,7 +1359,12 @@ async function handleStripeEvent(event: Stripe.Event): Promise<void> {
     case "charge.refunded": {
       const charge = event.data.object as Stripe.Charge;
       const refunds = charge.refunds?.data ?? [];
-      for (const refund of refunds) await reconcileStripeRefund(refund);
+      for (const refund of refunds) {
+        await reconcileStripeRefund(refund);
+        await reconcileAutoPartsRefund(refund);
+      }
+      await reconcileRestaurantRefundFromCharge(charge);
+      await reconcileBookingRefundFromCharge(charge);
       break;
     }
     case "refund.created":
@@ -626,6 +1375,10 @@ async function handleStripeEvent(event: Stripe.Event): Promise<void> {
       // refund ledger and aggregate payment status. It never changes wallets,
       // escrow, transfers, or seller balances.
       await reconcileStripeRefund(refund);
+      if (event.type !== "refund.failed") {
+        await reconcileRestaurantRefundFromRefund(refund);
+        await reconcileAutoPartsRefund(refund);
+      }
       break;
     }
     case "invoice.paid": {
@@ -713,7 +1466,7 @@ async function handleDisputeCreated(dispute: Stripe.Dispute): Promise<void> {
     `);
     const claimed = userId ? await tx.execute(sql`
       UPDATE chargebacks
-      SET wallet_deducted = true, user_restricted = true, user_id = COALESCE(user_id, ${userId})
+      SET wallet_deducted = true, user_id = COALESCE(user_id, ${userId})
       WHERE stripe_dispute_id = ${dispute.id}
         AND wallet_deducted = false
       RETURNING id
@@ -727,10 +1480,6 @@ async function handleDisputeCreated(dispute: Stripe.Dispute): Promise<void> {
       }).where(eq(transactionsTable.id, linkedTransaction.id));
     }
     if (userId && claimed.rows.length) {
-      const userState = await tx.execute(sql`
-        SELECT is_restricted, restriction_reason FROM users WHERE id = ${userId} FOR UPDATE
-      `);
-      const wasRestricted = Boolean((userState.rows[0] as any)?.is_restricted);
       const walletResult = await tx.execute(sql`
         SELECT balance_usd FROM promo_wallets WHERE user_id = ${userId} FOR UPDATE
       `);
@@ -757,25 +1506,27 @@ async function handleDisputeCreated(dispute: Stripe.Dispute): Promise<void> {
             outstanding_debt_usd = ${outstandingDebtUsd}
         WHERE stripe_dispute_id = ${dispute.id}
       `);
-      if (!wasRestricted) {
-        await tx.execute(sql`
-          UPDATE users SET is_restricted = true,
-            restriction_reason = ${"Chargeback dispute ouvè: " + dispute.id}
-          WHERE id = ${userId}
-        `);
-        await tx.execute(sql`
-          UPDATE chargebacks SET restriction_applied = true
-          WHERE stripe_dispute_id = ${dispute.id}
-        `);
-      }
+      // A dispute is not a proven violation. Keep the financial hold/recovery
+      // above, but only flag the account for human review. Preserve any manual block.
+      await tx.execute(sql`
+        UPDATE users SET is_flagged = true,
+          flag_reason = COALESCE(NULLIF(flag_reason, ''), ${"Open Stripe payment dispute " + dispute.id + " — admin review required"})
+        WHERE id = ${userId} AND is_banned = false AND is_restricted = false
+      `);
       await tx.insert(notificationsTable).values({
         userId, actorId: userId, type: "system_alert",
-        message: `⚠️ Yon dispute chajbak ouvè sou kont ou pou $${amountUsd.toFixed(2)}. Kont ou sispann tanporèman. Kontakte sipò.`,
+        message: `⚠️ Yon dispute chajbak ouvè sou kont ou pou $${amountUsd.toFixed(2)}. Ekip sipò a ap revize dosye a. Kontakte sipò si ou bezwen asistans.`,
       });
     }
   });
 
-  logger.warn({ disputeId: dispute.id, userId, amountUsd, chargeId }, "Stripe chargeback dispute created — wallet deducted, user restricted");
+  if (userId != null) {
+    await createFraudAlert(userId, "chargeback_review", "high",
+      "Payment dispute — admin review required",
+      "A Stripe payment dispute opened. Financial recovery protections remain active; no automatic account restriction was applied.",
+      { disputeId: dispute.id, amountUsd });
+  }
+  logger.warn({ disputeId: dispute.id, userId, amountUsd, chargeId }, "Stripe chargeback dispute created — financial recovery recorded, account review requested");
 }
 
 async function handleDisputeClosed(dispute: Stripe.Dispute): Promise<void> {
@@ -1179,8 +1930,12 @@ export async function handleCheckoutCompleted(session: Stripe.Checkout.Session):
   // ── Standard listing purchase ────────────────────────────────────────────
   const listingId = meta.listingId ? Number(meta.listingId) : null;
   const [pendingPurchase] = await db.select().from(transactionsTable)
-    .where(eq(transactionsTable.stripeCheckoutSessionId, sessionId));
+    .where(eq(transactionsTable.stripeCheckoutSessionId, sessionId))
+    .orderBy(transactionsTable.id).limit(1);
   if (!pendingPurchase) {
+    if (listingId && meta.buyerUserId) {
+      throw new Error("Paid listing session is awaiting its local order");
+    }
     logger.warn({ sessionId }, "Stripe standard order: transaction not found");
     return;
   }
@@ -1205,37 +1960,8 @@ export async function handleCheckoutCompleted(session: Stripe.Checkout.Session):
   // Update pending transaction → completed.
   // WHERE paymentStatus='pending' is the idempotency gate: duplicate webhook retries
   // find the row already 'completed' so .returning() yields nothing → early return.
-  const [updatedTx] = await db
-    .update(transactionsTable)
-    .set({
-      paymentStatus: "completed",
-      orderStatus: "ready_to_ship",
-      stripePaymentIntentId: paymentIntentId,
-      paymentRef: sessionId,
-      stripeVerifiedAmountCents: session.amount_total ?? 0,
-      stripeVerifiedStatus: session.payment_status === "paid" ? "paid" : session.payment_status,
-      stripeVerifiedCurrency: (session.currency ?? "usd").toUpperCase(),
-      stripeVerifiedAt: new Date(),
-    })
-    .where(and(
-      eq(transactionsTable.stripeCheckoutSessionId, sessionId),
-      eq(transactionsTable.paymentStatus, "pending"),
-    ))
-    .returning();
-
-  if (!updatedTx) {
-    logger.warn({ sessionId }, "Stripe standard order: transaction already processed or not found — skipping (idempotent)");
-    return;
-  }
-
-  // Decrement stock (or mark sold if single-item / stock exhausted)
-  if (listingId) {
-    const [existing] = await db.select().from(listingsTable).where(eq(listingsTable.id, listingId));
-    if (existing) {
-      const update = decrementStock(existing);
-      await db.update(listingsTable).set(update).where(eq(listingsTable.id, listingId));
-    }
-  }
+  const updatedTx = await settleListingCheckout(pendingPurchase.id, listingId, session, paymentIntentId);
+  if (!updatedTx) return;
 
   // Notify buyer: order confirmed
   const buyerUserId = meta.buyerUserId ? Number(meta.buyerUserId) : null;
@@ -1272,12 +1998,6 @@ export async function handleCheckoutCompleted(session: Stripe.Checkout.Session):
       referenceId: updatedTx.id,
     }).catch(() => {});
 
-    void sendPushToUser(sellerUserId, {
-      title: "🛍️ New Order Received!",
-      body: `You received a new order for "${listingId ? `listing #${listingId}` : "your product"}". Get the package ready! Payment is held until delivery is confirmed.`,
-      url: updatedTx ? `/orders/${updatedTx.id}` : "/sales",
-      tag: `new-order-${sessionId}`,
-    });
     void sendNewOrderAlertsForSeller(sellerUserId, {
       title: "🛍️ New Order Received!",
       body: "You received a new order. Get the package ready! Payment is held until delivery is confirmed.",
@@ -1330,7 +2050,7 @@ export async function handleCheckoutCompleted(session: Stripe.Checkout.Session):
             buyerName: buyerUser.name ?? "Achetè",
             orderId:   updatedTx.id,
             listingTitle,
-            amount:    Number(updatedTx.amount ?? 0),
+            amount:    Number(updatedTx.buyerTotal ?? updatedTx.amount),
             sellerName: sellerUser?.name ?? "Vandè",
           });
           await sendEmail({ to: buyerUser.email, ...tpl });
@@ -1390,6 +2110,51 @@ async function handleCheckoutExpired(session: Stripe.Checkout.Session): Promise<
 }
 
 async function handlePaymentIntentSucceeded(pi: Stripe.PaymentIntent): Promise<void> {
+  // Flexa Restaurant food orders (business-managed delivery — never Flexa Driver).
+  if (pi.metadata?.flexaModule === "restaurant") {
+    if (pi.metadata?.restaurantReservationId) {
+      const { markRestaurantReservationPaidFromStripe } = await import("../lib/restaurantStripe");
+      await markRestaurantReservationPaidFromStripe(pi.id, pi.amount_received || pi.amount, pi.currency);
+      return;
+    }
+    const { markRestaurantOrderPaidFromStripe } = await import("../lib/restaurantStripe");
+    await markRestaurantOrderPaidFromStripe(pi.id, pi.amount_received || pi.amount, pi.currency);
+    return;
+  }
+  // Séduire Beauty appointments
+  if (pi.metadata?.flexaModule === "beauty") {
+    const { markBeautyAppointmentPaidFromStripe } = await import("../lib/beautyStripe");
+    await markBeautyAppointmentPaidFromStripe(pi.id, pi.amount_received || pi.amount, pi.currency);
+    return;
+  }
+  // Flexa Autoparts orders (Haiti Livrezon / carrier / pickup)
+  if (pi.metadata?.flexaModule === "autoparts") {
+    const { markAutopartsOrderPaidFromStripe } = await import("../lib/autopartsStripe");
+    await markAutopartsOrderPaidFromStripe(pi.id, pi.amount_received, pi.currency);
+    return;
+  }
+  // Flexa Services bookings
+  if (pi.metadata?.flexaModule === "services") {
+    const { markServicesBookingPaidFromStripe } = await import("../lib/servicesStripe");
+    await markServicesBookingPaidFromStripe(pi.id, pi.amount_received || pi.amount, pi.currency);
+    return;
+  }
+  // Flexa Wholesale B2B quotation payments
+  if (pi.metadata?.flexaModule === "wholesale" || pi.metadata?.wholesalePaymentRequestId) {
+    const { markWholesalePaymentPaidFromStripe } = await import("../lib/wholesaleStripe");
+    await markWholesalePaymentPaidFromStripe(
+      pi.id,
+      pi.amount_received || pi.amount,
+      pi.currency,
+      pi.metadata?.wholesalePaymentRequestId,
+    );
+    return;
+  }
+  // Flexa Market core listing purchases (native PaymentSheet)
+  if (pi.metadata?.flexaModule === "market") {
+    await markMarketOrderPaidFromStripe(pi);
+    return;
+  }
   await db.transaction(async tx => {
     const [locked] = await tx.select().from(transactionsTable)
       .where(eq(transactionsTable.stripePaymentIntentId, pi.id))
@@ -1417,6 +2182,30 @@ async function handlePaymentIntentSucceeded(pi: Stripe.PaymentIntent): Promise<v
 }
 
 async function handlePaymentIntentFailed(pi: Stripe.PaymentIntent): Promise<void> {
+  if (pi.metadata?.flexaModule === "restaurant") {
+    const { markRestaurantOrderPaymentFailed } = await import("../lib/restaurantStripe");
+    await markRestaurantOrderPaymentFailed(pi.id);
+    return;
+  }
+  if (pi.metadata?.flexaModule === "beauty") {
+    const { markBeautyAppointmentPaymentFailed } = await import("../lib/beautyStripe");
+    await markBeautyAppointmentPaymentFailed(pi.id);
+    return;
+  }
+  if (pi.metadata?.flexaModule === "autoparts") {
+    const { markAutopartsOrderPaymentFailed } = await import("../lib/autopartsStripe");
+    await markAutopartsOrderPaymentFailed(pi.id);
+    return;
+  }
+  if (pi.metadata?.flexaModule === "services") {
+    const { markServicesBookingPaymentFailed } = await import("../lib/servicesStripe");
+    await markServicesBookingPaymentFailed(pi.id);
+    return;
+  }
+  if (pi.metadata?.flexaModule === "market") {
+    await markMarketOrderPaymentFailed(pi.id);
+    return;
+  }
   await db.transaction(async tx => {
     const [locked] = await tx.select().from(transactionsTable)
       .where(eq(transactionsTable.stripePaymentIntentId, pi.id))
@@ -1429,6 +2218,67 @@ async function handlePaymentIntentFailed(pi: Stripe.PaymentIntent): Promise<void
       stripeVerifiedCurrency: pi.currency.toUpperCase(),
       stripeVerifiedAt: new Date(),
     }).where(eq(transactionsTable.id, locked.id));
+  });
+}
+
+async function handlePaymentIntentCanceled(pi: Stripe.PaymentIntent): Promise<void> {
+  if (pi.metadata?.flexaModule === "restaurant") {
+    const { markRestaurantOrderPaymentCanceled } = await import("../lib/restaurantStripe");
+    await markRestaurantOrderPaymentCanceled(pi.id);
+  }
+}
+
+async function handlePaymentIntentProcessing(pi: Stripe.PaymentIntent): Promise<void> {
+  if (pi.metadata?.flexaModule === "restaurant") {
+    const { markRestaurantOrderPaymentProcessing } = await import("../lib/restaurantStripe");
+    await markRestaurantOrderPaymentProcessing(pi.id);
+  }
+}
+
+async function reconcileAutoPartsRefund(refund: Stripe.Refund) {
+  const piId = typeof refund.payment_intent === "string" ? refund.payment_intent : refund.payment_intent?.id;
+  if (!piId || refund.status !== "succeeded") return;
+  const { recordAutopartsRefund } = await import("../lib/autopartsStripe");
+  await recordAutopartsRefund(piId, refund.id, refund.amount, refund.currency);
+}
+
+async function reconcileBookingRefundFromCharge(charge: Stripe.Charge): Promise<void> {
+  if (!charge.refunded) return;
+  const piId = typeof charge.payment_intent === "string"
+    ? charge.payment_intent
+    : charge.payment_intent?.id ?? null;
+  if (!piId) return;
+  const { markBeautyAppointmentRefundedFromStripe } = await import("../lib/beautyStripe");
+  const { markServicesBookingRefundedFromStripe } = await import("../lib/servicesStripe");
+  await markBeautyAppointmentRefundedFromStripe(piId);
+  await markServicesBookingRefundedFromStripe(piId);
+}
+
+async function reconcileRestaurantRefundFromCharge(charge: Stripe.Charge): Promise<void> {
+  const piId = typeof charge.payment_intent === "string"
+    ? charge.payment_intent
+    : charge.payment_intent?.id ?? null;
+  if (!piId) return;
+  const amountRefunded = Number(charge.amount_refunded || 0);
+  const fullyRefunded = !!charge.refunded;
+  const { markRestaurantOrderRefundedFromStripe } = await import("../lib/restaurantStripe");
+  await markRestaurantOrderRefundedFromStripe(piId, { amountRefunded, fullyRefunded });
+}
+
+async function reconcileRestaurantRefundFromRefund(refund: Stripe.Refund): Promise<void> {
+  if (refund.status && refund.status !== "succeeded") return;
+  const piId = typeof refund.payment_intent === "string"
+    ? refund.payment_intent
+    : refund.payment_intent?.id ?? null;
+  if (!piId) return;
+  const { markRestaurantOrderRefundedFromStripe, markRestaurantReservationRefundedFromStripe } = await import("../lib/restaurantStripe");
+  if (refund.status === "succeeded" && refund.metadata?.reservationCancellationRefund === "true") {
+    await markRestaurantReservationRefundedFromStripe(piId);
+    return;
+  }
+  await markRestaurantOrderRefundedFromStripe(piId, {
+    amountRefunded: Number(refund.amount || 0),
+    fullyRefunded: false,
   });
 }
 

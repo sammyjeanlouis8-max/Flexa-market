@@ -1,0 +1,1010 @@
+{
+  "generatedAt": "2026-12-07T19:58:48.067856+00:00",
+  "batch": "API_BATCH_17",
+  "counts": {
+    "PASS": 100
+  },
+  "total": 100,
+  "results": [
+    {
+      "id": "GET /admin/agent-user-search",
+      "method": "GET",
+      "path": "/admin/agent-user-search",
+      "probedPath": "/admin/agent-user-search",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 89,
+      "notes": "{\"users\":[]}"
+    },
+    {
+      "id": "GET /admin/appeals/:id",
+      "method": "GET",
+      "path": "/admin/appeals/:id",
+      "probedPath": "/admin/appeals/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 84,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "GET /admin/audit-logs/:auditId",
+      "method": "GET",
+      "path": "/admin/audit-logs/:auditId",
+      "probedPath": "/admin/audit-logs/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 81,
+      "notes": "{\"error\":\"Audit entry not found\"}"
+    },
+    {
+      "id": "GET /admin/broadcast-sms-recipients",
+      "method": "GET",
+      "path": "/admin/broadcast-sms-recipients",
+      "probedPath": "/admin/broadcast-sms-recipients",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 206,
+      "notes": "{\"users\":[{\"id\":33,\"name\":\"Albertiny Rood Gulit Attignol\",\"phone\":\"+18493852736\",\"country\":\"Dominican Republic\"},{\"id\":58,\"name\":\"Alexandre izecson Atwood Neesk"
+    },
+    {
+      "id": "GET /admin/chargebacks",
+      "method": "GET",
+      "path": "/admin/chargebacks",
+      "probedPath": "/admin/chargebacks",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 155,
+      "notes": "[]"
+    },
+    {
+      "id": "GET /admin/chat/messages/:adminId",
+      "method": "GET",
+      "path": "/admin/chat/messages/:adminId",
+      "probedPath": "/admin/chat/messages/1",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 92,
+      "notes": "{\"other\":{\"id\":1,\"name\":\"Fanfan\",\"avatar\":\"\"},\"messages\":[]}"
+    },
+    {
+      "id": "GET /admin/chat/unread-count",
+      "method": "GET",
+      "path": "/admin/chat/unread-count",
+      "probedPath": "/admin/chat/unread-count",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 195,
+      "notes": "{\"count\":1}"
+    },
+    {
+      "id": "GET /admin/commission/buyer-fee",
+      "method": "GET",
+      "path": "/admin/commission/buyer-fee",
+      "probedPath": "/admin/commission/buyer-fee",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 70,
+      "notes": "{\"buyerFeeRate\":0.025,\"buyerFeePercent\":2.5,\"default\":0}"
+    },
+    {
+      "id": "GET /admin/commission/settings",
+      "method": "GET",
+      "path": "/admin/commission/settings",
+      "probedPath": "/admin/commission/settings",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 72,
+      "notes": "{\"rate\":0.07,\"minRate\":0.05,\"maxRate\":0.5}"
+    },
+    {
+      "id": "GET /admin/commission/summary",
+      "method": "GET",
+      "path": "/admin/commission/summary",
+      "probedPath": "/admin/commission/summary",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 84,
+      "notes": "{\"totals\":{\"orderCount\":58,\"gmv\":10900.5498046875,\"platformEarnings\":759.020263671875,\"sellerEarnings\":10141.5263671875},\"perSeller\":[{\"sellerId\":9,\"sellerName\""
+    },
+    {
+      "id": "GET /admin/delivery/applications",
+      "method": "GET",
+      "path": "/admin/delivery/applications",
+      "probedPath": "/admin/delivery/applications",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 209,
+      "notes": "{\"applications\":[{\"id\":4,\"userId\":3295,\"status\":\"approved\",\"firstName\":\"Audit84\",\"lastName\":\"Buyer\",\"city\":\"Port-au-Prince\",\"country\":\"Haiti\",\"vehicleType\":\"mot"
+    },
+    {
+      "id": "GET /admin/delivery/list",
+      "method": "GET",
+      "path": "/admin/delivery/list",
+      "probedPath": "/admin/delivery/list",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 84,
+      "notes": "{\"deliveries\":[{\"id\":29,\"status\":\"waiting\",\"deliveryMethod\":\"motorcycle\",\"country\":\"Haiti\",\"deliveryCity\":\"Port-au-Prince\",\"totalAmount\":null,\"currency\":\"USD\",\""
+    },
+    {
+      "id": "GET /admin/emergency/status",
+      "method": "GET",
+      "path": "/admin/emergency/status",
+      "probedPath": "/admin/emergency/status",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 81,
+      "notes": "{\"freezeBoosts\":false,\"freezePayouts\":false,\"freezeNewListings\":false,\"freezeLogins\":false,\"maintenanceMessage\":\"\",\"anyActive\":false}"
+    },
+    {
+      "id": "GET /admin/employer-verifications",
+      "method": "GET",
+      "path": "/admin/employer-verifications",
+      "probedPath": "/admin/employer-verifications",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 89,
+      "notes": "[]"
+    },
+    {
+      "id": "GET /admin/exchange-rate",
+      "method": "GET",
+      "path": "/admin/exchange-rate",
+      "probedPath": "/admin/exchange-rate",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 247,
+      "notes": "{\"rate\":138,\"spread\":2,\"displayRate\":140,\"cashoutRate\":134,\"dopRate\":60,\"htg\":{\"rate\":138,\"spread\":2,\"displayRate\":140,\"cashoutRate\":134},\"dop\":{\"rate\":60}}"
+    },
+    {
+      "id": "GET /admin/finance/export.csv",
+      "method": "GET",
+      "path": "/admin/finance/export.csv",
+      "probedPath": "/admin/finance/export.csv",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 86,
+      "notes": "id,createdAt,userId,listingId,type,amount,currency,paymentMethod,paymentStatus,orderStatus,paymentRef 73,2026-11-20T23:41:20.244Z,23,4,purchase,60,USD,stripe,pe"
+    },
+    {
+      "id": "GET /admin/flex-card",
+      "method": "GET",
+      "path": "/admin/flex-card",
+      "probedPath": "/admin/flex-card",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 134,
+      "notes": "{\"items\":[],\"total\":0,\"totalOutstandingUsd\":0}"
+    },
+    {
+      "id": "GET /admin/flex-card/:userId",
+      "method": "GET",
+      "path": "/admin/flex-card/:userId",
+      "probedPath": "/admin/flex-card/1",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 218,
+      "notes": "{\"blocked\":false,\"active\":null,\"debts\":[],\"repayments\":[]}"
+    },
+    {
+      "id": "GET /admin/fraud/alerts",
+      "method": "GET",
+      "path": "/admin/fraud/alerts",
+      "probedPath": "/admin/fraud/alerts",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 62,
+      "notes": "{\"alerts\":[],\"total\":0,\"page\":1,\"limit\":30}"
+    },
+    {
+      "id": "GET /admin/fraud/dashboard",
+      "method": "GET",
+      "path": "/admin/fraud/dashboard",
+      "probedPath": "/admin/fraud/dashboard",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 94,
+      "notes": "{\"stats\":{\"open_alerts\":0,\"critical_alerts\":0,\"high_alerts\":0,\"critical_users\":0,\"high_users\":0,\"medium_users\":0,\"flagged_users\":4,\"banned_users\":0,\"events_24h\""
+    },
+    {
+      "id": "GET /admin/fraud/user/:id",
+      "method": "GET",
+      "path": "/admin/fraud/user/:id",
+      "probedPath": "/admin/fraud/user/1",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 161,
+      "notes": "{\"user\":{\"id\":1,\"name\":\"Fanfan\",\"email\":\"[REDACTED_EMAIL]\",\"avatar\":\"\",\"country\":\"Haiti\",\"isBanned\":false,\"isFlagged\":false,\"isTrusted\":false,\"createdAt"
+    },
+    {
+      "id": "GET /admin/free-boost-quota",
+      "method": "GET",
+      "path": "/admin/free-boost-quota",
+      "probedPath": "/admin/free-boost-quota",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 70,
+      "notes": "{\"used\":0,\"limit\":null,\"isSuperAdmin\":true}"
+    },
+    {
+      "id": "GET /admin/global-search",
+      "method": "GET",
+      "path": "/admin/global-search",
+      "probedPath": "/admin/global-search",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 130,
+      "notes": "{\"error\":\"Query must be at least 2 characters\",\"results\":[]}"
+    },
+    {
+      "id": "GET /admin/jobs",
+      "method": "GET",
+      "path": "/admin/jobs",
+      "probedPath": "/admin/jobs",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 87,
+      "notes": "[]"
+    },
+    {
+      "id": "GET /admin/kyc",
+      "method": "GET",
+      "path": "/admin/kyc",
+      "probedPath": "/admin/kyc",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 73,
+      "notes": "{\"applications\":[],\"count\":0,\"documentsVisible\":true}"
+    },
+    {
+      "id": "GET /admin/kyc/:userId/documents",
+      "method": "GET",
+      "path": "/admin/kyc/:userId/documents",
+      "probedPath": "/admin/kyc/1/documents",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 221,
+      "notes": "{\"userId\":1,\"status\":\"not_submitted\",\"documentType\":null,\"documentUrl\":null,\"selfieUrl\":null,\"submittedAt\":null}"
+    },
+    {
+      "id": "GET /admin/loans/:id/installments",
+      "method": "GET",
+      "path": "/admin/loans/:id/installments",
+      "probedPath": "/admin/loans/1/installments",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 146,
+      "notes": "{\"installments\":[]}"
+    },
+    {
+      "id": "GET /admin/logs/export.csv",
+      "method": "GET",
+      "path": "/admin/logs/export.csv",
+      "probedPath": "/admin/logs/export.csv",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 154,
+      "notes": "id,createdAt,adminId,adminName,action,targetType,targetId,details 190,2026-12-07T19:58:36.804Z,1,Fanfan,finance_csv_export,transactions,,days=30; rows=7 189,202"
+    },
+    {
+      "id": "GET /admin/me",
+      "method": "GET",
+      "path": "/admin/me",
+      "probedPath": "/admin/me",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 77,
+      "notes": "{\"id\":1,\"name\":\"Fanfan\",\"email\":\"[REDACTED_EMAIL]\",\"role\":\"superadmin\",\"scopeLevel\":\"Super Admin\",\"scopeCountry\":null,\"scopeCountries\":null,\"scopeDepart"
+    },
+    {
+      "id": "GET /admin/moderation",
+      "method": "GET",
+      "path": "/admin/moderation",
+      "probedPath": "/admin/moderation",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 74,
+      "notes": "[{\"id\":164,\"kind\":\"listing\",\"title\":\"Tester\",\"description\":\"Rerbuve7ve7d dv d7 f t8 t y\\nTry e6 e. 7rrrb\",\"price\":250,\"category\":\"Beauty & Health\",\"images\":[\"/a"
+    },
+    {
+      "id": "GET /admin/moderation/overview",
+      "method": "GET",
+      "path": "/admin/moderation/overview",
+      "probedPath": "/admin/moderation/overview",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 200,
+      "notes": "{\"pendingReviews\":1,\"approvedToday\":0,\"rejectedToday\":0,\"userReports\":0,\"activeDisputes\":0,\"flaggedContent\":4,\"tabCounts\":{\"all\":9,\"products\":1,\"videos\":0,\"repo"
+    },
+    {
+      "id": "GET /admin/music/jamendo/search",
+      "method": "GET",
+      "path": "/admin/music/jamendo/search",
+      "probedPath": "/admin/music/jamendo/search",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 210,
+      "notes": "{\"results\":[]}"
+    },
+    {
+      "id": "GET /admin/music/pixabay/search",
+      "method": "GET",
+      "path": "/admin/music/pixabay/search",
+      "probedPath": "/admin/music/pixabay/search",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 692,
+      "notes": "{\"results\":[],\"note\":\"API mizik Pixabay limite \u2014 itilize Jamendo pou mizik gratis.\"}"
+    },
+    {
+      "id": "GET /admin/notifications/feed",
+      "method": "GET",
+      "path": "/admin/notifications/feed",
+      "probedPath": "/admin/notifications/feed",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 215,
+      "notes": "{\"items\":[{\"id\":191,\"title\":\"audit_csv_export\",\"body\":\"days=30; rows=30\",\"createdAt\":\"2026-12-07T19:58:38.343Z\",\"href\":\"/admin/security\"},{\"id\":190,\"title\":\"fin"
+    },
+    {
+      "id": "GET /admin/orders-overview",
+      "method": "GET",
+      "path": "/admin/orders-overview",
+      "probedPath": "/admin/orders-overview",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 103,
+      "notes": "[{\"id\":73,\"orderRef\":\"BZH-000073\",\"orderStatus\":\"pending\",\"amount\":60,\"paymentMethod\":\"stripe\",\"listingCountry\":\"USA\",\"driverName\":null,\"driverPhone\":null,\"deli"
+    },
+    {
+      "id": "GET /admin/payment-providers",
+      "method": "GET",
+      "path": "/admin/payment-providers",
+      "probedPath": "/admin/payment-providers",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 219,
+      "notes": "{\"stripe\":{\"enabled\":false,\"mode\":\"test\",\"publishableKey\":\"\",\"secretKey\":\"\",\"secretKeySet\":false,\"webhookSecret\":\"\",\"webhookSecretSet\":false},\"moncash\":{\"enable"
+    },
+    {
+      "id": "GET /admin/platform-fees",
+      "method": "GET",
+      "path": "/admin/platform-fees",
+      "probedPath": "/admin/platform-fees",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 75,
+      "notes": "{\"transfer_fee_pct\":0.05,\"recharge_fee_pct\":0.02,\"music_platform_fee_pct\":0.2,\"delivery_platform_fee_pct\":0.2,\"sub_price_standard\":15,\"sub_price_premium\":30,\"su"
+    },
+    {
+      "id": "GET /admin/platform-revenue",
+      "method": "GET",
+      "path": "/admin/platform-revenue",
+      "probedPath": "/admin/platform-revenue",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 130,
+      "notes": "{\"period\":\"all\",\"summary\":{\"totalRevenue\":2754.13,\"rechargeFees\":0.27,\"totalRechargeRevenue\":0.27,\"merchantCommission\":759.02,\"boostRevenue\":1184.47,\"subscripti"
+    },
+    {
+      "id": "GET /admin/platform-revenue/monthly",
+      "method": "GET",
+      "path": "/admin/platform-revenue/monthly",
+      "probedPath": "/admin/platform-revenue/monthly",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 85,
+      "notes": "{\"year\":2026,\"grandTotal\":2752.23,\"months\":[{\"month\":\"2026-01\",\"totalRevenue\":0,\"boostRevenue\":0,\"merchantCommission\":0,\"rechargeFees\":0,\"subscriptionRevenue\":0"
+    },
+    {
+      "id": "GET /admin/referral/settings",
+      "method": "GET",
+      "path": "/admin/referral/settings",
+      "probedPath": "/admin/referral/settings",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 129,
+      "notes": "{\"referralOfNetPct\":0.05,\"minPayoutMinor\":500,\"validationDays\":14,\"payoutMethods\":\"stripe,fm_card\",\"countryAllowlist\":\"\",\"requirePayoutApproval\":false}"
+    },
+    {
+      "id": "GET /admin/referrals/stats",
+      "method": "GET",
+      "path": "/admin/referrals/stats",
+      "probedPath": "/admin/referrals/stats",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 84,
+      "notes": "{\"total\":5,\"flagged\":1,\"totalPoints\":40}"
+    },
+    {
+      "id": "GET /admin/restaurants",
+      "method": "GET",
+      "path": "/admin/restaurants",
+      "probedPath": "/admin/restaurants",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 87,
+      "notes": "{\"restaurants\":[{\"id\":2,\"ownerId\":3812,\"businessType\":\"traditional\",\"name\":\"QA-ISO-1796469102 Kitchen\",\"slug\":null,\"description\":\"Isolated QA restaurant \u2014 do no"
+    },
+    {
+      "id": "GET /admin/restaurants/countries/:countryCode/jurisdictions",
+      "method": "GET",
+      "path": "/admin/restaurants/countries/:countryCode/jurisdictions",
+      "probedPath": "/admin/restaurants/countries/1/jurisdictions",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 70,
+      "notes": "{\"jurisdictions\":[]}"
+    },
+    {
+      "id": "GET /admin/restaurants/countries/:countryCode/requirements",
+      "method": "GET",
+      "path": "/admin/restaurants/countries/:countryCode/requirements",
+      "probedPath": "/admin/restaurants/countries/1/requirements",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 165,
+      "notes": "{\"requirements\":[]}"
+    },
+    {
+      "id": "GET /admin/scope-options",
+      "method": "GET",
+      "path": "/admin/scope-options",
+      "probedPath": "/admin/scope-options",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 75,
+      "notes": "[{\"country\":\"Haiti\",\"departments\":[\"Ouest\",\"Nord\",\"Nord-Est\",\"Nord-Ouest\",\"Artibonite\",\"Centre\",\"Sud\",\"Grand'Anse\",\"Sud-Est\",\"Nippes\"],\"citiesByDept\":{\"Ouest\":["
+    },
+    {
+      "id": "GET /admin/seller-identity/pending",
+      "method": "GET",
+      "path": "/admin/seller-identity/pending",
+      "probedPath": "/admin/seller-identity/pending",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 94,
+      "notes": "{\"profiles\":[]}"
+    },
+    {
+      "id": "GET /admin/seller-payouts/stats",
+      "method": "GET",
+      "path": "/admin/seller-payouts/stats",
+      "probedPath": "/admin/seller-payouts/stats",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 78,
+      "notes": "{\"totalPending\":0,\"totalPaid\":0,\"pendingAmount\":0,\"paidAmount\":0,\"totalCommission\":0}"
+    },
+    {
+      "id": "GET /admin/stats/online",
+      "method": "GET",
+      "path": "/admin/stats/online",
+      "probedPath": "/admin/stats/online",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 80,
+      "notes": "{\"onlineUsers\":1,\"definition\":\"Authenticated users with an active presence heartbeat (not anonymous visitors)\",\"refreshedAt\":\"2026-12-07T19:58:41.311Z\"}"
+    },
+    {
+      "id": "GET /admin/stripe-transactions",
+      "method": "GET",
+      "path": "/admin/stripe-transactions",
+      "probedPath": "/admin/stripe-transactions",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 937,
+      "notes": "{\"metrics\":{\"grossCents\":400,\"successfulCents\":400,\"refundedCents\":0,\"netCents\":400,\"totalCount\":14,\"sellerEarningsCents\":279,\"flexaRevenueCents\":23,\"awaitingSe"
+    },
+    {
+      "id": "GET /admin/stripe-transactions/:id",
+      "method": "GET",
+      "path": "/admin/stripe-transactions/:id",
+      "probedPath": "/admin/stripe-transactions/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 68,
+      "notes": "{\"error\":\"Stripe transaction not found\"}"
+    },
+    {
+      "id": "GET /admin/stripe/transactions",
+      "method": "GET",
+      "path": "/admin/stripe/transactions",
+      "probedPath": "/admin/stripe/transactions",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 73,
+      "notes": "{\"transactions\":[{\"id\":73,\"userId\":23,\"listingId\":4,\"type\":\"purchase\",\"amount\":60,\"currency\":\"USD\",\"paymentMethod\":\"stripe\",\"paymentStatus\":\"pending\",\"paymentRe"
+    },
+    {
+      "id": "GET /admin/stripe/vendors",
+      "method": "GET",
+      "path": "/admin/stripe/vendors",
+      "probedPath": "/admin/stripe/vendors",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 73,
+      "notes": "[{\"id\":3815,\"name\":\"QA Driver 9bb2\",\"email\":\"[REDACTED_EMAIL]\",\"country\":\"Haiti\",\"stripeAccountId\":null,\"stripeAccountStatus\":\"not_connec"
+    },
+    {
+      "id": "GET /admin/support/threads/:id/export",
+      "method": "GET",
+      "path": "/admin/support/threads/:id/export",
+      "probedPath": "/admin/support/threads/1/export",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 108,
+      "notes": "\"id\",\"sent_at\",\"sender\",\"role\",\"content\" \"2\",\"2026-05-21T00:24:25.695Z\",\"Fanfan\",\"user\",\"onjour mw se youn nan super admin yo koman mw ka ede yon moun reset pas"
+    },
+    {
+      "id": "GET /admin/system-health",
+      "method": "GET",
+      "path": "/admin/system-health",
+      "probedPath": "/admin/system-health",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 136,
+      "notes": "{\"status\":\"ok\",\"generatedAt\":\"2026-12-07T19:58:42.723Z\",\"latencyMs\":48,\"onlineUsers\":1,\"activeSockets\":0,\"queues\":{\"openReports\":0,\"pendingBoosts\":1,\"openAppeal"
+    },
+    {
+      "id": "GET /admin/tv/broadcast/viewers",
+      "method": "GET",
+      "path": "/admin/tv/broadcast/viewers",
+      "probedPath": "/admin/tv/broadcast/viewers",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 66,
+      "notes": "{\"viewerCount\":0,\"state\":\"stopped\"}"
+    },
+    {
+      "id": "GET /admin/users/:id",
+      "method": "GET",
+      "path": "/admin/users/:id",
+      "probedPath": "/admin/users/1",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 127,
+      "notes": "{\"user\":{\"id\":1,\"name\":\"Fanfan\",\"email\":\"[REDACTED_EMAIL]\",\"phone\":\"+50936000001\",\"avatar\":\"\",\"country\":\"Haiti\",\"location\":\"West Palm Beach\",\"state\":\"Fl"
+    },
+    {
+      "id": "GET /admin/users/:id/activity",
+      "method": "GET",
+      "path": "/admin/users/:id/activity",
+      "probedPath": "/admin/users/1/activity",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 237,
+      "notes": "{\"user\":{\"id\":1,\"name\":\"Fanfan\",\"email\":\"[REDACTED_EMAIL]\",\"eulaAcceptedAt\":\"2026-12-07T19:58:34.852Z\",\"eulaVersion\":\"2025-05-01\",\"phone\":\"+50936000001\""
+    },
+    {
+      "id": "GET /admin/users/:id/admin-audit",
+      "method": "GET",
+      "path": "/admin/users/:id/admin-audit",
+      "probedPath": "/admin/users/1/admin-audit",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 122,
+      "notes": "{\"adminId\":\"ADM-0001\",\"name\":\"Fanfan\",\"role\":\"superadmin\",\"auditLogs\":[{\"id\":191,\"adminId\":1,\"action\":\"audit_csv_export\",\"targetType\":\"admin_logs\",\"targetId\":nu"
+    },
+    {
+      "id": "GET /admin/users/:id/devices",
+      "method": "GET",
+      "path": "/admin/users/:id/devices",
+      "probedPath": "/admin/users/1/devices",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 97,
+      "notes": "{\"user\":{\"id\":1,\"name\":\"Fanfan\",\"displayId\":\"FM-1\",\"isSystemAccount\":false},\"totals\":{\"knownDevices\":6,\"devicesWithActiveSessions\":0,\"activeSessions\":0},\"knownD"
+    },
+    {
+      "id": "GET /admin/users/:id/loan-status",
+      "method": "GET",
+      "path": "/admin/users/:id/loan-status",
+      "probedPath": "/admin/users/1/loan-status",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 81,
+      "notes": "{\"blocked\":false,\"status\":null,\"amountOwed\":0,\"history\":[]}"
+    },
+    {
+      "id": "GET /admin/users/:id/security",
+      "method": "GET",
+      "path": "/admin/users/:id/security",
+      "probedPath": "/admin/users/1/security",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 111,
+      "notes": "{\"registrationIp\":null,\"isTrusted\":false,\"phone\":\"+50936000001\",\"location\":\"West Palm Beach\",\"latitude\":26.781788,\"longitude\":-80.08521,\"lastSeenAt\":\"2026-12-07"
+    },
+    {
+      "id": "GET /admin/wallet-monitor/:userId/transactions",
+      "method": "GET",
+      "path": "/admin/wallet-monitor/:userId/transactions",
+      "probedPath": "/admin/wallet-monitor/1/transactions",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 98,
+      "notes": "{\"transactions\":[{\"id\":2152,\"type\":\"vendor_subscription\",\"amount_usd\":-15,\"description\":\"[Real] Renouv\u00e8lman ab\u00f2nman Standard \u2014 mwa\",\"created_at\":\"2026-12-06 02:"
+    },
+    {
+      "id": "GET /auth/detect-country",
+      "method": "GET",
+      "path": "/auth/detect-country",
+      "probedPath": "/auth/detect-country",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 67,
+      "notes": "{\"country\":\"USA\",\"city\":\"Ashburn\",\"region\":\"Virginia\",\"detectedCountry\":\"United States\",\"detected\":true,\"isVpnOrProxy\":true}"
+    },
+    {
+      "id": "GET /autoparts/admin/audit",
+      "method": "GET",
+      "path": "/autoparts/admin/audit",
+      "probedPath": "/autoparts/admin/audit",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 81,
+      "notes": "{\"logs\":[{\"id\":6,\"actorId\":2,\"action\":\"conversation_started\",\"entityType\":\"listing\",\"entityId\":1,\"meta\":{\"storeId\":1,\"sellerId\":3812,\"conversationId\":82},\"creat"
+    },
+    {
+      "id": "GET /autoparts/admin/catalog",
+      "method": "GET",
+      "path": "/autoparts/admin/catalog",
+      "probedPath": "/autoparts/admin/catalog",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 80,
+      "notes": "{\"products\":[]}"
+    },
+    {
+      "id": "GET /autoparts/admin/metrics",
+      "method": "GET",
+      "path": "/autoparts/admin/metrics",
+      "probedPath": "/autoparts/admin/metrics",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 85,
+      "notes": "{\"stores\":{\"total\":1,\"approved\":1,\"submitted\":0,\"suspended\":0},\"listings\":{\"total\":2,\"published\":1},\"catalog\":{\"total\":0,\"unverified\":0},\"publicLaunch\":true,\"st"
+    },
+    {
+      "id": "GET /autoparts/admin/reports",
+      "method": "GET",
+      "path": "/autoparts/admin/reports",
+      "probedPath": "/autoparts/admin/reports",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 92,
+      "notes": "{\"reports\":[]}"
+    },
+    {
+      "id": "GET /autoparts/admin/stores",
+      "method": "GET",
+      "path": "/autoparts/admin/stores",
+      "probedPath": "/autoparts/admin/stores",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 75,
+      "notes": "{\"stores\":[{\"id\":1,\"ownerId\":3812,\"name\":\"QA-ISO-1796467899 Auto\",\"slug\":\"qa-iso-1796467899-auto\",\"description\":\"\",\"businessType\":\"parts_shop\",\"legalName\":null,"
+    },
+    {
+      "id": "GET /autoparts/center/:storeId/revenue",
+      "method": "GET",
+      "path": "/autoparts/center/:storeId/revenue",
+      "probedPath": "/autoparts/center/1/revenue",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 110,
+      "notes": "{\"currency\":\"HTG\",\"from\":\"2026-11-07T19:58:44.240Z\",\"to\":\"2026-12-07T19:58:44.240Z\",\"totalMinor\":0,\"total\":0,\"breakdown\":{\"collectedMinor\":0,\"collected\":0,\"outs"
+    },
+    {
+      "id": "GET /autoparts/fitment/vehicles",
+      "method": "GET",
+      "path": "/autoparts/fitment/vehicles",
+      "probedPath": "/autoparts/fitment/vehicles",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 67,
+      "notes": "{\"makes\":[],\"modelsByMake\":{},\"yearsByMakeModel\":{},\"source\":\"seller_confirmed_fitment\",\"note\":\"Only seller-confirmed (verified) fitment rows. AI suggestions ar"
+    },
+    {
+      "id": "GET /autoparts/launch",
+      "method": "GET",
+      "path": "/autoparts/launch",
+      "probedPath": "/autoparts/launch",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 70,
+      "notes": "{\"publicLaunch\":true,\"module\":\"autoparts\",\"subscription\":{\"freeTrialDays\":30,\"paymentGraceDays\":7,\"freeTrialStartsOn\":\"first_eligible_listing_publish\",\"authoriz"
+    },
+    {
+      "id": "GET /autoparts/listings/:id",
+      "method": "GET",
+      "path": "/autoparts/listings/:id",
+      "probedPath": "/autoparts/listings/1",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 87,
+      "notes": "{\"code\":\"COUNTRY_REQUIRED\",\"error\":\"Select a marketplace country.\"}"
+    },
+    {
+      "id": "GET /autoparts/listings/:id/fitment",
+      "method": "GET",
+      "path": "/autoparts/listings/:id/fitment",
+      "probedPath": "/autoparts/listings/1/fitment",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 77,
+      "notes": "{\"fitment\":[],\"note\":\"No catalog product linked \u2014 seller has not published structured fitment.\"}"
+    },
+    {
+      "id": "GET /autoparts/listings/me",
+      "method": "GET",
+      "path": "/autoparts/listings/me",
+      "probedPath": "/autoparts/listings/me",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 161,
+      "notes": "{\"store\":null,\"listings\":[]}"
+    },
+    {
+      "id": "GET /autoparts/orders/:id",
+      "method": "GET",
+      "path": "/autoparts/orders/:id",
+      "probedPath": "/autoparts/orders/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 71,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "GET /autoparts/orders/me",
+      "method": "GET",
+      "path": "/autoparts/orders/me",
+      "probedPath": "/autoparts/orders/me",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 57,
+      "notes": "{\"orders\":[]}"
+    },
+    {
+      "id": "GET /autoparts/orders/store",
+      "method": "GET",
+      "path": "/autoparts/orders/store",
+      "probedPath": "/autoparts/orders/store",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 140,
+      "notes": "{\"error\":\"Store not found\"}"
+    },
+    {
+      "id": "GET /autoparts/part-requests",
+      "method": "GET",
+      "path": "/autoparts/part-requests",
+      "probedPath": "/autoparts/part-requests",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 80,
+      "notes": "{\"requests\":[],\"country\":\"Haiti\"}"
+    },
+    {
+      "id": "GET /autoparts/part-requests/:id/offers",
+      "method": "GET",
+      "path": "/autoparts/part-requests/:id/offers",
+      "probedPath": "/autoparts/part-requests/1/offers",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 134,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "GET /autoparts/stores",
+      "method": "GET",
+      "path": "/autoparts/stores",
+      "probedPath": "/autoparts/stores",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 69,
+      "notes": "{\"stores\":[],\"code\":\"COUNTRY_REQUIRED\",\"message\":\"Select a country or city to browse nearby auto parts stores.\"}"
+    },
+    {
+      "id": "GET /autoparts/stores/:id/reviews",
+      "method": "GET",
+      "path": "/autoparts/stores/:id/reviews",
+      "probedPath": "/autoparts/stores/1/reviews",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 72,
+      "notes": "{\"reviews\":[]}"
+    },
+    {
+      "id": "GET /autoparts/stores/:idOrSlug",
+      "method": "GET",
+      "path": "/autoparts/stores/:idOrSlug",
+      "probedPath": "/autoparts/stores/1",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 80,
+      "notes": "{\"store\":{\"id\":1,\"ownerId\":3812,\"name\":\"QA-ISO-1796467899 Auto\",\"slug\":\"qa-iso-1796467899-auto\",\"description\":\"\",\"businessType\":\"parts_shop\",\"legalName\":null,\"p"
+    },
+    {
+      "id": "GET /autoparts/stores/me",
+      "method": "GET",
+      "path": "/autoparts/stores/me",
+      "probedPath": "/autoparts/stores/me",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 77,
+      "notes": "{\"store\":null}"
+    },
+    {
+      "id": "GET /autoparts/vehicles/decode-vin",
+      "method": "GET",
+      "path": "/autoparts/vehicles/decode-vin",
+      "probedPath": "/autoparts/vehicles/decode-vin",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 60,
+      "notes": "{\"vin\":\"\",\"make\":null,\"model\":null,\"year\":null,\"trim\":null,\"engine\":null,\"plant\":null,\"error\":\"VIN must be exactly 17 characters (letters/digits; I, O, Q exclud"
+    },
+    {
+      "id": "GET /autoparts/vehicles/makes",
+      "method": "GET",
+      "path": "/autoparts/vehicles/makes",
+      "probedPath": "/autoparts/vehicles/makes",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 1026,
+      "notes": "{\"makes\":[{\"id\":12948,\"name\":\"1955 CUSTOM BELAIR\"},{\"id\":13972,\"name\":\"A & O\"},{\"id\":1288,\"name\":\"AAS\"},{\"id\":771,\"name\":\"AC PROPULSION\"},{\"id\":11211,\"name\":\"AC"
+    },
+    {
+      "id": "GET /autoparts/vehicles/models",
+      "method": "GET",
+      "path": "/autoparts/vehicles/models",
+      "probedPath": "/autoparts/vehicles/models",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 67,
+      "notes": "{\"error\":\"make is required\",\"models\":[]}"
+    },
+    {
+      "id": "GET /autoparts/vehicles/trims",
+      "method": "GET",
+      "path": "/autoparts/vehicles/trims",
+      "probedPath": "/autoparts/vehicles/trims",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 67,
+      "notes": "{\"error\":\"make, model, and year are required\",\"trims\":[],\"note\":\"Trim is free-text when NHTSA options are unavailable.\"}"
+    },
+    {
+      "id": "GET /autoparts/vehicles/vin/:vin",
+      "method": "GET",
+      "path": "/autoparts/vehicles/vin/:vin",
+      "probedPath": "/autoparts/vehicles/vin/1",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 61,
+      "notes": "{\"vin\":\"1\",\"make\":null,\"model\":null,\"year\":null,\"trim\":null,\"engine\":null,\"plant\":null,\"error\":\"VIN must be exactly 17 characters (letters/digits; I, O, Q exclu"
+    },
+    {
+      "id": "GET /autoparts/vehicles/years",
+      "method": "GET",
+      "path": "/autoparts/vehicles/years",
+      "probedPath": "/autoparts/vehicles/years",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 63,
+      "notes": "{\"years\":[2027,2026,2025,2024,2023,2022,2021,2020,2019,2018,2017,2016,2015,2014,2013,2012,2011,2010,2009,2008,2007,2006,2005,2004,2003,2002,2001,2000,1999,1998,"
+    },
+    {
+      "id": "GET /bazik/return",
+      "method": "GET",
+      "path": "/bazik/return",
+      "probedPath": "/bazik/return",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 131,
+      "notes": "<!DOCTYPE html> <html lang=\"en\" dir=\"ltr\">   <head>     <meta charset=\"UTF-8\" />     <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, maxim"
+    },
+    {
+      "id": "GET /beauty/admin/audit",
+      "method": "GET",
+      "path": "/beauty/admin/audit",
+      "probedPath": "/beauty/admin/audit",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 85,
+      "notes": "{\"logs\":[{\"id\":4,\"actorId\":3812,\"businessId\":2,\"action\":\"business_created\",\"entityType\":\"business\",\"entityId\":2,\"meta\":{},\"createdAt\":\"2026-12-05T11:11:46.147Z\""
+    },
+    {
+      "id": "GET /beauty/admin/businesses",
+      "method": "GET",
+      "path": "/beauty/admin/businesses",
+      "probedPath": "/beauty/admin/businesses",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 81,
+      "notes": "{\"businesses\":[{\"id\":1,\"ownerId\":3812,\"businessType\":\"beauty_studio\",\"name\":\"QA-ISO-1796467899 Salon\",\"slug\":\"qa-iso-1796467899-salon\",\"description\":\"Isolated Q"
+    },
+    {
+      "id": "GET /beauty/admin/categories",
+      "method": "GET",
+      "path": "/beauty/admin/categories",
+      "probedPath": "/beauty/admin/categories",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 322,
+      "notes": "{\"categories\":[{\"id\":1,\"kind\":\"primary\",\"slug\":\"beauty-studio\",\"nameEn\":\"Beauty Studio\",\"nameFr\":\"Studio de beaut\u00e9\",\"nameHt\":\"Estidyo bote\",\"nameEs\":\"Estudio de"
+    },
+    {
+      "id": "GET /beauty/admin/countries",
+      "method": "GET",
+      "path": "/beauty/admin/countries",
+      "probedPath": "/beauty/admin/countries",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 64,
+      "notes": "{\"countries\":[{\"id\":1,\"countryCode\":\"HT\",\"enabled\":true,\"status\":\"approved\",\"notes\":\"Public launch market for S\u00e9duire Beauty\",\"updatedBy\":null,\"createdAt\":\"2026"
+    },
+    {
+      "id": "GET /beauty/admin/identity/pending",
+      "method": "GET",
+      "path": "/beauty/admin/identity/pending",
+      "probedPath": "/beauty/admin/identity/pending",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 55,
+      "notes": "{\"submissions\":[]}"
+    },
+    {
+      "id": "GET /beauty/admin/overview",
+      "method": "GET",
+      "path": "/beauty/admin/overview",
+      "probedPath": "/beauty/admin/overview",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 92,
+      "notes": "{\"businesses\":{\"total\":2,\"approved\":1,\"submitted\":0,\"suspended\":0},\"appointments\":{\"total\":0,\"completed\":0,\"pending\":0},\"openReports\":0,\"publicLaunch\":true}"
+    },
+    {
+      "id": "GET /beauty/admin/reports",
+      "method": "GET",
+      "path": "/beauty/admin/reports",
+      "probedPath": "/beauty/admin/reports",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 76,
+      "notes": "{\"reports\":[]}"
+    },
+    {
+      "id": "GET /beauty/appointments/:id",
+      "method": "GET",
+      "path": "/beauty/appointments/:id",
+      "probedPath": "/beauty/appointments/1",
+      "status": 404,
+      "verdict": "PASS",
+      "ms": 154,
+      "notes": "{\"error\":\"Not found\"}"
+    },
+    {
+      "id": "GET /beauty/availability",
+      "method": "GET",
+      "path": "/beauty/availability",
+      "probedPath": "/beauty/availability",
+      "status": 400,
+      "verdict": "PASS",
+      "ms": 64,
+      "notes": "{\"error\":\"businessId, serviceId, and date (YYYY-MM-DD) are required\"}"
+    },
+    {
+      "id": "GET /beauty/businesses",
+      "method": "GET",
+      "path": "/beauty/businesses",
+      "probedPath": "/beauty/businesses",
+      "status": 200,
+      "verdict": "PASS",
+      "ms": 67,
+      "notes": "{\"businesses\":[],\"total\":0,\"code\":\"COUNTRY_REQUIRED\",\"message\":\"Select a country or city to browse nearby beauty businesses.\",\"platformFees\":{\"commission\":0}}"
+    }
+  ]
+}

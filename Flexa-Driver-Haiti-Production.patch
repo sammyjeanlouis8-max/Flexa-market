@@ -1,0 +1,1955 @@
+diff --git a/artifacts/api-server/src/lib/deliverySecurity.ts b/artifacts/api-server/src/lib/deliverySecurity.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..9067a2e54a609c52ab815d32f5f748e7f7b17d3d
+--- /dev/null
++++ b/artifacts/api-server/src/lib/deliverySecurity.ts
+@@ -0,0 +1,156 @@
++/**
++ * Cryptographically secure delivery / return confirmation codes and PIN
++ * attempt / lockout helpers for Haiti domestic Flexa Driver deliveries.
++ *
++ * PINs must never be logged, pushed to drivers/sellers, or regenerated with
++ * Math.random(). Callers own SMS / email / buyer-only notification fan-out.
++ */
++import { randomInt, randomBytes } from "node:crypto";
++
++/** Six-digit buyer delivery PIN / seller return confirmation code. */
++export const DELIVERY_CODE_MIN = 100000;
++export const DELIVERY_CODE_MAX_EXCLUSIVE = 1000000;
++
++/** Failed PIN attempts before temporary lockout (configurable via env). */
++export const DEFAULT_PIN_MAX_ATTEMPTS = 5;
++
++/** Lockout duration after max failed PIN attempts. */
++export const DEFAULT_PIN_LOCKOUT_MS = 15 * 60 * 1000;
++
++/** Default PIN lifetime from generation / rotation (48h). */
++export const DEFAULT_PIN_TTL_MS = 48 * 60 * 60 * 1000;
++
++const TRACKING_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no 0/O/I/1
++
++export function resolvePinMaxAttempts(env: NodeJS.ProcessEnv = process.env): number {
++  const raw = Number(env.DELIVERY_PIN_MAX_ATTEMPTS ?? DEFAULT_PIN_MAX_ATTEMPTS);
++  if (!Number.isFinite(raw) || raw < 1 || raw > 20) return DEFAULT_PIN_MAX_ATTEMPTS;
++  return Math.floor(raw);
++}
++
++export function resolvePinLockoutMs(env: NodeJS.ProcessEnv = process.env): number {
++  const raw = Number(env.DELIVERY_PIN_LOCKOUT_MS ?? DEFAULT_PIN_LOCKOUT_MS);
++  if (!Number.isFinite(raw) || raw < 60_000) return DEFAULT_PIN_LOCKOUT_MS;
++  return Math.floor(raw);
++}
++
++export function resolvePinTtlMs(env: NodeJS.ProcessEnv = process.env): number {
++  const raw = Number(env.DELIVERY_PIN_TTL_MS ?? DEFAULT_PIN_TTL_MS);
++  if (!Number.isFinite(raw) || raw < 60_000) return DEFAULT_PIN_TTL_MS;
++  return Math.floor(raw);
++}
++
++/** Cryptographically secure 6-digit numeric code (100000–999999). */
++export function genDeliveryCode(): string {
++  return randomInt(DELIVERY_CODE_MIN, DELIVERY_CODE_MAX_EXCLUSIVE).toString();
++}
++
++/** Cryptographically secure FM-XXXXXXXXX tracking number. */
++export function generateTrackingNumber(): string {
++  const bytes = randomBytes(9);
++  let rand = "";
++  for (let i = 0; i < 9; i++) {
++    rand += TRACKING_CHARS[bytes[i]! % TRACKING_CHARS.length];
++  }
++  return `FM-${rand}`;
++}
++
++export function pinExpiresAt(from: Date = new Date(), ttlMs = resolvePinTtlMs()): Date {
++  return new Date(from.getTime() + ttlMs);
++}
++
++export type PinGateState = {
++  attemptCount: number | null | undefined;
++  lockedUntil: Date | string | null | undefined;
++  expiresAt: Date | string | null | undefined;
++  codeVerifiedAt?: Date | string | null | undefined;
++};
++
++export type PinGateResult =
++  | { ok: true }
++  | { ok: false; status: 409 | 410 | 423 | 429; error: string; retryAfterMs?: number };
++
++function asDate(value: Date | string | null | undefined): Date | null {
++  if (!value) return null;
++  const d = value instanceof Date ? value : new Date(value);
++  return Number.isNaN(d.getTime()) ? null : d;
++}
++
++/**
++ * Pre-check before comparing the submitted code.
++ * Does not increment attempts — callers record failures separately.
++ */
++export function evaluatePinGate(
++  state: PinGateState,
++  now: Date = new Date(),
++  opts?: { maxAttempts?: number },
++): PinGateResult {
++  if (state.codeVerifiedAt) {
++    return { ok: false, status: 409, error: "Delivery already confirmed" };
++  }
++
++  const lockedUntil = asDate(state.lockedUntil);
++  if (lockedUntil && lockedUntil.getTime() > now.getTime()) {
++    return {
++      ok: false,
++      status: 423,
++      error: "Too many failed attempts. Try again later.",
++      retryAfterMs: lockedUntil.getTime() - now.getTime(),
++    };
++  }
++
++  const expiresAt = asDate(state.expiresAt);
++  if (expiresAt && expiresAt.getTime() <= now.getTime()) {
++    return { ok: false, status: 410, error: "Confirmation code expired" };
++  }
++
++  const maxAttempts = opts?.maxAttempts ?? resolvePinMaxAttempts();
++  const attempts = state.attemptCount ?? 0;
++  if (attempts >= maxAttempts && lockedUntil && lockedUntil.getTime() > now.getTime()) {
++    return {
++      ok: false,
++      status: 429,
++      error: "Too many failed attempts. Try again later.",
++      retryAfterMs: lockedUntil.getTime() - now.getTime(),
++    };
++  }
++
++  return { ok: true };
++}
++
++/** Compute next attempt / lockout fields after a wrong code. */
++export function nextFailedPinState(
++  currentAttempts: number | null | undefined,
++  now: Date = new Date(),
++  opts?: { maxAttempts?: number; lockoutMs?: number },
++): { pinAttemptCount: number; pinLockedUntil: Date | null } {
++  const maxAttempts = opts?.maxAttempts ?? resolvePinMaxAttempts();
++  const lockoutMs = opts?.lockoutMs ?? resolvePinLockoutMs();
++  const pinAttemptCount = (currentAttempts ?? 0) + 1;
++  const pinLockedUntil =
++    pinAttemptCount >= maxAttempts ? new Date(now.getTime() + lockoutMs) : null;
++  return { pinAttemptCount, pinLockedUntil };
++}
++
++/** Reset attempt counters when a new code is issued. */
++export function freshPinSecurityFields(now: Date = new Date()): {
++  pinAttemptCount: number;
++  pinLockedUntil: null;
++  verificationCodeExpiresAt: Date;
++} {
++  return {
++    pinAttemptCount: 0,
++    pinLockedUntil: null,
++    verificationCodeExpiresAt: pinExpiresAt(now),
++  };
++}
++
++export function freshReturnCodeSecurityFields(): {
++  returnCodeAttemptCount: number;
++  returnCodeLockedUntil: null;
++} {
++  return {
++    returnCodeAttemptCount: 0,
++    returnCodeLockedUntil: null,
++  };
++}
+diff --git a/artifacts/api-server/src/lib/migrations.ts b/artifacts/api-server/src/lib/migrations.ts
+index b86cab98bac0b92287ecda684058b1296f5ec844..cfb563eeff4b818c3281e1a3bee53d8cfb26f305 100644
+--- a/artifacts/api-server/src/lib/migrations.ts
++++ b/artifacts/api-server/src/lib/migrations.ts
+@@ -6196,6 +6196,24 @@ CREATE UNIQUE INDEX IF NOT EXISTS conversations_autoparts_buyer_seller_listing_u
+     logger.warn({ err: err?.message }, "Migration: admin security tables failed (non-fatal)");
+   }
+ 
++  // Haiti delivery PIN / return-code security fields (attempt limits + expiry).
++  // Additive only — never drops or rewrites existing verification_code values.
++  try {
++    await db.execute(sql.raw(`
++      ALTER TABLE deliveries ADD COLUMN IF NOT EXISTS verification_code_expires_at timestamptz;
++      ALTER TABLE deliveries ADD COLUMN IF NOT EXISTS pin_attempt_count integer NOT NULL DEFAULT 0;
++      ALTER TABLE deliveries ADD COLUMN IF NOT EXISTS pin_locked_until timestamptz;
++      ALTER TABLE deliveries ADD COLUMN IF NOT EXISTS return_code_attempt_count integer NOT NULL DEFAULT 0;
++      ALTER TABLE deliveries ADD COLUMN IF NOT EXISTS return_code_locked_until timestamptz;
++      ALTER TABLE driver_applications ADD COLUMN IF NOT EXISTS changes_requested_reason text;
++    `));
++    applied += 1;
++    logger.info("Migration: deliveries PIN security fields + driver_applications.changes_requested_reason");
++  } catch (err: any) {
++    failed += 1;
++    logger.warn({ err: err?.message }, "Migration: deliveries PIN security fields failed (non-fatal)");
++  }
++
+   logger.info({ applied, failed }, "Startup migrations complete");
+ }
+ 
+diff --git a/artifacts/api-server/src/routes/delivery.ts b/artifacts/api-server/src/routes/delivery.ts
+index 3e70e0b48d8255cc648b863bb370e5fc634cdb93..e0a0e6efae9542d6d612ec1f69ad408694e4ace8 100644
+--- a/artifacts/api-server/src/routes/delivery.ts
++++ b/artifacts/api-server/src/routes/delivery.ts
+@@ -39,6 +39,15 @@ import {
+   serveDriverDocument,
+   documentBelongsToApplicant,
+ } from "../lib/driverDocAccess";
++import {
++  evaluatePinGate,
++  freshPinSecurityFields,
++  freshReturnCodeSecurityFields,
++  genDeliveryCode,
++  generateTrackingNumber,
++  nextFailedPinState,
++  resolvePinMaxAttempts,
++} from "../lib/deliverySecurity";
+ 
+ /** @deprecated Prefer haitiZonesApiPayload / HAITI_COMMUNES_BY_DEPARTMENT */
+ export const HAITI_DEPARTMENT_CITIES = HAITI_COMMUNES_BY_DEPARTMENT;
+@@ -70,11 +79,9 @@ function buildDriverZoneFilter(driver: {
+   return undefined;
+ }
+ 
+-// ── Tracking number generator (FM-XXXXXXXXX) ──────────────────────────────────
+-function generateTrackingNumber(): string {
+-  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no 0/O/I/1 to avoid confusion
+-  const rand = Array.from({ length: 9 }, () => chars[Math.floor(Math.random() * chars.length)]).join("");
+-  return `FM-${rand}`;
++/** @deprecated Use genDeliveryCode from deliverySecurity — kept as alias for call sites. */
++function genCode(): string {
++  return genDeliveryCode();
+ }
+ 
+ const router = Router();
+@@ -250,10 +257,6 @@ function assertDriverAppInScope(admin: any, appCountry: string | null): string |
+   return null;
+ }
+ 
+-function genCode(): string {
+-  return Math.floor(100000 + Math.random() * 900000).toString();
+-}
+-
+ // ── Driver Applications ────────────────────────────────────────────────────────
+ 
+ // GET /api/delivery/application — get my application status (legacy path)
+@@ -843,6 +846,7 @@ router.patch("/admin/delivery/applications/:id/reject", requireAdmin, async (req
+ });
+ 
+ // PATCH /api/admin/delivery/applications/:id/request-changes
++// Single canonical handler (duplicate mid-file registration removed).
+ router.patch("/admin/delivery/applications/:id/request-changes", requireAdmin, async (req, res): Promise<void> => {
+   const appId = parseInt(String(req.params.id), 10);
+   const adminId = req.userId!;
+@@ -857,10 +861,11 @@ router.patch("/admin/delivery/applications/:id/request-changes", requireAdmin, a
+   await db.update(driverApplicationsTable).set({
+     status: "needs_changes",
+     adminNote: adminNote ?? null,
++    changesRequestedReason: changesRequestedReason ?? null,
+     reviewedById: adminId,
+     reviewedAt: new Date(),
+     updatedAt: new Date(),
+-  } as any).where(eq(driverApplicationsTable.id, appId));
++  }).where(eq(driverApplicationsTable.id, appId));
+ 
+   await safeNotify({
+       actorId: adminId,
+@@ -1369,7 +1374,7 @@ router.get("/delivery/my", requireAuth, async (req, res): Promise<void> => {
+       buyerRescheduleDeadline: deliveriesTable.buyerRescheduleDeadline,
+       rescheduleCount: deliveriesTable.rescheduleCount,
+       holdAmountUsd: deliveriesTable.holdAmountUsd,
+-      returnCode: deliveriesTable.returnCode,
++      // Never select returnCode for driver list — seller provides it verbally.
+       returnFeeUsd: deliveriesTable.returnFeeUsd,
+       failedPickupAt: deliveriesTable.failedPickupAt,
+       transactionId: deliveriesTable.transactionId,
+@@ -1515,6 +1520,7 @@ router.post("/delivery/:id/accept", requireAuth, async (req, res): Promise<void>
+   if (delivery.status !== "waiting") { res.status(409).json({ error: "Delivery already taken" }); return; }
+ 
+   const code = genCode();
++  const pinSecurity = freshPinSecurityFields();
+ 
+   const [updated] = await db
+     .update(deliveriesTable)
+@@ -1523,6 +1529,7 @@ router.post("/delivery/:id/accept", requireAuth, async (req, res): Promise<void>
+       driverUserId: userId,
+       status: "driver_assigned",
+       verificationCode: code,
++      ...pinSecurity,
+       acceptedAt: new Date(),
+       updatedAt: new Date(),
+     })
+@@ -1673,6 +1680,7 @@ router.post("/delivery/:id/seller-accept", requireAuth, async (req, res): Promis
+   if (delivery.status !== "waiting") { res.status(409).json({ error: "Delivery already taken" }); return; }
+ 
+   const code = genCode();
++  const pinSecurity = freshPinSecurityFields();
+ 
+   const [updated] = await db
+     .update(deliveriesTable)
+@@ -1680,6 +1688,7 @@ router.post("/delivery/:id/seller-accept", requireAuth, async (req, res): Promis
+       driverUserId: userId, // seller acts as driver — used for auth on status/verify endpoints
+       status: "seller_delivering",
+       verificationCode: code,
++      ...pinSecurity,
+       acceptedAt: new Date(),
+       updatedAt: new Date(),
+     })
+@@ -1839,8 +1848,34 @@ router.post("/delivery/:id/seller-verify-code", requireAuth, async (req, res): P
+     }); return;
+   }
+ 
++  const pinGate = evaluatePinGate({
++    attemptCount: delivery.pinAttemptCount,
++    lockedUntil: delivery.pinLockedUntil,
++    expiresAt: delivery.verificationCodeExpiresAt,
++    codeVerifiedAt: delivery.codeVerifiedAt,
++  });
++  if (!pinGate.ok) {
++    res.status(pinGate.status).json({ error: pinGate.error, retryAfterMs: pinGate.retryAfterMs });
++    return;
++  }
++
+   if (delivery.verificationCode !== String(code)) {
+-    res.status(400).json({ error: "Invalid code" }); return;
++    const failed = nextFailedPinState(delivery.pinAttemptCount);
++    await db.update(deliveriesTable).set({
++      pinAttemptCount: failed.pinAttemptCount,
++      pinLockedUntil: failed.pinLockedUntil,
++      updatedAt: new Date(),
++    }).where(and(
++      eq(deliveriesTable.id, deliveryId),
++      eq(deliveriesTable.status, "seller_arrived"),
++      isNull(deliveriesTable.codeVerifiedAt),
++    ));
++    const remaining = Math.max(0, resolvePinMaxAttempts() - failed.pinAttemptCount);
++    res.status(400).json({
++      error: remaining > 0 ? "Invalid code" : "Too many failed attempts. Try again later.",
++      attemptsRemaining: remaining,
++    });
++    return;
+   }
+ 
+   const now = new Date();
+@@ -1854,6 +1889,9 @@ router.post("/delivery/:id/seller-verify-code", requireAuth, async (req, res): P
+     paymentHeldUntil: now,
+     sellerPaymentReleased: true,
+     sellerPaymentReleasedAt: now,
++    verificationCode: null,
++    pinAttemptCount: 0,
++    pinLockedUntil: null,
+     updatedAt: now,
+   }).where(and(
+     eq(deliveriesTable.id, deliveryId),
+@@ -2106,15 +2144,40 @@ router.post("/delivery/:id/verify-code", requireAuth, async (req, res): Promise<
+     return;
+   }
+ 
++  const pinGate = evaluatePinGate({
++    attemptCount: delivery.pinAttemptCount,
++    lockedUntil: delivery.pinLockedUntil,
++    expiresAt: delivery.verificationCodeExpiresAt,
++    codeVerifiedAt: delivery.codeVerifiedAt,
++  });
++  if (!pinGate.ok) {
++    res.status(pinGate.status).json({ error: pinGate.error, retryAfterMs: pinGate.retryAfterMs });
++    return;
++  }
++
+   if (delivery.verificationCode !== String(code)) {
+-    res.status(400).json({ error: "Invalid code" });
++    const failed = nextFailedPinState(delivery.pinAttemptCount);
++    await db.update(deliveriesTable).set({
++      pinAttemptCount: failed.pinAttemptCount,
++      pinLockedUntil: failed.pinLockedUntil,
++      updatedAt: new Date(),
++    }).where(and(
++      eq(deliveriesTable.id, deliveryId),
++      eq(deliveriesTable.status, "arrived"),
++      isNull(deliveriesTable.codeVerifiedAt),
++    ));
++    const remaining = Math.max(0, resolvePinMaxAttempts() - failed.pinAttemptCount);
++    res.status(400).json({
++      error: remaining > 0 ? "Invalid code" : "Too many failed attempts. Try again later.",
++      attemptsRemaining: remaining,
++    });
+     return;
+   }
+ 
+   const now = new Date();
+ 
+-  // Mark delivery complete — no hold, payment is immediate
+-  await db
++  // Atomic PIN consumption — conditional update prevents double settlement races.
++  const [marked] = await db
+     .update(deliveriesTable)
+     .set({
+       codeVerifiedAt: now,
+@@ -2123,9 +2186,30 @@ router.post("/delivery/:id/verify-code", requireAuth, async (req, res): Promise<
+       paymentHeldUntil: now,
+       sellerPaymentReleased: true,
+       sellerPaymentReleasedAt: now,
++      verificationCode: null,
++      pinAttemptCount: 0,
++      pinLockedUntil: null,
+       updatedAt: now,
+     })
+-    .where(eq(deliveriesTable.id, deliveryId));
++    .where(and(
++      eq(deliveriesTable.id, deliveryId),
++      eq(deliveriesTable.driverUserId, userId),
++      eq(deliveriesTable.status, "arrived"),
++      eq(deliveriesTable.verificationCode, String(code)),
++      isNull(deliveriesTable.codeVerifiedAt),
++      eq(deliveriesTable.sellerPaymentReleased, false),
++    ))
++    .returning({
++      id: deliveriesTable.id,
++      trackingNumber: deliveriesTable.trackingNumber,
++      deliveryCity: deliveriesTable.deliveryCity,
++    });
++
++  if (!marked) {
++    res.status(409).json({ error: "Delivery already confirmed", alreadyProcessed: true });
++    return;
++  }
++  const updated = marked;
+ 
+   // ── 1. Release escrow to seller immediately ────────────────────────────────
+   if (delivery.transactionId) {
+@@ -2443,21 +2527,24 @@ router.post("/delivery/:id/reschedule", requireAuth, async (req, res): Promise<v
+     res.status(409).json({ error: "Ou deja itilize yon reskèd pou livrezon sa." }); return;
+   }
+ 
+-  const newCode = String(Math.floor(100000 + Math.random() * 900000));
++  // Rotate buyer PIN with crypto RNG. NEVER send the new PIN to the driver.
++  const newCode = genCode();
+   const now = new Date();
++  const pinSecurity = freshPinSecurityFields(now);
+ 
+   await db.update(deliveriesTable)
+     .set({
+       status: "driver_assigned",
+       verificationCode: newCode,
++      ...pinSecurity,
+       buyerAbsentAt: null,
+       buyerRescheduleDeadline: null,
+       rescheduleCount: rescheduleCount + 1,
+       updatedAt: now,
+-    } as any)
++    })
+     .where(eq(deliveriesTable.id, deliveryId));
+ 
+-  // Notify driver with new code
++  // Notify driver of reschedule ONLY — never include the buyer PIN.
+   if (delivery.driverUserId) {
+     await safeNotify({
+       referenceId: deliveryId,
+@@ -2465,7 +2552,7 @@ router.post("/delivery/:id/reschedule", requireAuth, async (req, res): Promise<v
+       userId: delivery.driverUserId,
+       type: "delivery_rescheduled",
+       isRead: false,
+-      message: `✅ Achtè a reskède! Retounen ba li kòmand lan. Nouvo kòd konfimasyon: ${newCode}`,
++      message: "✅ Achtè a reskède! Retounen ba li kòmand lan. Mande achtè a kòd sekrè li lè ou rive.",
+     }, req.log);
+ 
+     const [driver] = await db.select({ phone: usersTable.phone })
+@@ -2473,12 +2560,19 @@ router.post("/delivery/:id/reschedule", requireAuth, async (req, res): Promise<v
+     if (driver?.phone) {
+       await sendSms(
+         driver.phone,
+-        `FLEXA MARKET — Achtè a reskède! Retounen ba li kòmand lan. Nouvo kòd: ${newCode}`,
++        "FLEXA MARKET — Achtè a reskède! Retounen ba li kòmand lan. Mande kòd sekrè achtè a lè ou rive.",
+       ).catch(() => {});
+     }
++
++    await pushBoth(
++      delivery.driverUserId,
++      "Flexa Market",
++      "Achtè a reskède livrezon an. Retounen ba li kòmand lan.",
++      { deliveryId, type: "delivery_rescheduled" },
++    );
+   }
+ 
+-  // Send buyer the new code too
++  // Buyer-only channels receive the rotated PIN.
+   const [buyer] = await db.select({ phone: usersTable.phone })
+     .from(usersTable).where(eq(usersTable.id, userId)).limit(1);
+   if (buyer?.phone) {
+@@ -2512,7 +2606,7 @@ router.post("/delivery/:id/reschedule", requireAuth, async (req, res): Promise<v
+     }).catch(() => {});
+   }
+ 
+-  req.log.info({ deliveryId, buyerId: userId, newCode }, "Delivery rescheduled by buyer");
++  req.log.info({ deliveryId, buyerId: userId }, "Delivery rescheduled by buyer");
+   res.json({ ok: true, message: "Reskèd konfime. Chofè a ap retounen ba ou." });
+ });
+ 
+@@ -2550,12 +2644,19 @@ router.post("/delivery/:id/driver-return", requireAuth, async (req, res): Promis
+     return;
+   }
+ 
+-  // Generate a 6-digit return confirmation code for the seller
+-  const sellerReturnCode = String(Math.floor(100000 + Math.random() * 900000));
++  // Generate a 6-digit return confirmation code for the seller (crypto-secure).
++  // Separate from the buyer delivery PIN.
++  const sellerReturnCode = genCode();
++  const returnSecurity = freshReturnCodeSecurityFields();
+ 
+   // Change status to "returning" — money not processed yet
+   await db.update(deliveriesTable)
+-    .set({ status: "returning", returnCode: sellerReturnCode, updatedAt: now } as any)
++    .set({
++      status: "returning",
++      returnCode: sellerReturnCode,
++      ...returnSecurity,
++      updatedAt: now,
++    })
+     .where(eq(deliveriesTable.id, deliveryId));
+ 
+   // Notify seller: they need to give the driver this code when he arrives
+@@ -2615,8 +2716,33 @@ router.post("/delivery/:id/confirm-buyer-return", requireAuth, async (req, res):
+   if (delivery.status !== "returning") {
+     res.status(400).json({ error: "Konfirmasyon retou sèlman posib si status = returning." }); return;
+   }
++
++  const returnGate = evaluatePinGate({
++    attemptCount: delivery.returnCodeAttemptCount,
++    lockedUntil: delivery.returnCodeLockedUntil,
++    expiresAt: null,
++    codeVerifiedAt: delivery.returnConfirmedAt,
++  });
++  if (!returnGate.ok) {
++    res.status(returnGate.status).json({ error: returnGate.error, retryAfterMs: returnGate.retryAfterMs });
++    return;
++  }
++
+   if (delivery.returnCode !== String(code)) {
+-    res.status(400).json({ error: "Kòd retou pa kòrèk. Mande machann nan pou bay kòd la ankò." }); return;
++    const failed = nextFailedPinState(delivery.returnCodeAttemptCount);
++    await db.update(deliveriesTable).set({
++      returnCodeAttemptCount: failed.pinAttemptCount,
++      returnCodeLockedUntil: failed.pinLockedUntil,
++      updatedAt: new Date(),
++    }).where(eq(deliveriesTable.id, deliveryId));
++    const remaining = Math.max(0, resolvePinMaxAttempts() - failed.pinAttemptCount);
++    res.status(400).json({
++      error: remaining > 0
++        ? "Kòd retou pa kòrèk. Mande machann nan pou bay kòd la ankò."
++        : "Twòp tantativ echwe. Eseye ankò pita.",
++      attemptsRemaining: remaining,
++    });
++    return;
+   }
+ 
+   const now = new Date();
+@@ -2625,10 +2751,29 @@ router.post("/delivery/:id/confirm-buyer-return", requireAuth, async (req, res):
+   const driverTotal = Math.round(driverFeePerTrip * 2 * 100) / 100;
+   const feeUsd = delivery.feeUsd ?? (driverFeePerTrip > 0 ? Math.round(driverFeePerTrip / 0.80 * 100) / 100 : 0);
+ 
+-  // Mark delivery returned + record confirmation time
+-  await db.update(deliveriesTable)
+-    .set({ status: "returned", returnConfirmedAt: now, updatedAt: now } as any)
+-    .where(eq(deliveriesTable.id, deliveryId));
++  // Atomic return confirmation — prevent duplicate refunds / driver credits
++  const [markedBuyerReturn] = await db.update(deliveriesTable)
++    .set({
++      status: "returned",
++      returnConfirmedAt: now,
++      returnCode: null,
++      returnCodeAttemptCount: 0,
++      returnCodeLockedUntil: null,
++      updatedAt: now,
++    })
++    .where(and(
++      eq(deliveriesTable.id, deliveryId),
++      eq(deliveriesTable.status, "returning"),
++      eq(deliveriesTable.driverUserId, userId),
++      eq(deliveriesTable.returnCode, String(code)),
++      isNull(deliveriesTable.returnConfirmedAt),
++    ))
++    .returning({ id: deliveriesTable.id });
++
++  if (!markedBuyerReturn) {
++    res.status(409).json({ error: "Return already confirmed", alreadyProcessed: true });
++    return;
++  }
+ 
+   // Restore listing to available
+   if (delivery.listingId) {
+@@ -2826,7 +2971,8 @@ router.post("/delivery/:id/report-failed", requireAuth, async (req, res): Promis
+   }
+ 
+   const now = new Date();
+-  const returnCode = String(Math.floor(100000 + Math.random() * 900000));
++  const returnCode = genCode();
++  const returnSecurity = freshReturnCodeSecurityFields();
+   const returnFeeUsd = delivery.feeUsd ?? 0;
+   const holdAmt = delivery.holdAmountUsd ?? 10;
+ 
+@@ -2837,6 +2983,7 @@ router.post("/delivery/:id/report-failed", requireAuth, async (req, res): Promis
+       status: "failed_pickup",
+       failedPickupAt: now,
+       returnCode,
++      ...returnSecurity,
+       returnFeeUsd,
+       updatedAt: now,
+     })
+@@ -2905,7 +3052,7 @@ router.post("/delivery/:id/report-failed", requireAuth, async (req, res): Promis
+     }, req.log);
+   }
+ 
+-  req.log.info({ deliveryId, driverUserId: userId, returnCode }, "Delivery failed pickup reported");
++  req.log.info({ deliveryId, driverUserId: userId }, "Delivery failed pickup reported");
+   res.json({ success: true });
+ });
+ 
+@@ -2925,8 +3072,30 @@ router.post("/delivery/:id/confirm-return", requireAuth, async (req, res): Promi
+     res.status(400).json({ error: "Delivery is not in failed_pickup status" });
+     return;
+   }
++
++  const returnGate = evaluatePinGate({
++    attemptCount: delivery.returnCodeAttemptCount,
++    lockedUntil: delivery.returnCodeLockedUntil,
++    expiresAt: null,
++    codeVerifiedAt: delivery.returnConfirmedAt,
++  });
++  if (!returnGate.ok) {
++    res.status(returnGate.status).json({ error: returnGate.error, retryAfterMs: returnGate.retryAfterMs });
++    return;
++  }
++
+   if (delivery.returnCode !== String(code)) {
+-    res.status(400).json({ error: "Invalid return code" });
++    const failed = nextFailedPinState(delivery.returnCodeAttemptCount);
++    await db.update(deliveriesTable).set({
++      returnCodeAttemptCount: failed.pinAttemptCount,
++      returnCodeLockedUntil: failed.pinLockedUntil,
++      updatedAt: new Date(),
++    }).where(eq(deliveriesTable.id, deliveryId));
++    const remaining = Math.max(0, resolvePinMaxAttempts() - failed.pinAttemptCount);
++    res.status(400).json({
++      error: remaining > 0 ? "Invalid return code" : "Too many failed attempts. Try again later.",
++      attemptsRemaining: remaining,
++    });
+     return;
+   }
+ 
+@@ -2934,10 +3103,30 @@ router.post("/delivery/:id/confirm-return", requireAuth, async (req, res): Promi
+   const returnFeeUsd = delivery.returnFeeUsd ?? delivery.feeUsd ?? 0;
+   const driverReturnEarnings = Math.round(returnFeeUsd * DRIVER_COMMISSION_PCT * 100) / 100;
+ 
+-  await db
++  // Atomic consumption — prevent duplicate return settlements
++  const [markedReturn] = await db
+     .update(deliveriesTable)
+-    .set({ status: "returned", returnConfirmedAt: now, updatedAt: now })
+-    .where(eq(deliveriesTable.id, deliveryId));
++    .set({
++      status: "returned",
++      returnConfirmedAt: now,
++      returnCode: null,
++      returnCodeAttemptCount: 0,
++      returnCodeLockedUntil: null,
++      updatedAt: now,
++    })
++    .where(and(
++      eq(deliveriesTable.id, deliveryId),
++      eq(deliveriesTable.status, "failed_pickup"),
++      eq(deliveriesTable.driverUserId, userId),
++      eq(deliveriesTable.returnCode, String(code)),
++      isNull(deliveriesTable.returnConfirmedAt),
++    ))
++    .returning({ id: deliveriesTable.id });
++
++  if (!markedReturn) {
++    res.status(409).json({ error: "Return already confirmed", alreadyProcessed: true });
++    return;
++  }
+ 
+   // Credit driver with 80% of return fee
+   if (driverReturnEarnings > 0) {
+@@ -3068,10 +3257,11 @@ router.get("/delivery/tracking/:id", requireAuth, async (req, res): Promise<void
+     driverInfo = drv ?? null;
+   }
+ 
+-  // Only share verification code with buyer
++  // Buyer-only PIN; seller-only return code. Drivers never receive either via API.
+   const responseDelivery = {
+     ...delivery,
+     verificationCode: userId === delivery.buyerId ? delivery.verificationCode : undefined,
++    returnCode: userId === delivery.sellerId ? delivery.returnCode : undefined,
+   };
+ 
+   res.json({ delivery: responseDelivery, driver: driverInfo });
+@@ -3566,37 +3756,6 @@ router.get("/delivery/driver/stats", requireAuth, async (req, res): Promise<void
+   });
+ });
+ 
+-// PATCH /api/admin/delivery/applications/:id/request-changes
+-router.patch("/admin/delivery/applications/:id/request-changes", requireAdmin, async (req, res): Promise<void> => {
+-  const appId = parseInt(String(req.params.id), 10);
+-  const { adminNote, changesRequestedReason } = req.body;
+-  const adminId = req.userId!;
+-  const admin = req.user as any;
+-
+-  const [app] = await db.select().from(driverApplicationsTable).where(eq(driverApplicationsTable.id, appId)).limit(1);
+-  if (!app) { res.status(404).json({ error: "Application not found" }); return; }
+-  const scopeErr = assertDriverAppInScope(admin, app.country ?? null);
+-  if (scopeErr) { res.status(403).json({ error: scopeErr }); return; }
+-
+-  await db.update(driverApplicationsTable).set({
+-    status: "needs_changes",
+-    adminNote: adminNote ?? null,
+-    changesRequestedReason: changesRequestedReason ?? null,
+-    reviewedById: adminId,
+-    reviewedAt: new Date(),
+-    updatedAt: new Date(),
+-  } as any).where(eq(driverApplicationsTable.id, appId));
+-
+-  await safeNotify({
+-      actorId: adminId,
+-      userId: app.userId,
+-    type: "driver_needs_changes",
+-    isRead: false,
+-    }, req.log);
+-
+-  res.json({ success: true });
+-});
+-
+ // PATCH /api/admin/delivery/applications/:id/reactivate — re-approve suspended
+ router.patch("/admin/delivery/applications/:id/reactivate", requireAdmin, async (req, res): Promise<void> => {
+   const appId = parseInt(String(req.params.id), 10);
+diff --git a/artifacts/api-server/src/tests/deliverySecurity.test.ts b/artifacts/api-server/src/tests/deliverySecurity.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..26099c1f81762a5a66d64a7d5d24799a4c6a7c56
+--- /dev/null
++++ b/artifacts/api-server/src/tests/deliverySecurity.test.ts
+@@ -0,0 +1,150 @@
++import { describe, expect, it } from "vitest";
++import { readFileSync } from "node:fs";
++import { join } from "node:path";
++import {
++  DEFAULT_PIN_MAX_ATTEMPTS,
++  evaluatePinGate,
++  freshPinSecurityFields,
++  genDeliveryCode,
++  generateTrackingNumber,
++  nextFailedPinState,
++  resolvePinMaxAttempts,
++} from "../lib/deliverySecurity";
++
++const routesRoot = join(process.cwd(), "src/routes");
++const deliverySrc = readFileSync(join(routesRoot, "delivery.ts"), "utf8");
++
++describe("deliverySecurity helpers", () => {
++  it("generates cryptographically secure 6-digit codes in range", () => {
++    const codes = new Set<string>();
++    for (let i = 0; i < 40; i++) {
++      const code = genDeliveryCode();
++      expect(code).toMatch(/^\d{6}$/);
++      const n = Number(code);
++      expect(n).toBeGreaterThanOrEqual(100000);
++      expect(n).toBeLessThanOrEqual(999999);
++      codes.add(code);
++    }
++    // Extremely unlikely all 40 collide with a CSPRNG
++    expect(codes.size).toBeGreaterThan(1);
++  });
++
++  it("generates FM tracking numbers without ambiguous characters", () => {
++    const tn = generateTrackingNumber();
++    expect(tn).toMatch(/^FM-[A-Z2-9]{9}$/);
++    expect(tn).not.toMatch(/[01IO]/);
++  });
++
++  it("locks out after max failed PIN attempts", () => {
++    const now = new Date("2026-06-01T12:00:00Z");
++    let attempts = 0;
++    let lockedUntil: Date | null = null;
++    for (let i = 0; i < DEFAULT_PIN_MAX_ATTEMPTS; i++) {
++      const next = nextFailedPinState(attempts, now);
++      attempts = next.pinAttemptCount;
++      lockedUntil = next.pinLockedUntil;
++    }
++    expect(attempts).toBe(DEFAULT_PIN_MAX_ATTEMPTS);
++    expect(lockedUntil).not.toBeNull();
++
++    const gate = evaluatePinGate(
++      { attemptCount: attempts, lockedUntil, expiresAt: null },
++      now,
++    );
++    expect(gate.ok).toBe(false);
++    if (!gate.ok) expect(gate.status).toBe(423);
++  });
++
++  it("rejects expired PINs", () => {
++    const gate = evaluatePinGate({
++      attemptCount: 0,
++      lockedUntil: null,
++      expiresAt: new Date("2020-01-01T00:00:00Z"),
++    });
++    expect(gate.ok).toBe(false);
++    if (!gate.ok) expect(gate.status).toBe(410);
++  });
++
++  it("fresh PIN fields reset attempts and set expiry", () => {
++    const now = new Date();
++    const fields = freshPinSecurityFields(now);
++    expect(fields.pinAttemptCount).toBe(0);
++    expect(fields.pinLockedUntil).toBeNull();
++    expect(fields.verificationCodeExpiresAt.getTime()).toBeGreaterThan(now.getTime());
++  });
++
++  it("honors DELIVERY_PIN_MAX_ATTEMPTS env override within bounds", () => {
++    expect(resolvePinMaxAttempts({ DELIVERY_PIN_MAX_ATTEMPTS: "7" } as NodeJS.ProcessEnv)).toBe(7);
++    expect(resolvePinMaxAttempts({ DELIVERY_PIN_MAX_ATTEMPTS: "999" } as NodeJS.ProcessEnv)).toBe(
++      DEFAULT_PIN_MAX_ATTEMPTS,
++    );
++  });
++});
++
++describe("delivery route PIN / acceptance security contracts", () => {
++  it("does not use Math.random for delivery or return confirmation codes", () => {
++    expect(deliverySrc).not.toMatch(/Math\.floor\(100000\s*\+\s*Math\.random/);
++    expect(deliverySrc).toContain("genDeliveryCode");
++    expect(deliverySrc).toContain("from \"../lib/deliverySecurity\"");
++  });
++
++  it("registers request-changes admin route exactly once", () => {
++    const matches = deliverySrc.match(
++      /router\.patch\(\s*"\/admin\/delivery\/applications\/:id\/request-changes"/g,
++    );
++    expect(matches?.length).toBe(1);
++    expect(deliverySrc).toContain("changesRequestedReason: changesRequestedReason ?? null");
++    expect(deliverySrc).toContain('actionType: "driver_request_changes"');
++  });
++
++  it("never sends rotated buyer PIN to the driver on reschedule", () => {
++    const reschedule = deliverySrc.slice(
++      deliverySrc.indexOf('router.post("/delivery/:id/reschedule"'),
++      deliverySrc.indexOf('router.post("/delivery/:id/driver-return"'),
++    );
++    expect(reschedule).toContain("genCode()");
++    expect(reschedule).toContain("freshPinSecurityFields");
++    expect(reschedule).not.toMatch(/driverUserId[\s\S]{0,400}Nouvo kòd/);
++    expect(reschedule).not.toMatch(/sendSms\(\s*\n?\s*driver\.phone[\s\S]{0,120}newCode/);
++    expect(reschedule).toContain("Mande achtè a kòd sekrè");
++  });
++
++  it("uses atomic conditional claim on delivery accept", () => {
++    const accept = deliverySrc.slice(
++      deliverySrc.indexOf('router.post("/delivery/:id/accept"'),
++      deliverySrc.indexOf('router.get("/delivery/seller-self"'),
++    );
++    expect(accept).toContain('eq(deliveriesTable.status, "waiting")');
++    expect(accept).toContain('eq(driversTable.status, "active")');
++    expect(accept).toContain("!driver.isOnline");
++    expect(accept).toContain("freshPinSecurityFields");
++  });
++
++  it("consumes buyer PIN atomically with attempt limits on verify-code", () => {
++    const verify = deliverySrc.slice(
++      deliverySrc.indexOf('router.post("/delivery/:id/verify-code"'),
++      deliverySrc.indexOf('router.post("/delivery/:id/report-buyer-absent"'),
++    );
++    expect(verify).toContain("evaluatePinGate");
++    expect(verify).toContain("nextFailedPinState");
++    expect(verify).toContain('eq(deliveriesTable.status, "arrived")');
++    expect(verify).toContain("eq(deliveriesTable.verificationCode, String(code))");
++    expect(verify).toContain("isNull(deliveriesTable.codeVerifiedAt)");
++    expect(verify).toContain("verificationCode: null");
++  });
++
++  it("scopes return codes to sellers on tracking and strips them from driver lists", () => {
++    expect(deliverySrc).toContain(
++      "returnCode: userId === delivery.sellerId ? delivery.returnCode : undefined",
++    );
++    expect(deliverySrc).toContain(
++      "Never select returnCode for driver list — seller provides it verbally.",
++    );
++  });
++
++  it("does not log confirmation codes", () => {
++    expect(deliverySrc).not.toMatch(/req\.log\.info\(\{[^}]*newCode/);
++    expect(deliverySrc).not.toMatch(/req\.log\.info\(\{[^}]*returnCode/);
++    expect(deliverySrc).not.toMatch(/req\.log\.info\(\{[^}]*verificationCode/);
++  });
++});
+diff --git a/artifacts/mobile/app/delete-account.tsx b/artifacts/mobile/app/delete-account.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..4f5e50f68269de830fccc1fb13c3eef3e6d196ac
+--- /dev/null
++++ b/artifacts/mobile/app/delete-account.tsx
+@@ -0,0 +1,179 @@
++/**
++ * Native account deletion — App Store / Play compliance.
++ * Uses existing DELETE /api/users/me (password confirmation).
++ */
++import { Feather } from "@expo/vector-icons";
++import { useRouter } from "expo-router";
++import React, { useState } from "react";
++import {
++  ActivityIndicator,
++  Alert,
++  Pressable,
++  StyleSheet,
++  Text,
++  TextInput,
++  View,
++} from "react-native";
++import { useSafeAreaInsets } from "react-native-safe-area-context";
++import { useAuth } from "@/context/AuthContext";
++import { useLanguage } from "@/context/LanguageContext";
++import { friendlyApiError } from "@/i18n/nativeScreens";
++import { getApiBase } from "@/lib/api";
++
++const REQUIRED = "DELETE";
++
++export default function DeleteAccountScreen() {
++  const insets = useSafeAreaInsets();
++  const router = useRouter();
++  const { token, logout } = useAuth();
++  const { t } = useLanguage();
++  const [password, setPassword] = useState("");
++  const [confirmText, setConfirmText] = useState("");
++  const [busy, setBusy] = useState(false);
++
++  async function submit() {
++    if (!token) {
++      router.replace("/auth/login");
++      return;
++    }
++    if (confirmText !== REQUIRED) {
++      Alert.alert(t("delete_account_title"), t("delete_account_confirmLabel"));
++      return;
++    }
++    if (!password) {
++      Alert.alert(t("delete_account_title"), t("delete_account_password"));
++      return;
++    }
++    setBusy(true);
++    try {
++      const res = await fetch(`${getApiBase()}/users/me`, {
++        method: "DELETE",
++        headers: {
++          Accept: "application/json",
++          "Content-Type": "application/json",
++          Authorization: `Bearer ${token}`,
++        },
++        body: JSON.stringify({ password }),
++      });
++      const data = await res.json().catch(() => ({}));
++      if (!res.ok) {
++        throw new Error(data.error || `Delete failed (${res.status})`);
++      }
++      Alert.alert(t("delete_account_title"), t("delete_account_success"), [
++        {
++          text: t("common_ok"),
++          onPress: async () => {
++            await logout?.();
++            router.replace("/");
++          },
++        },
++      ]);
++    } catch (e) {
++      Alert.alert(
++        t("common_error"),
++        friendlyApiError(e instanceof Error ? e.message : undefined, t),
++      );
++    } finally {
++      setBusy(false);
++    }
++  }
++
++  return (
++    <View style={[styles.root, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 16 }]}>
++      <View style={styles.topBar}>
++        <Pressable
++          style={styles.back}
++          onPress={() => (router.canGoBack() ? router.back() : router.replace("/settings"))}
++        >
++          <Feather name="arrow-left" size={20} color="#0F172A" />
++        </Pressable>
++        <Text style={styles.title}>{t("delete_account_title")}</Text>
++        <View style={{ width: 40 }} />
++      </View>
++
++      <View style={styles.card}>
++        <Feather name="alert-triangle" size={28} color="#DC2626" />
++        <Text style={styles.warning}>{t("delete_account_warning")}</Text>
++      </View>
++
++      <Text style={styles.label}>{t("delete_account_password")}</Text>
++      <TextInput
++        style={styles.input}
++        value={password}
++        onChangeText={setPassword}
++        secureTextEntry
++        autoCapitalize="none"
++        placeholder="••••••••"
++        placeholderTextColor="#94A3B8"
++      />
++
++      <Text style={styles.label}>{t("delete_account_confirmLabel")}</Text>
++      <TextInput
++        style={styles.input}
++        value={confirmText}
++        onChangeText={setConfirmText}
++        autoCapitalize="characters"
++        placeholder={REQUIRED}
++        placeholderTextColor="#94A3B8"
++      />
++
++      <Pressable
++        style={[styles.dangerBtn, busy && { opacity: 0.7 }]}
++        disabled={busy || confirmText !== REQUIRED || !password}
++        onPress={() => void submit()}
++      >
++        {busy ? (
++          <ActivityIndicator color="#fff" />
++        ) : (
++          <Text style={styles.dangerBtnText}>{t("delete_account_submit")}</Text>
++        )}
++      </Pressable>
++    </View>
++  );
++}
++
++const styles = StyleSheet.create({
++  root: { flex: 1, backgroundColor: "#F8FAFC", paddingHorizontal: 16 },
++  topBar: { flexDirection: "row", alignItems: "center", marginBottom: 16 },
++  back: {
++    width: 40,
++    height: 40,
++    borderRadius: 20,
++    backgroundColor: "#fff",
++    borderWidth: 1,
++    borderColor: "#E2E8F0",
++    alignItems: "center",
++    justifyContent: "center",
++  },
++  title: { flex: 1, textAlign: "center", fontSize: 18, fontWeight: "900", color: "#0F172A" },
++  card: {
++    backgroundColor: "#FEF2F2",
++    borderColor: "#FECACA",
++    borderWidth: 1,
++    borderRadius: 16,
++    padding: 16,
++    gap: 12,
++    marginBottom: 20,
++  },
++  warning: { fontSize: 14, color: "#991B1B", lineHeight: 20, fontWeight: "600" },
++  label: { fontSize: 12, fontWeight: "800", color: "#475569", marginBottom: 8, marginTop: 8 },
++  input: {
++    height: 48,
++    borderRadius: 12,
++    borderWidth: 1,
++    borderColor: "#E2E8F0",
++    backgroundColor: "#fff",
++    paddingHorizontal: 14,
++    fontSize: 15,
++    color: "#0F172A",
++  },
++  dangerBtn: {
++    marginTop: 24,
++    height: 48,
++    borderRadius: 14,
++    backgroundColor: "#DC2626",
++    alignItems: "center",
++    justifyContent: "center",
++  },
++  dangerBtnText: { color: "#fff", fontWeight: "800", fontSize: 16 },
++});
+diff --git a/artifacts/mobile/app/driver-apply.tsx b/artifacts/mobile/app/driver-apply.tsx
+index 0f62950323d2717f7ade74d5795fd6a280e8dbb0..879e091746ee24754e047336062807b65b8ca26d 100644
+--- a/artifacts/mobile/app/driver-apply.tsx
++++ b/artifacts/mobile/app/driver-apply.tsx
+@@ -34,8 +34,10 @@ import {
+ } from "@/lib/driverApi";
+ import { uploadLocalFile } from "@/lib/mediaUpload";
+ 
+-type WizardStep = 0 | 1 | 2 | 3 | 4 | 5;
++/** 0 welcome · 1 personal · 2 vehicle · 3 docs · 4 work zones · 5 review · 6 submitted */
++type WizardStep = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+ type VehicleType = "moto" | "car" | "other" | "";
++type DocKey = "photoId" | "photoSelfieWithId" | "photoLicense" | "photoVehicleDoc";
+ 
+ type FormState = {
+   fullName: string;
+@@ -52,6 +54,7 @@ type FormState = {
+   workDepartment: string;
+   workCommunes: string[];
+   photoId: string | null;
++  photoSelfieWithId: string | null;
+   photoLicense: string | null;
+   photoVehicleDoc: string | null;
+   acceptedTerms: boolean;
+@@ -72,6 +75,7 @@ const EMPTY: FormState = {
+   workDepartment: "",
+   workCommunes: [],
+   photoId: null,
++  photoSelfieWithId: null,
+   photoLicense: null,
+   photoVehicleDoc: null,
+   acceptedTerms: false,
+@@ -101,7 +105,7 @@ function ageFromDob(dob: string): number | null {
+ function StepProgress({ step }: { step: number }) {
+   return (
+     <View style={styles.progressRow}>
+-      {[1, 2, 3, 4].map((n) => {
++      {[1, 2, 3, 4, 5].map((n) => {
+         const done = step > n;
+         const current = step === n;
+         return (
+@@ -116,12 +120,12 @@ function StepProgress({ step }: { step: number }) {
+               ]}
+             >
+               {done ? (
+-                <Feather name="check" size={14} color="#fff" />
++                <Feather name="check" size={12} color="#fff" />
+               ) : (
+                 <Text style={[styles.progressNum, (done || current) && { color: "#fff" }]}>{n}</Text>
+               )}
+             </View>
+-            {n < 4 ? (
++            {n < 5 ? (
+               <View
+                 style={[
+                   styles.progressLine,
+@@ -177,7 +181,7 @@ export default function DriverApplyScreen() {
+                 at: application.updatedAt || application.createdAt || new Date().toISOString(),
+                 status: application.status,
+               });
+-              setStep(5);
++              setStep(6);
+               return;
+             }
+             const zones = parseWorkZones(application.workZones);
+@@ -208,7 +212,12 @@ export default function DriverApplyScreen() {
+               vehicleModel: application.vehicleModel || prev.vehicleModel,
+               licensePlate: application.licensePlateNumber || prev.licensePlate,
+               workCommunes: zones.length ? zones : prev.workCommunes,
+-              photoId: application.photoIdSelfie || application.facePhotoHoldingId || prev.photoId,
++              // Keep national ID and selfie-holding-ID in separate slots
++              photoId: application.photoNationalId || prev.photoId,
++              photoSelfieWithId:
++                application.facePhotoHoldingId ||
++                application.photoIdSelfie ||
++                prev.photoSelfieWithId,
+               photoLicense: application.photoLicenseFront || prev.photoLicense,
+               photoVehicleDoc: application.photoVehicleRegistration || prev.photoVehicleDoc,
+             }));
+@@ -258,8 +267,11 @@ export default function DriverApplyScreen() {
+       vehicleModel: form.vehicleModel || null,
+       licensePlateNumber: form.licensePlate || null,
+       workZones: form.workCommunes,
+-      photoIdSelfie: form.photoId,
+-      facePhotoHoldingId: form.photoId,
++      photoNationalId: form.photoId,
++      facePhotoHoldingId: form.photoSelfieWithId,
++      // Never dual-write national ID into selfie slots
++      photoIdSelfie: null,
++      selfiePhotoUrl: form.photoSelfieWithId,
+       photoLicenseFront: form.photoLicense,
+       photoVehicleRegistration: form.photoVehicleDoc,
+       hasSmartphone: true,
+@@ -276,23 +288,27 @@ export default function DriverApplyScreen() {
+       if (age == null || age < 18) return t("driver_apply_errAge");
+       if (!normalizePhone(form.phone)) return t("driver_apply_errPhone");
+       if (form.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) return t("driver_apply_errEmail");
++      if (!form.address.trim()) return t("driver_apply_errAddress");
+       if (!form.residentialDepartment || !form.residentialCommune) {
+         return t("driver_apply_errResidence");
+       }
+     }
+     if (s === 2) {
+       if (!form.vehicleType) return t("driver_apply_errVehicle");
+-      if (!form.workDepartment || form.workCommunes.length === 0) {
+-        return t("driver_apply_errZones");
+-      }
+     }
+     if (s === 3) {
+       if (!form.photoId) return t("driver_apply_errId");
++      if (!form.photoSelfieWithId) return t("driver_apply_errSelfie");
+       if (form.vehicleType === "car" && !form.photoLicense) return t("driver_apply_errLicense");
+       if ((form.vehicleType === "moto" || form.vehicleType === "car") && !form.photoVehicleDoc) {
+         return t("driver_apply_errVehicleDoc");
+       }
+     }
++    if (s === 4) {
++      if (!form.workDepartment || form.workCommunes.length === 0) {
++        return t("driver_apply_errZones");
++      }
++    }
+     return null;
+   }
+ 
+@@ -311,7 +327,7 @@ export default function DriverApplyScreen() {
+     } finally {
+       setSaving(false);
+     }
+-    if (step === 4) {
++    if (step === 5) {
+       await submit();
+       return;
+     }
+@@ -332,7 +348,7 @@ export default function DriverApplyScreen() {
+         at: data.application?.updatedAt || new Date().toISOString(),
+         status: data.application?.status || "pending",
+       });
+-      setStep(5);
++      setStep(6);
+     } catch (e) {
+       Alert.alert(t("common_error"), friendlyApiError(e instanceof Error ? e.message : undefined, t));
+     } finally {
+@@ -340,19 +356,8 @@ export default function DriverApplyScreen() {
+     }
+   }
+ 
+-  async function pickDoc(key: "photoId" | "photoLicense" | "photoVehicleDoc") {
++  async function uploadPickedAsset(key: DocKey, asset: ImagePicker.ImagePickerAsset) {
+     if (!token) return;
+-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+-    if (!perm.granted) {
+-      Alert.alert(t("common_error"), t("driver_apply_permPhotos"));
+-      return;
+-    }
+-    const result = await ImagePicker.launchImageLibraryAsync({
+-      mediaTypes: ["images"],
+-      quality: 0.85,
+-    });
+-    if (result.canceled || !result.assets[0]) return;
+-    const asset = result.assets[0];
+     setUploading(key);
+     try {
+       const uploaded = await uploadLocalFile(asset.uri, {
+@@ -368,6 +373,42 @@ export default function DriverApplyScreen() {
+     }
+   }
+ 
++  async function pickFromLibrary(key: DocKey) {
++    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
++    if (!perm.granted) {
++      Alert.alert(t("common_error"), t("driver_apply_permPhotos"));
++      return;
++    }
++    const result = await ImagePicker.launchImageLibraryAsync({
++      mediaTypes: ["images"],
++      quality: 0.85,
++    });
++    if (result.canceled || !result.assets[0]) return;
++    await uploadPickedAsset(key, result.assets[0]);
++  }
++
++  async function pickFromCamera(key: DocKey) {
++    const perm = await ImagePicker.requestCameraPermissionsAsync();
++    if (!perm.granted) {
++      Alert.alert(t("common_error"), t("driver_apply_permCamera"));
++      return;
++    }
++    const result = await ImagePicker.launchCameraAsync({
++      mediaTypes: ["images"],
++      quality: 0.85,
++    });
++    if (result.canceled || !result.assets[0]) return;
++    await uploadPickedAsset(key, result.assets[0]);
++  }
++
++  function pickDoc(key: DocKey) {
++    Alert.alert(t("driver_apply_pickTitle"), t("driver_apply_pickBody"), [
++      { text: t("driver_apply_pickCamera"), onPress: () => void pickFromCamera(key) },
++      { text: t("driver_apply_pickLibrary"), onPress: () => void pickFromLibrary(key) },
++      { text: t("common_cancel"), style: "cancel" },
++    ]);
++  }
++
+   if (loadingGate || authLoading) {
+     return (
+       <View style={[styles.center, { paddingTop: insets.top }]}>
+@@ -415,7 +456,7 @@ export default function DriverApplyScreen() {
+     );
+   }
+ 
+-  if (step === 5 && submitted) {
++  if (step === 6 && submitted) {
+     return (
+       <ScrollView
+         style={{ flex: 1, backgroundColor: "#F8FAFC" }}
+@@ -455,7 +496,8 @@ export default function DriverApplyScreen() {
+     1: t("driver_apply_stepPersonal"),
+     2: t("driver_apply_stepTransport"),
+     3: t("driver_apply_stepDocs"),
+-    4: t("driver_apply_stepReview"),
++    4: t("driver_apply_stepZones"),
++    5: t("driver_apply_stepReview"),
+   };
+ 
+   const residentialCommunes = form.residentialDepartment
+@@ -582,7 +624,56 @@ export default function DriverApplyScreen() {
+               onChange={(v) => setForm({ ...form, licensePlate: v })}
+               autoCapitalize="characters"
+             />
++          </>
++        ) : null}
++
++        {step === 3 ? (
++          <>
++            <DocSlot
++              label={t("driver_apply_docId")}
++              hint={t("driver_apply_docIdHint")}
++              uploadLabel={t("driver_apply_upload")}
++              url={form.photoId}
++              uploading={uploading === "photoId"}
++              onUpload={() => pickDoc("photoId")}
++              onClear={() => setForm({ ...form, photoId: null })}
++            />
++            <DocSlot
++              label={t("driver_apply_docSelfie")}
++              hint={t("driver_apply_docSelfieHint")}
++              uploadLabel={t("driver_apply_upload")}
++              url={form.photoSelfieWithId}
++              uploading={uploading === "photoSelfieWithId"}
++              onUpload={() => pickDoc("photoSelfieWithId")}
++              onClear={() => setForm({ ...form, photoSelfieWithId: null })}
++            />
++            <DocSlot
++              label={t("driver_apply_docLicense")}
++              hint={form.vehicleType === "car" ? t("driver_apply_docLicenseHint") : t("driver_apply_docLicenseOpt")}
++              uploadLabel={t("driver_apply_upload")}
++              url={form.photoLicense}
++              uploading={uploading === "photoLicense"}
++              onUpload={() => pickDoc("photoLicense")}
++              onClear={() => setForm({ ...form, photoLicense: null })}
++            />
++            {(form.vehicleType === "moto" || form.vehicleType === "car") ? (
++              <DocSlot
++                label={t("driver_apply_docVehicle")}
++                hint={t("driver_apply_docVehicleHint")}
++                uploadLabel={t("driver_apply_upload")}
++                url={form.photoVehicleDoc}
++                uploading={uploading === "photoVehicleDoc"}
++                onUpload={() => pickDoc("photoVehicleDoc")}
++                onClear={() => setForm({ ...form, photoVehicleDoc: null })}
++              />
++            ) : null}
++          </>
++        ) : null}
++
++        {step === 4 ? (
++          <>
+             <Text style={styles.fieldLabel}>{t("driver_apply_workDept")}</Text>
++            <Text style={styles.docHint}>{t("driver_apply_workZonesHint")}</Text>
+             <ChipRow
+               options={[...HAITI_DEPARTMENTS]}
+               value={form.workDepartment}
+@@ -613,52 +704,24 @@ export default function DriverApplyScreen() {
+           </>
+         ) : null}
+ 
+-        {step === 3 ? (
+-          <>
+-            <DocSlot
+-              label={t("driver_apply_docId")}
+-              hint={t("driver_apply_docIdHint")}
+-              uploadLabel={t("driver_apply_upload")}
+-              url={form.photoId}
+-              uploading={uploading === "photoId"}
+-              onUpload={() => void pickDoc("photoId")}
+-              onClear={() => setForm({ ...form, photoId: null })}
+-            />
+-            <DocSlot
+-              label={t("driver_apply_docLicense")}
+-              hint={form.vehicleType === "car" ? t("driver_apply_docLicenseHint") : t("driver_apply_docLicenseOpt")}
+-              uploadLabel={t("driver_apply_upload")}
+-              url={form.photoLicense}
+-              uploading={uploading === "photoLicense"}
+-              onUpload={() => void pickDoc("photoLicense")}
+-              onClear={() => setForm({ ...form, photoLicense: null })}
+-            />
+-            <DocSlot
+-              label={t("driver_apply_docVehicle")}
+-              hint={t("driver_apply_docVehicleHint")}
+-              uploadLabel={t("driver_apply_upload")}
+-              url={form.photoVehicleDoc}
+-              uploading={uploading === "photoVehicleDoc"}
+-              onUpload={() => void pickDoc("photoVehicleDoc")}
+-              onClear={() => setForm({ ...form, photoVehicleDoc: null })}
+-            />
+-          </>
+-        ) : null}
+-
+-        {step === 4 ? (
++        {step === 5 ? (
+           <View style={styles.card}>
+             <Text style={styles.reviewTitle}>{t("driver_apply_review")}</Text>
+             <ReviewLine label={t("driver_apply_fullName")} value={form.fullName} />
+             <ReviewLine label={t("driver_apply_phone")} value={normalizePhone(form.phone)} />
+             <ReviewLine
+               label={t("driver_apply_address")}
+-              value={`${form.residentialCommune}, ${form.residentialDepartment}`}
++              value={`${form.address || form.residentialCommune}, ${form.residentialDepartment}`}
+             />
+             <ReviewLine label={t("driver_apply_vehicleType")} value={form.vehicleType || "—"} />
+             <ReviewLine
+               label={t("driver_apply_workCommunes")}
+               value={`${form.workDepartment}: ${form.workCommunes.join(", ")}`}
+             />
++            <ReviewLine
++              label={t("driver_apply_docSelfie")}
++              value={form.photoSelfieWithId ? t("driver_apply_docReady") : "—"}
++            />
+             <View style={styles.termsRow}>
+               <Switch
+                 value={form.acceptedTerms}
+@@ -681,7 +744,7 @@ export default function DriverApplyScreen() {
+             <ActivityIndicator color="#fff" />
+           ) : (
+             <Text style={styles.primaryBtnText}>
+-              {step === 4 ? t("driver_apply_submit") : t("driver_apply_continue")}
++              {step === 5 ? t("driver_apply_submit") : t("driver_apply_continue")}
+             </Text>
+           )}
+         </Pressable>
+@@ -896,7 +959,7 @@ const styles = StyleSheet.create({
+     backgroundColor: "#fff",
+   },
+   progressNum: { fontSize: 12, fontWeight: "900", color: "#64748B" },
+-  progressLine: { width: 24, height: 2, backgroundColor: "#E2E8F0", marginHorizontal: 4 },
++  progressLine: { width: 14, height: 2, backgroundColor: "#E2E8F0", marginHorizontal: 3 },
+   needsChanges: { color: "#B45309", fontSize: 12, marginBottom: 8 },
+   fieldLabel: {
+     fontSize: 12,
+diff --git a/artifacts/mobile/app/driver-job.tsx b/artifacts/mobile/app/driver-job.tsx
+index 517a8c24b077055fc07fb3076d124d0229cd271f..d99ad0016ec9deb439fb5493ee4501c60cd9f1aa 100644
+--- a/artifacts/mobile/app/driver-job.tsx
++++ b/artifacts/mobile/app/driver-job.tsx
+@@ -121,7 +121,7 @@ export default function DriverJobScreen() {
+   }
+ 
+   async function onVerifyPin() {
+-    if (!token || !job || pin.trim().length < 4) return;
++    if (!token || !job || pin.trim().length < 6) return;
+     setBusy(true);
+     try {
+       await verifyDeliveryCode(job.id, pin.trim(), { token });
+@@ -362,8 +362,8 @@ export default function DriverJobScreen() {
+                   testID="delivery-pin-input"
+                 />
+                 <Pressable
+-                  style={[styles.primaryBtn, (busy || pin.length < 4) && { opacity: 0.5 }]}
+-                  disabled={busy || pin.length < 4}
++                  style={[styles.primaryBtn, (busy || pin.length < 6) && { opacity: 0.5 }]}
++                  disabled={busy || pin.length < 6}
+                   onPress={() => void onVerifyPin()}
+                 >
+                   {busy ? (
+diff --git a/artifacts/mobile/app/settings.tsx b/artifacts/mobile/app/settings.tsx
+index de5cd888fa0c230b44808353aeda68428591fe96..26dbf5215664e15301518bd08f5e565e46bfa3c1 100644
+--- a/artifacts/mobile/app/settings.tsx
++++ b/artifacts/mobile/app/settings.tsx
+@@ -69,6 +69,17 @@ export default function SettingsScreen() {
+         <Feather name="chevron-right" size={18} color="#94A3B8" />
+       </Pressable>
+ 
++      <Pressable
++        style={[styles.row, { marginTop: 10 }]}
++        onPress={() => router.push("/delete-account")}
++      >
++        <View>
++          <Text style={[styles.label, { color: "#DC2626" }]}>Delete my account</Text>
++          <Text style={styles.value}>Permanent deactivation</Text>
++        </View>
++        <Feather name="chevron-right" size={18} color="#F87171" />
++      </Pressable>
++
+       <Text style={styles.hint}>
+         Guests browse listings for the selected country. Signed-in shoppers use
+         their account country from the DigitalOcean backend.
+diff --git a/artifacts/mobile/i18n/nativeScreens.ts b/artifacts/mobile/i18n/nativeScreens.ts
+index 6d2457de2c16a96dc7078ff44fe4903a7fae1c6c..804e6c9d8fbc6db51e003cd412bb9b41e335c022 100644
+--- a/artifacts/mobile/i18n/nativeScreens.ts
++++ b/artifacts/mobile/i18n/nativeScreens.ts
+@@ -9,6 +9,7 @@ export const NATIVE_SCREEN_I18N: Record<"en" | "ht" | "fr" | "es", NativeScreenD
+     common_error: "Error",
+     common_retry: "Try again",
+     common_ok: "OK",
++    common_cancel: "Cancel",
+     common_sessionExpired: "Session expired. Please sign in again.",
+     common_loadFailed: "Could not load. Please try again.",
+     common_goHome: "Go to Home",
+@@ -119,14 +120,15 @@ export const NATIVE_SCREEN_I18N: Record<"en" | "ht" | "fr" | "es", NativeScreenD
+     driver_apply_disclaimer:
+       "Approval is not guaranteed. Existing Flexa Market accounts are reused — no duplicate driver accounts.",
+     driver_apply_stepPersonal: "Personal information",
+-    driver_apply_stepTransport: "Transport information",
+-    driver_apply_stepDocs: "Documents & verification",
+-    driver_apply_stepReview: "Submit application",
++    driver_apply_stepTransport: "Vehicle information",
++    driver_apply_stepDocs: "Identity verification",
++    driver_apply_stepZones: "Work zones",
++    driver_apply_stepReview: "Review & consent",
+     driver_apply_fullName: "Full name *",
+     driver_apply_dob: "Date of birth * (YYYY-MM-DD)",
+     driver_apply_phone: "Phone *",
+     driver_apply_email: "Email",
+-    driver_apply_address: "Residential address",
++    driver_apply_address: "Residential address *",
+     driver_apply_department: "Department *",
+     driver_apply_commune: "Commune *",
+     driver_apply_vehicleType: "Transport type *",
+@@ -135,14 +137,22 @@ export const NATIVE_SCREEN_I18N: Record<"en" | "ht" | "fr" | "es", NativeScreenD
+     driver_apply_plate: "License plate",
+     driver_apply_workDept: "Work department *",
+     driver_apply_workCommunes: "Work communes *",
++    driver_apply_workZonesHint: "Choose where you want to accept deliveries (separate from your home address).",
+     driver_apply_docId: "National ID",
+     driver_apply_docIdHint: "Photo of your ID document",
++    driver_apply_docSelfie: "Selfie holding ID",
++    driver_apply_docSelfieHint: "Hold your ID next to your face",
++    driver_apply_docReady: "Uploaded",
+     driver_apply_docLicense: "Driver’s license",
+     driver_apply_docLicenseHint: "Required for cars",
+     driver_apply_docLicenseOpt: "Optional for moto",
+     driver_apply_docVehicle: "Vehicle document",
+     driver_apply_docVehicleHint: "Registration / insurance photo",
+-    driver_apply_upload: "Tap to upload",
++    driver_apply_upload: "Camera or photo library",
++    driver_apply_pickTitle: "Add photo",
++    driver_apply_pickBody: "Use the camera or choose an existing photo.",
++    driver_apply_pickCamera: "Take photo",
++    driver_apply_pickLibrary: "Photo library",
+     driver_apply_review: "Review & submit",
+     driver_apply_terms: "I accept Flexa Market driver terms and confirm the information is true.",
+     driver_apply_continue: "Continue",
+@@ -160,16 +170,28 @@ export const NATIVE_SCREEN_I18N: Record<"en" | "ht" | "fr" | "es", NativeScreenD
+     driver_apply_errAge: "You must be at least 18 years old.",
+     driver_apply_errPhone: "Enter a valid Haiti phone number (+509).",
+     driver_apply_errEmail: "Enter a valid email.",
++    driver_apply_errAddress: "Enter your residential address or landmark.",
+     driver_apply_errResidence: "Select your residential department and commune.",
+     driver_apply_errVehicle: "Select a transport type.",
+     driver_apply_errZones: "Select a work department and at least one commune.",
+     driver_apply_errId: "Upload a national ID document.",
++    driver_apply_errSelfie: "Upload a selfie holding your ID.",
+     driver_apply_errLicense: "Driver’s license is required for cars.",
+     driver_apply_errVehicleDoc: "Upload the vehicle document.",
+     driver_apply_acceptTerms: "Please accept the driver terms.",
+     driver_apply_permPhotos: "Photo access is required to upload documents.",
++    driver_apply_permCamera: "Camera access is required to take verification photos.",
+     driver_apply_formTitle: "Form",
+     driver_apply_termsTitle: "Terms",
++    delete_account_title: "Delete account",
++    delete_account_warning:
++      "This permanently deactivates your Flexa Market account. Type DELETE and enter your password to confirm.",
++    delete_account_password: "Current password",
++    delete_account_confirmLabel: "Type DELETE to confirm",
++    delete_account_submit: "Delete forever",
++    delete_account_success: "Your account has been deleted.",
++    delete_account_row: "Delete my account",
++    delete_account_rowHint: "Permanent deactivation",
+ 
+     driver_dash_badge: "Driver",
+     driver_dash_greeting: "Good work, {{name}}!",
+@@ -558,6 +580,7 @@ export const NATIVE_SCREEN_I18N: Record<"en" | "ht" | "fr" | "es", NativeScreenD
+     common_error: "Erè",
+     common_retry: "Eseye ankò",
+     common_ok: "OK",
++    common_cancel: "Anile",
+     common_sessionExpired: "Sesyon ekspire. Tanpri konekte ankò.",
+     common_loadFailed: "Nou pa t kapab chaje. Eseye ankò.",
+     common_goHome: "Ale nan Home",
+@@ -669,14 +692,15 @@ export const NATIVE_SCREEN_I18N: Record<"en" | "ht" | "fr" | "es", NativeScreenD
+     driver_apply_disclaimer:
+       "Apwobasyon pa garanti. Kont Flexa Market ki egziste deja yo itilize ankò — pa gen kont chofè doub.",
+     driver_apply_stepPersonal: "Enfòmasyon pèsonèl",
+-    driver_apply_stepTransport: "Enfòmasyon transpò",
+-    driver_apply_stepDocs: "Dokiman ak verifikasyon",
+-    driver_apply_stepReview: "Soumèt demann",
++    driver_apply_stepTransport: "Enfòmasyon machin",
++    driver_apply_stepDocs: "Verifikasyon idantite",
++    driver_apply_stepZones: "Zòn travay",
++    driver_apply_stepReview: "Revizyon ak konsantman",
+     driver_apply_fullName: "Non konplè *",
+     driver_apply_dob: "Dat nesans * (AAAA-MM-JJ)",
+     driver_apply_phone: "Telefòn *",
+     driver_apply_email: "Imèl",
+-    driver_apply_address: "Adrès rezidans",
++    driver_apply_address: "Adrès rezidans *",
+     driver_apply_department: "Depatman *",
+     driver_apply_commune: "Komin *",
+     driver_apply_vehicleType: "Tip transpò *",
+@@ -685,14 +709,22 @@ export const NATIVE_SCREEN_I18N: Record<"en" | "ht" | "fr" | "es", NativeScreenD
+     driver_apply_plate: "Plak",
+     driver_apply_workDept: "Depatman travay *",
+     driver_apply_workCommunes: "Komin travay *",
++    driver_apply_workZonesHint: "Chwazi kote ou vle aksepte livrezon (diferan de adrès lakay ou).",
+     driver_apply_docId: "Kat idantite",
+     driver_apply_docIdHint: "Foto dokiman ID ou",
++    driver_apply_docSelfie: "Selfie ak ID nan men",
++    driver_apply_docSelfieHint: "Kenbe ID a bò figi ou",
++    driver_apply_docReady: "Telechaje",
+     driver_apply_docLicense: "Lisans kondwi",
+     driver_apply_docLicenseHint: "Obligatwa pou machin",
+     driver_apply_docLicenseOpt: "Opsyonèl pou moto",
+     driver_apply_docVehicle: "Dokiman machin",
+     driver_apply_docVehicleHint: "Foto enskripsyon / asirans",
+-    driver_apply_upload: "Klike pou telechaje",
++    driver_apply_upload: "Kamera oswa galri",
++    driver_apply_pickTitle: "Ajoute foto",
++    driver_apply_pickBody: "Sèvi ak kamera a oswa chwazi yon foto ki deja la.",
++    driver_apply_pickCamera: "Pran foto",
++    driver_apply_pickLibrary: "Galri foto",
+     driver_apply_review: "Revize epi soumèt",
+     driver_apply_terms: "Mwen aksepte kondisyon chofè Flexa Market yo epi konfime enfòmasyon yo vre.",
+     driver_apply_continue: "Kontinye",
+@@ -709,16 +741,28 @@ export const NATIVE_SCREEN_I18N: Record<"en" | "ht" | "fr" | "es", NativeScreenD
+     driver_apply_errAge: "Ou dwe gen omwen 18 an.",
+     driver_apply_errPhone: "Antre yon nimewo Ayiti valab (+509).",
+     driver_apply_errEmail: "Antre yon imèl valab.",
++    driver_apply_errAddress: "Antre adrès rezidans oswa yon pwen repè.",
+     driver_apply_errResidence: "Chwazi depatman ak komin rezidans.",
+     driver_apply_errVehicle: "Chwazi tip transpò.",
+     driver_apply_errZones: "Chwazi depatman travay ak omwen yon komin.",
+     driver_apply_errId: "Telechaje kat idantite.",
++    driver_apply_errSelfie: "Telechaje yon selfie ak ID nan men.",
+     driver_apply_errLicense: "Lisans obligatwa pou machin.",
+     driver_apply_errVehicleDoc: "Telechaje dokiman machin / moto.",
+     driver_apply_acceptTerms: "Tanpri aksepte kondisyon chofè yo.",
+     driver_apply_permPhotos: "Bezwen aksè foto pou telechaje dokiman.",
++    driver_apply_permCamera: "Bezwen aksè kamera pou pran foto verifikasyon.",
+     driver_apply_formTitle: "Fòm",
+     driver_apply_termsTitle: "Tèm",
++    delete_account_title: "Efase kont",
++    delete_account_warning:
++      "Sa dezaktive kont Flexa Market ou nèt. Tape DELETE epi antre modpas ou pou konfime.",
++    delete_account_password: "Modpas aktyèl",
++    delete_account_confirmLabel: "Tape DELETE pou konfime",
++    delete_account_submit: "Efase pou tout tan",
++    delete_account_success: "Kont ou efase.",
++    delete_account_row: "Efase kont mwen",
++    delete_account_rowHint: "Dezaktivasyon pèmanan",
+ 
+     driver_dash_badge: "Chofè",
+     driver_dash_greeting: "Bon travay, {{name}}!",
+@@ -1107,6 +1151,7 @@ export const NATIVE_SCREEN_I18N: Record<"en" | "ht" | "fr" | "es", NativeScreenD
+     common_error: "Erreur",
+     common_retry: "Réessayer",
+     common_ok: "OK",
++    common_cancel: "Annuler",
+     common_sessionExpired: "Session expirée. Veuillez vous reconnecter.",
+     common_loadFailed: "Chargement impossible. Réessayez.",
+     common_goHome: "Aller à l’accueil",
+@@ -1218,9 +1263,10 @@ export const NATIVE_SCREEN_I18N: Record<"en" | "ht" | "fr" | "es", NativeScreenD
+     driver_apply_disclaimer:
+       "L’approbation n’est pas garantie. Les comptes Flexa Market existants sont réutilisés.",
+     driver_apply_stepPersonal: "Informations personnelles",
+-    driver_apply_stepTransport: "Informations transport",
+-    driver_apply_stepDocs: "Documents et vérification",
+-    driver_apply_stepReview: "Soumettre la demande",
++    driver_apply_stepTransport: "Informations véhicule",
++    driver_apply_stepDocs: "Vérification d’identité",
++    driver_apply_stepZones: "Zones de travail",
++    driver_apply_stepReview: "Revue et consentement",
+     driver_apply_fullName: "Nom complet *",
+     driver_apply_dob: "Date de naissance * (AAAA-MM-JJ)",
+     driver_apply_phone: "Téléphone *",
+@@ -1234,14 +1280,22 @@ export const NATIVE_SCREEN_I18N: Record<"en" | "ht" | "fr" | "es", NativeScreenD
+     driver_apply_plate: "Plaque",
+     driver_apply_workDept: "Département de travail *",
+     driver_apply_workCommunes: "Communes de travail *",
++    driver_apply_workZonesHint: "Choisissez où vous voulez accepter des livraisons (distinct de votre adresse).",
+     driver_apply_docId: "Pièce d’identité",
+     driver_apply_docIdHint: "Photo de votre document d’identité",
++    driver_apply_docSelfie: "Selfie avec pièce d’identité",
++    driver_apply_docSelfieHint: "Tenez votre pièce à côté de votre visage",
++    driver_apply_docReady: "Téléversé",
+     driver_apply_docLicense: "Permis de conduire",
+     driver_apply_docLicenseHint: "Obligatoire pour les voitures",
+     driver_apply_docLicenseOpt: "Optionnel pour moto",
+     driver_apply_docVehicle: "Document du véhicule",
+     driver_apply_docVehicleHint: "Photo d’immatriculation / assurance",
+-    driver_apply_upload: "Appuyez pour téléverser",
++    driver_apply_upload: "Caméra ou galerie",
++    driver_apply_pickTitle: "Ajouter une photo",
++    driver_apply_pickBody: "Utilisez la caméra ou choisissez une photo existante.",
++    driver_apply_pickCamera: "Prendre une photo",
++    driver_apply_pickLibrary: "Galerie",
+     driver_apply_review: "Vérifier et soumettre",
+     driver_apply_terms: "J’accepte les conditions chauffeur Flexa Market et confirme l’exactitude des informations.",
+     driver_apply_continue: "Continuer",
+@@ -1258,16 +1312,28 @@ export const NATIVE_SCREEN_I18N: Record<"en" | "ht" | "fr" | "es", NativeScreenD
+     driver_apply_errAge: "Vous devez avoir au moins 18 ans.",
+     driver_apply_errPhone: "Entrez un numéro haïtien valide (+509).",
+     driver_apply_errEmail: "Entrez un e-mail valide.",
++    driver_apply_errAddress: "Entrez votre adresse ou un point de repère.",
+     driver_apply_errResidence: "Sélectionnez département et commune de résidence.",
+     driver_apply_errVehicle: "Sélectionnez un type de transport.",
+     driver_apply_errZones: "Sélectionnez un département et au moins une commune.",
+     driver_apply_errId: "Téléversez une pièce d’identité.",
++    driver_apply_errSelfie: "Téléversez un selfie avec votre pièce d’identité.",
+     driver_apply_errLicense: "Le permis est obligatoire pour les voitures.",
+     driver_apply_errVehicleDoc: "Téléversez le document du véhicule.",
+     driver_apply_acceptTerms: "Veuillez accepter les conditions chauffeur.",
+     driver_apply_permPhotos: "L’accès aux photos est requis pour téléverser.",
++    driver_apply_permCamera: "L’accès à la caméra est requis pour les photos de vérification.",
+     driver_apply_formTitle: "Formulaire",
+     driver_apply_termsTitle: "Conditions",
++    delete_account_title: "Supprimer le compte",
++    delete_account_warning:
++      "Cela désactive définitivement votre compte Flexa Market. Tapez DELETE et entrez votre mot de passe.",
++    delete_account_password: "Mot de passe actuel",
++    delete_account_confirmLabel: "Tapez DELETE pour confirmer",
++    delete_account_submit: "Supprimer définitivement",
++    delete_account_success: "Votre compte a été supprimé.",
++    delete_account_row: "Supprimer mon compte",
++    delete_account_rowHint: "Désactivation permanente",
+ 
+     driver_dash_badge: "Chauffeur",
+     driver_dash_greeting: "Bon travail, {{name}} !",
+@@ -1656,6 +1722,7 @@ export const NATIVE_SCREEN_I18N: Record<"en" | "ht" | "fr" | "es", NativeScreenD
+     common_error: "Error",
+     common_retry: "Reintentar",
+     common_ok: "OK",
++    common_cancel: "Cancelar",
+     common_sessionExpired: "Sesión expirada. Inicia sesión de nuevo.",
+     common_loadFailed: "No se pudo cargar. Inténtalo de nuevo.",
+     common_goHome: "Ir al inicio",
+@@ -1767,9 +1834,10 @@ export const NATIVE_SCREEN_I18N: Record<"en" | "ht" | "fr" | "es", NativeScreenD
+     driver_apply_disclaimer:
+       "La aprobación no está garantizada. Se reutilizan cuentas Flexa Market existentes.",
+     driver_apply_stepPersonal: "Información personal",
+-    driver_apply_stepTransport: "Información de transporte",
+-    driver_apply_stepDocs: "Documentos y verificación",
+-    driver_apply_stepReview: "Enviar solicitud",
++    driver_apply_stepTransport: "Información del vehículo",
++    driver_apply_stepDocs: "Verificación de identidad",
++    driver_apply_stepZones: "Zonas de trabajo",
++    driver_apply_stepReview: "Revisión y consentimiento",
+     driver_apply_fullName: "Nombre completo *",
+     driver_apply_dob: "Fecha de nacimiento * (AAAA-MM-DD)",
+     driver_apply_phone: "Teléfono *",
+@@ -1783,14 +1851,22 @@ export const NATIVE_SCREEN_I18N: Record<"en" | "ht" | "fr" | "es", NativeScreenD
+     driver_apply_plate: "Placa",
+     driver_apply_workDept: "Departamento de trabajo *",
+     driver_apply_workCommunes: "Comunas de trabajo *",
++    driver_apply_workZonesHint: "Elige dónde quieres aceptar entregas (aparte de tu domicilio).",
+     driver_apply_docId: "Documento de identidad",
+     driver_apply_docIdHint: "Foto de tu documento",
++    driver_apply_docSelfie: "Selfie con documento",
++    driver_apply_docSelfieHint: "Sostén el documento junto a tu cara",
++    driver_apply_docReady: "Subido",
+     driver_apply_docLicense: "Licencia de conducir",
+     driver_apply_docLicenseHint: "Obligatoria para autos",
+     driver_apply_docLicenseOpt: "Opcional para moto",
+     driver_apply_docVehicle: "Documento del vehículo",
+     driver_apply_docVehicleHint: "Foto de registro / seguro",
+-    driver_apply_upload: "Toca para subir",
++    driver_apply_upload: "Cámara o galería",
++    driver_apply_pickTitle: "Agregar foto",
++    driver_apply_pickBody: "Usa la cámara o elige una foto existente.",
++    driver_apply_pickCamera: "Tomar foto",
++    driver_apply_pickLibrary: "Galería",
+     driver_apply_review: "Revisar y enviar",
+     driver_apply_terms: "Acepto los términos de conductor de Flexa Market y confirmo que la información es verdadera.",
+     driver_apply_continue: "Continuar",
+@@ -1807,16 +1883,28 @@ export const NATIVE_SCREEN_I18N: Record<"en" | "ht" | "fr" | "es", NativeScreenD
+     driver_apply_errAge: "Debes tener al menos 18 años.",
+     driver_apply_errPhone: "Ingresa un teléfono haitiano válido (+509).",
+     driver_apply_errEmail: "Ingresa un correo válido.",
++    driver_apply_errAddress: "Ingresa tu dirección o un punto de referencia.",
+     driver_apply_errResidence: "Selecciona departamento y comuna de residencia.",
+     driver_apply_errVehicle: "Selecciona un tipo de transporte.",
+     driver_apply_errZones: "Selecciona un departamento y al menos una comuna.",
+     driver_apply_errId: "Sube un documento de identidad.",
++    driver_apply_errSelfie: "Sube un selfie con tu documento.",
+     driver_apply_errLicense: "La licencia es obligatoria para autos.",
+     driver_apply_errVehicleDoc: "Sube el documento del vehículo.",
+     driver_apply_acceptTerms: "Acepta los términos de conductor.",
+     driver_apply_permPhotos: "Se necesita acceso a fotos para subir documentos.",
++    driver_apply_permCamera: "Se necesita acceso a la cámara para fotos de verificación.",
+     driver_apply_formTitle: "Formulario",
+     driver_apply_termsTitle: "Términos",
++    delete_account_title: "Eliminar cuenta",
++    delete_account_warning:
++      "Esto desactiva permanentemente tu cuenta de Flexa Market. Escribe DELETE e ingresa tu contraseña.",
++    delete_account_password: "Contraseña actual",
++    delete_account_confirmLabel: "Escribe DELETE para confirmar",
++    delete_account_submit: "Eliminar para siempre",
++    delete_account_success: "Tu cuenta ha sido eliminada.",
++    delete_account_row: "Eliminar mi cuenta",
++    delete_account_rowHint: "Desactivación permanente",
+ 
+     driver_dash_badge: "Conductor",
+     driver_dash_greeting: "¡Buen trabajo, {{name}}!",
+diff --git a/artifacts/mobile/lib/driverApi.ts b/artifacts/mobile/lib/driverApi.ts
+index 9c2aaab453b2577e80daa2d3e8002900c059ee6f..247fa3f093b562d728e0b226d9e5ec7488ff45ac 100644
+--- a/artifacts/mobile/lib/driverApi.ts
++++ b/artifacts/mobile/lib/driverApi.ts
+@@ -29,6 +29,7 @@ export type DriverApplication = {
+   vehicleModel?: string | null;
+   licensePlateNumber?: string | null;
+   workZones?: string | string[] | null;
++  photoNationalId?: string | null;
+   photoIdSelfie?: string | null;
+   facePhotoHoldingId?: string | null;
+   photoLicenseFront?: string | null;
+@@ -412,7 +413,11 @@ export async function verifyDeliveryCode(
+     signal: opts.signal,
+   });
+   const data = await readJson(res);
+-  if (!res.ok) throw new Error(data.error || `Verify failed (${res.status})`);
++  if (!res.ok) {
++    const remaining =
++      typeof data.attemptsRemaining === "number" ? ` (${data.attemptsRemaining} left)` : "";
++    throw new Error(`${data.error || `Verify failed (${res.status})`}${remaining}`);
++  }
+   return {
+     success: Boolean(data.success ?? true),
+     driverEarnings: data.driverEarnings != null ? Number(data.driverEarnings) : undefined,
+diff --git a/docs/FLEXA_DRIVER_HAITI_ENDPOINT_INVENTORY.md b/docs/FLEXA_DRIVER_HAITI_ENDPOINT_INVENTORY.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..3a3b1fd02a2f12af3b19e544ab7a8e618450eeb0
+--- /dev/null
++++ b/docs/FLEXA_DRIVER_HAITI_ENDPOINT_INVENTORY.md
+@@ -0,0 +1,74 @@
++# Flexa Driver Haiti — API Endpoint Inventory
++
++Base prefix: `/api` (mounted delivery router).
++
++## Driver application
++
++| Method | Path | Auth | Notes |
++|--------|------|------|-------|
++| GET | `/delivery/application` | user | Application + driver status |
++| GET | `/driver/my-application` | user | Alias |
++| PUT | `/delivery/application/draft` | user | Draft save |
++| POST | `/delivery/apply` | user | Submit for review |
++| POST | `/delivery/application/upload` | user | Private doc upload |
++| GET | `/delivery/application/document` | user/admin | Private doc serve |
++
++## Admin driver ops
++
++| Method | Path | Auth | Notes |
++|--------|------|------|-------|
++| GET | `/admin/delivery/applications` | admin | List |
++| PATCH | `/admin/delivery/applications/:id/approve` | admin | |
++| PATCH | `/admin/delivery/applications/:id/reject` | admin | |
++| PATCH | `/admin/delivery/applications/:id/request-changes` | admin | **Single consolidated handler** |
++| PATCH | `/admin/delivery/applications/:id/suspend` | admin | |
++| PATCH | `/admin/delivery/applications/:id/unsuspend` | admin | |
++| PATCH | `/admin/delivery/applications/:id/reactivate` | admin | |
++
++## Driver operations
++
++| Method | Path | Auth | Notes |
++|--------|------|------|-------|
++| GET | `/delivery/browse` | driver | Available pool |
++| GET | `/delivery/available` | driver | |
++| GET | `/delivery/my` | driver | Assigned (no returnCode) |
++| GET | `/delivery/:id/driver-view` | assigned driver | No buyer PIN |
++| POST | `/delivery/:id/accept` | active+online | Atomic claim + crypto PIN |
++| PATCH | `/delivery/:id/status` | assigned driver | Transition matrix |
++| POST | `/delivery/:id/verify-code` | assigned driver | PIN gate + atomic complete |
++| POST | `/delivery/:id/report-buyer-absent` | driver | |
++| POST | `/delivery/:id/driver-return` | driver | Seller return code |
++| POST | `/delivery/:id/confirm-buyer-return` | driver | Return code gate |
++| POST | `/delivery/:id/seller-closed` | driver | |
++| POST | `/delivery/:id/report-failed` | driver | Failed pickup + return code |
++| POST | `/delivery/:id/confirm-return` | driver | Return code gate |
++| POST | `/delivery/:id/driver-cancel` | driver | |
++| PATCH | `/delivery/driver/location` | driver | Online/offline + GPS |
++| GET | `/delivery/driver/zones` | auth | Haiti geography |
++| GET | `/delivery/driver/stats` | driver | HTG earnings |
++| GET | `/driver/delivery-history` | driver | |
++
++## Buyer / seller / pricing / admin deliveries
++
++| Method | Path | Notes |
++|--------|------|-------|
++| POST | `/delivery/:id/reschedule` | Buyer; rotates PIN; driver not notified of PIN |
++| GET | `/delivery/tracking/:id` | Buyer PIN only to buyer; returnCode only to seller |
++| POST | `/delivery/calculate-price` | Server pricing |
++| POST | `/delivery` | Create delivery |
++| GET | `/admin/deliveries` | Admin list |
++| POST | `/admin/deliveries/:id/cancel` | Admin |
++| POST | `/admin/deliveries/:id/force-complete` | Admin exception |
++| GET | `/admin/drivers/live` | Live map |
++| DELETE | `/users/me` | Account deletion (password) |
++
++## Driver status transitions (`PATCH /delivery/:id/status`)
++
++| From | Allowed next |
++|------|----------------|
++| `driver_assigned` | `arrived_pickup`, `picked_up` |
++| `arrived_pickup` | `picked_up` |
++| `picked_up` | `on_the_way` |
++| `on_the_way` | `arrived` |
++
++Completion is **only** via `POST /verify-code` (or admin force-complete / seller-verify-code).
+diff --git a/docs/HAITI_DRIVER_APPLICATION.md b/docs/HAITI_DRIVER_APPLICATION.md
+index 77c99dda3a577bdff0829731a52ecd1365e78b14..3580591b250c6af4c9544ef8be81451b1bf8f328 100644
+--- a/docs/HAITI_DRIVER_APPLICATION.md
++++ b/docs/HAITI_DRIVER_APPLICATION.md
+@@ -4,11 +4,12 @@ Recruitment + application flow for new Flexa Market drivers in Haiti. Extends ex
+ 
+ ## Screens
+ 
+-1. Welcome — `/delivery/apply` step 0  
++1. Welcome — `/delivery/apply` (web) / `driver-apply` (native) step 0  
+ 2. Personal information — department/commune residence  
+-3. Transport + delivery work zones (multi-commune)  
+-4. Documents + terms (existing `/api/upload`)  
+-5. Submit success + status tracking (`/driver/status`)
++3. Vehicle information  
++4. Identity verification (national ID + selfie holding ID + vehicle docs)  
++5. Work zones (multi-commune)  
++6. Review, consent, and submission + status tracking
+ 
+ ## APIs reused / extended
+ 
+@@ -40,7 +41,7 @@ Applicants never receive delivery assignment access until admin approval creates
+ 
+ ## Mobile
+ 
+-`artifacts/mobile/app/driver-apply.tsx` opens the same web wizard (`/delivery/apply`) in a WebView — no parallel native form.
++`artifacts/mobile/app/driver-apply.tsx` is a fully native five-step wizard (camera + photo library). It reuses the same draft/apply/document APIs as the website — no WebView substitute.
+ 
+ ## Branding
+ 
+diff --git a/lib/db/src/schema/drivers.ts b/lib/db/src/schema/drivers.ts
+index bfa44c55036af0e7ebc1ca79645ded5d90827c51..c696ac717f9e6172ca46c8c4b319a28de734737a 100644
+--- a/lib/db/src/schema/drivers.ts
++++ b/lib/db/src/schema/drivers.ts
+@@ -67,6 +67,7 @@ export const driverApplicationsTable = pgTable("driver_applications", {
+   workHours: text("work_hours"),
+   maxDeliveryKm: integer("max_delivery_km"),
+   adminNote: text("admin_note"),
++  changesRequestedReason: text("changes_requested_reason"),
+   allowEdit: boolean("allow_edit").notNull().default(false),
+   reviewedById: integer("reviewed_by_id").references(() => usersTable.id),
+   reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+@@ -140,6 +141,11 @@ export const deliveriesTable = pgTable("deliveries", {
+   trackingNumber: text("tracking_number"),
+   verificationCode: text("verification_code"),
+   codeVerifiedAt: timestamp("code_verified_at", { withTimezone: true }),
++  /** Buyer PIN expiry (rotated on accept / reschedule). */
++  verificationCodeExpiresAt: timestamp("verification_code_expires_at", { withTimezone: true }),
++  /** Failed buyer-PIN attempts by the assigned driver (or seller self-delivery). */
++  pinAttemptCount: integer("pin_attempt_count").notNull().default(0),
++  pinLockedUntil: timestamp("pin_locked_until", { withTimezone: true }),
+   distanceMiles: real("distance_miles"),
+   pricePerMile: real("price_per_mile"),
+   totalAmount: real("total_amount"),
+@@ -163,6 +169,8 @@ export const deliveriesTable = pgTable("deliveries", {
+   holdReleasedAt: timestamp("hold_released_at", { withTimezone: true }),
+   returnCode: text("return_code"),
+   returnConfirmedAt: timestamp("return_confirmed_at", { withTimezone: true }),
++  returnCodeAttemptCount: integer("return_code_attempt_count").notNull().default(0),
++  returnCodeLockedUntil: timestamp("return_code_locked_until", { withTimezone: true }),
+   failedPickupAt: timestamp("failed_pickup_at", { withTimezone: true }),
+   returnFeeUsd: real("return_fee_usd"),
+   arrivedAt: timestamp("arrived_at", { withTimezone: true }),

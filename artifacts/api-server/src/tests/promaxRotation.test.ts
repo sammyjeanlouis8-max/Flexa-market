@@ -13,12 +13,15 @@ import {
   isLegacyFallbackCountryVisible,
   paginatePromaxSnapshot,
   pinPromaxFreshItems,
+  scopePromaxSnapshotGroups,
   PromaxSnapshotCache,
   PROMAX_RETRY_DELAY_MS,
   shouldRetryPromaxStartup,
   type PromaxCandidate,
 } from "../lib/promaxRotation";
 import { isUndefinedTableError, isWithinPromaxDailyBudget, matchesPromaxAudience } from "../lib/promaxBoostGating";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 const now = new Date("2030-01-01T12:30:00.000Z");
 
@@ -285,6 +288,26 @@ describe("PROMAX hourly fairness", () => {
     const pageTwo = order();
     expect(pageOne.slice(0, 1)).toEqual([71]);
     expect(pageTwo.slice(1, 2)).toEqual([70]);
+  });
+
+  it("builds new rotation snapshots from publicly discoverable listings only", () => {
+    const rotationSrc = readFileSync(join(__dirname, "../lib/promaxRotation.ts"), "utf8");
+    expect(rotationSrc).toMatch(/publicListingNotQaSql\(\)/);
+    expect(rotationSrc).toMatch(/lifecycleStatus/);
+  });
+
+  it("drops retired or out-of-filter listing ids from rotation groups", () => {
+    const scoped = scopePromaxSnapshotGroups(
+      [
+        { key: "vip", listingIds: [73, 183, 70] },
+        { key: "ordinary", listingIds: [126, 160, 79, 105] },
+      ],
+      new Set([73, 183, 70, 126, 105]),
+    );
+    expect(scoped).toEqual([
+      { key: "vip", listingIds: [73, 183, 70] },
+      { key: "ordinary", listingIds: [126, 105] },
+    ]);
   });
 
   it("retries only when startup has no verified snapshot", () => {

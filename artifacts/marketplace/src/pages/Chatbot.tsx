@@ -1,3 +1,5 @@
+import { confirmAiSharing } from "@/lib/aiConsent";
+import { useMusicEnabled } from "@/lib/musicFeature";
 import { useEffect, useRef, useState } from "react";
 import { useLocation, Link } from "wouter";
 import { useTranslation } from "react-i18next";
@@ -9,6 +11,7 @@ import {
   Bot, Send, Sparkles, Trash2, User as UserIcon, MessageSquare, Loader2,
   CreditCard, Wallet, Users, ArrowUpRight, ArrowDownToLine, Clock,
   Bell, HelpCircle, Truck, Music, Zap, Building2, Briefcase, Globe,
+  ChevronLeft,
 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { isLoanAllowed } from "@/lib/loanPolicy";
@@ -225,7 +228,7 @@ const TOPICS: Topic[] = [
   },
 ];
 
-type ChatMessage = { role: "user" | "assistant"; content: string };
+type ChatMessage = { role: "user" | "assistant"; content: string; deepLinks?: string[] };
 
 const MAX_HISTORY = 40;
 const STORAGE_PREFIX = "flexamarket_chatbot_history_";
@@ -283,6 +286,7 @@ export default function Chatbot() {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const isNativeApp = typeof window !== "undefined" &&
     (window.__iosWebView || window.__flexaPlatform === "ios" || window.__flexaPlatform === "android");
+  const showMusic = useMusicEnabled();
   const showLoanTopic = user ? isLoanAllowed(user.country) : !isNativeApp;
 
   useEffect(() => {
@@ -323,7 +327,7 @@ export default function Chatbot() {
 
   async function send(text: string) {
     const trimmed = text.trim();
-    if (!trimmed || sending) return;
+    if (!trimmed || sending || !confirmAiSharing(lang, "chat")) return;
     setError(null);
 
     if (needsEscalation(trimmed)) {
@@ -345,16 +349,25 @@ export default function Chatbot() {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         credentials: "include",
-        body: JSON.stringify({ messages: next }),
+        body: JSON.stringify({ messages: next, preferredLang: lang, aiConsent: "chat-v1" }),
       });
 
       const data = await resp.json().catch(() => ({}));
-      if (!resp.ok) throw new Error(data?.error ?? `HTTP ${resp.status}`);
-      if (data?.error) throw new Error(data.error);
+      if (!resp.ok && !data?.content) throw new Error(data?.error ?? `HTTP ${resp.status}`);
+      if (data?.error && !data?.content) throw new Error(data.error);
+
+      const deepLinks = Array.isArray(data?.deepLinks)
+        ? data.deepLinks.filter((x: unknown) => typeof x === "string" && String(x).startsWith("/")).slice(0, 6)
+        : [];
+      if (data?.escalateSuggested) setShowEscalate(true);
 
       setMessages(curr => [
         ...curr,
-        { role: "assistant" as const, content: data?.content || "…" },
+        {
+          role: "assistant" as const,
+          content: data?.content || "…",
+          deepLinks,
+        },
       ].slice(-MAX_HISTORY));
     } catch (err: any) {
       setError(err?.message ?? "Something went wrong");
@@ -379,7 +392,13 @@ export default function Chatbot() {
       const message = t("chatbot.escalateBodyEmpty", {
         defaultValue: "Itilizatè a bezwen sipò yon ajan reyèl apre yon konvèsasyon FlexaBot.",
       });
-      const r = await apiFetch<{ id: number }>("/api/support/threads", {
+      const r = await apiFetch<{
+        id: number;
+        ticketRef?: string;
+        estimatedResponseLabel?: string;
+        agentsOnline?: number;
+        deepLink?: string;
+      }>("/api/support/threads", {
         method: "POST",
         body: JSON.stringify({
           subject,
@@ -387,7 +406,23 @@ export default function Chatbot() {
           botHistory: botHistory.length > 0 ? botHistory : undefined,
         }),
       });
-      setLocation(`/support/${r.id}`);
+      const ref = r.ticketRef ? `#${r.ticketRef}` : `#${r.id}`;
+      const eta = r.estimatedResponseLabel || "Approximately 3–7 hours";
+      setMessages((curr) => [
+        ...curr,
+        {
+          role: "assistant" as const,
+          content:
+            `Your support request has been received.\n\n` +
+            `Ticket: ${ref}\n` +
+            `Status: Pending Review\n` +
+            `Estimated Response: ${eta}\n` +
+            (typeof r.agentsOnline === "number" ? `Agents available: ${r.agentsOnline}\n` : "") +
+            `\nOpening your FlexaBot support conversation…`,
+          deepLinks: [r.deepLink || `/support/${r.id}`],
+        },
+      ].slice(-MAX_HISTORY));
+      setTimeout(() => setLocation(r.deepLink || `/support/${r.id}`), 700);
     } catch (err: any) {
       setError(err?.message ?? "Erè pandan koneksyon");
       setEscalating(false);
@@ -423,26 +458,40 @@ export default function Chatbot() {
     );
   }
 
+  const BRAND_GREEN = "hsl(152,65%,18%)";
+
   return (
-    <div className="container max-w-3xl mx-auto p-4 md:p-6 flex flex-col h-[calc(100vh-9rem)]">
-      <div className="flex items-center justify-between mb-3">
-        <div className="flex items-center gap-2">
-          <div className="h-9 w-9 rounded-full bg-primary/10 flex items-center justify-center">
-            <Sparkles className="h-5 w-5 text-primary" />
-          </div>
-          <div>
-            <h1 className="text-lg font-bold leading-tight">FlexaBot</h1>
-            <p className="text-xs text-muted-foreground">
-              {t("chatbot.subtitle", { defaultValue: "Your FLEXA MARKET assistant" })}
+    <div className="mx-auto flex h-dvh max-w-3xl flex-col overflow-hidden bg-[#F4F7F5]" data-testid="flexabot-page">
+      <header className="flex shrink-0 items-center justify-between gap-2 px-3 py-2.5 text-white" style={{ background: BRAND_GREEN }}>
+        <div className="flex min-w-0 items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              if (typeof window !== "undefined" && window.history.length > 1) {
+                window.history.back();
+              } else {
+                setLocation("/");
+              }
+            }}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full hover:bg-white/10"
+            aria-label={t("common.back", { defaultValue: "Back" })}
+            data-testid="button-chatbot-back"
+          >
+            <ChevronLeft className="h-5 w-5" />
+          </button>
+          <img src="/flexa-logo-v2.png" alt="Flexa Market" className="h-8 w-8 rounded-full bg-white/10 p-0.5" width={32} height={32} />
+          <div className="min-w-0">
+            <h1 className="truncate text-[15px] font-bold leading-tight">FlexaBot</h1>
+            <p className="truncate text-[10px] text-white/75">
+              {t("chatbot.subtitle", { defaultValue: "Your Flexa Market AI assistant" })}
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           <Button
-            variant="outline"
             size="sm"
             onClick={() => setLocation("/support")}
-            className="hidden sm:flex items-center gap-1.5 text-xs h-8"
+            className="hidden h-8 items-center gap-1.5 bg-white/15 text-xs text-white hover:bg-white/25 sm:flex"
             data-testid="button-live-support"
           >
             <MessageSquare className="h-3.5 w-3.5" />
@@ -453,34 +502,35 @@ export default function Chatbot() {
               variant="ghost"
               size="sm"
               onClick={clearChat}
-              className="text-muted-foreground"
+              className="text-white/80 hover:bg-white/10 hover:text-white"
               data-testid="button-clear-chat"
             >
-              <Trash2 className="h-4 w-4 mr-1" />
+              <Trash2 className="mr-1 h-4 w-4" />
               {t("chatbot.clear", { defaultValue: "Clear" })}
             </Button>
           )}
         </div>
-      </div>
+      </header>
 
       {/* Escalation banner */}
       {showEscalate && (
-        <div className="mb-3 flex items-center justify-between gap-3 bg-purple-50 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-800 rounded-xl px-4 py-3 animate-in fade-in duration-200">
+        <div className="mx-3 mt-2 flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 animate-in fade-in duration-200">
           <div className="flex items-center gap-2.5">
-            <MessageSquare className="h-4 w-4 text-purple-600 flex-shrink-0" />
-            <p className="text-sm text-purple-800 dark:text-purple-200">
+            <MessageSquare className="h-4 w-4 shrink-0 text-emerald-800" />
+            <p className="text-sm text-emerald-900">
               {t("chatbot.botCantResolve")}
             </p>
           </div>
           <Button
             size="sm"
-            className="h-8 text-xs bg-purple-600 hover:bg-purple-700 text-white flex-shrink-0"
+            className="h-8 shrink-0 text-xs text-white"
+            style={{ background: BRAND_GREEN }}
             onClick={escalateToAgent}
             disabled={escalating}
             data-testid="button-escalate-agent"
           >
             {escalating ? (
-              <><Loader2 className="h-3 w-3 mr-1.5 animate-spin" />{t("chatbot.connecting")}</>
+              <><Loader2 className="mr-1.5 h-3 w-3 animate-spin" />{t("chatbot.connecting")}</>
             ) : (
               t("chatbot.talkToAgent")
             )}
@@ -488,7 +538,7 @@ export default function Chatbot() {
         </div>
       )}
 
-      <Card className="flex-1 overflow-hidden flex flex-col">
+      <Card className="mx-0 flex min-h-0 flex-1 flex-col overflow-hidden rounded-none border-0 shadow-none md:mx-3 md:mb-3 md:rounded-xl md:border">
         <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 flex flex-col" data-testid="chat-messages">
           <div className="flex-1" />
           <div className="space-y-4">
@@ -506,7 +556,7 @@ export default function Chatbot() {
 
               {/* Topic grid */}
               <div className="grid grid-cols-3 gap-2 pt-1">
-                {TOPICS.filter(topic => topic.id !== "loan" || showLoanTopic).map(topic => (
+                {TOPICS.filter(topic => showMusic || topic.id !== "music").filter(topic => topic.id !== "loan" || showLoanTopic).map(topic => (
                   <button
                     key={topic.id}
                     onClick={() => send(topic.query[lang])}
@@ -540,14 +590,29 @@ export default function Chatbot() {
                   {m.role === "user" ? <UserIcon className="h-4 w-4" /> : <Bot className="h-4 w-4 text-primary" />}
                 </AvatarFallback>
               </Avatar>
-              <div
-                className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm whitespace-pre-wrap break-words ${
-                  m.role === "user"
-                    ? "bg-primary text-primary-foreground rounded-tr-sm"
-                    : "bg-muted rounded-tl-sm"
-                }`}
-              >
-                {m.content}
+              <div className="max-w-[85%] space-y-1.5">
+                <div
+                  className={`rounded-2xl px-3.5 py-2.5 text-sm whitespace-pre-wrap break-words ${
+                    m.role === "user"
+                      ? "bg-primary text-primary-foreground rounded-tr-sm"
+                      : "bg-muted rounded-tl-sm"
+                  }`}
+                >
+                  {m.content}
+                </div>
+                {m.role === "assistant" && m.deepLinks && m.deepLinks.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 px-0.5" data-testid="chat-deep-links">
+                    {m.deepLinks.map((href) => (
+                      <Link
+                        key={href}
+                        href={href}
+                        className="inline-flex items-center rounded-full border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-primary hover:bg-accent"
+                      >
+                        {href}
+                      </Link>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           ))}
@@ -598,13 +663,15 @@ export default function Chatbot() {
             </Button>
           </div>
           <p className="text-center text-[10px] text-muted-foreground mt-2">
-            FlexaBot pa toujou egzak —{" "}
+            {t("chatbot.disclaimer", {
+              defaultValue: "FlexaBot uses verified Flexa Market data when available and may still be imperfect —",
+            })}{" "}
             <button
               className="underline hover:text-foreground"
               onClick={() => setLocation("/support")}
               data-testid="link-live-support"
             >
-              klike la pou sipò dirèk
+              {t("chatbot.disclaimerSupport", { defaultValue: "talk to live support" })}
             </button>
           </p>
         </div>

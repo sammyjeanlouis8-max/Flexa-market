@@ -1,5 +1,20 @@
 import { Router } from "express";
-import { db, conversationsTable, messagesTable, usersTable, listingsTable, notificationsTable } from "@workspace/db";
+import {
+  db,
+  conversationsTable,
+  messagesTable,
+  usersTable,
+  listingsTable,
+  notificationsTable,
+  restaurantsTable,
+  beautyBusinessesTable,
+  beautyAppointmentsTable,
+  servicesBusinessesTable,
+  servicesBookingsTable,
+  servicesOfferingsTable,
+  autopartsListingsTable,
+  autopartsStoresTable,
+} from "@workspace/db";
 import { eq, and, or, desc, ne, sql, inArray, count } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { requireAuth, requireNotRestricted } from "../middlewares/auth";
@@ -7,6 +22,22 @@ import { CreateConversationBody } from "@workspace/api-zod";
 import { sendPushToUser } from "../lib/push";
 import { sendExpoPushToUser } from "../lib/expo-push";
 import { emitNewMessage, emitConvUpdate, emitAudioListened, emitMsgDeleted } from "../lib/socketServer";
+import { publicDisplayName } from "../lib/publicDisplayName";
+import { resolveConversationInboxTitle } from "../lib/conversationSourceLabels";
+import { autopartsSourceLabel } from "../lib/autopartsChatCard";
+import { BEAUTY_SOURCE_LABEL } from "../lib/beautyChatCard";
+import {
+  MARKET_CARD_MESSAGE_TYPE,
+  buildMarketCardPayload,
+  marketCardClientMessageId,
+  marketCardPreview,
+  serializeMarketCard,
+} from "../lib/marketChatCard";
+import {
+  customerIdentityRequiredPayload,
+  evaluateCustomerHomeServiceAccess,
+  isHomeServiceLocation,
+} from "../lib/customerHomeServiceAccess";
 import { z } from "zod";
 
 const SITE_BASE_URL = process.env["PUBLIC_BASE_URL"] ?? "https://flexamarket.com";
@@ -68,6 +99,7 @@ const SendMessageBody = z.object({
     .where(and(
       inArray(messagesTable.conversationId, myConvs),
       eq(messagesTable.isRead, false),
+      eq(messagesTable.isDeleted, false),
       ne(messagesTable.senderId, req.userId!),
     ));
 
@@ -89,7 +121,11 @@ router.get("/conversations", requireAuth, async (req, res): Promise<void> => {
       eq(messagesTable.conversationId, conversationsTable.id),
       or(eq(conversationsTable.buyerId, userId), eq(conversationsTable.sellerId, userId)),
     ))
-    .where(and(eq(messagesTable.isRead, false), ne(messagesTable.senderId, userId)))
+    .where(and(
+      eq(messagesTable.isRead, false),
+      eq(messagesTable.isDeleted, false),
+      ne(messagesTable.senderId, userId),
+    ))
     .groupBy(messagesTable.conversationId)
     .as("unread_counts");
 
@@ -100,6 +136,38 @@ router.get("/conversations", requireAuth, async (req, res): Promise<void> => {
         title: listingsTable.title,
         images: listingsTable.images,
         price: listingsTable.price,
+        status: listingsTable.status,
+        boostImageUrl: listingsTable.boostImageUrl,
+      },
+      restaurant: {
+        id: restaurantsTable.id,
+        name: restaurantsTable.name,
+        logoUrl: restaurantsTable.logoUrl,
+        coverUrl: restaurantsTable.coverUrl,
+      },
+      beauty: {
+        id: beautyBusinessesTable.id,
+        name: beautyBusinessesTable.name,
+        logoUrl: beautyBusinessesTable.logoUrl,
+        coverUrl: beautyBusinessesTable.coverUrl,
+      },
+      services: {
+        id: servicesBusinessesTable.id,
+        name: servicesBusinessesTable.name,
+        logoUrl: servicesBusinessesTable.logoUrl,
+        coverUrl: servicesBusinessesTable.coverUrl,
+      },
+      autopartsListing: {
+        id: autopartsListingsTable.id,
+        title: autopartsListingsTable.title,
+        photos: autopartsListingsTable.photos,
+        priceMinor: autopartsListingsTable.priceMinor,
+        currency: autopartsListingsTable.currency,
+      },
+      autopartsStore: {
+        id: autopartsStoresTable.id,
+        name: autopartsStoresTable.name,
+        logoUrl: autopartsStoresTable.logoUrl,
       },
       buyer: {
         id: buyerUser.id,
@@ -121,6 +189,11 @@ router.get("/conversations", requireAuth, async (req, res): Promise<void> => {
     })
     .from(conversationsTable)
     .leftJoin(listingsTable, eq(conversationsTable.listingId, listingsTable.id))
+    .leftJoin(restaurantsTable, eq(conversationsTable.restaurantId, restaurantsTable.id))
+    .leftJoin(beautyBusinessesTable, eq(conversationsTable.beautyBusinessId, beautyBusinessesTable.id))
+    .leftJoin(servicesBusinessesTable, eq(conversationsTable.servicesBusinessId, servicesBusinessesTable.id))
+    .leftJoin(autopartsListingsTable, eq(conversationsTable.autopartsListingId, autopartsListingsTable.id))
+    .leftJoin(autopartsStoresTable, eq(conversationsTable.autopartsStoreId, autopartsStoresTable.id))
     .leftJoin(buyerUser, eq(conversationsTable.buyerId, buyerUser.id))
     .leftJoin(sellerUser, eq(conversationsTable.sellerId, sellerUser.id))
     .leftJoin(unreadSubquery, eq(conversationsTable.id, unreadSubquery.conversationId))
@@ -131,25 +204,96 @@ router.get("/conversations", requireAuth, async (req, res): Promise<void> => {
     const isBuyer = r.conv.buyerId === userId;
     const otherUserId = isBuyer ? r.conv.sellerId : r.conv.buyerId;
     const otherUser = isBuyer ? r.seller : r.buyer;
-    const otherIsAdmin = !!(otherUser?.isAdmin || otherUser?.isSuperAdmin);
+    const isSystemNotifications = r.conv.conversationType === "system_notifications";
+    const isRestaurant = r.conv.conversationType === "restaurant" || r.conv.restaurantId != null;
+    const isBeauty = r.conv.conversationType === "beauty" || r.conv.beautyBusinessId != null;
+    const isServices = r.conv.conversationType === "services" || r.conv.servicesBusinessId != null;
+    const isDigitalServices =
+      r.conv.conversationType === "services_digital"
+      || r.conv.conversationType === "digital-services"
+      || r.conv.conversationType === "digital";
+    const isAutoparts =
+      r.conv.conversationType === "autoparts"
+      || r.conv.conversationType === "auto-parts"
+      || r.conv.autopartsListingId != null;
+    const conversationType =
+      r.conv.conversationType
+      || (isRestaurant
+        ? "restaurant"
+        : isBeauty
+          ? "beauty"
+          : isServices
+            ? "services"
+            : isDigitalServices
+              ? "services_digital"
+              : isAutoparts
+                ? "autoparts"
+                : "listing");
+    const autopartsPhotos = Array.isArray(r.autopartsListing?.photos)
+      ? (r.autopartsListing!.photos as string[])
+      : [];
+    const inbox = resolveConversationInboxTitle({
+      conversationType,
+      listingTitle: r.listing?.title,
+      restaurantName: r.restaurant?.name,
+      beautyName: r.beauty?.name,
+      servicesName: r.services?.name,
+      digitalTitle: isDigitalServices ? (r.conv.lastMessage || "Digital Services") : null,
+      autopartsTitle: r.autopartsListing?.title ?? r.autopartsStore?.name,
+    });
+    const listingImage = isRestaurant
+      ? (r.restaurant?.logoUrl ?? r.restaurant?.coverUrl ?? null)
+      : isBeauty
+        ? (r.beauty?.logoUrl ?? r.beauty?.coverUrl ?? null)
+        : isServices
+          ? (r.services?.logoUrl ?? r.services?.coverUrl ?? null)
+          : isDigitalServices
+            ? (otherUser?.avatar ?? null)
+            : isAutoparts
+              ? (autopartsPhotos[0] ?? r.autopartsStore?.logoUrl ?? null)
+              : (r.listing?.images?.[0] ?? r.listing?.boostImageUrl ?? null);
     return {
       id: r.conv.id,
       listingId: r.conv.listingId,
-      listingTitle: r.conv.conversationType === "agent_recharge"
-        ? "💼 Agent Recharge"
-        : (r.listing?.title ?? "Deleted listing"),
-      listingImage: r.listing?.images?.[0] ?? null,
-      listingPrice: r.listing?.price ?? 0,
+      listingTitle: inbox.title,
+      sourceLabel: inbox.sourceLabel,
+      listingImage,
+      restaurantId: r.conv.restaurantId ?? null,
+      beautyBusinessId: r.conv.beautyBusinessId ?? null,
+      servicesBusinessId: r.conv.servicesBusinessId ?? null,
+      autopartsListingId: r.conv.autopartsListingId ?? null,
+      autopartsStoreId: r.conv.autopartsStoreId ?? null,
+      listingPrice: isAutoparts
+        ? (r.autopartsListing?.priceMinor != null
+            ? Number(r.autopartsListing.priceMinor) / 100
+            : 0)
+        : (r.listing?.price ?? 0),
+      listingIsVideoOnly: r.listing?.status === "hidden",
       otherUserId,
-      otherUserName: otherUser?.name ?? "Unknown",
-      otherUserAvatar: otherUser?.avatar ?? null,
-      otherUserIsVerified: !!otherUser?.isVerified,
+      otherUserName: isSystemNotifications
+        ? "Message System"
+        : publicDisplayName(otherUser?.name),
+      otherUserAvatar: isSystemNotifications
+        ? (otherUser?.avatar || "/flexa-logo-v2.png")
+        : (otherUser?.avatar ?? null),
+      otherUserIsVerified: isSystemNotifications ? true : !!otherUser?.isVerified,
+      conversationType,
       /** Role of the current user in this conversation — drives Buyers/Sellers inbox tabs. */
       myRole: (isBuyer ? "buyer" : "seller") as "buyer" | "seller",
       lastMessage: r.conv.lastMessage ?? null,
       lastMessageAt: r.conv.lastMessageAt?.toISOString() ?? null,
       unreadCount: Number(r.unreadCount ?? 0),
     };
+  });
+
+  // Keep official System Notifications near the top of the inbox.
+  result.sort((a, b) => {
+    const aSys = a.conversationType === "system_notifications" ? 1 : 0;
+    const bSys = b.conversationType === "system_notifications" ? 1 : 0;
+    if (aSys !== bSys) return bSys - aSys;
+    const aTime = a.lastMessageAt ? Date.parse(a.lastMessageAt) : 0;
+    const bTime = b.lastMessageAt ? Date.parse(b.lastMessageAt) : 0;
+    return bTime - aTime;
   });
 
   res.json(result);
@@ -169,23 +313,117 @@ router.post("/conversations", requireAuth, requireNotRestricted, async (req, res
     res.status(404).json({ error: "Listing not found" });
     return;
   }
-  if (listingOwner.sellerId !== sellerId) {
+  if (Number(listingOwner.sellerId) !== Number(sellerId)) {
     res.status(400).json({ error: "Seller does not own this listing" });
     return;
   }
 
-  if (req.userId === sellerId) { res.status(400).json({ error: "Cannot chat with yourself" }); return; }
+  if (Number(req.userId) === Number(sellerId)) {
+    res.status(400).json({ error: "Cannot chat with yourself", code: "SELF_INTERACTION_NOT_ALLOWED" });
+    return;
+  }
 
   const [existing] = await db.select().from(conversationsTable)
     .where(sql`${conversationsTable.listingId} = ${listingId} AND ${conversationsTable.buyerId} = ${Number(req.userId)} AND ${conversationsTable.sellerId} = ${sellerId}`);
 
+  const listingPreview = (listing: typeof listingsTable.$inferSelect | undefined) => {
+    const isVideoOnly = listing?.status === "hidden";
+    const listingImage = listing?.images?.[0]
+      ?? listing?.boostImageUrl
+      ?? null;
+    return {
+      listingTitle: listing?.title ?? "",
+      listingImage,
+      listingPrice: listing?.price ?? 0,
+      listingIsVideoOnly: isVideoOnly,
+    };
+  };
+
+  /** Seed durable market listing card once per listing conversation (buyer + seller). */
+  const ensureMarketCard = async (
+    conversationId: number,
+    listing: typeof listingsTable.$inferSelect,
+    sellerName: string | null,
+  ): Promise<{ cardInserted: boolean; preview: string | null }> => {
+    const image =
+      listing.images?.[0] ?? listing.boostImageUrl ?? null;
+    const card = buildMarketCardPayload({
+      listingId: listing.id,
+      title: listing.title,
+      image,
+      price: Number(listing.price) || 0,
+      currency: listing.currency,
+      condition: listing.condition,
+      city: listing.city,
+      sellerName,
+    });
+    const cardContent = serializeMarketCard(card);
+    const preview = marketCardPreview(card);
+    const clientMessageId = marketCardClientMessageId(listing.id);
+
+    const [existingCard] = await db
+      .select({ id: messagesTable.id })
+      .from(messagesTable)
+      .where(
+        and(
+          eq(messagesTable.conversationId, conversationId),
+          eq(messagesTable.isDeleted, false),
+          sql`(
+            ${messagesTable.clientMessageId} = ${clientMessageId}
+            OR (
+              ${messagesTable.messageType} = ${MARKET_CARD_MESSAGE_TYPE}
+              AND ${messagesTable.content} ILIKE ${`%"listingId":${listing.id}%`}
+            )
+          )`,
+        ),
+      )
+      .limit(1);
+
+    if (existingCard) {
+      return { cardInserted: false, preview: null };
+    }
+
+    await db.insert(messagesTable).values({
+      conversationId,
+      senderId: req.userId!,
+      content: cardContent,
+      messageType: MARKET_CARD_MESSAGE_TYPE,
+      imageUrl: image,
+      clientMessageId,
+      isRead: false,
+    } as any);
+
+    await db
+      .update(conversationsTable)
+      .set({ lastMessage: preview, lastMessageAt: new Date() })
+      .where(eq(conversationsTable.id, conversationId));
+
+    return { cardInserted: true, preview };
+  };
+
   if (existing) {
     const [listing] = await db.select().from(listingsTable).where(eq(listingsTable.id, existing.listingId!));
     const [otherUser] = await db.select().from(usersTable).where(eq(usersTable.id, sellerId));
+    let lastMessage = existing.lastMessage ?? null;
+    let lastMessageAt = existing.lastMessageAt?.toISOString() ?? null;
+    let cardInserted = false;
+    if (listing) {
+      const seeded = await ensureMarketCard(
+        existing.id,
+        listing,
+        publicDisplayName(otherUser?.name, ""),
+      );
+      cardInserted = seeded.cardInserted;
+      if (seeded.cardInserted && seeded.preview) {
+        lastMessage = seeded.preview;
+        lastMessageAt = new Date().toISOString();
+      }
+    }
     res.json({
-      id: existing.id, listingId: existing.listingId, listingTitle: listing?.title ?? "", listingImage: listing?.images?.[0] ?? null,
-      listingPrice: listing?.price ?? 0, otherUserId: sellerId, otherUserName: otherUser?.name ?? "", otherUserAvatar: otherUser?.avatar ?? null,
-      lastMessage: existing.lastMessage ?? null, lastMessageAt: existing.lastMessageAt?.toISOString() ?? null, unreadCount: 0,
+      id: existing.id, listingId: existing.listingId, ...listingPreview(listing),
+      otherUserId: sellerId, otherUserName: publicDisplayName(otherUser?.name, ""), otherUserAvatar: otherUser?.avatar ?? null,
+      lastMessage, lastMessageAt, unreadCount: 0,
+      cardInserted,
     });
     return;
   }
@@ -193,10 +431,24 @@ router.post("/conversations", requireAuth, requireNotRestricted, async (req, res
   const [conv] = await db.insert(conversationsTable).values({ listingId, buyerId: req.userId!, sellerId }).returning();
   const [listing] = await db.select().from(listingsTable).where(eq(listingsTable.id, listingId));
   const [otherUser] = await db.select().from(usersTable).where(eq(usersTable.id, sellerId));
+  let lastMessage: string | null = null;
+  let lastMessageAt: string | null = null;
+  if (listing) {
+    const seeded = await ensureMarketCard(
+      conv.id,
+      listing,
+      publicDisplayName(otherUser?.name, ""),
+    );
+    if (seeded.cardInserted && seeded.preview) {
+      lastMessage = seeded.preview;
+      lastMessageAt = new Date().toISOString();
+    }
+  }
   res.json({
-    id: conv.id, listingId: conv.listingId, listingTitle: listing?.title ?? "", listingImage: listing?.images?.[0] ?? null,
-    listingPrice: listing?.price ?? 0, otherUserId: sellerId, otherUserName: otherUser?.name ?? "", otherUserAvatar: otherUser?.avatar ?? null,
-    lastMessage: null, lastMessageAt: null, unreadCount: 0,
+    id: conv.id, listingId: conv.listingId, ...listingPreview(listing),
+    otherUserId: sellerId, otherUserName: publicDisplayName(otherUser?.name, ""), otherUserAvatar: otherUser?.avatar ?? null,
+    lastMessage, lastMessageAt, unreadCount: 0,
+    cardInserted: !!lastMessage,
   });
 });
 
@@ -206,6 +458,10 @@ router.get("/conversations/:id/messages", requireAuth, async (req, res): Promise
   const [conv] = await db.select().from(conversationsTable).where(eq(conversationsTable.id, id));
   if (!conv) { res.status(404).json({ error: "Not found" }); return; }
   if (conv.buyerId !== req.userId && conv.sellerId !== req.userId) { res.status(403).json({ error: "Forbidden" }); return; }
+  if (Number(conv.buyerId) === Number(conv.sellerId)) {
+    res.status(400).json({ error: "Cannot send messages in a self-conversation", code: "SELF_INTERACTION_NOT_ALLOWED" });
+    return;
+  }
 
   const rows = await db.select().from(messagesTable)
     .leftJoin(usersTable, eq(messagesTable.senderId, usersTable.id))
@@ -217,7 +473,7 @@ router.get("/conversations/:id/messages", requireAuth, async (req, res): Promise
     const deleted = !!(r.messages as any).isDeleted;
     return {
       id: r.messages.id, conversationId: r.messages.conversationId, senderId: r.messages.senderId,
-      senderName: r.users?.name ?? "Unknown",
+      senderName: publicDisplayName(r.users?.name),
       senderAvatar: r.users?.avatar ?? null,
       senderIsAdmin,
       content: deleted ? "" : r.messages.content,
@@ -249,6 +505,99 @@ router.post("/conversations/:id/messages", requireAuth, requireNotRestricted, as
   const [conv] = await db.select().from(conversationsTable).where(eq(conversationsTable.id, id));
   if (!conv) { res.status(404).json({ error: "Not found" }); return; }
   if (conv.buyerId !== req.userId && conv.sellerId !== req.userId) { res.status(403).json({ error: "Forbidden" }); return; }
+  if (Number(conv.buyerId) === Number(conv.sellerId)) {
+    res.status(400).json({ error: "Cannot send messages in a self-conversation", code: "SELF_INTERACTION_NOT_ALLOWED" });
+    return;
+  }
+
+  const blocked = await db.execute(sql`SELECT 1 FROM user_blocks WHERE
+    (blocker_id = ${conv.buyerId} AND blocked_id = ${conv.sellerId}) OR
+    (blocker_id = ${conv.sellerId} AND blocked_id = ${conv.buyerId}) LIMIT 1`);
+  if (blocked.rows.length) { res.status(403).json({ error: "Messaging unavailable" }); return; }
+
+  // Buyer cannot message on home-service threads without approved identity.
+  // Sellers / providers are never blocked by this customer gate.
+  const isServicesConv = conv.conversationType === "services" || conv.servicesBusinessId != null;
+  const isBeautyConv = conv.conversationType === "beauty" || conv.beautyBusinessId != null;
+  if (
+    (isServicesConv || isBeautyConv)
+    && Number(conv.buyerId) === Number(req.userId)
+  ) {
+    const selectedLocation = req.body?.serviceLocation != null ? String(req.body.serviceLocation) : null;
+    let homeContext = isHomeServiceLocation(selectedLocation);
+
+    if (!homeContext && isServicesConv && conv.servicesBusinessId) {
+      const [homeBooking] = await db.select({ id: servicesBookingsTable.id })
+        .from(servicesBookingsTable)
+        .where(and(
+          eq(servicesBookingsTable.businessId, conv.servicesBusinessId),
+          eq(servicesBookingsTable.customerId, req.userId!),
+          sql`lower(${servicesBookingsTable.serviceLocation}) IN ('at_customer', 'on_site')`,
+          sql`lower(${servicesBookingsTable.status}) NOT IN ('cancelled', 'completed', 'rejected')`,
+        ))
+        .limit(1);
+      if (homeBooking) homeContext = true;
+
+      if (!homeContext) {
+        const [homeOffering] = await db.select({ id: servicesOfferingsTable.id })
+          .from(servicesOfferingsTable)
+          .where(and(
+            eq(servicesOfferingsTable.businessId, conv.servicesBusinessId),
+            eq(servicesOfferingsTable.status, "active"),
+            sql`lower(${servicesOfferingsTable.serviceLocation}) = 'at_customer'`,
+          ))
+          .limit(1);
+        // Only force-gate when the business exclusively offers home (not both/shop).
+        const [biz] = await db.select({
+          mode: servicesBusinessesTable.serviceLocationMode,
+        }).from(servicesBusinessesTable)
+          .where(eq(servicesBusinessesTable.id, conv.servicesBusinessId))
+          .limit(1);
+        if (
+          homeOffering
+          && String(biz?.mode || "").toLowerCase() === "at_customer"
+        ) {
+          homeContext = true;
+        }
+      }
+    }
+
+    if (!homeContext && isBeautyConv && conv.beautyBusinessId) {
+      const [homeAppt] = await db.select({ id: beautyAppointmentsTable.id })
+        .from(beautyAppointmentsTable)
+        .where(and(
+          eq(beautyAppointmentsTable.businessId, conv.beautyBusinessId),
+          eq(beautyAppointmentsTable.customerId, req.userId!),
+          sql`lower(${beautyAppointmentsTable.serviceLocation}) = 'at_customer'`,
+          sql`lower(${beautyAppointmentsTable.status}) NOT IN ('cancelled', 'completed', 'rejected', 'no_show')`,
+        ))
+        .limit(1);
+      if (homeAppt) homeContext = true;
+
+      if (!homeContext) {
+        const [biz] = await db.select({
+          mode: beautyBusinessesTable.serviceLocationMode,
+        }).from(beautyBusinessesTable)
+          .where(eq(beautyBusinessesTable.id, conv.beautyBusinessId))
+          .limit(1);
+        if (String(biz?.mode || "").toLowerCase() === "at_customer") {
+          homeContext = true;
+        }
+      }
+    }
+
+    if (homeContext) {
+      const access = await evaluateCustomerHomeServiceAccess({
+        userId: req.userId!,
+        storedLocation: "at_customer",
+        selectedLocation: selectedLocation || "at_customer",
+      });
+      if (!access.allowed) {
+        res.status(403).json(customerIdentityRequiredPayload(access));
+        return;
+      }
+    }
+  }
 
   const parsed = SendMessageBody.safeParse(req.body);
   if (!parsed.success) { res.status(400).json({ error: parsed.error.message }); return; }
@@ -259,7 +608,7 @@ router.post("/conversations/:id/messages", requireAuth, requireNotRestricted, as
     const [sender] = await db.select().from(usersTable).where(eq(usersTable.id, req.userId!));
     return {
       id: existing.id, conversationId: existing.conversationId, senderId: existing.senderId,
-      senderName: sender?.name ?? "Unknown", senderAvatar: sender?.avatar ?? null,
+      senderName: publicDisplayName(sender?.name), senderAvatar: sender?.avatar ?? null,
       content: existing.content, messageType: existing.messageType, mediaUrl: existing.mediaUrl ?? null,
       imageUrl: existing.imageUrl ?? null, isRead: existing.isRead, isListened: existing.isListened,
       isDeleted: !!(existing as any).isDeleted,
@@ -333,18 +682,28 @@ router.post("/conversations/:id/messages", requireAuth, requireNotRestricted, as
     .set({ lastMessage: lastMessagePreview, lastMessageAt: new Date() })
     .where(eq(conversationsTable.id, id));
 
-  const recipientId = conv.buyerId === req.userId ? conv.sellerId : conv.buyerId;
-  await db.insert(notificationsTable).values({
-    userId: recipientId, actorId: req.userId!, type: "message", listingId: conv.listingId ?? null,
-  }).catch(() => {});
+  const recipientId = Number(conv.buyerId) === Number(req.userId) ? Number(conv.sellerId) : Number(conv.buyerId);
+  const canNotifyRecipient =
+    Number.isFinite(recipientId) && recipientId > 0 && recipientId !== Number(req.userId);
+  if (canNotifyRecipient) {
+    await db.insert(notificationsTable).values({
+      userId: recipientId,
+      actorId: req.userId!,
+      type: "message",
+      listingId: conv.listingId ?? null,
+      // Conversation id so inbox / WebView can open the thread directly.
+      referenceId: id,
+    }).catch(() => {});
+  }
 
   const [sender] = await db.select().from(usersTable).where(eq(usersTable.id, req.userId!));
   const senderIsAdmin = !!(sender?.isAdmin || sender?.isSuperAdmin);
 
   const msgPayload = {
     id: msg.id, conversationId: msg.conversationId, senderId: msg.senderId,
-    senderName: sender?.name ?? "Unknown",
+    senderName: publicDisplayName(sender?.name),
     senderAvatar: sender?.avatar ?? null,
+    senderIsAdmin,
     content: msg.content, messageType: msg.messageType, mediaUrl: msg.mediaUrl ?? null,
     imageUrl: msg.imageUrl ?? null,
     isRead: msg.isRead, isListened: msg.isListened,
@@ -357,21 +716,35 @@ router.post("/conversations/:id/messages", requireAuth, requireNotRestricted, as
   emitNewMessage(id, msgPayload);
   emitConvUpdate(id, { lastMessage: lastMessagePreview, lastMessageAt: msg.createdAt.toISOString() });
 
-  try {
+  if (canNotifyRecipient) try {
     // Localize the push notification to the recipient's preferred language
-    // (en / fr / ht — same set as PATCH /auth/language). Default: Kreyòl.
+    // (en / fr / ht / es). Default: English.
     const [recipient] = await db
       .select({ preferredLanguage: usersTable.preferredLanguage })
       .from(usersTable)
       .where(eq(usersTable.id, recipientId));
-    const lang = "en"; // always English — language detection removed per product decision
+    const preferred = String(recipient?.preferredLanguage || "en").toLowerCase();
+    const lang = (preferred === "fr" || preferred === "ht" || preferred === "es" ? preferred : "en") as
+      "en" | "fr" | "ht" | "es";
     const L = {
       ht: { from: (n: string) => `Mesaj nan men ${n}`, newMsg: "Nouvo mesaj", voice: "🎤 Mesaj vwa" },
       fr: { from: (n: string) => `Message de ${n}`,    newMsg: "Nouveau message", voice: "🎤 Message vocal" },
       en: { from: (n: string) => `Message from ${n}`,  newMsg: "New message",     voice: "🎤 Voice message" },
+      es: { from: (n: string) => `Mensaje de ${n}`,    newMsg: "Nuevo mensaje",   voice: "🎤 Mensaje de voz" },
     }[lang];
     const pushBody = messageType === "image" ? "📷 Photo" : messageType === "video" ? "🎥 Video" : messageType === "audio" ? L.voice : content.slice(0, 120);
-    const pushTitle = sender?.name ? L.from(sender.name) : L.newMsg;
+    const pushSenderName = publicDisplayName(sender?.name, "");
+    const isBeautyConv = conv.conversationType === "beauty" || conv.beautyBusinessId != null;
+    const autopartsLabel =
+      conv.conversationType === "autoparts" || (conv as any).autopartsListingId != null
+        ? autopartsSourceLabel(lang)
+        : null;
+    const baseTitle = pushSenderName ? L.from(pushSenderName) : L.newMsg;
+    const pushTitle = isBeautyConv
+      ? (pushSenderName ? `${pushSenderName} · ${BEAUTY_SOURCE_LABEL}` : BEAUTY_SOURCE_LABEL)
+      : autopartsLabel
+        ? `${autopartsLabel} · ${baseTitle}`
+        : baseTitle;
 
     // Count all unread messages for the recipient across ALL conversations
     // (including the one we just inserted) so the badge reflects total unread.
@@ -386,6 +759,7 @@ router.post("/conversations/:id/messages", requireAuth, requireNotRestricted, as
       .where(and(
         inArray(messagesTable.conversationId, recipientConvs),
         eq(messagesTable.isRead, false),
+        eq(messagesTable.isDeleted, false),
         ne(messagesTable.senderId, recipientId),
       ));
     const badgeCount = unreadRow?.count ?? 1;
@@ -395,7 +769,11 @@ router.post("/conversations/:id/messages", requireAuth, requireNotRestricted, as
       // the request path so message sending is never delayed by translation.
       void (async () => {
         let finalBody = pushBody;
-        const senderLang = sender?.preferredLanguage === "en" || sender?.preferredLanguage === "fr" ? sender.preferredLanguage : "ht";
+        const rawSenderPref = String(sender?.preferredLanguage || "ht").toLowerCase();
+        const senderLang =
+          rawSenderPref === "en" || rawSenderPref === "fr" || rawSenderPref === "es" || rawSenderPref === "ht"
+            ? rawSenderPref
+            : "ht";
         if (messageType === "text" && content?.trim() && senderLang !== lang) {
           try {
             const { translateForPush } = await import("../lib/pushTranslate");
@@ -412,10 +790,15 @@ router.post("/conversations/:id/messages", requireAuth, requireNotRestricted, as
         void sendExpoPushToUser(recipientId, {
           title: pushTitle,
           body: finalBody,
-          data: { url: `${SITE_BASE_URL}/messages/${id}`, screen: "messages", params: { conversationId: String(id) } },
+          data: {
+            url: `${SITE_BASE_URL}/messages/${id}`,
+            screen: "messages",
+            params: { conversationId: String(id) },
+            intendedUserId: recipientId,
+          },
           sound: "default",
           badge: badgeCount,
-          channelId: "default",
+          channelId: "flexa-messages",
         });
       })();
   } catch {}
@@ -467,9 +850,15 @@ router.delete("/conversations/:id/messages/:msgId", requireAuth, async (req, res
   if (msg.senderId !== req.userId) { res.status(403).json({ error: "You can only delete your own messages" }); return; }
   if (msg.isDeleted) { res.json({ ok: true }); return; }
 
-  await db.update(messagesTable)
-    .set({ isDeleted: true, deletedAt: new Date(), content: "" })
-    .where(eq(messagesTable.id, msgId));
+  await db.transaction(async tx => {
+    await tx.update(messagesTable)
+      .set({ isDeleted: true, deletedAt: new Date(), content: "", mediaUrl: null, imageUrl: null, mediaDuration: null })
+      .where(eq(messagesTable.id, msgId));
+    await tx.execute(sql`DELETE FROM message_translations WHERE message_id = ${msgId}`);
+    await tx.execute(sql`UPDATE conversations SET last_message = NULL WHERE id = ${convId}
+      AND (SELECT id FROM messages WHERE conversation_id = ${convId}
+           ORDER BY created_at DESC, id DESC LIMIT 1) = ${msgId}`);
+  });
   emitMsgDeleted(convId, msgId);
   res.json({ ok: true });
 });

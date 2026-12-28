@@ -1,0 +1,1 @@
+import{j as r}from"./vendor-react-Dfcb5DwK.js";import{W as t}from"./WholesaleSellerProductList-CJ_KeIhT.js";import"./vendor-Cubk0yvj.js";import"./WholesalePageGate-DpIbwb-J.js";import"./index-Cg3tEcss.js";import"./WholesaleShell-D3QvFl4U.js";import"./wholesaleApi-BewJnDaQ.js";function a(){return r.jsx(t,{view:"tiers"})}export{a as default};

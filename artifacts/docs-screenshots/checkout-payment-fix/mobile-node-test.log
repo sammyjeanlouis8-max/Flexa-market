@@ -1,0 +1,106 @@
+TAP version 13
+# Subtest: cart and checkout screens are native (no WebView)
+ok 1 - cart and checkout screens are native (no WebView)
+  ---
+  duration_ms: 1.198282
+  type: 'test'
+  ...
+# Subtest: cart context persists with website storage key
+ok 2 - cart context persists with website storage key
+  ---
+  duration_ms: 1.227731
+  type: 'test'
+  ...
+# Subtest: checkout API and screens are Stripe-only (no wallet payment)
+ok 3 - checkout API and screens are Stripe-only (no wallet payment)
+  ---
+  duration_ms: 0.489375
+  type: 'test'
+  ...
+# Subtest: native checkout never removes cart or invents paid state before server confirmation
+ok 4 - native checkout never removes cart or invents paid state before server confirmation
+  ---
+  duration_ms: 0.603013
+  type: 'test'
+  ...
+# Subtest: checkout screens ship en/ht/fr/es copy keys
+ok 5 - checkout screens ship en/ht/fr/es copy keys
+  ---
+  duration_ms: 1.05251
+  type: 'test'
+  ...
+# Subtest: root layout wires CartProvider and checkout routes
+ok 6 - root layout wires CartProvider and checkout routes
+  ---
+  duration_ms: 0.293614
+  type: 'test'
+  ...
+# Subtest: listing detail supports Add to Cart
+ok 7 - listing detail supports Add to Cart
+  ---
+  duration_ms: 0.277118
+  type: 'test'
+  ...
+# Subtest: cart screen is no longer a placeholder
+ok 8 - cart screen is no longer a placeholder
+  ---
+  duration_ms: 0.207116
+  type: 'test'
+  ...
+# Subtest: drawer and wallet do not reintroduce native wallet checkout
+ok 9 - drawer and wallet do not reintroduce native wallet checkout
+  ---
+  duration_ms: 1.703406
+  type: 'test'
+  ...
+# Subtest: Phase 3A screens are native (no WebView / no NativePlaceholder)
+ok 10 - Phase 3A screens are native (no WebView / no NativePlaceholder)
+  ---
+  duration_ms: 1.045526
+  type: 'test'
+  ...
+# Subtest: Orders integrate purchase list API and filters
+ok 11 - Orders integrate purchase list API and filters
+  ---
+  duration_ms: 0.323721
+  type: 'test'
+  ...
+# Subtest: Order details preserve buyer-only PIN and tracking
+ok 12 - Order details preserve buyer-only PIN and tracking
+  ---
+  duration_ms: 1.010457
+  type: 'test'
+  ...
+# Subtest: Favorites sync via backend APIs
+ok 13 - Favorites sync via backend APIs
+  ---
+  duration_ms: 0.388259
+  type: 'test'
+  ...
+# Subtest: Notifications use real API and route order/Kominike destinations
+ok 14 - Notifications use real API and route order/Kominike destinations
+  ---
+  duration_ms: 0.329718
+  type: 'test'
+  ...
+# Subtest: Firebase push prep does not invent credentials
+ok 15 - Firebase push prep does not invent credentials
+  ---
+  duration_ms: 0.19451
+  type: 'test'
+  ...
+# Subtest: checkout success links into order details only after verified order id
+ok 16 - checkout success links into order details only after verified order id
+  ---
+  duration_ms: 0.217881
+  type: 'test'
+  ...
+1..16
+# tests 16
+# suites 0
+# pass 16
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 56.583733

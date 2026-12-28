@@ -18,6 +18,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
+import { prefersDesktopFilePicker } from "@/lib/desktopMedia";
 
 const MONCASH_NUMBER = "+509 3600-3636";
 const NATCASH_NUMBER = "+509 3900-3636";
@@ -67,6 +68,7 @@ interface JobItem {
   claimedAt: string | null;
   createdAt: string;
   applicationCount?: number;
+  posterVerified?: boolean;
 }
 
 type PayMethod = "card" | "moncash" | "natcash" | "usdt" | "fm_wallet";
@@ -85,6 +87,12 @@ interface EmployerStatus {
   isVerifiedEmployer: boolean;
   adminBypass?: boolean;
   application?: { id: number; rejection_reason?: string } | null;
+  phoneVerified?: boolean;
+  kycStatus?: string;
+  kycApproved?: boolean;
+  canApply?: boolean;
+  canPost?: boolean;
+  missing?: string[];
 }
 
 interface JobApplication {
@@ -125,16 +133,17 @@ async function fetchJobs(path: string): Promise<JobItem[]> {
 
 async function uploadFile(file: File): Promise<string> {
   const tk = localStorage.getItem("flexamarket_token") ?? "";
-  const presignRes = await fetch("/api/s3-upload/presign", {
+  const form = new FormData();
+  form.append("file", file);
+  const upRes = await fetch("/api/upload", {
     method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${tk}` },
-    body: JSON.stringify({ filename: file.name, contentType: file.type }),
+    headers: { Authorization: `Bearer ${tk}` },
+    body: form,
   });
-  if (!presignRes.ok) throw new Error("Failed to get upload URL");
-  const { uploadUrl, publicUrl } = await presignRes.json();
-  const putRes = await fetch(uploadUrl, { method: "PUT", body: file, headers: { "Content-Type": file.type } });
-  if (!putRes.ok) throw new Error("Upload failed");
-  return publicUrl as string;
+  if (!upRes.ok) throw new Error("Failed to upload file");
+  const data = (await upRes.json()) as { url?: string };
+  if (!data.url) throw new Error("Upload failed");
+  return data.url;
 }
 
 function timeAgo(iso: string): string {
@@ -186,7 +195,8 @@ function PhotoUploadField({
     <div className="space-y-1">
       <label className="text-sm font-medium">{label}{required && <span className="text-red-500 ml-0.5">*</span>}</label>
       {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
-      {/* Hidden inputs — camera (capture) and gallery (no capture) */}
+      {/* Desktop: gallery/file picker only. Mobile may still offer camera capture. */}
+      {!prefersDesktopFilePicker() && (
       <input
         ref={inputRef}
         type="file"
@@ -195,17 +205,18 @@ function PhotoUploadField({
         className="hidden"
         onChange={e => { const f = e.target.files?.[0]; if (f) handleFile(f); e.target.value = ""; }}
       />
+      )}
       <input
         ref={galleryRef}
         type="file"
-        accept="image/*"
+        accept="image/jpeg,image/png,image/webp,image/avif"
         className="hidden"
         onChange={e => { const f = e.target.files?.[0]; if (f) handleFile(f); e.target.value = ""; }}
       />
 
       {value ? (
         <div
-          onClick={() => inputRef.current?.click()}
+          onClick={() => galleryRef.current?.click()}
           className="relative rounded-xl border-2 border-emerald-400 bg-emerald-50 dark:bg-emerald-950/20 cursor-pointer overflow-hidden"
           style={{ minHeight: 100 }}
         >
@@ -229,16 +240,18 @@ function PhotoUploadField({
         <div className="rounded-xl border-2 border-dashed border-border bg-muted/30" style={{ minHeight: 100 }}>
           <div className="flex flex-col items-center justify-center gap-3 py-4">
             <div className="w-10 h-10 rounded-xl bg-muted flex items-center justify-center">
-              <Camera className="h-5 w-5 text-muted-foreground" />
+              <ImageIcon className="h-5 w-5 text-muted-foreground" />
             </div>
             <div className="flex gap-2 px-4">
+              {!prefersDesktopFilePicker() && (
               <button type="button" onClick={() => inputRef.current?.click()}
-                className="flex-1 h-9 rounded-xl bg-primary text-primary-foreground font-semibold text-xs flex items-center justify-center gap-1.5 active:scale-[0.97] transition-all">
+                className="flex-1 h-8 rounded-xl bg-primary text-primary-foreground font-semibold text-xs flex items-center justify-center gap-1.5 active:scale-[0.97] transition-all">
                 <Camera className="h-3.5 w-3.5" /> Kamera
               </button>
+              )}
               <button type="button" onClick={() => galleryRef.current?.click()}
-                className="flex-1 h-9 rounded-xl bg-muted text-foreground font-semibold text-xs flex items-center justify-center gap-1.5 active:scale-[0.97] transition-all border border-border">
-                <ImageIcon className="h-3.5 w-3.5" /> Galri
+                className="flex-1 h-8 rounded-xl bg-muted text-foreground font-semibold text-xs flex items-center justify-center gap-1.5 active:scale-[0.97] transition-all border border-border">
+                <ImageIcon className="h-3.5 w-3.5" /> {prefersDesktopFilePicker() ? "Choose files" : "Galri"}
               </button>
             </div>
           </div>
@@ -343,16 +356,55 @@ function SafetyWarningModal({ jobTitle, onConfirm, onCancel, lang }: {
 
 // ── Employer verification banner ──────────────────────────────────────────────
 
-function EmployerVerifyBanner({ status, onApply }: { status: EmployerStatus | null; onApply: () => void }) {
-  if (!status || status.isVerifiedEmployer || status.adminBypass) return null;
+function EmployerVerifyBanner({ status, onApply, onKyc, onVerifyPhone }: {
+  status: EmployerStatus | null;
+  onApply: () => void;
+  onKyc: () => void;
+  onVerifyPhone: () => void;
+}) {
+  const { t } = useTranslation();
+  if (!status || status.adminBypass) return null;
+
+  if (!status.kycApproved || !status.phoneVerified) {
+    return (
+      <div className="rounded-2xl border border-emerald-200 bg-emerald-50 dark:bg-emerald-950/25 dark:border-emerald-800 px-4 py-3 flex items-start gap-3">
+        <Shield className="h-5 w-5 text-emerald-700 shrink-0 mt-0.5" />
+        <div className="flex-1 min-w-0">
+          <p className="text-sm font-semibold text-emerald-950 dark:text-emerald-100">
+            Konfime idantite ou pou Djòb
+          </p>
+          <p className="text-xs text-emerald-900/80 dark:text-emerald-200/90 mt-0.5">
+            Tou de moun k ap poste ak moun k ap aplike dwe verifye telefòn yo epi fini KYC (ID + selfie) anvan.
+            {!status.phoneVerified ? " Telefòn poko verifye." : ""}
+            {!status.kycApproved ? ` KYC: ${status.kycStatus || "not_submitted"}.` : ""}
+            {!status.phoneVerified
+              ? " Si ou pa resevwa kòd SMS, ou ka konfime telefòn lan pa email."
+              : ""}
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {!status.phoneVerified && (
+              <Button size="sm" className="h-8 text-xs rounded-xl" variant="secondary" onClick={onVerifyPhone}>
+                {t("auth.confirmViaEmailShort", "Confirm by email")}
+              </Button>
+            )}
+            <Button size="sm" className="h-8 text-xs rounded-xl bg-emerald-800 hover:bg-emerald-900" onClick={onKyc}>
+              Ale nan KYC
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (status.isVerifiedEmployer) return null;
 
   if (status.status === "pending") {
     return (
       <div className="rounded-xl border border-amber-200 bg-amber-50 dark:bg-amber-950/25 dark:border-amber-800 px-4 py-3 flex items-start gap-3">
         <Clock className="h-5 w-5 text-amber-500 shrink-0 mt-0.5" />
         <div>
-          <p className="text-sm font-semibold text-amber-800 dark:text-amber-300">Aplikasyon ou an annatant revizyon</p>
-          <p className="text-xs text-amber-700 dark:text-amber-400 mt-0.5">Super Admin ap revize dosye ou anvan 24-48h. Ou kapab chèche djòb pandan w ap tann.</p>
+          <p className="text-sm font-semibold text-amber-800 dark:text-amber-300">{t("jobs.pendingReviewTitle")}</p>
+          <p className="text-xs text-amber-700 dark:text-amber-400 mt-0.5">{t("jobs.pendingReviewBody")}</p>
         </div>
       </div>
     );
@@ -363,20 +415,36 @@ function EmployerVerifyBanner({ status, onApply }: { status: EmployerStatus | nu
       <div className="rounded-xl border border-red-200 bg-red-50 dark:bg-red-950/25 dark:border-red-800 px-4 py-3 flex items-start gap-3">
         <XCircle className="h-5 w-5 text-red-500 shrink-0 mt-0.5" />
         <div className="flex-1 min-w-0">
-          <p className="text-sm font-semibold text-red-800 dark:text-red-300">Aplikasyon ou an te rejete</p>
-          <p className="text-xs text-red-700 dark:text-red-400 mt-0.5">Ou ka soumèt yon nouvo aplikasyon ak enfòmasyon ki kòrèk.</p>
-          <Button size="sm" className="mt-2 h-7 text-xs" variant="destructive" onClick={onApply}>Re-aplike</Button>
+          <p className="text-sm font-semibold text-red-800 dark:text-red-300">{t("jobs.rejectedTitle")}</p>
+          <p className="text-xs text-red-700 dark:text-red-400 mt-0.5">{t("jobs.rejectedBody")}</p>
+          <Button size="sm" className="mt-2 h-7 text-xs" variant="destructive" onClick={onApply}>{t("jobs.reapply")}</Button>
         </div>
       </div>
     );
   }
 
-  return null;
+  return (
+    <div className="rounded-xl border border-emerald-200 bg-emerald-50 dark:bg-emerald-950/25 dark:border-emerald-800 px-4 py-3 flex items-start gap-3">
+      <BadgeCheck className="h-5 w-5 text-emerald-600 shrink-0 mt-0.5" />
+      <div className="flex-1 min-w-0">
+        <p className="text-sm font-semibold text-emerald-900 dark:text-emerald-200">
+          Verifye kòm anplwayè pou poste djòb
+        </p>
+        <p className="text-xs text-emerald-800 dark:text-emerald-300 mt-0.5">
+          Ou bezwen ID (devan/dèyè) + selfie ak ID nan men ou. Kandida yo bezwen KYC tou.
+        </p>
+        <Button size="sm" className="mt-2 h-7 text-xs" onClick={onApply}>
+          Soumèt ID anplwayè
+        </Button>
+      </div>
+    </div>
+  );
 }
 
 // ── Employer KYC application form (3 steps + photo uploads) ───────────────────
 
 function EmployerApplyForm({ onDone, onCancel }: { onDone: () => void; onCancel: () => void }) {
+  const { t } = useTranslation();
   const { toast } = useToast();
   const [step, setStep] = useState(1);
   const [submitting, setSubmitting] = useState(false);
@@ -396,7 +464,7 @@ function EmployerApplyForm({ onDone, onCancel }: { onDone: () => void; onCancel:
 
   const submit = async () => {
     if (!form.fullName.trim() || !form.phone.trim() || !form.address.trim()) {
-      toast({ title: "Non, telefòn, ak adrès obligatwa.", variant: "destructive" }); return;
+      toast({ title: t("jobs.requiredNamePhoneAddress"), variant: "destructive" }); return;
     }
     setSubmitting(true);
     try {
@@ -411,9 +479,9 @@ function EmployerApplyForm({ onDone, onCancel }: { onDone: () => void; onCancel:
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        toast({ title: err?.error ?? "Something went wrong. Try again.", variant: "destructive" }); return;
+        toast({ title: err?.error ?? t("jobs.applyFailed"), variant: "destructive" }); return;
       }
-      toast({ title: "Aplikasyon soumèt! Nou ap revize l anvan 24-48h." });
+      toast({ title: t("jobs.applySubmitted") });
       onDone();
     } finally {
       setSubmitting(false);
@@ -421,9 +489,9 @@ function EmployerApplyForm({ onDone, onCancel }: { onDone: () => void; onCancel:
   };
 
   const steps = [
-    { label: "Enfòmasyon", icon: UserIcon },
-    { label: "Foto ID", icon: Camera },
-    { label: "Selfie & Biznis", icon: ImageIcon },
+    { label: t("jobs.verifyStepInfo"), icon: UserIcon },
+    { label: t("jobs.verifyStepId"), icon: Camera },
+    { label: t("jobs.verifyStepSelfie"), icon: ImageIcon },
   ];
 
   return (
@@ -432,7 +500,7 @@ function EmployerApplyForm({ onDone, onCancel }: { onDone: () => void; onCancel:
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <ShieldCheck className="h-5 w-5 text-emerald-500" />
-            Verifye Anplwayè
+            {t("jobs.verifyEmployerTitle")}
           </DialogTitle>
         </DialogHeader>
 
@@ -457,29 +525,29 @@ function EmployerApplyForm({ onDone, onCancel }: { onDone: () => void; onCancel:
 
         {step === 1 && (
           <div className="space-y-4">
-            <p className="text-sm text-muted-foreground">Nou bezwen verifikasyon idantite ou pou pwoteje chèchè djòb yo.</p>
+            <p className="text-sm text-muted-foreground">{t("jobs.verifyIntro")}</p>
             <div>
-              <label className="text-sm font-medium block mb-1">Non konplè *</label>
+              <label className="text-sm font-medium block mb-1">{t("jobs.fullNameRequired")}</label>
               <Input value={form.fullName} onChange={e => setF("fullName", e.target.value)} placeholder="Jan Batis Pierre" />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="text-sm font-medium block mb-1">Telefòn *</label>
+                <label className="text-sm font-medium block mb-1">{t("jobs.phoneRequired")}</label>
                 <Input value={form.phone} onChange={e => setF("phone", e.target.value)} placeholder="+509 3xxx-xxxx" />
               </div>
               <div>
-                <label className="text-sm font-medium block mb-1">WhatsApp</label>
+                <label className="text-sm font-medium block mb-1">{t("jobs.whatsapp")}</label>
                 <Input value={form.whatsapp} onChange={e => setF("whatsapp", e.target.value)} placeholder="+509..." />
               </div>
             </div>
             <div>
-              <label className="text-sm font-medium block mb-1">Adrès *</label>
+              <label className="text-sm font-medium block mb-1">{t("jobs.addressRequired")}</label>
               <Input value={form.address} onChange={e => setF("address", e.target.value)} placeholder="Ri, Vil, Depatman" />
             </div>
             <div className="flex gap-2 justify-end pt-1">
-              <Button variant="outline" onClick={onCancel}>Anile</Button>
+              <Button variant="outline" onClick={onCancel}>{t("jobs.cancel")}</Button>
               <Button onClick={() => setStep(2)} disabled={!form.fullName.trim() || !form.phone.trim() || !form.address.trim()}>
-                Kontinye <ChevronRight className="h-4 w-4 ml-1" />
+                {t("jobs.continue")} <ChevronRight className="h-4 w-4 ml-1" />
               </Button>
             </div>
           </div>
@@ -489,7 +557,7 @@ function EmployerApplyForm({ onDone, onCancel }: { onDone: () => void; onCancel:
           <div className="space-y-4">
             <div className="flex items-start gap-2 bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 rounded-xl px-3 py-2.5 text-xs text-blue-700 dark:text-blue-400">
               <Shield className="h-3.5 w-3.5 mt-0.5 shrink-0" />
-              Foto ID ou ap rèstè konfidansyèl. Sèlman Super Admin ka wè yo.
+              {t("jobs.idConfidential")}
             </div>
             <PhotoUploadField
               label="Foto ID devan (CIN / Pasepò) *"
@@ -506,9 +574,9 @@ function EmployerApplyForm({ onDone, onCancel }: { onDone: () => void; onCancel:
               required
             />
             <div className="flex gap-2 justify-end pt-1">
-              <Button variant="outline" onClick={() => setStep(1)}>Retounen</Button>
+              <Button variant="outline" onClick={() => setStep(1)}>{t("jobs.back")}</Button>
               <Button onClick={() => setStep(3)} disabled={!photos.idFront || !photos.idBack}>
-                Kontinye <ChevronRight className="h-4 w-4 ml-1" />
+                {t("jobs.continue")} <ChevronRight className="h-4 w-4 ml-1" />
               </Button>
             </div>
           </div>
@@ -539,12 +607,12 @@ function EmployerApplyForm({ onDone, onCancel }: { onDone: () => void; onCancel:
             </div>
             <div className="rounded-lg bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 px-3 py-2.5 text-xs text-emerald-700 dark:text-emerald-400 flex items-start gap-2">
               <CheckCircle2 className="h-3.5 w-3.5 mt-0.5 shrink-0" />
-              Admin ap revize enfòmasyon sa yo epi kontakte w si yo bezwen plis dokiman (24-48h).
+              {t("jobs.pendingReviewBody")}
             </div>
             <div className="flex gap-2 justify-end pt-1">
-              <Button variant="outline" onClick={() => setStep(2)}>Retounen</Button>
+              <Button variant="outline" onClick={() => setStep(2)}>{t("jobs.back")}</Button>
               <Button onClick={submit} disabled={submitting || !photos.idSelfie}>
-                {submitting ? <><Loader2 className="h-4 w-4 mr-1 animate-spin" />Soumèt...</> : "Soumèt Aplikasyon"}
+                {submitting ? <><Loader2 className="h-4 w-4 mr-1 animate-spin" />{t("jobs.processing")}</> : t("jobs.submitApplication")}
               </Button>
             </div>
           </div>
@@ -868,6 +936,16 @@ function ApplyToJobDialog({ job, onApplied, onCancel, lang }: {
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
+        if (err?.code === "JOBS_IDENTITY_REQUIRED") {
+          toast({
+            title: "Konfime idantite ou",
+            description: err?.error ?? "Verifye telefòn + KYC anvan ou aplike.",
+            variant: "destructive",
+          });
+          onCancel();
+          window.location.assign("/kyc");
+          return;
+        }
         toast({ title: err?.error ?? "Something went wrong. Try again.", variant: "destructive" }); return;
       }
       toast({ title: "Aplikasyon soumèt bay anplwayè a!" });
@@ -1066,7 +1144,11 @@ function ReportJobDialog({ job, onClose }: { job: JobItem; onClose: () => void }
     try {
       await authFetch("/api/reports", {
         method: "POST",
-        body: JSON.stringify({ listingId: job.id, reason: `[JOB REPORT] ${reason}: ${detail}` }),
+        body: JSON.stringify({
+          targetType: "job",
+          targetId: job.id,
+          reason: `${reason}${detail ? `: ${detail}` : ""}`,
+        }),
       });
       toast({ title: "Rapò soumèt! Nou ap revize sa." });
       onClose();
@@ -1184,7 +1266,7 @@ function JobCard({ job, currentUserId, isEmployer, myApplicationStatus, onClaim,
               <span className="flex items-center gap-1">
                 <Building2 className="h-3 w-3" />
                 {job.posterName ?? "—"}
-                {!isDraft && (
+                {job.posterVerified && (
                   <span title="Anplwayè Verifye">
                     <BadgeCheck className="h-3 w-3 text-blue-500" />
                   </span>
@@ -1244,14 +1326,10 @@ function JobCard({ job, currentUserId, isEmployer, myApplicationStatus, onClaim,
             )}
             {!isMine && !claimed && !isDraft && (
               <>
-                {myApplicationStatus ? null : isEmployer ? (
-                  <Button size="sm" disabled={busy} onClick={handleClaim} className="h-8 text-xs" data-testid={`button-claim-job-${job.id}`}>
-                    {busy ? "..." : "Pran djòb la"}
-                  </Button>
-                ) : (
+                {!myApplicationStatus && onApply && (
                   <Button
                     size="sm"
-                    onClick={() => onApply?.(job)}
+                    onClick={() => onApply(job)}
                     className="h-8 text-xs"
                     style={{ background: "linear-gradient(135deg, #7c3aed, #4f46e5)" }}
                     data-testid={`button-apply-job-${job.id}`}
@@ -1454,6 +1532,15 @@ export default function Jobs() {
           <button
             type="button"
             onClick={() => {
+              if (!employerStatus?.canApply && !employerStatus?.adminBypass) {
+                toast({
+                  title: "Konfime idantite ou anvan",
+                  description: "Verifye telefòn + KYC (ID + selfie), epi verifye kòm anplwayè.",
+                  variant: "destructive",
+                });
+                setLocation("/kyc");
+                return;
+              }
               if (isVerifiedEmployer) { setShowForm(true); }
               else { setShowEmployerApply(true); }
             }}
@@ -1511,7 +1598,12 @@ export default function Jobs() {
       </div>
 
       {/* ── Employer status banners ──────────────────────────────────────────── */}
-      <EmployerVerifyBanner status={employerStatus} onApply={() => setShowEmployerApply(true)} />
+      <EmployerVerifyBanner
+        status={employerStatus}
+        onApply={() => setShowEmployerApply(true)}
+        onKyc={() => setLocation("/kyc")}
+        onVerifyPhone={() => setLocation("/profile/edit?verifyPhone=1")}
+      />
 
       {/* ── Post Job Form (inline) ───────────────────────────────────────────── */}
       {showForm && (
@@ -1632,7 +1724,18 @@ export default function Jobs() {
                       });
                     }
                   : undefined}
-                onApply={tab === "browse" && !isVerifiedEmployer ? (j) => setApplyingToJob(j) : undefined}
+                onApply={tab === "browse" ? (j) => {
+                  if (!employerStatus?.canApply && !employerStatus?.adminBypass) {
+                    toast({
+                      title: "Konfime idantite ou anvan ou aplike",
+                      description: "Telefòn verifye + KYC (ID + selfie) obligatwa pou Djòb.",
+                      variant: "destructive",
+                    });
+                    setLocation("/kyc");
+                    return;
+                  }
+                  setApplyingToJob(j);
+                } : undefined}
                 onViewApps={tab === "mine" && job.posterId === user?.id ? (j) => setViewingApps(j) : undefined}
                 onReport={tab === "browse" && job.posterId !== user?.id ? (j) => setReportingJob(j) : undefined}
               />

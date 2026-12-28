@@ -115,6 +115,42 @@ export function deliveryCreatedEmail(opts: {
   return { subject, html, text };
 }
 
+// ─── HAITI DELIVERY PIN (domestic PIN confirmation only) ─────────────────────
+
+export function deliveryPinEmail(opts: {
+  buyerName: string;
+  code: string;
+  orderRef: string;
+  deliveryCity: string;
+  listingTitle?: string;
+  trackingUrl: string;
+}): { subject: string; html: string; text: string } {
+  const subject = `Your Flexa Market delivery PIN — ${opts.orderRef}`;
+  const html = base(subject, `
+    ${h1("Your delivery PIN", SUCCESS)}
+    ${p(`Hello <strong style="color:${TEXT};">${opts.buyerName}</strong>, your Flexa Market driver is on the way.`)}
+    ${divider()}
+    <div style="background:#ecfdf5;border-radius:16px;padding:28px;text-align:center;margin:20px 0;border:1px solid #a7f3d0;">
+      <p style="margin:0 0 8px;font-size:12px;color:#047857;text-transform:uppercase;letter-spacing:2px;font-weight:700;">Delivery PIN</p>
+      <p style="margin:0;font-size:36px;font-weight:900;color:#065f46;font-family:monospace;letter-spacing:10px;">${opts.code}</p>
+      <p style="margin:12px 0 0;font-size:13px;color:#065f46;line-height:1.5;">
+        Give this code to the Flexa Market driver only when they arrive with your package.
+      </p>
+    </div>
+    <table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:16px;">
+      ${orderCard("Order", opts.orderRef)}
+      ${opts.listingTitle ? orderCard("Item", opts.listingTitle) : ""}
+      ${orderCard("Delivery area", opts.deliveryCity)}
+    </table>
+    ${p("Do not share this PIN with anyone except your assigned Flexa Market driver. International carrier shipments do not use this PIN.", MUTED)}
+    ${ctaButton("View order tracking", opts.trackingUrl, SUCCESS)}
+  `);
+  const text =
+    `Your Flexa Market delivery PIN for ${opts.orderRef} is ${opts.code}. ` +
+    `Give it to the driver only when the package arrives. Track: ${opts.trackingUrl}`;
+  return { subject, html, text };
+}
+
 // ─── DELIVERY STATUS UPDATE ────────────────────────────────────────────────────
 
 export function deliveryStatusEmail(opts: {
@@ -224,8 +260,8 @@ export function orderPlacedBuyerEmail(opts: {
       ${orderCard("Seller", opts.sellerName)}
       ${orderCard("Escrow status", badge("Funds secured", SUCCESS))}
     </table>
-    ${p(`Your funds are held in escrow and will be released only when you confirm delivery. If there is an issue, you can open a return request within 30 days.`, MUTED)}
-    ${ctaButton("View Your Order", "https://flexamarket.com/orders")}
+    ${p(`Your funds are held in escrow and will be released only when you confirm delivery. If there is an issue, open your order to contact support and review the applicable return policy.`, MUTED)}
+    ${ctaButton("View Your Order", `https://flexamarket.com/orders/${opts.orderId}`)}
   `);
   const text = `Order #${opts.orderId} confirmed. Item: ${opts.listingTitle}. Amount: $${opts.amount.toFixed(2)}. Seller: ${opts.sellerName}.`;
   return { subject, html, text };
@@ -561,4 +597,63 @@ export function broadcastEmail(opts: {
 </html>`;
 
   return { subject: opts.subject, html, text };
+}
+
+// ─── SUPPORT TICKET RECEIVED ──────────────────────────────────────────────────
+
+export function supportTicketReceivedEmail(opts: {
+  customerName: string;
+  ticketRef: string;
+  subject: string;
+  description: string;
+  status: string;
+  estimatedResponse: string;
+  agentsOnline: number;
+  submittedAt: string;
+  ticketUrl: string;
+}): { subject: string; html: string; text: string } {
+  const subject = `Support ticket received — #${opts.ticketRef}`;
+  const when = new Date(opts.submittedAt);
+  const whenLabel = Number.isFinite(when.getTime()) ? when.toUTCString() : opts.submittedAt;
+  const html = base(subject, `
+    ${h1("Your support request has been received", SUCCESS)}
+    ${p(`Hello <strong style="color:${TEXT};">${opts.customerName}</strong>, we received your Flexa Market support request.`)}
+    ${divider()}
+    <table width="100%" cellpadding="0" cellspacing="0">${orderCard("Ticket", `#${opts.ticketRef}`)}${orderCard("Subject", opts.subject)}${orderCard("Status", opts.status)}${orderCard("Submitted", whenLabel)}${orderCard("Estimated response", opts.estimatedResponse)}${orderCard("Agents available", String(Math.max(0, opts.agentsOnline)))}</table>
+    ${divider()}
+    ${p(`<strong style="color:${TEXT};">Request</strong><br/>${opts.description.slice(0, 800).replace(/</g, "&lt;")}`)}
+    ${ctaButton("VIEW SUPPORT TICKET", opts.ticketUrl, SUCCESS)}
+    ${p("This estimate is based on current agent availability and is not a guaranteed deadline.", MUTED)}
+  `);
+  const text =
+    `Your support request has been received.\n\n` +
+    `Ticket: #${opts.ticketRef}\nSubject: ${opts.subject}\nStatus: ${opts.status}\n` +
+    `Submitted: ${whenLabel}\nEstimated response: ${opts.estimatedResponse}\n` +
+    `Agents available: ${Math.max(0, opts.agentsOnline)}\n\n` +
+    `Request:\n${opts.description.slice(0, 800)}\n\n` +
+    `Open ticket: ${opts.ticketUrl}\n`;
+  return { subject, html, text };
+}
+
+export function supportAgentReplyEmail(opts: {
+  customerName: string;
+  ticketRef: string;
+  agentName: string;
+  preview: string;
+  ticketUrl: string;
+}): { subject: string; html: string; text: string } {
+  const subject = `Flexa Market Support — reply on #${opts.ticketRef}`;
+  const html = base(subject, `
+    ${h1("New support reply", PRIMARY)}
+    ${p(`Hello <strong style="color:${TEXT};">${opts.customerName}</strong>, agent <strong style="color:${TEXT};">${opts.agentName}</strong> replied to your support request.`)}
+    ${divider()}
+    <table width="100%" cellpadding="0" cellspacing="0">${orderCard("Ticket", `#${opts.ticketRef}`)}${orderCard("Agent", opts.agentName)}</table>
+    ${divider()}
+    ${p(opts.preview.replace(/</g, "&lt;"))}
+    ${ctaButton("View Reply", opts.ticketUrl)}
+  `);
+  const text =
+    `Flexa Market Support\n\nAgent ${opts.agentName} replied to your support request.\n` +
+    `Ticket: #${opts.ticketRef}\n\n${opts.preview}\n\nView reply: ${opts.ticketUrl}\n`;
+  return { subject, html, text };
 }

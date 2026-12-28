@@ -1,6 +1,6 @@
-import SafeWebView from "@/components/SafeWebView";
-import React from "react";
+import { Redirect } from "expo-router";
 
-export default function CartScreen() {
-  return <SafeWebView uri="https://flexamarket.com/cart" />;
+/** Stack alias → bottom-tab Cart (web bottom nav parity). */
+export default function CartRedirect() {
+  return <Redirect href="/(tabs)/cart" />;
 }

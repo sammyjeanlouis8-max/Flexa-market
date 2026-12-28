@@ -1,0 +1,1870 @@
+{
+  "generatedAt": "2026-12-05T10:17:35Z",
+  "platform": "expo-web",
+  "BLOCKED": 0,
+  "REMOVED": 4,
+  "screenshots": [
+    {
+      "role": "guest",
+      "route": "/",
+      "shot": "/opt/cursor/artifacts/final-functional/web-screens/guest_.png"
+    },
+    {
+      "role": "guest",
+      "route": "/wholesale",
+      "shot": "/opt/cursor/artifacts/final-functional/web-screens/guest_wholesale.png"
+    },
+    {
+      "role": "guest",
+      "route": "/music",
+      "shot": "/opt/cursor/artifacts/final-functional/web-screens/guest_music.png"
+    },
+    {
+      "role": "guest",
+      "route": "/restaurant",
+      "shot": "/opt/cursor/artifacts/final-functional/web-screens/guest_restaurant.png"
+    },
+    {
+      "role": "guest",
+      "route": "/beauty",
+      "shot": "/opt/cursor/artifacts/final-functional/web-screens/guest_beauty.png"
+    },
+    {
+      "role": "guest",
+      "route": "/services",
+      "shot": "/opt/cursor/artifacts/final-functional/web-screens/guest_services.png"
+    },
+    {
+      "role": "guest",
+      "route": "/search",
+      "shot": "/opt/cursor/artifacts/final-functional/web-screens/guest_search.png"
+    },
+    {
+      "role": "guest",
+      "route": "/auth/login",
+      "shot": "/opt/cursor/artifacts/final-functional/web-screens/guest_auth_login.png"
+    },
+    {
+      "role": "buyer",
+      "route": "/",
+      "shot": "/opt/cursor/artifacts/final-functional/web-screens/buyer_.png"
+    },
+    {
+      "role": "buyer",
+      "route": "/cart",
+      "shot": "/opt/cursor/artifacts/final-functional/web-screens/buyer_cart.png"
+    },
+    {
+      "role": "buyer",
+      "route": "/orders",
+      "shot": "/opt/cursor/artifacts/final-functional/web-screens/buyer_orders.png"
+    },
+    {
+      "role": "buyer",
+      "route": "/notifications",
+      "shot": "/opt/cursor/artifacts/final-functional/web-screens/buyer_notifications.png"
+    },
+    {
+      "role": "buyer",
+      "route": "/settings",
+      "shot": "/opt/cursor/artifacts/final-functional/web-screens/buyer_settings.png"
+    },
+    {
+      "role": "buyer",
+      "route": "/wholesale",
+      "shot": "/opt/cursor/artifacts/final-functional/web-screens/buyer_wholesale.png"
+    },
+    {
+      "role": "buyer",
+      "route": "/music",
+      "shot": "/opt/cursor/artifacts/final-functional/web-screens/buyer_music.png"
+    },
+    {
+      "role": "seller",
+      "route": "/wholesale/seller",
+      "shot": "/opt/cursor/artifacts/final-functional/web-screens/seller_wholesale_seller.png"
+    },
+    {
+      "role": "seller",
+      "route": "/sell",
+      "shot": "/opt/cursor/artifacts/final-functional/web-screens/seller_sell.png"
+    },
+    {
+      "role": "seller",
+      "route": "/my-listings",
+      "shot": "/opt/cursor/artifacts/final-functional/web-screens/seller_my-listings.png"
+    },
+    {
+      "role": "superadmin",
+      "route": "/admin",
+      "shot": "/opt/cursor/artifacts/final-functional/web-screens/superadmin_admin.png"
+    }
+  ],
+  "musicMiniPlayer": {
+    "miniOnHome": 1
+  },
+  "catalogTotalInteractions": 1352,
+  "uniqueTestIdsCatalog": 216,
+  "uninstrumentedBindingsEstimate": 1136,
+  "PASS": 158,
+  "FAIL": 0,
+  "NOT_TESTED": 1264,
+  "executed": 158,
+  "drawerLoginRetest": {
+    "status": "PASS",
+    "url": "http://127.0.0.1:8081/auth/login",
+    "reason": "",
+    "at": "2026-12-05T10:17:35.546Z"
+  },
+  "fails": [],
+  "results": [
+    {
+      "testID": "app-header",
+      "status": "PASS",
+      "screen": "/",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/"
+    },
+    {
+      "testID": "nav-hamburger",
+      "status": "PASS",
+      "screen": "/",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/"
+    },
+    {
+      "testID": "nav-bell",
+      "status": "PASS",
+      "screen": "/",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/"
+    },
+    {
+      "testID": "nav-cart",
+      "status": "PASS",
+      "screen": "/",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/cart"
+    },
+    {
+      "testID": "button-deliver-to",
+      "status": "PASS",
+      "screen": "/",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/"
+    },
+    {
+      "testID": "home-promo-banner",
+      "status": "PASS",
+      "screen": "/",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/wholesale"
+    },
+    {
+      "testID": "home-promo-videos",
+      "status": "PASS",
+      "screen": "/",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/search?boosted=true"
+    },
+    {
+      "testID": "listing-card-70",
+      "status": "PASS",
+      "screen": "/",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "testID": "listing-card-102",
+      "status": "PASS",
+      "screen": "/",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "testID": "listing-card-73",
+      "status": "PASS",
+      "screen": "/",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/autoparts"
+    },
+    {
+      "testID": "listing-card-1",
+      "status": "PASS",
+      "screen": "/",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/autoparts"
+    },
+    {
+      "testID": "listing-card-145",
+      "status": "PASS",
+      "screen": "/",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/autoparts"
+    },
+    {
+      "testID": "listing-card-144",
+      "status": "PASS",
+      "screen": "/",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/autoparts"
+    },
+    {
+      "testID": "listing-card-111",
+      "status": "PASS",
+      "screen": "/",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/autoparts"
+    },
+    {
+      "testID": "listing-card-110",
+      "status": "PASS",
+      "screen": "/",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/autoparts"
+    },
+    {
+      "testID": "listing-card-109",
+      "status": "PASS",
+      "screen": "/",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/autoparts"
+    },
+    {
+      "testID": "listing-card-108",
+      "status": "PASS",
+      "screen": "/",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/autoparts"
+    },
+    {
+      "testID": "listing-card-107",
+      "status": "PASS",
+      "screen": "/",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/autoparts"
+    },
+    {
+      "testID": "listing-card-55",
+      "status": "PASS",
+      "screen": "/",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/autoparts"
+    },
+    {
+      "testID": "listing-card-53",
+      "status": "PASS",
+      "screen": "/",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/autoparts"
+    },
+    {
+      "testID": "listing-card-51",
+      "status": "PASS",
+      "screen": "/",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/autoparts"
+    },
+    {
+      "testID": "listing-card-50",
+      "status": "PASS",
+      "screen": "/",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/autoparts"
+    },
+    {
+      "testID": "listing-card-49",
+      "status": "PASS",
+      "screen": "/",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/autoparts"
+    },
+    {
+      "testID": "listing-card-48",
+      "status": "PASS",
+      "screen": "/",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/search"
+    },
+    {
+      "testID": "listing-card-47",
+      "status": "PASS",
+      "screen": "/",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/search"
+    },
+    {
+      "testID": "fab-calcai",
+      "status": "PASS",
+      "screen": "/",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/"
+    },
+    {
+      "testID": "premium-menu-backdrop",
+      "status": "PASS",
+      "screen": "/",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/search"
+    },
+    {
+      "testID": "premium-side-menu",
+      "status": "PASS",
+      "screen": "/",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/search"
+    },
+    {
+      "testID": "premium-menu-close",
+      "status": "PASS",
+      "screen": "/",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/"
+    },
+    {
+      "testID": "premium-menu-scroll",
+      "status": "PASS",
+      "screen": "/search",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/search"
+    },
+    {
+      "testID": "drawer-autoparts-featured",
+      "status": "PASS",
+      "screen": "/",
+      "role": "buyer",
+      "urlAfter": "http://127.0.0.1:8081/autoparts"
+    },
+    {
+      "testID": "drawer-section-discover",
+      "status": "PASS",
+      "screen": "/",
+      "role": "buyer",
+      "urlAfter": "http://127.0.0.1:8081/services"
+    },
+    {
+      "testID": "drawer-home",
+      "status": "PASS",
+      "screen": "/",
+      "role": "buyer",
+      "urlAfter": "http://127.0.0.1:8081/"
+    },
+    {
+      "testID": "drawer-flexa-wholesale",
+      "status": "PASS",
+      "screen": "/cart",
+      "role": "buyer",
+      "urlAfter": "http://127.0.0.1:8081/wholesale"
+    },
+    {
+      "testID": "drawer-flexa-restaurant",
+      "status": "PASS",
+      "screen": "/cart",
+      "role": "buyer",
+      "urlAfter": "http://127.0.0.1:8081/restaurant"
+    },
+    {
+      "testID": "drawer-seduire-beauty",
+      "status": "PASS",
+      "screen": "/cart",
+      "role": "buyer",
+      "urlAfter": "http://127.0.0.1:8081/beauty"
+    },
+    {
+      "testID": "drawer-flexa-services",
+      "status": "PASS",
+      "screen": "/cart",
+      "role": "buyer",
+      "urlAfter": "http://127.0.0.1:8081/services"
+    },
+    {
+      "testID": "drawer-flexa-autoparts",
+      "status": "PASS",
+      "screen": "/cart",
+      "role": "buyer",
+      "urlAfter": "http://127.0.0.1:8081/autoparts"
+    },
+    {
+      "testID": "drawer-categories",
+      "status": "PASS",
+      "screen": "/cart",
+      "role": "buyer",
+      "urlAfter": "http://127.0.0.1:8081/search"
+    },
+    {
+      "testID": "drawer-offers",
+      "status": "PASS",
+      "screen": "/cart",
+      "role": "buyer",
+      "urlAfter": "http://127.0.0.1:8081/offers"
+    },
+    {
+      "testID": "drawer-flexa-picks",
+      "status": "PASS",
+      "screen": "/cart",
+      "role": "buyer",
+      "urlAfter": "http://127.0.0.1:8081/search?boosted=true"
+    },
+    {
+      "testID": "drawer-promo-videos",
+      "status": "PASS",
+      "screen": "/cart",
+      "role": "buyer",
+      "urlAfter": "http://127.0.0.1:8081/videos"
+    },
+    {
+      "testID": "drawer-section-account",
+      "status": "PASS",
+      "screen": "/cart",
+      "role": "buyer",
+      "urlAfter": "http://127.0.0.1:8081/subscription"
+    },
+    {
+      "testID": "drawer-login",
+      "status": "PASS",
+      "reason": "",
+      "screen": "/",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/auth/login",
+      "retest": true
+    },
+    {
+      "testID": "drawer-section-services",
+      "status": "PASS",
+      "screen": "/cart",
+      "role": "buyer",
+      "urlAfter": "http://127.0.0.1:8081/commission-promo"
+    },
+    {
+      "testID": "drawer-flexa-tv",
+      "status": "PASS",
+      "screen": "/cart",
+      "role": "buyer",
+      "urlAfter": "http://127.0.0.1:8081/tv"
+    },
+    {
+      "testID": "drawer-flexa-music",
+      "status": "PASS",
+      "screen": "/cart",
+      "role": "buyer",
+      "urlAfter": "http://127.0.0.1:8081/music"
+    },
+    {
+      "testID": "drawer-jobs",
+      "status": "PASS",
+      "screen": "/cart",
+      "role": "buyer",
+      "urlAfter": "http://127.0.0.1:8081/jobs"
+    },
+    {
+      "testID": "drawer-chatbot",
+      "status": "PASS",
+      "screen": "/cart",
+      "role": "buyer",
+      "urlAfter": "http://127.0.0.1:8081/chatbot"
+    },
+    {
+      "testID": "drawer-support",
+      "status": "PASS",
+      "screen": "/cart",
+      "role": "buyer",
+      "urlAfter": "http://127.0.0.1:8081/support"
+    },
+    {
+      "testID": "drawer-section-preferences",
+      "status": "PASS",
+      "screen": "/cart",
+      "role": "buyer",
+      "urlAfter": "http://127.0.0.1:8081/cart"
+    },
+    {
+      "testID": "drawer-lang-toggle",
+      "status": "PASS",
+      "screen": "/cart",
+      "role": "buyer",
+      "urlAfter": "http://127.0.0.1:8081/cart"
+    },
+    {
+      "testID": "btn-dark-mode-toggle",
+      "status": "PASS",
+      "screen": "/cart",
+      "role": "buyer",
+      "urlAfter": "http://127.0.0.1:8081/cart"
+    },
+    {
+      "testID": "wholesale-native-shell",
+      "status": "PASS",
+      "screen": "/wholesale",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/wholesale"
+    },
+    {
+      "testID": "wholesale-exit-to-market",
+      "status": "PASS",
+      "screen": "/wholesale",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/"
+    },
+    {
+      "testID": "wholesale-sell-cta",
+      "status": "PASS",
+      "screen": "/wholesale",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "testID": "wholesale-search-input",
+      "status": "PASS",
+      "screen": "/wholesale",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/wholesale"
+    },
+    {
+      "testID": "wholesale-bottom-nav",
+      "status": "PASS",
+      "screen": "/wholesale",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "testID": "wholesale-tab-catalog",
+      "status": "PASS",
+      "screen": "/wholesale",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/wholesale"
+    },
+    {
+      "testID": "wholesale-tab-depots",
+      "status": "PASS",
+      "screen": "/wholesale",
+      "role": "buyer",
+      "urlAfter": "http://127.0.0.1:8081/wholesale/warehouses"
+    },
+    {
+      "testID": "wholesale-tab-chat",
+      "status": "PASS",
+      "screen": "/wholesale",
+      "role": "buyer",
+      "urlAfter": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "testID": "wholesale-tab-seller",
+      "status": "PASS",
+      "screen": "/wholesale",
+      "role": "buyer",
+      "urlAfter": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "testID": "music-shell",
+      "status": "PASS",
+      "screen": "/music",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/music"
+    },
+    {
+      "testID": "music-back",
+      "status": "PASS",
+      "screen": "/music",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/music/now-playing"
+    },
+    {
+      "testID": "music-search",
+      "status": "PASS",
+      "screen": "/music",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/music/search"
+    },
+    {
+      "testID": "music-bottom-nav",
+      "status": "PASS",
+      "screen": "/music",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/music/library"
+    },
+    {
+      "testID": "music-mini-player",
+      "status": "PASS",
+      "screen": "/restaurant",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/music/now-playing"
+    },
+    {
+      "testID": "music-mini-prev",
+      "status": "PASS",
+      "screen": "/restaurant",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/restaurant"
+    },
+    {
+      "testID": "music-mini-play",
+      "status": "PASS",
+      "screen": "/restaurant",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/restaurant"
+    },
+    {
+      "testID": "music-mini-next",
+      "status": "PASS",
+      "screen": "/restaurant",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/restaurant"
+    },
+    {
+      "testID": "beauty-offer-service",
+      "status": "PASS",
+      "screen": "/beauty",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "testID": "beauty-cat-barbershop",
+      "status": "PASS",
+      "screen": "/beauty",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/beauty/c/barbershop"
+    },
+    {
+      "testID": "beauty-cat-hair_styling",
+      "status": "PASS",
+      "screen": "/beauty",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/beauty/c/beauty-studio"
+    },
+    {
+      "testID": "beauty-cat-braids",
+      "status": "PASS",
+      "screen": "/beauty",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/beauty/c/braids-locs"
+    },
+    {
+      "testID": "beauty-cat-nail-studio",
+      "status": "PASS",
+      "screen": "/beauty",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/beauty/c/nail-studio"
+    },
+    {
+      "testID": "beauty-cat-pedicure",
+      "status": "PASS",
+      "screen": "/beauty",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/beauty"
+    },
+    {
+      "testID": "beauty-cat-makeup",
+      "status": "PASS",
+      "screen": "/beauty",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/beauty"
+    },
+    {
+      "testID": "beauty-cat-eyelashes",
+      "status": "PASS",
+      "screen": "/beauty",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/beauty/c/lashes-brows"
+    },
+    {
+      "testID": "beauty-cat-eyebrows",
+      "status": "PASS",
+      "screen": "/beauty",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/beauty/c/lashes-brows"
+    },
+    {
+      "testID": "beauty-cat-skin-care",
+      "status": "PASS",
+      "screen": "/beauty",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/beauty/c/skin-care"
+    },
+    {
+      "testID": "beauty-cat-facial_treatments",
+      "status": "PASS",
+      "screen": "/beauty",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/beauty/c/skin-care"
+    },
+    {
+      "testID": "beauty-cat-spa-massage",
+      "status": "PASS",
+      "screen": "/beauty",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/beauty/c/spa-massage"
+    },
+    {
+      "testID": "beauty-cat-beauty-studio",
+      "status": "PASS",
+      "screen": "/beauty",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/beauty/c/beauty-studio"
+    },
+    {
+      "testID": "beauty-view-all-categories",
+      "status": "PASS",
+      "screen": "/beauty",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/beauty/categories"
+    },
+    {
+      "testID": "services-sell-service",
+      "status": "PASS",
+      "screen": "/services",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "testID": "services-sell-digital",
+      "status": "PASS",
+      "screen": "/services",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/services/digital/sell"
+    },
+    {
+      "testID": "services-hub-safety",
+      "status": "PASS",
+      "screen": "/services",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/services/safety"
+    },
+    {
+      "testID": "services-hero-book",
+      "status": "PASS",
+      "screen": "/services",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/services/discover?domain=local"
+    },
+    {
+      "testID": "services-domain-local",
+      "status": "PASS",
+      "screen": "/services",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/music/now-playing"
+    },
+    {
+      "testID": "services-domain-digital",
+      "status": "PASS",
+      "screen": "/services",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/music/now-playing"
+    },
+    {
+      "testID": "services-cat-plumbing",
+      "status": "PASS",
+      "screen": "/services",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/services/c/plumbing"
+    },
+    {
+      "testID": "services-cat-electrical",
+      "status": "PASS",
+      "screen": "/services",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/services/c/electrical"
+    },
+    {
+      "testID": "services-cat-auto-repair",
+      "status": "PASS",
+      "screen": "/services",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/services/c/auto-repair"
+    },
+    {
+      "testID": "services-cat-construction",
+      "status": "PASS",
+      "screen": "/services",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/services/c/construction"
+    },
+    {
+      "testID": "services-cat-painting",
+      "status": "PASS",
+      "screen": "/services",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/services/c/painting"
+    },
+    {
+      "testID": "services-cat-cleaning",
+      "status": "PASS",
+      "screen": "/services",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/services/c/cleaning"
+    },
+    {
+      "testID": "services-cat-air-conditioning",
+      "status": "PASS",
+      "screen": "/services",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/services/c/air-conditioning"
+    },
+    {
+      "testID": "services-cat-moving",
+      "status": "PASS",
+      "screen": "/services",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/services/c/moving"
+    },
+    {
+      "testID": "services-digital-cat-graphic-design",
+      "status": "PASS",
+      "screen": "/services",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/services/c/graphic-design"
+    },
+    {
+      "testID": "services-digital-cat-logo-design",
+      "status": "PASS",
+      "screen": "/services",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/services/c/logo-design"
+    },
+    {
+      "testID": "services-digital-cat-website-development",
+      "status": "PASS",
+      "screen": "/services",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/services/c/website-development"
+    },
+    {
+      "testID": "services-digital-cat-mobile-app-development",
+      "status": "PASS",
+      "screen": "/services",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/services/c/mobile-app-development"
+    },
+    {
+      "testID": "services-digital-cat-video-editing",
+      "status": "PASS",
+      "screen": "/services",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/services/c/video-editing"
+    },
+    {
+      "testID": "services-digital-cat-digital-marketing",
+      "status": "PASS",
+      "screen": "/services",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/services/c/digital-marketing"
+    },
+    {
+      "testID": "services-view-all-categories",
+      "status": "PASS",
+      "screen": "/services",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/services/categories"
+    },
+    {
+      "testID": "listing-card-46",
+      "status": "PASS",
+      "screen": "/search",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "testID": "listing-card-45",
+      "status": "PASS",
+      "screen": "/search",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/videos"
+    },
+    {
+      "testID": "listing-card-44",
+      "status": "PASS",
+      "screen": "/search",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "testID": "listing-card-43",
+      "status": "PASS",
+      "screen": "/search",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "testID": "listing-card-42",
+      "status": "PASS",
+      "screen": "/search",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "testID": "listing-card-41",
+      "status": "PASS",
+      "screen": "/search",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "testID": "listing-card-40",
+      "status": "PASS",
+      "screen": "/search",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "testID": "listing-card-39",
+      "status": "PASS",
+      "screen": "/search",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "testID": "listing-card-38",
+      "status": "PASS",
+      "screen": "/search",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "testID": "listing-card-37",
+      "status": "PASS",
+      "screen": "/search",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "testID": "listing-card-19",
+      "status": "PASS",
+      "screen": "/search",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "testID": "listing-card-128",
+      "status": "PASS",
+      "screen": "/search",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "testID": "listing-card-127",
+      "status": "PASS",
+      "screen": "/search",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "testID": "listing-card-126",
+      "status": "PASS",
+      "screen": "/search",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "testID": "listing-card-105",
+      "status": "PASS",
+      "screen": "/search",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/videos"
+    },
+    {
+      "testID": "listing-card-152",
+      "status": "PASS",
+      "screen": "/search",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/videos"
+    },
+    {
+      "testID": "auth-language",
+      "status": "PASS",
+      "screen": "/auth/login",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/language-picker"
+    },
+    {
+      "testID": "input-email",
+      "status": "PASS",
+      "screen": "/auth/login",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "testID": "link-forgot-password",
+      "status": "PASS",
+      "screen": "/auth/login",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "testID": "input-password",
+      "status": "PASS",
+      "screen": "/auth/login",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "testID": "checkbox-eula",
+      "status": "PASS",
+      "screen": "/auth/login",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "testID": "button-login",
+      "status": "PASS",
+      "screen": "/auth/login",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "testID": "link-login-phone",
+      "status": "PASS",
+      "screen": "/auth/login",
+      "role": "guest",
+      "urlAfter": "http://127.0.0.1:8081/auth/login"
+    },
+    {
+      "testID": "drawer-section-boutique",
+      "status": "PASS",
+      "screen": "/cart",
+      "role": "buyer",
+      "urlAfter": "http://127.0.0.1:8081/my-videos"
+    },
+    {
+      "testID": "drawer-my-shop",
+      "status": "PASS",
+      "screen": "/cart",
+      "role": "buyer",
+      "urlAfter": "http://127.0.0.1:8081/shop/3811"
+    },
+    {
+      "testID": "drawer-my-products",
+      "status": "PASS",
+      "screen": "/cart",
+      "role": "buyer",
+      "urlAfter": "http://127.0.0.1:8081/my-listings"
+    },
+    {
+      "testID": "drawer-add-product",
+      "status": "PASS",
+      "screen": "/cart",
+      "role": "buyer",
+      "urlAfter": "http://127.0.0.1:8081/sell"
+    },
+    {
+      "testID": "drawer-my-videos",
+      "status": "PASS",
+      "screen": "/cart",
+      "role": "buyer",
+      "urlAfter": "http://127.0.0.1:8081/my-videos"
+    },
+    {
+      "testID": "drawer-shop-my-boosts",
+      "status": "PASS",
+      "screen": "/cart",
+      "role": "buyer",
+      "urlAfter": "http://127.0.0.1:8081/my-boosts"
+    },
+    {
+      "testID": "drawer-boost-analytics",
+      "status": "PASS",
+      "screen": "/cart",
+      "role": "buyer",
+      "urlAfter": "http://127.0.0.1:8081/boost-analytics"
+    },
+    {
+      "testID": "drawer-shop-settings",
+      "status": "PASS",
+      "screen": "/cart",
+      "role": "buyer",
+      "urlAfter": "http://127.0.0.1:8081/settings"
+    },
+    {
+      "testID": "drawer-section-orders",
+      "status": "PASS",
+      "screen": "/cart",
+      "role": "buyer",
+      "urlAfter": "http://127.0.0.1:8081/sales"
+    },
+    {
+      "testID": "drawer-orders",
+      "status": "PASS",
+      "screen": "/cart",
+      "role": "buyer",
+      "urlAfter": "http://127.0.0.1:8081/orders"
+    },
+    {
+      "testID": "drawer-sales",
+      "status": "PASS",
+      "screen": "/cart",
+      "role": "buyer",
+      "urlAfter": "http://127.0.0.1:8081/sales"
+    },
+    {
+      "testID": "drawer-returns",
+      "status": "PASS",
+      "screen": "/cart",
+      "role": "buyer",
+      "urlAfter": "http://127.0.0.1:8081/support"
+    },
+    {
+      "testID": "drawer-reviews",
+      "status": "PASS",
+      "screen": "/cart",
+      "role": "buyer",
+      "urlAfter": "http://127.0.0.1:8081/shop/3811"
+    },
+    {
+      "testID": "drawer-section-delivery",
+      "status": "PASS",
+      "screen": "/cart",
+      "role": "buyer",
+      "urlAfter": "http://127.0.0.1:8081/driver-apply"
+    },
+    {
+      "testID": "drawer-deliveries",
+      "status": "PASS",
+      "screen": "/cart",
+      "role": "buyer",
+      "urlAfter": "http://127.0.0.1:8081/driver-dashboard"
+    },
+    {
+      "testID": "drawer-driver-apply",
+      "status": "PASS",
+      "screen": "/cart",
+      "role": "buyer",
+      "urlAfter": "http://127.0.0.1:8081/driver-apply"
+    },
+    {
+      "testID": "drawer-tracking",
+      "status": "PASS",
+      "screen": "/cart",
+      "role": "buyer",
+      "urlAfter": "http://127.0.0.1:8081/track"
+    },
+    {
+      "testID": "drawer-profile",
+      "status": "PASS",
+      "screen": "/cart",
+      "role": "buyer",
+      "urlAfter": "http://127.0.0.1:8081/settings"
+    },
+    {
+      "testID": "drawer-saved",
+      "status": "PASS",
+      "screen": "/cart",
+      "role": "buyer",
+      "urlAfter": "http://127.0.0.1:8081/favorites"
+    },
+    {
+      "testID": "drawer-my-drafts",
+      "status": "PASS",
+      "screen": "/cart",
+      "role": "buyer",
+      "urlAfter": "http://127.0.0.1:8081/my-drafts"
+    },
+    {
+      "testID": "drawer-subscription",
+      "status": "PASS",
+      "screen": "/cart",
+      "role": "buyer",
+      "urlAfter": "http://127.0.0.1:8081/subscription"
+    },
+    {
+      "testID": "drawer-settings",
+      "status": "PASS",
+      "screen": "/cart",
+      "role": "buyer",
+      "urlAfter": "http://127.0.0.1:8081/settings"
+    },
+    {
+      "testID": "drawer-security",
+      "status": "PASS",
+      "screen": "/cart",
+      "role": "buyer",
+      "urlAfter": "http://127.0.0.1:8081/settings/security"
+    },
+    {
+      "testID": "drawer-notifications",
+      "status": "PASS",
+      "screen": "/cart",
+      "role": "buyer",
+      "urlAfter": "http://127.0.0.1:8081/settings/notifications"
+    },
+    {
+      "testID": "drawer-my-boosts",
+      "status": "PASS",
+      "screen": "/cart",
+      "role": "buyer",
+      "urlAfter": "http://127.0.0.1:8081/my-boosts"
+    },
+    {
+      "testID": "drawer-commission",
+      "status": "PASS",
+      "screen": "/cart",
+      "role": "buyer",
+      "urlAfter": "http://127.0.0.1:8081/commission-promo"
+    },
+    {
+      "testID": "drawer-referral",
+      "status": "PASS",
+      "screen": "/cart",
+      "role": "buyer",
+      "urlAfter": "http://127.0.0.1:8081/leaderboard"
+    },
+    {
+      "testID": "drawer-logout",
+      "status": "PASS",
+      "screen": "/cart",
+      "role": "buyer",
+      "urlAfter": "http://127.0.0.1:8081/"
+    },
+    {
+      "testID": "wholesale-back",
+      "status": "PASS",
+      "screen": "/wholesale/seller",
+      "role": "seller",
+      "urlAfter": "http://127.0.0.1:8081/wholesale"
+    },
+    {
+      "testID": "app-header-back",
+      "status": "PASS",
+      "screen": "/my-listings",
+      "role": "seller",
+      "urlAfter": "http://127.0.0.1:8081/"
+    },
+    {
+      "testID": "account-sign-out",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "account-tab",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "admin-global-registered-users-card",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "admin-global-registered-users-value",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "admin-moderation",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "admin-reports",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "advance-delivery",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "autoparts-message-seller",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "beauty-create-business",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "beauty-onboarding-cover",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "beauty-onboarding-logo",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "beauty-portfolio-photo",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "beauty-service-photo",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "beauty-staff-photo",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "boost-continue",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "boost-pick-video",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "boost-record-video",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "boost-save-draft",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "boost-wallet-removed",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "chat-voice-record",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "checkout-stripe-only",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "delivery-pin-confirm",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "delivery-pin-input",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "digital-create-gig",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "digital-save-draft",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "digital-sell-photos",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "digital-service-detail",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "digital-service-sell",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "digital-services-search",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "driver-job-advance",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "driver-job-detail",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "driver-job-pin-panel",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "home-admin-view",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "listing-add-cart",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "listing-back-home",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "listing-buy-now",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "listing-detail",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "listing-error",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "listing-favorite",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "listing-fullscreen",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "listing-fullscreen-close",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "listing-fullscreen-image",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "listing-fullscreen-modal",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "listing-gallery",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "listing-main-image",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "listing-main-video",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "listing-price",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "listing-purchase-bar",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "listing-qty",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "listing-qty-minus",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "listing-qty-plus",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "listing-rating",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "listing-retry",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "listing-scroll",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "listing-search-similar",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "listing-seller",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "listing-share",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "listing-stock-qty",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "listing-stock-status",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "listing-title",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "music-edge-handle",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "music-floating-player",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "music-now-playing",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "music-sponsored-break",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "music-sponsored-cta",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "nav-promo-add",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "nav-promo-home",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "nav-promo-messages",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "nav-promo-products",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "nav-promo-profile",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "promo-comment-input",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "promo-comment-send",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "promo-comments-close",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "promo-empty-create",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "promo-empty-explore",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "promo-empty-my",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "promo-message",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "promo-search-input",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "promo-skip",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "promo-sound-toggle",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "promo-videos-back",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "promo-videos-bottom-nav",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "promo-videos-search",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "promo-view-product",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "promo-watch",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "renew-confirm",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "renew-confirm-submit",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "request-fm-driver",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "restaurant-add-cover",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "restaurant-add-logo",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "restaurant-basics-form",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "restaurant-contact-bar",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "restaurant-dish-photos",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "restaurant-reserve-table",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "restaurant-settings-cover",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "restaurant-settings-logo",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "restaurant-view-menu",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "services-center-add-service",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "services-center-verification",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "services-onboarding-cover",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "services-onboarding-logo",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "services-portfolio-photo",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "services-service-photo",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "services-staff-photo",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "wholesale-add-warehouse",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "wholesale-camera",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "wholesale-chat-seller",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "wholesale-favorite-toggle",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "wholesale-hero-banner",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "wholesale-load-more",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "wholesale-native-map",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "wholesale-native-search",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "wholesale-pick-photos",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "wholesale-preview",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "wholesale-publish",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "wholesale-save-draft",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "wholesale-save-warehouse",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "button-register",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "drawer-admin",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "drawer-moderator",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "drawer-my-deliveries",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "input-confirm-password",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "input-name",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "input-phone",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "input-promo",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "input-register-city",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "select-calling-code",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    },
+    {
+      "testID": "select-country",
+      "status": "NOT_TESTED",
+      "reason": "never_appeared_in_dom_during_role_screen_matrix"
+    }
+  ]
+}

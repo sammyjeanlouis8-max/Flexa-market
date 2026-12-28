@@ -1,0 +1,54 @@
+{
+  "generatedAt": "2026-12-07T19:35:00Z",
+  "mainTip": "9f115dfe5",
+  "deployEvidence": "DO GitHub auto-deploy; last-modified Mon, 07 Dec 2026 19:24:54 GMT; Actions Deploy still startup_failure",
+  "stripePublishableLive": true,
+  "matrix": [
+    {
+      "path": "/users/me",
+      "status": 200,
+      "snippet": "{\"id\":1,\"name\":\"Fanfan\",\"avatar\":\"\",\"bio\":\"\",\"country\":\"Haiti\",\"location\":\"West Palm Beach\",\"state\":\"Floride\",\"neighborh"
+    },
+    {
+      "path": "/admin/wallet-monitor?limit=2",
+      "status": 200,
+      "snippet": "{\"summary\":{\"totalAccounts\":25,\"totalBalance\":19997063.81,\"totalIn\":36794.9,\"totalOut\":-26406.85,\"flaggedCount\":14,\"inte"
+    },
+    {
+      "path": "/admin/wallet-monitor/1/transactions",
+      "status": 200,
+      "snippet": "{\"transactions\":[{\"id\":2152,\"type\":\"vendor_subscription\",\"amount_usd\":-15,\"description\":\"[Real] Renouv\u00e8lman ab\u00f2nman St"
+    },
+    {
+      "path": "/admin/promo/codes",
+      "status": 200,
+      "snippet": "[]"
+    },
+    {
+      "path": "/admin/driver-reviews",
+      "status": 500,
+      "snippet": "{\"error\":\"Internal server error\"}"
+    },
+    {
+      "path": "/admin/driver-tips",
+      "status": 500,
+      "snippet": "{\"error\":\"Internal server error\"}"
+    },
+    {
+      "path": "/healthz",
+      "status": 200,
+      "snippet": "{\"status\":\"ok\"}"
+    },
+    {
+      "path": "/admin/stats",
+      "status": 200,
+      "snippet": "{\"globalTotalRegisteredUsers\":113,\"totalUsers\":113,\"onlineUsers\":1,\"activeUsers\":14,\"newRegistrations\":6,\"newRegistratio"
+    },
+    {
+      "path": "POST /messages/1/translate",
+      "status": 504,
+      "snippet": "      <!DOCTYPE html>\n      <html>\n      <head>\n          <meta name=\"viewport\" "
+    }
+  ],
+  "openFixPR": 542
+}

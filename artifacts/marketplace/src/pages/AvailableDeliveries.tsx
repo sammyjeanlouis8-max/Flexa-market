@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { prefersDesktopFilePicker } from "@/lib/desktopMedia";
 
 const DELIVERY_COUNTRIES = ["Haiti", "Dominican Republic"];
 
@@ -224,6 +225,98 @@ function formatBrowseDistance(delivery: BrowseDelivery, t: (key: string) => stri
   return t("availableDeliveries.cardLocal");
 }
 
+/** Pro Max swipe-to-accept track (parity with native disponib). */
+function SwipeToAcceptTrack({
+  disabled,
+  busy,
+  label,
+  onAccept,
+}: {
+  disabled?: boolean;
+  busy?: boolean;
+  label: string;
+  onAccept: () => void;
+}) {
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const [offset, setOffset] = useState(0);
+  const offsetRef = useRef(0);
+  const startX = useRef(0);
+  const maxX = useRef(0);
+  const dragging = useRef(false);
+
+  const onPointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (disabled || busy) return;
+    const track = trackRef.current;
+    if (!track) return;
+    dragging.current = true;
+    startX.current = e.clientX - offsetRef.current;
+    maxX.current = Math.max(0, track.clientWidth - 56);
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+
+  const onPointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (!dragging.current) return;
+    const next = Math.max(0, Math.min(maxX.current, e.clientX - startX.current));
+    offsetRef.current = next;
+    setOffset(next);
+  };
+
+  const finish = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (!dragging.current) return;
+    dragging.current = false;
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      /* ignore */
+    }
+    if (maxX.current > 0 && offsetRef.current / maxX.current >= 0.72) {
+      offsetRef.current = maxX.current;
+      setOffset(maxX.current);
+      onAccept();
+      window.setTimeout(() => {
+        offsetRef.current = 0;
+        setOffset(0);
+      }, 400);
+      return;
+    }
+    offsetRef.current = 0;
+    setOffset(0);
+  };
+
+  return (
+    <div
+      ref={trackRef}
+      data-testid="livrezon-swipe-accept"
+      className={`relative h-12 rounded-xl overflow-hidden border ${
+        disabled || busy
+          ? "bg-muted/60 border-border opacity-70"
+          : "bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800"
+      }`}
+      aria-label={label}
+    >
+      <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+        <span className="text-[11px] font-black uppercase tracking-wide text-emerald-800/80 dark:text-emerald-200/80">
+          {busy ? "…" : label}
+        </span>
+      </div>
+      <button
+        type="button"
+        disabled={disabled || busy}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={finish}
+        onPointerCancel={finish}
+        className="absolute top-1 bottom-1 left-1 w-12 rounded-lg bg-emerald-600 text-white shadow-sm flex items-center justify-center touch-none select-none disabled:opacity-60"
+        style={{ transform: `translateX(${offset}px)` }}
+        aria-hidden
+        tabIndex={-1}
+      >
+        <ArrowRight className="h-5 w-5" />
+      </button>
+    </div>
+  );
+}
+
 function DeliveryBrowseCard({ delivery, driverCta, onAcceptClick, onSkip, driverRating, isAccepting, onNavigate }: {
   delivery: BrowseDelivery;
   driverCta: DriverCta;
@@ -341,11 +434,18 @@ function DeliveryBrowseCard({ delivery, driverCta, onAcceptClick, onSkip, driver
             </div>
           )}
           <div className="min-w-0 flex-1 space-y-1.5">
-            <div>
-              <p className="text-[9px] font-black uppercase tracking-widest text-muted-foreground mb-0.5">
-                {t("availableDeliveries.cardItemToPickup")}
-              </p>
-              <p className="text-[13px] font-bold text-foreground leading-snug line-clamp-2">{productName}</p>
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-[9px] font-black uppercase tracking-widest text-muted-foreground mb-0.5">
+                  {delivery.transactionIdNum
+                    ? `#FM-${String(delivery.transactionIdNum).padStart(6, "0")}`
+                    : t("availableDeliveries.cardItemToPickup")}
+                </p>
+                <p className="text-[13px] font-bold text-foreground leading-snug line-clamp-2">{productName}</p>
+              </div>
+              <span className="shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                {t("availableDeliveries.availableBadge", { defaultValue: "Available" })}
+              </span>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
               <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md ${speedCfg.bg} ${speedCfg.color}`}>
@@ -490,9 +590,15 @@ function DeliveryBrowseCard({ delivery, driverCta, onAcceptClick, onSkip, driver
           </div>
         )}
 
-        {/* ── Actions: compact, accessible touch targets ── */}
+        {/* ── Actions: swipe-to-accept (Pro Max) + compact buttons ── */}
         {isApproved ? (
           <div className="space-y-1.5 pt-0.5">
+            <SwipeToAcceptTrack
+              disabled={isAccepting}
+              busy={isAccepting}
+              label={t("availableDeliveries.cardAccept")}
+              onAccept={handleAccept}
+            />
             <Button
               className="w-full h-11 rounded-xl font-bold text-sm bg-blue-600 hover:bg-blue-700 text-white shadow-sm"
               onClick={handleAccept}
@@ -554,6 +660,7 @@ function ActiveDeliveryCard({ delivery, onUpdateStatus, onDriverCancel, updating
 }) {
   const { t } = useTranslation();
   const { toast } = useToast();
+  const [, navigate] = useLocation();
 
   const STATUS_CONFIG: Record<string, { label: string; color: string; step: number }> = {
     driver_assigned: { label: t("availableDeliveries.statusGoPickup"),      color: "bg-blue-500",    step: 1 },
@@ -825,7 +932,7 @@ function ActiveDeliveryCard({ delivery, onUpdateStatus, onDriverCancel, updating
     try {
       const form = new FormData();
       form.append("file", file);
-      const upRes = await fetch("/api/s3-upload", {
+      const upRes = await fetch("/api/upload", {
         method: "POST",
         headers: { Authorization: `Bearer ${token}` },
         body: form,
@@ -892,9 +999,13 @@ function ActiveDeliveryCard({ delivery, onUpdateStatus, onDriverCancel, updating
       {/* ── Compact status bar ── */}
       <div className={`${cfg.color} px-3 py-2`}>
         <div className="flex items-center justify-between gap-2">
-          <p className="text-white font-black text-[13px] tabular-nums">
-            {delivery.transactionIdNum ? `BZH-${String(delivery.transactionIdNum).padStart(6,"0")}` : `FM-${delivery.id}`}
-          </p>
+          <button
+            type="button"
+            className="text-white font-black text-[13px] tabular-nums underline-offset-2 hover:underline"
+            onClick={() => navigate(`/delivery/job/${delivery.id}`)}
+          >
+            {delivery.transactionIdNum ? `#FM-${String(delivery.transactionIdNum).padStart(6,"0")}` : `#FL-${delivery.id}`}
+          </button>
           <p className="text-white/90 text-[11px] font-semibold truncate max-w-[55%] text-right">{cfg.label}</p>
         </div>
         <div className="flex items-center gap-1 mt-1.5">
@@ -1296,8 +1407,8 @@ function ActiveDeliveryCard({ delivery, onUpdateStatus, onDriverCancel, updating
             <input
               ref={dropoffInputRef}
               type="file"
-              accept="image/*"
-              capture="environment"
+              accept="image/jpeg,image/png,image/webp,image/avif"
+              {...(prefersDesktopFilePicker() ? {} : { capture: "environment" as const })}
               className="hidden"
               onChange={e => { const f = e.target.files?.[0]; if (f) handlePhotoUpload("dropoff", f); e.target.value = ""; }}
             />
@@ -1384,8 +1495,8 @@ function ActiveDeliveryCard({ delivery, onUpdateStatus, onDriverCancel, updating
                 <input
                   ref={pickupInputRef}
                   type="file"
-                  accept="image/*"
-                  capture="environment"
+                  accept="image/jpeg,image/png,image/webp,image/avif"
+                  {...(prefersDesktopFilePicker() ? {} : { capture: "environment" as const })}
                   className="hidden"
                   onChange={e => { const f = e.target.files?.[0]; if (f) handlePhotoUpload("pickup", f); e.target.value = ""; }}
                 />
@@ -1561,7 +1672,9 @@ export default function AvailableDeliveries() {
   const defaultAdminCountry = adminScopeCountry
     ?? (DELIVERY_COUNTRIES.includes(user?.country ?? "") ? (user?.country ?? "Haiti") : "Haiti");
 
-  const [tab, setTab] = useState<"browse" | "mine">("browse");
+  const [tab, setTab] = useState<"browse" | "mine">(() =>
+    typeof window !== "undefined" && window.location.search.includes("tab=mine") ? "mine" : "browse",
+  );
   const [deliveries, setDeliveries] = useState<BrowseDelivery[]>([]);
   const [mine, setMine] = useState<ActiveDelivery[]>([]);
   const [driverCta, setDriverCta] = useState<DriverCta>("none");
@@ -1679,14 +1792,8 @@ export default function AvailableDeliveries() {
       if (res.ok) {
         toast({ title: t("availableDeliveries.toastAccepted") });
         const h = { Authorization: `Bearer ${token}` };
-        const [myRes, statsRes] = await Promise.all([
-          fetch("/api/delivery/my", { headers: h }),
-          fetch("/api/delivery/driver/stats", { headers: h }),
-        ]);
         await loadAll(h, false);
-        if (myRes.ok) setMine((await myRes.json()).deliveries ?? []);
-        if (statsRes.ok) setDriverStats((await statsRes.json()).driver ?? null);
-        setTab("mine");
+        navigate(`/delivery/job/${id}`);
       } else {
         toast({ title: data.error ?? t("availableDeliveries.toastError"), variant: "destructive" });
       }

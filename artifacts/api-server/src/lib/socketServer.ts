@@ -16,6 +16,18 @@ export function isUserOnline(userId: number): boolean {
   return (onlineUsers.get(userId)?.size ?? 0) > 0;
 }
 
+/** Count live authenticated socket connections for a user (active sessions). */
+export function getActiveSocketCount(userId: number): number {
+  return onlineUsers.get(userId)?.size ?? 0;
+}
+
+/** Platform-wide presence totals for Flexa Control system health. */
+export function getOnlinePresenceTotals(): { users: number; sockets: number } {
+  let sockets = 0;
+  for (const set of onlineUsers.values()) sockets += set.size;
+  return { users: onlineUsers.size, sockets };
+}
+
 export async function setLastSeen(userId: number): Promise<void> {
   await db.update(usersTable).set({ lastSeenAt: new Date() }).where(eq(usersTable.id, userId));
 }
@@ -81,9 +93,14 @@ export function initSocketServer(httpServer: HttpServer): SocketIOServer {
       socket.leave(`support:${threadId}`);
     });
 
-    socket.on("join-support-admin", () => {
+    socket.on("join-support-admin", (userId?: number) => {
+      if (typeof userId === "number" && userId > 0) {
+        socket.data.userId = userId;
+        if (!onlineUsers.has(userId)) onlineUsers.set(userId, new Set());
+        onlineUsers.get(userId)!.add(socket.id);
+      }
       socket.join("support-admin");
-      logger.info({ socketId: socket.id }, "[socket] joined support-admin room");
+      logger.info({ socketId: socket.id, userId: socket.data.userId }, "[socket] joined support-admin room");
     });
 
     socket.on("leave-support-admin", () => {

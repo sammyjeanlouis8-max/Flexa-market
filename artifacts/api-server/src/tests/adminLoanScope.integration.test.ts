@@ -73,7 +73,11 @@ it.runIf(enabled)("restricts real authenticated loan reads and writes to assigne
   } finally {
     server.closeAllConnections();
     await new Promise<void>(resolve => server.close(() => resolve()));
-    if (ids.length) await pool.query("DELETE FROM users WHERE id=ANY($1::int[])", [ids]);
+    if (ids.length) {
+      // Reviewer FK is not cascade-deleted; remove only our synthetic loan rows first.
+      await pool.query("DELETE FROM loan_applications WHERE user_id=ANY($1::int[])", [ids]);
+      await pool.query("DELETE FROM users WHERE id=ANY($1::int[])", [ids]);
+    }
   }
 });
 afterAll(async () => { if (enabled) await pool.end(); });

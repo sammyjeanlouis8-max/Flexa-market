@@ -17,6 +17,12 @@ const t = (key: string, opts?: Record<string, unknown>) => {
 };
 
 describe("getNotificationHref", () => {
+  it("routes staff tickets separately from customer support and ordinary messages", () => {
+    assert.equal(getNotificationHref({id:1,type:"support",referenceId:81}),"/admin/live-support?thread=81");
+    assert.equal(getNotificationHref({id:2,type:"support_assignment",referenceId:82}),"/admin/live-support?thread=82");
+    assert.equal(getNotificationHref({id:3,type:"support_reply",referenceId:83}),"/support/83");
+    assert.equal(getNotificationHref({id:4,type:"message",referenceId:84}),"/messages/84");
+  });
   it("opens the exact staff delivery review", () => {
     assert.equal(getNotificationHref({id:1,type:"admin_delivery_force_review",referenceId:81}),"/admin/deliveries?reviewId=81");
   });

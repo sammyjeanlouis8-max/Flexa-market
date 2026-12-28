@@ -2,9 +2,10 @@ import { afterAll, expect, it, vi } from "vitest";
 import express from "express";
 import { once } from "node:events";
 import { randomUUID } from "node:crypto";
-import { db, pool, usersTable, driversTable, deliveriesTable, promoWalletTable } from "@workspace/db";
+import { db, pool, notificationsTable, usersTable, driversTable, deliveriesTable, promoWalletTable } from "@workspace/db";
 import { generateToken } from "../lib/auth";
 import deliveryRouter from "../routes/delivery";
+import { reserveStaffAlert } from "../lib/staffSupportAlerts";
 import * as review from "../lib/deliveryForceReview";
 import * as webPush from "../lib/push";
 import * as expoPush from "../lib/expo-push";
@@ -155,9 +156,20 @@ it.runIf(enabled)("two Super Admins cannot complete or credit one synthetic deli
     for (const uid of allowed) expect(events.filter(e => Number(e.recipient) === uid).map(e => e.event).sort()).toEqual(["completed","processing","requested"]);
     expect(events.every(e => e.sent_at != null && e.notification_id != null)).toBe(true);
     const nativeCalls = expo.mock.calls.filter(([uid, p]) => rows.includes(uid) && p.data?.url === query);
-    expect(nativeCalls).toHaveLength(9);
-    expect(web.mock.calls.filter(([uid, p]) => rows.includes(uid) && p.url === query)).toHaveLength(9);
+    expect(nativeCalls).toHaveLength(6);
+    expect(web.mock.calls.filter(([uid, p]) => rows.includes(uid) && p.url === query)).toHaveLength(6);
     expect(nativeCalls.every(([uid, p]) => allowed.includes(uid) && p.data?.intendedUserId === uid)).toBe(true);
+    await pool.query("UPDATE notifications SET is_read=true WHERE id=(SELECT min(notification_id) FROM delivery_force_review_events WHERE delivery_id=$1 AND recipient=$2)", [deliveryId, reviewer.id]);
+    expect(await db.transaction(tx=>reserveStaffAlert(tx,reviewer.id))).toBe(false);
+    await pool.query("UPDATE notifications SET is_read=true WHERE user_id=$1 AND type='admin_delivery_force_review'", [reviewer.id]);
+    const concurrent = await Promise.all(Array.from({length:10},()=>db.transaction(async tx=>{
+      const allowed = await reserveStaffAlert(tx,reviewer.id);
+      await tx.insert(notificationsTable).values({userId:reviewer.id,actorId:buyer.id,type:"support",referenceId:deliveryId,message:"Synthetic QA alert"});
+      return allowed;
+    })));
+    expect(concurrent.filter(Boolean)).toHaveLength(2);
+    expect(concurrent.filter(v=>!v)).toHaveLength(8);
+
     const ledger = await pool.query("SELECT amount_usd,status FROM wallet_transactions WHERE payment_ref=$1", ["delivery-force-" + deliveryId]);
     expect(ledger.rows).toEqual([{ amount_usd:5, status:"completed" }]);
     expect((await pool.query("SELECT balance_usd FROM promo_wallets WHERE user_id=$1", [driver.id])).rows[0].balance_usd).toBe(15);

@@ -4,6 +4,7 @@ import { operationalTargetAllowed } from "./adminOperationalScope";
 import { getRole, isAdminAccessSuspended } from "../middlewares/auth";
 import { sendPushToUser } from "./push";
 import { sendExpoPushToUser } from "./expo-push";
+import { reserveStaffAlert } from "./staffSupportAlerts";
 import { logger } from "./logger";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -65,17 +66,18 @@ export async function enqueueForceReviewAlerts(tx: Tx, delivery: Delivery, actor
   const candidates = await tx.select().from(usersTable).where(or(
     inArray(usersTable.role, ["admin", "superadmin"]), eq(usersTable.isAdmin, true), eq(usersTable.isSuperAdmin, true),
   ));
-  for (const staff of candidates) {
+  for (const staff of candidates.sort((a,b)=>a.id-b.id)) {
     if (!isForceReviewRecipient(staff, delivery)) continue;
     const body = eventBody(event, staff.preferredLanguage, delivery.id);
     const inserted = await tx.execute(sql`INSERT INTO delivery_force_review_events(delivery_id,recipient,event,body)
       VALUES(${delivery.id},${staff.id},${event},${body}) ON CONFLICT DO NOTHING RETURNING id`);
     if (!inserted.rows.length) continue;
+    const audible = await reserveStaffAlert(tx, staff.id);
     const [notice] = await tx.insert(notificationsTable).values({
       userId: staff.id, actorId, type: DELIVERY_FORCE_REVIEW_TYPE,
       referenceId: delivery.id, message: body, isRead: false,
     }).returning({ id: notificationsTable.id });
-    await tx.execute(sql`UPDATE delivery_force_review_events SET notification_id=${notice.id} WHERE id=${inserted.rows[0].id}`);
+    await tx.execute(sql`UPDATE delivery_force_review_events SET notification_id=${notice.id},audible=${audible} WHERE id=${inserted.rows[0].id}`);
   }
 }
 
@@ -90,11 +92,11 @@ export async function dispatchForceReviewEvents() {
     const [staff] = await db.select().from(usersTable).where(eq(usersTable.id, uid));
     const target = await db.execute(sql`SELECT id,country,delivery_city FROM deliveries WHERE id=${deliveryId}`);
     const d = target.rows[0];
-    if (staff && d && isForceReviewRecipient(staff, {id:deliveryId,country:String(d.country),deliveryCity:d.delivery_city == null ? null : String(d.delivery_city)})) {
+    if (row.audible === true && staff && d && isForceReviewRecipient(staff, {id:deliveryId,country:String(d.country),deliveryCity:d.delivery_city == null ? null : String(d.delivery_city)})) {
       const url = forceReviewHref(deliveryId);
       await Promise.all([
         sendPushToUser(uid, {title:"Flexa Control",body:String(row.body),url,tag:`force-review-${deliveryId}-${row.event}`}),
-        sendExpoPushToUser(uid, {title:"Flexa Control",body:String(row.body),priority:"high",data:{url,notificationId:row.notification_id,intendedUserId:uid}}),
+        sendExpoPushToUser(uid, {title:"Flexa Control",body:String(row.body),priority:"high",sound:"default",channelId:"flexa-messages",data:{url,notificationId:row.notification_id,intendedUserId:uid}}),
       ]);
     }
     await db.execute(sql`UPDATE delivery_force_review_events SET sent_at=now(),lease_until=NULL WHERE id=${id}`);

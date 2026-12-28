@@ -14,7 +14,7 @@ import {
 import { eq, and, or, desc, sql, inArray, ne } from "drizzle-orm";
 import { requireAuth, requireAdmin, requireSuperAdmin, requireRole, hasRole, getRole, isAdminAccessSuspended } from "../middlewares/auth";
 import { sendPushToUser } from "../lib/push";
-import { notifyStaffSupport } from "../lib/staffSupportAlerts";
+import { notifyStaffSupport, supportRecipientAllowed, escalationRecipientAllowed } from "../lib/staffSupportAlerts";
 import {
   emitSupportMessage,
   emitSupportUpdate,
@@ -134,10 +134,7 @@ async function getSupportRecipientIds(owner: typeof usersTable.$inferSelect | un
     ? eq(usersTable.id, assignedId)
     : or(eq(usersTable.isAdmin, true), eq(usersTable.isSuperAdmin, true),
          inArray(usersTable.role, ["support", "moderator", "admin", "superadmin"])));
-  return candidates.filter(staff =>
-    !staff.isBanned && staff.id !== owner.id && hasActiveSupportAccess(staff) &&
-    userInAdminScope(staff, owner) && (assignedId != null || getRole(staff) !== "superadmin")
-  ).map(staff => staff.id);
+  return candidates.filter(staff => supportRecipientAllowed(staff, owner, assignedId != null)).map(staff => staff.id);
 }
 
 async function getScopedOwnerIds(admin: typeof usersTable.$inferSelect): Promise<number[]> {
@@ -402,25 +399,12 @@ router.post("/support/threads", requireAuth, async (req, res): Promise<void> => 
   await Promise.all(adminIds.map(aid => notifyStaffSupport({
     userId: aid, actorId: req.userId!, threadId: thread.id, type: "support",
     title: "Nouvo demand sipò",
-    body: `#${ticketRef}: ${subject.slice(0, 100)}`,
+    body: `Nouvo demand sipò #${ticketRef}`,
   })));
 
-  // Real-time: notify admins of new thread
-  emitNewSupportThread({
-    id: thread.id,
-    ticketRef,
-    subject: thread.subject,
-    userId: thread.userId,
-    userName: sender?.name ?? "Unknown",
-    userAvatar: sender?.avatar ?? null,
-    country: thread.country,
-    status: assignedAdminId ? "in_progress" : "open",
-    priority: classified.priority,
-    category: classified.category,
-    assignedAdminId: assignedAdminId ?? null,
-    estimatedResponseLabel: ops.eta.label,
-    createdAt: thread.createdAt.toISOString(),
-  });
+  // Shared socket room is a cache invalidation signal, not a staff alert.
+  // The scoped API and the notification inbox provide authorized details.
+  emitNewSupportThread({});
 
   res.status(201).json({
     id: thread.id,
@@ -788,11 +772,12 @@ router.post("/support/threads/:id/messages", requireAuth, async (req, res): Prom
     });
   } else {
     const [threadUser] = await db.select().from(usersTable).where(eq(usersTable.id, thread.userId));
-    const notifyIds = await getSupportRecipientIds(threadUser, thread.assignedAdminId);
+    const assignedRecipients = await getSupportRecipientIds(threadUser, thread.assignedAdminId);
+    const notifyIds = assignedRecipients.length ? assignedRecipients : await getSupportRecipientIds(threadUser);
     await Promise.all(notifyIds.map(aid => notifyStaffSupport({
       userId: aid, actorId: req.userId!, threadId: id, type: "support",
       title: `Nouvo mesaj sipò #${id}`,
-      body: parsed.content.slice(0, 120),
+      body: `Nouvo mesaj sipò #${id}`,
     })));
   }
 
@@ -891,6 +876,7 @@ router.post("/support/threads/:id/assign", requireRole("admin"), async (req, res
   }
 
   let assignedAdminName: string | null = null;
+  let assignedToSuperAdmin = false;
   if (adminId !== null) {
     const [admin] = await db
       .select()
@@ -901,19 +887,27 @@ router.post("/support/threads/:id/assign", requireRole("admin"), async (req, res
       return;
     }
     assignedAdminName = admin.name;
+    assignedToSuperAdmin = getRole(admin) === "superadmin";
   }
 
+  if (adminId === thread.assignedAdminId) { res.json({ok:true}); return; }
   const changed = await db
     .update(supportThreadsTable)
     .set({ assignedAdminId: adminId })
-    .where(and(eq(supportThreadsTable.id, id), sql`${supportThreadsTable.assignedAdminId} IS DISTINCT FROM ${adminId}`))
+    .where(and(eq(supportThreadsTable.id, id), sql`${supportThreadsTable.assignedAdminId} IS NOT DISTINCT FROM ${thread.assignedAdminId}::int`))
     .returning({ id: supportThreadsTable.id });
+  if (!changed.length) { res.status(409).json({error:"Assignment changed; refresh the ticket"}); return; }
   await db.insert(adminLogsTable).values({ adminId: req.userId!, action: "support_assign", targetType: "support_thread", targetId: id, details: `Assigned support thread to ${adminId ?? "unassigned"}` }).catch(() => {});
-  if (changed.length && adminId !== null && adminId !== req.userId) {
-    await notifyStaffSupport({
-      userId: adminId, actorId: req.userId!, threadId: id, type: "support_assignment",
-      title: "Dosye sipò transfere", body: `Yo transfere dosye sipò #${id} ba ou.`,
-    });
+  if (adminId !== null) {
+    const recipients = assignedToSuperAdmin
+      ? (await db.select().from(usersTable).where(or(eq(usersTable.isSuperAdmin,true),eq(usersTable.role,"superadmin"))))
+        .filter(escalationRecipientAllowed)
+        .map(staff=>staff.id)
+      : adminId === req.userId ? [] : [adminId];
+    await Promise.all(recipients.map(userId => notifyStaffSupport({
+      userId, actorId: req.userId!, threadId: id, type: "support_assignment",
+      title: "Dosye sipò transfere", body: `Dosye sipò #${id} mande verifikasyon.`,
+    })));
   }
   emitSupportUpdate(id, { threadId: id, assignedAdminId: adminId, assignedAdminName });
   res.json({ ok: true });

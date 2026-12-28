@@ -3,6 +3,8 @@ import { ChevronLeft, ChevronRight, UtensilsCrossed } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { availabilityLabelKey, formatMoney, type DailyMenuItem } from "@/lib/restaurantApi";
+import { formatDishAvailabilityLine } from "@/lib/restaurantAvailability";
+import { localizeDishCategory } from "@/lib/restaurantCountryCuisines";
 
 export function RestaurantDishDetails({ item, restaurantName, canOrder, canReserve, onClose, onOrder, onReserve }: {
   item: DailyMenuItem;
@@ -13,7 +15,8 @@ export function RestaurantDishDetails({ item, restaurantName, canOrder, canReser
   onOrder: () => void;
   onReserve: () => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const lang = (i18n.language || "fr").slice(0, 2);
   const photos = Array.from(new Set((item.photos || []).filter(Boolean)));
   const gallery = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
@@ -48,10 +51,10 @@ export function RestaurantDishDetails({ item, restaurantName, canOrder, canReser
         </div>
         <p className="text-2xl font-extrabold text-[hsl(152,55%,28%)]">{formatMoney(item.price, item.currency)}</p>
         {item.description && <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{item.description}</p>}
-        {item.category && <p className="text-sm text-muted-foreground">{item.category}</p>}
+        {item.category && <p className="text-sm text-muted-foreground">{localizeDishCategory(item.category, lang, item.name)}</p>}
         {item.ingredients && <p className="text-sm text-muted-foreground">{t("restaurant.ingredients", { defaultValue: "Ingredients" })}: {item.ingredients}</p>}
         {item.allergens && <p className="text-sm text-muted-foreground">{t("restaurant.allergens")}: {item.allergens}</p>}
-        <p className="text-sm text-muted-foreground">{item.availableFrom} – {item.availableUntil} · {t(`restaurant.${availabilityLabelKey(item.availability)}`)}</p>
+        <p className="text-sm text-muted-foreground">{formatDishAvailabilityLine(item, lang)} · {t(`restaurant.${availabilityLabelKey(item.availability)}`)}</p>
         {canOrder ? <button type="button" onClick={onOrder} data-testid="restaurant-dish-detail-add" className="min-h-12 w-full rounded-xl bg-[hsl(152,55%,28%)] font-extrabold text-white">{t("restaurant.addToCart")}</button>
           : canReserve ? <button type="button" onClick={onReserve} className="min-h-12 w-full rounded-xl bg-[hsl(152,55%,28%)] font-extrabold text-white">{t("restaurant.reserveForTomorrow")}</button>
           : <p className="rounded-xl bg-neutral-100 p-3 text-center text-sm font-semibold text-muted-foreground">{t("restaurant.notOrderableNow", { defaultValue: "This meal is not available right now." })}</p>}

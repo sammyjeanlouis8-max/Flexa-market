@@ -8,10 +8,11 @@ import {
   usersTable,
   reportsTable,
 } from "@workspace/db";
-import { eq, and, gte, ne, sql, inArray, count } from "drizzle-orm";
+import { eq, and, gte, sql, inArray, count } from "drizzle-orm";
 import { logger } from "./logger";
 import { createFraudAlert } from "./fraudEngine";
 import { isIsolatedQaEmail } from "./isoQa";
+import { GUARDIAN_INDEPENDENT_RISK_MINIMUM, hasIndependentRiskEvidence } from "./accountSharingPolicy";
 
 export { isIsolatedQaEmail } from "./isoQa";
 
@@ -19,22 +20,6 @@ export { isIsolatedQaEmail } from "./isoQa";
 const baseURL = process.env.AI_INTEGRATIONS_ANTHROPIC_BASE_URL;
 const apiKey  = process.env.AI_INTEGRATIONS_ANTHROPIC_API_KEY;
 const ai = baseURL && apiKey ? new Anthropic({ baseURL, apiKey }) : null;
-
-// ── Risk helpers (same formula as admin.ts computeRisk) ───────────────────────
-function computeRiskScore(
-  user: typeof usersTable.$inferSelect,
-  linkedByIpCount: number,
-  linkedByDeviceCount: number,
-): number {
-  if (user.isTrusted || user.isBanned) return user.isBanned ? 100 : 0;
-  let score = 0;
-  if (user.isFlagged)              score += 25;
-  if (linkedByIpCount >= 3)        score += 45;
-  else if (linkedByIpCount >= 1)   score += 20;
-  if (linkedByDeviceCount >= 2)    score += 40;
-  else if (linkedByDeviceCount >= 1) score += 25;
-  return Math.min(score, 99);
-}
 
 // ── Shared helpers ────────────────────────────────────────────────────────────
 async function recordReview(
@@ -77,7 +62,28 @@ async function recordReview(
 // JOB 1 — High Risk Review (legacy exported name retained for callers)
 // ─────────────────────────────────────────────────────────────────────────────
 export async function runHighRiskAutoBlock(): Promise<void> {
-  // Fetch candidates: not banned, not trusted, not already restricted, not admin
+  // Shared devices/networks are not proof of abuse. Use actual recorded
+  // behavioral, payment or content risk, never count household members.
+  const { rows } = await db.execute(sql`
+    SELECT frs.user_id, frs.score, frs.behavior_score, frs.payment_score, frs.content_score
+    FROM fraud_risk_scores frs
+    JOIN users u ON u.id = frs.user_id
+    WHERE frs.score >= 60
+      AND COALESCE(frs.behavior_score, 0) + COALESCE(frs.payment_score, 0) + COALESCE(frs.content_score, 0)
+          >= ${GUARDIAN_INDEPENDENT_RISK_MINIMUM}
+      AND u.is_banned = false AND u.is_restricted = false AND u.is_trusted = false
+      AND u.is_admin = false AND u.is_super_admin = false
+    ORDER BY frs.score DESC, frs.user_id LIMIT 500
+  `);
+  const risks = new Map(rows.map(row => [Number(row.user_id), {
+    score: Number(row.score ?? 0),
+    behaviorScore: Number(row.behavior_score ?? 0),
+    paymentScore: Number(row.payment_score ?? 0),
+    contentScore: Number(row.content_score ?? 0),
+  }]));
+  const candidateIds = [...risks.keys()].filter(id => hasIndependentRiskEvidence(risks.get(id)!));
+  if (candidateIds.length === 0) return;
+
   const candidates = await db
     .select({
       id:           usersTable.id,
@@ -88,8 +94,6 @@ export async function runHighRiskAutoBlock(): Promise<void> {
       isTrusted:    usersTable.isTrusted,
       isAdmin:      usersTable.isAdmin,
       isSuperAdmin: usersTable.isSuperAdmin,
-      registrationIp: usersTable.registrationIp,
-      deviceId:     usersTable.deviceId,
     })
     .from(usersTable)
     .where(
@@ -99,6 +103,7 @@ export async function runHighRiskAutoBlock(): Promise<void> {
         eq(usersTable.isRestricted, false),
         eq(usersTable.isAdmin,      false),
         eq(usersTable.isSuperAdmin, false),
+        inArray(usersTable.id, candidateIds),
       )
     )
     .limit(500);
@@ -112,53 +117,20 @@ export async function runHighRiskAutoBlock(): Promise<void> {
     // Skip isolated QA harness accounts (shared Cloud Agent IP is expected).
     if (isIsolatedQaEmail(user.email)) continue;
 
-    // Count other accounts sharing the same registration IP
-    let linkedByIp = 0;
-    if (user.registrationIp) {
-      const [row] = await db
-        .select({ c: count() })
-        .from(usersTable)
-        .where(
-          and(
-            eq(usersTable.registrationIp, user.registrationIp),
-            ne(usersTable.id, user.id),
-          )
-        );
-      linkedByIp = Number(row?.c ?? 0);
-    }
-
-    // Count other accounts sharing the same device fingerprint
-    let linkedByDevice = 0;
-    if (user.deviceId) {
-      const [row] = await db
-        .select({ c: count() })
-        .from(usersTable)
-        .where(
-          and(
-            eq(usersTable.deviceId, user.deviceId),
-            ne(usersTable.id, user.id),
-          )
-        );
-      linkedByDevice = Number(row?.c ?? 0);
-    }
-
-    const score = computeRiskScore(user as any, linkedByIp, linkedByDevice);
-
-    if (score >= 60) {
+    const risk = risks.get(user.id);
+    if (risk && hasIndependentRiskEvidence(risk)) {
       const reasons: string[] = [];
-      if (user.isFlagged)      reasons.push("kont deja siyal pou revizyon");
-      if (linkedByIp >= 3)     reasons.push(`${linkedByIp} lòt kont pataje menm IP`);
-      else if (linkedByIp >= 1) reasons.push(`${linkedByIp} kont lòt pataje menm IP`);
-      if (linkedByDevice >= 2) reasons.push(`${linkedByDevice} kont lòt pataje menm aparèy`);
-      else if (linkedByDevice >= 1) reasons.push("yon lòt kont pataje menm aparèy");
+      if (risk.behaviorScore > 0) reasons.push(`siyal konpòtman ${risk.behaviorScore}/20`);
+      if (risk.paymentScore > 0) reasons.push(`siyal peman ${risk.paymentScore}/20`);
+      if (risk.contentScore > 0) reasons.push(`siyal kontni ${risk.contentScore}/20`);
 
       if (await recordReview(
         user.id,
-        `Risk leve (skor ${score}/100) — ${reasons.join("; ")}`,
+        `Risk leve (skor ${risk.score}/100) — ${reasons.join("; ")}; human review required`,
         "high_risk_score",
       )) {
         flagged++;
-        logger.info({ userId: user.id, score, linkedByIp, linkedByDevice }, "ai-guardian: account flagged for admin review");
+        logger.info({ userId: user.id, score: risk.score }, "ai-guardian: account flagged for admin review");
       }
     }
   }

@@ -748,7 +748,7 @@ export async function fetchWholesaleQuotation(id: number, opts: AuthOpts): Promi
 
 export async function respondWholesaleQuotation(
   id: number,
-  body: { action: "accept" | "decline" | "request_changes"; note?: string; acceptTerms?: boolean },
+  body: { action: "accept" | "decline" | "request_changes"; note?: string; acceptTerms?: boolean; expectedVersion?: number },
   opts: AuthOpts,
 ): Promise<any> {
   const res = await fetch(`${getApiBase()}/wholesale/quotations/${id}/respond`, {
@@ -758,7 +758,13 @@ export async function respondWholesaleQuotation(
     signal: opts.signal,
   });
   const data = await readJson(res);
-  if (!res.ok) throw new Error(data.error || "Could not respond");
+  if (!res.ok) {
+    throw new Error(
+      data.code === "QUOTE_CHANGED" && data.total != null
+        ? `${data.error || "Quotation changed"} New total: ${data.total} ${data.currency || ""}`.trim()
+        : (data.error || "Could not respond"),
+    );
+  }
   return data.quotation;
 }
 

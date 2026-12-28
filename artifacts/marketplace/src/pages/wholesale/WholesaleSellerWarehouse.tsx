@@ -1,3 +1,4 @@
+import { requireTrustedUploadPath } from "@workspace/object-storage-web";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { ImagePlus, MapPin, Pencil, Plus } from "lucide-react";
@@ -107,7 +108,8 @@ async function uploadWarehousePhoto(file: File): Promise<string> {
   });
   if (!presignRes.ok) throw new Error("Upload failed");
   const { uploadURL, objectPath } = await presignRes.json();
-  const put = await fetch(uploadURL, {
+  const put = await fetch(requireTrustedUploadPath(uploadURL), {
+    redirect: "error",
     method: "PUT",
     headers: { "Content-Type": mime, Authorization: `Bearer ${token}` },
     body: file,

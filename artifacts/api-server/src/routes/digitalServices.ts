@@ -18,6 +18,7 @@ import {
   digitalOrderReplayMode,
 } from "../lib/digitalBilling";
 import { logger } from "../lib/logger";
+import { digitalOrderTransition, digitalPayoutRoute } from "../lib/digitalOrderSettlementPolicy";
 import { publicDisplayName } from "../lib/publicDisplayName";
 import {
   DIGITAL_SERVICES_CARD_MESSAGE_TYPE,
@@ -30,6 +31,11 @@ import {
   isValidUsernameCandidate,
   normalizeUsername,
 } from "../lib/videoProfileUsername";
+import {
+  digitalCategoryFilterSlugs,
+  digitalCategorySearchTerms,
+  resolveDigitalCategorySlug,
+} from "../lib/digitalCategoryMatch";
 
 const router = Router();
 
@@ -689,6 +695,8 @@ router.delete("/services/digital/providers/:userId/favorite", requireAuth, async
 router.get("/services/digital/listings", optionalAuth, async (req, res): Promise<void> => {
   const q = clampText(req.query.q, 200);
   const category = clampText(req.query.category, 120);
+  const categorySlugs = digitalCategoryFilterSlugs(category);
+  const categoryTerms = categorySlugs.flatMap((slug) => digitalCategorySearchTerms(slug));
   // Digital (Fiverr) gigs are worldwide — no country gate on browse (matchesServiceGeography).
   const limit = Math.min(40, Math.max(1, Number(req.query.limit) || 20));
   const offset = Math.max(0, Number(req.query.offset) || 0);
@@ -701,9 +709,8 @@ router.get("/services/digital/listings", optionalAuth, async (req, res): Promise
 
   try {
     const pat = q ? `%${q.replace(/[%_\\]/g, "\\$&")}%` : null;
-    const catPat = category
-      ? `%${category.replace(/[%_\\]/g, "\\$&").replace(/-/g, " ")}%`
-      : null;
+    const categoryPatterns = (categoryTerms.length ? categoryTerms : category ? [category] : [])
+      .map((term) => `%${term.replace(/[%_\\]/g, "\\$&")}%`);
     const rows = rowsOf(await db.execute(sql`
       SELECT l.*, u.name AS seller_name, u.avatar AS seller_avatar,
         (
@@ -742,7 +749,12 @@ router.get("/services/digital/listings", optionalAuth, async (req, res): Promise
           : sql`l.status = 'published'`}
         AND NOT u.is_banned AND ${visibleProvider(req.userId)}
         ${pat ? sql`AND (l.title ILIKE ${pat} OR COALESCE(l.description, '') ILIKE ${pat} OR COALESCE(l.category, '') ILIKE ${pat})` : sql``}
-        ${catPat ? sql`AND COALESCE(l.category, '') ILIKE ${catPat}` : sql``}
+        ${categoryPatterns.length
+          ? sql`AND (${sql.join(
+              categoryPatterns.map((pat) => sql`(COALESCE(l.category, '') ILIKE ${pat} OR COALESCE(l.subcategory, '') ILIKE ${pat})`),
+              sql` OR `,
+            )})`
+          : sql``}
         ${Number.isFinite(sellerId) && sellerId > 0 ? sql`AND l.seller_id = ${sellerId}` : sql``}
       ORDER BY l.updated_at DESC
       LIMIT ${limit}
@@ -791,7 +803,7 @@ router.get("/services/digital/listings/:id", optionalAuth, async (req, res): Pro
   }
   try {
     const listing = rowOne(await db.execute(sql`
-      SELECT l.*, u.name AS seller_name, u.avatar AS seller_avatar,
+      SELECT l.*, u.name AS seller_name, u.avatar AS seller_avatar, u.username AS seller_username,
         (
           SELECT COALESCE(AVG(r.rating)::float, 0)
           FROM digital_service_reviews r
@@ -882,6 +894,8 @@ router.get("/services/digital/listings/:id", optionalAuth, async (req, res): Pro
         sellerId: listing.seller_id,
         sellerName: listing.seller_name,
         sellerAvatar: listing.seller_avatar,
+        sellerUsername: listing.seller_username || null,
+        categorySlug: resolveDigitalCategorySlug(String(listing.category || "")) || resolveDigitalCategorySlug(String(listing.subcategory || "")),
         checkoutEnabled: false,
         avgRating: Number(listing.avg_rating) || 0,
         reviewCount: Number(listing.review_count) || 0,
@@ -919,7 +933,8 @@ router.post("/services/digital/listings", requireAuth, async (req, res): Promise
     return;
   }
   const description = clampText(req.body?.description, 8000);
-  const category = clampText(req.body?.category, 120) || null;
+  const categoryRaw = clampText(req.body?.category, 120) || null;
+  const category = resolveDigitalCategorySlug(categoryRaw) || categoryRaw;
   const subcategory = clampText(req.body?.subcategory, 120) || null;
   const keywords = clampStringArray(req.body?.keywords, 20, 80);
   const coverImage = clampText(req.body?.coverImage, 500) || null;
@@ -983,7 +998,8 @@ router.patch("/services/digital/listings/:id", requireAuth, async (req, res): Pr
   const subcategoryProvided = Object.prototype.hasOwnProperty.call(req.body ?? {}, "subcategory");
   const coverProvided = Object.prototype.hasOwnProperty.call(req.body ?? {}, "coverImage");
   const countryProvided = Object.prototype.hasOwnProperty.call(req.body ?? {}, "country");
-  const category = categoryProvided ? clampText(req.body.category, 120) || null : null;
+  const categoryInput = categoryProvided ? clampText(req.body.category, 120) || null : null;
+  const category = categoryInput ? (resolveDigitalCategorySlug(categoryInput) || categoryInput) : null;
   const subcategory = subcategoryProvided ? clampText(req.body.subcategory, 120) || null : null;
   const keywords = req.body?.keywords != null ? clampStringArray(req.body.keywords, 20, 80) : null;
   const coverImage = coverProvided ? clampText(req.body.coverImage, 500) || null : null;
@@ -1368,7 +1384,8 @@ router.get("/services/digital/orders", requireAuth, async (req, res): Promise<vo
     return;
   }
   const rows = rowsOf(await db.execute(sql`
-    SELECT o.*, l.title AS listing_title
+    SELECT o.*, l.title AS listing_title,
+      (SELECT status FROM digital_service_settlements WHERE order_id = o.id) AS payout_status
     FROM digital_service_orders o
     LEFT JOIN digital_service_listings l ON l.id = o.listing_id
     WHERE ${role === "seller" ? sql`o.seller_id = ${userId}` : sql`o.buyer_id = ${userId}`}
@@ -1387,7 +1404,8 @@ router.get("/services/digital/orders/:id", requireAuth, async (req, res): Promis
   const id = Number(req.params.id);
   const userId = req.userId!;
   const order = rowOne(await db.execute(sql`
-    SELECT o.*, l.title AS listing_title, l.status AS listing_status
+    SELECT o.*, l.title AS listing_title, l.status AS listing_status,
+      (SELECT status FROM digital_service_settlements WHERE order_id = o.id) AS payout_status
     FROM digital_service_orders o LEFT JOIN digital_service_listings l ON l.id = o.listing_id
     WHERE o.id = ${id} AND (o.buyer_id = ${userId} OR o.seller_id = ${userId})
     LIMIT 1
@@ -1400,35 +1418,57 @@ router.get("/services/digital/orders/:id", requireAuth, async (req, res): Promis
   res.json({ order: publicOrder });
 });
 
-router.patch("/services/digital/orders/:id", requireAuth, async (req, res): Promise<void> => {
+router.patch("/services/digital/orders/:id", requireAuth, requireNotRestricted, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
   const userId = req.userId!;
   const nextStatus = clampText(req.body?.status, 40);
-  const allowed = new Set([
-    "in_progress", "delivered", "revision_requested", "completed", "cancelled",
-  ]);
-  if (!allowed.has(nextStatus)) {
-    res.status(400).json({ error: "Invalid status transition" });
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    res.status(400).json({ error: "Invalid order" });
     return;
   }
-  const order = rowOne<Record<string, unknown>>(await db.execute(sql`
-    SELECT * FROM digital_service_orders WHERE id = ${id} LIMIT 1
-  `));
-  if (!order || (Number(order.buyer_id) !== userId && Number(order.seller_id) !== userId)) {
-    res.status(404).json({ error: "Order not found" });
-    return;
-  }
-  if (order.status === "pending_payment" && nextStatus !== "cancelled") {
-    // Legacy rows still in pending_payment: allow seller/buyer to advance while
-    // checkout is deferred (same path as new in_progress orders).
-    if (!["in_progress", "delivered", "completed"].includes(nextStatus)) {
-      res.status(403).json({ error: "Payment required", code: "DIGITAL_CHECKOUT_DISABLED" });
-      return;
+  const result = await db.transaction(async tx => {
+    // Serialize buyer acceptance, seller delivery and dispute creation.
+    const order = rowOne<Record<string, unknown>>(await tx.execute(sql`
+      SELECT * FROM digital_service_orders WHERE id = ${id} FOR UPDATE
+    `));
+    if (!order || (Number(order.buyer_id) !== userId && Number(order.seller_id) !== userId)) {
+      return { code: 404, error: "Order not found" };
     }
+    const checks = rowOne<{ payment_request: boolean; open_dispute: boolean }>(await tx.execute(sql`
+      SELECT EXISTS(SELECT 1 FROM digital_chat_payment_requests WHERE order_id = ${id}) AS payment_request,
+        EXISTS(SELECT 1 FROM digital_service_disputes WHERE order_id = ${id} AND status <> 'resolved') AS open_dispute
+    `));
+    const decision = digitalOrderTransition({
+      role: Number(order.buyer_id) === userId ? "buyer" : "seller",
+      current: String(order.status), next: nextStatus, payment: String(order.payment_status),
+      hasPaymentRequest: !!checks?.payment_request, openDispute: !!checks?.open_dispute,
+    });
+    if (decision === "deny") return { code: 409, error: "Invalid order transition. Paid or disputed orders require support." };
+    if (decision === "allow") {
+      await tx.execute(sql`
+        UPDATE digital_service_orders SET status = ${nextStatus}, updated_at = NOW(),
+          buyer_accepted_at = CASE WHEN ${nextStatus} = 'completed' THEN NOW() ELSE buyer_accepted_at END
+        WHERE id = ${id}
+      `);
+      if (nextStatus === "completed") {
+        const seller = rowOne<{country: string | null}>(await tx.execute(sql`
+          SELECT country FROM users WHERE id = ${Number(order.seller_id)} FOR SHARE
+        `));
+        // The durable hold is not a transfer. Only a verified payment may be released.
+        await tx.execute(sql`
+          INSERT INTO digital_service_settlements (order_id, seller_id, route, country, amount_cents, currency)
+          VALUES (${id}, ${Number(order.seller_id)}, ${digitalPayoutRoute(seller?.country)}, ${seller?.country ?? null},
+            ${order.seller_net_cents == null ? null : Number(order.seller_net_cents)}, ${String(order.currency).toUpperCase()})
+          ON CONFLICT (order_id) DO NOTHING
+        `);
+      }
+    }
+    return { code: 200 };
+  });
+  if (result.code !== 200) {
+    res.status(result.code).json({ error: result.error });
+    return;
   }
-  await db.execute(sql`
-    UPDATE digital_service_orders SET status = ${nextStatus}, updated_at = NOW() WHERE id = ${id}
-  `);
   res.json({ ok: true, status: nextStatus });
 });
 
@@ -1484,20 +1524,22 @@ router.post("/services/digital/orders/:id/disputes", requireAuth, async (req, re
     res.status(400).json({ error: "reason required" });
     return;
   }
-  const order = rowOne<Record<string, unknown>>(await db.execute(sql`
-    SELECT * FROM digital_service_orders WHERE id = ${orderId}
-      AND (buyer_id = ${userId} OR seller_id = ${userId}) LIMIT 1
-  `));
-  if (!order) {
+  const row = await db.transaction(async tx => {
+    const order = rowOne<Record<string, unknown>>(await tx.execute(sql`
+      SELECT * FROM digital_service_orders WHERE id = ${orderId}
+        AND (buyer_id = ${userId} OR seller_id = ${userId}) FOR UPDATE
+    `));
+    if (!order) return null;
+    return rowOne<{ id: number }>(await tx.execute(sql`
+      INSERT INTO digital_service_disputes (order_id, opened_by, reason)
+      VALUES (${orderId}, ${userId}, ${reason}) RETURNING id
+    `));
+  });
+  if (!row) {
     res.status(404).json({ error: "Order not found" });
     return;
   }
-  const row = rowOne<{ id: number }>(await db.execute(sql`
-    INSERT INTO digital_service_disputes (order_id, opened_by, reason)
-    VALUES (${orderId}, ${userId}, ${reason})
-    RETURNING id
-  `));
-  res.status(201).json({ id: row?.id, status: "open" });
+  res.status(201).json({ id: row.id, status: "open" });
 });
 
 router.post("/services/digital/orders/:id/files", requireAuth, async (req, res): Promise<void> => {

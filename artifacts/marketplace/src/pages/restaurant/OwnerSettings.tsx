@@ -34,6 +34,7 @@ export default function OwnerSettings() {
   const [pickupEnabled, setPickupEnabled] = useState(true);
   const [merchantDeliveryEnabled, setMerchantDeliveryEnabled] = useState(false);
   const [deliveryFee, setDeliveryFee] = useState("0");
+  const [reservationFee, setReservationFee] = useState("0");
   const [feeMode, setFeeMode] = useState<"fixed" | "distance">("fixed");
   const [feePerKm, setFeePerKm] = useState("0");
   const [minOrder, setMinOrder] = useState("0");
@@ -64,6 +65,7 @@ export default function OwnerSettings() {
         setPickupEnabled((r as any).pickupAvailable !== false);
         setMerchantDeliveryEnabled(!!((r as any).merchantDeliveryEnabled ?? (r as any).deliveryAvailable));
         if (r.deliveryFee != null) setDeliveryFee(String(r.deliveryFee));
+        if (r.reservationFee != null) setReservationFee(String(r.reservationFee));
         if ((r as any).feeMode === "distance") setFeeMode("distance");
         if ((r as any).feePerKm != null) setFeePerKm(String((r as any).feePerKm));
         if (r.minOrderAmount != null) setMinOrder(String(r.minOrderAmount));
@@ -123,6 +125,7 @@ export default function OwnerSettings() {
       await updateRestaurant(restaurantId, {
         phone: phone.trim(),
         whatsapp: enableWhatsapp && whatsapp.trim() ? whatsapp.trim() : null,
+        reservationFee: Number(reservationFee) || 0,
       });
       await saveRestaurantHours(
         restaurantId,
@@ -332,6 +335,10 @@ export default function OwnerSettings() {
                 <label className="text-sm">
                   <span className="mb-1 block font-semibold">{t("restaurant.deliveryFee", { defaultValue: "Base delivery fee" })}</span>
                   <input value={deliveryFee} onChange={(e) => setDeliveryFee(e.target.value)} className="w-full rounded-xl border px-3 py-2" />
+                </label>
+                <label className="text-sm">
+                  <span className="mb-1 block font-semibold">{t("restaurant.reservationFee", { defaultValue: "Reservation fee" })}</span>
+                  <input value={reservationFee} onChange={(e) => setReservationFee(e.target.value)} className="w-full rounded-xl border px-3 py-2" data-testid="owner-reservation-fee" />
                 </label>
                 {feeMode === "distance" && (
                   <label className="text-sm">

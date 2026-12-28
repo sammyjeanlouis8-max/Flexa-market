@@ -16,6 +16,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import WebView from 'react-native-webview';
 import {
   ANDROID_UA_SUFFIX,
+  IOS_UA_SUFFIX,
+  nativeDigitalDevisPath,
   classifyWebUrl,
   platformBridgeScript,
 } from '@/security/webviewPolicy';
@@ -195,7 +197,7 @@ export default function SafeWebView({ uri, showBack = true }: SafeWebViewProps) 
         mixedContentMode='never'
         overScrollMode='never'
         applicationNameForUserAgent={
-          Platform.OS === 'android' ? ANDROID_UA_SUFFIX : undefined
+          Platform.OS === 'android' ? ANDROID_UA_SUFFIX : IOS_UA_SUFFIX
         }
         onNavigationStateChange={(state) => {
           setCanGoBack(state.canGoBack);
@@ -207,6 +209,8 @@ export default function SafeWebView({ uri, showBack = true }: SafeWebViewProps) 
         onHttpError={() => setLoading(false)}
         onShouldStartLoadWithRequest={(request) => {
           const url = request.url;
+          const nativeDevis = nativeDigitalDevisPath(url);
+          if (nativeDevis) { router.push(nativeDevis as any); return false; }
           const route = classifyWebUrl(url);
           if (route === 'stripe') {
             setTimeout(() => router.push('/stripe-checkout?url=' + encodeURIComponent(url)), 0);
@@ -219,6 +223,8 @@ export default function SafeWebView({ uri, showBack = true }: SafeWebViewProps) 
         }}
         onOpenWindow={(syntheticEvent) => {
           const targetUrl = (syntheticEvent.nativeEvent as any)?.targetUrl ?? '';
+          const nativeDevis = nativeDigitalDevisPath(targetUrl);
+          if (nativeDevis) { router.push(nativeDevis as any); return; }
           const route = classifyWebUrl(targetUrl);
           if (route === 'stripe') {
             router.push('/stripe-checkout?url=' + encodeURIComponent(targetUrl));

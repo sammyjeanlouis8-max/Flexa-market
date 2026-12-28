@@ -56,8 +56,8 @@ test("customer menu hides add for unavailable dishes", () => {
   assert.match(page, /restaurant-menu-unavailable-/);
   assert.match(page, /: available \? \(\s*<IconButton/);
   assert.match(page, /if \(!item\.orderableNow \|\| item\.soldOut \|\| !isOpen \|\| !published\)/);
-  assert.match(page, /onPress=\{\(\) => setDishDetail\(item\)\}/);
-  const detail = read("components/restaurant/RestaurantDishDetails.tsx");
+  assert.match(page, /restaurant\/dish\/\$\{item\.id\}\?restaurantId=\$\{restaurantId\}/);
+  const detail = read("app/restaurant/dish/[id].tsx");
   assert.match(detail, /disabled=\{!available \|\| pending\}/);
 });
 

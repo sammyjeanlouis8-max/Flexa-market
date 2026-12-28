@@ -106,9 +106,13 @@ export async function unregisterMarketplacePush(
     /* ignore */
   }
 
-  const body: Record<string, string> = {};
-  if (expoToken) body.token = expoToken;
-  else if (apnsToken) body.token = `apns:${apnsToken}`;
+  const tokens = [
+    ...(expoToken ? [expoToken] : []),
+    ...(apnsToken ? [`apns:${apnsToken}`] : []),
+  ];
+  const body: { token?: string; tokens?: string[]; deviceId?: string } = {};
+  if (tokens[0]) body.token = tokens[0];
+  if (tokens.length > 0) body.tokens = tokens;
   if (deviceId && deviceId.length >= 8) body.deviceId = deviceId;
   if (!body.token && !body.deviceId) return;
 

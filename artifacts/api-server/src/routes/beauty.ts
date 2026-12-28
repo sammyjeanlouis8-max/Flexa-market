@@ -4,6 +4,7 @@ import { beautyReportFilter, catalogCountries, selectedCatalogCountries, catalog
  * Prices are always recomputed from DB. Private residential addresses never go public.
  */
 import { Router } from "express";
+import { limitModuleWrites } from "../lib/moduleWriteRateLimit";
 import { logAdminAction } from "../lib/auditLogger";
 import { validateMarketplaceCategoryForm, isOfficialMarketplaceCategory } from "../lib/marketplaceFormSchemas";
 import { and, asc, desc, eq, gte, ilike, inArray, isNull, lte, or, sql } from "drizzle-orm";
@@ -40,6 +41,7 @@ import {
   canonicalizeMarketplaceCountry,
   marketplaceCountrySqlCondition,
 } from "../lib/marketplaceCountryEligibility";
+import { resolveBeautyBrowseScope } from "../lib/beautyBrowseCountry";
 import { isValidBusinessPhone, normalizeDialablePhone } from "../lib/restaurantPhone";
 import {
   BEAUTY_PUBLIC_LAUNCH,
@@ -116,6 +118,7 @@ import {
 import { rejectModulePublicationEntity } from "../lib/rejectModulePublicationEntity";
 
 const router = Router();
+router.use(limitModuleWrites);
 
 /* ─── Access middleware ──────────────────────────────────────────────────── */
 
@@ -929,11 +932,8 @@ router.get("/beauty/services/:id/payment-quotes", requireBeautyAccess, async (re
   if (!svc) {
     res.status(404).json({ error: "Service not found" }); return;
   }
-  const modes = Array.isArray((svc as any).acceptedPaymentModes)
-    ? ((svc as any).acceptedPaymentModes as string[]).filter((m) =>
-      ["full", "deposit", "pay_at_location"].includes(m)
-    )
-    : ["full", "deposit", "pay_at_location"];
+  // Customers can always choose to pay now or pay at the salon.
+  const modes = ["pay_at_location", "deposit", "full"];
   const quotes = modes.map((mode) => {
     const quote = calculateBeautyPayment(
       svc.priceMinor,
@@ -1021,24 +1021,23 @@ router.get("/beauty/businesses", optionalAuth, requireBeautyAccess, async (req, 
     const offset = Math.max(0, Number(req.query.offset) || 0);
 
     const queryCountry = String(req.query.country || "").trim();
-    const profileCountry = String(req.user?.country || "").trim();
-    const staff = isStaff(req.user);
-    // Super Admin / Moderator may pass ?country= to QA other markets (native + web pickers).
-    const staffBrowse = staff || hasRole(req.user, "moderator");
-    const forceAllCountries = staffBrowse && ["1", "true", "yes"].includes(
+    const wantsAllCountries = ["1", "true", "yes"].includes(
       String(req.query.allCountries || "").trim().toLowerCase(),
     );
-    // Authenticated buyers: profile country wins (query cannot spoof).
-    // Staff: explicit query country wins so ops can inspect DR shops while profile stays Haiti.
-    // Staff + allCountries=1 (or empty country for SA): no country filter.
-    const country = forceAllCountries
-      ? ""
-      : staffBrowse && queryCountry
-        ? queryCountry
-        : (profileCountry || queryCountry);
+    // Shoppers stay on their country. Super Admin, global admins, and admins
+    // assigned more than one country may switch markets or open All Countries.
+    const browse = resolveBeautyBrowseScope(req.user, {
+      country: queryCountry,
+      allCountries: wantsAllCountries,
+    });
+    if ("error" in browse) {
+      res.status(browse.status).json({ error: browse.error });
+      return;
+    }
+    const country = browse.country;
     // Guests without a country: empty success so the UI can prompt for location
     // instead of treating discovery as a hard failure.
-    if (!country && !staffBrowse) {
+    if (!country && !browse.allCountries) {
       res.json({
         businesses: [],
         total: 0,
@@ -1048,11 +1047,6 @@ router.get("/beauty/businesses", optionalAuth, requireBeautyAccess, async (req, 
       });
       return;
     }
-    if (queryCountry && profileCountry && !staffBrowse
-      && queryCountry.toLowerCase() !== profileCountry.toLowerCase()) {
-      res.status(403).json({ error: "Cannot browse beauty businesses outside your selected country" });
-      return;
-    }
 
     const conds = [
       sql`lower(${beautyBusinessesTable.status}) = 'approved'`,
@@ -1060,6 +1054,15 @@ router.get("/beauty/businesses", optionalAuth, requireBeautyAccess, async (req, 
     if (country) {
       const canonical = canonicalizeMarketplaceCountry(country) || country;
       conds.push(marketplaceCountrySqlCondition(beautyBusinessesTable.country, canonical));
+    } else if (browse.allCountries && browse.countries.length > 0) {
+      conds.push(or(
+        ...browse.countries.map((assigned) =>
+          marketplaceCountrySqlCondition(
+            beautyBusinessesTable.country,
+            canonicalizeMarketplaceCountry(assigned) || assigned,
+          ),
+        ),
+      )!);
     }
     if (city) conds.push(ilike(beautyBusinessesTable.city, city));
     if (region) conds.push(ilike(beautyBusinessesTable.region, region));
@@ -2678,10 +2681,10 @@ async function createAppointmentCore(input: {
   const travelMinutes = travelMinutesForSlot;
   const totalBlock = service.durationMinutes + service.prepMinutes + service.cleanupMinutes + travelMinutes;
   const endsAt = new Date(input.startsAt.getTime() + totalBlock * 60_000);
-  const acceptedModes = Array.isArray((service as any).acceptedPaymentModes)
-    ? ((service as any).acceptedPaymentModes as string[])
-    : ["full", "deposit", "pay_at_location"];
-  if (acceptedModes.length && !acceptedModes.includes(input.paymentMode)) {
+  // Paying for the reservation is optional: the customer chooses pay at the
+  // salon, a deposit, or the full amount, even if the saved service listed one mode.
+  const customerPaymentModes = ["full", "deposit", "pay_at_location"];
+  if (!customerPaymentModes.includes(input.paymentMode)) {
     throw Object.assign(new Error("PAYMENT_MODE_NOT_OFFERED"), { http: 400 });
   }
 

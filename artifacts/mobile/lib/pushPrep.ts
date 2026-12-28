@@ -9,7 +9,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Device from "expo-device";
 import * as Notifications from "expo-notifications";
-import { AppState, Platform } from "react-native";
+import { Alert, AppState, Platform } from "react-native";
 import { getApiBase } from "./api";
 import { musicEnabled } from "./musicFeature";
 import { ALL_PUSH_CHANNEL_IDS, PUSH_CHANNELS } from "./pushChannels";
@@ -60,7 +60,19 @@ let registrationEpoch = 0;
 let lastConfirmedAt = 0;
 const RENEW_AFTER_MS = 6 * 60 * 60 * 1000;
 let registeringJwt: string | null = null;
-let registeringPost: Promise<void> | null = null;
+let registeringPost: { jwt: string; promise: Promise<void> } | null = null;
+
+/** Track every dispatched registration write independently of the active
+ * account, which can be cleared by PushBootstrap before logout unregisters. */
+async function trackRegistrationPost(jwt: string, post: () => Promise<void>): Promise<void> {
+  const pending = { jwt, promise: post() };
+  registeringPost = pending;
+  try {
+    await pending.promise;
+  } finally {
+    if (registeringPost === pending) registeringPost = null;
+  }
+}
 
 export function getPushPrepStatus(): PushPrepStatus {
   return { ...lastStatus };
@@ -84,6 +96,47 @@ export function setActivePushUser(userId: number | null) {
 
 export function getActivePushUserId(): number | null {
   return activeUserId;
+}
+
+const PUSH_EXPLAINED_KEY = "flexa_push_permission_explained_v1";
+
+async function explainPushPermissionBeforePrompt(): Promise<boolean> {
+  try {
+    if (await AsyncStorage.getItem(PUSH_EXPLAINED_KEY) === "1") return true;
+  } catch {
+    /* ask below */
+  }
+  const lang = await AsyncStorage.getItem("flexa_lang").catch(() => null);
+  const copy = lang === "ht"
+    ? {
+        title: "Notifikasyon",
+        body: "Flexa Market voye alèt pou nouvo mesaj, kòmand ak livrezon. Ou ka chanje sa pita nan Settings.",
+        allow: "Kontinye",
+        later: "Pita",
+      }
+    : lang === "fr"
+      ? {
+          title: "Notifications",
+          body: "Flexa Market envoie des alertes pour les nouveaux messages, commandes et livraisons. Vous pourrez modifier ce choix plus tard dans Réglages.",
+          allow: "Continuer",
+          later: "Plus tard",
+        }
+      : {
+          title: "Notifications",
+          body: "Flexa Market sends alerts for new messages, orders, and deliveries. You can change this later in Settings.",
+          allow: "Continue",
+          later: "Not now",
+        };
+  const accepted = await new Promise<boolean>((resolve) => {
+    Alert.alert(copy.title, copy.body, [
+      { text: copy.later, style: "cancel", onPress: () => resolve(false) },
+      { text: copy.allow, onPress: () => resolve(true) },
+    ]);
+  });
+  if (accepted) {
+    await AsyncStorage.setItem(PUSH_EXPLAINED_KEY, "1").catch(() => {});
+  }
+  return accepted;
 }
 
 function clearRegistrationRetry() {
@@ -146,7 +199,7 @@ async function withRetries<T>(
 
 function isNetworkish(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String(err ?? "");
-  return /network|timeout|offline|failed to fetch|Network request failed/i.test(msg);
+  return /network|timeout|offline|failed to fetch|Network request failed|Token unregister failed \(5\d{2}\)/i.test(msg);
 }
 
 async function ensureAndroidChannels() {
@@ -231,6 +284,32 @@ function ensureHandler() {
   handlerConfigured = true;
 }
 
+async function readIosApnsToken(): Promise<string | null> {
+  if (Platform.OS !== "ios") return null;
+  try {
+    const result = await Notifications.getDevicePushTokenAsync();
+    const raw = typeof result?.data === "string" ? result.data.trim().toLowerCase() : "";
+    return /^[0-9a-f]{32,}$/.test(raw) ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+async function postApnsToken(jwt: string, token: string, deviceId: string): Promise<void> {
+  const res = await fetch(`${getApiBase()}/push/apns-token`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${jwt}`,
+      Accept: "application/json",
+    },
+    body: JSON.stringify({ token, deviceId }),
+  });
+  if (!res.ok) {
+    throw new Error(`APNs token save failed (${res.status})`);
+  }
+}
+
 async function postToken(
   jwt: string,
   token: string,
@@ -273,9 +352,15 @@ async function deleteTokenOnServer(
   jwt: string,
   token: string | null,
   deviceId?: string | null,
+  apnsToken?: string | null,
 ): Promise<void> {
-  const body: Record<string, string> = {};
-  if (token) body.token = token;
+  const tokens = [
+    ...(token ? [token] : []),
+    ...(apnsToken ? [`apns:${apnsToken}`] : []),
+  ];
+  const body: { token?: string; tokens?: string[]; deviceId?: string } = {};
+  if (tokens[0]) body.token = tokens[0];
+  if (tokens.length > 0) body.tokens = tokens;
   if (deviceId) body.deviceId = deviceId;
   if (!body.token && !body.deviceId) return;
 
@@ -367,6 +452,13 @@ export async function registerExpoPushToken(
       if (!current()) return null;
       let finalStatus = existing;
       if (existing !== "granted" && canAskAgain !== false) {
+        const explained = await explainPushPermissionBeforePrompt();
+        if (!current()) return null;
+        if (!explained) {
+          lastStatus.lastError = "Notification permission explanation declined";
+          lastStatus.tokenRegistered = false;
+          return null;
+        }
         const { status } = await Notifications.requestPermissionsAsync();
         finalStatus = status;
       }
@@ -391,15 +483,18 @@ export async function registerExpoPushToken(
       if (!current()) return null;
       await withRetries("register", async () => {
         if (!current()) return;
-        registeringPost = postToken(jwt, token, deviceId);
-        try {
-          await registeringPost;
-        } finally {
-          registeringPost = null;
-        }
+        await trackRegistrationPost(jwt, () => postToken(jwt, token, deviceId));
       }, isNetworkish);
       if (!current()) return null;
       await storeExpoPushToken(token);
+      if (!current()) return null;
+      // Bind the raw APNs token to this install too. Older iPhone rows were
+      // saved without a device id, so logout-by-device left them delivering
+      // pushes after the account signed out.
+      const apnsToken = await readIosApnsToken();
+      if (apnsToken && current()) {
+        await trackRegistrationPost(jwt, () => postApnsToken(jwt, apnsToken, deviceId)).catch(() => {});
+      }
       if (!current()) return null;
       lastConfirmedAt = Date.now();
       lastStatus.tokenRegistered = true;
@@ -433,19 +528,25 @@ export async function registerExpoPushToken(
 export async function unregisterExpoPushToken(
   jwt: string | null | undefined,
 ): Promise<void> {
-  const wasRegistering = !!jwt && registeringJwt === jwt;
+  const pendingPost = jwt && registeringPost?.jwt === jwt ? registeringPost.promise : null;
   if (activeJwt === jwt || !activeJwt) setActivePushUser(null);
   const epoch = registrationEpoch;
+  // Snapshot credentials before any await. Logout clears local push state in
+  // parallel, and a late read would otherwise miss the token.
+  const tokenRead = getStoredExpoPushToken();
+  const deviceRead = getOrCreatePushDeviceId().catch(() => null);
+  const apnsRead = readIosApnsToken();
   // Finish an already dispatched POST before removing this account's binding.
-  if (wasRegistering && registeringPost) await registeringPost.catch(() => {});
-  const token = await getStoredExpoPushToken();
-  const deviceId = await getOrCreatePushDeviceId().catch(() => null);
+  if (pendingPost) await pendingPost.catch(() => {});
+  const token = await tokenRead;
+  const deviceId = await deviceRead;
+  const apnsToken = await apnsRead;
 
   if (jwt) {
     try {
       await withRetries(
         "unregister",
-        () => deleteTokenOnServer(jwt, token, deviceId),
+        () => deleteTokenOnServer(jwt, token, deviceId, apnsToken),
         isNetworkish,
       );
       await clearPendingUnregister();
@@ -501,8 +602,7 @@ function attachTokenRefreshListener() {
           registrationRetryAttempt = 0;
           void registerExpoPushToken(jwt, activeUserId);
         }).catch(() => {});
-      } else if (!lastStatus.tokenRegistered ||
-        (Platform.OS === "android" && Date.now() - lastConfirmedAt >= RENEW_AFTER_MS)) {
+      } else if (!lastStatus.tokenRegistered || Date.now() - lastConfirmedAt >= RENEW_AFTER_MS) {
         // A server-side token can expire while the app stays signed in.
         registrationRetryAttempt = 0;
         void registerExpoPushToken(jwt, activeUserId);

@@ -1304,6 +1304,9 @@ export async function stripeWebhookHandler(req: Request, res: Response): Promise
 async function handleStripeEvent(event: Stripe.Event): Promise<void> {
   logger.info({ type: event.type }, "Processing Stripe event");
 
+  const { handleDigitalChatStripeEvent } = await import("../lib/digitalChatPayment");
+  if (await handleDigitalChatStripeEvent(event)) return;
+
   if (await syncWebPlan(event)) return;
   switch (event.type) {
     case "checkout.session.async_payment_succeeded":
@@ -2109,6 +2112,11 @@ async function handleCheckoutExpired(session: Stripe.Checkout.Session): Promise<
 async function handlePaymentIntentSucceeded(pi: Stripe.PaymentIntent): Promise<void> {
   // Flexa Restaurant food orders (business-managed delivery — never Flexa Driver).
   if (pi.metadata?.flexaModule === "restaurant") {
+    if (pi.metadata?.restaurantReservationId) {
+      const { markRestaurantReservationPaidFromStripe } = await import("../lib/restaurantStripe");
+      await markRestaurantReservationPaidFromStripe(pi.id, pi.amount_received || pi.amount, pi.currency);
+      return;
+    }
     const { markRestaurantOrderPaidFromStripe } = await import("../lib/restaurantStripe");
     await markRestaurantOrderPaidFromStripe(pi.id, pi.amount_received || pi.amount, pi.currency);
     return;
@@ -2134,7 +2142,12 @@ async function handlePaymentIntentSucceeded(pi: Stripe.PaymentIntent): Promise<v
   // Flexa Wholesale B2B quotation payments
   if (pi.metadata?.flexaModule === "wholesale" || pi.metadata?.wholesalePaymentRequestId) {
     const { markWholesalePaymentPaidFromStripe } = await import("../lib/wholesaleStripe");
-    await markWholesalePaymentPaidFromStripe(pi.id, pi.amount_received || pi.amount, pi.currency);
+    await markWholesalePaymentPaidFromStripe(
+      pi.id,
+      pi.amount_received || pi.amount,
+      pi.currency,
+      pi.metadata?.wholesalePaymentRequestId,
+    );
     return;
   }
   // Flexa Market core listing purchases (native PaymentSheet)
@@ -2258,7 +2271,11 @@ async function reconcileRestaurantRefundFromRefund(refund: Stripe.Refund): Promi
     ? refund.payment_intent
     : refund.payment_intent?.id ?? null;
   if (!piId) return;
-  const { markRestaurantOrderRefundedFromStripe } = await import("../lib/restaurantStripe");
+  const { markRestaurantOrderRefundedFromStripe, markRestaurantReservationRefundedFromStripe } = await import("../lib/restaurantStripe");
+  if (refund.status === "succeeded" && refund.metadata?.reservationCancellationRefund === "true") {
+    await markRestaurantReservationRefundedFromStripe(piId);
+    return;
+  }
   await markRestaurantOrderRefundedFromStripe(piId, {
     amountRefunded: Number(refund.amount || 0),
     fullyRefunded: false,

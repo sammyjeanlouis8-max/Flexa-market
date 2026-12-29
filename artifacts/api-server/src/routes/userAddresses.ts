@@ -1,4 +1,6 @@
 import { Router } from "express";
+import rateLimit from "express-rate-limit";
+import { parseDeliveryAddressSearch, suggestDeliveryAddresses } from "../lib/deliveryAddressSuggestions";
 import { db, userAddressesTable } from "@workspace/db";
 import { and, desc, eq } from "drizzle-orm";
 import { requireAuth } from "../middlewares/auth";
@@ -10,6 +12,23 @@ import {
 } from "../lib/userAddressValidation";
 
 const router = Router();
+const addressSearchLimiter = rateLimit({
+  windowMs: 60_000, limit: 20, standardHeaders: true, legacyHeaders: false,
+  keyGenerator: req => String(req.userId),
+});
+/** POST, not GET: avoid placing partial personal addresses in access-log URLs. */
+router.post("/me/addresses/suggestions", requireAuth, addressSearchLimiter, async (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  const input = parseDeliveryAddressSearch(req.body);
+  if (!input) { res.status(400).json({ error: "INVALID_ADDRESS_QUERY" }); return; }
+  try {
+    res.json({ results: await suggestDeliveryAddresses(input) });
+  } catch {
+    // Never log customer-entered address or provider URLs (which may include keys).
+    res.status(503).json({ error: "ADDRESS_SEARCH_UNAVAILABLE" });
+  }
+});
+
 
 async function clearDefault(userId: number, kind: AddressKind) {
   await db

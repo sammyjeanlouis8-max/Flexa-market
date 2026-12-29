@@ -20,6 +20,8 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@/context/AuthContext";
+import { StreetAddressInput } from "@/components/StreetAddressInput";
+import { SUPPORTED_COUNTRIES, COUNTRY_FLAGS } from "@/lib/countries";
 import {
   createAddress,
   deleteAddress,
@@ -37,10 +39,7 @@ const FOREST_DARK = "#0F5434";
 const MINT = "#ECFDF5";
 const ORANGE = "#F97316";
 
-const COUNTRIES = [
-  { code: "Haiti", label: "Haiti 🇭🇹" },
-  { code: "Dominican Republic", label: "Dominican Republic 🇩🇴" },
-];
+const COUNTRIES = [...SUPPORTED_COUNTRIES, "France", "Spain", "Martinique", "Guadeloupe", "Cuba"].map(code => ({ code, label: code + " " + (COUNTRY_FLAGS[code] || "") }));
 
 const emptyForm = (countryHint?: string, kind: AddressKind = "delivery"): AddressInput => ({
   kind,
@@ -52,7 +51,7 @@ const emptyForm = (countryHint?: string, kind: AddressKind = "delivery"): Addres
   city: "",
   region: "",
   postalCode: "",
-  country: countryHint?.includes("Dominican") ? "Dominican Republic" : "Haiti",
+  country: countryHint || (kind === "delivery" ? "Haiti" : ""),
   isDefault: false,
 });
 
@@ -335,6 +334,17 @@ export default function AddressesScreen() {
             <View style={{ width: 40 }} />
           </View>
           <ScrollView keyboardShouldPersistTaps="handled">
+            <Text style={styles.fieldLabel}>Country</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+            <View style={styles.countryRow}>
+              {(addressKind === "ship_from" && user?.country ? [{ code: user.country, label: user.country }] : COUNTRIES).map(c => (
+                <Pressable testID="auto-addresses-1bc6a839" key={c.code} style={[styles.countryChip, form.country === c.code && styles.countryChipOn]}
+                  onPress={() => setForm(prev => prev.country === c.code ? prev : { ...prev, country: c.code, street: "", apartment: "", city: "", region: "", postalCode: "" })}>
+                  <Text style={[styles.countryChipText, form.country === c.code && styles.countryChipTextOn]}>{c.label}</Text>
+                </Pressable>
+              ))}
+            </View>
+            </ScrollView>
             {(
               [
                 ["label", "Label", "Home"],
@@ -349,7 +359,10 @@ export default function AddressesScreen() {
             ).map(([key, label, placeholder]) => (
               <View key={key} style={styles.field}>
                 <Text style={styles.fieldLabel}>{label}</Text>
-                <TextInput
+                {key === "street" ? <StreetAddressInput value={form.street} country={form.country} token={token}
+                  disabled={saving} onChange={v => setField("street", v)}
+                  onSelect={a => setForm(prev => ({ ...prev, street: a.street, city: a.city, region: a.region, postalCode: a.postalCode }))} />
+                  : <TextInput
                   style={styles.input}
                   value={String(form[key] ?? "")}
                   placeholder={placeholder}
@@ -357,28 +370,9 @@ export default function AddressesScreen() {
                   onChangeText={(v) => setField(key, v)}
                   autoCapitalize={key === "phone" ? "none" : "words"}
                   keyboardType={key === "phone" ? "phone-pad" : "default"}
-                />
+                />}
               </View>
             ))}
-            <Text style={styles.fieldLabel}>Country</Text>
-            <View style={styles.countryRow}>
-              {COUNTRIES.map((c) => (
-                <Pressable testID="auto-addresses-1bc6a839"
-                  key={c.code}
-                  style={[styles.countryChip, form.country === c.code && styles.countryChipOn]}
-                  onPress={() => setField("country", c.code)}
-                >
-                  <Text
-                    style={[
-                      styles.countryChipText,
-                      form.country === c.code && styles.countryChipTextOn,
-                    ]}
-                  >
-                    {c.label}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
             <Pressable testID="auto-addresses-43add42f"
               style={styles.checkRow}
               onPress={() => setField("isDefault", !form.isDefault)}

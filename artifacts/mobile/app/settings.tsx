@@ -1,3 +1,4 @@
+import { deliverySettingsCopy } from "../../../lib/marketplace-policy/market-delivery-settings";
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
@@ -37,6 +38,7 @@ const ACCOUNT_ROWS: Row[] = [
   { labelKey: "settings_profileIdentity", valueKey: "settings_profileIdentitySub", href: "/edit-profile", icon: "user" },
   { labelKey: "settings_securityLogin", valueKey: "settings_securityLoginSub", href: "/settings/security", icon: "lock" },
   { labelKey: "settings_addresses", valueKey: "settings_addressesSub", href: "/addresses", icon: "map-pin" },
+  { labelKey: "sellerDeliverySettings", valueKey: "sellerDeliverySettingsSub", href: "/settings/delivery", icon: "truck" },
   { labelKey: "settings_addProduct", valueKey: "settings_addProductSub", href: "/sell", icon: "plus-square" },
   { labelKey: "settings_myVideos", valueKey: "settings_myVideosSub", href: "/my-videos", icon: "video" },
   { labelKey: "settings_myBoosts", valueKey: "settings_myBoostsSub", href: "/my-boosts", icon: "zap" },
@@ -70,7 +72,8 @@ export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { user, logout } = useAuth();
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
+  const deliveryCopy = deliverySettingsCopy(lang);
   const { country, setCountry, isAllCountries } = useMarketplace();
   const { isDark, toggleDark } = useTheme();
   const [open, setOpen] = useState(false);
@@ -93,7 +96,7 @@ export default function SettingsScreen() {
   const renderRows = (rows: Row[]) =>
     rows.map((item) => (
       <Pressable
-        testID="auto-settings-91e21bdb"
+        testID={item.href === "/settings/delivery" ? "seller-delivery-settings" : "auto-settings-91e21bdb"}
         key={item.href + item.labelKey}
         style={styles.row}
         onPress={() => router.push(item.href as any)}
@@ -102,8 +105,8 @@ export default function SettingsScreen() {
           <Feather name={item.icon} size={16} color={colors.flexaGreen} />
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={styles.label}>{t(item.labelKey)}</Text>
-          <Text style={styles.value}>{t(item.valueKey)}</Text>
+          <Text style={styles.label}>{item.href === "/settings/delivery" ? deliveryCopy.title : t(item.labelKey)}</Text>
+          <Text style={styles.value}>{item.href === "/settings/delivery" ? deliveryCopy.subtitle : t(item.valueKey)}</Text>
         </View>
         <Feather name="chevron-right" size={18} color="#94A3B8" />
       </Pressable>

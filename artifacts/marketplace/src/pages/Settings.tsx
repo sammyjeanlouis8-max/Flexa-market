@@ -30,6 +30,7 @@ import { Card } from "@/components/ui/card";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { COUNTRY_FLAGS } from "@/lib/countries";
 import { cn } from "@/lib/utils";
+import { deliverySettingsCopy } from "../../../../lib/marketplace-policy/market-delivery-settings";
 
 interface SettingsRow {
   icon: React.ComponentType<{ className?: string }>;
@@ -53,7 +54,8 @@ const TONE: Record<NonNullable<SettingsRow["tone"]>, string> = {
 
 export default function Settings() {
   const { user, logout } = useAuth();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const deliveryCopy = deliverySettingsCopy(i18n.language);
 
   if (!user) {
     return (
@@ -102,6 +104,14 @@ export default function Settings() {
       to: "/settings/addresses",
       testid: "row-addresses",
       tone: "blue",
+    },
+    {
+      icon: MapPin,
+      label: deliveryCopy.title,
+      sub: deliveryCopy.subtitle,
+      to: "/settings/delivery",
+      testid: "row-seller-delivery-settings",
+      tone: "emerald",
     },
     {
       icon: ShoppingBag,

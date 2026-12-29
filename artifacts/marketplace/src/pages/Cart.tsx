@@ -1,3 +1,4 @@
+import { StreetAddressInput } from "@/components/StreetAddressInput";
 import { newCheckoutAttempt } from "@/lib/checkoutAttempt";
 import { quoteCart, shippingStreet } from "@/lib/cartQuote";
 import { useQuery } from "@tanstack/react-query";
@@ -61,6 +62,7 @@ function CheckoutModal({
   const [city, setCity] = useState(savedAddress.city ?? user?.location ?? "");
   const [street, setStreet] = useState(savedAddress.street ?? "");
   const [region, setRegion] = useState(savedAddress.region ?? "");
+  const [zip, setZip] = useState(savedAddress.zip ?? "");
   const [apartment, setApartment] = useState("");
   const [country, setCountry] = useState((user as any)?.country ?? "");
   const [savedAddressId, setSavedAddressId] = useState<number | null>(null);
@@ -85,6 +87,7 @@ function CheckoutModal({
         setCity(defaultAddress.city);
         setStreet(defaultAddress.street);
         setRegion(defaultAddress.region);
+        setZip(defaultAddress.postalCode || "");
         setApartment(defaultAddress.apartment || "");
         setCountry(defaultAddress.country);
         setAddressHydrated(true);
@@ -104,6 +107,7 @@ function CheckoutModal({
       street: street.trim(),
       city: city.trim(),
       region: region.trim(),
+      zip: zip.trim(),
     });
     void persistCheckoutAddress(token, user?.id, {
       name: name.trim(),
@@ -112,11 +116,12 @@ function CheckoutModal({
       apartment: apartment.trim() || undefined,
       city: city.trim(),
       region: region.trim(),
+      zip: zip.trim() || undefined,
       country: country.trim(),
     }, { existingId: savedAddressId }).then((addr) => {
       if (addr?.id) setSavedAddressId(addr.id);
     });
-  }, [token, user?.id, name, phone, street, apartment, city, region, country, savedAddressId]);
+  }, [token, user?.id, name, phone, street, apartment, city, region, zip, country, savedAddressId]);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -172,6 +177,7 @@ function CheckoutModal({
       shippingStreet: shippingStreet(street, apartment),
       shippingCity: city.trim(),
       shippingRegion: region.trim() || undefined,
+      shippingZip: zip.trim() || undefined,
       shippingCountry: country.trim() || user?.country || undefined,
     };
 
@@ -306,11 +312,16 @@ function CheckoutModal({
               { key: "apartment", label: t("checkout.apartment", { defaultValue: "Apartment / Building (optional)" }), value: apartment, set: setApartment, icon: <MapPin className="h-4 w-4" />, required: false, autoComplete: "address-line2" },
               { key: "city", label: t("cart.city"), value: city, set: setCity, icon: <MapPin className="h-4 w-4" />, required: true, autoComplete: "address-level2" },
               { key: "region", label: t("cart.region", { defaultValue: "State / Department" }), value: region, set: setRegion, icon: <MapPin className="h-4 w-4" />, required: true, autoComplete: "address-level1" },
+              { key: "postalCode", label: t("listing.zipLabel", { defaultValue: "Postal code" }), value: zip, set: setZip, icon: <MapPin className="h-4 w-4" />, required: false, autoComplete: "postal-code" },
               { key: "country", label: t("auth.country", { defaultValue: "Country" }), value: country, set: setCountry, icon: <MapPin className="h-4 w-4" />, required: true, autoComplete: "country-name" },
             ].map(f => (
               <div key={f.key} className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl" style={{ border: `1.5px solid ${f.required && !f.value.trim() && error ? "#fca5a5" : border}`, background: "#f8fafc" }}>
                 <span className="text-gray-400">{f.icon}</span>
-                <input
+                {f.key === "street" ? <StreetAddressInput value={street} country={country} token={token}
+                  disabled={!addressHydrated || loading} placeholder={f.label} testId="cart-input-street"
+                  className="w-full bg-transparent text-sm outline-none text-gray-900 placeholder-gray-400"
+                  onChange={v => { setError(""); setStreet(v); }} onSelect={a => { setError(""); setStreet(a.street); setCity(a.city); setRegion(a.region); setZip(a.postalCode); }} />
+                : <input
                   value={f.value}
                   disabled={!addressHydrated || loading}
                   onChange={e => { setError(""); f.set(e.target.value); }}
@@ -319,7 +330,7 @@ function CheckoutModal({
                   autoComplete={f.autoComplete}
                   className="flex-1 bg-transparent text-sm outline-none text-gray-900 placeholder-gray-400"
                   data-testid={`cart-input-${f.key}`}
-                />
+                />}
               </div>
             ))}
           </div>

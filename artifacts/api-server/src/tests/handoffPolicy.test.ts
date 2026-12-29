@@ -36,7 +36,8 @@ describe("seller handoff", () => {
       note: "",
     };
     expect(validateProof(p)).toBe(false);
-    expect(validateProof({ ...p, hidden: true })).toBe(true);
+    expect(validateProof({ ...p, hidden: true })).toBe(false);
+    expect(validateProof({ ...p, hidden: true, note: "Building number behind locked gate" })).toBe(true);
     expect(validateProof({ ...p, building: true })).toBe(true);
     expect(validateProof({ ...p, hidden: true, authorized: false })).toBe(
       false,

@@ -1,3 +1,4 @@
+import { sameCheckoutCountry } from "../../../lib/marketplace-policy/delivery-address-suggestions";
 /**
  * Native Stripe single-item checkout (physical goods).
  * Prefers PaymentIntent + PaymentSheet (POST /api/stripe/payment-intent).
@@ -24,6 +25,7 @@ import { useCart } from "@/context/CartContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { listAddresses, type UserAddress } from "@/lib/addressesApi";
+import { StreetAddressInput } from "@/components/StreetAddressInput";
 import { isDominicanListingCountry } from "@/lib/checkoutApi";
 import { formatCompactAmount } from "@/lib/flexaCurrency";
 import { beginOtaBusy, endOtaBusy } from "@/lib/otaBusyGate";
@@ -71,6 +73,7 @@ export default function StripeCheckoutScreen() {
   const [phone, setPhone] = useState(user?.phone ?? "");
   const [email, setEmail] = useState(user?.email ?? "");
   const [street, setStreet] = useState("");
+  const [apartment, setApartment] = useState("");
   const [city, setCity] = useState(user?.city ?? user?.location ?? "");
   const [region, setRegion] = useState("");
   const [zip, setZip] = useState("");
@@ -178,11 +181,13 @@ export default function StripeCheckoutScreen() {
         if (!active) return;
         setAddresses(data.addresses);
         if (editedAddress.current) return;
-        const d = data.defaultAddress ?? data.addresses[0];
+        const eligible = data.addresses.filter(a => sameCheckoutCountry(a.country, listing?.country || user?.country));
+        const d = eligible.find(a => a.isDefault) ?? eligible[0];
         if (d) {
           setName(d.fullName);
           setPhone(d.phone);
           setStreet(d.street);
+          setApartment(d.apartment ?? "");
           setCity(d.city);
           setRegion(d.region);
           setZip(d.postalCode ?? "");
@@ -191,7 +196,7 @@ export default function StripeCheckoutScreen() {
       })
       .catch(() => {});
     return () => { active = false; };
-  }, [token]);
+  }, [token, listing?.country, user?.country]);
 
   const refreshDelivery = useCallback(async () => {
     const requestId = ++deliveryRequestId.current;
@@ -300,12 +305,12 @@ export default function StripeCheckoutScreen() {
     shippingName: name.trim(),
     shippingPhone: phone.trim(),
     shippingEmail: email.trim() || undefined,
-    shippingStreet: street.trim(),
+    shippingStreet: deliveryMethod === "self_delivery" ? street.trim() : [street.trim(), apartment.trim()].filter(Boolean).join(", "),
     shippingCity: city.trim(),
     shippingRegion: region.trim() || undefined,
     shippingZip: zip.trim() || undefined,
     shippingCountry: listing!.country || user?.country || undefined,
-    ...(deliveryMethod==="self_delivery"?{doorstep,unit,instructions}:{}),
+    ...(deliveryMethod==="self_delivery"?{doorstep,unit: unit.trim() || apartment.trim(),instructions}:{}),
     deliveryFeeUsd: deliveryFee != null && deliveryFee > 0 ? deliveryFee : undefined,
     deliveryMethod,
     deliveryPickupCity: listing!.city || listing!.location || undefined,
@@ -512,10 +517,10 @@ export default function StripeCheckoutScreen() {
             </Text>
           </View>
 
-          {addresses.length > 0 ? (
+          {addresses.some(a => sameCheckoutCountry(a.country, listing.country || user?.country)) ? (
             <View style={styles.sectionCard}>
               <SectionHeader icon="map-pin" title={tx("market_savedAddresses", "Saved addresses")} />
-              {addresses.slice(0, 3).map((a) => (
+              {addresses.filter(a => sameCheckoutCountry(a.country, listing.country || user?.country)).slice(0, 3).map((a) => (
                 <Pressable
                   testID="auto-stripe-checkout-873cd45a"
                   key={a.id}
@@ -525,6 +530,7 @@ export default function StripeCheckoutScreen() {
                     setName(a.fullName);
                     setPhone(a.phone);
                     setStreet(a.street);
+                    setApartment(a.apartment ?? "");
                     setCity(a.city);
                     setRegion(a.region);
                     setZip(a.postalCode ?? "");
@@ -557,7 +563,10 @@ export default function StripeCheckoutScreen() {
             />
             {deliveryMethod !== "pickup" ? (
               <>
-                <Field label={tx("market_street", "Street")} value={street} onChangeText={(value) => { editedAddress.current = true; setStreet(value); }} />
+                <StreetAddressInput label={tx("market_street", "Street")} value={street} country={listing.country || user?.country || ""} token={token}
+                  disabled={submitting} onChange={value => { editedAddress.current = true; setStreet(value); }}
+                  onSelect={a => { editedAddress.current = true; setStreet(a.street); setCity(a.city); setRegion(a.region); setZip(a.postalCode); }} />
+                <Field label={tx("market_apartment", "Apartment / Building (optional)")} value={apartment} onChangeText={value => { editedAddress.current = true; setApartment(value); }} />
                 <Field label={tx("market_city", "City")} value={city} onChangeText={(value) => { editedAddress.current = true; setCity(value); }} />
                 <Field
                   label={tx("market_region", "Region / state")}
@@ -573,7 +582,7 @@ export default function StripeCheckoutScreen() {
             <SectionHeader icon="navigation" title={tx("market_deliveryMethod", "Delivery method")} />
             {deliveryMethod==="self_delivery" && <>
               <Field label="Nimewo pòt oswa apatman" value={unit} onChangeText={v=>setUnit(v.slice(0,40))}/>
-              <Field label="Etaj, aksè oswa enstriksyon" value={instructions} onChangeText={v=>setInstructions(v.slice(0,320))}/>
+              <Field label="Enstriksyon (pa mete kòd baryè isit la)" value={instructions} onChangeText={v=>setInstructions(v.slice(0,320))}/>
               <Pressable accessibilityRole="checkbox" accessibilityState={{checked:doorstep}} onPress={()=>setDoorstep(v=>!v)} style={{paddingVertical:14}}><Text style={{color:"#126848",fontWeight:"700"}}>{doorstep?"✓ ":"○ "}Mwen otorize depo devan pòt mwen.</Text></Pressable>
               {!doorstep&&<Text>Resevwa pakè a an men avèk kòd ou.</Text>}
             </>}

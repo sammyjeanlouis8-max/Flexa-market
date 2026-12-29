@@ -184,6 +184,8 @@ export async function applyDeferredRecoveryForSettlement(transactionId: number):
       const pending = ledger.find(row => row.status === "pending") ??
         ledger.find(row => row.status === "seller_debt" && row.retryAt && row.retryAt <= new Date());
       if (pending) {
+        // Different orders can draw on the same connected balance.
+        await recoveryTx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${pending.accountId}, 936))`);
         const reversalId = await reverseSellerTransfer(await getStripeClient(), {
           orderId: transactionId, account: pending.accountId, transferId, original,
           paymentIntentId: order.stripePaymentIntentId,

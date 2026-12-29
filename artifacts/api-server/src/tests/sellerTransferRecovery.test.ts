@@ -94,3 +94,40 @@ it("rejects a shared group from another payment before any debit", async () => {
   ).rejects.toThrow("Shared transfer source mismatch");
   expect(createReversal).not.toHaveBeenCalled();
 });
+
+it("never requests an overdraft even when Stripe would accept one", async () => {
+  const createReversal = vi.fn();
+  const retrieve = vi.fn(async () => ({
+    livemode: false,
+    available: [{ currency: "usd", amount: 899 }],
+  }));
+  const stripe = {
+    balance: { retrieve },
+    transfers: {
+      createReversal,
+      retrieve: async () => ({
+        id: "tr",
+        destination: "acct",
+        amount: 900,
+        amount_reversed: 0,
+        currency: "usd",
+        transfer_group: "FM_ESCROW_1",
+        metadata: { transactionId: "1" },
+        livemode: false,
+      }),
+    },
+  } as unknown as Stripe;
+  expect(
+    await reverseSellerTransfer(stripe, {
+      orderId: 1,
+      account: "acct",
+      transferId: "tr",
+      original: 900,
+      amount: 900,
+      recovered: 0,
+      key: "k",
+    }),
+  ).toBeNull();
+  expect(retrieve).toHaveBeenCalledWith({}, { stripeAccount: "acct" });
+  expect(createReversal).not.toHaveBeenCalled();
+});

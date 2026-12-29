@@ -74,6 +74,13 @@ it.skipIf(process.env.FLEXA_RECOVERY_DB_TEST !== "1")(
       return receipt;
     });
     vi.mocked(getStripeClient).mockResolvedValue({
+      balance: {
+        retrieve: async () => ({
+          available: [
+            { currency: "usd", amount: 9000 - transfer.amount_reversed },
+          ],
+        }),
+      },
       transfers: {
         retrieve: async () => transfer,
         listReversals: () => receipts,

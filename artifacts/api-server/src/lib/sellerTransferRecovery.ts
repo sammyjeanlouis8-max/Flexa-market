@@ -88,6 +88,18 @@ export async function reverseSellerTransfer(
     }
     throw new Error("Unreconciled Stripe reversal");
   }
+  // Connect can allow a reversal to overdraw a connected account. Reconcile
+  // receipts first: the current balance may already reflect a lost response.
+  const balance = await stripe.balance.retrieve({}, { stripeAccount: account });
+  const available =
+    balance.available.find((row) => row.currency === "usd")?.amount ?? 0;
+  if (
+    balance.livemode !== transfer.livemode ||
+    !Number.isSafeInteger(available)
+  ) {
+    throw new Error("Invalid connected account balance");
+  }
+  if (available < amount) return null;
   try {
     const reversal = await stripe.transfers.createReversal(
       transferId,

@@ -132,6 +132,28 @@ it.skipIf(process.env.FLEXA_RECOVERY_SANDBOX !== "1")(
       .where(eq(sellerTransferRecoveriesTable.transactionId, id));
     expect(ledger.reduce((sum, r) => sum + r.recoveredCents, 0)).toBe(9100);
     expect(ledger).toHaveLength(2);
+    // Dispute test cards can settle later than the simulated loss. Ensure
+    // this positive-balance case has at least the requested USD 9 available.
+    const primaryBalance = await stripe.balance.retrieve(
+      {},
+      { stripeAccount: account },
+    );
+    expect(primaryBalance.livemode).toBe(false);
+    if (
+      (primaryBalance.available.find((b) => b.currency === "usd")?.amount ??
+        0) < 900
+    ) {
+      const seed = await stripe.transfers.create(
+        {
+          amount: 900,
+          currency: "usd",
+          destination: account,
+          metadata: { fixture: "flexa-pr936-dispute-qa" },
+        },
+        { idempotencyKey: qa + "-dispute-funds" },
+      );
+      expect(seed.livemode).toBe(false);
+    }
     const { handleDisputeClosed } = await import("../routes/stripeCheckout");
     await Promise.all(
       (["won", "lost"] as const).map(async (outcome) => {
@@ -250,6 +272,20 @@ it.skipIf(process.env.FLEXA_RECOVERY_SANDBOX !== "1")(
       expect(snapshot.livemode).toBe(false);
       return snapshot.available.find((b) => b.currency === "usd")?.amount ?? 0;
     };
+    // Restore only the exact simulated overdraft left by the original
+    // regression run. Never spend an unrelated starting balance.
+    if ((await balance()) === -900) {
+      const restored = await stripe.transfers.create(
+        {
+          amount: 900,
+          currency: "usd",
+          destination: second,
+          metadata: { fixture: "flexa-pr936-debt-qa" },
+        },
+        { idempotencyKey: "flexa-pr936-restore-52608683364" },
+      );
+      expect(restored.livemode).toBe(false);
+    }
     expect(await balance()).toBe(0);
     const [otherUser] = await db
       .insert(usersTable)

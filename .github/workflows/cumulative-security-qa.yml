@@ -1,0 +1,144 @@
+name: Cumulative security candidates QA (no release)
+on:
+  push:
+    branches:
+      - 'qa/security-cumulative-20261229'
+permissions:
+  contents: read
+jobs:
+  cumulative:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: flexa_qa
+          POSTGRES_PASSWORD: local-ci-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d flexa_qa"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      DATABASE_URL: postgresql://postgres:local-ci-only@127.0.0.1:5432/flexa_qa
+      SESSION_SECRET: qa-only-not-a-production-secret
+      CI: '1'
+      EXPO_NO_TELEMETRY: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify exact main and all candidate commits
+        run: node scripts/security/cumulative-dependency-qa.mjs check-main
+      - name: Baseline audit evidence
+        run: |
+          set +e
+          pnpm audit --prod --json > "$RUNNER_TEMP/cumulative-baseline.json"
+          status=$?
+          set -e
+          node -e 'const r=require(process.argv[1]);if(r.error||!r.metadata)process.exit(1); console.log("BASELINE",JSON.stringify(r.metadata.vulnerabilities))' "$RUNNER_TEMP/cumulative-baseline.json"
+          echo "Baseline status: $status (evidence only)"
+      - name: Materialize reviewed cumulative manifests in disposable runner
+        run: node scripts/security/cumulative-dependency-qa.mjs materialize
+      - name: Generate cumulative lockfile from exact main
+        id: prepare_lock
+        run: |
+          pnpm install --lockfile-only --ignore-scripts --no-frozen-lockfile
+          cp pnpm-lock.yaml "$RUNNER_TEMP/cumulative-pnpm-lock.yaml"
+      - name: Verify generated lock with frozen install
+        run: pnpm install --frozen-lockfile
+      - name: Test all seven actual dependency consumers
+        run: |
+          node --test lib/db/tests/wsTransport.test.mjs artifacts/api-server/tests/transitiveParserCompatibility.test.mjs artifacts/mobile/tests/plistXmldomCompatibility.test.mjs scripts/security/metro-image-size.test.mjs scripts/security/query-string-decode.test.mjs artifacts/api-server/tests/gcsUuidCompatibility.test.mjs scripts/security/xcode-uuid.test.mjs
+      - name: Apply source and tests from exact security PRs in temporary checkout
+        run: node scripts/security/cumulative-dependency-qa.mjs apply-source
+      - name: Build workspace declarations
+        run: pnpm run typecheck:libs
+      - name: API typecheck and build
+        run: |
+          pnpm --filter @workspace/api-server run typecheck
+          pnpm --filter @workspace/api-server run build
+      - name: Web TypeScript and build
+        run: |
+          pnpm --filter @workspace/marketplace run typecheck
+          pnpm --filter @workspace/marketplace run build
+      - name: Mobile typecheck, preflight and both JS exports
+        working-directory: artifacts/mobile
+        run: |
+          pnpm run typecheck
+          pnpm run release:check
+          pnpm exec expo config --type introspect --json > "$RUNNER_TEMP/cumulative-introspect.json"
+          node -e 'const c=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8")); if(!c.ios?.bundleIdentifier||!c.android?.package)process.exit(1)' "$RUNNER_TEMP/cumulative-introspect.json"
+          pnpm exec expo export --platform ios --output-dir "$RUNNER_TEMP/cumulative-ios"
+          pnpm exec expo export --platform android --output-dir "$RUNNER_TEMP/cumulative-android"
+      - name: Verify local media tools
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+          ffmpeg -version
+          ffprobe -version
+      - name: Prepare isolated PostgreSQL schema
+        run: pnpm --filter @workspace/db exec drizzle-kit push
+      - name: Run startup migrations with workers disabled
+        id: qa_migrations
+        working-directory: artifacts/api-server
+        env:
+          FLEXA_DISPOSABLE_DB_SETUP: '1'
+        run: pnpm exec vitest run src/tests/disposableDbSetup.test.ts --testTimeout 180000
+      - name: Prepare second disposable DB
+        env:
+          PG_CONTAINER_ID: ${{ job.services.postgres.id }}
+        run: docker exec "$PG_CONTAINER_ID" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c 'CREATE DATABASE flexa_vitest TEMPLATE flexa_qa;'
+      - name: Home and account-change integration
+        working-directory: artifacts/api-server
+        env:
+          DATABASE_URL: postgresql://postgres:local-ci-only@127.0.0.1:5432/flexa_vitest
+          FLEXA_HOME_DB_TEST: '1'
+        run: pnpm exec vitest run src/tests/homePage.integration.test.ts src/tests/accountChange.integration.test.ts --no-file-parallelism --hookTimeout 90000 --testTimeout 45000
+      - name: Full API Vitest suite
+        if: always() && steps.qa_migrations.outcome == 'success'
+        working-directory: artifacts/api-server
+        env:
+          CATALOG_DB_TEST: '1'
+          FLEXA_DELIVERY_REVIEW_DB_TEST: '1'
+          FLEXA_LOCAL_PRIVACY_TEST: '1'
+          FLEXA_ACCOUNT_SHARING_DB_TEST: '1'
+          BOOST_TEST_DATABASE: local
+          RESTAURANT_DB_TEST: '1'
+        run: pnpm exec vitest run --no-file-parallelism --hookTimeout 90000 --testTimeout 45000
+      - name: Candidate audit (hard gate)
+        if: always() && steps.prepare_lock.outcome == 'success'
+        run: |
+          set +e
+          pnpm audit --prod --json > "$RUNNER_TEMP/cumulative-candidate.json"
+          status=$?
+          set -e
+          node - "$RUNNER_TEMP/cumulative-candidate.json" <<'NODE'
+          const r=require(process.argv[2]);if(r.error||!r.metadata)process.exit(1);
+          const advisories=Object.values(r.advisories||{});
+          console.log('CUMULATIVE AUDIT TOTALS',JSON.stringify(r.metadata.vulnerabilities));
+          console.log('CUMULATIVE FAMILIES',JSON.stringify([...new Set(advisories.map(a=>a.module_name))].sort()));
+          for(const a of advisories)console.log(JSON.stringify({module:a.module_name,severity:a.severity,url:a.url,vulnerable:a.vulnerable_versions,patched:a.patched_versions,paths:(a.findings||[]).flatMap(f=>f.paths||[])}));
+          NODE
+          exit "$status"
+      - name: Preserve audit and generated lock evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cumulative-security-audit
+          path: |
+            ${{ runner.temp }}/cumulative-baseline.json
+            ${{ runner.temp }}/cumulative-candidate.json
+            ${{ runner.temp }}/cumulative-pnpm-lock.yaml
+          if-no-files-found: error
+          retention-days: 7

@@ -6426,11 +6426,8 @@ ALTER TABLE music_tracks
     }
   }
 
-  // One-time: activate all tracks that were uploaded before auto-approve was enabled
-  try {
-    await db.execute(sql.raw("UPDATE music_tracks SET is_active = TRUE WHERE is_active = FALSE"));
-    logger.info("Migration: activated all pending music tracks");
-  } catch { /* non-fatal */ }
+  // Preserve existing Music moderation decisions on every restart.
+  // Startup must never bulk-reactivate disabled tracks.
 
   // Ongoing: backfill name-based referral codes (proper-case + 2 digits, e.g. "Samuel37").
   // Converts two old formats:

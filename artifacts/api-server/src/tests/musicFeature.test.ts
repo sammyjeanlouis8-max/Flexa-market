@@ -29,6 +29,11 @@ describe("Music suspension", () => {
     },
   );
 
+  it("does not bulk-reactivate inactive tracks at startup", () => {
+    const migrations = readFileSync(new URL("../lib/migrations.ts", import.meta.url), "utf8");
+    expect(migrations).not.toMatch(/UPDATE\s+music_tracks\s+SET\s+is_active\s*=\s*TRUE/i);
+  });
+
   it("distinguishes shared media and Music objects", () => {
     expect(isMusicKey("music/audio/track.mp3")).toBe(true);
     expect(isMusicKey("uploads/../music/audio/track.mp3")).toBe(true);

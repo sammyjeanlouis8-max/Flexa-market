@@ -102,6 +102,7 @@ jobs:
             src/tests/digitalChatPaymentMethods.test.ts \
             src/tests/digitalOrderSettlement.test.ts \
             src/tests/digitalCategoryMatch.test.ts \
+            src/tests/tvUploadSpool.test.ts \
             src/tests/restaurantReservationFlow.test.ts \
             src/tests/restaurantReservationPayment.test.ts \
             src/tests/adminUsersCountryReadOnly.test.ts \

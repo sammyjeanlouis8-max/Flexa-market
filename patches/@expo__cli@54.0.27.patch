@@ -1,0 +1,38 @@
+diff --git a/build/src/utils/npm.js b/build/src/utils/npm.js
+index 3b13756..a9f67d0 100644
+--- a/build/src/utils/npm.js
++++ b/build/src/utils/npm.js
+@@ -184,13 +184,25 @@ async function extractNpmTarballAsync(stream, props) {
+     transformStream.on('data', (chunk)=>{
+         hash.update(chunk);
+     });
+-    await pipeline(stream, transformStream, (0, _tar().extract)({
+-        cwd,
+-        filter,
+-        onentry: (0, _createFileTransform.createEntryResolver)(name),
+-        strip: strip ?? 1
+-    }, fileList));
+-    return hash.digest('hex');
++    // tar v8 no longer returns a writable extraction stream. Spool the entire
++    // archive with the original hashing pipeline, then use its file API.
++    const tar8Fs = require('node:fs');
++    const tar8Path = require('node:path');
++    const tar8Tmp = await tar8Fs.promises.mkdtemp(tar8Path.join(require('node:os').tmpdir(), 'expo-tar8-'));
++    try {
++        const tar8Archive = tar8Path.join(tar8Tmp, 'template.tgz');
++        await pipeline(stream, transformStream, tar8Fs.createWriteStream(tar8Archive, { flags: 'wx', mode: 0o600 }));
++        await require('tar').extract({
++            file: tar8Archive,
++            cwd,
++            filter,
++            onEntry: require('./createFileTransform').createEntryResolver(name),
++            strip: strip ?? 1,
++        }, fileList);
++        return hash.digest('hex');
++    } finally {
++        await tar8Fs.promises.rm(tar8Tmp, { recursive: true, force: true });
++    }
+ }
+ 
+ //# sourceMappingURL=npm.js.map
+\ No newline at end of file

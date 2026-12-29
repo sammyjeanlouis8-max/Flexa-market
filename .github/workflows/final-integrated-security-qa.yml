@@ -8,8 +8,8 @@ permissions:
   actions: read
 jobs:
   cumulative:
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
     services:
       postgres:
         image: postgres:17
@@ -62,23 +62,30 @@ jobs:
           import {readFileSync,writeFileSync} from 'node:fs';
           const m=JSON.parse(readFileSync('package.json','utf8'));
           Object.assign(m.pnpm.overrides,{'@bacons/apple-targets>glob':'14.0.8','@expo/cli>glob':'14.0.8','@expo/config>glob':'14.0.8','@expo/config-plugins>glob':'14.0.8','@expo/fingerprint>glob':'14.0.8','@expo/metro-config>glob':'14.0.8','expo-updates>glob':'14.0.8','glob@14.0.8>minimatch':'11.0.10','@expo/cli>minimatch':'11.0.10','@expo/fingerprint>minimatch':'11.0.10','@expo/cli>tar':'8.2.3'});
+          m.pnpm.patchedDependencies??={};
+          Object.assign(m.pnpm.patchedDependencies,{'@expo/cli@54.0.23':'patches/@expo__cli@54.0.23.patch','@expo/cli@54.0.27':'patches/@expo__cli@54.0.27.patch'});
           writeFileSync('package.json',JSON.stringify(m,null,2)+'\n');
           const p='artifacts/mobile/eas.json';const e=JSON.parse(readFileSync(p,'utf8'));
           for(const name of ['development','preview','production'])e.build[name].node='22.24.0';
           writeFileSync(p,JSON.stringify(e,null,2)+'\n');
           NODE
-      - name: Restore exact tested lock without regeneration
+      - name: Generate lock only for exact reviewed tar8 adapter patches
         id: prepare_lock
         run: |
           cp "$RUNNER_TEMP/tested-toolchain/toolchain-lock.yaml" pnpm-lock.yaml
+          test "$(git hash-object patches/@expo__cli@54.0.23.patch)" = 039de22f2648724112bd971effb4ea609d8cd5d4
+          test "$(git hash-object patches/@expo__cli@54.0.27.patch)" = 039de22f2648724112bd971effb4ea609d8cd5d4
+          pnpm install --lockfile-only --ignore-scripts --no-frozen-lockfile
           cp pnpm-lock.yaml "$RUNNER_TEMP/cumulative-pnpm-lock.yaml"
-          echo "Exact tested lock blob: $(git hash-object pnpm-lock.yaml)"
+          echo "Exact candidate lock blob: $(git hash-object pnpm-lock.yaml)"
       - name: Verify generated lock with frozen install
+        id: frozen_install
         run: pnpm install --frozen-lockfile
       - name: Test all reviewed dependency consumers and remaining build-toolchain consumers
         run: |
-          node --test lib/db/tests/wsTransport.test.mjs artifacts/api-server/tests/transitiveParserCompatibility.test.mjs artifacts/mobile/tests/plistXmldomCompatibility.test.mjs scripts/security/metro-image-size.test.mjs scripts/security/query-string-decode.test.mjs artifacts/api-server/tests/gcsUuidCompatibility.test.mjs scripts/security/xcode-uuid.test.mjs scripts/security/toolchain-consumer-probe.test.mjs
+          node --test lib/db/tests/wsTransport.test.mjs artifacts/api-server/tests/transitiveParserCompatibility.test.mjs artifacts/mobile/tests/plistXmldomCompatibility.test.mjs scripts/security/metro-image-size.test.mjs scripts/security/query-string-decode.test.mjs artifacts/api-server/tests/gcsUuidCompatibility.test.mjs scripts/security/xcode-uuid.test.mjs scripts/security/toolchain-consumer-probe.test.mjs scripts/security/expo-cli-tar8-extract.test.mjs
       - name: Apply source and tests from exact security PRs in temporary checkout
+        id: apply_source
         run: node scripts/security/cumulative-dependency-qa.mjs apply-source
       - name: Build workspace declarations
         run: pnpm run typecheck:libs
@@ -87,30 +94,10 @@ jobs:
           pnpm --filter @workspace/api-server run typecheck
           pnpm --filter @workspace/api-server run build
       - name: Web TypeScript and build
+        id: web_build
         run: |
           pnpm --filter @workspace/marketplace run typecheck
           pnpm --filter @workspace/marketplace run build
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Install existing isolated browser QA dependencies
-        run: |
-          python -m pip install playwright==1.52.0
-          python -m playwright install --with-deps chromium
-      - name: Existing web visual smoke (mock API, no customer accounts)
-        env:
-          QA_SCREENSHOTS: ${{ runner.temp }}/flexa-final-visual
-        run: |
-          python scripts/qa/web-account-sharing-smoke.py
-          python scripts/qa/web-admin-access-smoke.py
-      - name: Preserve web visual QA screenshots
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: final-candidate-web-visual-mock
-          path: ${{ runner.temp }}/flexa-final-visual
-          if-no-files-found: warn
-          retention-days: 7
       - name: Mobile typecheck, preflight and both JS exports
         working-directory: artifacts/mobile
         run: |
@@ -157,6 +144,31 @@ jobs:
           BOOST_TEST_DATABASE: local
           RESTAURANT_DB_TEST: '1'
         run: pnpm exec vitest run --no-file-parallelism --hookTimeout 90000 --testTimeout 45000
+      - uses: actions/setup-python@v5
+        if: always() && steps.web_build.outcome == 'success'
+        with:
+          python-version: '3.12'
+      - name: Install existing isolated browser QA dependencies
+        id: browser_install
+        if: always() && steps.web_build.outcome == 'success'
+        run: |
+          python -m pip install playwright==1.52.0
+          python -m playwright install --with-deps chromium
+      - name: Existing web visual smoke (mock API, no customer accounts)
+        if: always() && steps.web_build.outcome == 'success' && steps.browser_install.outcome == 'success'
+        env:
+          QA_SCREENSHOTS: ${{ runner.temp }}/flexa-final-visual
+        run: |
+          python scripts/qa/web-account-sharing-smoke.py
+          python scripts/qa/web-admin-access-smoke.py
+      - name: Preserve web visual QA screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: final-candidate-web-visual-mock
+          path: ${{ runner.temp }}/flexa-final-visual
+          if-no-files-found: warn
+          retention-days: 7
       - name: Candidate audit (hard gate)
         if: always() && steps.prepare_lock.outcome == 'success'
         run: |
@@ -183,3 +195,10 @@ jobs:
             ${{ runner.temp }}/cumulative-pnpm-lock.yaml
           if-no-files-found: error
           retention-days: 7
+      - name: Actual native Android template prebuild (no publishing)
+        if: always() && steps.frozen_install.outcome == 'success' && steps.apply_source.outcome == 'success'
+        working-directory: artifacts/mobile
+        run: |
+          pnpm exec expo prebuild --platform android --clean --no-install
+          test -f android/app/build.gradle
+          test -f android/app/src/main/AndroidManifest.xml

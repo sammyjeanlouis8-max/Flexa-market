@@ -24,10 +24,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Generate exact candidate lock (draft only)
-        run: |
-          pnpm install --lockfile-only
-          git diff -- pnpm-lock.yaml
       - name: Verify candidate lock with frozen install
         run: pnpm install --frozen-lockfile
       - name: Test actual query-string consumers

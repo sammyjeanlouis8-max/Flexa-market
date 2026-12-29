@@ -77,7 +77,7 @@ import { isGeminiConfigured } from "../lib/geminiProvider";
 import { adminPermissions, adminSearchBuckets, ownActivityOnly, validSearchScope } from "../lib/adminAccessPolicy";
 import { aggregateCountryDistribution } from "../lib/adminCountryDistribution";
 import { adminVideoMedia } from "../lib/adminBoostVideo";
-import { listingPreviews, listingThumbnail, userPreviews, withDeliveryPreviews } from "../lib/adminPreviews";
+import { listingPreviews, userPreviews, withDeliveryPreviews } from "../lib/adminPreviews";
 import { boostActivationLifecycle, isVideoOnlyBoostListing } from "../lib/boostCheckout";
 import { videoThumbnailPath } from "../lib/videoPoster";
 
@@ -3811,7 +3811,6 @@ router.get("/admin/payments", requireRole("admin"), async (req, res): Promise<vo
       description: transactionsTable.description,
       createdAt: transactionsTable.createdAt,
       listingTitle: listingsTable.title,
-      listingImages: listingsTable.images,
       sellerUserId: transactionsTable.sellerUserId,
       userName: usersTable.name,
       userAvatar: usersTable.avatar,
@@ -3839,7 +3838,7 @@ router.get("/admin/payments", requireRole("admin"), async (req, res): Promise<vo
     .groupBy(transactionsTable.userId);
   const failuresMap = new Map(recentFailedByUser.map((r) => [r.userId, Number(r.n)]));
 
-  const sellers = await userPreviews(txs.map((t) => t.sellerUserId));
+  const [sellers, products] = await Promise.all([userPreviews(txs.map((t) => t.sellerUserId)), listingPreviews(txs.map((t) => t.listingId))]);
   const enriched = txs.map((t) => {
     const reasons: string[] = [];
     if (t.userIsBanned) reasons.push("User is banned");
@@ -3851,9 +3850,8 @@ router.get("/admin/payments", requireRole("admin"), async (req, res): Promise<vo
     // Normalized contract for frontend: nested user{} + status/isSuspicious aliases.
     return {
       ...t,
-      listingImages: undefined,
       seller: t.sellerUserId ? sellers.get(t.sellerUserId) ?? null : null,
-      listingImage: t.listingImages ? listingThumbnail({ images: t.listingImages }) : null,
+      listingImage: t.listingId ? products.get(t.listingId)?.thumbnail ?? null : null,
       stripeManaged: transactionLooksLikeStripe(t),
       stripePaymentIntentId: undefined,
       stripeCheckoutSessionId: undefined,
@@ -4369,7 +4367,7 @@ router.get("/admin/orders-overview", requireAdmin, async (req, res): Promise<voi
       t.auto_release_at, t.escrow_released,
       b.id   AS buyer_id,   b.name AS buyer_name,   b.phone AS buyer_phone, b.avatar AS buyer_avatar,
       s.id   AS seller_id,  s.name AS seller_name, s.avatar AS seller_avatar,
-      l.title AS listing_title, l.id AS listing_id, l.images[1] AS listing_image, t.currency,
+      l.title AS listing_title, l.id AS listing_id, t.currency,
       d.id   AS delivery_id, d.status AS delivery_status,
       d.verification_code,
       du.name AS driver_user_name, du.phone AS driver_user_phone, du.avatar AS driver_user_avatar
@@ -4390,6 +4388,7 @@ router.get("/admin/orders-overview", requireAdmin, async (req, res): Promise<voi
     LIMIT ${lim} OFFSET ${off}
   `);
 
+  const products = await listingPreviews(rows.rows.map((r) => Number(r.listing_id)));
   res.json(rows.rows.map(r => ({
     id: r.id,
     orderRef: `BZH-${String(r.id).padStart(6, "0")}`,
@@ -4411,7 +4410,7 @@ router.get("/admin/orders-overview", requireAdmin, async (req, res): Promise<voi
     seller: r.seller_id ? { id: r.seller_id, name: r.seller_name, avatar: r.seller_avatar } : null,
     listingTitle: r.listing_title,
     listingId: r.listing_id,
-    listingImage: r.listing_image ?? null,
+    listingImage: products.get(Number(r.listing_id))?.thumbnail ?? null,
     currency: r.currency,
     delivery: r.delivery_id ? {
       id:               r.delivery_id,

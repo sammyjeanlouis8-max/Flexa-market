@@ -130,7 +130,6 @@ function ScopedActionList({
   kind,
   slug,
   title,
-  emptyHint,
 }: {
   kind: ModuleKind;
   slug?:string;
@@ -1683,7 +1682,7 @@ function ScopedActionList({
           {kind === "orders" && visibleItems.map(order => (
             <React.Fragment key={order.id}>
               <MoneyRecord title={order.listingTitle || order.orderRef}
-                subtitle={[order.buyer?.name, order.orderRef, formatWhen(order.createdAt)].filter(Boolean).join(" · ")}
+                subtitle={[order.buyer?.name, order.orderRef].filter(Boolean).join(" · ")}
                 name={order.buyer?.name} avatar={order.buyer?.avatar} thumbnail={order.listingImage}
                 status={order.orderStatus || "—"} amount={amountText(order.amount, order.currency || "USD")}
                 onPress={() => setSelected(order.id)} />
@@ -2862,12 +2861,10 @@ function ScopedActionList({
           {kind === "audit-logs"
             ? visibleItems.map((l, i) => (
                 <View key={l.id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-                  <Text style={[styles.rowTitle, { color: surface.text }]}>{l.actionType || l.action || "Action"}</Text>
-                  <Text style={styles.meta}>
-                    {l.actorName || l.adminName || `admin #${l.actorId ?? l.adminId ?? "—"}`} · {l.targetType || "—"}{" "}
-                    {l.targetId != null ? `#${l.targetId}` : ""} · {formatWhen(l.createdAt)}
-                  </Text>
-                  {l.details ? <Text style={styles.meta}>{String(l.details).slice(0, 160)}</Text> : null}
+                  <PreviewRow media={<Avatar name={l.actorName || l.adminName || "?"} uri={l.actorAvatar} />} title={humanize(l.actionType || l.action) || "—"}
+                    meta={`${l.actorName || l.adminName || `#${l.actorId ?? l.adminId ?? "—"}`} · ${formatWhen(l.createdAt)}`} />
+                  {!!(l.description || l.details) && <Text style={styles.meta} numberOfLines={3}>{String(l.description || l.details)}</Text>}
+                  {!!l.targetType && <Text style={styles.meta}>{humanize(l.targetType)}{l.targetId != null ? ` #${l.targetId}` : ""}{l.targetName ? ` · ${l.targetName}` : ""}</Text>}
                 </View>
               ))
             : null}
@@ -2875,13 +2872,10 @@ function ScopedActionList({
           {kind === "vip"
             ? visibleItems.map((s, i) => (
                 <View key={s.id ?? s.userId ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-                  <Text style={[styles.rowTitle, { color: surface.text }]}>
-                    {s.userName || s.email || `User ${s.userId}`} · {s.plan || s.status || "VIP"}
-                  </Text>
-                  <Text style={styles.meta}>
-                    {s.status || "—"} · ends {formatWhen(s.endsAt || s.expiresAt)}
-                  </Text>
-                  {isSuperAdmin ? (
+                  <PreviewRow media={<Avatar name={s.userName || s.email || "?"} uri={s.avatar} size={48} />} title={s.userName || s.email || `#${s.userId}`}
+                    meta={`${ph("Plan")} · ${humanize(s.plan || "VIP")}${s.amountUsd != null ? ` · ${amountText(s.amountUsd, "USD")}` : ""}`} status={s.status} />
+                  {!!(s.endsAt || s.expiresAt) && <Text style={styles.meta}>{ph("Ends")} · {formatWhen(s.endsAt || s.expiresAt)}</Text>}
+                  {isSuperAdmin && s.userId && ["active", "grace_period"].includes(s.status) ? (
                     <View style={styles.actions}>
                       <ActionChip
                         label="Revoke"
@@ -2890,7 +2884,7 @@ function ScopedActionList({
                         onPress={() =>
                           void runAction(`vip-${s.userId ?? s.id}`, "/admin/subscriptions/revoke", {
                             body: { userId: s.userId ?? s.id },
-                            confirm: `Revoke VIP for ${s.email || s.userName}?`,
+                            confirm: ask("Revoke", s.userName || s.email),
                           })
                         }
                       />
@@ -2902,15 +2896,12 @@ function ScopedActionList({
 
           {kind === "rates" ? (
             <>
-              {visibleItems.map((row) => (
-                <View key={row.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-                  <Text style={styles.statLabel}>{row.label}</Text>
-                  <Text style={styles.statValue}>{String(row.value)}</Text>
-                </View>
-              ))}
+              <View style={styles.grid}>
+                {visibleItems.map((row) => <ModuleMetric key={row.id} label={row.label} value={row.value} icon="repeat" />)}
+              </View>
               {isSuperAdmin ? (
                 <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-                  <Text style={[styles.rowTitle, { color: surface.text }]}>Update HTG rate</Text>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>{ph("Update HTG rate")}</Text>
                   <RatesCompose
                     busy={busyId === "rates"}
                     initialRate={extra?.rateHtgToUsd}
@@ -2922,10 +2913,10 @@ function ScopedActionList({
                           method: "POST",
                           body,
                         });
-                        Alert.alert("Saved", "FX display rates updated.");
+                        Alert.alert(ph("Saved"), ph("Action completed."));
                         await load("refresh");
                       } catch (e) {
-                        Alert.alert("Save failed", e instanceof Error ? e.message : "Try again");
+                        Alert.alert(ph("Action failed"), e instanceof Error ? e.message : ph("Try again"));
                       } finally {
                         setBusyId(null);
                       }
@@ -2939,12 +2930,11 @@ function ScopedActionList({
           {kind === "reports"
             ? visibleItems.map((r, i) => (
                 <View key={r.id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-                  <Text style={[styles.rowTitle, { color: surface.text }]}>
-                    {r.reason || r.type || `Report #${r.id}`} · {r.status || "open"}
-                  </Text>
-                  <Text style={styles.meta}>
-                    target {r.targetType || "—"} #{r.targetId ?? "—"} · {formatWhen(r.createdAt)}
-                  </Text>
+                  <PreviewRow media={r.targetType === "user" ? <Avatar name={r.targetName || "?"} uri={r.targetImage} size={52} /> : <Thumb uri={r.targetImage} size={52} icon="flag" />}
+                    title={r.targetName || `${humanize(r.targetType) || "—"} #${r.targetId ?? "—"}`}
+                    meta={`#${r.id} · ${humanize(r.targetType)} · ${formatWhen(r.createdAt)}`} status={r.status} />
+                  {!!r.reason && <Text style={{ color: surface.text, fontSize: 14, lineHeight: 20 }}>{r.reason}</Text>}
+                  <Person name={r.reporterName} avatar={r.reporterAvatar} role={ph("Reported by")} />
                   {r.status === "pending" && <View style={styles.actions}>
                     <ActionChip
                       label="Dismiss"
@@ -3262,7 +3252,7 @@ function ScopedActionList({
                   <TileIcon name="credit-card" />
                   <View style={{ flex: 1 }}>
                     <Text style={styles.rowTitle}>{humanize(b.paymentMethod) || "—"}</Text>
-                    <Text style={styles.meta}>{b.count ?? 0} {ph("payments")}</Text>
+                    <Text style={styles.meta}>{ph("Payments")} · {b.count ?? 0}</Text>
                   </View>
                   <View style={{ alignItems: "flex-end", gap: 4 }}>
                     <Text style={styles.rowTitle}>{amountText(b.amountSum ?? 0, b.currency || "USD")}</Text>

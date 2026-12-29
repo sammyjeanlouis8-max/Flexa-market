@@ -540,7 +540,7 @@ router.get("/admin/stripe-transactions", requireSuperAdmin, async (req, res): Pr
       tx: transactionsTable,
       buyer: { id: usersTable.id, name: usersTable.name, email: usersTable.email, avatar: usersTable.avatar },
       seller: { id: sellerUsersTable.id, name: sellerUsersTable.name, email: sellerUsersTable.email, avatar: sellerUsersTable.avatar },
-      listing: { id: listingsTable.id, title: listingsTable.title, status: listingsTable.status, image: sql<string | null>`${listingsTable.images}[1]` },
+      listing: { id: listingsTable.id, title: listingsTable.title, status: listingsTable.status },
     })
       .from(transactionsTable)
       .leftJoin(usersTable, eq(transactionsTable.userId, usersTable.id))
@@ -554,10 +554,13 @@ router.get("/admin/stripe-transactions", requireSuperAdmin, async (req, res): Pr
     const ledgers = ids.length
       ? await db.select().from(stripeRefundLedgerTable).where(inArray(stripeRefundLedgerTable.transactionId, ids))
       : [];
+    const { listingPreviews } = await import("../lib/adminPreviews");
+    const products = await listingPreviews(rows.map(row => row.listing?.id));
     const items = rows.map(row => {
       const refunded = ledgers.filter(r => r.transactionId === row.tx.id && r.providerStatus === "succeeded")
         .reduce((sum, r) => sum + r.amountCents, 0);
-      return summary(row.tx, row.buyer, row.seller, row.listing, refunded);
+      const listing = row.listing ? { ...row.listing, image: products.get(row.listing.id)?.thumbnail ?? null } : null;
+      return summary(row.tx, row.buyer, row.seller, listing, refunded);
     });
     const grossCents = Number(metricsRow?.grossCents ?? 0);
     const successfulCents = Number(metricsRow?.successfulCents ?? 0);

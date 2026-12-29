@@ -207,6 +207,7 @@ const phrases: Record<string, [string, string, string]> = {
   Reopen: ["Relouvri", "Rouvrir", "Reabrir"],
   "No messages yet.": ["Poko gen mesaj.", "Aucun message.", "Aún no hay mensajes."],
   "Write a reply…": ["Ekri yon repons…", "Écrire une réponse…", "Escribe una respuesta…"],
+  Payments: ["Peman", "Paiements", "Pagos"],
   "Team member": ["Manm ekip", "Membre de l’équipe", "Miembro del equipo"],
 };
 

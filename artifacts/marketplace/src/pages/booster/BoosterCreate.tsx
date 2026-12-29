@@ -309,6 +309,7 @@ export default function BoosterCreate() {
       const url = await startVideoUpload(file, token, {
         ownerId: user.id,
         purpose: "boost",
+        durationSeconds: probe.duration,
         returnPath: typeof window !== "undefined" ? `${window.location.pathname}${window.location.search}` : undefined,
         onProgress: setUploadPercent,
       });

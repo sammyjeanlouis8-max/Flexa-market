@@ -18,7 +18,9 @@ jobs:
   iphone-smoke:
     name: iPhone simulator guest launch
     # Expo SDK 54 uses Xcode 26.0; RN 0.81 fmt cannot compile with Xcode 26.4+.
-    runs-on: macos-15
+    # Standard Intel pool avoids the hosted macOS ARM64 capacity bottleneck.
+    # The simulator build uses the runner's native architecture (uname -m).
+    runs-on: macos-15-intel
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4

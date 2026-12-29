@@ -1,0 +1,86 @@
+name: Dependency security verification
+
+# Read-only QA for dependency changes. No production credentials or deployment.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'package.json'
+      - '**/package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - '.github/workflows/dependency-security-verification.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  api-full-and-audit:
+    name: Full API suite and production dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+      - name: Install locked workspace
+        run: pnpm install --frozen-lockfile
+      - name: Build workspace declarations
+        run: pnpm run typecheck:libs
+      - name: Verify local media tools
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+          ffmpeg -version
+          ffprobe -version
+      - name: API typecheck
+        run: pnpm --filter @workspace/api-server run typecheck
+      - name: Full API Vitest suite (isolated; no production credentials)
+        working-directory: artifacts/api-server
+        run: pnpm exec vitest run
+      - name: Production dependency audit
+        if: always()
+        shell: bash
+        run: |
+          set +e
+          pnpm audit --prod --json > "$RUNNER_TEMP/flexa-production-audit.json"
+          audit_status=$?
+          set -e
+          node - "$RUNNER_TEMP/flexa-production-audit.json" <<'NODE'
+          const fs = require('node:fs');
+          const report = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+          if (report.error || !report.metadata) {
+            console.error('Audit registry response is incomplete or failed.');
+            process.exit(1);
+          }
+          console.log('Audit vulnerability totals:', JSON.stringify(report.metadata.vulnerabilities));
+          const advisories = Object.values(report.advisories || {});
+          for (const a of advisories) {
+            console.log(JSON.stringify({
+              module: a.module_name,
+              severity: a.severity,
+              vulnerable: a.vulnerable_versions,
+              patched: a.patched_versions,
+              advisory: a.url,
+              paths: (a.findings || []).flatMap(f => f.paths || []).slice(0, 4),
+            }));
+          }
+          NODE
+          exit "$audit_status"
+      - name: Preserve dependency audit evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: production-dependency-audit
+          path: ${{ runner.temp }}/flexa-production-audit.json
+          if-no-files-found: error
+          retention-days: 7

@@ -21,7 +21,7 @@ import { isDomesticHaitiPinDelivery } from "../lib/deliveryConfirmationPolicy";
 import { getStripeClient } from "../lib/stripeClient";
 import { requireActiveStripeDestination } from "../lib/usSellerPayoutPolicy";
 import { requireNewSalePayout, NEW_SALE_PAYOUT_ERROR } from "../lib/newSalePayoutPolicy";
-import { sellerSettlementUsd, sellerTransferParams, matchingSellerTransfer, escrowTransferIdempotencyKey, resolveSettlementRoute } from "../lib/escrowSettlement";
+import { sellerSettlementUsd, sellerTransferParams, matchingSellerTransfer, escrowTransferIdempotencyKey, resolveSettlementRoute, withVerifiedSellerTransferSource } from "../lib/escrowSettlement";
 import {
   getDefaultCommissionRate, setDefaultCommissionRate,
   getMoncashRate, setMoncashRate, getStripeRate, setStripeRate,
@@ -320,9 +320,18 @@ export async function releaseEscrow(
       const stripe = await getStripeClient();
       const params = sellerTransferParams(txId, sellerRecord!.stripeAccountId!, sellerEarnings);
       const existing = await stripe.transfers.list({ transfer_group: params.transfer_group, limit: 2 });
-      stripeTransferId = matchingSellerTransfer(existing.data, params) ?? (await stripe.transfers.create(
-        params, { idempotencyKey: escrowTransferIdempotencyKey(txId) },
-      )).id;
+      stripeTransferId = matchingSellerTransfer(existing.data, params);
+      if (!stripeTransferId) {
+        // Legacy verification may have repaired the saved PaymentIntent above.
+        const [source] = await db.select({ paymentIntentId: transactionsTable.stripePaymentIntentId })
+          .from(transactionsTable).where(eq(transactionsTable.id, txId));
+        const sourced = await withVerifiedSellerTransferSource(
+          stripe, params, source?.paymentIntentId, Math.round((tx.buyerTotal ?? tx.amount) * 100),
+        );
+        stripeTransferId = (await stripe.transfers.create(
+          sourced, { idempotencyKey: escrowTransferIdempotencyKey(txId) },
+        )).id;
+      }
     } catch (err: any) {
       await db.update(transactionsTable)
         .set({ settlementStatus: "failed", settlementError: String(err?.message ?? err).slice(0, 500) })

@@ -32,6 +32,7 @@ export interface VideoUploadJob {
 }
 interface StoredJob extends VideoUploadJob {
   contentType: string;
+  durationSeconds?: number;
   uploadId?: string;
   nativeStarted?: boolean;
 }
@@ -187,6 +188,8 @@ async function execute(job: StoredJob, signal: AbortSignal) {
         totalBytes: job.totalBytes,
         contentType: job.contentType,
         purpose: job.purpose,
+        ...(typeof job.durationSeconds === "number" && Number.isFinite(job.durationSeconds) && job.durationSeconds > 0
+          ? { durationSeconds: job.durationSeconds } : {}),
       }),
     }, signal);
     const session = await response.json();
@@ -383,6 +386,8 @@ export function setVideoUploadIdentity(ownerId: number | null, token: string | n
 export async function startVideoUpload(file: File, token: string | null | undefined, options: {
   ownerId: number;
   purpose: VideoUploadPurpose;
+  /** Optional browser metadata; the server still verifies the original file. */
+  durationSeconds?: number;
   onProgress?: (percent: number) => void;
   /** Route to restore when the user continues from the upload manager. */
   returnPath?: string;
@@ -404,7 +409,9 @@ export async function startVideoUpload(file: File, token: string | null | undefi
       : `vu_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
   const job: StoredJob = { id: jobId, ownerId: options.ownerId, purpose: options.purpose,
     fileName: file.name, totalBytes: file.size, progress: 0, state: "queued",
-    native: hasNativeVideoUpload(), contentType, updatedAt: Date.now(), returnPath };
+    native: hasNativeVideoUpload(), contentType, updatedAt: Date.now(), returnPath,
+    ...(typeof options.durationSeconds === "number" && Number.isFinite(options.durationSeconds) && options.durationSeconds > 0
+      ? { durationSeconds: options.durationSeconds } : {}) };
   const startGeneration = generation;
   try {
     await saveNewVideoJob(job, file);

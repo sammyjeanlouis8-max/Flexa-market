@@ -14,6 +14,10 @@ import {
 import * as Picker from "expo-image-picker";
 import * as Location from "expo-location";
 import { manipulateAsync, SaveFormat } from "expo-image-manipulator";
+const light = { card: "white", border: "#d4e3dc", title: "#13382e", text: "#354e46", input: "#10352a", inputBorder: "#a7bdb4", hint: "#516760", button: "#e2f5ec", buttonText: "#064932" };
+const dark: typeof light = { card: "#111827", border: "#1F2937", title: "#F8FAFC", text: "#CBD5E1", input: "#F8FAFC", inputBorder: "#374151", hint: "#94A3B8", button: "#14392F", buttonText: "#83E6B3" };
+// Only the admin console supports dark mode. Order screens keep the light card.
+const Tone = createContext(light);
 function focusOn(f: () => void) {
   const sub = AppState.addEventListener("change", (s) => {
     if (s === "active") f();
@@ -32,13 +36,14 @@ function Popup({ children, close }: Props & { close: () => void }) {
   );
 }
 function Panel({ children }: Props) {
+  const c = useContext(Tone);
   return (
     <View
       style={{
         padding: 16,
         gap: 12,
-        backgroundColor: "white",
-        borderColor: "#d4e3dc",
+        backgroundColor: c.card,
+        borderColor: c.border,
         borderRadius: 20,
         borderWidth: 1,
         marginVertical: 8,
@@ -49,15 +54,17 @@ function Panel({ children }: Props) {
   );
 }
 function Heading({ children }: Props) {
+  const c = useContext(Tone);
   return (
-    <Text style={{ fontSize: 18, fontWeight: "700", color: "#13382e" }}>
+    <Text style={{ fontSize: 18, fontWeight: "700", color: c.title }}>
       {children}
     </Text>
   );
 }
 function Line({ children }: Props) {
+  const c = useContext(Tone);
   return (
-    <Text style={{ fontSize: 15, lineHeight: 22, color: "#354e46" }}>
+    <Text style={{ fontSize: 15, lineHeight: 22, color: c.text }}>
       {children}
     </Text>
   );
@@ -79,6 +86,7 @@ function Photo({ uri }: { uri: string }) {
   );
 }
 function Field({ hint, value, change, limit }: Input) {
+  const c = useContext(Tone);
   return (
     <TextInput
       value={value}
@@ -86,19 +94,20 @@ function Field({ hint, value, change, limit }: Input) {
       maxLength={limit}
       accessibilityLabel={hint}
       placeholder={hint}
-      placeholderTextColor="#516760"
+      placeholderTextColor={c.hint}
       style={{
-        color: "#10352a",
+        color: c.input,
         padding: 12,
         borderRadius: 12,
         borderWidth: 1,
-        borderColor: "#a7bdb4",
+        borderColor: c.inputBorder,
         minHeight: 48,
       }}
     />
   );
 }
 function Button({ label, on, off, selected }: Choice) {
+  const c = useContext(Tone);
   const tr = useScreenText();
   return (
     <Pressable
@@ -110,14 +119,14 @@ function Button({ label, on, off, selected }: Choice) {
         borderRadius: 12,
         minHeight: 46,
         padding: 12,
-        backgroundColor: selected ? "#006747" : "#e2f5ec",
+        backgroundColor: selected ? "#006747" : c.button,
         opacity: off ? 0.5 : 1,
         justifyContent: "center",
       }}
     >
       <Text
         style={{
-          color: selected ? "white" : "#064932",
+          color: selected ? "white" : c.buttonText,
           fontWeight: "700",
           textAlign: "center",
         }}
@@ -157,7 +166,8 @@ async function capture() {
     )
   ).base64;
 }
-import React, { useState, useEffect, useRef, type ReactNode } from "react";
+import React, { createContext, useContext, useState, useEffect, useRef, type ReactNode } from "react";
+import { useTheme } from "@/context/ThemeContext";
 import { useScreenText } from "@/hooks/useScreenText";
 type Order = {
   id: number;
@@ -630,6 +640,7 @@ function Detail({
 }
 export function AdminHandoffs() {
   const tr = useScreenText();
+  const { isDark } = useTheme();
   const { token, user } = useAuth();
   const [items, set] = useState<
       { order_id: number; stage: string; claim?: string }[]
@@ -655,7 +666,7 @@ export function AdminHandoffs() {
     }
   }
   return (
-    <Panel>
+    <Tone.Provider value={isDark ? dark : light}><Panel>
       <Heading>{tr("Prèv livrezon machann yo")}</Heading>
       <Button label={tr("Chaje livrezon yo")} on={() => void view()} />
       {msg ? <Line>{msg}</Line> : null}
@@ -679,7 +690,7 @@ export function AdminHandoffs() {
           on={() => void view(items[items.length - 1]!.order_id)}
         />
       ) : null}
-    </Panel>
+    </Panel></Tone.Provider>
   );
 }
 export function HandoffInbox() {

@@ -8,10 +8,12 @@ import { useAuth } from "@/context/AuthContext";
 import { fetchInquiries, formatMoney } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 import { RetryError } from "@/components/RetryError";
+import { useScreenText } from "@/hooks/useScreenText";
 
 type Row = Awaited<ReturnType<typeof fetchInquiries>>[number] & { quotedUnitPrice?: number | null };
 
 export default function ClosedDealsScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
@@ -34,7 +36,7 @@ export default function ClosedDealsScreen() {
       }
       setRows([...map.values()].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))));
     } catch (e: any) {
-      setError(e?.message || "Failed to load closed deals");
+      setError(e?.message || tr("Could not load. Try again."));
     } finally {
       setLoading(false);
     }
@@ -50,13 +52,13 @@ export default function ClosedDealsScreen() {
         ) : error ? (
           <RetryError message={error} onRetry={() => load()} />
         ) : rows.length === 0 ? (
-          <Text style={styles.empty}>No closed deals yet.</Text>
+          <Text style={styles.empty}>{tr("No closed deals yet.")}</Text>
         ) : (
           <View style={styles.list}>
             {rows.map((r) => (
               <Pressable testID="auto-deals-670a6b76" key={r.id} style={styles.row} onPress={() => router.push(`/wholesale/inquiries/${r.id}`)}>
-                <Text style={styles.title} numberOfLines={1}>{r.productTitle || `Inquiry #${r.id}`}</Text>
-                <Text style={styles.meta}>Qty {r.qty} · Closed</Text>
+                <Text style={styles.title} numberOfLines={1}>{r.productTitle || tr("Inquiry #{0}", r.id)}</Text>
+                <Text style={styles.meta}>{tr("Qty")} {r.qty} {tr("· Closed")}</Text>
               </Pressable>
             ))}
           </View>

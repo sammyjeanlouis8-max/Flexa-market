@@ -7,8 +7,10 @@ import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { fetchSellerProfile, patchSellerProfile } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function SellerProfileScreen() {
+  const tr = useScreenText();
   const { token } = useAuth();
   const { t } = useLanguage();
   const [businessName, setBusinessName] = useState("");
@@ -34,7 +36,7 @@ export default function SellerProfileScreen() {
       setStatus(p.verificationStatus);
       setPlan(p.plan);
     } catch (e: any) {
-      setError(e?.message || "Failed to load profile");
+      setError(e?.message || tr("Could not load. Try again."));
     } finally {
       setLoading(false);
     }
@@ -59,7 +61,7 @@ export default function SellerProfileScreen() {
       );
       setOk(true);
     } catch (e: any) {
-      setError(e?.message || "Save failed");
+      setError(e?.message || tr("Save failed"));
     } finally {
       setSaving(false);
     }
@@ -78,17 +80,17 @@ export default function SellerProfileScreen() {
         ) : (
           <View style={styles.form}>
             {error ? <Text style={styles.error}>{error}</Text> : null}
-            {ok ? <Text style={styles.ok}>Saved.</Text> : null}
-            <Text style={styles.label}>Business name</Text>
+            {ok ? <Text style={styles.ok}>{tr("Saved.")}</Text> : null}
+            <Text style={styles.label}>{tr("Business name")}</Text>
             <TextInput style={styles.input} value={businessName} onChangeText={setBusinessName} placeholderTextColor={T.muted} />
-            <Text style={styles.label}>Bio</Text>
+            <Text style={styles.label}>{tr("Bio")}</Text>
             <TextInput style={[styles.input, { minHeight: 90 }]} value={bio} onChangeText={setBio} multiline placeholderTextColor={T.muted} />
-            <Text style={styles.label}>Phone</Text>
+            <Text style={styles.label}>{tr("Phone")}</Text>
             <TextInput style={styles.input} value={phone} onChangeText={setPhone} placeholderTextColor={T.muted} />
-            <Text style={styles.label}>Website</Text>
+            <Text style={styles.label}>{tr("Website")}</Text>
             <TextInput style={styles.input} value={website} onChangeText={setWebsite} autoCapitalize="none" placeholderTextColor={T.muted} />
             <Pressable testID="auto-profile-df76f501" style={styles.btn} onPress={() => void save()} disabled={saving}>
-              <Text style={styles.btnText}>{saving ? "Saving…" : "Save profile"}</Text>
+              <Text style={styles.btnText}>{saving ? tr("Saving…") : tr("Save profile")}</Text>
             </Pressable>
           </View>
         )}

@@ -27,9 +27,22 @@ test("every literal tr() text has a row", () => {
   const missing = [];
   for (const file of ["app", "components", "screens"].flatMap((d) => walk(path.join(root, d)))) {
     const s = fs.readFileSync(file, "utf8");
-    // FlexaControlShell also has its own tr() with short keys from controlCopy.
-    if (!s.includes("useScreenText") || file.endsWith("FlexaControlShell.tsx")) continue;
-    for (const m of s.matchAll(/\btr\(("(?:[^"\\]|\\.)*")/g)) {
+    if (!s.includes("useScreenText")) continue;
+    // These admin files also have a local tr() with short keys from controlDesign.
+    const local = /FlexaControlShell|SellerPayouts/.test(file);
+    for (const m of s.matchAll(/(?<!\.)\btr\(("(?:[^"\\]|\\.)*")/g)) {
+      const key = JSON.parse(m[1]);
+      if (!rows.has(key) && !(local && /^[a-z][A-Za-z-]*$/.test(key))) missing.push(`${path.relative(root, file)}: ${key}`);
+    }
+  }
+  assert.deepEqual(missing, []);
+});
+
+test("admin buttons and figures have translated labels", () => {
+  const missing = [];
+  for (const file of ["app/admin", "components/admin"].flatMap((d) => walk(path.join(root, d)))) {
+    const s = fs.readFileSync(file, "utf8");
+    for (const m of s.matchAll(/\blabel=("(?:[^"\\]|\\.)*")/g)) {
       const key = JSON.parse(m[1]);
       if (!rows.has(key)) missing.push(`${path.relative(root, file)}: ${key}`);
     }

@@ -400,7 +400,7 @@ export default function OrderDetailScreen() {
           <View style={styles.card}>
             <Text style={styles.section}>{t("market_payment")}</Text>
             <Text style={styles.line}>
-              {t("market_method")}: {order.paymentMethod === "wallet" ? "Card / Stripe" : order.paymentMethod ?? "—"}
+              {t("market_method")}: {order.paymentMethod === "wallet" ? tr("Card / Stripe") : order.paymentMethod ?? "—"}
             </Text>
             <Text style={styles.line}>
               {t("market_status")}: {order.paymentStatus ?? "—"}

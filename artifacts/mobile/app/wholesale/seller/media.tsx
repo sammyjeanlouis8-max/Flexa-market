@@ -31,7 +31,7 @@ export default function MediaLibraryScreen() {
       setPhotos(data.photos);
       setVideos(data.videos);
     } catch (e: any) {
-      setError(e?.message || "Failed to load media");
+      setError(e?.message || tr("Could not load. Try again."));
     } finally {
       setLoading(false);
     }
@@ -48,7 +48,7 @@ export default function MediaLibraryScreen() {
           <RetryError message={error} onRetry={() => load()} />
         ) : (
           <View style={styles.wrap}>
-            <Text style={styles.section}>Photos ({photos.length})</Text>
+            <Text style={styles.section}>{tr("Photos (")}{photos.length})</Text>
             <View style={styles.grid}>
               {photos.map((p, i) => (
                 <Pressable accessibilityRole="button" accessibilityLabel={tr("Edit product")} testID="auto-media-0f77873a" key={`${p.url}-${i}`} onPress={() => router.push(`/wholesale/seller/products/${p.productId}/edit`)}>
@@ -56,8 +56,8 @@ export default function MediaLibraryScreen() {
                 </Pressable>
               ))}
             </View>
-            {photos.length === 0 ? <Text style={styles.empty}>No product photos yet.</Text> : null}
-            <Text style={[styles.section, { marginTop: 16 }]}>Videos ({videos.length})</Text>
+            {photos.length === 0 ? <Text style={styles.empty}>{tr("No product photos yet.")}</Text> : null}
+            <Text style={[styles.section, { marginTop: 16 }]}>{tr("Videos (")}{videos.length})</Text>
             <View style={styles.grid}>
               {videos.map((v, i) => (
                 <Pressable accessibilityRole="button" accessibilityLabel={tr("Edit product")} testID="auto-media-44fae902"
@@ -69,7 +69,7 @@ export default function MediaLibraryScreen() {
                 </Pressable>
               ))}
             </View>
-            {videos.length === 0 ? <Text style={styles.empty}>No product videos yet.</Text> : null}
+            {videos.length === 0 ? <Text style={styles.empty}>{tr("No product videos yet.")}</Text> : null}
           </View>
         )}
       </WholesaleShell>

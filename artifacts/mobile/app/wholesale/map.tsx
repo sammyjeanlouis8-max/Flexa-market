@@ -41,7 +41,7 @@ export default function WholesaleMapScreen() {
     setError(null);
     try {
       if (!country) {
-        setError("Set your profile country to see warehouses on the map.");
+        setError(tr("Set your profile country to see warehouses on the map."));
         setRows([]);
         setPins([]);
         setLoading(false);
@@ -54,7 +54,7 @@ export default function WholesaleMapScreen() {
       setRows(list);
       setPins(mapPins);
     } catch (e: any) {
-      setError(e?.message || "Failed to load map depots");
+      setError(e?.message || tr("Could not load. Try again."));
     } finally {
       setLoading(false);
     }
@@ -114,7 +114,7 @@ export default function WholesaleMapScreen() {
     <WholesaleGate>
       <WholesaleShell
         title={t("wholesale_titleWarehouseMap") || "Warehouse map"}
-        subtitle={`Native depot map · ${country || "your country"}`}
+        subtitle={`Native depot map · ${country || tr("your country")}`}
         scroll
       >
         {loading ? (
@@ -123,14 +123,14 @@ export default function WholesaleMapScreen() {
           <RetryError message={error} onRetry={() => load()} />
         ) : rows.length === 0 ? (
           <Text style={styles.empty}>
-            No verified warehouses in {country || "your country"} yet.
+            {tr("No verified warehouses in")} {country || tr("your country")} yet.
           </Text>
         ) : (
           <View style={styles.wrap}>
             <View style={styles.mapPlane} testID="wholesale-native-map">
-              <Text style={styles.mapTitle}>Depot coverage</Text>
+              <Text style={styles.mapTitle}>{tr("Depot coverage")}</Text>
               <Text style={styles.mapMeta}>
-                {pins.length} map pins
+                {pins.length} {tr("map pins")}
                 {gpsCount > 0 || approxCount > 0
                   ? ` · ${gpsCount} GPS · ${approxCount} city area`
                   : ""}
@@ -164,12 +164,12 @@ export default function WholesaleMapScreen() {
                     })}
                   </View>
                   <Pressable testID="auto-map-fc27f282" style={styles.openAll} onPress={openAll}>
-                    <Text style={styles.openAllText}>Open region in Maps</Text>
+                    <Text style={styles.openAllText}>{tr("Open region in Maps")}</Text>
                   </Pressable>
                 </>
               ) : (
                 <Text style={styles.mapMeta}>
-                  No map coordinates for these depots yet.
+                  {tr("No map coordinates for these depots yet.")}
                 </Text>
               )}
             </View>
@@ -192,13 +192,13 @@ export default function WholesaleMapScreen() {
                         ? `${pin.latitude.toFixed(3)}, ${pin.longitude.toFixed(3)}${
                             pin.approximate ? " · city area" : ""
                           } · Open in Maps`
-                        : "Address directions · Open in Maps"}
+                        : tr("Address directions · Open in Maps")}
                     </Text>
                     <Pressable
                       testID="auto-map-7625c264"
                       onPress={() => router.push(`/wholesale/stores/${w.sellerId}`)}
                     >
-                      <Text style={styles.link}>View store</Text>
+                      <Text style={styles.link}>{tr("View store")}</Text>
                     </Pressable>
                   </Pressable>
                 );

@@ -7,8 +7,10 @@ import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { fetchInquiry, formatMoney, patchInquiry, type WholesaleInquiryDetail } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function InquiryDetailsScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { id } = useLocalSearchParams<{ id: string }>();
   const inquiryId = Number(id);
@@ -29,7 +31,7 @@ export default function InquiryDetailsScreen() {
       setInquiry(row);
       if (row.quotedUnitPrice != null) setQuote(String(row.quotedUnitPrice));
     } catch (e: any) {
-      setError(e?.message || "Failed to load inquiry");
+      setError(e?.message || tr("Could not load. Try again."));
     } finally {
       setLoading(false);
     }
@@ -43,7 +45,7 @@ export default function InquiryDetailsScreen() {
     if (!token || !inquiry) return;
     const price = Number(quote);
     if (!Number.isFinite(price) || price <= 0) {
-      setError("Enter a valid quote price");
+      setError(tr("Enter a valid quote price"));
       return;
     }
     setSaving(true);
@@ -52,7 +54,7 @@ export default function InquiryDetailsScreen() {
       const updated = await patchInquiry(inquiry.id, { quotedUnitPrice: price, status: "quoted" }, { token });
       setInquiry({ ...inquiry, ...updated });
     } catch (e: any) {
-      setError(e?.message || "Quote failed");
+      setError(e?.message || tr("Quote failed"));
     } finally {
       setSaving(false);
     }
@@ -65,7 +67,7 @@ export default function InquiryDetailsScreen() {
       const updated = await patchInquiry(inquiry.id, { status: "closed" }, { token });
       setInquiry({ ...inquiry, ...updated });
     } catch (e: any) {
-      setError(e?.message || "Could not close");
+      setError(e?.message || tr("Could not close"));
     } finally {
       setSaving(false);
     }
@@ -82,16 +84,16 @@ export default function InquiryDetailsScreen() {
         ) : error && !inquiry ? (
           <Text style={styles.error}>{error}</Text>
         ) : !inquiry ? (
-          <Text style={styles.empty}>Inquiry not found.</Text>
+          <Text style={styles.empty}>{tr("Inquiry not found.")}</Text>
         ) : (
           <View style={styles.card}>
-            <Text style={styles.title}>{inquiry.product?.title || "Product"}</Text>
-            <Text style={styles.meta}>Qty {inquiry.qty} · Status {inquiry.status}</Text>
-            <Text style={styles.meta}>Buyer: {inquiry.buyer?.name || inquiry.buyerId}</Text>
-            <Text style={styles.meta}>Seller: {inquiry.seller?.name || inquiry.sellerId}</Text>
+            <Text style={styles.title}>{inquiry.product?.title || tr("Product")}</Text>
+            <Text style={styles.meta}>{tr("Qty")} {inquiry.qty} {tr("· Status")} {inquiry.status}</Text>
+            <Text style={styles.meta}>{tr("Buyer:")} {inquiry.buyer?.name || inquiry.buyerId}</Text>
+            <Text style={styles.meta}>{tr("Seller:")} {inquiry.seller?.name || inquiry.sellerId}</Text>
             {inquiry.quotedUnitPrice != null ? (
               <Text style={styles.quote}>
-                Quote {formatMoney(inquiry.quotedUnitPrice)} × {inquiry.qty} ={" "}
+                {tr("Quote")} {formatMoney(inquiry.quotedUnitPrice)} × {inquiry.qty} ={" "}
                 {formatMoney(inquiry.quotedUnitPrice * inquiry.qty)}
               </Text>
             ) : null}
@@ -103,28 +105,28 @@ export default function InquiryDetailsScreen() {
                   value={quote}
                   onChangeText={setQuote}
                   keyboardType="decimal-pad"
-                  placeholder="Quoted unit price"
+                  placeholder={tr("Quoted unit price")}
                   placeholderTextColor={T.muted}
                   style={styles.input}
                 />
                 <Pressable testID="auto-id-8fefe639" style={styles.btn} onPress={() => void onQuote()} disabled={saving}>
-                  <Text style={styles.btnText}>Send quote</Text>
+                  <Text style={styles.btnText}>{tr("Send quote")}</Text>
                 </Pressable>
               </View>
             ) : null}
             {inquiry.status !== "closed" ? (
               <Pressable testID="auto-id-52e0043c" style={[styles.btn, styles.secondary]} onPress={() => void onClose()} disabled={saving}>
-                <Text style={[styles.btnText, { color: T.accent }]}>Mark closed</Text>
+                <Text style={[styles.btnText, { color: T.accent }]}>{tr("Mark closed")}</Text>
               </Pressable>
             ) : null}
             {inquiry.conversationId ? (
               <Pressable testID="auto-id-ec1dcfff" style={styles.link} onPress={() => router.push(`/chat/${inquiry.conversationId}`)}>
-                <Text style={styles.linkText}>Open chat</Text>
+                <Text style={styles.linkText}>{tr("Open chat")}</Text>
               </Pressable>
             ) : null}
             {inquiry.productId ? (
               <Pressable testID="auto-id-e10db9ea" style={styles.link} onPress={() => router.push(`/wholesale/products/${inquiry.productId}`)}>
-                <Text style={styles.linkText}>View product</Text>
+                <Text style={styles.linkText}>{tr("View product")}</Text>
               </Pressable>
             ) : null}
           </View>

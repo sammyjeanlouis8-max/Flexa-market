@@ -8,8 +8,10 @@ import { useAuth } from "@/context/AuthContext";
 import { fetchWholesaleProducts, formatMoney, type WholesaleProduct } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 import { RetryError } from "@/components/RetryError";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function VolumePricingScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
@@ -25,7 +27,7 @@ export default function VolumePricingScreen() {
       const products = await fetchWholesaleProducts({ mine: true, limit: 50 }, { token });
       setRows(products.filter((p) => (p.tiers?.length || 0) > 0 || p.status !== "archived"));
     } catch (e: any) {
-      setError(e?.message || "Failed to load volume pricing");
+      setError(e?.message || tr("Could not load. Try again."));
     } finally {
       setLoading(false);
     }
@@ -41,15 +43,15 @@ export default function VolumePricingScreen() {
         ) : error ? (
           <RetryError message={error} onRetry={() => load()} />
         ) : rows.length === 0 ? (
-          <Text style={styles.empty}>No products yet. Add volume tiers when creating or editing a product.</Text>
+          <Text style={styles.empty}>{tr("No products yet. Add volume tiers when creating or editing a product.")}</Text>
         ) : (
           <View style={styles.list}>
             {rows.map((p) => (
               <Pressable testID="auto-tiers-a59c6900" key={p.id} style={styles.row} onPress={() => router.push(`/wholesale/seller/products/${p.id}/edit`)}>
                 <Text style={styles.title} numberOfLines={1}>{p.title}</Text>
-                <Text style={styles.meta}>Base {formatMoney(p.unitPrice, p.currency)}</Text>
+                <Text style={styles.meta}>{tr("Base")} {formatMoney(p.unitPrice, p.currency)}</Text>
                 {(p.tiers || []).length === 0 ? (
-                  <Text style={styles.meta}>No tiers — tap to edit</Text>
+                  <Text style={styles.meta}>{tr("No tiers — tap to edit")}</Text>
                 ) : (
                   (p.tiers || []).map((t, i) => (
                     <Text key={i} style={styles.meta}>

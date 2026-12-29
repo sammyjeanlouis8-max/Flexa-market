@@ -24,8 +24,10 @@ import {
   type DigitalOrderFile,
 } from "@/lib/digitalServicesApi";
 import { servicesTheme as T } from "@/lib/servicesTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function DigitalOrderDetailScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token, user } = useAuth();
   const router = useRouter();
@@ -56,7 +58,7 @@ export default function DigitalOrderDetailScreen() {
   useEffect(() => {
     setLoading(true);
     void load()
-      .catch((e: any) => setError(e?.message || "Order not found"))
+      .catch((e: any) => setError(e?.message || tr("Order not found")))
       .finally(() => setLoading(false));
   }, [load]);
 
@@ -85,7 +87,7 @@ export default function DigitalOrderDetailScreen() {
       setDeliveryUrls([]);
       await load();
     } catch (e: any) {
-      setError(e?.message || "Deliver failed");
+      setError(e?.message || tr("Deliver failed"));
     } finally {
       setBusy(false);
     }
@@ -98,7 +100,7 @@ export default function DigitalOrderDetailScreen() {
       await patchDigitalOrder(orderId, { status: "completed" }, { token });
       await load();
     } catch (e: any) {
-      Alert.alert(t("common_error") || "Error", e?.message || "Failed");
+      Alert.alert(t("common_error") || "Error", e?.message || tr("Failed"));
     } finally {
       setBusy(false);
     }
@@ -116,11 +118,11 @@ export default function DigitalOrderDetailScreen() {
         {loading ? (
           <ActivityIndicator color={T.accent} style={{ marginTop: 24 }} />
         ) : error || !order ? (
-          <Text style={styles.err}>{error || "Not found"}</Text>
+          <Text style={styles.err}>{error || tr("Not found")}</Text>
         ) : (
           <>
             <Text style={styles.title}>
-              {order.listing_title || order.listingTitle || `Order #${order.id}`}
+              {order.listing_title || order.listingTitle || tr("Order #{0}", order.id)}
             </Text>
             <Text style={styles.meta}>
               #{order.id} · {order.status} ·{" "}
@@ -144,7 +146,7 @@ export default function DigitalOrderDetailScreen() {
                 <View key={f.id} style={styles.fileRow}>
                   <Feather name="file" size={16} color={T.green} />
                   <Text style={styles.fileName} numberOfLines={1}>
-                    {f.fileName || f.file_name || `File ${f.id}`}
+                    {f.fileName || f.file_name || tr("File {0}", f.id)}
                   </Text>
                   {f.downloadUrl ? (
                     <Pressable onPress={() => void Linking.openURL(f.downloadUrl!)}>

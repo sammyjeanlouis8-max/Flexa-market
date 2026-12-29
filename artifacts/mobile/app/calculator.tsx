@@ -99,7 +99,7 @@ export default function CalculatorScreen() {
             ? e.message
             : e instanceof Error
               ? e.message
-              : "Calculator unavailable";
+              : tr("Calculator unavailable");
         setError(msg);
         setMessages((prev) => [
           ...prev,

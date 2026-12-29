@@ -19,8 +19,10 @@ import {
 } from "@/lib/autopartsApi";
 import { reportContent } from "@/lib/engagementApi";
 import { autopartsTheme as T } from "@/lib/autopartsTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function AutopartsCenterReviewsScreen() {
+  const tr = useScreenText();
   const { storeId } = useLocalSearchParams<{ storeId?: string }>();
   const { t } = useLanguage();
   const { token } = useAuth();
@@ -39,7 +41,7 @@ export default function AutopartsCenterReviewsScreen() {
   useEffect(() => {
     load()
       .then(() => setError(null))
-      .catch((e) => setError(e?.message || "Error"))
+      .catch((e) => setError(e?.message || tr("Error")))
       .finally(() => setLoading(false));
   }, [storeId, token]);
 
@@ -51,7 +53,7 @@ export default function AutopartsCenterReviewsScreen() {
       await replyToAutopartsReview(id, text, { token });
       await load();
     } catch (e: any) {
-      setError(e?.message || "Reply failed");
+      setError(e?.message || tr("Reply failed"));
     } finally {
       setBusy(null);
     }
@@ -101,7 +103,7 @@ export default function AutopartsCenterReviewsScreen() {
                               .catch((e: unknown) =>
                                 Alert.alert(
                                   t("autoparts_reportFailed") || "Report failed",
-                                  e instanceof Error ? e.message : "Try again",
+                                  e instanceof Error ? e.message : tr("Try again"),
                                 ),
                               ),
                         },

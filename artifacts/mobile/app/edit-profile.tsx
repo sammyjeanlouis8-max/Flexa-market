@@ -75,7 +75,7 @@ export default function EditProfileScreen() {
     if (!token) return;
     const targetPhone = (phone.trim() || user?.phone || "").trim();
     if (targetPhone.replace(/\D/g, "").length < 8) {
-      Alert.alert("Phone", "Ajoute yon nimewo telefòn valid anvan.");
+      Alert.alert(tr("Phone"), tr("Ajoute yon nimewo telefòn valid anvan."));
       return;
     }
     setPhoneVerifyBusy(true);
@@ -93,14 +93,14 @@ export default function EditProfileScreen() {
       if (!res.ok) throw new Error(data.error || "Could not send code");
       if (data.alreadyVerified) {
         await refreshUser();
-        Alert.alert("Verified", "Telefòn ou deja verifye.");
+        Alert.alert(tr("Verified"), tr("Telefòn ou deja verifye."));
         return;
       }
       setPhoneMaskedEmail(typeof data.maskedEmail === "string" ? data.maskedEmail : null);
       setPhoneOtpSent(true);
-      Alert.alert("Code sent", `Nou voye yon kòd nan email ${data.maskedEmail || "ou"}.`);
+      Alert.alert(tr("Code sent"), tr("Nou voye yon kòd nan email {0}.", data.maskedEmail || "ou"));
     } catch (e) {
-      Alert.alert("Error", e instanceof Error ? e.message : "Could not send code");
+      Alert.alert(tr("Error"), e instanceof Error ? e.message : tr("Could not send code"));
     } finally {
       setPhoneVerifyBusy(false);
     }
@@ -115,7 +115,7 @@ export default function EditProfileScreen() {
 
   const confirmPhoneVerifyEmail = async () => {
     if (!token || phoneOtp.trim().length < 4) {
-      Alert.alert("Code", "Antre kòd 6 chif la.");
+      Alert.alert(tr("Code"), tr("Antre kòd 6 chif la."));
       return;
     }
     setPhoneVerifyBusy(true);
@@ -134,9 +134,9 @@ export default function EditProfileScreen() {
       await refreshUser();
       setPhoneOtp("");
       setPhoneOtpSent(false);
-      Alert.alert("Verified", "Telefòn ou verifye pa email.");
+      Alert.alert(tr("Verified"), tr("Telefòn ou verifye pa email."));
     } catch (e) {
-      Alert.alert("Error", e instanceof Error ? e.message : "Could not verify");
+      Alert.alert(tr("Error"), e instanceof Error ? e.message : tr("Could not verify"));
     } finally {
       setPhoneVerifyBusy(false);
     }
@@ -161,7 +161,7 @@ export default function EditProfileScreen() {
       });
       setAvatar(url);
     } catch (e) {
-      Alert.alert("Upload failed", e instanceof Error ? e.message : "Could not upload");
+      Alert.alert(tr("Upload failed"), e instanceof Error ? e.message : tr("Could not upload"));
     } finally {
       setUploading(false);
     }
@@ -170,7 +170,7 @@ export default function EditProfileScreen() {
   const onSaveProfile = async () => {
     if (!token || !user) return;
     if (!name.trim() || name.trim().length < 2) {
-      Alert.alert("Name required", "Please enter your full name (at least 2 characters).");
+      Alert.alert(tr("Name required"), tr("Please enter your full name (at least 2 characters)."));
       return;
     }
     setSaving(true);
@@ -187,9 +187,9 @@ export default function EditProfileScreen() {
         { token },
       );
       await refreshUser();
-      Alert.alert("Saved", "Your profile was updated.");
+      Alert.alert(tr("Saved"), tr("Your profile was updated."));
     } catch (e) {
-      Alert.alert("Save failed", e instanceof Error ? e.message : "Could not save");
+      Alert.alert(tr("Save failed"), e instanceof Error ? e.message : tr("Could not save"));
     } finally {
       setSaving(false);
     }
@@ -209,11 +209,11 @@ export default function EditProfileScreen() {
   const onChangePassword = async () => {
     if (!token) return;
     if (newPassword.length < 8) {
-      Alert.alert("Password", "New password must be at least 8 characters.");
+      Alert.alert(tr("Password"), tr("New password must be at least 8 characters."));
       return;
     }
     if (newPassword !== confirmPassword) {
-      Alert.alert("Password", "New password and confirmation do not match.");
+      Alert.alert(tr("Password"), tr("New password and confirmation do not match."));
       return;
     }
     setPwdBusy(true);
@@ -224,9 +224,9 @@ export default function EditProfileScreen() {
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
-      Alert.alert("Password updated", "Use your new password next time you sign in.");
+      Alert.alert(tr("Password updated"), tr("Use your new password next time you sign in."));
     } catch (e) {
-      Alert.alert("Could not change password", e instanceof Error ? e.message : "Error");
+      Alert.alert(tr("Could not change password"), e instanceof Error ? e.message : tr("Error"));
     } finally {
       setPwdBusy(false);
     }
@@ -264,12 +264,12 @@ export default function EditProfileScreen() {
             )}
           </View>
         </Pressable>
-        <Text style={styles.hint}>Tap to change profile picture</Text>
+        <Text style={styles.hint}>{tr("Tap to change profile picture")}</Text>
 
-        <Text style={styles.section}>Profile information</Text>
-        <Field label="Full name" value={name} onChangeText={setName} />
+        <Text style={styles.section}>{tr("Profile information")}</Text>
+        <Field label={tr("Full name")} value={name} onChangeText={setName} />
         <Field
-          label="Phone"
+          label={tr("Phone")}
           value={phone}
           onChangeText={setPhone}
           keyboardType="phone-pad"
@@ -277,9 +277,9 @@ export default function EditProfileScreen() {
         />
         {user && !(user as { isPhoneVerified?: boolean }).isPhoneVerified ? (
           <View style={styles.verifyBox}>
-            <Text style={styles.verifyTitle}>Konfime telefòn pa email</Text>
+            <Text style={styles.verifyTitle}>{tr("Konfime telefòn pa email")}</Text>
             <Text style={styles.verifyHint}>
-              Si ou pa resevwa kòd SMS, nou ka voye kòd konfimasyon nan email kont ou.
+              {tr("Si ou pa resevwa kòd SMS, nou ka voye kòd konfimasyon nan email kont ou.")}
               {phoneMaskedEmail ? ` (${phoneMaskedEmail})` : ""}
             </Text>
             {phoneOtpSent ? (
@@ -301,11 +301,11 @@ export default function EditProfileScreen() {
                   {phoneVerifyBusy ? (
                     <ActivityIndicator color="#fff" />
                   ) : (
-                    <Text style={styles.saveBtnText}>Verifye kòd</Text>
+                    <Text style={styles.saveBtnText}>{tr("Verifye kòd")}</Text>
                   )}
                 </Pressable>
                 <Pressable onPress={() => void requestPhoneVerifyEmail()} disabled={phoneVerifyBusy}>
-                  <Text style={styles.resendLink}>Voye kòd ankò</Text>
+                  <Text style={styles.resendLink}>{tr("Voye kòd ankò")}</Text>
                 </Pressable>
               </>
             ) : (
@@ -317,33 +317,33 @@ export default function EditProfileScreen() {
                 {phoneVerifyBusy ? (
                   <ActivityIndicator color="#0F172A" />
                 ) : (
-                  <Text style={styles.secondaryBtnText}>Voye kòd pa email</Text>
+                  <Text style={styles.secondaryBtnText}>{tr("Voye kòd pa email")}</Text>
                 )}
               </Pressable>
             )}
           </View>
         ) : null}
         <Field
-          label="Residential address / city"
+          label={tr("Residential address / city")}
           value={location}
           onChangeText={setLocation}
-          placeholder="City or neighborhood"
+          placeholder={tr("City or neighborhood")}
         />
         <Text style={styles.meta}>
-          Confidential — residential address is never used to decide where you can sell on Wholesale.
+          {tr("Confidential — residential address is never used to decide where you can sell on Wholesale.")}
         </Text>
         <Field
-          label="Bio"
+          label={tr("Bio")}
           value={bio}
           onChangeText={setBio}
           multiline
-          placeholder="Short bio"
+          placeholder={tr("Short bio")}
         />
         <Text style={styles.meta}>
-          Email: {user?.email ?? "—"} (change email on the website if needed)
+          {tr("Email:")} {user?.email ?? "—"} {tr("(change email on the website if needed)")}
         </Text>
         <Text style={styles.meta}>
-          Country: {user?.country ?? "—"} (account country is set at registration)
+          {tr("Country:")} {user?.country ?? "—"} {tr("(account country is set at registration)")}
         </Text>
 
         <Pressable testID="auto-edit-profile-f340587a"
@@ -354,11 +354,11 @@ export default function EditProfileScreen() {
           {saving ? (
             <ActivityIndicator color="#fff" />
           ) : (
-            <Text style={styles.saveBtnText}>Save changes</Text>
+            <Text style={styles.saveBtnText}>{tr("Save changes")}</Text>
           )}
         </Pressable>
 
-        <Text style={styles.section}>Language</Text>
+        <Text style={styles.section}>{tr("Language")}</Text>
         <View style={styles.langGrid}>
           {LANGUAGES.map((l) => (
             <Pressable testID="auto-edit-profile-33d38696"
@@ -374,23 +374,23 @@ export default function EditProfileScreen() {
           ))}
         </View>
 
-        <Text style={styles.section}>Account security</Text>
+        <Text style={styles.section}>{tr("Account security")}</Text>
         <Field
-          label="Current password"
+          label={tr("Current password")}
           value={currentPassword}
           onChangeText={setCurrentPassword}
           secureTextEntry
           autoCapitalize="none"
         />
         <Field
-          label="New password"
+          label={tr("New password")}
           value={newPassword}
           onChangeText={setNewPassword}
           secureTextEntry
           autoCapitalize="none"
         />
         <Field
-          label="Confirm new password"
+          label={tr("Confirm new password")}
           value={confirmPassword}
           onChangeText={setConfirmPassword}
           secureTextEntry
@@ -404,7 +404,7 @@ export default function EditProfileScreen() {
           {pwdBusy ? (
             <ActivityIndicator color="#0F172A" />
           ) : (
-            <Text style={styles.secondaryBtnText}>Update password</Text>
+            <Text style={styles.secondaryBtnText}>{tr("Update password")}</Text>
           )}
         </Pressable>
       </ScrollView>

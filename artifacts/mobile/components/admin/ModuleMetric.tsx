@@ -1,12 +1,15 @@
 import React from "react";
 import { Feather } from "@expo/vector-icons";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { useScreenText } from "@/hooks/useScreenText";
 import { TileIcon, useControlUI } from "./ControlUI";
 
-export function ModuleMetric({ label, value, icon = "grid", pending, onPress, testID }: {
+export function ModuleMetric({ label: rawLabel, value, icon = "grid", pending, onPress, testID }: {
   label: string; value: unknown; icon?: React.ComponentProps<typeof Feather>["name"]; pending?: boolean; onPress?: () => void; testID?: string;
 }) {
   const c = useControlUI();
+  const tr = useScreenText();
+  const label = tr(rawLabel);
   const display = typeof value === "number" || typeof value === "string" ? String(value) : "—";
   const content = <>
     <View style={styles.top}><TileIcon name={icon} amber={pending}/>{onPress && <Feather name="chevron-right" size={18} color={c.muted}/>}</View>
@@ -18,7 +21,7 @@ export function ModuleMetric({ label, value, icon = "grid", pending, onPress, te
     : <View testID={testID} style={style}>{content}</View>;
 }
 const styles=StyleSheet.create({
-  tile:{width:"48.5%",flexGrow:1,minHeight:108,borderRadius:14,borderWidth:1,padding:12,gap:6},
+  tile:{width:"47%",flexGrow:1,minHeight:108,borderRadius:14,borderWidth:1,padding:12,gap:6},
   top:{flexDirection:"row",justifyContent:"space-between",alignItems:"center"},
   label:{fontSize:12,fontWeight:"700"},value:{fontSize:25,fontWeight:"900"},
 });

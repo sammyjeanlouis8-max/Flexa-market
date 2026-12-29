@@ -29,6 +29,7 @@ import {
   type MusicAdBreakRequest,
 } from "@/lib/musicPlayer";
 import { musicTheme } from "@/lib/musicTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 function formatTime(ms: number) {
   const s = Math.floor(ms / 1000);
@@ -176,6 +177,7 @@ function MusicSponsoredBreakForeground({
   impressionRef: React.MutableRefObject<boolean>;
   onPosition: (ms: number) => void;
 }) {
+  const tr = useScreenText();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const videoRef = useRef<Video>(null);
@@ -238,7 +240,7 @@ function MusicSponsoredBreakForeground({
             onPlaybackStatusUpdate={onStatus}
             useNativeControls={false}
           />
-          <Text style={styles.badge}>Sponsored</Text>
+          <Text style={styles.badge}>{tr("Sponsored")}</Text>
           <LinearGradient
             colors={["transparent", "rgba(0,0,0,0.8)"]}
             style={styles.controlsGradient}
@@ -270,7 +272,7 @@ function MusicSponsoredBreakForeground({
           </View>
           <View style={styles.miniMeta}>
             <Text style={styles.advertiser} numberOfLines={1}>
-              {ad.listing.sellerName || "Sponsored"}
+              {ad.listing.sellerName || tr("Sponsored")}
             </Text>
             <Text style={styles.miniSub} numberOfLines={1}>
               {ad.listing.title}
@@ -283,7 +285,7 @@ function MusicSponsoredBreakForeground({
               accessibilityRole="button"
               testID="music-sponsored-cta"
             >
-              <Text style={styles.ctaText}>{ad.listing.boostCtaText || "View product"}</Text>
+              <Text style={styles.ctaText}>{ad.listing.boostCtaText || tr("View product")}</Text>
               <Feather name="external-link" size={14} color={musicTheme.charcoal} />
             </Pressable>
           ) : null}

@@ -40,6 +40,7 @@ type Thread = {
   ticketRef?: string;
   subject: string;
   status: string;
+  assignedAdminId?: number | null;
   priority?: string;
   category?: string;
   messages: Message[];
@@ -55,6 +56,7 @@ export default function AdminSupportTicketScreen() {
 function Ticket(){
   const tr = useScreenText();
   const styles=useStyles();
+  const ui=useControlUI();
   const { id } = useLocalSearchParams<{ id: string }>();
   const threadId = Number(id);
 
@@ -75,9 +77,9 @@ function Ticket(){
       setThread(data);
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not load ticket");
+      setError(e instanceof Error ? e.message : tr("Could not load. Try again."));
     }
-  }, [token, threadId]);
+  }, [token, threadId, tr]);
 
   useEffect(() => {
     if (token) void load();
@@ -95,7 +97,7 @@ function Ticket(){
       setDraft("");
       await load();
     } catch (e) {
-      Alert.alert("Send failed", e instanceof Error ? e.message : "Try again");
+      Alert.alert(tr("Send failed"), e instanceof Error ? e.message : tr("Try again"));
     } finally {
       setSending(false);
     }
@@ -106,10 +108,10 @@ function Ticket(){
     setBusy(true);
     try {
       await apiRequest(path, { token, method: "POST", body: body ?? {} });
-      Alert.alert(label, "Done.");
+      Alert.alert(label, tr("Action completed."));
       await load();
     } catch (e) {
-      Alert.alert(label, e instanceof Error ? e.message : "Action failed");
+      Alert.alert(label, e instanceof Error ? e.message : tr("Action failed"));
     } finally {
       setBusy(false);
     }
@@ -127,10 +129,10 @@ function Ticket(){
           <View style={styles.backBtn}><Feather name="message-square" size={20} color="#0C9761" /></View>
           <View style={{ flex: 1 }}>
             <Text style={styles.title} numberOfLines={1}>
-              {thread?.ticketRef || `Ticket #${threadId}`}
+              {thread?.ticketRef || tr("Ticket #{0}", threadId)}
             </Text>
             <Text style={styles.sub} numberOfLines={1}>
-              {thread?.subject || "Support case"} · {thread?.status || "—"}
+              {thread?.subject || tr("Support case")} · {ui.tr(thread?.status || "—")}
             </Text>
           </View>
         </View>
@@ -143,39 +145,41 @@ function Ticket(){
           <View style={styles.center}>
             <Text style={styles.error}>{error}</Text>
             <Pressable testID="auto-id-5a778130" onPress={() => void load()}>
-              <Text style={styles.retry}>Retry</Text>
+              <Text style={styles.retry}>{tr("Retry")}</Text>
             </Pressable>
           </View>
         ) : (
           <>
             <View style={styles.actions}>
+              {thread?.status !== "closed" ? <>
               <Pressable testID="auto-id-5a0c6bdb"
-                style={[styles.chip, !staffOk && styles.chipDisabled]}
-                disabled={!staffOk || busy}
+                style={[styles.chip, (!staffOk || thread?.assignedAdminId != null) && styles.chipDisabled]}
+                disabled={!staffOk || busy || thread?.assignedAdminId != null}
                 onPress={() =>
-                  void runStaffAction(`/support/threads/${threadId}/claim`, "Claim")
+                  void runStaffAction(`/support/threads/${threadId}/claim`, tr("Claim"))
                 }
               >
-                <Text style={styles.chipText}>Claim</Text>
+                <Text style={styles.chipText}>{tr("Claim")}</Text>
               </Pressable>
               <Pressable testID="auto-id-86dadc85"
                 style={[styles.chip, !staffOk && styles.chipDisabled]}
                 disabled={!staffOk || busy}
                 onPress={() =>
-                  void runStaffAction(`/support/threads/${threadId}/close`, "Close")
+                  void runStaffAction(`/support/threads/${threadId}/close`, tr("Close"))
                 }
               >
-                <Text style={styles.chipText}>Close</Text>
+                <Text style={styles.chipText}>{tr("Close")}</Text>
               </Pressable>
+              </> :
               <Pressable testID="auto-id-4e25ff76"
                 style={[styles.chip, !staffOk && styles.chipDisabled]}
                 disabled={!staffOk || busy}
                 onPress={() =>
-                  void runStaffAction(`/support/threads/${threadId}/reopen`, "Reopen")
+                  void runStaffAction(`/support/threads/${threadId}/reopen`, tr("Reopen"))
                 }
               >
-                <Text style={styles.chipText}>Reopen</Text>
-              </Pressable>
+                <Text style={styles.chipText}>{tr("Reopen")}</Text>
+              </Pressable>}
             </View>
 
             <FlatList
@@ -184,7 +188,7 @@ function Ticket(){
               keyExtractor={(m) => String(m.id)}
               contentContainerStyle={{ padding: 16, paddingBottom: 24 }}
               onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: true })}
-              ListEmptyComponent={<Text style={styles.muted}>No messages yet.</Text>}
+              ListEmptyComponent={<Text style={styles.muted}>{tr("No messages yet.")}</Text>}
               renderItem={({ item }) => (
                 <View
                   style={[
@@ -193,7 +197,7 @@ function Ticket(){
                   ]}
                 >
                   <Text style={styles.bubbleMeta}>
-                    {item.isAdminReply ? item.senderName || "Staff" : item.senderName || "Customer"}{" "}
+                    {item.isAdminReply ? item.senderName || tr("Staff") : item.senderName || tr("Customer")}{" "}
                     · {formatWhen(item.createdAt)}
                   </Text>
                   <Text style={styles.bubbleText}>{item.content}</Text>
@@ -206,7 +210,7 @@ function Ticket(){
                 style={styles.input}
                 value={draft}
                 onChangeText={setDraft}
-                placeholder="Reply as Flexa Control…"
+                placeholder={tr("Reply as Flexa Control…")}
                 placeholderTextColor="#94A3B8"
                 multiline
               />

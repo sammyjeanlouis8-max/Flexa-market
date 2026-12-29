@@ -1,3 +1,6 @@
+import { RetryError } from "@/components/RetryError";
+import { useAdminDialogs } from "@/components/admin/AdminDialogs";
+import { useScreenText } from "@/hooks/useScreenText";
 import { CatalogReviewButton } from "@/components/admin/CatalogReview";
 import { ControlSheet, Heading, SearchField } from "@/components/admin/ControlUI";
 import { ModuleMetric } from "@/components/admin/ModuleMetric";
@@ -37,6 +40,7 @@ import {
 type Dash = Record<string, number>;
 
 export default function AdminRestaurantsScreen() {
+  const tr = useScreenText();
   const styles=useStyles();
   const { t } = useLanguage();
   const { token } = useAuth();
@@ -92,7 +96,7 @@ export default function AdminRestaurantsScreen() {
       setPending(idv);
     } catch (e: any) {
       if(version!==revision.current)return;
-      setErr(e?.message || "Failed to load");
+      setErr(e?.message || tr("Failed to load"));
     }
   }, [token, isStaff, q, filter, countryFilter, categoryFilter,counterFilter]);
 
@@ -104,13 +108,16 @@ export default function AdminRestaurantsScreen() {
     }, [load]),
   );
 
+  const c = useControlUI();
+  const { confirm, askReason, closeReason, reasonSheet } = useAdminDialogs(!!busy);
   async function run(id: string, fn: () => Promise<unknown>) {
     setBusy(id);
     try {
       await fn();
+      closeReason();
       await load();
     } catch (e: any) {
-      Alert.alert("Error", e?.message || "Action failed");
+      Alert.alert(tr("Error"), e?.message || tr("Action failed"));
     } finally {
       setBusy(null);
     }
@@ -120,12 +127,13 @@ export default function AdminRestaurantsScreen() {
     return (
       <FlexaControlShell activeTab="more">
         <View style={styles.pad}>
-          <Text style={styles.title}>Super Admin only</Text>
+          <Text style={styles.title}>{tr("Super Admin only")}</Text>
         </View>
       </FlexaControlShell>
     );
   }
 
+  // ModuleMetric translates the label. Keep the original here: the actions below compare it.
   const counters = [
     { label: "Total", value: dash.totalRestaurants },
     { label: "Active", value: dash.active },
@@ -141,6 +149,7 @@ export default function AdminRestaurantsScreen() {
 
   return (
     <FlexaControlShell activeTab="more">
+      {reasonSheet}
       {records && <RestaurantRecords key={JSON.stringify([records,countryFilter])} kind={records} country={countryFilter==="all"?undefined:countryFilter} close={()=>setRecords(null)}/>}
       <FlatList
         data={rows}
@@ -151,20 +160,20 @@ export default function AdminRestaurantsScreen() {
             <Heading title={t("restaurant_adminManagement") || "Restaurant Management"}/>
             <CatalogReviewButton module="restaurant" country={countryFilter === "all" ? null : countryFilter} />
             <View style={styles.counterGrid}>
-              {counters.map((c) => (
-                <ModuleMetric key={c.label} label={c.label} value={c.value ?? "—"} pending={c.label==="ID pending"}
+              {counters.map((item) => (
+                <ModuleMetric key={item.label} label={item.label} value={item.value ?? "—"} pending={item.label==="ID pending"}
                   onPress={()=>{
-                    if(c.label==="Menu items"||c.label==="Reports"||c.label==="Orders"){
-                      setRecords(c.label==="Menu items"?"menu":c.label==="Orders"?"orders":"reports"); return;
+                    if(item.label==="Menu items"||item.label==="Reports"||item.label==="Orders"){
+                      setRecords(item.label==="Menu items"?"menu":item.label==="Orders"?"orders":"reports"); return;
                     }
                     setCategoryFilter("all");setQ("");
-                    setCounterFilter(c.label==="New 7d"?"recent":c.label==="ID OK"?"identity":c.label==="Rejected"?"rejected":null);
-                    setFilter(c.label==="Active"?"published":c.label==="ID pending"?"pending_identity":c.label==="Suspended"?"suspended":"all");
+                    setCounterFilter(item.label==="New 7d"?"recent":item.label==="ID OK"?"identity":item.label==="Rejected"?"rejected":null);
+                    setFilter(item.label==="Active"?"published":item.label==="ID pending"?"pending_identity":item.label==="Suspended"?"suspended":"all");
                   }}/>
               ))}
             </View>
 
-            <SearchField value={q} onChange={setQ} submit={()=>void load()} placeholder="Search name or city"/>
+            <SearchField value={q} onChange={setQ} submit={()=>void load()} placeholder={tr("Search name or city")}/>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
               {(
                 [
@@ -182,7 +191,7 @@ export default function AdminRestaurantsScreen() {
                   style={[styles.chip, filter === k && styles.chipOn]}
                   onPress={() => {setCounterFilter(null);setFilter(k);}}
                 >
-                  <Text style={[styles.chipText, filter === k && styles.chipTextOn]}>{label}</Text>
+                  <Text style={[styles.chipText, filter === k && styles.chipTextOn]}>{tr(label)}</Text>
                 </Pressable>
               ))}
             </ScrollView>
@@ -203,7 +212,7 @@ export default function AdminRestaurantsScreen() {
                   style={[styles.chip, countryFilter === k && styles.chipOn]}
                   onPress={() => setCountryFilter(k)}
                 >
-                  <Text style={[styles.chipText, countryFilter === k && styles.chipTextOn]}>{label}</Text>
+                  <Text style={[styles.chipText, countryFilter === k && styles.chipTextOn]}>{tr(label)}</Text>
                 </Pressable>
               ))}
             </ScrollView>
@@ -223,11 +232,11 @@ export default function AdminRestaurantsScreen() {
                   style={[styles.chip, categoryFilter === k && styles.chipOn]}
                   onPress={() => setCategoryFilter(k)}
                 >
-                  <Text style={[styles.chipText, categoryFilter === k && styles.chipTextOn]}>{label}</Text>
+                  <Text style={[styles.chipText, categoryFilter === k && styles.chipTextOn]}>{tr(label)}</Text>
                 </Pressable>
               ))}
               <Pressable style={styles.chip} onPress={() => void load()}>
-                <Text style={styles.chipText}>Refresh</Text>
+                <Text style={styles.chipText}>{tr("Refresh")}</Text>
               </Pressable>
             </ScrollView>
 
@@ -239,19 +248,19 @@ export default function AdminRestaurantsScreen() {
                 {pending.slice(0, 8).map((p) => (
                   <View key={p.id} style={styles.card}>
                     <Text style={styles.rowTitle}>
-                      {p.restaurantName || `Restaurant #${p.restaurantId}`} · {p.legalName}
+                      {p.restaurantName || tr("Restaurant #{0}", p.restaurantId)} · {p.legalName}
                     </Text>
                     <Text style={styles.meta}>
-                      {p.documentType} · {p.status} · #{p.id}
+                      {String(p.documentType || "—").replace(/_/g, " ")} · {c.tr(String(p.status), String(p.status).replace(/_/g, " "))} · #{p.id}
                     </Text>
                     <View style={styles.actions}>
                       <Action
                         label={t("restaurant_adminApproveIdentity") || "Approve identity"}
                         disabled={busy === `idv-ok-${p.id}`}
                         onPress={() =>
-                          void run(`idv-ok-${p.id}`, () =>
+                          confirm(tr("Approve the identity of {0}?", p.legalName || p.restaurantName), () => void run(`idv-ok-${p.id}`, () =>
                             decideRestaurantIdentity(p.id, { decision: "verified" }, { token: token! }),
-                          )
+                          ))
                         }
                       />
                       <Action
@@ -259,25 +268,15 @@ export default function AdminRestaurantsScreen() {
                         danger
                         disabled={busy === `idv-no-${p.id}`}
                         onPress={() =>
-                          Alert.alert("Reject identity?", "Owner must re-upload documents.", [
-                            { text: "Cancel", style: "cancel" },
-                            {
-                              text: "Reject",
-                              style: "destructive",
-                              onPress: () =>
-                                void run(`idv-no-${p.id}`, () =>
-                                  decideRestaurantIdentity(
-                                    p.id,
-                                    { decision: "rejected", rejectionReason: "Documents unclear" },
-                                    { token: token! },
-                                  ),
-                                ),
-                            },
-                          ])
+                          askReason(tr("Reject the identity of {0}? The owner must send the documents again.", p.legalName || p.restaurantName), (rejectionReason) =>
+                            void run(`idv-no-${p.id}`, () =>
+                              decideRestaurantIdentity(p.id, { decision: "rejected", rejectionReason }, { token: token! }),
+                            ),
+                          )
                         }
                       />
                       <Action
-                        label="Open"
+                        label={tr("Open")}
                         disabled={false}
                         onPress={() =>
                           router.push(`/admin/restaurant/${p.restaurantId}` as any)
@@ -289,9 +288,9 @@ export default function AdminRestaurantsScreen() {
               </View>
             ) : null}
 
-            <Text style={[styles.sectionTitle, { marginTop: 12 }]}>Restaurants</Text>
+            <Text style={[styles.sectionTitle, { marginTop: 12 }]}>{tr("Restaurants")}</Text>
             {loading ? <ActivityIndicator style={{ marginVertical: 16 }} /> : null}
-            {err ? <Text style={styles.err}>{err}</Text> : null}
+            {err ? <RetryError message={err} onRetry={load} /> : null}
           </View>
         }
         renderItem={({ item }) => (
@@ -311,7 +310,7 @@ export default function AdminRestaurantsScreen() {
                   {item.ownerName || "—"} · {item.country} · {item.businessType || "—"}
                 </Text>
                 <Text style={styles.meta}>
-                  {item.status} · ID {item.identityStatus} · menu {item.menuItemCount ?? 0}
+                  {c.tr(String(item.status), String(item.status).replace(/_/g, " "))} · {tr("Identity")}: {c.tr(String(item.identityStatus), String(item.identityStatus || "—").replace(/_/g, " "))} · {tr("{0} menu items", item.menuItemCount ?? 0)}
                 </Text>
                 <Text style={styles.meta}>
                   {item.registrationDate
@@ -331,53 +330,34 @@ export default function AdminRestaurantsScreen() {
                   } as any)
                 }
               />
-              <Action
-                label="Approve app"
+              {!["approved", "published", "suspended"].includes(String(item.status)) ? <Action
+                label={tr("Approve application")}
                 disabled={busy === `app-${item.id}`}
                 onPress={() =>
-                  Alert.alert("Approve application?", item.name, [
-                    { text: "Cancel", style: "cancel" },
-                    {
-                      text: "Approve",
-                      onPress: () =>
-                        void run(`app-${item.id}`, () =>
-                          decideRestaurantApplication(
-                            item.id,
-                            { decision: "approved" },
-                            { token: token! },
-                          ),
-                        ),
-                    },
-                  ])
+                  confirm(tr("Approve the application of {0}?", item.name), () =>
+                    void run(`app-${item.id}`, () =>
+                      decideRestaurantApplication(item.id, { decision: "approved" }, { token: token! }),
+                    ),
+                  )
                 }
-              />
-              <Action
+              /> : null}
+              {item.status !== "suspended" ? <Action
                 label={t("restaurant_adminSuspend") || "Suspend"}
                 danger
                 disabled={busy === `sus-${item.id}`}
                 onPress={() =>
-                  Alert.alert("Suspend restaurant?", item.name, [
-                    { text: "Cancel", style: "cancel" },
-                    {
-                      text: "Suspend",
-                      style: "destructive",
-                      onPress: () =>
-                        void run(`sus-${item.id}`, () =>
-                          suspendRestaurantAdmin(
-                            item.id,
-                            { reason: "Suspended from Flexa Control" },
-                            { token: token! },
-                          ),
-                        ),
-                    },
-                  ])
+                  askReason(tr("Suspend {0}?", item.name), (reason) =>
+                    void run(`sus-${item.id}`, () =>
+                      suspendRestaurantAdmin(item.id, { reason }, { token: token! }),
+                    ),
+                  )
                 }
-              />
+              /> : null}
             </View>
           </Pressable>
         )}
         ListEmptyComponent={
-          !loading ? <Text style={styles.meta}>No restaurants match filters.</Text> : null
+          !loading ? <Text style={styles.meta}>{tr("No restaurants match filters.")}</Text> : null
         }
       />
     </FlexaControlShell>
@@ -386,17 +366,18 @@ export default function AdminRestaurantsScreen() {
 
 function RestaurantRecords({kind,country,close}:{kind:"menu"|"orders"|"reports";country?:string;close:()=>void}) {
   const {token}=useAuth();const router=useRouter();const c=useControlUI();const {t}=useLanguage();
+  const tr = useScreenText();
   const [query,setQuery]=useState("");const q=useDebouncedValue(query,300);
   const fetchPage=useCallback((opts:{token:string;page:number;signal:AbortSignal})=>fetchAdminRestaurantRecords(kind,{country,q,page:opts.page},opts),[kind,country,q]);
   const {rows,loading,error,retry,pager}=useAdminPage(fetchPage,token);
-  return <ControlSheet title={kind==="menu"?"Menu items":kind==="orders"?"Orders":"Reports"} close={close}>
+  return <ControlSheet title={kind==="menu"?tr("Menu items"):kind==="orders"?tr("Orders"):tr("Reports")} close={close}>
     <View style={{padding:12,gap:10,flex:1}}>
       <SearchField value={query} onChange={v=>{setQuery(v);pager.setPage(1);}} placeholder={c.tr("find")}/>
       {loading?<ActivityIndicator color={c.green}/>:error?<Pressable onPress={retry}><Text style={{color:c.danger}}>{error}</Text></Pressable>:
         <FlatList data={rows} keyExtractor={row=>String(row.id)} ListEmptyComponent={<Text style={{color:c.muted}}>{t("searchNoResults")}</Text>}
           renderItem={({item:row})=><Pressable disabled={!row.restaurantId} onPress={()=>{close();router.push(`/admin/restaurant/${row.restaurantId}` as any)}} style={{padding:12,borderRadius:12,borderWidth:1,borderColor:c.border,marginBottom:8,flexDirection:"row",gap:12,alignItems:"center"}}>
             {row.photos?.[0]&&<Image source={{uri:row.photos[0]}} style={{width:64,height:64,borderRadius:8}}/>}
-            <View style={{flex:1}}><Text style={{color:c.text,fontWeight:"800"}}>{row.name||`#${row.id}`}</Text><Text style={{color:c.muted}}>{row.restaurant||"—"} · {row.country||"—"} · {row.status||"—"}</Text>{row.price!=null&&<Text style={{color:c.green,fontWeight:"700"}}>{row.price} {row.currency}</Text>}</View>
+            <View style={{flex:1}}><Text style={{color:c.text,fontWeight:"800"}}>{row.name||`#${row.id}`}</Text><Text style={{color:c.muted}}>{row.restaurant||"—"} · {row.country||"—"} · {c.tr(String(row.status||"—"), String(row.status||"—").replace(/_/g," "))}</Text>{row.price!=null&&<Text style={{color:c.green,fontWeight:"700"}}>{row.price} {row.currency}</Text>}</View>
           </Pressable>} ListFooterComponent={<AdminPager {...pager}/>}/>}
     </View>
   </ControlSheet>;
@@ -414,13 +395,15 @@ function Action({
   disabled?: boolean;
 }) {
   const styles=useStyles();
+  const tr=useScreenText();
   return (
     <Pressable
+      accessibilityRole="button"
       onPress={onPress}
       disabled={disabled}
       style={[styles.actionBtn, danger && styles.actionDanger, disabled && { opacity: 0.5 }]}
     >
-      <Text style={[styles.actionText, danger && { color: "#FEF2F2" }]}>{label}</Text>
+      <Text style={[styles.actionText, danger && { color: "#FEF2F2" }]}>{tr(label)}</Text>
     </Pressable>
   );
 }

@@ -1,3 +1,4 @@
+import { useScreenText } from "@/hooks/useScreenText";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
 import { Feather } from "@expo/vector-icons";
@@ -12,6 +13,7 @@ import { RetryError } from "@/components/RetryError";
 
 export default function AdminWholesaleHome() {
   const { t } = useLanguage();
+  const tr = useScreenText();
   const { token } = useAuth();
   const router = useRouter();
   const {country}=useLocalSearchParams<{country?:string}>();
@@ -27,7 +29,7 @@ export default function AdminWholesaleHome() {
     try {
       setData(await fetchAdminOverview({ token,country }));
     } catch (e: any) {
-      setError(e?.message || "Failed to load admin overview");
+      setError(e?.message || tr("Could not load. Try again."));
     } finally {
       setLoading(false);
     }
@@ -41,7 +43,7 @@ export default function AdminWholesaleHome() {
 
   return (
     <WholesaleGate>
-      <WholesaleShell title={t("wholesale_titleAdmin") || "Wholesale admin"} subtitle={t("wholesale_subtitleAdmin") || "Super Admin · public launch gated"}>
+      <WholesaleShell title={t("wholesale_titleAdmin") || "Wholesale admin"} subtitle="Super Admin">
         {loading ? (
           <ActivityIndicator color={T.accent} />
         ) : error ? (
@@ -49,27 +51,27 @@ export default function AdminWholesaleHome() {
         ) : data ? (
           <>
             <View style={styles.stats}>
-              <Stat label="Products" value={data.products.total} onPress={()=>go("products")}/>
-              <Stat label="Active" value={data.products.active} onPress={()=>go("products","active")}/>
-              <Stat label="Pending depots" value={data.warehouses.pending} onPress={()=>go("warehouses","pending")}/>
-              <Stat label="Sellers" value={data.sellers} onPress={()=>go("sellers")}/>
+              <Stat label={tr("Products")} value={data.products.total} onPress={()=>go("products")}/>
+              <Stat label={tr("Active")} value={data.products.active} onPress={()=>go("products","active")}/>
+              <Stat label={tr("Pending depots")} value={data.warehouses.pending} onPress={()=>go("warehouses","pending")}/>
+              <Stat label={tr("Sellers")} value={data.sellers} onPress={()=>go("sellers")}/>
             </View>
             <Text style={styles.launch}>
-              WHOLESALE_PUBLIC_LAUNCH = {String(data.publicLaunch)}
+              {tr(data.publicLaunch ? "Wholesale is open to the public" : "Wholesale is not open to the public yet")}
             </Text>
             <View style={styles.list}>
               {[
-                { title: "Warehouse verification", href: "/wholesale/admin/warehouses" },
-                { title: "Products", href: "/wholesale/admin/products" },
-                { title: "Sellers", href: "/wholesale/admin/sellers" },
-                { title: "Categories", href: "/wholesale/admin/categories" },
-                { title: "Countries", href: "/wholesale/admin/countries" },
-                { title: "Reports", href: "/wholesale/admin/reports" },
-                { title: "Moderation flags", href: "/wholesale/admin/flags" },
-                { title: "Chats", href: "/wholesale/admin/chats" },
+                { title: tr("Warehouse verification"), href: "/wholesale/admin/warehouses" },
+                { title: tr("Products"), href: "/wholesale/admin/products" },
+                { title: tr("Sellers"), href: "/wholesale/admin/sellers" },
+                { title: tr("Categories"), href: "/wholesale/admin/categories" },
+                { title: tr("Countries"), href: "/wholesale/admin/countries" },
+                { title: tr("Reports"), href: "/wholesale/admin/reports" },
+                { title: tr("Moderation flags"), href: "/wholesale/admin/flags" },
+                { title: tr("Chats"), href: "/wholesale/admin/chats" },
               ].map((item) => (
                 <Pressable testID="auto-index-42b336f1" key={item.href} style={styles.row} onPress={() => go(item.href.split("/").pop()!)}>
-                  <Text style={styles.rowTitle}>{item.title}</Text>
+                  <Text style={styles.rowTitle}>{tr(item.title)}</Text><Feather name="chevron-right" size={18} color={T.muted}/>
                 </Pressable>
               ))}
             </View>
@@ -81,10 +83,11 @@ export default function AdminWholesaleHome() {
 }
 
 function Stat({ label, value,onPress }: { label: string; value: number; onPress:()=>void }) {
+  const tr = useScreenText();
   return (
     <Pressable accessibilityRole="button" onPress={onPress} style={styles.stat}>
-      <Text style={styles.statLabel}>{label}</Text>
-      <Text style={styles.statValue}>{value}</Text><Feather name="chevron-right" size={18} color={T.accent}/>
+      <View style={styles.statHead}><Text style={styles.statLabel}>{tr(label)}</Text><Feather name="chevron-right" size={18} color={T.accent}/></View>
+      <Text style={styles.statValue}>{value ?? "—"}</Text>
     </Pressable>
   );
 }
@@ -100,6 +103,7 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: T.line,
   },
+  statHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   statLabel: {
     fontSize: 10,
     fontWeight: "800",
@@ -110,6 +114,9 @@ const styles = StyleSheet.create({
   launch: { marginBottom: 12, fontSize: 12, fontWeight: "700", color: T.warn },
   list: { gap: 8 },
   row: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
     backgroundColor: T.white,
     borderRadius: 12,
     padding: 14,

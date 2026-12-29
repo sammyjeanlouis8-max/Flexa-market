@@ -343,7 +343,7 @@ export default function RestaurantDiscoverScreen() {
         ) : error === "load" ? (
           <View style={styles.emptyCard}>
             <Feather name="alert-circle" size={22} color="#b91c1c" />
-            <Text style={styles.err}>Unable to load nearby businesses. Please try again.</Text>
+            <Text style={styles.err}>{tr("Unable to load nearby businesses. Please try again.")}</Text>
             <Pressable testID="auto-discover-2c66851b" style={styles.retry} onPress={() => void load()}>
               <Text style={styles.retryText}>{t("common_retry") || "Retry"}</Text>
             </Pressable>
@@ -378,7 +378,7 @@ export default function RestaurantDiscoverScreen() {
                     }}
                   >
                     <Text style={[styles.chipText, allCountries && styles.chipTextOn]}>
-                      🌍 All Countries
+                      {tr("🌍 All Countries")}
                     </Text>
                   </Pressable>
                 ) : null}

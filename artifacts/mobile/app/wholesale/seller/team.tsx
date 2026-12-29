@@ -7,10 +7,12 @@ import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { fetchSellerTeam, inviteSellerTeamMember, removeSellerTeamMember } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 type Row = Awaited<ReturnType<typeof fetchSellerTeam>>[number];
 
 export default function SellerTeamScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token } = useAuth();
   const [rows, setRows] = useState<Row[]>([]);
@@ -25,7 +27,7 @@ export default function SellerTeamScreen() {
     try {
       setRows(await fetchSellerTeam({ token }));
     } catch (e: any) {
-      setError(e?.message || "Failed to load team");
+      setError(e?.message || tr("Could not load. Try again."));
     } finally {
       setLoading(false);
     }
@@ -40,7 +42,7 @@ export default function SellerTeamScreen() {
       setEmail("");
       await load();
     } catch (e: any) {
-      setError(e?.message || "Invite failed");
+      setError(e?.message || tr("Invite failed"));
     }
   };
 
@@ -58,7 +60,7 @@ export default function SellerTeamScreen() {
             keyboardType="email-address"
           />
           <Pressable testID="auto-team-0f96e98e" style={styles.btn} onPress={() => void invite()}>
-            <Text style={styles.btnText}>Invite</Text>
+            <Text style={styles.btnText}>{tr("Invite")}</Text>
           </Pressable>
         </View>
         {loading ? (
@@ -66,7 +68,7 @@ export default function SellerTeamScreen() {
         ) : error ? (
           <Text style={styles.error}>{error}</Text>
         ) : rows.length === 0 ? (
-          <Text style={styles.empty}>No team members yet.</Text>
+          <Text style={styles.empty}>{tr("No team members yet.")}</Text>
         ) : (
           <View style={styles.list}>
             {rows.map((r) => (
@@ -76,7 +78,7 @@ export default function SellerTeamScreen() {
                   <Text style={styles.meta}>{r.role} · {r.status}</Text>
                 </View>
                 <Pressable testID="auto-team-4da5af24" onPress={() => token && void removeSellerTeamMember(r.id, { token }).then(load)}>
-                  <Text style={styles.remove}>Remove</Text>
+                  <Text style={styles.remove}>{tr("Remove")}</Text>
                 </Pressable>
               </View>
             ))}

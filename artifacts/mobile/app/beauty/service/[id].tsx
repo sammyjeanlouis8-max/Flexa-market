@@ -31,6 +31,7 @@ import {
   isCustomerIdentityRequiredError,
   saveHomeServiceResume,
 } from "@/lib/customerHomeServiceAccess";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const GREEN = "#087A36";
 const BORDER = "#E3E6E4";
@@ -38,6 +39,7 @@ const MUTED = "#69716D";
 const DARK = "#241C20";
 
 export default function BeautyServiceDetailScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token, user } = useAuth();
   const router = useRouter();
@@ -201,7 +203,7 @@ export default function BeautyServiceDetailScreen() {
               </Pressable>
               <Text style={styles.price}>{formatBeautyMoney(service.price, service.currency)}</Text>
               <Text style={styles.meta}>
-                {service.durationMinutes} min · {locationLabel}
+                {service.durationMinutes} {tr("min ·")} {locationLabel}
               </Text>
               {service.description ? <Text style={styles.desc}>{service.description}</Text> : null}
               {service.preparationInstructions ? (

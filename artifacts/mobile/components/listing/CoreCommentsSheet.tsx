@@ -121,7 +121,7 @@ export default function CoreCommentsSheet({
         setOffset(nextOffset + page.comments.length);
         onCountChange?.(page.total);
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Could not load comments");
+        setError(e instanceof Error ? e.message : tr("Could not load comments"));
         if (mode === "reset") setComments([]);
       } finally {
         setLoading(false);
@@ -198,7 +198,7 @@ export default function CoreCommentsSheet({
         setReplyTo(null);
       }
     } catch (e) {
-      Alert.alert("Comment", e instanceof Error ? e.message : "Could not save");
+      Alert.alert(tr("Comment"), e instanceof Error ? e.message : tr("Could not save"));
       // Preserve typed text on failure
     } finally {
       setSending(false);
@@ -208,7 +208,7 @@ export default function CoreCommentsSheet({
 
   const toggleLike = async (comment: PromoComment) => {
     if (!token) {
-      Alert.alert("Sign in", "Sign in to like comments.");
+      Alert.alert(tr("Sign in"), tr("Sign in to like comments."));
       return;
     }
     const next = !(comment.isLikedByMe || comment.isLiked);
@@ -227,15 +227,15 @@ export default function CoreCommentsSheet({
             };
       setComments((prev) => prev.map(apply));
     } catch (e) {
-      Alert.alert("Like", e instanceof Error ? e.message : "Failed");
+      Alert.alert(tr("Like"), e instanceof Error ? e.message : tr("Failed"));
     }
   };
 
   const confirmDelete = (comment: PromoComment) => {
-    Alert.alert("Delete comment", "Delete this comment permanently?", [
-      { text: "Cancel", style: "cancel" },
+    Alert.alert(tr("Delete comment"), tr("Delete this comment permanently?"), [
+      { text: tr("Cancel"), style: "cancel" },
       {
-        text: "Delete",
+        text: tr("Delete"),
         style: "destructive",
         onPress: () =>
           void deleteListingComment(comment.id, { token: token! })
@@ -251,7 +251,7 @@ export default function CoreCommentsSheet({
               setTotal((t) => Math.max(0, t - 1));
               onCountChange?.(Math.max(0, displayTotal - 1));
             })
-            .catch((e) => Alert.alert("Delete", e instanceof Error ? e.message : "Failed")),
+            .catch((e) => Alert.alert(tr("Delete"), e instanceof Error ? e.message : tr("Failed"))),
       },
     ]);
   };
@@ -278,21 +278,21 @@ export default function CoreCommentsSheet({
         { targetType: "comment", targetId: comment.id, reason: "Reported product comment" },
         token,
       )
-        .then(() => Alert.alert("Reported", "Thanks — moderators will review."))
-        .catch((e) => Alert.alert("Report", e instanceof Error ? e.message : "Failed"));
+        .then(() => Alert.alert(tr("Reported"), tr("Thanks — moderators will review.")))
+        .catch((e) => Alert.alert(tr("Report"), e instanceof Error ? e.message : tr("Failed")));
     };
 
     const runBlock = () => {
       if (!token || !comment.userId) return;
-      Alert.alert("Block user", "You will no longer see this user’s comments or messages. Continue?", [
-        { text: "Cancel", style: "cancel" },
+      Alert.alert(tr("Block user"), tr("You will no longer see this user’s comments or messages. Continue?"), [
+        { text: tr("Cancel"), style: "cancel" },
         {
-          text: "Block",
+          text: tr("Block"),
           style: "destructive",
           onPress: () =>
             void blockUser(Number(comment.userId), token)
-              .then(() => Alert.alert("Blocked", "User blocked."))
-              .catch((e) => Alert.alert("Block failed", e instanceof Error ? e.message : "Try again")),
+              .then(() => Alert.alert(tr("Blocked"), tr("User blocked.")))
+              .catch((e) => Alert.alert(tr("Block failed"), e instanceof Error ? e.message : tr("Try again"))),
         },
       ]);
     };
@@ -316,10 +316,10 @@ export default function CoreCommentsSheet({
       return;
     }
 
-    Alert.alert("Comment", undefined, [
+    Alert.alert(tr("Comment"), undefined, [
       isOwner
         ? {
-            text: "Edit",
+            text: tr("Edit"),
             onPress: () => {
               setEditing(comment);
               setReplyTo(null);
@@ -328,22 +328,22 @@ export default function CoreCommentsSheet({
             },
           }
         : undefined,
-      isOwner ? { text: "Delete", style: "destructive", onPress: () => confirmDelete(comment) } : undefined,
-      { text: "Copy text", onPress: () => void Share.share({ message: comment.content }) },
+      isOwner ? { text: tr("Delete"), style: "destructive", onPress: () => confirmDelete(comment) } : undefined,
+      { text: tr("Copy text"), onPress: () => void Share.share({ message: comment.content }) },
       !isOwner && token
         ? {
-            text: "Report",
+            text: tr("Report"),
             onPress: runReport,
           }
         : undefined,
       !isOwner && token && comment.userId
         ? {
-            text: "Block user",
+            text: tr("Block user"),
             style: "destructive",
             onPress: runBlock,
           }
         : undefined,
-      { text: "Cancel", style: "cancel" },
+      { text: tr("Cancel"), style: "cancel" },
     ].filter(Boolean) as any);
   };
 
@@ -364,7 +364,7 @@ export default function CoreCommentsSheet({
               {item.isVerifiedBuyer ? (
                 <View style={styles.verifiedBadge}>
                   <Feather name="check" size={10} color="#FFF" />
-                  <Text style={styles.verifiedText}>Verified Buyer</Text>
+                  <Text style={styles.verifiedText}>{tr("Verified Buyer")}</Text>
                 </View>
               ) : item.userIsVerified ? (
                 <Feather name="check-circle" size={14} color="#0B5F4B" />
@@ -381,10 +381,10 @@ export default function CoreCommentsSheet({
           </View>
           <Text style={styles.content}>{item.content}</Text>
           <View style={styles.actionRow}>
-            <Text style={styles.time}>{timeAgo(item.createdAt)}</Text>
+            <Text style={styles.time}>{tr(timeAgo(item.createdAt))}</Text>
             {item.isEdited ? (
               <Text style={styles.edited}>
-                <Feather name="edit-2" size={10} color="#94A3B8" /> Edited
+                <Feather name="edit-2" size={10} color="#94A3B8" /> {tr("Edited")}
               </Text>
             ) : null}
             <Pressable style={styles.likeBtn} onPress={() => void toggleLike(item)} hitSlop={6}>
@@ -406,7 +406,7 @@ export default function CoreCommentsSheet({
                 }}
                 hitSlop={6}
               >
-                <Text style={styles.replyLink}>Reply</Text>
+                <Text style={styles.replyLink}>{tr("Reply")}</Text>
               </Pressable>
             ) : null}
           </View>
@@ -416,7 +416,7 @@ export default function CoreCommentsSheet({
               onPress={() => setExpandedReplies((m) => ({ ...m, [item.id]: !open }))}
             >
               <Text style={styles.repliesToggleText}>
-                {open ? "Hide replies" : `${replies.length} ${replies.length === 1 ? "reply" : "replies"}`}
+                {open ? tr("Hide replies") : `${replies.length} ${replies.length === 1 ? "reply" : "replies"}`}
               </Text>
               <Feather name={open ? "chevron-up" : "chevron-down"} size={14} color="#F97316" />
             </Pressable>
@@ -439,7 +439,7 @@ export default function CoreCommentsSheet({
         >
           <View style={styles.handle} />
           <View style={styles.header}>
-            <Text style={styles.title}>Comments ({displayTotal})</Text>
+            <Text style={styles.title}>{tr("Comments (")}{displayTotal})</Text>
             <Pressable accessibilityRole="button" accessibilityLabel={tr("Close")} onPress={onClose} hitSlop={10} style={styles.closeHit} testID="core-comments-close">
               <Feather name="x" size={22} color="#0F172A" />
             </Pressable>
@@ -461,7 +461,7 @@ export default function CoreCommentsSheet({
           {(replyTo || editing) && (
             <View style={styles.contextBar}>
               <Text style={styles.contextText} numberOfLines={1}>
-                {editing ? `Editing comment` : `Replying to @${replyTo?.userName}`}
+                {editing ? tr("Editing comment") : tr("Replying to @{0}", replyTo?.userName)}
               </Text>
               <Pressable
                 onPress={() => {
@@ -470,7 +470,7 @@ export default function CoreCommentsSheet({
                   if (editing) setText("");
                 }}
               >
-                <Text style={styles.contextCancel}>{editing ? "Cancel" : "✕"}</Text>
+                <Text style={styles.contextCancel}>{editing ? tr("Cancel") : "✕"}</Text>
               </Pressable>
             </View>
           )}
@@ -483,7 +483,7 @@ export default function CoreCommentsSheet({
                 style={styles.input}
                 value={text}
                 onChangeText={setText}
-                placeholder="Write a comment..."
+                placeholder={tr("Write a comment...")}
                 placeholderTextColor="#94A3B8"
                 multiline
                 maxLength={1000}
@@ -493,7 +493,7 @@ export default function CoreCommentsSheet({
                 style={styles.emojiInInput}
                 onPress={() => setEmojiOpen((v) => !v)}
                 hitSlop={8}
-                accessibilityLabel="Emoji"
+                accessibilityLabel={tr("Emoji")}
               >
                 <Text style={{ fontSize: 18 }}>😊</Text>
               </Pressable>
@@ -533,7 +533,7 @@ export default function CoreCommentsSheet({
               contentContainerStyle={comments.length === 0 ? styles.listEmpty : styles.listContent}
               keyboardShouldPersistTaps="handled"
               ListEmptyComponent={
-                <Text style={styles.empty}>{error || "No comments yet. Start the conversation."}</Text>
+                <Text style={styles.empty}>{error || tr("No comments yet. Start the conversation.")}</Text>
               }
               renderItem={({ item }) => renderComment(item)}
               ListFooterComponent={
@@ -548,7 +548,7 @@ export default function CoreCommentsSheet({
                     ) : (
                       <>
                         <Text style={styles.moreCommentsText}>
-                          Show more comments ({remaining || "…" })
+                          {tr("Show more comments (")}{remaining || "…" })
                         </Text>
                         <Feather name="chevron-down" size={16} color="#64748B" />
                       </>

@@ -133,7 +133,7 @@ export default function EditDigitalProviderProfileScreen() {
       );
       router.replace(`/services/provider/${user?.id}` as any);
     } catch (e: any) {
-      Alert.alert(t("common_error") || "Error", e?.message || "Save failed");
+      Alert.alert(t("common_error") || "Error", e?.message || tr("Save failed"));
     } finally {
       setSaving(false);
     }
@@ -215,7 +215,7 @@ export default function EditDigitalProviderProfileScreen() {
             style={styles.input}
             value={displayName}
             onChangeText={setDisplayName}
-            placeholder="Name"
+            placeholder={tr("Name")}
             placeholderTextColor={C.muted}
             testID="provider-edit-name"
           />
@@ -237,7 +237,7 @@ export default function EditDigitalProviderProfileScreen() {
             style={styles.input}
             value={headline}
             onChangeText={setHeadline}
-            placeholder="Headline"
+            placeholder={tr("Headline")}
             placeholderTextColor={C.muted}
           />
 
@@ -246,7 +246,7 @@ export default function EditDigitalProviderProfileScreen() {
             style={[styles.input, styles.area]}
             value={bio}
             onChangeText={setBio}
-            placeholder="Bio"
+            placeholder={tr("Bio")}
             placeholderTextColor={C.muted}
             multiline
             testID="provider-edit-bio"

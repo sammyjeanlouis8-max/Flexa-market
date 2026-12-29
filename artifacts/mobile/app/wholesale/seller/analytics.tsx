@@ -8,8 +8,10 @@ import { useAuth } from "@/context/AuthContext";
 import { fetchSellerAnalytics } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 import { RetryError } from "@/components/RetryError";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function SellerAnalyticsScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token } = useAuth();
   const [data, setData] = useState<Awaited<ReturnType<typeof fetchSellerAnalytics>> | null>(null);
@@ -23,7 +25,7 @@ export default function SellerAnalyticsScreen() {
     try {
       setData(await fetchSellerAnalytics({ token }));
     } catch (e: any) {
-      setError(e?.message || "Failed to load analytics");
+      setError(e?.message || tr("Could not load. Try again."));
     } finally {
       setLoading(false);
     }
@@ -40,16 +42,16 @@ export default function SellerAnalyticsScreen() {
           <RetryError message={error} onRetry={() => load()} />
         ) : !data ? null : (
           <View style={styles.grid}>
-            <Stat label="Active products" value={data.products.active} />
-            <Stat label="Drafts" value={data.products.draft} />
-            <Stat label="Featured" value={data.products.featured} />
-            <Stat label="Total stock units" value={data.products.totalStock} />
-            <Stat label="Open inquiries" value={data.inquiries.open} />
-            <Stat label="Quoted" value={data.inquiries.quoted} />
-            <Stat label="Closed" value={data.inquiries.closed} />
-            <Stat label="Verified depots" value={data.warehouses.verified} />
-            <Stat label="Plan" value={data.plan} />
-            <Stat label="Verification" value={data.verificationStatus} />
+            <Stat label={tr("Active products")} value={data.products.active} />
+            <Stat label={tr("Drafts")} value={data.products.draft} />
+            <Stat label={tr("Featured")} value={data.products.featured} />
+            <Stat label={tr("Total stock units")} value={data.products.totalStock} />
+            <Stat label={tr("Open inquiries")} value={data.inquiries.open} />
+            <Stat label={tr("Quoted")} value={data.inquiries.quoted} />
+            <Stat label={tr("Closed")} value={data.inquiries.closed} />
+            <Stat label={tr("Verified depots")} value={data.warehouses.verified} />
+            <Stat label={tr("Plan")} value={data.plan} />
+            <Stat label={tr("Verification")} value={data.verificationStatus} />
           </View>
         )}
       </WholesaleShell>

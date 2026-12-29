@@ -8,10 +8,12 @@ import { useAuth } from "@/context/AuthContext";
 import { fetchBlocks, unblockSeller } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 import { RetryError } from "@/components/RetryError";
+import { useScreenText } from "@/hooks/useScreenText";
 
 type Row = Awaited<ReturnType<typeof fetchBlocks>>[number];
 
 export default function BlockedSellersScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token } = useAuth();
   const [rows, setRows] = useState<Row[]>([]);
@@ -25,7 +27,7 @@ export default function BlockedSellersScreen() {
     try {
       setRows(await fetchBlocks({ token }));
     } catch (e: any) {
-      setError(e?.message || "Failed to load blocked sellers");
+      setError(e?.message || tr("Could not load. Try again."));
     } finally {
       setLoading(false);
     }
@@ -47,17 +49,17 @@ export default function BlockedSellersScreen() {
         ) : error ? (
           <RetryError message={error} onRetry={() => load()} />
         ) : rows.length === 0 ? (
-          <Text style={styles.empty}>No blocked sellers.</Text>
+          <Text style={styles.empty}>{tr("No blocked sellers.")}</Text>
         ) : (
           <View style={styles.list}>
             {rows.map((r) => (
               <View key={r.id} style={styles.row}>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.title}>{r.blockedName || `User #${r.blockedId}`}</Text>
-                  <Text style={styles.meta}>{r.reason || "No reason listed"}</Text>
+                  <Text style={styles.title}>{r.blockedName || tr("User #{0}", r.blockedId)}</Text>
+                  <Text style={styles.meta}>{r.reason || tr("No reason listed")}</Text>
                 </View>
                 <Pressable testID="auto-blocked-8e4dd1c4" onPress={() => void onUnblock(r.blockedId)}>
-                  <Text style={styles.unblock}>Unblock</Text>
+                  <Text style={styles.unblock}>{tr("Unblock")}</Text>
                 </Pressable>
               </View>
             ))}

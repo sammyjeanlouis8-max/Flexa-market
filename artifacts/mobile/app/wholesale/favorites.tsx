@@ -13,8 +13,10 @@ import {
 } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 import { RetryError } from "@/components/RetryError";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function WholesaleFavoritesScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token, user } = useAuth();
   const router = useRouter();
@@ -29,14 +31,14 @@ export default function WholesaleFavoritesScreen() {
     setError(null);
     try {
       if (!country) {
-        setError("Set your profile country to see favorites in your marketplace.");
+        setError(tr("Set your profile country to see favorites in your marketplace."));
         setRows([]);
         return;
       }
       const page = await fetchFavorites({ token, country, limit: 50 });
       setRows(page.products);
     } catch (e: any) {
-      setError(e?.message || "Failed to load favorites");
+      setError(e?.message || tr("Could not load. Try again."));
     } finally {
       setLoading(false);
     }
@@ -52,7 +54,7 @@ export default function WholesaleFavoritesScreen() {
     <WholesaleGate>
       <WholesaleShell
         title={t("wholesale_titleFavorites") || "Favorites"}
-        subtitle={country ? `Saved in ${country} only` : "Saved wholesale products"}
+        subtitle={country ? tr("Saved in {0} only", country) : tr("Saved wholesale products")}
       >
         {loading ? (
           <ActivityIndicator color={T.accent} />
@@ -60,7 +62,7 @@ export default function WholesaleFavoritesScreen() {
           <RetryError message={error} onRetry={() => load()} />
         ) : rows.length === 0 ? (
           <Text style={styles.empty}>
-            No favorites in {country || "your country"} — heart a product from its detail page.
+            {tr("No favorites in")} {country || tr("your country")} {tr("— heart a product from its detail page.")}
           </Text>
         ) : (
           <View style={styles.list}>

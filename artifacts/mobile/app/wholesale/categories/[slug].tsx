@@ -17,8 +17,10 @@ import {
 import { findWholesaleCategory } from "@/lib/wholesaleTaxonomy";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 import { RetryError } from "@/components/RetryError";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function WholesaleCategorySlugScreen() {
+  const tr = useScreenText();
   const { slug } = useLocalSearchParams<{ slug: string }>();
   const rawSlug = decodeURIComponent(String(slug || ""));
   const cat = findWholesaleCategory(rawSlug);
@@ -47,7 +49,7 @@ export default function WholesaleCategorySlugScreen() {
     setError(null);
     try {
       if (!country) {
-        setError("Your account country is required.");
+        setError(tr("Your account country is required."));
         setRows([]);
         return;
       }
@@ -58,7 +60,7 @@ export default function WholesaleCategorySlugScreen() {
         ),
       );
     } catch (e: any) {
-      setError(e?.message || "Failed to load category");
+      setError(e?.message || tr("Could not load. Try again."));
     } finally {
       setLoading(false);
     }
@@ -82,7 +84,7 @@ export default function WholesaleCategorySlugScreen() {
             <RetryError message={error} onRetry={() => load()} />
           ) : rows.length === 0 ? (
             <View style={styles.emptyWrap}>
-              <Text style={styles.empty}>No products in this category for {country}.</Text>
+              <Text style={styles.empty}>{tr("No products in this category for")} {country}.</Text>
               <Pressable
                 testID="wholesale-category-empty-add"
                 style={styles.emptyCta}
@@ -110,7 +112,7 @@ export default function WholesaleCategorySlugScreen() {
                   <View style={{ flex: 1 }}>
                     <Text style={styles.title}>{p.title}</Text>
                     <Text style={styles.meta}>
-                      {formatMoney(p.unitPrice, p.currency)} · MOQ {p.minOrderQty}
+                      {formatMoney(p.unitPrice, p.currency)} {tr("· MOQ")} {p.minOrderQty}
                     </Text>
                   </View>
                 </Pressable>

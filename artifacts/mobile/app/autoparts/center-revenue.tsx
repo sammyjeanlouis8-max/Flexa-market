@@ -6,8 +6,10 @@ import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { fetchAutopartsCenterRevenue, formatAutopartsMoney } from "@/lib/autopartsApi";
 import { autopartsTheme as T } from "@/lib/autopartsTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function AutopartsCenterRevenueScreen() {
+  const tr = useScreenText();
   const { storeId } = useLocalSearchParams<{ storeId?: string }>();
   const { t } = useLanguage();
   const { token } = useAuth();
@@ -30,7 +32,7 @@ export default function AutopartsCenterRevenueScreen() {
         setData(d);
         setError(null);
       })
-      .catch((e) => { if (active) setError(e?.message || "Error"); })
+      .catch((e) => { if (active) setError(e?.message || tr("Error")); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [storeId, token]);

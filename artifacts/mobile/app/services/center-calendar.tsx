@@ -161,7 +161,7 @@ export default function ServicesCenterCalendarScreen() {
 
         <Pressable style={styles.todayBtn} onPress={() => setAnchor(startOfDay(new Date()))}>
           <Feather name="crosshair" size={14} color={FOREST} />
-          <Text style={styles.todayBtnText}>Today</Text>
+          <Text style={styles.todayBtnText}>{tr("Today")}</Text>
         </Pressable>
 
         {loading ? (

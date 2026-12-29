@@ -28,8 +28,10 @@ import {
 } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 import { RetryError } from "@/components/RetryError";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function WholesaleWarehousesBrowseScreen() {
+  const tr = useScreenText();
   const { token, user } = useAuth();
   const { country } = useMarketplace();
   const browse = resolveStaffBrowseCountry({ user, marketCountry: country });
@@ -70,7 +72,7 @@ export default function WholesaleWarehousesBrowseScreen() {
       setWarehouses(wh);
       setProducts(page.products || []);
     } catch (e: any) {
-      setError(e?.message || "Failed to load manufacturers");
+      setError(e?.message || tr("Could not load. Try again."));
     } finally {
       setLoading(false);
     }

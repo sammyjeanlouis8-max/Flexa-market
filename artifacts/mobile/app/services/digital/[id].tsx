@@ -95,7 +95,7 @@ export default function DigitalServiceDetailScreen() {
 
   const load = useCallback(async () => {
     if (!Number.isInteger(id) || id < 1) {
-      setError("Not found");
+      setError(tr("Not found"));
       setListing(null);
       return;
     }
@@ -125,7 +125,7 @@ export default function DigitalServiceDetailScreen() {
         setPortfolio([]);
       }
     } catch (e: any) {
-      const detail = e?.message || "Not found";
+      const detail = e?.message || tr("Not found");
       setError(
         user?.isSuperAdmin
           ? detail
@@ -255,7 +255,7 @@ export default function DigitalServiceDetailScreen() {
       if (user?.id) stageServiceDraft(Number(user.id), Number(convo.id), requirements.trim());
       router.push(`/chat/${convo.id}` as any);
     } catch (e: any) {
-      Alert.alert(t("common_error") || "Error", e?.message || "Could not start chat");
+      Alert.alert(t("common_error") || "Error", e?.message || tr("Could not start chat"));
     } finally {
       setMessaging(false);
     }
@@ -313,7 +313,7 @@ export default function DigitalServiceDetailScreen() {
           {loading ? (
             <ActivityIndicator color={T.accent} style={{ marginTop: 24 }} />
           ) : error || !listing ? (
-            <Text style={styles.error}>{error || "Not found"}</Text>
+            <Text style={styles.error}>{error || tr("Not found")}</Text>
           ) : (
             <>
               {isOwner && listing.status === "rejected" && <View style={{backgroundColor:"#FEF2F2",borderRadius:12,padding:12,gap:4, marginHorizontal: 16}}><Text style={{color:"#991B1B",fontWeight:"800"}}>{t("rejected") || "Rejected"}</Text>{listing.rejectionReason && <Text style={{color:"#991B1B"}}>{listing.rejectionReason}</Text>}</View>}
@@ -658,7 +658,7 @@ export default function DigitalServiceDetailScreen() {
                                       .catch((e: unknown) =>
                                         Alert.alert(
                                           t("services_reportFailed") || "Report failed",
-                                          e instanceof Error ? e.message : "Try again",
+                                          e instanceof Error ? e.message : tr("Try again"),
                                         ),
                                       ),
                                 },
@@ -692,7 +692,7 @@ export default function DigitalServiceDetailScreen() {
                       await updateDigitalListing(id, { status: "published" }, { token });
                       await load();
                     } catch (e: any) {
-                      setError(e?.message || "Could not publish");
+                      setError(e?.message || tr("Could not publish"));
                     } finally {
                       setPublishing(false);
                     }

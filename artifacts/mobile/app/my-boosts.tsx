@@ -118,7 +118,7 @@ export default function MyBoostsScreen() {
         }
         setError(null);
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Could not load boosts");
+        setError(e instanceof Error ? e.message : tr("Could not load boosts"));
         setRows((p) => p ?? []);
       } finally {
         setRefreshing(false);
@@ -180,7 +180,7 @@ export default function MyBoostsScreen() {
             } catch (e) {
               Alert.alert(
                 tx("boost_cancelFailed", "Impossible d’annuler"),
-                e instanceof Error ? e.message : "Try again",
+                e instanceof Error ? e.message : tr("Try again"),
               );
             }
           },
@@ -254,7 +254,7 @@ export default function MyBoostsScreen() {
           <Text style={styles.perfValue}>{formatCount(performances.impressions)}</Text>
         </View>
         <View style={styles.perfCell}>
-          <Text style={styles.perfLabel}>CTR</Text>
+          <Text style={styles.perfLabel}>{tr("CTR")}</Text>
           <Text style={styles.perfValue}>{performances.ctr}</Text>
         </View>
         <View style={styles.perfCell}>

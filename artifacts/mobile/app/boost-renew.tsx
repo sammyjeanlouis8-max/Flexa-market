@@ -64,7 +64,7 @@ export default function BoostRenewScreen() {
         if (!cancelled) {
           Alert.alert(
             t("pvRenewBoost") || "Renew Boost",
-            e instanceof Error ? e.message : "Could not load campaign",
+            e instanceof Error ? e.message : tr("Could not load campaign"),
           );
         }
       })
@@ -81,7 +81,7 @@ export default function BoostRenewScreen() {
     if ((campaign.audienceType ?? "advantage_plus") !== "custom") {
       return campaign.audienceCountry
         ? `Same audience · ${campaign.audienceCountry}`
-        : "Same audience · nationwide";
+        : tr("Same audience · nationwide");
     }
     const placesLabel = [
       campaign.audienceCity,
@@ -89,7 +89,7 @@ export default function BoostRenewScreen() {
       campaign.audienceState,
       campaign.audienceCountry,
     ].filter(Boolean);
-    return placesLabel.length ? `Same audience · ${placesLabel.join(", ")}` : "Same audience";
+    return placesLabel.length ? `Same audience · ${placesLabel.join(", ")}` : tr("Same audience");
   }, [campaign]);
 
   const thumb =
@@ -112,7 +112,7 @@ export default function BoostRenewScreen() {
       {loading ? (
         <ActivityIndicator color={FOREST} style={{ marginTop: 32 }} />
       ) : !campaign ? (
-        <Text style={styles.empty}>Campaign not found.</Text>
+        <Text style={styles.empty}>{tr("Campaign not found.")}</Text>
       ) : (
         <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 32 }}>
           <View style={styles.preview}>

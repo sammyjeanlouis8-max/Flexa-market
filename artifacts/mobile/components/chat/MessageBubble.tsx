@@ -23,6 +23,7 @@ import { digitalPaymentCanPay, parseDigitalPaymentMessage } from "@/lib/digitalP
 import { resolveMediaUrl } from "@/lib/mediaUrl";
 import { formatVoiceDuration as formatDuration } from "@/lib/voiceGesture";
 import { chatTheme as T } from "./chatTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 function mediaUri(msg: ChatMessage): string | null {
   const raw = msg.imageUrl || msg.mediaUrl || msg.localUri;
@@ -160,6 +161,7 @@ export function MessageBubble({
   onSeekAudio,
   onPressProduct,
 }: Props) {
+  const tr = useScreenText();
   const img = message.messageType === "image" ? mediaUri(message) : null;
   const video = message.messageType === "video" ? mediaUri(message) : null;
   const audio =
@@ -213,13 +215,13 @@ export function MessageBubble({
       <View style={[styles.wrap, mine ? styles.mine : styles.theirs]}>
         <View style={styles.devisCard} testID={`digital-payment-${message.id}`}>
           <View style={styles.devisTop}>
-            <Text style={styles.devisKicker}>{payment.kind === "receipt" ? "REÇU" : "DEVIS"}</Text>
-            <Text style={styles.devisBadge}>{payment.status === "Payé" ? "Payé" : payment.status === "Partiel" ? "Partiel" : "En attente"}</Text>
+            <Text style={styles.devisKicker}>{payment.kind === "receipt" ? tr("REÇU") : tr("DEVIS")}</Text>
+            <Text style={styles.devisBadge}>{payment.status === "Payé" ? tr("Payé") : payment.status === "Partiel" ? tr("Partiel") : tr("En attente")}</Text>
           </View>
           <Text style={styles.devisTitle}>{payment.description || payment.orderLabel}</Text>
           {payment.description ? <Text style={styles.devisMeta}>{payment.orderLabel}</Text> : null}
           <Text style={styles.devisAmount}>{payment.amountLabel}</Text>
-          {payment.remainingLabel ? <Text style={styles.devisMeta}>Reste à payer · {payment.remainingLabel}</Text> : null}
+          {payment.remainingLabel ? <Text style={styles.devisMeta}>{tr("Reste à payer ·")} {payment.remainingLabel}</Text> : null}
           {canPay ? (
             <Pressable
               style={styles.devisPay}
@@ -229,15 +231,15 @@ export function MessageBubble({
               }}
               testID="digital-payment-pay"
             >
-              <Text style={styles.devisPayText}>Payer</Text>
+              <Text style={styles.devisPayText}>{tr("Payer")}</Text>
             </Pressable>
           ) : null}
           {payment.kind === "request" && !mine && digitalPaymentCanPay(payment.status) && !payment.paymentRequestId ? (
-            <Text style={styles.devisMeta}>Demandez un nouveau devis pour payer dans l’application.</Text>
+            <Text style={styles.devisMeta}>{tr("Demandez un nouveau devis pour payer dans l’application.")}</Text>
           ) : null}
           {payment.receiptUrl ? (
             <Pressable onPress={() => void Linking.openURL(payment.receiptUrl!)}>
-              <Text style={styles.devisLink}>Voir le reçu Stripe</Text>
+              <Text style={styles.devisLink}>{tr("Voir le reçu Stripe")}</Text>
             </Pressable>
           ) : null}
           <Text style={styles.msgTime}>{time}</Text>
@@ -278,7 +280,7 @@ export function MessageBubble({
         ]}
       >
         {deleted ? (
-          <Text style={styles.deleted}>Message deleted</Text>
+          <Text style={styles.deleted}>{tr("Message deleted")}</Text>
         ) : img ? (
           <Pressable
             testID={`chat-image-${message.id}`}
@@ -299,7 +301,7 @@ export function MessageBubble({
           >
             <View style={styles.videoThumb}>
               <Feather name="play-circle" size={36} color={T.white} />
-              <Text style={[styles.msgText, styles.msgTextMine]}>Video</Text>
+              <Text style={[styles.msgText, styles.msgTextMine]}>{tr("Video")}</Text>
             </View>
             <View style={styles.mediaMetaOverlay} pointerEvents="none">
               <Text style={styles.msgTimeMedia}>{time}</Text>
@@ -316,7 +318,7 @@ export function MessageBubble({
                 onPress={onCancelUpload}
                 disabled={!onCancelUpload}
                 accessibilityRole="button"
-                accessibilityLabel="Cancel sending voice message"
+                accessibilityLabel={tr("Cancel sending voice message")}
               >
                 <ActivityIndicator size="large" color={T.emerald} style={styles.uploadRing} />
                 <View style={styles.uploadCore}>
@@ -332,7 +334,7 @@ export function MessageBubble({
                 onLongPress={onLongPress}
                 delayLongPress={280}
                 accessibilityRole="button"
-                accessibilityLabel={playing ? "Pause voice message" : "Play voice message"}
+                accessibilityLabel={playing ? tr("Pause voice message") : tr("Play voice message")}
               >
                 <Ionicons name={playing ? "pause" : "play"} size={15} color={T.white} style={playing ? undefined : styles.playIcon} />
               </Pressable>
@@ -352,7 +354,7 @@ export function MessageBubble({
                     progressTrackWidth.current = e.nativeEvent.layout.width;
                   }}
                   accessibilityRole="adjustable"
-                  accessibilityLabel="Seek voice message"
+                  accessibilityLabel={tr("Seek voice message")}
                   accessibilityValue={{ min: 0, max: 100, now: Math.round(frac * 100) }}
                 >
                   <View style={styles.progressTrack} pointerEvents="none">
@@ -373,10 +375,10 @@ export function MessageBubble({
                     style={styles.retryChip}
                     hitSlop={8}
                     accessibilityRole="button"
-                    accessibilityLabel="Retry sending voice message"
+                    accessibilityLabel={tr("Retry sending voice message")}
                   >
                     <Feather name="refresh-cw" size={11} color={T.danger} />
-                    <Text style={styles.retryTextEmerald}>Retry</Text>
+                    <Text style={styles.retryTextEmerald}>{tr("Retry")}</Text>
                   </Pressable>
                 ) : showElapsed ? (
                   <Pressable
@@ -385,7 +387,7 @@ export function MessageBubble({
                     hitSlop={8}
                     style={styles.speedChipEmerald}
                     accessibilityRole="button"
-                    accessibilityLabel="Playback speed"
+                    accessibilityLabel={tr("Playback speed")}
                   >
                     <Text style={styles.speedTextEmerald}>{playbackRate}x</Text>
                   </Pressable>

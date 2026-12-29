@@ -981,7 +981,7 @@ function OfferDetail({
       <View style={s.detailTopBar}>
         <Pressable
           onPress={onClose}
-          accessibilityLabel="Close"
+          accessibilityLabel={tr("Close")}
           style={s.detailIconBtn}
           hitSlop={8}
         >
@@ -994,7 +994,7 @@ function OfferDetail({
         </Text>
         <Pressable
           onPress={onClose}
-          accessibilityLabel="Close"
+          accessibilityLabel={tr("Close")}
           style={s.detailIconBtn}
           hitSlop={8}
         >

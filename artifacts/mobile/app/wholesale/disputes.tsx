@@ -8,10 +8,12 @@ import { useAuth } from "@/context/AuthContext";
 import { fetchDisputes } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 import { RetryError } from "@/components/RetryError";
+import { useScreenText } from "@/hooks/useScreenText";
 
 type Row = Awaited<ReturnType<typeof fetchDisputes>>[number];
 
 export default function DisputesScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token } = useAuth();
   const [rows, setRows] = useState<Row[]>([]);
@@ -25,7 +27,7 @@ export default function DisputesScreen() {
     try {
       setRows(await fetchDisputes({ token }));
     } catch (e: any) {
-      setError(e?.message || "Failed to load disputes");
+      setError(e?.message || tr("Could not load. Try again."));
     } finally {
       setLoading(false);
     }
@@ -41,14 +43,14 @@ export default function DisputesScreen() {
         ) : error ? (
           <RetryError message={error} onRetry={() => load()} />
         ) : rows.length === 0 ? (
-          <Text style={styles.empty}>No disputes on record.</Text>
+          <Text style={styles.empty}>{tr("No disputes on record.")}</Text>
         ) : (
           <View style={styles.list}>
             {rows.map((r) => (
               <View key={r.id} style={styles.row}>
-                <Text style={styles.title}>Dispute #{r.id} · {r.status}</Text>
+                <Text style={styles.title}>{tr("Dispute #")}{r.id} · {r.status}</Text>
                 <Text style={styles.meta}>{r.reason}</Text>
-                <Text style={styles.meta}>Against user #{r.againstId}</Text>
+                <Text style={styles.meta}>{tr("Against user #")}{r.againstId}</Text>
               </View>
             ))}
           </View>

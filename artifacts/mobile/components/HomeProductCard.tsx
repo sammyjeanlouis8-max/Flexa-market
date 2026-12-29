@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { AppState, Pressable, StyleSheet, Text, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useLanguage } from "@/context/LanguageContext";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export type HomeProductProps = {
   imageUrl: string;
@@ -44,6 +45,7 @@ export function HomeProductCard({
   onMenuPress,
   testID,
 }: HomeProductProps) {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const [failed, setFailed] = useState<string[]>([]);
   const uri = [imageUrl, ...(moreImages ?? [])].find(url => url && !failed.includes(url));
@@ -156,7 +158,7 @@ export function HomeProductCard({
         {mountPlayer && isPlaying ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={userUnmuted ? "Mute video" : "Unmute video"}
+            accessibilityLabel={userUnmuted ? tr("Mute video") : tr("Unmute video")}
             hitSlop={8}
             onPress={(e) => {
               e?.stopPropagation?.();

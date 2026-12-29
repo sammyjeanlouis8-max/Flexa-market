@@ -8,8 +8,10 @@ import { useAuth } from "@/context/AuthContext";
 import { fetchAdminCountries } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 import { RetryError } from "@/components/RetryError";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function AdminCountriesScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token } = useAuth();
   const [rows, setRows] = useState<Awaited<ReturnType<typeof fetchAdminCountries>>>([]);
@@ -23,7 +25,7 @@ export default function AdminCountriesScreen() {
     try {
       setRows(await fetchAdminCountries({ token }));
     } catch (e: any) {
-      setError(e?.message || "Failed to load countries");
+      setError(e?.message || tr("Could not load. Try again."));
     } finally {
       setLoading(false);
     }
@@ -39,14 +41,14 @@ export default function AdminCountriesScreen() {
         ) : error ? (
           <RetryError message={error} onRetry={() => load()} />
         ) : rows.length === 0 ? (
-          <Text style={styles.empty}>No country activity yet.</Text>
+          <Text style={styles.empty}>{tr("No country activity yet.")}</Text>
         ) : (
           <View style={styles.list}>
             {rows.map((r) => (
               <View key={r.country} style={styles.row}>
                 <Text style={styles.title}>{r.country}</Text>
                 <Text style={styles.meta}>
-                  {r.products} products · {r.verified}/{r.warehouses} warehouses verified
+                  {tr("{0} products · {1} of {2} depots verified", r.products, r.verified, r.warehouses)}
                 </Text>
               </View>
             ))}

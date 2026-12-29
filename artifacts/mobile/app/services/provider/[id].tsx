@@ -105,7 +105,7 @@ export default function DigitalProviderProfileScreen() {
 
   const load = useCallback(async () => {
     if (!routeKey) {
-      setError("Invalid provider");
+      setError(tr("Invalid provider"));
       setProfile(null);
       return;
     }
@@ -175,7 +175,7 @@ export default function DigitalProviderProfileScreen() {
       );
       router.push(`/chat/${convo.id}` as any);
     } catch (e: any) {
-      Alert.alert(t("common_error") || "Error", e?.message || "Could not start chat");
+      Alert.alert(t("common_error") || "Error", e?.message || tr("Could not start chat"));
     } finally {
       setMessaging(false);
     }
@@ -294,7 +294,7 @@ export default function DigitalProviderProfileScreen() {
         <ActivityIndicator color={C.green} style={{ marginTop: 40 }} />
       ) : error || !profile ? (
         <View style={styles.empty}>
-          <Text style={styles.err}>{error || "Not found"}</Text>
+          <Text style={styles.err}>{error || tr("Not found")}</Text>
           <Pressable style={styles.retry} onPress={() => void load()}>
             <Text style={styles.retryText}>{t("common_retry") || "Retry"}</Text>
           </Pressable>
@@ -647,7 +647,7 @@ export default function DigitalProviderProfileScreen() {
                                         .catch((e: unknown) =>
                                           Alert.alert(
                                             t("services_reportFailed") || "Report failed",
-                                            e instanceof Error ? e.message : "Try again",
+                                            e instanceof Error ? e.message : tr("Try again"),
                                           ),
                                         ),
                                   },

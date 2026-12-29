@@ -267,7 +267,7 @@ export default function WholesaleSellerNewScreen() {
     const picked = await presentVideoSourceMenu({
       videoMaxDuration: 60,
       copy: {
-        title: "Add video",
+        title: tr("Add video"),
         gallery: "Choose Video",
         camera: "Record Video",
         cancel: "Cancel",
@@ -334,8 +334,8 @@ export default function WholesaleSellerNewScreen() {
         "Your depot is still waiting for verification. Publish the product after the depot is verified."
       );
     }
-    if (draft.title.trim().length < 3) return "Enter a product title (at least 3 characters).";
-    if (!draft.category.trim()) return "Category is required.";
+    if (draft.title.trim().length < 3) return tr("Enter a product title (at least 3 characters).");
+    if (!draft.category.trim()) return tr("Category is required.");
     if (!countsReady) return copy("quantities");
     const packCheck = validateWholesalePublishFields({
       wholesaleUnitType: draft.wholesaleUnitType,
@@ -350,17 +350,17 @@ export default function WholesaleSellerNewScreen() {
       return `Currency must be one of: ${allowed.join(", ")}`;
     }
     const stock = Math.floor(Number(draft.stockQuantity) || -1);
-    if (stock < 0) return "Available wholesale stock (packages) is required.";
+    if (stock < 0) return tr("Available wholesale stock (packages) is required.");
     if (stock < packCheck.minOrderQty) {
-      return "Stock (packages) must be at least the minimum order quantity.";
+      return tr("Stock (packages) must be at least the minimum order quantity.");
     }
-    if (donePhotoUrls.length < 1) return "Add at least one valid product photo before publishing (videos do not count).";
-    if (media.some((m) => m.status === "uploading")) return "Wait for uploads to finish.";
+    if (donePhotoUrls.length < 1) return tr("Add at least one valid product photo before publishing (videos do not count).");
+    if (media.some((m) => m.status === "uploading")) return tr("Wait for uploads to finish.");
     for (const tier of draft.tiers) {
       const minQ = Number(tier.minQuantity);
       const tierPrice = Number(tier.unitPrice);
       if (!Number.isFinite(minQ) || minQ < 1 || !Number.isFinite(tierPrice) || tierPrice <= 0) {
-        return "Volume pricing tiers need valid min package qty and package price.";
+        return tr("Volume pricing tiers need valid min package qty and package price.");
       }
     }
     return null;
@@ -464,7 +464,7 @@ export default function WholesaleSellerNewScreen() {
       >
         <Text style={styles.section}>{t("wholesale_formVerifiedDepot")}</Text>
         <Text style={styles.hint}>
-          Add a depot before the product. Publish only works with a verified warehouse in the selling country.
+          {tr("Add a depot before the product. Publish only works with a verified warehouse in the selling country.")}
         </Text>
         {verifiedWarehouses.length === 0 ? (
           <View style={styles.warnBox}>
@@ -472,7 +472,7 @@ export default function WholesaleSellerNewScreen() {
               {pendingWarehouses.length > 0
                 ? t("wholesale_depotAwaitingVerification") ||
                   "Your depot is still waiting for verification. Publish the product after the depot is verified."
-                : "No verified warehouses yet. Create one under Depots / Seller → Warehouses, then return here."}
+                : tr("No verified warehouses yet. Create one under Depots / Seller → Warehouses, then return here.")}
             </Text>
             {pendingWarehouses.map((w) => (
               <Text key={w.id} style={styles.hint}>
@@ -692,7 +692,7 @@ export default function WholesaleSellerNewScreen() {
 
         {warehouses.some((w) => w.verificationStatus === "pending") ? (
           <Text style={styles.hint}>
-            Pending depots: {warehouses.filter((w) => w.verificationStatus === "pending").map((w) => w.name).join(", ")}
+            {tr("Pending depots:")} {warehouses.filter((w) => w.verificationStatus === "pending").map((w) => w.name).join(", ")}
           </Text>
         ) : null}
 
@@ -761,13 +761,13 @@ export default function WholesaleSellerNewScreen() {
             ) : null}
             <Text style={styles.previewProductTitle}>{draft.title}</Text>
             <Text style={styles.previewPrice}>
-              {formatMoney(Number(draft.unitPrice) || 0, draft.currency)} · MOQ {draft.minOrderQty} {draft.wholesaleUnitType}
+              {formatMoney(Number(draft.unitPrice) || 0, draft.currency)} {tr("· MOQ")} {draft.minOrderQty} {draft.wholesaleUnitType}
             </Text>
             <Text style={styles.previewMeta}>
-              {draft.category} · Stock {draft.stockQuantity}
+              {draft.category} {tr("· Stock")} {draft.stockQuantity}
             </Text>
             <Text style={styles.previewMeta}>
-              Depot: {selectedWarehouse?.name} · {selectedWarehouse?.city}, {selectedWarehouse?.country}
+              {tr("Depot:")} {selectedWarehouse?.name} · {selectedWarehouse?.city}, {selectedWarehouse?.country}
             </Text>
             {draft.tiers.length ? (
               <View style={{ marginTop: 12 }}>
@@ -780,7 +780,7 @@ export default function WholesaleSellerNewScreen() {
                 ))}
               </View>
             ) : null}
-            <Text style={[styles.previewMeta, { marginTop: 12 }]}>{draft.description || "No description"}</Text>
+            <Text style={[styles.previewMeta, { marginTop: 12 }]}>{draft.description || tr("No description")}</Text>
             <Text style={styles.footerNote}>{t("wholesale_formBuyerContact")}</Text>
             <Pressable testID="auto-new-4617cad8"
               style={[styles.publish, { marginTop: 16 }]}

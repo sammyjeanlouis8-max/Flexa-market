@@ -150,7 +150,7 @@ export default function MyListingsScreen() {
       const updated = await setListingVisibility(item.id, item.status === "removed", { token });
       setRows((prev) => (prev ?? []).map((row) => (row.id === item.id ? { ...row, ...updated } : row)));
     } catch (e) {
-      Alert.alert("Visibility", e instanceof Error ? e.message : tr("Could not update listing visibility"));
+      Alert.alert(tr("Visibility"), e instanceof Error ? e.message : tr("Could not update listing visibility"));
     }
   };
 
@@ -220,7 +220,7 @@ export default function MyListingsScreen() {
             onPress={() => router.push({ pathname: "/boost", params: { listingId: String(item.id) } })}
           >
             <Feather name="zap" size={16} color={ORANGE} />
-            <Text style={[styles.actionText, { color: ORANGE }]}>Boost</Text>
+            <Text style={[styles.actionText, { color: ORANGE }]}>{tr("Boost")}</Text>
           </Pressable>
           <Pressable
             testID="auto-my-listings-97bb138c"
@@ -232,7 +232,7 @@ export default function MyListingsScreen() {
               size={16}
               color={FOREST}
             />
-            <Text style={styles.actionText}>{item.status === "removed" ? "Unhide" : "Hide"}</Text>
+            <Text style={styles.actionText}>{item.status === "removed" ? tr("Unhide") : tr("Hide")}</Text>
           </Pressable>
         </View>
         <View style={[styles.actions, styles.actionsSecondRow]}>

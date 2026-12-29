@@ -10,6 +10,7 @@ import { MORE_MODULES, moduleVisible } from "@/lib/adminModules";
 import { ADMIN_MODULE_GROUPS } from "@/lib/adminTheme";
 import { emptyHistory, filterModules, readHistory, type ModuleHistory } from "@/lib/controlDesign";
 import { useMusicEnabled } from "@/lib/musicFeature";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function AdminMore() {
   return (
@@ -20,6 +21,7 @@ export default function AdminMore() {
 }
 
 function ModuleDirectory() {
+  const tr = useScreenText();
   const router = useRouter();
   const c = useControlUI();
   const musicOn = useMusicEnabled();
@@ -69,7 +71,7 @@ function ModuleDirectory() {
       const rows = group.slugs.flatMap((slug) => matches.filter((m) => m.slug === slug && remaining.delete(m)));
       return { title: group.title, rows };
     }).filter((group) => group.rows.length);
-    if (remaining.size) groups.push({ title: "Other", rows: [...remaining] });
+    if (remaining.size) groups.push({ title: tr("Other"), rows: [...remaining] });
     return groups;
   }, [modules, c.lang, search, mode, history]);
 

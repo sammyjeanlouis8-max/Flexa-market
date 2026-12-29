@@ -27,8 +27,10 @@ import {
 import { blockUser, reportContent } from "@/lib/engagementApi";
 import { setQueue } from "@/lib/musicPlayer";
 import { musicTheme } from "@/lib/musicTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function PlaylistDetailScreen() {
+  const tr = useScreenText();
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { token, user } = useAuth();
@@ -210,7 +212,7 @@ export default function PlaylistDetailScreen() {
                             .catch((e: unknown) =>
                               Alert.alert(
                                 t("music_report") || "Report failed",
-                                e instanceof Error ? e.message : "Try again",
+                                e instanceof Error ? e.message : tr("Try again"),
                               ),
                             ),
                       },
@@ -245,7 +247,7 @@ export default function PlaylistDetailScreen() {
                             .catch((e: unknown) =>
                               Alert.alert(
                                 t("music_blockFailed") || "Block failed",
-                                e instanceof Error ? e.message : "Try again",
+                                e instanceof Error ? e.message : tr("Try again"),
                               ),
                             ),
                       },

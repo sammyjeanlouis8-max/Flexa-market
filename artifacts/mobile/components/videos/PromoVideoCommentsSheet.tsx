@@ -183,7 +183,7 @@ export default function PromoVideoCommentsSheet({
                         .catch((e: unknown) =>
                           Alert.alert(
                             t("pvLoadError") || "Report failed",
-                            e instanceof Error ? e.message : "Try again",
+                            e instanceof Error ? e.message : tr("Try again"),
                           ),
                         ),
                   },
@@ -217,7 +217,7 @@ export default function PromoVideoCommentsSheet({
                           .catch((e: unknown) =>
                             Alert.alert(
                               t("pvLoadError") || "Block failed",
-                              e instanceof Error ? e.message : "Try again",
+                              e instanceof Error ? e.message : tr("Try again"),
                             ),
                           ),
                     },
@@ -235,7 +235,7 @@ export default function PromoVideoCommentsSheet({
     </View>
   );
 
-  const emptyMessage = error || (listing ? "No comments yet. Start the conversation." : t("pvCommentsEmpty"));
+  const emptyMessage = error || (listing ? tr("No comments yet. Start the conversation.") : t("pvCommentsEmpty"));
 
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
@@ -260,7 +260,7 @@ export default function PromoVideoCommentsSheet({
               style={styles.closeHit}
               testID="promo-comments-close"
               accessibilityRole="button"
-              accessibilityLabel="Close"
+              accessibilityLabel={tr("Close")}
             >
               <Feather name="x" size={listing ? 24 : 22} color="#0F172A" />
             </Pressable>
@@ -308,7 +308,7 @@ export default function PromoVideoCommentsSheet({
               style={[styles.input, listing && styles.inputListing]}
               value={text}
               onChangeText={setText}
-              placeholder={listing ? "Write a comment…" : t("pvWriteComment")}
+              placeholder={listing ? tr("Write a comment…") : t("pvWriteComment")}
               placeholderTextColor="#94A3B8"
               multiline
               textAlignVertical="center"

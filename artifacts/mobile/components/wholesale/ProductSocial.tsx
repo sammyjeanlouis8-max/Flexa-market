@@ -101,7 +101,7 @@ export function ProductSocial({
         );
       } catch (e: any) {
         if (!append) {
-          setError(e?.message || "Failed");
+          setError(e?.message || tr("Failed"));
           setSocial(emptyWholesaleProductSocial());
         }
       } finally {

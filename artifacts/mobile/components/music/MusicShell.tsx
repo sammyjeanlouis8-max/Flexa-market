@@ -5,6 +5,7 @@ import { BackHandler, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLanguage } from "@/context/LanguageContext";
 import { MUSIC_TAB_BAR_CONTENT, musicTheme } from "@/lib/musicTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 type TabKey = "home" | "explore" | "library" | "profile";
 
@@ -35,6 +36,7 @@ export function MusicShell({
   showSearch?: boolean;
   headerRight?: ReactNode;
 }) {
+  const tr = useScreenText();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const pathname = usePathname();
@@ -108,7 +110,7 @@ export function MusicShell({
             <View style={[styles.eqBar, { height: 10 }]} />
           </View>
           <Text style={styles.brandFlexa}>Flexa </Text>
-          <Text style={styles.brandMusic}>Music</Text>
+          <Text style={styles.brandMusic}>{tr("Music")}</Text>
         </View>
         {title ? <Text style={styles.subtitle}>{title}</Text> : null}
         <View style={{ flex: 1 }} />

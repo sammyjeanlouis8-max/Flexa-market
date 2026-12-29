@@ -133,6 +133,7 @@ for (const name of queue) {
 const libSmoke = [
   "lib/nativePath.test.ts",
   "lib/orderAftercare.test.ts",
+  "lib/adminRows.test.ts",
   "lib/serviceChatDraft.test.ts",
   "lib/listingImages.test.ts",
   "lib/mediaUrl.test.ts",

@@ -3,6 +3,7 @@ import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { useControlUI } from "@/components/admin/ControlUI";
 import { CatalogReviewActions } from "@/components/admin/CatalogReview";
 import { AdminPager, useAdminPage } from "@/components/wholesale/AdminPager";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
@@ -27,6 +28,7 @@ function Products({ country, initialStatus }: { country?: string; initialStatus?
   const { t, lang } = useLanguage();
   const copy = catalogText(lang);
   const router = useRouter();
+  const ui = useControlUI();
   const [query, setQuery] = useState("");
   const search = useDebouncedValue(query, 300);
   const [status, setStatus] = useState(initialStatus || "");
@@ -41,7 +43,7 @@ function Products({ country, initialStatus }: { country?: string; initialStatus?
     <View style={styles.filters}>
       {["", "active", "draft", "hidden", "archived"].map(value => <Pressable key={value} accessibilityRole="button" accessibilityState={{selected: status===value}}
         style={[styles.filter, status===value && styles.selected]} onPress={() => { setStatus(value); pager.setPage(1); }}>
-        <Text style={{ color: status===value ? T.white : T.ink, fontWeight:"700" }}>{value || t("allCategories")}</Text>
+        <Text style={{ color: status===value ? T.white : T.ink, fontWeight:"700" }}>{ui.tr(value || "all")}</Text>
       </Pressable>)}
     </View>
     {loading ? <ActivityIndicator color={T.accent}/> : error ? <Pressable onPress={retry}><Text style={{color:T.danger}}>{error} · {t("wholesale_retry")}</Text></Pressable> : rows.length===0 ? <Text style={styles.meta}>{t("searchNoResults")}</Text> : rows.map(p =>
@@ -49,7 +51,7 @@ function Products({ country, initialStatus }: { country?: string; initialStatus?
         <View style={styles.record}>
           {p.images?.[0] ? <Image source={{uri:p.images[0]}} style={styles.photo} contentFit="cover"/> : <View style={styles.photo}><Feather name="package" size={22} color={T.muted}/></View>}
           <View style={{flex:1, minWidth:0}}><Text style={styles.title}>{p.title}</Text><Text style={styles.meta}>{p.sellerName || `#${p.sellerId}`} · {p.country || "—"}</Text>
-          <Text style={styles.price}>{formatMoney(p.unitPrice,p.currency)}</Text><Text style={styles.meta}>Stock: {p.stockQuantity ?? "—"} · {p.status} · {p.reviewStatus || "—"}</Text></View>
+          <Text style={styles.price}>{formatMoney(p.unitPrice,p.currency)}</Text><Text style={styles.meta}>{tr("Stock")}: {p.stockQuantity ?? "—"} · {ui.tr(String(p.status), String(p.status))} · {ui.tr(String(p.reviewStatus || "—"), String(p.reviewStatus || "—").replace(/_/g, " "))}</Text></View>
         </View>
         <View style={styles.actions}>
           {p.status==="active" && p.reviewStatus==="approved" && <Pressable accessibilityRole="button" accessibilityLabel={tr("Show or hide")} testID="auto-products-c28959d0" onPress={()=>router.push(`/wholesale/products/${p.id}`)} style={styles.action}><Feather name="eye" size={18} color={T.forest}/></Pressable>}

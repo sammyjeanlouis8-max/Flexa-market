@@ -427,7 +427,7 @@ export default function BoostVideoScreen({ productFirst = false }: { productFirs
       const saved = await prepareDraft(token);
       Alert.alert(t("promoSaved"), `#${saved.boostId} · ${t(selectedPlan.days === 1 ? "videoDraft_day" : "videoDraft_week")}`, [
         { text: t("promoOpenDrafts"), onPress: () => router.push("/my-drafts" as any) },
-        { text: "OK" },
+        { text: tr("OK") },
       ]);
     } catch (e) {
       Alert.alert(t("promoFailed"), t("pvRetry"));
@@ -507,7 +507,7 @@ export default function BoostVideoScreen({ productFirst = false }: { productFirs
       }
       Alert.alert(t("videoDraft_success"), `${t("videoDraft_active")} #${activated.boostId}.`, [
         { text: t("boost_myCampaigns"), onPress: () => router.push("/my-boosts") },
-        { text: "OK" },
+        { text: tr("OK") },
       ]);
     } catch (e) {
       const record = await pendingActivation(AsyncStorage, user.id).catch(() => null);

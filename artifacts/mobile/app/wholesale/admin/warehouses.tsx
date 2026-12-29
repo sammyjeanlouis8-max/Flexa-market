@@ -1,3 +1,6 @@
+import { useAdminDialogs } from "@/components/admin/AdminDialogs";
+import { useControlUI } from "@/components/admin/ControlUI";
+import { useScreenText } from "@/hooks/useScreenText";
 import { useFocusEffect, useLocalSearchParams } from "expo-router";
 import React, { useCallback, useRef, useState } from "react";
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from "react-native";
@@ -37,6 +40,10 @@ const ACTIONABLE = new Set([
 
 export default function AdminWarehousesScreen() {
   const { t } = useLanguage();
+  const tr = useScreenText();
+  const ui = useControlUI();
+  const [busy, setBusy] = useState(false);
+  const { confirm, askReason, closeReason, reasonSheet } = useAdminDialogs(busy);
   const { token, user } = useAuth();
   const { country, status } = useLocalSearchParams<{ country?: string; status?: string }>();
   const [page, setPage] = useState(1);
@@ -69,7 +76,7 @@ export default function AdminWarehousesScreen() {
       setHasMore(list.pagination.hasMore);
       if (!list.warehouses.length && page > 1) setPage(page - 1);
     } catch (e: any) {
-      if (request === revision.current) setError(e?.message || "Failed to load warehouses");
+      if (request === revision.current) setError(e?.message || tr("Could not load. Try again."));
     } finally {
       if (request === revision.current) setLoading(false);
     }
@@ -87,11 +94,12 @@ export default function AdminWarehousesScreen() {
     verificationStatus: string,
     rejectionReason?: string | null,
   ) => {
-    if (!token) return;
+    if (!token || busy) return;
     if (!hasMinRole(user as any, "admin")) {
-      Alert.alert("Admin only", "Depot verification requires Admin or Super Admin.");
+      Alert.alert(tr("Admin only"), tr("Depot verification requires Admin or Super Admin."));
       return;
     }
+    setBusy(true);
     try {
       await patchWarehouse(
         w.id,
@@ -101,15 +109,19 @@ export default function AdminWarehousesScreen() {
         },
         { token },
       );
+      closeReason();
       await load();
     } catch (e: any) {
-      Alert.alert("Error", e?.message || "Update failed");
+      Alert.alert(tr("Error"), e?.message || tr("Update failed"));
+    } finally {
+      setBusy(false);
     }
   };
 
   return (
     <WholesaleGate>
       <WholesaleShell title={t("wholesale_titleAdminDepots") || "Admin · depots"} subtitle={t("wholesale_subtitleAdminDepots") || "Worldwide verification · audit trail on server"}>
+        {reasonSheet}
         <View style={styles.filters}>
           {FILTERS.map((f) => (
             <Pressable
@@ -118,7 +130,7 @@ export default function AdminWarehousesScreen() {
               style={[styles.chip, filter === f && styles.chipOn]}
               onPress={() => { setPage(1); setFilter(f); }}
             >
-              <Text style={[styles.chipText, filter === f && styles.chipTextOn]}>{f}</Text>
+              <Text style={[styles.chipText, filter === f && styles.chipTextOn]}>{ui.tr(f, f.replace(/_/g, " "))}</Text>
             </Pressable>
           ))}
         </View>
@@ -127,55 +139,58 @@ export default function AdminWarehousesScreen() {
         ) : error ? (
           <RetryError message={error} onRetry={() => load()} />
         ) : rows.length === 0 ? (
-          <Text style={styles.empty}>No warehouses in this filter.</Text>
+          <Text style={styles.empty}>{tr("No warehouses in this filter.")}</Text>
         ) : (
           <View style={styles.list}>
             {rows.map((w) => (
               <View key={w.id} style={styles.card} testID={`admin-warehouse-${w.id}`}>
                 <Text style={styles.title}>{w.name}</Text>
                 <Text style={styles.meta}>
-                  {w.sellerName || `Seller #${w.sellerId}`} · {w.city}, {w.country}
+                  {w.sellerName || `${tr("Seller")} #${w.sellerId}`} · {w.city}, {w.country}
                 </Text>
                 {w.address ? <Text style={styles.meta}>{w.address}</Text> : null}
                 <Text style={styles.meta}>
-                  {w.warehouseType || "private"} · {w.addressVisibility || "private"}
-                  {w.acceptsCustomers ? " · pickup" : ""}
+                  {tr(String(w.warehouseType || "private").replace(/_/g, " "))}
+                  {w.acceptsCustomers ? ` · ${tr("Pickup on site")}` : ""}
                 </Text>
                 <Text style={styles.status}>
-                  {w.verificationStatus}
-                  {w.verificationMethod ? ` · ${w.verificationMethod}` : ""}
-                  {w.verificationReason ? ` · ${w.verificationReason}` : ""}
+                  {ui.tr(String(w.verificationStatus), String(w.verificationStatus).replace(/_/g, " "))}
+                                    {w.verificationReason ? ` · ${w.verificationReason}` : ""}
                 </Text>
                 {ACTIONABLE.has(String(w.verificationStatus)) ? (
                   <View style={styles.actions}>
-                    <Pressable
+                    {w.verificationStatus !== "verified" ? <Pressable
                       testID={`admin-wh-approve-${w.id}`}
                       style={styles.verify}
-                      onPress={() => void setStatus(w, "verified")}
+                      disabled={busy}
+                      onPress={() => confirm(tr("Approve the depot {0}?", w.name), () => void setStatus(w, "verified"))}
                     >
-                      <Text style={styles.verifyText}>Approve</Text>
-                    </Pressable>
+                      <Text style={styles.verifyText}>{tr("Approve")}</Text>
+                    </Pressable> : null}
                     <Pressable
                       testID={`admin-wh-info-${w.id}`}
                       style={styles.info}
-                      onPress={() => void setStatus(w, "needs_information", "Additional documents required")}
+                      disabled={busy}
+                      onPress={() => askReason(tr("What information is missing for {0}?", w.name), (reason) => void setStatus(w, "needs_information", reason))}
                     >
-                      <Text style={styles.infoText}>Need info</Text>
+                      <Text style={styles.infoText}>{tr("Need info")}</Text>
                     </Pressable>
                     <Pressable
                       testID={`admin-wh-reject-${w.id}`}
                       style={styles.reject}
-                      onPress={() => void setStatus(w, "rejected", "Failed verification review")}
+                      disabled={busy}
+                      onPress={() => askReason(tr("Reject the depot {0}?", w.name), (reason) => void setStatus(w, "rejected", reason))}
                     >
-                      <Text style={styles.rejectText}>Reject</Text>
+                      <Text style={styles.rejectText}>{tr("Reject")}</Text>
                     </Pressable>
-                    <Pressable
+                    {w.verificationStatus !== "suspended" ? <Pressable
                       testID={`admin-wh-suspend-${w.id}`}
                       style={styles.suspend}
-                      onPress={() => void setStatus(w, "suspended")}
+                      disabled={busy}
+                      onPress={() => askReason(tr("Suspend {0}?", w.name), (reason) => void setStatus(w, "suspended", reason))}
                     >
-                      <Text style={styles.suspendText}>Suspend</Text>
-                    </Pressable>
+                      <Text style={styles.suspendText}>{tr("Suspend")}</Text>
+                    </Pressable> : null}
                   </View>
                 ) : null}
               </View>
@@ -213,13 +228,13 @@ const styles = StyleSheet.create({
   meta: { marginTop: 4, fontSize: 13, color: T.muted },
   status: { marginTop: 8, fontSize: 12, fontWeight: "800", color: T.warn, textTransform: "uppercase" },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 },
-  verify: { backgroundColor: T.accent, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10 },
+  verify: { backgroundColor: T.accent, paddingHorizontal: 12, paddingVertical: 12, borderRadius: 10 },
   verifyText: { color: T.white, fontWeight: "800", fontSize: 12 },
-  info: { backgroundColor: T.mint, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10 },
+  info: { backgroundColor: T.mint, paddingHorizontal: 12, paddingVertical: 12, borderRadius: 10 },
   infoText: { color: T.forest, fontWeight: "800", fontSize: 12 },
-  reject: { backgroundColor: "#FEE2E2", paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10 },
+  reject: { backgroundColor: "#FEE2E2", paddingHorizontal: 12, paddingVertical: 12, borderRadius: 10 },
   rejectText: { color: T.danger, fontWeight: "800", fontSize: 12 },
-  suspend: { backgroundColor: "#FEF3C7", paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10 },
+  suspend: { backgroundColor: "#FEF3C7", paddingHorizontal: 12, paddingVertical: 12, borderRadius: 10 },
   suspendText: { color: T.warn, fontWeight: "800", fontSize: 12 },
   empty: { color: T.muted, fontWeight: "600", marginTop: 12 },
   error: { color: T.danger, fontWeight: "700" },

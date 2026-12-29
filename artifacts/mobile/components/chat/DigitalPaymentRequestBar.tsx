@@ -12,6 +12,7 @@ import { useRouter } from "expo-router";
 import { useLanguage } from "@/context/LanguageContext";
 import { fetchDigitalListing, fetchDigitalListings, type DigitalPackage } from "@/lib/digitalServicesApi";
 import { getApiBase } from "@/lib/api";
+import { useScreenText } from "@/hooks/useScreenText";
 
 type Choice = {
   listingId: number;
@@ -32,6 +33,7 @@ export function DigitalPaymentRequestBar({
   token: string;
   onSent: () => void;
 }) {
+  const tr = useScreenText();
   const router = useRouter();
   const { t, lang } = useLanguage();
   const ht = lang === "ht";
@@ -132,10 +134,10 @@ export function DigitalPaymentRequestBar({
               <Text style={styles.hint}>{ht ? "Pa gen sèvis pibliye ak yon pakè USD oswa DOP." : "No published USD or DOP package."}</Text>
             ) : null}
             <Pressable style={styles.send} disabled={busy || !selected} onPress={() => void send()} testID="digital-send-quote-confirm">
-              <Text style={styles.sendText}>{ht ? "Voye devis la" : "Send quote"}</Text>
+              <Text style={styles.sendText}>{ht ? "Voye devis la" : tr("Send quote")}</Text>
             </Pressable>
             <Pressable onPress={() => setOpen(false)}>
-              <Text style={styles.close}>{ht ? "Fèmen" : "Close"}</Text>
+              <Text style={styles.close}>{ht ? tr("Fèmen") : tr("Close")}</Text>
             </Pressable>
           </View>
         </View>

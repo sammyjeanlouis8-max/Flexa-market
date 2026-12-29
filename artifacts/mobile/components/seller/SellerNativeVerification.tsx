@@ -22,6 +22,7 @@ import {
   type SellerVerificationModule,
 } from "@/lib/sellerVerificationApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 type Picked = { uri: string; name: string; mimeType: string };
 
@@ -81,6 +82,7 @@ function isValidDob(value: string): "ok" | "invalid" | "future" | "underage" {
 }
 
 export function SellerNativeVerification({ module }: { module: SellerVerificationModule }) {
+  const tr = useScreenText();
   const { lang: appLang } = useLanguage();
   const { token, user } = useAuth();
   const router = useRouter();
@@ -241,7 +243,7 @@ export function SellerNativeVerification({ module }: { module: SellerVerificatio
       cameraOnly: !!opts.cameraOnly,
       galleryOnly: !!opts.galleryOnly,
       copy: {
-        title: opts.title || "Add photo",
+        title: opts.title || tr("Add photo"),
         gallery: "Choose Photo",
         camera: "Take Photo",
         cancel: "Cancel",
@@ -261,7 +263,7 @@ export function SellerNativeVerification({ module }: { module: SellerVerificatio
   async function captureGps() {
     const { status } = await Location.requestForegroundPermissionsAsync();
     if (status !== "granted") {
-      setError("Location permission required");
+      setError(tr("Location permission required"));
       return;
     }
     const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
@@ -304,7 +306,7 @@ export function SellerNativeVerification({ module }: { module: SellerVerificatio
         fd.set("skipBusinessDocs", "false");
       }
       const res = await submitSellerVerification(token, fd);
-      setDoneMsg(res.message || "Submitted");
+      setDoneMsg(res.message || tr("Submitted"));
       setAlreadyVerified(res.profile?.identityStatus === "verified");
       setBadges({
         identityVerified: res.profile?.identityStatus === "verified",
@@ -313,7 +315,7 @@ export function SellerNativeVerification({ module }: { module: SellerVerificatio
         storeVerified: badges?.storeVerified || false,
       });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Submit failed");
+      setError(e instanceof Error ? e.message : tr("Submit failed"));
     } finally {
       setBusy(false);
     }
@@ -326,43 +328,43 @@ export function SellerNativeVerification({ module }: { module: SellerVerificatio
         ) : (
           <>
             <View style={styles.badges}>
-              <Badge on={!!badges?.identityVerified} label="Identity Verified" />
-              <Badge on={!!badges?.businessVerified} label="Business Verified" />
-              {module === "wholesale" && <Badge on={!!badges?.warehouseVerified} label="Warehouse Verified" />}
-              {module === "autoparts" && <Badge on={!!badges?.storeVerified} label="Store Verified" />}
+              <Badge on={!!badges?.identityVerified} label={tr("Identity Verified")} />
+              <Badge on={!!badges?.businessVerified} label={tr("Business Verified")} />
+              {module === "wholesale" && <Badge on={!!badges?.warehouseVerified} label={tr("Warehouse Verified")} />}
+              {module === "autoparts" && <Badge on={!!badges?.storeVerified} label={tr("Store Verified")} />}
             </View>
 
             {alreadyVerified && (
               <View style={styles.okBox} testID="seller-verification-already-verified">
                 <Text style={styles.ok}>
-                  Your Flexa identity is already verified (including restaurant). No new ID or selfie is required for digital Services.
+                  {tr("Your Flexa identity is already verified (including restaurant). No new ID or selfie is required for digital Services.")}
                 </Text>
               </View>
             )}
 
             {!alreadyVerified && (
               <>
-            <Field label="Activity type">
+            <Field label={tr("Activity type")}>
               <View style={styles.row}>
                 <Chip
-                  label="Individual Seller"
+                  label={tr("Individual Seller")}
                   active={entityType === "individual"}
                   onPress={() => setEntityType("individual")}
                 />
                 <Chip
-                  label="Registered Business"
+                  label={tr("Registered Business")}
                   active={entityType === "registered_business"}
                   onPress={() => setEntityType("registered_business")}
                 />
               </View>
             </Field>
-            <Field label="Full legal name *">
+            <Field label={tr("Full legal name *")}>
               <TextInput style={styles.input} value={legalFullName} onChangeText={setLegalFullName} />
             </Field>
-            <Field label="Date of birth (YYYY-MM-DD) *">
+            <Field label={tr("Date of birth (YYYY-MM-DD) *")}>
               <TextInput style={styles.input} value={dateOfBirth} onChangeText={setDateOfBirth} placeholder="1990-01-15" />
             </Field>
-            <Field label={`Verified phone * ${phoneVerified ? "✓" : "(verify in settings)"}`}>
+            <Field label={`Verified phone * ${phoneVerified ? "✓" : tr("(verify in settings)")}`}>
               <TextInput
                 style={[styles.input, phoneVerified && styles.inputLocked]}
                 value={phone}
@@ -381,32 +383,32 @@ export function SellerNativeVerification({ module }: { module: SellerVerificatio
                 editable={!emailVerified}
               />
             </Field>
-            <Field label="Country of residence *">
+            <Field label={tr("Country of residence *")}>
               <TextInput style={styles.input} value={countryOfResidence} onChangeText={setCountryOfResidence} />
               {module === "services" && !requirePhysicalPresence ? (
                 <Text style={styles.optionalHint}>
-                  Residence country only — GPS is not used to override this for digital services.
+                  {tr("Residence country only — GPS is not used to override this for digital services.")}
                 </Text>
               ) : null}
             </Field>
-            <Field label={module === "services" ? "Professional / trade name *" : "Trade name *"}>
+            <Field label={module === "services" ? tr("Professional / trade name *") : tr("Trade name *")}>
               <TextInput style={styles.input} value={tradeName} onChangeText={setTradeName} />
             </Field>
             {requirePhysicalPresence ? (
               <>
-            <Field label={businessAddressLabel}>
+            <Field label={tr(businessAddressLabel)}>
               <TextInput
                 style={styles.input}
                 value={businessAddress}
                 onChangeText={setBusinessAddress}
                 placeholder={
                   module === "services"
-                    ? "Service / business street address"
+                    ? tr("Service / business street address")
                     : module === "beauty"
-                      ? "Studio / shop street address"
+                      ? tr("Studio / shop street address")
                       : module === "autoparts"
-                        ? "Store street address"
-                        : "Warehouse / business street address"
+                        ? tr("Store street address")
+                        : tr("Warehouse / business street address")
                 }
                 testID="seller-verification-business-address"
               />
@@ -417,52 +419,52 @@ export function SellerNativeVerification({ module }: { module: SellerVerificatio
                 <TextInput style={[styles.input, { flex: 1 }]} value={longitude} onChangeText={setLongitude} placeholder="lng" />
               </View>
               <Pressable style={styles.secondaryBtn} onPress={captureGps}>
-                <Text style={styles.secondaryBtnText}>Use current GPS</Text>
+                <Text style={styles.secondaryBtnText}>{tr("Use current GPS")}</Text>
               </Pressable>
             </Field>
               </>
             ) : (
               <Text style={styles.optionalHint} testID="seller-verification-digital-no-gps">
-                Digital services: physical shop address and GPS are not required.
+                {tr("Digital services: physical shop address and GPS are not required.")}
               </Text>
             )}
 
             {canReuseKyc && (
               <Pressable style={styles.checkRow} onPress={() => setReuseMarketKyc((v) => !v)}>
                 <Text style={styles.checkBox}>{reuseMarketKyc ? "☑" : "☐"}</Text>
-                <Text style={styles.checkText}>Reuse verified Flexa identity (any module)</Text>
+                <Text style={styles.checkText}>{tr("Reuse verified Flexa identity (any module)")}</Text>
               </Pressable>
             )}
 
             {(!reuseMarketKyc || !canReuseKyc) && (
               <>
-                <Field label="ID type *">
+                <Field label={tr("ID type *")}>
                   <View style={styles.row}>
                     {(["national_id", "passport", "driving_license"] as const).map((id) => (
                       <Chip key={id} label={id} active={idDocumentType === id} onPress={() => setIdDocumentType(id)} />
                     ))}
                   </View>
                 </Field>
-                <Field label="Valid ID *">
+                <Field label={tr("Valid ID *")}>
                   <Pressable
                     style={styles.secondaryBtn}
                     testID="seller-verification-id-photo"
-                    onPress={() => void pickImage(setIdFile, { title: "ID document" })}
+                    onPress={() => void pickImage(setIdFile, { title: tr("ID document") })}
                   >
-                    <Text style={styles.secondaryBtnText}>Add photo</Text>
+                    <Text style={styles.secondaryBtnText}>{tr("Add photo")}</Text>
                   </Pressable>
                   {idFile && <Text style={styles.fileName}>{idFile.name}</Text>}
                 </Field>
-                <Field label="Selfie *">
+                <Field label={tr("Selfie *")}>
                   <Pressable
                     style={styles.secondaryBtn}
                     testID="seller-verification-selfie"
-                    onPress={() => void pickImage(setSelfieFile, { cameraOnly: true, title: "Live selfie" })}
+                    onPress={() => void pickImage(setSelfieFile, { cameraOnly: true, title: tr("Live selfie") })}
                   >
-                    <Text style={styles.secondaryBtnText}>Take Photo</Text>
+                    <Text style={styles.secondaryBtnText}>{tr("Take Photo")}</Text>
                   </Pressable>
                   <Text style={styles.optionalHint}>
-                    Live camera capture is required for selfie verification. Gallery selection is not allowed.
+                    {tr("Live camera capture is required for selfie verification. Gallery selection is not allowed.")}
                   </Text>
                   {selfieFile && <Text style={styles.fileName}>{selfieFile.name}</Text>}
                 </Field>
@@ -471,17 +473,17 @@ export function SellerNativeVerification({ module }: { module: SellerVerificatio
 
             <Pressable style={styles.checkRow} onPress={() => setTermsAccepted((v) => !v)}>
               <Text style={styles.checkBox}>{termsAccepted ? "☑" : "☐"}</Text>
-              <Text style={styles.checkText}>Accept Terms of Service *</Text>
+              <Text style={styles.checkText}>{tr("Accept Terms of Service *")}</Text>
             </Pressable>
             <Pressable style={styles.checkRow} onPress={() => setCommercialConfirmed((v) => !v)}>
               <Text style={styles.checkBox}>{commercialConfirmed ? "☑" : "☐"}</Text>
-              <Text style={styles.checkText}>Confirm commercial activity *</Text>
+              <Text style={styles.checkText}>{tr("Confirm commercial activity *")}</Text>
             </Pressable>
 
             <View style={styles.optionalBox}>
-              <Text style={styles.optionalTitle}>Commercial documents · Optional</Text>
+              <Text style={styles.optionalTitle}>{tr("Commercial documents · Optional")}</Text>
               <Text style={styles.optionalHint}>
-                Never blocks identity verification or account activation. Individual Sellers are not required to form an LLC.
+                {tr("Never blocks identity verification or account activation. Individual Sellers are not required to form an LLC.")}
               </Text>
               {bizDocs.map((d) => (
                 <Pressable key={d.documentKey} style={styles.checkRow} onPress={() => { setSelectedBizKey(d.documentKey); setSkipBiz(false); }}>
@@ -497,10 +499,10 @@ export function SellerNativeVerification({ module }: { module: SellerVerificatio
                 testID="seller-verification-biz-photo"
                 onPress={() => {
                   setSkipBiz(false);
-                  void pickImage(setBizFile, { title: "Business document" });
+                  void pickImage(setBizFile, { title: tr("Business document") });
                 }}
               >
-                <Text style={styles.secondaryBtnText}>Add photo</Text>
+                <Text style={styles.secondaryBtnText}>{tr("Add photo")}</Text>
               </Pressable>
               <View style={styles.row}>
                 <Pressable
@@ -508,7 +510,7 @@ export function SellerNativeVerification({ module }: { module: SellerVerificatio
                   testID="seller-verification-biz-skip"
                   onPress={() => { setSkipBiz(true); setBizFile(null); }}
                 >
-                  <Text style={styles.secondaryBtnText}>Skip for Now</Text>
+                  <Text style={styles.secondaryBtnText}>{tr("Skip for Now")}</Text>
                 </Pressable>
                 <Pressable
                   style={styles.secondaryBtn}
@@ -518,13 +520,13 @@ export function SellerNativeVerification({ module }: { module: SellerVerificatio
                     try {
                       await skipBusinessDocs(token);
                       setSkipBiz(true);
-                      setDoneMsg("Business documents skipped — add later anytime.");
+                      setDoneMsg(tr("Business documents skipped — add later anytime."));
                     } catch (e) {
-                      setError(e instanceof Error ? e.message : "Skip failed");
+                      setError(e instanceof Error ? e.message : tr("Skip failed"));
                     }
                   }}
                 >
-                  <Text style={styles.secondaryBtnText}>Add Later</Text>
+                  <Text style={styles.secondaryBtnText}>{tr("Add Later")}</Text>
                 </Pressable>
               </View>
               {bizFile && <Text style={styles.fileName}>{bizFile.name}</Text>}
@@ -532,10 +534,10 @@ export function SellerNativeVerification({ module }: { module: SellerVerificatio
 
             {missing.length > 0 && (
               <View style={styles.missingBox} testID="seller-verification-missing">
-                <Text style={styles.missingTitle}>Missing required fields</Text>
+                <Text style={styles.missingTitle}>{tr("Missing required fields")}</Text>
                 {missing.map((k) => (
                   <Text key={k} style={styles.missingItem}>
-                    • {missingFieldLabel(k, module)}
+                    • {tr(missingFieldLabel(k, module))}
                   </Text>
                 ))}
               </View>
@@ -546,7 +548,7 @@ export function SellerNativeVerification({ module }: { module: SellerVerificatio
               disabled={missing.length > 0 || busy}
               onPress={onSubmit}
             >
-              {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.ctaText}>Submit</Text>}
+              {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.ctaText}>{tr("Submit")}</Text>}
             </Pressable>
               </>
             )}
@@ -556,12 +558,12 @@ export function SellerNativeVerification({ module }: { module: SellerVerificatio
 
             {module === "wholesale" && (
               <Pressable style={styles.link} onPress={() => router.push("/wholesale/seller/warehouse")}>
-                <Text style={styles.linkText}>Open depot (Warehouse Verified)</Text>
+                <Text style={styles.linkText}>{tr("Open depot (Warehouse Verified)")}</Text>
               </Pressable>
             )}
             {module === "autoparts" && (
               <Pressable style={styles.link} onPress={() => router.push("/autoparts/register")}>
-                <Text style={styles.linkText}>Open store registration (Store Verified)</Text>
+                <Text style={styles.linkText}>{tr("Open store registration (Store Verified)")}</Text>
               </Pressable>
             )}
           </>

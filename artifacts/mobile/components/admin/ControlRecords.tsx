@@ -28,9 +28,9 @@ type Listing = {
 
 export function Status({ value }: { value: string }) {
   const c = useControlUI();
-  const color = ["approved", "paid", "completed", "delivered", "active"].includes(value)
+  const color = ["approved", "paid", "completed", "delivered", "active", "verified", "resolved", "ok", "published"].includes(value)
     ? c.green
-    : ["failed", "blocked", "cancelled", "rejected", "disputed"].includes(value)
+    : ["failed", "blocked", "cancelled", "canceled", "rejected", "disputed", "suspended", "critical", "unavailable", "revoked"].includes(value)
       ? c.danger
       : c.amber;
   return (

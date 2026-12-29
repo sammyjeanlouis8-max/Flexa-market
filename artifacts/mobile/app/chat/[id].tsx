@@ -259,7 +259,7 @@ export default function ChatThreadScreen() {
         setError(null);
       } catch (e) {
         if (mode === "initial") {
-          setError(e instanceof Error ? e.message : "Could not load chat");
+          setError(e instanceof Error ? e.message : tr("Could not load chat"));
           setMessages((prev) => prev ?? []);
         }
       }
@@ -489,7 +489,7 @@ export default function ChatThreadScreen() {
         (prev ?? []).filter((m) => m.clientMessageId !== clientMessageId),
       );
       setDraft(content);
-      if (!applyRestrictionError(e)) Alert.alert("Send failed", e instanceof Error ? e.message : "Could not send");
+      if (!applyRestrictionError(e)) Alert.alert(tr("Send failed"), e instanceof Error ? e.message : tr("Could not send"));
     } finally {
       setSending(false);
     }
@@ -650,7 +650,7 @@ export default function ChatThreadScreen() {
   voiceSessionRef.current ??= createVoiceSession<VoiceRecordingResult>({
     prepare: async () => {
       const permission = await checkMicPermissionForHold();
-      if (permission === "denied") Alert.alert("Microphone", micPermissionMessage());
+      if (permission === "denied") Alert.alert(tr("Microphone"), micPermissionMessage());
       if (permission !== "granted") return false;
       await voiceDeps.current.pausePlayback("chat-voice-playback-pause");
       return true;
@@ -678,7 +678,7 @@ export default function ChatThreadScreen() {
     onSend: (take) => voiceDeps.current.sendTake(take),
     onPreview: (take) => setVoicePreview(take),
     onTooShort: () => voiceDeps.current.showVoiceHint(),
-    onError: (e) => Alert.alert("Microphone", e instanceof Error ? e.message : "Could not record voice message"),
+    onError: (e) => Alert.alert(tr("Microphone"), e instanceof Error ? e.message : tr("Could not record voice message")),
   });
   const voiceSession = voiceSessionRef.current;
 
@@ -834,7 +834,7 @@ export default function ChatThreadScreen() {
       pb.playing = false;
       setPlayingId(null);
       await releaseChatVoiceFocus("chat-voice-playback-error");
-      Alert.alert("Playback failed", e instanceof Error ? e.message : "Could not play voice message");
+      Alert.alert(tr("Playback failed"), e instanceof Error ? e.message : tr("Could not play voice message"));
     } finally {
       pb.loading = false;
     }
@@ -944,8 +944,8 @@ export default function ChatThreadScreen() {
         ),
       );
     } catch (e) {
-      if (!applyRestrictionError(e)) Alert.alert("Upload failed", e instanceof Error ? e.message : "Could not send media", [
-        { text: "OK" },
+      if (!applyRestrictionError(e)) Alert.alert(tr("Upload failed"), e instanceof Error ? e.message : tr("Could not send media"), [
+        { text: tr("OK") },
       ]);
     } finally {
       setSending(false);
@@ -979,7 +979,7 @@ export default function ChatThreadScreen() {
     if (!await confirmAiSharing(lang, "translation")) return;
     const result = await translateMessage(msg.id, lang, { token, aiConsent: "translation-v1" });
     if (!result) {
-      Alert.alert("Translate", "Translation is unavailable right now.");
+      Alert.alert(tr("Translate"), tr("Translation is unavailable right now."));
       return;
     }
     setTranslations((prev) => ({ ...prev, [msg.id]: result.translatedText }));
@@ -992,25 +992,25 @@ export default function ChatThreadScreen() {
       onPress?: () => void;
     }[] = [
       {
-        text: "Copy",
+        text: tr("Copy"),
         onPress: () => {
           if (!msg.content) return;
           void Share.share({ message: msg.content }).catch(() => {});
         },
       },
       {
-        text: "Reply",
+        text: tr("Reply"),
         onPress: () => setReplyTo(msg),
       },
     ];
     if (msg.messageType === "text" && msg.content && msg.senderId !== user?.id) {
       buttons.push({
-        text: translations[msg.id] ? "Hide translation" : "Translate",
+        text: translations[msg.id] ? tr("Hide translation") : tr("Translate"),
         onPress: () => void onTranslate(msg),
       });
     }
-    buttons.push({ text: "Cancel", style: "cancel" });
-    Alert.alert("Message", undefined, buttons);
+    buttons.push({ text: tr("Cancel"), style: "cancel" });
+    Alert.alert(tr("Message"), undefined, buttons);
   };
 
   const myId = user?.id;
@@ -1019,7 +1019,7 @@ export default function ChatThreadScreen() {
   const subtitle = isSystemThread
     ? MESSAGE_SYSTEM_SUBTITLE
     : meta?.sourceLabel
-      || (String(meta?.conversationType || "").toLowerCase() === "autoparts" ? "From Auto Parts" : null)
+      || (String(meta?.conversationType || "").toLowerCase() === "autoparts" ? tr("From Auto Parts") : null)
       || (meta?.listingTitle
         && meta.listingTitle !== title
         && meta.listingTitle !== meta.otherUserName
@@ -1039,32 +1039,32 @@ export default function ChatThreadScreen() {
   const onChatMore = useCallback(() => {
     const otherUserId = meta?.otherUserId;
     if (!otherUserId || isSystemThread || !token) return;
-    Alert.alert("Safety", undefined, [
+    Alert.alert(tr("Safety"), undefined, [
       {
-        text: "Report user",
+        text: tr("Report user"),
         onPress: () =>
           void reportContent(
             { targetType: "user", targetId: otherUserId, reason: "Chat abuse" },
             token,
           )
             .then(() =>
-              Alert.alert("Reported", "Thanks — our team will review this user."),
+              Alert.alert(tr("Reported"), tr("Thanks — our team will review this user.")),
             )
             .catch((e: unknown) =>
-              Alert.alert("Report failed", e instanceof Error ? e.message : "Try again"),
+              Alert.alert(tr("Report failed"), e instanceof Error ? e.message : tr("Try again")),
             ),
       },
       {
-        text: "Block user",
+        text: tr("Block user"),
         style: "destructive",
         onPress: () =>
           void blockUser(otherUserId, token)
             .then(() => router.back())
             .catch((e: unknown) =>
-              Alert.alert("Block failed", e instanceof Error ? e.message : "Try again"),
+              Alert.alert(tr("Block failed"), e instanceof Error ? e.message : tr("Try again")),
             ),
       },
-      { text: "Cancel", style: "cancel" },
+      { text: tr("Cancel"), style: "cancel" },
     ]);
   }, [meta?.otherUserId, isSystemThread, token, router]);
 
@@ -1122,7 +1122,7 @@ export default function ChatThreadScreen() {
               style={styles.retry}
               onPress={() => void loadMessages("initial")}
             >
-              <Text style={styles.retryText}>Retry</Text>
+              <Text style={styles.retryText}>{tr("Retry")}</Text>
             </Pressable>
           </View>
         ) : (
@@ -1157,11 +1157,11 @@ export default function ChatThreadScreen() {
             }}
             scrollEventThrottle={16}
             ListEmptyComponent={
-              <Text style={styles.empty}>Say hello — this chat is empty.</Text>
+              <Text style={styles.empty}>{tr("Say hello — this chat is empty.")}</Text>
             }
             ListFooterComponent={
               peerTyping ? (
-                <Text style={styles.typing}>typing…</Text>
+                <Text style={styles.typing}>{tr("typing…")}</Text>
               ) : (
                 <View style={{ height: 4 }} />
               )
@@ -1198,7 +1198,7 @@ export default function ChatThreadScreen() {
           style={{ alignSelf: "flex-start", marginLeft: 12, marginBottom: 6, backgroundColor: "#0B3D32", borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 }}
           testID="wholesale-send-quote"
         >
-          <Text style={{ color: "#fff", fontWeight: "800" }}>Envoyer un devis</Text>
+          <Text style={{ color: "#fff", fontWeight: "800" }}>{tr("Envoyer un devis")}</Text>
         </Pressable>
       ) : null}
       {String(meta?.conversationType || "") === "services_digital" && meta?.myRole === "seller" && token && !restricted ? (

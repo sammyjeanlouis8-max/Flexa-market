@@ -246,7 +246,7 @@ export default function BeautyBusinessProfileScreen() {
         setFavorited(true);
       }
     } catch (e: unknown) {
-      Alert.alert(t("common_error") || "Error", e instanceof Error ? e.message : "Failed");
+      Alert.alert(t("common_error") || "Error", e instanceof Error ? e.message : tr("Failed"));
     } finally {
       setBusy(null);
     }
@@ -279,7 +279,7 @@ export default function BeautyBusinessProfileScreen() {
               .catch((e: unknown) =>
                 Alert.alert(
                   t("beauty_reportFailed") || "Report failed",
-                  e instanceof Error ? e.message : "Try again",
+                  e instanceof Error ? e.message : tr("Try again"),
                 ),
               ),
         },
@@ -312,7 +312,7 @@ export default function BeautyBusinessProfileScreen() {
               .catch((e: unknown) =>
                 Alert.alert(
                   t("beauty_blockFailed") || "Block failed",
-                  e instanceof Error ? e.message : "Try again",
+                  e instanceof Error ? e.message : tr("Try again"),
                 ),
               ),
         },
@@ -828,7 +828,7 @@ export default function BeautyBusinessProfileScreen() {
                                               .catch((e: unknown) =>
                                                 Alert.alert(
                                                   t("beauty_reportFailed") || "Report failed",
-                                                  e instanceof Error ? e.message : "Try again",
+                                                  e instanceof Error ? e.message : tr("Try again"),
                                                 ),
                                               ),
                                         },
@@ -863,7 +863,7 @@ export default function BeautyBusinessProfileScreen() {
                                                 .catch((e: unknown) =>
                                                   Alert.alert(
                                                     t("beauty_blockFailed") || "Block failed",
-                                                    e instanceof Error ? e.message : "Try again",
+                                                    e instanceof Error ? e.message : tr("Try again"),
                                                   ),
                                                 ),
                                           },

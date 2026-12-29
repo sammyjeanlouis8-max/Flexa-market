@@ -304,7 +304,7 @@ export default function SellerHomeScreen() {
                     {formatMoney(p.unitPrice, p.currency)} / {copy(p.wholesaleUnitType)}
                   </Text>
                   <Text style={styles.meta}>
-                    Min. {p.minOrderQty} · {copy("stock")} {p.stockQuantity} · {p.warehouseName || p.country}
+                    {tr("Min.")} {p.minOrderQty} · {copy("stock")} {p.stockQuantity} · {p.warehouseName || p.country}
                   </Text>
                 </View>
               </Pressable>

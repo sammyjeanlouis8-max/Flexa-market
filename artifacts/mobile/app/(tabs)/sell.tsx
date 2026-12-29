@@ -359,7 +359,7 @@ export default function SellTab() {
       setVideoError(null);
     } catch (e) {
       if (!mounted.current) return;
-      const msg = e instanceof Error ? e.message : "Upload failed";
+      const msg = e instanceof Error ? e.message : tr("Upload failed");
       if (msg !== "Upload cancelled") {
         setVideoError(msg);
         setVideoUri(null);
@@ -494,7 +494,7 @@ export default function SellTab() {
               },
             ]
           : []),
-        { text: "OK" },
+        { text: tr("OK") },
       ]);
       setPersonalDelivery(false);
       setTitle("");
@@ -505,7 +505,7 @@ export default function SellTab() {
     } catch (e) {
       Alert.alert(
         t("sell_publishFailed") || "Publish failed",
-        e instanceof Error ? e.message : "Could not publish",
+        e instanceof Error ? e.message : tr("Could not publish"),
       );
     } finally {
       setPublishing(false);
@@ -546,7 +546,7 @@ export default function SellTab() {
               <Pressable
                 style={{ width: "100%", height: "100%" }}
                 onPress={() => makeMainImage(img.key)}
-                accessibilityLabel={idx === 0 ? "Main photo" : "Set as main photo"}
+                accessibilityLabel={idx === 0 ? tr("Main photo") : tr("Set as main photo")}
               >
                 <Image source={{ uri: img.uri }} style={styles.thumb} contentFit="cover" />
               </Pressable>
@@ -793,12 +793,12 @@ export default function SellTab() {
                   .filter(Boolean)
                   .join("\n");
                 Alert.alert(
-                  "AI suggestions",
-                  preview || "No clear match — you can continue manually.",
+                  tr("AI suggestions"),
+                  preview || tr("No clear match — you can continue manually."),
                   [
-                    { text: "Reject", style: "cancel" },
+                    { text: tr("Reject"), style: "cancel" },
                     {
-                      text: "Apply editable",
+                      text: tr("Apply editable"),
                       onPress: () => {
                         // Never silently overwrite — only fill empty fields; seller can edit after.
                         if (s.title && !title.trim()) setTitle(String(s.title));
@@ -810,7 +810,7 @@ export default function SellTab() {
                   ],
                 );
               } catch (e) {
-                Alert.alert("Scan skipped", e instanceof Error ? e.message : "Continue manually");
+                Alert.alert(tr("Scan skipped"), e instanceof Error ? e.message : tr("Continue manually"));
               }
             }}
           >
@@ -842,17 +842,17 @@ export default function SellTab() {
                 }
                 const text = String(data.description || data.suggestion?.description || "").trim();
                 if (!text) {
-                  Alert.alert("No suggestion", "Continue with a blank optional description.");
+                  Alert.alert(tr("No suggestion"), tr("Continue with a blank optional description."));
                   return;
                 }
-                Alert.alert("Suggested description", text.slice(0, 400), [
-                  { text: "Reject", style: "cancel" },
+                Alert.alert(tr("Suggested description"), text.slice(0, 400), [
+                  { text: tr("Reject"), style: "cancel" },
                   {
-                    text: "Use",
+                    text: tr("Use"),
                     onPress: () => setDescription(text),
                   },
                   {
-                    text: "Append",
+                    text: tr("Append"),
                     onPress: () =>
                       setDescription((prev) =>
                         prev.trim() ? `${prev.trim()}\n\n${text}` : text,
@@ -861,10 +861,10 @@ export default function SellTab() {
                 ]);
               } catch (e) {
                 Alert.alert(
-                  "AI unavailable",
+                  tr("AI unavailable"),
                   e instanceof Error
                     ? e.message
-                    : "You can still publish with a blank description.",
+                    : tr("You can still publish with a blank description."),
                 );
               }
             }}
@@ -922,7 +922,7 @@ export default function SellTab() {
             title={t("sell_pricing") || "Pricing"}
             subtitle={t("sell_pricingSubtitle") || "Currency, price & condition"}
           />
-        <Text style={styles.label}>Price</Text>
+        <Text style={styles.label}>{tr("Price")}</Text>
         <View style={styles.priceRow}>
           {(["USD", "HTG", "DOP"] as const).map((c) => (
             <Pressable testID="auto-sell-389f1fcc"
@@ -943,7 +943,7 @@ export default function SellTab() {
           placeholderTextColor="#94A3B8"
         />
 
-        <Text style={styles.label}>Condition</Text>
+        <Text style={styles.label}>{tr("Condition")}</Text>
         <View style={styles.wrapChips}>
           {CONDITIONS.map((c) => (
             <Pressable testID="auto-sell-7cbabeaf"

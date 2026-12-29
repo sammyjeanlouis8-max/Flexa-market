@@ -263,7 +263,7 @@ export default function BeautyCenterAddModelScreen() {
         tx("beauty_modelPublishedBody", "Your model is now on your service menu."),
         [
           {
-            text: "OK",
+            text: tr("OK"),
             onPress: () =>
               router.replace({
                 pathname: "/beauty/center-services",

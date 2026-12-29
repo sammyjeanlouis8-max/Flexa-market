@@ -1093,7 +1093,7 @@ export default function VideosScreen() {
                   )}
                   <View style={{ flex: 1 }}>
                     <Text style={styles.searchTitle} numberOfLines={1}>
-                      {item.title || "Video"}
+                      {item.title || tr("Video")}
                     </Text>
                     <Text style={styles.searchMeta} numberOfLines={1}>
                       {sellerHandle(item.sellerName, item.sellerId)}

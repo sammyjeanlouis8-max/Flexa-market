@@ -8,8 +8,10 @@ import { useAuth } from "@/context/AuthContext";
 import { fetchInquiries } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 import { RetryError } from "@/components/RetryError";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function SellerInquiriesScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
@@ -24,7 +26,7 @@ export default function SellerInquiriesScreen() {
     try {
       setRows(await fetchInquiries("seller", { token }));
     } catch (e: any) {
-      setError(e?.message || "Failed to load inquiries");
+      setError(e?.message || tr("Could not load. Try again."));
     } finally {
       setLoading(false);
     }
@@ -44,7 +46,7 @@ export default function SellerInquiriesScreen() {
         ) : error ? (
           <RetryError message={error} onRetry={() => load()} />
         ) : rows.length === 0 ? (
-          <Text style={styles.empty}>No inquiries yet.</Text>
+          <Text style={styles.empty}>{tr("No inquiries yet.")}</Text>
         ) : (
           <View style={styles.list}>
             {rows.map((r) => (
@@ -56,9 +58,9 @@ export default function SellerInquiriesScreen() {
                   else if (r.productId) router.push(`/wholesale/products/${r.productId}`);
                 }}
               >
-                <Text style={styles.title}>{r.productTitle || "Wholesale inquiry"}</Text>
+                <Text style={styles.title}>{r.productTitle || tr("Wholesale inquiry")}</Text>
                 <Text style={styles.meta}>
-                  Qty {r.qty} · {r.status} · {new Date(r.createdAt).toLocaleDateString()}
+                  {tr("Qty")} {r.qty} · {r.status} · {new Date(r.createdAt).toLocaleDateString()}
                 </Text>
                 {r.message ? (
                   <Text style={styles.msg} numberOfLines={2}>

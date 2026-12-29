@@ -3806,9 +3806,10 @@ router.post("/admin/deliveries/:id/cancel", requireSuperAdmin, async (req, res):
     }, req.log);
   }
 
+  const cancelReason = typeof req.body?.reason === "string" ? req.body.reason.trim().slice(0, 600) : "";
   await logAdminAction(req, {
     actionType: "delivery_force_cancel", actionCategory: "delivery", riskLevel: "high",
-    description: `Super Admin force-cancelled delivery #${deliveryId}`,
+    description: `Super Admin force-cancelled delivery #${deliveryId}${cancelReason ? `: ${cancelReason}` : ""}`,
     targetType: "delivery", targetId: deliveryId,
     afterState: { status: "cancelled", refundedAmount: cancellation.refundedAmount },
   });

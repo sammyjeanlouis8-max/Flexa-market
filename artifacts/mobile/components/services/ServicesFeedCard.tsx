@@ -137,7 +137,7 @@ export function ServicesFeedCard({
                   }}
                   style={styles.ownerBtn}
                   testID={`services-feed-edit-${id}`}
-                  accessibilityLabel="Edit"
+                  accessibilityLabel={tr("Edit")}
                 >
                   <Feather name="edit-2" size={14} color={C.green} />
                   <Text style={styles.ownerBtnText}>{t("common_edit") || "Edit"}</Text>
@@ -151,7 +151,7 @@ export function ServicesFeedCard({
                   }}
                   style={[styles.ownerBtn, styles.ownerBtnDanger]}
                   testID={`services-feed-delete-${id}`}
-                  accessibilityLabel="Delete"
+                  accessibilityLabel={tr("Delete")}
                 >
                   <Feather name="trash-2" size={14} color="#b91c1c" />
                   <Text style={styles.ownerBtnDangerText}>{t("common_delete") || "Delete"}</Text>

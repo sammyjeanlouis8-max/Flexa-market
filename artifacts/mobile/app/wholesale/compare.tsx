@@ -8,8 +8,10 @@ import { useAuth } from "@/context/AuthContext";
 import { fetchCompare, formatMoney, removeCompare, type WholesaleProduct } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 import { RetryError } from "@/components/RetryError";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function CompareProductsScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
@@ -24,7 +26,7 @@ export default function CompareProductsScreen() {
     try {
       setProducts(await fetchCompare({ token }));
     } catch (e: any) {
-      setError(e?.message || "Failed to load compare list");
+      setError(e?.message || tr("Could not load. Try again."));
     } finally {
       setLoading(false);
     }
@@ -46,7 +48,7 @@ export default function CompareProductsScreen() {
         ) : error ? (
           <RetryError message={error} onRetry={() => load()} />
         ) : products.length === 0 ? (
-          <Text style={styles.empty}>Add products to compare from a product detail page.</Text>
+          <Text style={styles.empty}>{tr("Add products to compare from a product detail page.")}</Text>
         ) : (
           <View style={styles.grid}>
             {products.map((p) => (
@@ -55,11 +57,11 @@ export default function CompareProductsScreen() {
                   <Text style={styles.title} numberOfLines={2}>{p.title}</Text>
                 </Pressable>
                 <Text style={styles.meta}>{formatMoney(p.unitPrice, p.currency)}</Text>
-                <Text style={styles.meta}>MOQ {p.minOrderQty} · Stock {p.stockQuantity}</Text>
+                <Text style={styles.meta}>MOQ {p.minOrderQty} {tr("· Stock")} {p.stockQuantity}</Text>
                 <Text style={styles.meta}>{p.city || "—"}, {p.country || "—"}</Text>
-                <Text style={styles.meta}>{p.warehouseName || "Warehouse TBD"}</Text>
+                <Text style={styles.meta}>{p.warehouseName || tr("Warehouse TBD")}</Text>
                 <Pressable testID="auto-compare-d9cc0fc7" onPress={() => void onRemove(p.id)}>
-                  <Text style={styles.remove}>Remove</Text>
+                  <Text style={styles.remove}>{tr("Remove")}</Text>
                 </Pressable>
               </View>
             ))}

@@ -347,7 +347,7 @@ export default function NowPlayingScreen() {
             <View style={[styles.bar, { backgroundColor: musicTheme.orange, height: 12 }]} />
           </View>
           <Text style={styles.brand}>
-            Flexa <Text style={{ color: musicTheme.orange }}>Music</Text>
+            Flexa <Text style={{ color: musicTheme.orange }}>{tr("Music")}</Text>
           </Text>
         </View>
         <Pressable testID="auto-now-playing-94cbfa10" onPress={() => setShowMore(true)} hitSlop={12} accessibilityLabel={t("music_more") || "More"}>
@@ -436,17 +436,17 @@ export default function NowPlayingScreen() {
 
       <View style={styles.engRow} testID="music-engagement-stats">
         <Text style={styles.engText}>
-          {formatCompactCount(eng?.playCount ?? (track as any)?.play_count ?? 0)} Plays
+          {formatCompactCount(eng?.playCount ?? (track as any)?.play_count ?? 0)} {tr("Plays")}
         </Text>
         <Text style={styles.engDot}>·</Text>
-        <Text style={styles.engText}>{formatCompactCount(eng?.likeCount ?? 0)} Likes</Text>
+        <Text style={styles.engText}>{formatCompactCount(eng?.likeCount ?? 0)} {tr("Likes")}</Text>
         <Text style={styles.engDot}>·</Text>
         <Pressable onPress={() => void onDislike()} hitSlop={6}>
-          <Text style={styles.engText}>{formatCompactCount(eng?.dislikeCount ?? 0)} Dislikes</Text>
+          <Text style={styles.engText}>{formatCompactCount(eng?.dislikeCount ?? 0)} {tr("Dislikes")}</Text>
         </Pressable>
         <Text style={styles.engDot}>·</Text>
         <Pressable onPress={() => void openComments()} hitSlop={6} testID="music-comments-open">
-          <Text style={styles.engText}>{formatCompactCount(eng?.commentCount ?? 0)} Comments</Text>
+          <Text style={styles.engText}>{formatCompactCount(eng?.commentCount ?? 0)} {tr("Comments")}</Text>
         </Pressable>
       </View>
 
@@ -460,7 +460,7 @@ export default function NowPlayingScreen() {
             style={[styles.followBtn, eng.following ? styles.followBtnActive : null]}
             testID="music-follow-btn"
           >
-            <Text style={styles.followBtnText}>{eng.following ? "Following" : "Follow Artist"}</Text>
+            <Text style={styles.followBtnText}>{eng.following ? tr("Following") : tr("Follow Artist")}</Text>
           </Pressable>
         </View>
       ) : null}
@@ -641,7 +641,7 @@ export default function NowPlayingScreen() {
                 Alert.alert(
                   t("music_sleepTimer") || "Sleep timer",
                   ends
-                    ? `Ends in ~${Math.max(1, Math.round((ends - Date.now()) / 60000))} min`
+                    ? tr("Ends in ~{0} min", Math.max(1, Math.round((ends - Date.now()) / 60000)))
                     : undefined,
                   [
                     {
@@ -760,7 +760,7 @@ export default function NowPlayingScreen() {
                               .catch((e: unknown) =>
                                 Alert.alert(
                                   t("music_blockFailed") || "Block failed",
-                                  e instanceof Error ? e.message : "Try again",
+                                  e instanceof Error ? e.message : tr("Try again"),
                                 ),
                               ),
                         },
@@ -816,8 +816,8 @@ export default function NowPlayingScreen() {
                         })
                         .catch((e) =>
                           Alert.alert(
-                            "Playlist",
-                            e instanceof Error ? e.message : "Failed",
+                            tr("Playlist"),
+                            e instanceof Error ? e.message : tr("Failed"),
                           ),
                         );
                     }}
@@ -921,7 +921,7 @@ export default function NowPlayingScreen() {
                                       .catch((e: unknown) =>
                                         Alert.alert(
                                           t("music_blockFailed") || "Block failed",
-                                          e instanceof Error ? e.message : "Try again",
+                                          e instanceof Error ? e.message : tr("Try again"),
                                         ),
                                       ),
                                 },

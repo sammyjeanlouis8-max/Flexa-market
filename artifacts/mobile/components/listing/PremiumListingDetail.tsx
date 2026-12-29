@@ -79,6 +79,7 @@ function conditionLabel(raw?: string | null): string | null {
 const DESC_COLLAPSE_LEN = 280;
 
 function DescriptionBlock({ text }: { text: string }) {
+  const tr = useScreenText();
   const [expanded, setExpanded] = useState(false);
   if (!text) {
     return <Text style={styles.sectionBodyText}>—</Text>;
@@ -95,7 +96,7 @@ function DescriptionBlock({ text }: { text: string }) {
           accessibilityRole="button"
           testID="pdp-description-toggle"
         >
-          <Text style={styles.seeMore}>{expanded ? "See less" : "See more"}</Text>
+          <Text style={styles.seeMore}>{expanded ? tr("See less") : tr("See more")}</Text>
         </Pressable>
       ) : null}
     </View>
@@ -575,7 +576,7 @@ export default function PremiumListingDetail() {
       setLoading(false);
       setListing(null);
       setMismatchCountry(null);
-      setError("This product link is incomplete.");
+      setError(tr("This product link is incomplete."));
       return;
     }
     if (!marketReady || authLoading) return;
@@ -604,32 +605,32 @@ export default function PremiumListingDetail() {
         setFavorited(Boolean(token && data.isFavorited));
       } catch (e) {
         if (cancelled) return;
-        const msg = e instanceof Error ? e.message : "Could not load listing";
+        const msg = e instanceof Error ? e.message : tr("Could not load listing");
         const status = (e as { status?: number })?.status;
         const code = (e as { code?: string })?.code;
         const listingCountry = (e as { listingCountry?: string })?.listingCountry ?? null;
         setListing(null);
         if (timedOut) {
-          setError("Product details took too long to load. Check your connection and try again.");
+          setError(tr("Product details took too long to load. Check your connection and try again."));
         } else if (code === "LISTING_COUNTRY_MISMATCH" || status === 403) {
           setMismatchCountry(listingCountry);
           setError(
             listingCountry
-              ? `This product is listed for ${listingCountry}.`
-              : "This product is not available in your selected marketplace country.",
+              ? tr("This product is listed for {0}.", listingCountry)
+              : tr("This product is not available in your selected marketplace country."),
           );
         } else if (code === "COUNTRY_REQUIRED" || status === 400) {
-          setError("Select a marketplace country to view this product, then try again.");
+          setError(tr("Select a marketplace country to view this product, then try again."));
         } else if (status === 404 && code === "LISTING_NOT_FOUND") {
-          setError("This product is unavailable or was removed.");
+          setError(tr("This product is unavailable or was removed."));
         } else if (status === 404) {
-          setError("Could not load product details. Please retry.");
+          setError(tr("Could not load product details. Please retry."));
         } else if (!status) {
-          setError("Network error. Check your connection and retry.");
+          setError(tr("Network error. Check your connection and retry."));
         } else if (status >= 500) {
-          setError("Something went wrong on our side. Please retry.");
+          setError(tr("Something went wrong on our side. Please retry."));
         } else {
-          setError(msg || "Could not load this product. Please retry.");
+          setError(msg || tr("Could not load this product. Please retry."));
         }
       } finally {
         clearTimeout(timeout);
@@ -693,7 +694,7 @@ export default function PremiumListingDetail() {
           const options: DeliveryQuoteLocal[] = data.options ?? [];
           setShippingOptions(
             options.slice(0, 2).map((opt) => ({
-              title: opt.type === "express" ? "Express" : "Standard",
+              title: opt.type === "express" ? tr("Express") : tr("Standard"),
               days: opt.estimatedDays,
               priceLabel: `${opt.currencySymbol}${(opt.feeCents / 100).toLocaleString(undefined, {
                 maximumFractionDigits: 0,
@@ -753,7 +754,7 @@ export default function PremiumListingDetail() {
         setFavorited(true);
       }
     } catch (e) {
-      Alert.alert("Favorites", e instanceof Error ? e.message : "Could not update favorites");
+      Alert.alert(tr("Favorites"), e instanceof Error ? e.message : tr("Could not update favorites"));
     } finally {
       setFavBusy(false);
     }
@@ -775,9 +776,9 @@ export default function PremiumListingDetail() {
 
   const requireAuthForSafety = () => {
     if (!token) {
-      Alert.alert("Sign in required", "Sign in to report or block.", [
-        { text: "Cancel", style: "cancel" },
-        { text: "Sign in", onPress: () => router.push("/auth/login" as any) },
+      Alert.alert(tr("Sign in required"), tr("Sign in to report or block."), [
+        { text: tr("Cancel"), style: "cancel" },
+        { text: tr("Sign in"), onPress: () => router.push("/auth/login" as any) },
       ]);
       return false;
     }
@@ -787,24 +788,24 @@ export default function PremiumListingDetail() {
   const onReportListing = () => {
     if (!listing?.id || isOwnListing) return;
     if (!requireAuthForSafety()) return;
-    Alert.alert("Report listing", "Why are you reporting this listing?", [
-      { text: "Cancel", style: "cancel" },
+    Alert.alert(tr("Report listing"), tr("Why are you reporting this listing?"), [
+      { text: tr("Cancel"), style: "cancel" },
       {
-        text: "Inappropriate",
+        text: tr("Inappropriate"),
         onPress: () =>
           void reportListing(listing.id, "Inappropriate or abusive content", { token: token! })
-            .then(() => Alert.alert("Reported", "Thanks — our team will review this listing."))
+            .then(() => Alert.alert(tr("Reported"), tr("Thanks — our team will review this listing.")))
             .catch((e: unknown) =>
-              Alert.alert("Report failed", e instanceof Error ? e.message : "Try again"),
+              Alert.alert(tr("Report failed"), e instanceof Error ? e.message : tr("Try again")),
             ),
       },
       {
-        text: "Scam / fraud",
+        text: tr("Scam / fraud"),
         onPress: () =>
           void reportListing(listing.id, "Suspected scam or fraud", { token: token! })
-            .then(() => Alert.alert("Reported", "Thanks — our team will review this listing."))
+            .then(() => Alert.alert(tr("Reported"), tr("Thanks — our team will review this listing.")))
             .catch((e: unknown) =>
-              Alert.alert("Report failed", e instanceof Error ? e.message : "Try again"),
+              Alert.alert(tr("Report failed"), e instanceof Error ? e.message : tr("Try again")),
             ),
       },
     ]);
@@ -813,10 +814,10 @@ export default function PremiumListingDetail() {
   const onReportSeller = () => {
     if (!listing?.sellerId || isOwnListing) return;
     if (!requireAuthForSafety()) return;
-    Alert.alert("Report seller", "Report this seller to Flexa moderation?", [
-      { text: "Cancel", style: "cancel" },
+    Alert.alert(tr("Report seller"), tr("Report this seller to Flexa moderation?"), [
+      { text: tr("Cancel"), style: "cancel" },
       {
-        text: "Report",
+        text: tr("Report"),
         style: "destructive",
         onPress: () =>
           void reportContent(
@@ -827,9 +828,9 @@ export default function PremiumListingDetail() {
             },
             token!,
           )
-            .then(() => Alert.alert("Reported", "Thanks — our team will review this seller."))
+            .then(() => Alert.alert(tr("Reported"), tr("Thanks — our team will review this seller.")))
             .catch((e: unknown) =>
-              Alert.alert("Report failed", e instanceof Error ? e.message : "Try again"),
+              Alert.alert(tr("Report failed"), e instanceof Error ? e.message : tr("Try again")),
             ),
       },
     ]);
@@ -839,22 +840,22 @@ export default function PremiumListingDetail() {
     if (!listing?.sellerId || isOwnListing) return;
     if (!requireAuthForSafety()) return;
     Alert.alert(
-      "Block user",
-      "You will no longer see this seller’s listings or messages. Continue?",
+      tr("Block user"),
+      tr("You will no longer see this seller’s listings or messages. Continue?"),
       [
-        { text: "Cancel", style: "cancel" },
+        { text: tr("Cancel"), style: "cancel" },
         {
-          text: "Block",
+          text: tr("Block"),
           style: "destructive",
           onPress: () =>
             void blockUser(listing.sellerId!, token!)
               .then(() => {
-                Alert.alert("Blocked", "This user has been blocked.");
+                Alert.alert(tr("Blocked"), tr("This user has been blocked."));
                 if (router.canGoBack()) router.back();
                 else router.replace("/(tabs)" as any);
               })
               .catch((e: unknown) =>
-                Alert.alert("Block failed", e instanceof Error ? e.message : "Try again"),
+                Alert.alert(tr("Block failed"), e instanceof Error ? e.message : tr("Try again")),
               ),
         },
       ],
@@ -868,11 +869,11 @@ export default function PremiumListingDetail() {
       return;
     }
     if (!listing?.sellerId || !listingId) {
-      Alert.alert("Unavailable", "This listing cannot be messaged yet.");
+      Alert.alert(tr("Unavailable"), tr("This listing cannot be messaged yet."));
       return;
     }
     if (isOwnListing) {
-      Alert.alert("Your listing", "You cannot message yourself.");
+      Alert.alert(tr("Your listing"), tr("You cannot message yourself."));
       return;
     }
     setMessageBusy(true);
@@ -887,12 +888,12 @@ export default function PremiumListingDetail() {
     } catch (e) {
       const timedOut = controller.signal.aborted;
       Alert.alert(
-        "Chat",
+        tr("Chat"),
         timedOut
-          ? "Messaging took too long. Check your connection and try again."
+          ? tr("Messaging took too long. Check your connection and try again.")
           : e instanceof Error
             ? e.message
-            : "Could not start conversation",
+            : tr("Could not start conversation"),
       );
     } finally {
       clearTimeout(timeout);
@@ -937,8 +938,8 @@ export default function PremiumListingDetail() {
       });
       if (isDominicanListingCountry(listing.country)) {
         Alert.alert(
-          "Added to cart",
-          "Dominican Republic items must be checked out from Buy Now (seller shipping).",
+          tr("Added to cart"),
+          tr("Dominican Republic items must be checked out from Buy Now (seller shipping)."),
         );
       }
     } finally {
@@ -1012,13 +1013,13 @@ export default function PremiumListingDetail() {
       const updated = await setListingVisibility(listingId, makeVisible, { token });
       setListing(updated);
       Alert.alert(
-        makeVisible ? "Product restored" : "Product hidden",
+        makeVisible ? tr("Product restored") : tr("Product hidden"),
         makeVisible
-          ? "Your product is visible in marketplace listings again."
-          : "Your product has been hidden from public marketplace listings.",
+          ? tr("Your product is visible in marketplace listings again.")
+          : tr("Your product has been hidden from public marketplace listings."),
       );
     } catch (e) {
-      Alert.alert("Visibility", e instanceof Error ? e.message : "Could not update product visibility");
+      Alert.alert(tr("Visibility"), e instanceof Error ? e.message : tr("Could not update product visibility"));
     } finally {
       setOwnerActionBusy(null);
     }
@@ -1030,11 +1031,11 @@ export default function PremiumListingDetail() {
     try {
       await deleteListing(listingId, { token });
       setDeleteConfirmOpen(false);
-      Alert.alert("Product deleted", "This product was removed successfully.", [
-        { text: "OK", onPress: () => router.replace("/my-listings") },
+      Alert.alert(tr("Product deleted"), tr("This product was removed successfully."), [
+        { text: tr("OK"), onPress: () => router.replace("/my-listings") },
       ]);
     } catch (e) {
-      Alert.alert("Delete failed", e instanceof Error ? e.message : "Could not delete product");
+      Alert.alert(tr("Delete failed"), e instanceof Error ? e.message : tr("Could not delete product"));
     } finally {
       setOwnerActionBusy(null);
     }
@@ -1113,7 +1114,7 @@ export default function PremiumListingDetail() {
         </View>
         <View style={styles.centeredError}>
           <Feather name="alert-circle" size={40} color="#94A3B8" />
-          <Text style={styles.errorText}>{error ?? "This product is unavailable."}</Text>
+          <Text style={styles.errorText}>{error ?? tr("This product is unavailable.")}</Text>
           {mismatchCountry ? (
             <Pressable
               style={styles.retryBtn}
@@ -1121,15 +1122,15 @@ export default function PremiumListingDetail() {
                 void setCountry(mismatchCountry).then(() => setReloadNonce((n) => n + 1));
               }}
             >
-              <Text style={styles.retryBtnText}>View in {mismatchCountry}</Text>
+              <Text style={styles.retryBtnText}>{tr("View in")} {mismatchCountry}</Text>
             </Pressable>
           ) : (
             <Pressable style={styles.retryBtn} onPress={() => setReloadNonce((n) => n + 1)}>
-              <Text style={styles.retryBtnText}>Retry</Text>
+              <Text style={styles.retryBtnText}>{tr("Retry")}</Text>
             </Pressable>
           )}
           <Pressable style={styles.retryBtn} onPress={() => router.replace("/")}>
-            <Text style={styles.retryBtnText}>Back to home</Text>
+            <Text style={styles.retryBtnText}>{tr("Back to home")}</Text>
           </Pressable>
         </View>
       </View>
@@ -1159,15 +1160,15 @@ export default function PremiumListingDetail() {
           </Text>
 
           <View style={styles.headerRight}>
-            <Pressable onPress={() => void onShare()} style={styles.headerIconBtn} accessibilityLabel="Share">
+            <Pressable onPress={() => void onShare()} style={styles.headerIconBtn} accessibilityLabel={tr("Share")}>
               <Feather name="share-2" size={18} color="#FFFFFF" />
             </Pressable>
             {!isOwnListing ? (
-              <Pressable onPress={() => void onToggleFavorite()} style={styles.headerIconBtn} accessibilityLabel="Favorite">
+              <Pressable onPress={() => void onToggleFavorite()} style={styles.headerIconBtn} accessibilityLabel={tr("Favorite")}>
                 <Feather name="heart" size={18} color={favorited ? "#F97316" : "#FFFFFF"} />
               </Pressable>
             ) : null}
-            <Pressable onPress={() => router.push("/cart")} style={styles.headerIconBtn} accessibilityLabel="Cart">
+            <Pressable onPress={() => router.push("/cart")} style={styles.headerIconBtn} accessibilityLabel={tr("Cart")}>
               <Feather name="shopping-cart" size={18} color="#FFFFFF" />
               {badge ? (
                 <View style={styles.cartBadge}>
@@ -1233,7 +1234,7 @@ export default function PremiumListingDetail() {
                     }}
                     style={{ width: pagerWidth || winW, height: mainHeight }}
                     accessibilityRole={item.type === "video" ? "button" : undefined}
-                    accessibilityLabel={item.type === "video" ? "Play product video" : undefined}
+                    accessibilityLabel={item.type === "video" ? tr("Play product video") : undefined}
                     testID={item.type === "video" ? "listing-gallery-video" : undefined}
                   >
                     {item.type === "image" ? (
@@ -1295,11 +1296,11 @@ export default function PremiumListingDetail() {
                               void playGalleryVideoWithSound();
                             }}
                             accessibilityRole="button"
-                            accessibilityLabel="Retry video playback"
+                            accessibilityLabel={tr("Retry video playback")}
                             testID="listing-gallery-video-retry"
                           >
                             <Feather name="refresh-cw" size={20} color="#FFFFFF" />
-                            <Text style={styles.videoRetryText}>Retry</Text>
+                            <Text style={styles.videoRetryText}>{tr("Retry")}</Text>
                           </Pressable>
                         ) : !galleryVideoWantsPlay ? (
                           <View style={styles.videoPlayOverlay} pointerEvents="none">
@@ -1315,7 +1316,7 @@ export default function PremiumListingDetail() {
                                 void toggleGalleryVideoMute();
                               }}
                               accessibilityRole="button"
-                              accessibilityLabel={galleryVideoMuted ? "Unmute video" : "Mute video"}
+                              accessibilityLabel={galleryVideoMuted ? tr("Unmute video") : tr("Mute video")}
                               testID="listing-gallery-video-mute"
                             >
                               <Feather
@@ -1335,7 +1336,7 @@ export default function PremiumListingDetail() {
                                 setFullscreen(true);
                               }}
                               accessibilityRole="button"
-                              accessibilityLabel="Open fullscreen video"
+                              accessibilityLabel={tr("Open fullscreen video")}
                               testID="listing-gallery-video-expand"
                             >
                               <Feather name="maximize-2" size={16} color="#FFFFFF" />
@@ -1370,7 +1371,7 @@ export default function PremiumListingDetail() {
                     hitSlop={12}
                     accessibilityRole="button"
                     accessibilityState={{ disabled: !canGoPrev }}
-                    accessibilityLabel="Previous photo"
+                    accessibilityLabel={tr("Previous photo")}
                     style={[
                       styles.mediaNavBtn,
                       { left: 8 },
@@ -1386,7 +1387,7 @@ export default function PremiumListingDetail() {
                     hitSlop={12}
                     accessibilityRole="button"
                     accessibilityState={{ disabled: !canGoNext }}
-                    accessibilityLabel="Next photo"
+                    accessibilityLabel={tr("Next photo")}
                     style={[
                       styles.mediaNavBtn,
                       { right: 8 },
@@ -1418,7 +1419,7 @@ export default function PremiumListingDetail() {
                     onPress={() => goToImage(idx)}
                     accessibilityRole="button"
                     accessibilityState={{ selected: isSel }}
-                    accessibilityLabel={`Show image ${idx + 1}`}
+                    accessibilityLabel={tr("Show image {0}", idx + 1)}
                     style={[styles.thumb, isSel && styles.thumbActive]}
                   >
                     {uri ? (
@@ -1480,7 +1481,7 @@ export default function PremiumListingDetail() {
                 </Text>
                 <Pressable onPress={() => setTab("reviews")} hitSlop={6}>
                   <Text style={styles.proofLink}>
-                    ({sellerReviewsCount || seller?.reviewCount || 0} reviews)
+                    ({sellerReviewsCount || seller?.reviewCount || 0} {tr("reviews)")}
                   </Text>
                 </Pressable>
                 <Text style={styles.proofDot}>|</Text>
@@ -1500,7 +1501,7 @@ export default function PremiumListingDetail() {
             />
             <View style={styles.protectBanner} testID="pdp-buyer-protection">
               <Feather name="shield" size={16} color="#0B5F4B" />
-              <Text style={styles.protectText}>Secure checkout & buyer protection</Text>
+              <Text style={styles.protectText}>{tr("Secure checkout & buyer protection")}</Text>
             </View>
 
             {/* Icon info rows — real listing fields only */}
@@ -1553,7 +1554,7 @@ export default function PremiumListingDetail() {
               <View style={styles.ownerPanel} testID="listing-owner-panel">
                 <View style={styles.ownerHeaderRow}>
                   <Feather name="package" size={16} color={colors.flexaEmerald} />
-                  <Text style={styles.ownerTitle}>Your Product</Text>
+                  <Text style={styles.ownerTitle}>{tr("Your Product")}</Text>
                 </View>
 
                 <View style={styles.ownerActionsRow}>
@@ -1561,12 +1562,12 @@ export default function PremiumListingDetail() {
                     style={[styles.ownerGhostBtn, styles.ownerActionHalf]}
                     onPress={onEditProduct}
                     accessibilityRole="button"
-                    accessibilityLabel="Edit product"
+                    accessibilityLabel={tr("Edit product")}
                     testID="listing-owner-edit"
                   >
                     <Feather name="edit-2" size={18} color={colors.flexaEmerald} />
                     <Text style={styles.ownerGhostText} numberOfLines={1}>
-                      Edit
+                      {tr("Edit")}
                     </Text>
                   </Pressable>
                   <Pressable
@@ -1578,7 +1579,7 @@ export default function PremiumListingDetail() {
                   >
                     <Feather name="zap" size={18} color="#FFFFFF" />
                     <Text style={styles.ownerBoostText} numberOfLines={1}>
-                      Boost
+                      {tr("Boost")}
                     </Text>
                     <Feather name="chevron-down" size={16} color="#FFFFFF" />
                   </Pressable>
@@ -1590,7 +1591,7 @@ export default function PremiumListingDetail() {
                     onPress={() => void onToggleVisibility()}
                     disabled={ownerActionBusy === "hide"}
                     accessibilityRole="button"
-                    accessibilityLabel={listing.status === "removed" ? "Unhide product" : "Hide product"}
+                    accessibilityLabel={listing.status === "removed" ? tr("Unhide product") : tr("Hide product")}
                     testID="listing-owner-hide"
                   >
                     <Feather
@@ -1599,7 +1600,7 @@ export default function PremiumListingDetail() {
                       color={colors.flexaEmerald}
                     />
                     <Text style={styles.ownerGhostText} numberOfLines={1}>
-                      {listing.status === "removed" ? "Unhide" : "Hide"}
+                      {listing.status === "removed" ? tr("Unhide") : tr("Hide")}
                     </Text>
                   </Pressable>
                   <Pressable
@@ -1607,24 +1608,24 @@ export default function PremiumListingDetail() {
                     onPress={() => setDeleteConfirmOpen(true)}
                     disabled={ownerActionBusy === "delete"}
                     accessibilityRole="button"
-                    accessibilityLabel="Delete product"
+                    accessibilityLabel={tr("Delete product")}
                     testID="listing-owner-delete"
                   >
                     <Feather name="trash-2" size={18} color="#B91C1C" />
                     <Text style={styles.ownerDangerText} numberOfLines={1}>
-                      Delete
+                      {tr("Delete")}
                     </Text>
                   </Pressable>
                   <Pressable
                     style={[styles.ownerGhostBtn, styles.ownerActionThird]}
                     onPress={() => void onOpenStatistics()}
                     accessibilityRole="button"
-                    accessibilityLabel="Product statistics"
+                    accessibilityLabel={tr("Product statistics")}
                     testID="listing-owner-stats"
                   >
                     <Feather name="bar-chart-2" size={18} color={colors.flexaEmerald} />
                     <Text style={styles.ownerGhostText} numberOfLines={1}>
-                      Stats
+                      {tr("Stats")}
                     </Text>
                   </Pressable>
                 </View>
@@ -1637,7 +1638,7 @@ export default function PremiumListingDetail() {
                 style={styles.sellerCardTop}
                 onPress={() => router.push(`/shop/${listing.sellerId}`)}
                 accessibilityRole="link"
-                accessibilityLabel="View seller profile"
+                accessibilityLabel={tr("View seller profile")}
                 testID="pdp-view-seller"
               >
                 {seller?.avatar ? (
@@ -1649,16 +1650,16 @@ export default function PremiumListingDetail() {
                 )}
                 <View style={{ flex: 1, minWidth: 0 }}>
                   {sellerVerified ? (
-                    <Text style={styles.sellerStoreLabel}>VERIFIED SELLER</Text>
+                    <Text style={styles.sellerStoreLabel}>{tr("VERIFIED SELLER")}</Text>
                   ) : null}
                   <View style={styles.sellerNameRow}>
                     <Text style={styles.sellerName} numberOfLines={1}>
-                      {seller?.name ?? "Seller"}
+                      {seller?.name ?? tr("Seller")}
                     </Text>
                     {sellerVerified ? <Feather name="check-circle" size={13} color="#0B5F4B" /> : null}
                   </View>
                   <Text style={styles.sellerMeta} numberOfLines={1}>
-                    ★ {Number(seller?.rating ?? 0).toFixed(1)} ({seller?.totalSales ?? 0} sales)
+                    ★ {Number(seller?.rating ?? 0).toFixed(1)} ({seller?.totalSales ?? 0} {tr("sales)")}
                   </Text>
                 </View>
                 <Feather name="chevron-right" size={18} color="#94A3B8" />
@@ -1670,7 +1671,7 @@ export default function PremiumListingDetail() {
                   testID="pdp-seller-view-profile"
                 >
                   <Feather name="user" size={14} color="#F97316" />
-                  <Text style={styles.sellerOutlineOrangeText}>View profile</Text>
+                  <Text style={styles.sellerOutlineOrangeText}>{tr("View profile")}</Text>
                 </Pressable>
                 {!isOwnListing ? (
                   <Pressable
@@ -1679,7 +1680,7 @@ export default function PremiumListingDetail() {
                     testID="pdp-seller-message"
                   >
                     <Feather name="message-circle" size={14} color="#0B5F4B" />
-                    <Text style={styles.sellerOutlineGreenText}>Message</Text>
+                    <Text style={styles.sellerOutlineGreenText}>{tr("Message")}</Text>
                   </Pressable>
                 ) : null}
               </View>
@@ -1690,30 +1691,30 @@ export default function PremiumListingDetail() {
                     onPress={onReportListing}
                     testID="pdp-report-listing"
                     accessibilityRole="button"
-                    accessibilityLabel="Report listing"
+                    accessibilityLabel={tr("Report listing")}
                   >
                     <Feather name="flag" size={13} color="#B45309" />
-                    <Text style={styles.safetyLinkText}>Report listing</Text>
+                    <Text style={styles.safetyLinkText}>{tr("Report listing")}</Text>
                   </Pressable>
                   <Pressable
                     style={styles.safetyLink}
                     onPress={onReportSeller}
                     testID="pdp-report-seller"
                     accessibilityRole="button"
-                    accessibilityLabel="Report seller"
+                    accessibilityLabel={tr("Report seller")}
                   >
                     <Feather name="alert-circle" size={13} color="#B45309" />
-                    <Text style={styles.safetyLinkText}>Report seller</Text>
+                    <Text style={styles.safetyLinkText}>{tr("Report seller")}</Text>
                   </Pressable>
                   <Pressable
                     style={styles.safetyLink}
                     onPress={onBlockSeller}
                     testID="pdp-block-seller"
                     accessibilityRole="button"
-                    accessibilityLabel="Block user"
+                    accessibilityLabel={tr("Block user")}
                   >
                     <Feather name="slash" size={13} color="#B91C1C" />
-                    <Text style={[styles.safetyLinkText, styles.safetyLinkDanger]}>Block user</Text>
+                    <Text style={[styles.safetyLinkText, styles.safetyLinkDanger]}>{tr("Block user")}</Text>
                   </Pressable>
                 </View>
               ) : null}
@@ -1722,7 +1723,7 @@ export default function PremiumListingDetail() {
             <View style={styles.section}>
               <View style={styles.accordionHead}>
                 <Feather name="file-text" size={16} color="#0F172A" />
-                <Text style={[styles.sectionTitle, { flex: 1, marginBottom: 0 }]}>Product description</Text>
+                <Text style={[styles.sectionTitle, { flex: 1, marginBottom: 0 }]}>{tr("Product description")}</Text>
               </View>
               <DescriptionBlock text={listing.description?.trim() || ""} />
             </View>
@@ -1731,7 +1732,7 @@ export default function PremiumListingDetail() {
 
             <Pressable style={styles.accordionRow} onPress={() => setOpenShip((v) => !v)} testID="pdp-shipping-accordion">
               <Feather name="truck" size={16} color="#0F172A" />
-              <Text style={styles.accordionLabel}>Shipping & Delivery</Text>
+              <Text style={styles.accordionLabel}>{tr("Shipping & Delivery")}</Text>
               <Feather name={openShip ? "chevron-up" : "chevron-down"} size={18} color="#94A3B8" />
             </Pressable>
             {openShip ? (
@@ -1743,21 +1744,21 @@ export default function PremiumListingDetail() {
                       <View style={{ flex: 1 }}>
                         <Text style={styles.shipTitle}>{opt.title}</Text>
                         <Text style={styles.shipSub}>
-                          {opt.days[0]}–{opt.days[1]} business days
+                          {opt.days[0]}–{opt.days[1]} {tr("business days")}
                         </Text>
                       </View>
                       <Text style={styles.shipPrice}>{opt.priceLabel}</Text>
                     </View>
                   ))
                 ) : (
-                  <Text style={styles.sectionBodyText}>Calculated at checkout for your country.</Text>
+                  <Text style={styles.sectionBodyText}>{tr("Calculated at checkout for your country.")}</Text>
                 )}
               </View>
             ) : null}
 
             <Pressable style={styles.accordionRow} onPress={() => setOpenReturns((v) => !v)} testID="pdp-returns-accordion">
               <Feather name="rotate-ccw" size={16} color="#0F172A" />
-              <Text style={styles.accordionLabel}>Return Policy</Text>
+              <Text style={styles.accordionLabel}>{tr("Return Policy")}</Text>
               <Feather name={openReturns ? "chevron-up" : "chevron-down"} size={18} color="#94A3B8" />
             </Pressable>
             {openReturns ? (
@@ -1765,11 +1766,11 @@ export default function PremiumListingDetail() {
                 <Text style={styles.sectionBodyText}>
                   {shippingReturn?.returnPolicy?.trim()
                     ? shippingReturn.returnPolicy.trim()
-                    : "Return policy will be confirmed at checkout."}
+                    : tr("Return policy will be confirmed at checkout.")}
                 </Text>
                 {shippingReturn?.returnWindowDays != null && shippingReturn.returnWindowDays > 0 ? (
                   <Text style={styles.shipSub}>
-                    Return window: {shippingReturn.returnWindowDays} day
+                    {tr("Return window:")} {shippingReturn.returnWindowDays} day
                     {shippingReturn.returnWindowDays === 1 ? "" : "s"}
                   </Text>
                 ) : null}
@@ -1782,7 +1783,7 @@ export default function PremiumListingDetail() {
               testID="pdp-reviews-accordion"
             >
               <Feather name="star" size={16} color="#0F172A" />
-              <Text style={styles.accordionLabel}>Customer Reviews ({sellerReviewsCount})</Text>
+              <Text style={styles.accordionLabel}>{tr("Customer Reviews (")}{sellerReviewsCount})</Text>
               <Pressable onPress={() => setTab("reviews")} hitSlop={8}>
                 <Text style={styles.seeAllLink}>{t("seeAll")}</Text>
               </Pressable>
@@ -1793,7 +1794,7 @@ export default function PremiumListingDetail() {
                 {sellerReviews && sellerReviews.length ? (
                   <RatingDistributionBars reviews={sellerReviews} average={sellerReviewsAvg} />
                 ) : (
-                  <Text style={styles.sectionBodyText}>No reviews yet.</Text>
+                  <Text style={styles.sectionBodyText}>{tr("No reviews yet.")}</Text>
                 )}
               </View>
             ) : null}
@@ -1844,11 +1845,11 @@ export default function PremiumListingDetail() {
         {tab === "reviews" && (
           <View style={styles.panel}>
             <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Reviews ({sellerReviewsCount})</Text>
+              <Text style={styles.sectionTitle}>{tr("Reviews (")}{sellerReviewsCount})</Text>
               {sellerReviews && sellerReviews.length ? (
                 <RatingDistributionBars reviews={sellerReviews} average={sellerReviewsAvg} />
               ) : (
-                <Text style={styles.sectionBodyText}>No reviews yet.</Text>
+                <Text style={styles.sectionBodyText}>{tr("No reviews yet.")}</Text>
               )}
               {sellerReviews?.slice(0, 3).map((r) => (
                 <View key={r.id} style={styles.reviewRow}>
@@ -1857,7 +1858,7 @@ export default function PremiumListingDetail() {
                     {r.isVerifiedPurchase ? (
                       <View style={styles.verifiedPill}>
                         <Feather name="check" size={12} color="#FFFFFF" />
-                        <Text style={styles.verifiedPillText}>Verified</Text>
+                        <Text style={styles.verifiedPillText}>{tr("Verified")}</Text>
                       </View>
                     ) : null}
                     {token && r.reviewerId && Number(user?.id) !== Number(r.reviewerId) ? (
@@ -1866,10 +1867,10 @@ export default function PremiumListingDetail() {
                           testID={`pdp-review-report-${r.id}`}
                           hitSlop={8}
                           onPress={() =>
-                            Alert.alert("Report review", "Report this review as inappropriate?", [
-                              { text: "Cancel", style: "cancel" },
+                            Alert.alert(tr("Report review"), tr("Report this review as inappropriate?"), [
+                              { text: tr("Cancel"), style: "cancel" },
                               {
-                                text: "Report",
+                                text: tr("Report"),
                                 style: "destructive",
                                 onPress: () =>
                                   void reportContent(
@@ -1881,39 +1882,39 @@ export default function PremiumListingDetail() {
                                     token,
                                   )
                                     .then(() =>
-                                      Alert.alert("Reported", "Thanks — moderators will review."),
+                                      Alert.alert(tr("Reported"), tr("Thanks — moderators will review.")),
                                     )
                                     .catch((e: unknown) =>
                                       Alert.alert(
-                                        "Report failed",
-                                        e instanceof Error ? e.message : "Try again",
+                                        tr("Report failed"),
+                                        e instanceof Error ? e.message : tr("Try again"),
                                       ),
                                     ),
                               },
                             ])
                           }
                         >
-                          <Text style={{ color: "#B91C1C", fontWeight: "700", fontSize: 12 }}>Report</Text>
+                          <Text style={{ color: "#B91C1C", fontWeight: "700", fontSize: 12 }}>{tr("Report")}</Text>
                         </Pressable>
                         <Pressable
                           testID={`pdp-review-block-${r.id}`}
                           hitSlop={8}
                           onPress={() =>
                             Alert.alert(
-                              "Block user",
-                              "You will no longer see this user’s reviews or messages. Continue?",
+                              tr("Block user"),
+                              tr("You will no longer see this user’s reviews or messages. Continue?"),
                               [
-                                { text: "Cancel", style: "cancel" },
+                                { text: tr("Cancel"), style: "cancel" },
                                 {
-                                  text: "Block",
+                                  text: tr("Block"),
                                   style: "destructive",
                                   onPress: () =>
                                     void blockUser(Number(r.reviewerId), token)
-                                      .then(() => Alert.alert("Blocked", "User blocked."))
+                                      .then(() => Alert.alert(tr("Blocked"), tr("User blocked.")))
                                       .catch((e: unknown) =>
                                         Alert.alert(
-                                          "Block failed",
-                                          e instanceof Error ? e.message : "Try again",
+                                          tr("Block failed"),
+                                          e instanceof Error ? e.message : tr("Try again"),
                                         ),
                                       ),
                                 },
@@ -1921,7 +1922,7 @@ export default function PremiumListingDetail() {
                             )
                           }
                         >
-                          <Text style={{ color: "#B91C1C", fontWeight: "700", fontSize: 12 }}>Block</Text>
+                          <Text style={{ color: "#B91C1C", fontWeight: "700", fontSize: 12 }}>{tr("Block")}</Text>
                         </Pressable>
                       </View>
                     ) : null}
@@ -1939,7 +1940,7 @@ export default function PremiumListingDetail() {
         {tab === "similar" && (
           <View style={styles.panel}>
             <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Similar</Text>
+              <Text style={styles.sectionTitle}>{tr("Similar")}</Text>
               <View style={styles.similarGrid}>
                 {similar.slice(0, 6).map((item) => {
                   const uri = resolveMediaUrl(item.images?.[0]);
@@ -2000,13 +2001,13 @@ export default function PremiumListingDetail() {
                   style={[styles.messageBtn, messageBusy && styles.btnDisabled]}
                   onPress={() => void onMessageSeller()}
                   disabled={messageBusy}
-                  accessibilityLabel="Message seller"
+                  accessibilityLabel={tr("Message seller")}
                   testID="pdp-message-seller"
                 >
                   <Feather name="message-circle" size={18} color={colors.flexaEmerald} />
                 </Pressable>
 
-                <View style={styles.qtyBox} accessibilityLabel={`Quantity ${qty}`}>
+                <View style={styles.qtyBox} accessibilityLabel={tr("Quantity {0}", qty)}>
                   <Pressable
                     style={[styles.qtyBtn, qty <= 1 && styles.qtyBtnDisabled]}
                     disabled={qty <= 1}
@@ -2044,7 +2045,7 @@ export default function PremiumListingDetail() {
                   testID="pdp-add-to-cart"
                 >
                   <Feather name="shopping-cart" size={16} color="#FFFFFF" />
-                  <Text style={styles.addCartText}>{inCart ? "In cart" : "Add to cart"}</Text>
+                  <Text style={styles.addCartText}>{inCart ? tr("In cart") : tr("Add to cart")}</Text>
                 </Pressable>
 
                 <Pressable
@@ -2106,7 +2107,7 @@ export default function PremiumListingDetail() {
 
       <Modal visible={fullscreen} transparent animationType="fade" onRequestClose={() => setFullscreen(false)}>
         <View style={styles.fullscreenRoot}>
-          <Pressable hitSlop={2} style={styles.fullscreenClose} onPress={() => setFullscreen(false)} accessibilityLabel="Close">
+          <Pressable hitSlop={2} style={styles.fullscreenClose} onPress={() => setFullscreen(false)} accessibilityLabel={tr("Close")}>
             <Feather name="x" size={24} color="#FFFFFF" />
           </Pressable>
           {media.length > 1 ? (
@@ -2122,7 +2123,7 @@ export default function PremiumListingDetail() {
                 hitSlop={12}
                 accessibilityRole="button"
                 accessibilityState={{ disabled: !canGoPrev }}
-                accessibilityLabel="Previous photo"
+                accessibilityLabel={tr("Previous photo")}
               >
                 <Feather name="chevron-left" size={28} color="#0F172A" />
               </GesturePressable>
@@ -2137,7 +2138,7 @@ export default function PremiumListingDetail() {
                 hitSlop={12}
                 accessibilityRole="button"
                 accessibilityState={{ disabled: !canGoNext }}
-                accessibilityLabel="Next photo"
+                accessibilityLabel={tr("Next photo")}
               >
                 <Feather name="chevron-right" size={28} color="#0F172A" />
               </GesturePressable>
@@ -2170,7 +2171,7 @@ export default function PremiumListingDetail() {
                 style={styles.fullscreenImg}
                 onPress={() => void toggleGalleryVideoPlayback()}
                 accessibilityRole="button"
-                accessibilityLabel="Play product video with sound"
+                accessibilityLabel={tr("Play product video with sound")}
                 testID="listing-fullscreen-video"
               >
                 {current.poster && !galleryVideoWantsPlay ? (
@@ -2228,7 +2229,7 @@ export default function PremiumListingDetail() {
                         void toggleGalleryVideoMute();
                       }}
                       accessibilityRole="button"
-                      accessibilityLabel={galleryVideoMuted ? "Unmute video" : "Mute video"}
+                      accessibilityLabel={galleryVideoMuted ? tr("Unmute video") : tr("Mute video")}
                       testID="listing-fullscreen-video-mute"
                     >
                       <Feather
@@ -2260,15 +2261,15 @@ export default function PremiumListingDetail() {
       <Modal visible={deleteConfirmOpen} transparent animationType="fade" onRequestClose={() => setDeleteConfirmOpen(false)}>
         <View style={styles.dialogBackdrop}>
           <View style={styles.dialogCard}>
-            <Text style={styles.dialogTitle}>Delete this product?</Text>
-            <Text style={styles.dialogBody}>Are you sure you want to delete this product?</Text>
+            <Text style={styles.dialogTitle}>{tr("Delete this product?")}</Text>
+            <Text style={styles.dialogBody}>{tr("Are you sure you want to delete this product?")}</Text>
             <View style={styles.dialogActions}>
               <Pressable style={styles.dialogCancel} onPress={() => setDeleteConfirmOpen(false)}>
-                <Text style={styles.dialogCancelText}>Cancel</Text>
+                <Text style={styles.dialogCancelText}>{tr("Cancel")}</Text>
               </Pressable>
               <Pressable style={styles.dialogDelete} onPress={() => void onDeleteProduct()}>
                 <Text style={styles.dialogDeleteText}>
-                  {ownerActionBusy === "delete" ? "Deleting..." : "Delete Product"}
+                  {ownerActionBusy === "delete" ? tr("Deleting...") : tr("Delete Product")}
                 </Text>
               </Pressable>
             </View>
@@ -2280,7 +2281,7 @@ export default function PremiumListingDetail() {
         <View style={styles.dialogBackdrop}>
           <View style={styles.statsCard}>
             <View style={styles.statsHeader}>
-              <Text style={styles.dialogTitle}>Product Statistics</Text>
+              <Text style={styles.dialogTitle}>{tr("Product Statistics")}</Text>
               <Pressable accessibilityRole="button" accessibilityLabel={tr("Close")} onPress={() => setStatsOpen(false)}>
                 <Feather name="x" size={20} color="#0F172A" />
               </Pressable>
@@ -2292,29 +2293,29 @@ export default function PremiumListingDetail() {
                 <View style={styles.statsGrid}>
                   <View style={styles.statTile}>
                     <Text style={styles.statValue}>{listingAnalyticsRow?.views ?? listing?.viewCount ?? 0}</Text>
-                    <Text style={styles.statLabel}>Product views</Text>
+                    <Text style={styles.statLabel}>{tr("Product views")}</Text>
                   </View>
                   <View style={styles.statTile}>
                     <Text style={styles.statValue}>{listing?.favoriteCount ?? 0}</Text>
-                    <Text style={styles.statLabel}>Favorites</Text>
+                    <Text style={styles.statLabel}>{tr("Favorites")}</Text>
                   </View>
                   <View style={styles.statTile}>
                     <Text style={styles.statValue}>{listingBoostTotals.impressions}</Text>
-                    <Text style={styles.statLabel}>Promo impressions</Text>
+                    <Text style={styles.statLabel}>{tr("Promo impressions")}</Text>
                   </View>
                   <View style={styles.statTile}>
                     <Text style={styles.statValue}>{listingBoostTotals.clicks}</Text>
-                    <Text style={styles.statLabel}>Promo clicks</Text>
+                    <Text style={styles.statLabel}>{tr("Promo clicks")}</Text>
                   </View>
                 </View>
                 <View style={styles.statsListCard}>
-                  <Text style={styles.statsSectionTitle}>Available metrics</Text>
-                  <Text style={styles.statsLine}>Unique visitors: Unavailable</Text>
-                  <Text style={styles.statsLine}>Customer inquiries: Unavailable</Text>
-                  <Text style={styles.statsLine}>Completed sales: Unavailable</Text>
-                  <Text style={styles.statsLine}>Active promotional campaigns: {listingBoostRows.length}</Text>
+                  <Text style={styles.statsSectionTitle}>{tr("Available metrics")}</Text>
+                  <Text style={styles.statsLine}>{tr("Unique visitors: Unavailable")}</Text>
+                  <Text style={styles.statsLine}>{tr("Customer inquiries: Unavailable")}</Text>
+                  <Text style={styles.statsLine}>{tr("Completed sales: Unavailable")}</Text>
+                  <Text style={styles.statsLine}>{tr("Active promotional campaigns:")} {listingBoostRows.length}</Text>
                   <Text style={styles.statsLine}>
-                    Promotional spend: {formatMoney(listingBoostTotals.spend, listing?.currency ?? "USD")}
+                    {tr("Promotional spend:")} {formatMoney(listingBoostTotals.spend, listing?.currency ?? "USD")}
                   </Text>
                 </View>
               </ScrollView>

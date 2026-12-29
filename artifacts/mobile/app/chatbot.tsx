@@ -58,8 +58,8 @@ export default function ChatbotScreen() {
 
   useEffect(() => {
     apiRequest<{ configured?: boolean; mode?: string }>("/chatbot/status")
-      .then((s) => setStatus(s.configured ? "Online" : "Limited"))
-      .catch(() => setStatus("Unavailable"));
+      .then((s) => setStatus(s.configured ? tr("Online") : tr("Limited")))
+      .catch(() => setStatus(tr("Unavailable")));
   }, []);
 
   const openLink = (path: string) => {

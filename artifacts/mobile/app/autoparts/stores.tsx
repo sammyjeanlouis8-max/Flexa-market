@@ -22,8 +22,10 @@ import {
 } from "@/lib/autopartsApi";
 import { resolveStaffBrowseCountry } from "@/lib/staffBrowseCountry";
 import { autopartsTheme as T } from "@/lib/autopartsTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function AutopartsStoresScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token, user } = useAuth();
   const { country: marketCountry } = useMarketplace();
@@ -65,7 +67,7 @@ export default function AutopartsStoresScreen() {
       setError(null);
     } catch (e: any) {
       setRows([]);
-      setError(e?.message || "Error");
+      setError(e?.message || tr("Error"));
     } finally {
       setLoading(false);
     }

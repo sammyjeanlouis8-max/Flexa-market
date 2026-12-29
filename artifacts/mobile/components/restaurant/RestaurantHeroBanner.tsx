@@ -6,8 +6,10 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useLanguage } from "@/context/LanguageContext";
 import { RESTAURANT_HERO_SLIDES } from "@/lib/restaurantHomeCatalog";
 import { restaurantTheme as T } from "@/lib/restaurantTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export function RestaurantHeroBanner() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const router = useRouter();
   const [idx, setIdx] = useState(0);
@@ -67,7 +69,7 @@ export function RestaurantHeroBanner() {
             style={styles.dotTarget}
             accessibilityRole="button"
             accessibilityState={{ selected: i === idx }}
-            accessibilityLabel={`Slide ${i + 1}`}
+            accessibilityLabel={tr("Slide {0}", i + 1)}
           >
             <View style={[styles.dot, i === idx && styles.dotOn]} />
           </Pressable>

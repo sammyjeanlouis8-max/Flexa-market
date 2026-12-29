@@ -86,7 +86,7 @@ export function ProductEngagementBar({ listingId }: Props) {
 
   const onReact = async (reaction: "like" | "dislike") => {
     if (!token) {
-      Alert.alert("Sign in", "Sign in to react to products.");
+      Alert.alert(tr("Sign in"), tr("Sign in to react to products."));
       return;
     }
     const next = eng?.myReaction === reaction ? null : reaction;
@@ -104,7 +104,7 @@ export function ProductEngagementBar({ listingId }: Props) {
           : prev,
       );
     } catch (e) {
-      Alert.alert("Error", e instanceof Error ? e.message : "Could not update");
+      Alert.alert(tr("Error"), e instanceof Error ? e.message : tr("Could not update"));
     } finally {
       setBusy(false);
     }
@@ -118,7 +118,7 @@ export function ProductEngagementBar({ listingId }: Props) {
       setRatingOpen(false);
       await load();
     } catch (e) {
-      Alert.alert("Rating", e instanceof Error ? e.message : "Not eligible");
+      Alert.alert(tr("Rating"), e instanceof Error ? e.message : tr("Not eligible"));
     } finally {
       setBusy(false);
     }
@@ -175,8 +175,8 @@ export function ProductEngagementBar({ listingId }: Props) {
             if (eng.canRate || eng.myRating) setRatingOpen(true);
             else
               Alert.alert(
-                "Verified purchase",
-                "Only customers who received this product can leave a star rating. You can still comment.",
+                tr("Verified purchase"),
+                tr("Only customers who received this product can leave a star rating. You can still comment."),
               );
           }}
           testID="product-rating"
@@ -190,7 +190,7 @@ export function ProductEngagementBar({ listingId }: Props) {
 
       {eng.ratingCount > 0 ? (
         <View style={styles.dist} testID="rating-distribution">
-          <Text style={styles.distTitle}>Rating distribution</Text>
+          <Text style={styles.distTitle}>{tr("Rating distribution")}</Text>
           {[5, 4, 3, 2, 1].map((s) => (
             <View key={s} style={styles.distRow}>
               <Text style={styles.distLabel}>{s}★</Text>
@@ -225,7 +225,7 @@ export function ProductEngagementBar({ listingId }: Props) {
       <Modal visible={ratingOpen} transparent animationType="fade" onRequestClose={() => setRatingOpen(false)}>
         <View style={styles.ratingBackdrop}>
           <View style={styles.ratingCard}>
-            <Text style={styles.sheetTitle}>Verified purchase rating</Text>
+            <Text style={styles.sheetTitle}>{tr("Verified purchase rating")}</Text>
             <View style={styles.starsRow}>
               {[1, 2, 3, 4, 5].map((s) => (
                 <Pressable accessibilityRole="button" accessibilityLabel={tr("{0} stars", s)} key={s} onPress={() => setStars(s)}>
@@ -235,16 +235,16 @@ export function ProductEngagementBar({ listingId }: Props) {
             </View>
             <TextInput
               style={[styles.input, { marginTop: 12 }]}
-              placeholder="Optional comment"
+              placeholder={tr("Optional comment")}
               value={ratingComment}
               onChangeText={setRatingComment}
             />
             <View style={{ flexDirection: "row", gap: 12, marginTop: 16 }}>
               <Pressable style={[styles.send, { flex: 1, backgroundColor: "#94A3B8" }]} onPress={() => setRatingOpen(false)}>
-                <Text style={{ color: "#FFF", fontWeight: "700" }}>Cancel</Text>
+                <Text style={{ color: "#FFF", fontWeight: "700" }}>{tr("Cancel")}</Text>
               </Pressable>
               <Pressable style={[styles.send, { flex: 1 }]} onPress={() => void submitRating()} disabled={busy}>
-                <Text style={{ color: "#FFF", fontWeight: "700" }}>Submit</Text>
+                <Text style={{ color: "#FFF", fontWeight: "700" }}>{tr("Submit")}</Text>
               </Pressable>
             </View>
           </View>

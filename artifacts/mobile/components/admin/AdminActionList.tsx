@@ -34,11 +34,21 @@ import { Blank, ControlSheet, Heading, SearchField, Segments, TileIcon, useContr
 import { ModuleMetric } from "./ModuleMetric";
 import { Avatar, ListingRecord, MoneyRecord, Status } from "./ControlRecords";
 import { amountText } from "@/lib/controlDesign";
+import { useAdminDialogs } from "./AdminDialogs";
+import { DriverApplicationDetails } from "./DriverApplicationDetails";
+import { applicantName, applicationCanBeDecided, boostCanBeDecided, boostStatus, canBeDecided, subscriptionRow } from "@/lib/adminRows";
+import { useScreenText } from "@/hooks/useScreenText";
 import { MORE_MODULES, adminPathAllowed } from "@/lib/adminModules";
 import {
   AdminPromoVideoPlayer,
   AdminPromoVideoThumbRow,
 } from "@/components/admin/AdminPromoVideoPlayer";
+
+function Input({ style, ...props }: React.ComponentProps<typeof TextInput>) {
+  const c = useControlUI();
+  return <TextInput placeholderTextColor={c.muted} {...props}
+    style={[style, { color: c.text, backgroundColor: c.input, borderColor: c.border }]} />;
+}
 
 function ActionChip({
   wide,
@@ -54,6 +64,7 @@ function ActionChip({
   disabled?: boolean;
 }) {
   const c = useControlUI();
+  const tr = useScreenText();
   const bg=tone==="ok"?"#096841":tone==="danger"?c.card:c.chip;
   const fg=tone==="ok"?"#fff":tone==="danger"?c.danger:c.text;
   return (
@@ -64,7 +75,7 @@ function ActionChip({
       disabled={disabled}
     >
       {wide&&<Feather name={tone==="ok"?"check":"x"} color={fg} size={18}/>}
-      <Text style={[baseStyles.chipText,wide&&{fontSize:16,flexShrink:1}, { color: fg }]}>{label}</Text>
+      <Text style={[baseStyles.chipText,wide&&{fontSize:16,flexShrink:1}, { color: fg }]}>{tr(label)}</Text>
     </Pressable>
   );
 }
@@ -133,6 +144,7 @@ function ScopedActionList({
   emptyHint?: string;
 }) {
   const ui=useControlUI();
+  const tr = useScreenText();
   const moduleKey=slug??kind;
   const def=MORE_MODULES.find(m=>m.slug===moduleKey);
   const [selected,setSelected]=useState<number|null>(null);
@@ -166,7 +178,7 @@ function ScopedActionList({
   const reviewId = typeof rawReviewId === "string" && /^[1-9][0-9]*$/.test(rawReviewId) ? rawReviewId : "";
   const [forceNotes, setForceNotes] = useState<Record<number,string>>({});
   const moderationUi = lang === "fr" ? ["Bloquer le compte", "Suspendre le compte", "Expliquez clairement le motif (10–500 caractères).", "Motif obligatoire", "Durée en jours (1–3650)", "Annuler", "Confirmer le blocage", "Confirmer la suspension"] : lang === "ht" ? ["Bloke kont", "Sispann kont", "Eksplike rezon an klè (10–500 karaktè).", "Rezon obligatwa", "Kantite jou (1–3650)", "Anile", "Konfime blokaj", "Konfime sispansyon"] : lang === "es" ? ["Bloquear cuenta", "Suspender cuenta", "Explique claramente el motivo (10–500 caracteres).", "Motivo obligatorio", "Duración en días (1–3650)", "Cancelar", "Confirmar bloqueo", "Confirmar suspensión"] : ["Block account", "Suspend account", "Enter a clear reason (10–500 characters).", "Reason required", "Duration in days (1–3650)", "Cancel", "Confirm block", "Confirm suspension"];
-  const { role, can, isAdmin, isSuperAdmin, effectiveCountry, me, period, setPeriod } = useAdminControl();
+  const { role, can, isAdmin, isModerator, isSuperAdmin, effectiveCountry, me, period, setPeriod } = useAdminControl();
   const finance=isSuperAdmin || (role==="admin" && !!user?.isAdmin && can("payments"));
   const [items, setItems] = useState<any[]>([]);
   const [extra, setExtra] = useState<any>(null);
@@ -182,6 +194,7 @@ function ScopedActionList({
     setUserModerationDays("7");
     setUserModeration({ id: u.id, name: u.name || u.email, action });
   }
+  const { confirm, askReason, closeReason, reasonSheet } = useAdminDialogs(!!busyId);
   const [note, setNote] = useState<string | null>(null);
   const [watchingBoost, setWatchingBoost] = useState<{
     id: number;
@@ -315,10 +328,10 @@ function ScopedActionList({
             const res = await apiRequest<any>("/admin/stats", { token });
             extraData = res;
             next = [
-              { id: "boosted", label: "BOOSTED", value: res?.boostedListings ?? 0, icon: "zap" },
-              { id: "featured", label: "FEATURED", value: res?.featuredListings ?? 0, icon: "star" },
-              { id: "reports", label: "PENDING REPORTS", value: res?.pendingReports ?? 0, icon: "flag" },
-              { id: "flagged", label: "FLAGGED USERS", value: res?.flaggedUsers ?? 0, icon: "alert-circle" },
+              { id: "boosted", label: tr("BOOSTED"), value: res?.boostedListings ?? 0, icon: "zap" },
+              { id: "featured", label: tr("FEATURED"), value: res?.featuredListings ?? 0, icon: "star" },
+              { id: "reports", label: tr("PENDING REPORTS"), value: res?.pendingReports ?? 0, icon: "flag" },
+              { id: "flagged", label: tr("FLAGGED USERS"), value: res?.flaggedUsers ?? 0, icon: "alert-circle" },
             ];
             break;
           }
@@ -355,7 +368,7 @@ function ScopedActionList({
               { token },
             );
             extraData = res;
-            if (res?.trafficRestricted) setNote("Estatistik trafik yo pa disponib pou zòn sa a.");
+            if (res?.trafficRestricted) setNote(tr("Traffic statistics are not available for this area."));
             next = res?.series ?? [];
             break;
           }
@@ -365,7 +378,7 @@ function ScopedActionList({
                 apiRequest<any>(join(`/admin/deliveries?limit=50${reviewId ? "&reviewId="+reviewId : ""}`), { token }).catch(() => null),
             );
             if (!res) {
-              setNote("Deliveries endpoint returned no data for this role/scope.");
+              throw new Error(tr("Could not load. Try again."));
               next = [];
             } else {
               next = Array.isArray(res) ? res : res.deliveries ?? res.items ?? [];
@@ -398,10 +411,8 @@ function ScopedActionList({
             };
             const active = next.filter((p: any) => p.isActive !== false).length;
             setNote(
-              `Programs ${next.length} · active ${active} · series ${(extraData.series as any[]).length}` +
-                (viewers?.viewerCount != null
-                  ? ` · broadcast ${viewers.state || "—"} · viewers ${viewers.viewerCount}`
-                  : ""),
+              tr("{0} programs · {1} active · {2} series", next.length, active, (extraData.series as any[]).length) +
+                (viewers?.viewerCount != null ? ` · ${tr("{0} viewers", viewers.viewerCount)}` : ""),
             );
             break;
           }
@@ -409,7 +420,7 @@ function ScopedActionList({
             if (!enabled) {
               next = [];
               extraData = null;
-              setNote("Flexa Music is temporarily disabled.");
+              setNote(tr("Flexa Music is temporarily disabled."));
               break;
             }
 
@@ -436,13 +447,8 @@ function ScopedActionList({
               const openReports = (extraData.reports as any[]).filter((r) =>
                 ["pending", "open", "reviewing"].includes(String(r.status || "")),
               ).length;
-              const pendingStorage = storage?.pending_count ?? storage?.pendingCount;
               setNote(
-                `Tracks ${next.length} · pending ${pending} · open music reports ${openReports}` +
-                  (extraData.stats?.total_valid_impressions != null
-                    ? ` · impressions ${extraData.stats.total_valid_impressions}`
-                    : "") +
-                  (pendingStorage != null ? ` · storage pending ${pendingStorage}` : ""),
+                tr("{0} tracks · {1} pending · {2} open reports", next.length, pending, openReports),
               );
             }
             break;
@@ -456,7 +462,7 @@ function ScopedActionList({
           }
           case "vip": {
             const res = await apiRequest<any>("/admin/subscriptions", { token });
-            next = Array.isArray(res) ? res : res.subscriptions ?? res.items ?? [];
+            next = (Array.isArray(res) ? res : res.subscriptions ?? res.items ?? []).map(subscriptionRow);
             break;
           }
           case "rates": {
@@ -464,8 +470,8 @@ function ScopedActionList({
             extraData = res;
             // Store binary: show FX display rates only — no MonCash / cashout / wallet bonus ops.
             next = [
-              { id: "htg", label: "HTG → USD", value: res?.rateHtgToUsd ?? "—" },
-              { id: "dop", label: "DOP → USD", value: res?.rateDopToUsd ?? "—" },
+              { id: "htg", label: tr("HTG → USD"), value: res?.rateHtgToUsd ?? "—" },
+              { id: "dop", label: tr("DOP → USD"), value: res?.rateDopToUsd ?? "—" },
             ];
             break;
           }
@@ -490,9 +496,6 @@ function ScopedActionList({
                 u.isBanned ||
                 String(u.status || "").toLowerCase() === "flagged",
             );
-            if (next.length === 0) {
-              setNote("No flagged/restricted/banned users in the first page of results.");
-            }
             break;
           }
           case "live-support": {
@@ -500,7 +503,6 @@ function ScopedActionList({
               apiRequest<any>("/admin/chat/admins", { token }),
             );
             next = Array.isArray(res) ? res : res.threads ?? res.items ?? [];
-            setNote("Live inbox: open a thread to reply (same staff support APIs as web).");
             break;
           }
           case "broadcast-email": {
@@ -509,8 +511,8 @@ function ScopedActionList({
             next = [];
             setNote(
               res?.total != null
-                ? `${res.total} email recipients available.`
-                : "Compose a broadcast email to all users.",
+                ? tr("{0} recipients", res.total)
+                : tr("Write to all users."),
             );
             break;
           }
@@ -526,8 +528,8 @@ function ScopedActionList({
             next = [];
             setNote(
               res?.total != null
-                ? `${res.total} SMS recipients · Twilio ${res.twilioConfigured ? "OK" : "not configured"}.`
-                : "Compose a broadcast SMS.",
+                ? tr("{0} recipients", res.total) + (res.twilioConfigured ? "" : ` · ${tr("SMS service is not configured")}`)
+                : tr("Write to all users."),
             );
             break;
           }
@@ -548,7 +550,7 @@ function ScopedActionList({
             const sellers = (sellersRaw as any[]).map((s) => ({
               ...s,
               id: s.id ?? s.sellerId,
-              name: s.name || s.sellerName || (s.sellerId != null ? `Seller #${s.sellerId}` : null),
+              name: s.name || s.sellerName || (s.sellerId != null ? `${tr("Seller")} #${s.sellerId}` : null),
               status: s.status || s.verificationStatus || (Number(s.verified) > 0 ? "verified" : "unverified"),
               country: s.country || s.city || null,
               _kind: "seller" as const,
@@ -559,11 +561,11 @@ function ScopedActionList({
             const pendingDepots = (warehousesRaw as any[]).map((w) => ({
               ...w,
               id: w.id,
-              name: w.name || w.title || `Depot #${w.id}`,
+              name: w.name || w.title || `${tr("Depot")} #${w.id}`,
               status: w.verificationStatus || w.status || "pending",
               country: w.country || null,
               city: w.city || null,
-              sellerName: w.sellerName || (w.sellerId != null ? `Seller #${w.sellerId}` : null),
+              sellerName: w.sellerName || (w.sellerId != null ? `${tr("Seller")} #${w.sellerId}` : null),
               _kind: "depot" as const,
             }));
             extraData = {
@@ -575,34 +577,27 @@ function ScopedActionList({
             next = [
               {
                 id: "products",
-                label: "PRODUCTS",
+                label: tr("PRODUCTS"),
                 value: overview?.products?.total ?? overview?.productCount ?? "—",
               },
               {
                 id: "sellers",
-                label: "SELLERS",
+                label: tr("SELLERS"),
                 value: overview?.sellers ?? (sellersRes ? sellers.length : "—"),
               },
               {
                 id: "depots",
-                label: "DEPOTS",
+                label: tr("DEPOTS"),
                 value: overview?.warehouses?.total ?? "—",
               },
               {
                 id: "pending-depots",
-                label: "PENDING DEPOTS",
+                label: tr("PENDING DEPOTS"),
                 value: overview?.warehouses?.pending ?? (warehousesRes ? pendingDepots.length : "—"),
               },
               ...pendingDepots.slice(0, 30),
               ...sellers.slice(0, 40),
             ];
-            setNote(
-              pendingDepots.length
-                ? `${pendingDepots.length} pending depot(s) · verify like web Wholesale admin.`
-                : sellers.length
-                  ? `${sellers.length} wholesale seller(s) · live depot verification queue empty.`
-                  : "No seller queue — verified wholesale sellers from live warehouse review appear here.",
-            );
             break;
           }
           case "beauty": {
@@ -630,22 +625,22 @@ function ScopedActionList({
             next = [
               {
                 id: "businesses",
-                label: overview?.businesses?.total > businesses.length ? "BUSINESSES · PARTIAL LIST" : "BUSINESSES",
+                label: tr("BUSINESSES"),
                 value: overview?.businesses?.total ?? (bizRes ? businesses.length : "—"),
               },
               {
                 id: "pending",
-                label: "PENDING",
+                label: tr("PENDING"),
                 value: overview?.businesses?.submitted ?? (bizRes ? businesses.filter((b: any) => ["submitted","under_review"].includes(b.status)).length : "—"),
               },
-              { id: "services", label: "SERVICES (LOADED)", value: services ? services.services?.length ?? 0 : "—" },
-              { id: "appointments", label: "APPOINTMENTS (LOADED)", value: appointments ? appointments.appointments?.length ?? 0 : "—" },
-              { id: "identity", label: "IDV QUEUE", value: identity ? identityRows.length : "—" },
-              { id: "reports", label: "REPORTS (LOADED)", value: reports ? reportRows.length : "—" },
-              { id: "categories", label: "CATEGORIES", value: categories ? categoryRows.length : "—" },
+              { id: "services", label: tr("SERVICES"), value: services ? services.services?.length ?? 0 : "—" },
+              { id: "appointments", label: tr("APPOINTMENTS"), value: appointments ? appointments.appointments?.length ?? 0 : "—" },
+              { id: "identity", label: tr("IDV QUEUE"), value: identity ? identityRows.length : "—" },
+              { id: "reports", label: tr("REPORTS"), value: reports ? reportRows.length : "—" },
+              { id: "categories", label: tr("CATEGORIES"), value: categories ? categoryRows.length : "—" },
               {
                 id: "countries",
-                label: "COUNTRIES ON",
+                label: tr("COUNTRIES ON"),
                 value: countries ? countryRows.length : "—",
               },
               ...businesses,
@@ -673,35 +668,35 @@ function ScopedActionList({
             next = [
               {
                 id: "providers",
-                label: overview?.businesses?.total > businesses.length ? "PROVIDERS · PARTIAL LIST" : "PROVIDERS",
+                label: tr("PROVIDERS"),
                 value: overview?.businesses?.total ?? (bizRes ? businesses.length : "—"),
               },
               {
                 id: "pending",
-                label: "PENDING",
+                label: tr("PENDING"),
                 value: overview?.businesses?.submitted ?? (bizRes ? businesses.filter((b: any) => ["pending","submitted","under_review"].includes(b.status)).length : "—"),
               },
               {
                 id: "live",
-                label: "LIVE JOBS (LOADED)",
+                label: tr("LIVE JOBS"),
                 value: live ? (live.bookings ?? []).length : "—",
               },
               {
                 id: "alerts",
-                label: "SAFETY ALERTS (LOADED)",
+                label: tr("SAFETY ALERTS"),
                 value: live ? (live.alerts ?? []).length : "—",
               },
-              { id: "reports", label: "REPORTS (LOADED)", value: reports ? reportRows.length : "—" },
-              { id: "categories", label: "CATEGORIES", value: categories ? categoryRows.length : "—" },
+              { id: "reports", label: tr("REPORTS"), value: reports ? reportRows.length : "—" },
+              { id: "categories", label: tr("CATEGORIES"), value: categories ? categoryRows.length : "—" },
               {
                 id: "countries",
-                label: "COUNTRIES ON",
+                label: tr("COUNTRIES ON"),
                 value: countries ? countryRows.length : "—",
               },
               ...(isSuperAdmin ? [
-                { id: "local", label: "LOCAL SERVICES (LOADED)", value: offerings ? extraData.local.length : "—" },
-                { id: "digital", label: "DIGITAL SERVICES (LOADED)", value: offerings ? extraData.digital.length : "—" },
-                { id: "bookings", label: "BOOKINGS (LOADED)", value: bookings ? extraData.bookings.length : "—" },
+                { id: "local", label: tr("LOCAL SERVICES"), value: offerings ? extraData.local.length : "—" },
+                { id: "digital", label: tr("DIGITAL SERVICES"), value: offerings ? extraData.digital.length : "—" },
+                { id: "bookings", label: tr("BOOKINGS"), value: bookings ? extraData.bookings.length : "—" },
               ] : []),
               ...businesses,
             ];
@@ -718,14 +713,8 @@ function ScopedActionList({
             const submissions = pending?.submissions ?? pending?.pending ?? [];
             next = [
               {
-                id: "open-native-mgmt",
-                label: "OPEN NATIVE MANAGEMENT",
-                value: "Tap Approve on any row or open /admin/restaurants",
-                href: "/admin/restaurants",
-              },
-              {
                 id: "idv-pending",
-                label: "IDENTITY PENDING",
+                label: tr("IDENTITY PENDING"),
                 value: Array.isArray(submissions) ? submissions.length : "—",
               },
               ...restaurants.slice(0, 40),
@@ -744,12 +733,12 @@ function ScopedActionList({
             const catalogRows = catalog?.products ?? [];
             extraData = { catalog: catalogRows, reports: reports?.reports ?? [], audit: audit?.logs ?? [] };
             next = [
-              { id: "stores", label: metrics?.stores?.total > stores.length ? "STORES · PARTIAL LIST" : "STORES", value: metrics?.stores?.total ?? (res ? stores.length : "—") },
-              { id: "pending", label: "PENDING", value: metrics?.stores?.submitted ?? (res ? stores.filter((r:any)=>["submitted","under_review"].includes(r.status)).length : "—") },
-              { id: "catalog", label: metrics?.catalog?.total > catalogRows.length ? "CATALOG · PARTIAL LIST" : "CATALOG", value: metrics?.catalog?.total ?? (catalog ? catalogRows.length : "—") },
+              { id: "stores", label: tr("STORES"), value: metrics?.stores?.total ?? (res ? stores.length : "—") },
+              { id: "pending", label: tr("PENDING"), value: metrics?.stores?.submitted ?? (res ? stores.filter((r:any)=>["submitted","under_review"].includes(r.status)).length : "—") },
+              { id: "catalog", label: tr("CATALOG"), value: metrics?.catalog?.total ?? (catalog ? catalogRows.length : "—") },
               ...(isSuperAdmin && !effectiveCountry ? [
-                { id: "reports", label: "REPORTS QUEUE", value: reports?.reports?.length ?? "—" },
-                { id: "audit", label: "AUDIT LOGS", value: audit?.logs?.length ?? "—" },
+                { id: "reports", label: tr("REPORTS QUEUE"), value: reports?.reports?.length ?? "—" },
+                { id: "audit", label: tr("AUDIT LOGS"), value: audit?.logs?.length ?? "—" },
               ] : []),
               ...stores,
             ];
@@ -763,23 +752,23 @@ function ScopedActionList({
           }
           case "emergency": {
             if (!isSuperAdmin) {
-              setNote("Super Admin only.");
+              setNote(tr("Super Admin only"));
               next = [];
               break;
             }
             const res = await apiRequest<any>("/admin/emergency", { token });
             extraData = res?.flags ?? res;
             next = [
-              { id: "emergency_freeze_boosts", label: "Freeze boosts", on: !!res?.flags?.freezeBoosts },
-              { id: "emergency_freeze_payouts", label: "Freeze payouts", on: !!res?.flags?.freezePayouts },
-              { id: "emergency_freeze_new_listings", label: "Freeze new listings", on: !!res?.flags?.freezeNewListings },
-              { id: "emergency_freeze_logins", label: "Freeze logins", on: !!res?.flags?.freezeLogins },
+              { id: "emergency_freeze_boosts", label: tr("Freeze boosts"), on: !!res?.flags?.freezeBoosts },
+              { id: "emergency_freeze_payouts", label: tr("Freeze payouts"), on: !!res?.flags?.freezePayouts },
+              { id: "emergency_freeze_new_listings", label: tr("Freeze new listings"), on: !!res?.flags?.freezeNewListings },
+              { id: "emergency_freeze_logins", label: tr("Freeze logins"), on: !!res?.flags?.freezeLogins },
             ];
             break;
           }
           case "global-search": {
             next = [];
-            setNote("Enter at least 2 characters and tap Search.");
+            setNote(tr("Enter at least 2 characters and tap Search."));
             break;
           }
           case "mfa": {
@@ -787,7 +776,7 @@ function ScopedActionList({
             extraData = res;
             next = [{
               id: "status",
-              label: res?.enabled ? "MFA enabled" : res?.enrolled ? "MFA enrolled, not enabled" : "MFA not enrolled",
+              label: res?.enabled ? tr("MFA enabled") : res?.enrolled ? tr("MFA enrolled, not enabled") : tr("MFA not enrolled"),
             }];
             break;
           }
@@ -805,7 +794,6 @@ function ScopedActionList({
           }
           default:
             next = [];
-            setNote("This module is registered. Backend wiring uses existing admin APIs when available.");
         }
         if (version !== revision.current) return;
         setPartialErrors(failed);
@@ -817,7 +805,7 @@ function ScopedActionList({
         if (version !== revision.current) return;
         setExtra(null);
         setPartialErrors([]);
-        setError(e instanceof Error ? e.message : "Failed to load");
+        setError(e instanceof Error ? e.message : tr("Failed to load"));
         setItems([]);
       } finally {
         if (version !== revision.current) return;
@@ -825,7 +813,7 @@ function ScopedActionList({
         setRefreshing(false);
       }
     },
-    [token, kind, filter, countryQs, effectiveCountry, isSuperAdmin, period, page, activityId, enabled, reviewId],
+    [token, tr, kind, filter, countryQs, effectiveCountry, isSuperAdmin, period, page, activityId, enabled, reviewId],
   );
 
   useEffect(() => {
@@ -855,7 +843,7 @@ function ScopedActionList({
     if (!listKinds.has(kind)) return items;
     const q = listQuery.trim().toLowerCase();
     const matches=kind==="listings"&&filter!=="all"?items.filter(row=>row.moderationStatus===filter):
-      (kind==="boosts"||kind==="promo-videos")&&filter!=="all"?items.filter(row=>String(row.status||row.reviewStatus)==filter):items;
+      (kind==="boosts"||kind==="promo-videos")&&filter!=="all"?items.filter(row=>boostStatus(row)===filter):items;
     if(!q)return matches;
     return matches.filter((row) => JSON.stringify(row).toLowerCase().includes(q));
   }, [items, kind, filter, listKinds, listQuery]);
@@ -894,10 +882,10 @@ function ScopedActionList({
     async (
       key: string,
       path: string,
-      opts: { method?: string; body?: unknown; confirm?: string } = {},
+      opts: { method?: string; body?: Record<string, unknown>; confirm?: string; reasonKey?: string } = {},
     ) => {
       if (!token) return;
-      const go = async () => {
+      const go = async (body = opts.body) => {
         if (actionPending.current) return;
         actionPending.current = true;
         setBusyId(key);
@@ -905,9 +893,10 @@ function ScopedActionList({
           const result = await apiRequest(path, {
             token,
             method: opts.method || "POST",
-            body: opts.body,
+            body,
           });
           setSelected(null);
+          closeReason();
           if (key.startsWith("user-moderation-")) setUserModeration(null);
           if (key.startsWith("payment-")) {
             setReview(null);
@@ -915,28 +904,34 @@ function ScopedActionList({
           }
           await load("refresh");
           if (key === "bulk-mod") {
-            const summary = moderationSummary(result, (opts.body as { ids: number[] }).ids.length);
+            const summary = moderationSummary(result, (body as { ids: number[] }).ids.length);
             Alert.alert(summary.title, summary.message);
           } else {
-            Alert.alert("Saved", "Action completed.");
+            Alert.alert(tr("Saved"), tr("Action completed."));
           }
         } catch (e) {
-          Alert.alert("Action failed", e instanceof Error ? e.message : "Try again");
+          Alert.alert(tr("Action failed"), e instanceof Error ? e.message : tr("Try again"));
         } finally {
           actionPending.current = false;
           setBusyId(null);
         }
       };
-      if (opts.confirm) {
-        Alert.alert("Confirm", opts.confirm, [
-          { text: "Cancel", style: "cancel" },
-          { text: "Continue", style: "destructive", onPress: () => void go() },
-        ]);
+      if (opts.reasonKey) {
+        const key = opts.reasonKey;
+        const open = () => askReason(opts.confirm ?? tr("Reason"), (text) => void go({ ...opts.body, [key]: text }));
+        // iOS cannot present a second modal while the record sheet is open or closing.
+        if (selected == null) open();
+        else {
+          setSelected(null);
+          setTimeout(open, 500);
+        }
+      } else if (opts.confirm) {
+        confirm(opts.confirm, () => void go());
       } else {
         await go();
       }
     },
-    [token, load],
+    [token, load, tr, confirm, askReason, closeReason, selected],
   );
 
   function deliveryReviewActions(d: any) {
@@ -945,7 +940,7 @@ function ScopedActionList({
     return <>
       {(d.pickupPhotoUrl || d.dropoffPhotoUrl) && <View style={{ flexDirection:"row", gap:8, flexWrap:"wrap" }}>
         {[d.pickupPhotoUrl,d.dropoffPhotoUrl].map((uri: string | null, i: number) => uri ?
-          <Image key={i} source={{uri}} accessibilityLabel={i === 0 ? "Pickup proof" : "Delivery proof"} resizeMode="contain"
+          <Image key={i} source={{uri}} accessibilityLabel={tr(i === 0 ? "Pickup proof" : "Delivery proof")} resizeMode="contain"
             style={{width:140,height:140,borderRadius:8,backgroundColor:surface.input}} /> : null)}
       </View>}
       {review && <View style={{gap:4,paddingVertical:8}}>
@@ -955,7 +950,7 @@ function ScopedActionList({
         {review.claimedBy ? <Text style={styles.meta}>{forceCopy[6]}: {review.claimedBy} · {formatWhen(review.claimedAt)}</Text> : null}
       </View>}
       {isAdmin && eligible && !review && <View style={{gap:8}}>
-        <TextInput style={styles.input} value={forceNotes[d.id] || ""} onChangeText={value => setForceNotes(notes => ({...notes,[d.id]:value}))}
+        <Input style={styles.input} value={forceNotes[d.id] || ""} onChangeText={value => setForceNotes(notes => ({...notes,[d.id]:value}))}
           placeholder={forceCopy[1]} placeholderTextColor={surface.muted} maxLength={600} multiline accessibilityLabel={forceCopy[1]}/>
         <ActionChip label={forceCopy[0]} tone="ok" disabled={(forceNotes[d.id] || "").trim().length < 5 || busyId === `del-${d.id}`}
           onPress={() => void runAction(`del-${d.id}`, `/admin/deliveries/${d.id}/force-review`, {body:{reason:(forceNotes[d.id] || "").trim()}})} />
@@ -963,8 +958,8 @@ function ScopedActionList({
       {isSuperAdmin && <View style={styles.actions}>
         {eligible && review?.status === "requested" && <ActionChip label={forceCopy[7]} tone="ok" disabled={busyId === `del-${d.id}`}
           onPress={() => void runAction(`del-${d.id}`, `/admin/deliveries/${d.id}/force-complete`, {method:"POST",body:{},confirm:`${forceCopy[7]} #${d.id}?`})}/>}
-        {["waiting","driver_assigned"].includes(d.status) && <ActionChip label={lang==="ht"?"Anile":lang==="fr"?"Annuler":lang==="es"?"Cancelar":"Cancel"} tone="danger" disabled={busyId === `del-${d.id}`}
-          onPress={() => void runAction(`del-${d.id}`, `/admin/deliveries/${d.id}/cancel`, {method:"POST",body:{reason:"Cancelled from native Flexa Control"},confirm:`Cancel delivery #${d.id} and refund buyer?`})}/>}
+        {["waiting","driver_assigned"].includes(d.status) && <ActionChip label={lang==="ht"?tr("Anile"):lang==="fr"?"Annuler":lang==="es"?"Cancelar":tr("Cancel")} tone="danger" disabled={busyId === `del-${d.id}`}
+          onPress={() => void runAction(`del-${d.id}`, `/admin/deliveries/${d.id}/cancel`, {method:"POST",reasonKey:"reason",confirm:tr("Cancel delivery #{0} and refund the buyer?", d.id)})}/>}
       </View>}
     </>;
   }
@@ -972,7 +967,7 @@ function ScopedActionList({
   const searchMusicImport = useCallback(
     async (provider: "jamendo" | "pixabay") => {
       if (!token || !importQ.trim()) {
-        Alert.alert("Search", "Enter a query first");
+        Alert.alert(tr("Search"), tr("Enter a query first"));
         return;
       }
       setImportBusy(true);
@@ -985,10 +980,10 @@ function ScopedActionList({
         const res = await apiRequest<any>(path, { token });
         const hits = Array.isArray(res?.results) ? res.results : [];
         setImportHits(hits.map((h: any) => ({ ...h, _provider: provider })));
-        setImportNote(res?.note || `${hits.length} results from ${provider}`);
+        setImportNote(res?.note || tr("{0} results", hits.length));
       } catch (e) {
         setImportHits([]);
-        Alert.alert("Import search failed", e instanceof Error ? e.message : "Try again");
+        Alert.alert(tr("Import search failed"), e instanceof Error ? e.message : tr("Try again"));
       } finally {
         setImportBusy(false);
       }
@@ -998,7 +993,7 @@ function ScopedActionList({
 
   const searchTvImport = useCallback(async () => {
     if (!token || !importQ.trim()) {
-      Alert.alert("Search", "Enter a query first");
+      Alert.alert(tr("Search"), tr("Enter a query first"));
       return;
     }
     setImportBusy(true);
@@ -1011,10 +1006,10 @@ function ScopedActionList({
       const res = await apiRequest<any>(path, { token });
       const hits = Array.isArray(res?.results) ? res.results : [];
       setImportHits(hits.map((h: any) => ({ ...h, _source: tvImportSource })));
-      setImportNote(`${hits.length} results · ${tvImportSource}`);
+      setImportNote(tr("{0} results", hits.length));
     } catch (e) {
       setImportHits([]);
-      Alert.alert("TV import search failed", e instanceof Error ? e.message : "Try again");
+      Alert.alert(tr("TV import search failed"), e instanceof Error ? e.message : tr("Try again"));
     } finally {
       setImportBusy(false);
     }
@@ -1033,14 +1028,14 @@ function ScopedActionList({
         <View style={styles.head}>
           <Text style={styles.title}>{title}</Text>
           <Text style={styles.scope}>
-            Wallet, card, cash-agent, and loan operations are restricted from this mobile console.
+            {tr("Wallet, card, cash-agent, and loan operations are restricted from this mobile console.")}
           </Text>
           <Pressable
             testID="admin-action-store-blocked-back"
             style={styles.chip}
             onPress={() => router.replace("/admin" as any)}
           >
-            <Text style={styles.chipText}>Back to Command Center</Text>
+            <Text style={styles.chipText}>{tr("Back to Command Center")}</Text>
           </Pressable>
         </View>
       </View>
@@ -1081,13 +1076,13 @@ function ScopedActionList({
             <View style={styles.banner}>
               <Text style={styles.bannerText}>{error}</Text>
               <Pressable onPress={() => void load()}>
-                <Text style={styles.retry}>Retry</Text>
+                <Text style={styles.retry}>{tr("Retry")}</Text>
               </Pressable>
             </View>
           ) : null}
           {partialErrors.length > 0 && <View style={styles.banner}>
-            <Text style={styles.bannerText}>Unavailable · {partialErrors.join(", ")}</Text>
-            <ActionChip label="Retry" onPress={() => void load()} />
+            <Text style={styles.bannerText}>{tr("Some information could not be loaded.")}</Text>
+            <ActionChip label={tr("Retry")} onPress={() => void load()} />
           </View>}
           {note ? <Text style={styles.note}>{note}</Text> : null}
           {listKinds.has(kind) ? (
@@ -1095,9 +1090,9 @@ function ScopedActionList({
               <SearchField value={listQuery} onChange={value=>{setListQuery(value);setListPage(1);}}
                 placeholder={ui.tr(kind==="listings"?"findListing":serverList||amounts?"findPage":"find")}/>
               {["listings","boosts","promo-videos"].includes(kind) && <View style={styles.grid}>
-                {["all",...Array.from(new Set(items.map(row=>String(kind==="listings"?row.moderationStatus:row.status||row.reviewStatus||"")).filter(Boolean))).slice(0,5)].map(status=><ModuleMetric key={status}
-                  label={`${ui.tr(status,status)} · ${ui.tr("onPage","loaded")}`}
-                  value={status==="all"?items.length:items.filter(row=>String(kind==="listings"?row.moderationStatus:row.status||row.reviewStatus||"")===status).length}
+                {["all",...Array.from(new Set(items.map(row=>String(kind==="listings"?row.moderationStatus:boostStatus(row))).filter(Boolean))).slice(0,5)].map(status=><ModuleMetric key={status}
+                  label={ui.tr(status,status.replace(/_/g," "))}
+                  value={status==="all"?items.length:items.filter(row=>String(kind==="listings"?row.moderationStatus:boostStatus(row))===status).length}
                   onPress={()=>{setFilter(status);setListPage(1);setSelected(null);}}/> )}
               </View>}
               {kind==="listings"&&<Segments choices={["all","pending","approved","rejected"]} value={filter} change={changeFilter}/>}
@@ -1105,8 +1100,8 @@ function ScopedActionList({
               {kind==="payments"&&<Segments choices={["all","pending","completed","refunded"]} value={filter} change={changeFilter}/>}
               <Text style={styles.meta}>
                 {filteredItems.length} · {ui.tr(moduleKey,title)}
-                {serverList && extra ? ` on this page · ${extra.total} total` : null}
-                {filteredItems.length > pageSize ? ` · page ${listPage} of ${listPageCount}` : ""}
+                {serverList && extra ? ` · ${tr("{0} in total", extra.total)}` : null}
+                {filteredItems.length > pageSize ? ` · ${ui.tr("page")} ${listPage} / ${listPageCount}` : ""}
               </Text>
             </View>
           ) : null}
@@ -1119,7 +1114,7 @@ function ScopedActionList({
               {Object.entries(extra.summary)
                 .map(([k, v]) => (
                   <View key={k} style={styles.stat}>
-                    <Text style={styles.statLabel}>{k.replace(/([a-z])([A-Z])/g,"$1 $2").replace(/^./,x=>x.toUpperCase())}</Text>
+                    <Text style={styles.statLabel}>{tr(k.replace(/([a-z])([A-Z])/g,"$1 $2").replace(/^./,x=>x.toUpperCase()))}</Text>
                     <Text style={styles.statValue}>{String(v)}</Text>
                   </View>
                 ))}
@@ -1129,7 +1124,7 @@ function ScopedActionList({
           {kind === "operations"
             ? visibleItems.map((it) => (
                 <View key={it.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-                  <Text style={styles.statLabel}>{it.label}</Text>
+                  <Text style={styles.statLabel}>{tr(it.label)}</Text>
                   <Text style={styles.statValue}>{String(it.value)}</Text>
                 </View>
               ))
@@ -1169,11 +1164,11 @@ function ScopedActionList({
                       </Text>
                       <ActionChip label={t("wholesale_titleAdminReports")} onPress={() => router.push("/wholesale/admin/reports")} />
                     </View>
-                    <Text style={styles.sectionHeading}>Pending depots</Text>
+                    <Text style={styles.sectionHeading}>{tr("Pending depots")}</Text>
                     {depots.length === 0 ? (
                       <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]} testID="admin-wholesale-depots-empty">
                         <Text style={styles.meta}>
-                          Pending seller warehouses will appear here for verification.
+                          {tr("No depot to verify.")}
                         </Text>
                       </View>
                     ) : (
@@ -1181,35 +1176,32 @@ function ScopedActionList({
                         <View key={`depot-${w.id}`} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]} testID={`admin-wholesale-depot-${w.id}`}>
                           <Text style={[styles.rowTitle, { color: surface.text }]}>{w.name}</Text>
                           <Text style={styles.meta}>
-                            {w.sellerName || "—"} · {[w.city, w.country].filter(Boolean).join(", ") || "—"} ·{" "}
-                            {w.status}
+                            {w.sellerName || "—"} · {[w.city, w.country].filter(Boolean).join(", ") || "—"} · {ui.tr(w.status, w.status)}
                           </Text>
                           {w.address ? <Text style={styles.meta}>{w.address}</Text> : null}
                           <View style={styles.actions}>
                             <ActionChip
-                              label="Verify"
+                              label={tr("Verify")}
                               tone="ok"
                               disabled={!isAdmin || busyId === `wh-verify-${w.id}`}
                               onPress={() =>
                                 void runAction(`wh-verify-${w.id}`, `/wholesale/warehouses/${w.id}`, {
                                   method: "PATCH",
                                   body: { verificationStatus: "verified" },
-                                  confirm: `Verify depot ${w.name}?`,
+                                  confirm: tr("Verify depot {0}?", w.name),
                                 })
                               }
                             />
                             <ActionChip
-                              label="Reject"
+                              label={tr("Reject")}
                               tone="danger"
                               disabled={!isAdmin || busyId === `wh-reject-${w.id}`}
                               onPress={() =>
                                 void runAction(`wh-reject-${w.id}`, `/wholesale/warehouses/${w.id}`, {
                                   method: "PATCH",
-                                  body: {
-                                    verificationStatus: "rejected",
-                                    rejectionReason: "Failed verification review",
-                                  },
-                                  confirm: `Reject depot ${w.name}?`,
+                                  body: { verificationStatus: "rejected" },
+                                  reasonKey: "rejectionReason",
+                                  confirm: tr("Reject depot {0}?", w.name),
                                 })
                               }
                             />
@@ -1218,12 +1210,11 @@ function ScopedActionList({
                       ))
                     )}
 
-                    <Text style={styles.sectionHeading}>Sellers</Text>
+                    <Text style={styles.sectionHeading}>{tr("Sellers")}</Text>
                     {sellers.length === 0 ? (
                       <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]} testID="admin-wholesale-sellers-empty">
                         <Text style={styles.meta}>
-                          No seller queue — verified wholesale sellers from live warehouse review will
-                          appear here.
+                          {tr("No wholesale seller yet.")}
                         </Text>
                       </View>
                     ) : (
@@ -1234,15 +1225,12 @@ function ScopedActionList({
                           testID={`admin-wholesale-seller-${s.id ?? s.sellerId}`}
                         >
                           <Text style={[styles.rowTitle, { color: surface.text }]}>
-                            {s.name || s.sellerName || `Seller #${s.sellerId ?? s.id}`}
+                            {s.name || s.sellerName || `${tr("Seller")} #${s.sellerId ?? s.id}`}
                           </Text>
                           <Text style={styles.meta}>
-                            {s.warehouses ?? 0} warehouses · {s.status || s.verificationStatus || "—"} · #
-                            {s.sellerId ?? s.id ?? "—"}
+                            {tr("{0} depots", s.warehouses ?? 0)} · #{s.sellerId ?? s.id ?? "—"}
                           </Text>
-                          <Text style={[styles.meta, { textTransform: "uppercase", fontWeight: "700" }]}>
-                            {Number(s.verified) > 0 || s.status === "verified" ? "verified" : "pending"}
-                          </Text>
+                          <Status value={Number(s.verified) > 0 || s.status === "verified" ? "verified" : "unverified"}/>
                         </View>
                       ))
                     )}
@@ -1277,7 +1265,7 @@ function ScopedActionList({
               && (moduleSection!=="pending" || ["pending","submitted","under_review","pending_review"].includes(String(it.status||it.applicationStatus||it.reviewStatus||"")))
               && (!listQuery || JSON.stringify(it).toLowerCase().includes(listQuery.toLowerCase()))))
               .map((it, i) => {
-                if (kind === "restaurants" && it.label != null && it.value != null && !it.name && !it.businessName && !it.email && !it.href) {
+                if (kind === "restaurants" && it.label != null && it.value != null && !it.name && !it.businessName && !it.email) {
                   return <ModuleMetric key={it.id??i} label={it.label} value={it.value}/>;
                 }
                 const title =
@@ -1294,24 +1282,12 @@ function ScopedActionList({
                     : kind === "services"
                       ? `/services/admin/businesses/${it.id}/decide`
                       : kind === "restaurants"
-                        ? it.id === "open-native-mgmt" || it.id === "idv-pending"
+                        ? it.id === "idv-pending"
                           ? null
                           : `/admin/restaurants/${it.id}/application`
                         : kind === "autoparts"
                           ? `/autoparts/admin/stores/${it.id}/review`
                           : null;
-                if (kind === "restaurants" && it.href === "/admin/restaurants") {
-                  return (
-                    <Pressable
-                      key={it.id ?? i}
-                      style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}
-                      onPress={() => router.push("/admin/restaurants" as any)}
-                    >
-                      <Text style={[styles.rowTitle, { color: surface.text }]}>Open Restaurant Management</Text>
-                      <Text style={styles.meta}>Native Super Admin · identity · moderation</Text>
-                    </Pressable>
-                  );
-                }
                 return (
                   <View key={it.id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
                     <View style={styles.record}><TileIcon name={def?.icon??"shopping-bag"}/>
@@ -1323,7 +1299,7 @@ function ScopedActionList({
                     {decidePath && (kind === "beauty" ? isAdmin : isSuperAdmin) ? (
                       <View style={styles.actions}>
                         <ActionChip
-                          label="Approve"
+                          label={tr("Approve")}
                           tone="ok"
                           disabled={!isAdmin || busyId === `v-${kind}-${it.id}`}
                           onPress={() =>
@@ -1333,31 +1309,26 @@ function ScopedActionList({
                                 kind === "restaurants"
                                   ? { decision: "approved" }
                                   : { decision: "approve" },
-                              confirm: `Approve ${title}?`,
+                              confirm: tr("Approve {0}?", title),
                             })
                           }
                         />
                         <ActionChip
-                          label="Reject"
+                          label={tr("Reject")}
                           tone="danger"
                           disabled={!isAdmin || busyId === `v-${kind}-${it.id}`}
                           onPress={() =>
                             void runAction(`v-${kind}-${it.id}`, decidePath, {
                               method: kind === "restaurants" ? "PATCH" : "POST",
-                              body:
-                                kind === "restaurants"
-                                  ? { decision: "rejected", note: "Rejected from native Flexa Control" }
-                                  : {
-                                      decision: "reject",
-                                      reason: "Rejected from native Flexa Control",
-                                    },
-                              confirm: `Reject ${title}?`,
+                              body: { decision: kind === "restaurants" ? "rejected" : "reject" },
+                              reasonKey: kind === "restaurants" ? "note" : "reason",
+                              confirm: tr("Reject {0}?", title),
                             })
                           }
                         />
                         {kind === "restaurants" && it.id ? (
                           <ActionChip
-                            label="Open"
+                            label={tr("Open")}
                             tone="ok"
                             disabled={false}
                             onPress={() => router.push(`/admin/restaurant/${it.id}` as any)}
@@ -1375,42 +1346,42 @@ function ScopedActionList({
                 <View key={u.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
                   <View style={styles.record}><Avatar name={u.name||u.email||"?"} uri={u.avatar}/><Text style={styles.rowTitle}>{u.name || u.email}</Text></View>
                   <Text style={styles.meta}>
-                    {u.email} · {u.country || "—"} · {u.role || "user"}
-                    {u.isBanned ? " · banned" : ""}
+                    {u.email} · {u.country || "—"} · {ui.tr("role_"+(u.isSuperAdmin ? "superadmin" : u.role || "user"), u.role)}
                   </Text>
                   <AccountModerationStatus user={u} />
                   <View style={styles.actions}>
                     {u.isBanned ? (
                       <ActionChip
-                        label="Unban"
+                        label={tr("Unban")}
                         tone="ok"
                         disabled={busyId === `u-${u.id}` || !isAdmin}
                         onPress={() =>
                           void runAction(`u-${u.id}`, `/admin/users/${u.id}/unban`, {
-                            confirm: `Unban ${u.email || u.name}?`,
+                            confirm: tr("Unban {0}?", u.email || u.name),
                           })
                         }
                       />
                     ) : (
                       <ActionChip
-                        label="Ban"
+                        label={tr("Ban")}
                         tone="danger"
                         disabled={busyId === `u-${u.id}` || !isAdmin}
                         onPress={() => openUserModeration(u, "ban")}
                       />
                     )}
                     <ActionChip
-                      label={u.isRestricted ? "Unrestrict" : "Restrict"}
+                      label={u.isRestricted ? tr("Unrestrict") : tr("Restrict")}
                       disabled={busyId === `u-${u.id}`}
-                      onPress={() => u.isRestricted ? void runAction(`u-${u.id}`, `/admin/users/${u.id}/unrestrict`) : openUserModeration(u, "restrict")}
+                      onPress={() => u.isRestricted ? void runAction(`u-${u.id}`, `/admin/users/${u.id}/unrestrict`, { confirm: tr("Lift the suspension of {0}?", u.name || u.email) }) : openUserModeration(u, "restrict")}
                     />
                     <ActionChip
-                      label={u.isVerified ? "Unverify" : "Verify"}
+                      label={u.isVerified ? tr("Unverify") : tr("Verify")}
                       disabled={busyId === `u-${u.id}`}
                       onPress={() =>
                         void runAction(
                           `u-${u.id}`,
                           `/admin/users/${u.id}/${u.isVerified ? "unverify" : "verify"}`,
+                          { confirm: tr(u.isVerified ? "Remove the verified badge of {0}?" : "Give {0} the verified badge?", u.name || u.email) },
                         )
                       }
                     />
@@ -1425,8 +1396,8 @@ function ScopedActionList({
                    select={()=>setSelected(l.id)} close={()=>setSelected(null)}>
                   <Text style={styles.meta}>
                     #{l.id} · {l.country || "—"} · {ui.tr(l.status||"—")}
-                    {l.isBoosted ? " · boosted" : ""}
-                    {l.isFeatured ? " · featured" : ""}
+                    {l.isBoosted ? ` · ${tr("Boosted")}` : ""}
+                    {l.isFeatured ? ` · ${tr("Featured")}` : ""}
                   </Text>
                   {isAdmin && <ListingDecisions
                     id={Number(l.id)}
@@ -1438,13 +1409,14 @@ function ScopedActionList({
                   <View style={styles.actions}>
                     {isAdmin && <>
                     <ActionChip
-                      label={t("admin_listings_feature") || "Feature"}
+                      label={l.isFeatured ? tr("Unfeature") : tr("Feature")}
                       tone="ok"
                       disabled={!isAdmin || busyId === `l-${l.id}`}
                       onPress={() =>
                         void runAction(`l-${l.id}`, `/admin/listings/${l.id}/feature`, {
                           method: "POST",
                           body: { featured: !l.isFeatured },
+                          confirm: tr(l.isFeatured ? "Stop featuring listing #{0}?" : "Feature listing #{0}?", l.id),
                         })
                       }
                     />
@@ -1456,7 +1428,7 @@ function ScopedActionList({
                         void runAction(`l-boost-${l.id}`, `/admin/listings/${l.id}/boost`, {
                           method: "POST",
                           body: { days: 7 },
-                          confirm: `Grant 7 boost days to listing #${l.id}?`,
+                          confirm: tr("Give {0} free boost days to listing #{1}?", 7, l.id),
                         })
                       }
                     />
@@ -1467,6 +1439,7 @@ function ScopedActionList({
                         void runAction(`l-boost3-${l.id}`, `/admin/listings/${l.id}/boost`, {
                           method: "POST",
                           body: { days: 3 },
+                          confirm: tr("Give {0} free boost days to listing #{1}?", 3, l.id),
                         })
                       }
                     />
@@ -1478,8 +1451,8 @@ function ScopedActionList({
                       onPress={() =>
                         void runAction(`l-sus-${l.id}`, `/admin/moderation/${l.id}/suspend`, {
                           method: "POST",
-                          body: { reason: "Suspended from native Flexa Control" },
-                          confirm: `Suspend listing #${l.id}?`,
+                          reasonKey: "reason",
+                          confirm: tr("Suspend listing #{0}?", l.id),
                         })
                       }
                     />
@@ -1489,7 +1462,8 @@ function ScopedActionList({
                       disabled={busyId === `l-${l.id}`}
                       onPress={() =>
                         void runAction(`l-${l.id}`, `/admin/listings/${l.id}/remove`, {
-                          confirm: `Remove listing #${l.id}?`,
+                          reasonKey: "reason",
+                          confirm: tr("Remove listing #{0}?", l.id),
                         })
                       }
                     />
@@ -1507,15 +1481,15 @@ function ScopedActionList({
               {filter==="pending"&&<Pressable style={[styles.row,{alignItems:"center"}]} accessibilityRole="button"
                 onPress={()=>setBulk(!bulk)} accessibilityState={{expanded:bulk}}>
                 <TileIcon name="check-square"/>
-                <Text style={[styles.rowTitle,{flex:1}]}>{ui.lang==="ht"?"Aksyon pou tout anons ki parèt yo":"Bulk review"} · {visibleIds.length}</Text>
+                <Text style={[styles.rowTitle,{flex:1}]}>{tr("Actions for all listings shown")} · {visibleIds.length}</Text>
                 <Feather name={bulk?"chevron-up":"chevron-down"} color={ui.green} size={18}/>
               </Pressable>}
               {bulk&&filter==="pending"&&<View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-                <Text style={[styles.rowTitle, { color: surface.text }]}>Review visible listings · {visibleIds.length}</Text>
-                <TextInput accessibilityLabel="Rezon rejè a" style={[styles.input,{color:surface.text}]} multiline maxLength={450} placeholderTextColor={surface.muted} placeholder="Eksplike rezon rejè a ak sa machann nan dwe korije" value={rejectNotes["bulk"]??""} onChangeText={value=>setRejectNotes(prev=>({...prev,["bulk"]:value}))}/>
+                <Text style={[styles.rowTitle, { color: surface.text }]}>{tr("Actions for all listings shown")} · {visibleIds.length}</Text>
+                <Input accessibilityLabel={tr("Reason")} style={[styles.input,{color:surface.text}]} multiline maxLength={450} placeholderTextColor={surface.muted} placeholder={tr("Explain why it is rejected and what the seller must fix")} value={rejectNotes["bulk"]??""} onChangeText={value=>setRejectNotes(prev=>({...prev,["bulk"]:value}))}/>
                     <View style={styles.actions}>
                   <ActionChip
-                    label="Approve all shown"
+                    label={tr("Approve all shown")}
                     tone="ok"
                     disabled={!!busyId || refreshing || !visibleIds.length}
                     onPress={() =>
@@ -1525,12 +1499,12 @@ function ScopedActionList({
                           action: "approve",
                           ids: visibleIds,
                         },
-                        confirm: `Approve ${visibleIds.length} visible ${visibleIds.length === 1 ? "listing" : "listings"}?`,
+                        confirm: tr("Approve {0} listings?", visibleIds.length),
                       })
                     }
                   />
                   <ActionChip
-                    label="Reject all shown"
+                    label={tr("Reject all shown")}
                     tone="danger"
                     disabled={!rejectNotes["bulk"]?.trim() || !!busyId || refreshing || !visibleIds.length}
                     onPress={() =>
@@ -1541,7 +1515,7 @@ function ScopedActionList({
                           ids: visibleIds,
                           reason: rejectNotes["bulk"]?.trim(),
                         },
-                        confirm: `Reject ${visibleIds.length} visible ${visibleIds.length === 1 ? "listing" : "listings"}?`,
+                        confirm: tr("Reject {0} listings?", visibleIds.length),
                       })
                     }
                   />
@@ -1559,13 +1533,13 @@ function ScopedActionList({
                         : ""}
                     </Text>
                     {filter==="pending"&&<>
-                    <TextInput accessibilityLabel="Rezon rejè a" style={[styles.input,{color:surface.text}]} multiline maxLength={450} placeholderTextColor={surface.muted} placeholder="Eksplike rezon rejè a ak sa machann nan dwe korije" value={rejectNotes[String(id)]??""} onChangeText={value=>setRejectNotes(prev=>({...prev,[String(id)]:value}))}/>
+                    <Input accessibilityLabel={tr("Reason")} style={[styles.input,{color:surface.text}]} multiline maxLength={450} placeholderTextColor={surface.muted} placeholder={tr("Explain why it is rejected and what the seller must fix")} value={rejectNotes[String(id)]??""} onChangeText={value=>setRejectNotes(prev=>({...prev,[String(id)]:value}))}/>
                     <View style={[styles.actions,{flexDirection:"row-reverse"}]}>
                       <ActionChip wide
                         label={ui.tr("approve")}
                         tone="ok"
                         disabled={!id || !!busyId || refreshing}
-                        onPress={() => void runAction(`m-${id}`, `/admin/moderation/${id}/approve`)}
+                        onPress={() => void runAction(`m-${id}`, `/admin/moderation/${id}/approve`, { confirm: tr("Approve this listing?") })}
                       />
                       <ActionChip wide
                         label={ui.tr("reject")}
@@ -1574,7 +1548,7 @@ function ScopedActionList({
                         onPress={() =>
                           void runAction(`m-${id}`, `/admin/moderation/${id}/reject`, {
                             body: { reason: rejectNotes[String(id)]?.trim() },
-                            confirm: "Reject this listing?",
+                            confirm: tr("Reject this listing?"),
                           })
                         }
                       />
@@ -1587,8 +1561,8 @@ function ScopedActionList({
                         onPress={() =>
                           void runAction(`m-sus-${id}`, `/admin/moderation/${id}/suspend`, {
                             method: "POST",
-                            body: { reason: "Suspended from native Flexa Control" },
-                            confirm: "Suspend this listing?",
+                            reasonKey: "reason",
+                            confirm: tr("Suspend this listing?"),
                           })
                         }
                       />
@@ -1600,6 +1574,7 @@ function ScopedActionList({
                           void runAction(`m-boost-${id}`, `/admin/listings/${id}/boost`, {
                             method: "POST",
                             body: { days: 7 },
+                            confirm: tr("Give {0} free boost days to listing #{1}?", 7, id),
                           })
                         }
                       />}
@@ -1619,7 +1594,7 @@ function ScopedActionList({
                   <Status value={order.orderStatus||"—"}/>
                 </View>
               </View>
-              <Text style={styles.rowTitle}>{order.listingTitle || "Listing title unavailable"}</Text>
+              <Text style={styles.rowTitle}>{order.listingTitle || tr("Listing title unavailable")}</Text>
               <Text style={styles.meta}>{order.listingCountry || "—"} · {order.paymentMethod} · {formatWhen(order.createdAt)}</Text>
             </View>
           ))}
@@ -1631,25 +1606,25 @@ function ScopedActionList({
                 amount={amountText(kind==="stripe"?p.amountCents/100:p.amount,p.currency||"USD")}
                 onPress={()=>setSelected(p.id)}/>
               {selected===p.id&&<ControlSheet title={ui.tr("paymentDetail")} close={()=>{setSelected(null);setReview(null);setCode("");setReason("");setReference("");}}>
-              <Text style={styles.rowTitle}>{p.listingTitle || `Payment #${p.id}`} · {p.paymentStatus || p.status || "—"}</Text>
+              <Text style={styles.rowTitle}>{p.listingTitle || `${ui.tr("payments")} #${p.id}`} · {ui.tr(p.paymentStatus || p.status || "—")}</Text>
               <Text style={styles.statValue}>{amountText(kind==="stripe"?p.amountCents/100:p.amount,p.currency||"USD")}</Text>
               <Text style={styles.meta}>#{p.id} · {p.paymentMethod || p.type || "—"} · {formatWhen(p.createdAt)}</Text>
               {kind === "payments" && finance && p.status === "pending" &&
-                <ActionChip label={p.stripeManaged ? "Check with Stripe" : "Review receipt"} onPress={() => reviewPayment(p.id,false)} />}
+                <ActionChip label={p.stripeManaged ? tr("Check with Stripe") : tr("Review receipt")} onPress={() => reviewPayment(p.id,false)} />}
               {kind === "payments" && isSuperAdmin && p.status === "completed" && p.stripeManaged === false && Number(p.amount) > 0 &&
-                <ActionChip label="Record offline refund" tone="danger" onPress={() => reviewPayment(p.id,true)} />}
+                <ActionChip label={tr("Record offline refund")} tone="danger" onPress={() => reviewPayment(p.id,true)} />}
               {kind === "payments" && finance && review?.id === p.id && <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-                {review?.refund && <Text style={styles.meta}>Only record funds already returned. This action does not transfer money.</Text>}
+                {review?.refund && <Text style={styles.meta}>{tr("Only record funds already returned. This action does not transfer money.")}</Text>}
                 {!p.stripeManaged && <>
-                  <TextInput style={styles.input} placeholder="Receipt reference" value={reference} onChangeText={setReference} maxLength={100} />
-                  <TextInput style={styles.input} placeholder="Reason (at least 10 characters)" value={reason} onChangeText={setReason} maxLength={350} multiline />
+                  <Input style={styles.input} placeholder={tr("Receipt reference")} value={reference} onChangeText={setReference} maxLength={100} />
+                  <Input style={styles.input} placeholder={tr("Reason (at least 10 characters)")} value={reason} onChangeText={setReason} maxLength={350} multiline />
                 </>}
-                <TextInput style={styles.input} placeholder="MFA code if enrolled" value={code} onChangeText={setCode} secureTextEntry />
+                <Input style={styles.input} placeholder={tr("MFA code if enrolled")} value={code} onChangeText={setCode} secureTextEntry />
                 <View style={styles.actions}>
-                  <ActionChip label="Cancel" onPress={() => { setReview(null); setCode(""); }} />
-                  <ActionChip label="Confirm" disabled={!!busyId || (!p.stripeManaged && (!reference.trim() || reason.trim().length < 10))}
+                  <ActionChip label={tr("Cancel")} onPress={() => { setReview(null); setCode(""); }} />
+                  <ActionChip label={tr("Confirm")} disabled={!!busyId || (!p.stripeManaged && (!reference.trim() || reason.trim().length < 10))}
                     onPress={() => void runAction(`payment-${p.id}`, `/admin/payments/${p.id}/${review?.refund ? "refund" : "mark-verified"}`, {
-                      confirm: `${review?.refund ? "Record offline refund" : "Verify payment"} #${p.id} · ${p.currency} ${p.amount}?`,
+                      confirm: `${tr(review?.refund ? "Record offline refund" : "Verify payment")} #${p.id} · ${p.currency} ${p.amount}?`,
                       body: {mfaCode:code.trim() || undefined, ...(review?.refund
                         ? {reason: reason.trim() + " · " + reference.trim()}
                         : {evidenceReason:reason.trim(), evidenceRef:reference.trim()})},
@@ -1657,56 +1632,58 @@ function ScopedActionList({
                 </View>
               </View>}
               {kind === "payments" && isSuperAdmin && p.stripeManaged &&
-                <ActionChip label="Stripe transactions" onPress={()=>{setSelected(null);router.push("/admin/stripe-transactions" as any);}} />}
+                <ActionChip label={tr("Stripe transactions")} onPress={()=>{setSelected(null);router.push("/admin/stripe-transactions" as any);}} />}
               </ControlSheet>}
             </React.Fragment>
           ))}
           {["orders","stripe","payments","refunds"].includes(kind) && <View style={styles.actions}>
-            <ActionChip label="Previous" disabled={page === 1} onPress={() => setPage(page - 1)} />
+            <ActionChip label={tr("Previous")} disabled={page === 1} onPress={() => setPage(page - 1)} />
             <Text style={styles.meta}>{page}</Text>
-            <ActionChip label="Next" disabled={kind === "stripe" ? !(page < extra?.totalPages) : items.length < 50} onPress={() => setPage(page + 1)} />
+            <ActionChip label={tr("Next")} disabled={kind === "stripe" ? !(page < extra?.totalPages) : items.length < 50} onPress={() => setPage(page + 1)} />
           </View>}
           {kind === "ai" && extra && <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-            <Text style={[styles.rowTitle, { color: surface.text }]}>{extra.primaryProvider} · {extra.activeModel}</Text>
-            <Text style={styles.meta}>AI {extra.masterEnabled ? "enabled" : "disabled"}</Text>
-            <Text style={styles.meta}>Gemini · {extra.geminiConfigured ? "configured" : "unavailable"}</Text>
+            <Text style={[styles.rowTitle, { color: surface.text }]}>{[extra.primaryProvider, extra.activeModel].filter(Boolean).join(" · ") || "—"}</Text>
+            <Text style={styles.meta}>{tr("AI")} · {tr(extra.masterEnabled ? "Active" : "Inactive")}</Text>
+            <Text style={styles.meta}>Gemini · {tr(extra.geminiConfigured ? "Configured" : "Not configured")}</Text>
           </View>}
           {kind === "activity" && <>
-            {activityId != null && <ActionChip label="All users" onPress={() => setActivityId(null)} />}
-            {extra && <Text style={styles.meta}>Recent listings {extra.listings} · Purchases {extra.purchases} · Sales {extra.sales}</Text>}
+            {activityId != null && <ActionChip label={tr("All users")} onPress={() => setActivityId(null)} />}
+            {extra && <Text style={styles.meta}>{tr("{0} listings · {1} purchases · {2} sales (30 latest)", extra.listings, extra.purchases, extra.sales)}</Text>}
             {visibleItems.map((row,i) => <View key={row.id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-              {activityId == null ? <ActionChip label={row.name || `User #${row.id}`} onPress={() => setActivityId(row.id)} /> :
-                <Text style={styles.meta}>{formatWhen(row.createdAt)} · {row.browser || row.device || "Sign-in"}</Text>}
+              {activityId == null ? <Pressable accessibilityRole="button" style={styles.record} onPress={() => setActivityId(row.id)}>
+                <Avatar name={row.name || row.email || "?"} uri={row.avatar}/>
+                <View style={{flex:1}}><Text style={styles.rowTitle}>{row.name || row.email || `#${row.id}`}</Text><Text style={styles.meta}>{row.country || "—"}</Text></View>
+                <Feather name="chevron-right" size={18} color={ui.muted}/>
+              </Pressable> : <>
+                <Text style={styles.rowTitle}>{actionText(row.action || "login")}</Text>
+                <Text style={styles.meta}>{[formatWhen(row.createdAt), row.ip].filter(Boolean).join(" · ")}</Text>
+                {row.userAgent ? <Text style={styles.meta} numberOfLines={2}>{row.userAgent}</Text> : null}
+              </>}
             </View>)}
           </>}
 
           {kind === "boosts"
             ? visibleItems.map((b) => (
                 <View key={b.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-                  <Text style={[styles.rowTitle, { color: surface.text }]}>
-                    Boost #{b.id} · listing {b.listingId ?? "—"}
-                  </Text>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>{b.listingTitle || tr("Boost #{0}", b.id)}</Text>
+                  <Status value={boostStatus(b) || "—"}/>
                   <Text style={styles.meta}>
-                    {b.status || "—"} · {formatWhen(b.createdAt)}
+                    #{b.id} · {b.sellerName || "—"} · {amountText(b.price, "USD")} · {b.paymentMethod || "—"} · {formatWhen(b.createdAt)}
                   </Text>
-                  <View style={styles.actions}>
+                  {isAdmin && boostCanBeDecided(b) ? <View style={styles.actions}>
                     <ActionChip
-                      label="Approve"
+                      label={tr("Approve")}
                       tone="ok"
-                      disabled={!isAdmin || busyId === `b-${b.id}`}
-                      onPress={() => void runAction(`b-${b.id}`, `/admin/boosts/${b.id}/approve`)}
+                      disabled={busyId === `b-${b.id}`}
+                      onPress={() => void runAction(`b-${b.id}`, `/admin/boosts/${b.id}/approve`, { confirm: tr("Approve boost #{0}? The payment will be marked as received.", b.id) })}
                     />
                     <ActionChip
-                      label="Reject"
+                      label={tr("Reject")}
                       tone="danger"
-                      disabled={!isAdmin || busyId === `b-${b.id}`}
-                      onPress={() =>
-                        void runAction(`b-${b.id}`, `/admin/boosts/${b.id}/reject`, {
-                          body: { reason: "Rejected from native Flexa Control" },
-                        })
-                      }
+                      disabled={busyId === `b-${b.id}`}
+                      onPress={() => void runAction(`b-${b.id}`, `/admin/boosts/${b.id}/reject`, { reasonKey: "reason", confirm: tr("Reject boost #{0}?", b.id) })}
                     />
-                  </View>
+                  </View> : null}
                 </View>
               ))
             : null}
@@ -1724,7 +1701,7 @@ function ScopedActionList({
                       #{t.ticketRef || t.id} · {t.subject}
                     </Text>
                     <Text style={styles.meta}>
-                      {t.status} · {t.userName || ""}
+                      {ui.tr(t.status, String(t.status || "—").replace(/_/g, " "))} · {t.userName || "—"} · {formatWhen(t.lastMessageAt || t.createdAt)}
                     </Text>
                   </View>
                   <Feather name="chevron-right" size={18} color="#94A3B8" />
@@ -1742,11 +1719,10 @@ function ScopedActionList({
                 return (
                   <View key={id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]} testID={`admin-promo-card-${id}`}>
                     <Text style={[styles.rowTitle, { color: surface.text }]}>
-                      {v.title || v.listingTitle || `Boost campaign #${id}`}
+                      {v.title || v.listingTitle || tr("Boost #{0}", id)}
                     </Text>
                     <Text style={styles.meta}>
-                      {v.listingCountry || v.country || "—"} · {v.status || v.paymentStatus || "—"} · listing{" "}
-                      {v.listingId ?? "—"} · #{id}
+                      {v.listingCountry || v.country || "—"} · {ui.tr(boostStatus(v), boostStatus(v).replace(/_/g, " ") || "—")} · {tr("Listing")} #{v.listingId ?? "—"} · #{id}
                     </Text>
                     <AdminPromoVideoThumbRow
                       boostId={Number(id)}
@@ -1764,7 +1740,7 @@ function ScopedActionList({
                       }
                     />
                     <View style={styles.actions}>
-                      <ActionChip
+                      {isAdmin && boostCanBeDecided(v) ? <><ActionChip
                         label={t("admin_promo_approve") || "Approve"}
                         tone="ok"
                         disabled={!id || busyId === `v-${id}` || !isAdmin}
@@ -1780,11 +1756,11 @@ function ScopedActionList({
                         disabled={!id || busyId === `v-${id}` || !isAdmin}
                         onPress={() =>
                           void runAction(`v-${id}`, `/admin/boosts/${id}/reject`, {
-                            body: { reason: "Rejected from native Flexa Control" },
+                            reasonKey: "reason",
                             confirm: t("admin_promo_rejectConfirm") || "Reject this promotional campaign?",
                           })
                         }
-                      />
+                      /></> : null}
                       {v.listingId ? (
                         <ActionChip
                           label={t("admin_promo_openListing") || "Open listing"}
@@ -1813,8 +1789,7 @@ function ScopedActionList({
                 <View key={u.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
                   <View style={styles.record}><Avatar name={u.name||u.email||"?"} uri={u.avatar}/><Text style={styles.rowTitle}>{u.name || u.email}</Text></View>
                   <Text style={styles.meta}>
-                    {u.role || (u.isSuperAdmin ? "superadmin" : "admin")} ·{" "}
-                    {u.adminScopeCountry || u.country || "global"}
+                    {ui.tr("role_"+(u.isSuperAdmin ? "superadmin" : u.role || "admin"), u.role)} · {u.adminScopeCountry || ui.tr("global")}
                   </Text>
                 </View>
               ))
@@ -1823,10 +1798,11 @@ function ScopedActionList({
           {kind === "security"
             ? visibleItems.map((log, i) => (
                 <View key={log.id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-                  <Text style={[styles.rowTitle, { color: surface.text }]}>{log.action || log.type || "Action"}</Text>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>{actionText(log.action || log.type)}</Text>
                   <Text style={styles.meta}>
-                    {log.actorEmail || log.userId || "—"} · {formatWhen(log.createdAt)}
+                    {log.adminName || `#${log.adminId ?? "—"}`} · {log.targetType || "—"}{log.targetId != null ? ` #${log.targetId}` : ""} · {formatWhen(log.createdAt)}
                   </Text>
+                  {log.details ? <Text style={styles.meta} numberOfLines={3}>{String(log.details)}</Text> : null}
                 </View>
               ))
             : null}
@@ -1836,213 +1812,55 @@ function ScopedActionList({
           {kind === "deliveries"
             ? visibleItems.map((d, i) => (
                 <View key={d.id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-                  <View style={styles.record}><TileIcon name="truck"/><Text style={styles.rowTitle}>{ui.tr("deliveries")} #{d.id}</Text><Status value={d.status||"—"}/></View>
+                  <View style={styles.record}><TileIcon name="truck"/><Text style={styles.rowTitle}>{ui.tr("delivery")} #{d.id}</Text><Status value={d.status||"—"}/></View>
                   <Text style={styles.meta}>
-                    {d.driverName || d.driver?.name || "No driver"} ·{" "}
-                    {d.country || "—"} · {formatWhen(d.createdAt)}
+                    {[d.sellerName && `${tr("Seller")}: ${d.sellerName}`, (d.driverName || d.driver?.name) && `${tr("Driver")}: ${d.driverName || d.driver.name}`, [d.deliveryCity, d.country].filter(Boolean).join(", "), formatWhen(d.createdAt)].filter(Boolean).join(" · ")}
                   </Text>
                   {deliveryReviewActions(d)}
                 </View>
               ))
             : null}
 
-          {kind === "loans"
-            ? visibleItems.map((loan) => (
-                <View key={loan.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-                  <Text style={[styles.rowTitle, { color: surface.text }]}>
-                    Loan #{loan.id} · {loan.userName || loan.email || `user ${loan.userId}`}
-                  </Text>
-                  <Text style={styles.meta}>
-                    {loan.status || "—"} · {money(loan.amountRequested ?? loan.amount ?? 0)} ·{" "}
-                    {loan.termMonths ? `${loan.termMonths} mo` : ""} · {formatWhen(loan.createdAt)}
-                  </Text>
-                  <View style={styles.actions}>
-                    <ActionChip
-                      label="Approve"
-                      tone="ok"
-                      disabled={!isAdmin || busyId === `loan-${loan.id}`}
-                      onPress={() =>
-                        void runAction(`loan-${loan.id}`, `/admin/loans/${loan.id}`, {
-                          method: "PATCH",
-                          body: { status: "approved" },
-                          confirm: `Approve loan #${loan.id}?`,
-                        })
-                      }
-                    />
-                    <ActionChip
-                      label="Reject"
-                      tone="danger"
-                      disabled={!isAdmin || busyId === `loan-${loan.id}`}
-                      onPress={() =>
-                        void runAction(`loan-${loan.id}`, `/admin/loans/${loan.id}`, {
-                          method: "PATCH",
-                          body: { status: "rejected", reviewerNote: "Rejected from native Flexa Control" },
-                          confirm: `Reject loan #${loan.id}?`,
-                        })
-                      }
-                    />
-                  </View>
-                </View>
-              ))
-            : null}
-
-          {kind === "flex-card" ? (
-            <>
-              {extra?.totalOutstandingUsd != null ? (
-                <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-                  <Text style={styles.statLabel}>Total outstanding</Text>
-                  <Text style={styles.statValue}>{money(extra.totalOutstandingUsd)}</Text>
-                </View>
-              ) : null}
-              {visibleItems.map((u) => (
-                <View key={u.userId ?? u.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-                  <Text style={[styles.rowTitle, { color: surface.text }]}>{u.name || u.email || `User ${u.userId ?? u.id}`}</Text>
-                  <Text style={styles.meta}>
-                    Debt {money(u.debtUsd ?? u.outstandingUsd ?? u.balance ?? 0)}
-                    {u.isBlocked ? " · blocked" : ""}
-                  </Text>
-                  <View style={styles.actions}>
-                    {u.isBlocked ? (
-                      <ActionChip
-                        label="Unblock"
-                        tone="ok"
-                        disabled={!isAdmin || busyId === `fc-${u.userId ?? u.id}`}
-                        onPress={() =>
-                          void runAction(`fc-${u.userId ?? u.id}`, "/admin/flex-card/unblock", {
-                            body: { userId: u.userId ?? u.id },
-                            confirm: `Unblock Flex Card for ${u.email || u.name}?`,
-                          })
-                        }
-                      />
-                    ) : (
-                      <ActionChip
-                        label="Block"
-                        tone="danger"
-                        disabled={!isAdmin || busyId === `fc-${u.userId ?? u.id}`}
-                        onPress={() =>
-                          void runAction(`fc-${u.userId ?? u.id}`, "/admin/flex-card/block", {
-                            body: { userId: u.userId ?? u.id, reason: "Blocked from native Flexa Control" },
-                            confirm: `Block Flex Card for ${u.email || u.name}?`,
-                          })
-                        }
-                      />
-                    )}
-                  </View>
-                </View>
-              ))}
-            </>
-          ) : null}
-
-          {kind === "transactions" ? (
-            <>
-              {extra?.count != null || extra?.totalIn != null ? (
-                <View style={styles.grid}>
-                  {extra.count != null ? (
-                    <View style={styles.stat}>
-                      <Text style={styles.statLabel}>Count</Text>
-                      <Text style={styles.statValue}>{String(extra.count)}</Text>
-                    </View>
-                  ) : null}
-                  {extra.totalIn != null ? (
-                    <View style={styles.stat}>
-                      <Text style={styles.statLabel}>In</Text>
-                      <Text style={styles.statValue}>{money(extra.totalIn)}</Text>
-                    </View>
-                  ) : null}
-                  {extra.totalOut != null ? (
-                    <View style={styles.stat}>
-                      <Text style={styles.statLabel}>Out</Text>
-                      <Text style={styles.statValue}>{money(extra.totalOut)}</Text>
-                    </View>
-                  ) : null}
-                </View>
-              ) : null}
-              {visibleItems.map((tx, i) => (
-                <View key={tx.id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-                  <Text style={[styles.rowTitle, { color: surface.text }]}>
-                    {tx.type || tx.direction || "Tx"} · {money(tx.amountUsd ?? tx.amount ?? 0)}
-                  </Text>
-                  <Text style={styles.meta}>
-                    {tx.userEmail || tx.userName || tx.userId || "—"} · {formatWhen(tx.createdAt)}
-                  </Text>
-                </View>
-              ))}
-            </>
-          ) : null}
-
           {kind === "driver-applications"
             ? visibleItems.map((app) => (
                 <View key={app.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-                  <Text style={[styles.rowTitle, { color: surface.text }]}>
-                    {app.name || app.fullName || app.email || `Driver #${app.id}`}
-                  </Text>
+                  <View style={styles.record}><Avatar name={applicantName(app)} uri={app.userAvatar}/>
+                    <View style={{flex:1}}><Text style={styles.rowTitle}>{applicantName(app)}</Text><Status value={app.status||"—"}/></View>
+                  </View>
                   <Text style={styles.meta}>
-                    {app.status || "—"} · {app.country || "—"} · {app.phone || ""} ·{" "}
-                    {formatWhen(app.createdAt)}
+                    {[app.city, app.country].filter(Boolean).join(", ") || "—"} · {app.callPhone || app.whatsappNumber || "—"} · {formatWhen(app.createdAt)}
                   </Text>
                   <View style={styles.actions}>
-                    <ActionChip
-                      label="Approve"
-                      tone="ok"
-                      disabled={!isAdmin || busyId === `drv-${app.id}`}
-                      onPress={() =>
-                        void runAction(`drv-${app.id}`, `/admin/delivery/applications/${app.id}/approve`, {
-                          method: "PATCH",
-                          confirm: `Approve driver application #${app.id}?`,
-                        })
-                      }
-                    />
-                    <ActionChip
-                      label="Reject"
-                      tone="danger"
-                      disabled={!isAdmin || busyId === `drv-${app.id}`}
-                      onPress={() =>
-                        void runAction(`drv-${app.id}`, `/admin/delivery/applications/${app.id}/reject`, {
-                          method: "PATCH",
-                          body: { reason: "Rejected from native Flexa Control" },
-                          confirm: `Reject driver application #${app.id}?`,
-                        })
-                      }
-                    />
+                    <ActionChip label={tr("View file and documents")} onPress={() => setSelected(app.id)} />
                   </View>
-                </View>
-              ))
-            : null}
-
-          {kind === "agent-applications"
-            ? visibleItems.map((app) => (
-                <View key={app.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-                  <Text style={[styles.rowTitle, { color: surface.text }]}>
-                    {app.name || app.businessName || app.email || `Agent #${app.id}`}
-                  </Text>
-                  <Text style={styles.meta}>
-                    {app.status || "—"} · {app.country || "—"} · {formatWhen(app.createdAt)}
-                  </Text>
-                  <View style={styles.actions}>
-                    <ActionChip
-                      label="Approve"
-                      tone="ok"
-                      disabled={!isAdmin || busyId === `agt-${app.id}`}
-                      onPress={() =>
-                        void runAction(`agt-${app.id}`, `/admin/agents/${app.id}/approve`, {
-                          method: "PATCH",
-                          confirm: `Approve agent #${app.id}?`,
-                        })
-                      }
-                    />
-                    <ActionChip
-                      label="Reject"
-                      tone="danger"
-                      disabled={!isAdmin || busyId === `agt-${app.id}`}
-                      onPress={() =>
-                        void runAction(`agt-${app.id}`, `/admin/agents/${app.id}/reject`, {
-                          method: "PATCH",
-                          body: { reason: "Rejected from native Flexa Control" },
-                          confirm: `Reject agent #${app.id}?`,
-                        })
-                      }
-                    />
-                  </View>
+                  {selected === app.id && <DriverApplicationDetails application={app} close={() => setSelected(null)}>
+                    {isAdmin && applicationCanBeDecided(app) ? <View style={styles.actions}>
+                      <ActionChip
+                        label={tr("Approve")}
+                        tone="ok"
+                        disabled={!!busyId}
+                        onPress={() =>
+                          void runAction(`drv-${app.id}`, `/admin/delivery/applications/${app.id}/approve`, {
+                            method: "PATCH",
+                            body: {},
+                            confirm: tr("Approve {0} as a driver? Check the documents first.", applicantName(app)),
+                          })
+                        }
+                      />
+                      <ActionChip
+                        label={tr("Reject")}
+                        tone="danger"
+                        disabled={!!busyId}
+                        onPress={() =>
+                          void runAction(`drv-${app.id}`, `/admin/delivery/applications/${app.id}/reject`, {
+                            method: "PATCH",
+                            reasonKey: "adminNote",
+                            confirm: tr("Reject the application of {0}?", applicantName(app)),
+                          })
+                        }
+                      />
+                    </View> : null}
+                  </DriverApplicationDetails>}
                 </View>
               ))
             : null}
@@ -2051,30 +1869,30 @@ function ScopedActionList({
             <>
               {(isAdmin || isSuperAdmin) ? (
                 <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-                  <Text style={[styles.rowTitle, { color: surface.text }]}>Import CMS</Text>
-                  <TextInput
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>{tr("Add content")}</Text>
+                  <Input
                     value={importQ}
                     onChangeText={setImportQ}
-                    placeholder="Search Archive.org / TVMaze…"
+                    placeholder={tr("Search Archive.org / TVMaze…")}
                     placeholderTextColor="#94A3B8"
                     style={styles.input}
                     autoCapitalize="none"
                   />
                   <View style={styles.actions}>
                     <ActionChip
-                      label="Archive.org"
+                      label={tr("Archive.org")}
                       tone={tvImportSource === "archive" ? "ok" : "neutral"}
                       disabled={importBusy}
                       onPress={() => setTvImportSource("archive")}
                     />
                     <ActionChip
-                      label="TVMaze"
+                      label={tr("TVMaze")}
                       tone={tvImportSource === "tvmaze" ? "ok" : "neutral"}
                       disabled={importBusy}
                       onPress={() => setTvImportSource("tvmaze")}
                     />
                     <ActionChip
-                      label={importBusy ? "…" : "Search"}
+                      label={importBusy ? "…" : tr("Search")}
                       tone="ok"
                       disabled={importBusy}
                       onPress={() => void searchTvImport()}
@@ -2107,7 +1925,7 @@ function ScopedActionList({
                         </Text>
                         <View style={styles.actions}>
                           <ActionChip
-                            label="Add program"
+                            label={tr("Add program")}
                             tone="ok"
                             disabled={busyId === `tvimp-${i}`}
                             onPress={() =>
@@ -2134,24 +1952,25 @@ function ScopedActionList({
               ) : null}
               {(isAdmin || isSuperAdmin) ? (
                 <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-                  <Text style={[styles.rowTitle, { color: surface.text }]}>Broadcast control</Text>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>{tr("Broadcast control")}</Text>
                   <Text style={styles.meta}>
-                    State {extra?.viewers?.state || "—"} · viewers {extra?.viewers?.viewerCount ?? "—"}
+                    {ui.tr(String(extra?.viewers?.state || "—"), String(extra?.viewers?.state || "—"))} · {tr("{0} viewers", extra?.viewers?.viewerCount ?? "—")}
                   </Text>
                   <View style={styles.actions}>
                     <ActionChip
-                      label="Play"
+                      label={tr("Play")}
                       tone="ok"
                       disabled={busyId === "tv-play"}
                       onPress={() =>
                         void runAction("tv-play", "/admin/tv/broadcast/play", {
                           method: "POST",
                           body: items[0]?.id ? { programId: items[0].id } : {},
+                          confirm: tr("Start the live broadcast?"),
                         })
                       }
                     />
                     <ActionChip
-                      label="Pause"
+                      label={tr("Pause")}
                       disabled={busyId === "tv-pause"}
                       onPress={() =>
                         void runAction("tv-pause", "/admin/tv/broadcast/pause", {
@@ -2161,14 +1980,14 @@ function ScopedActionList({
                       }
                     />
                     <ActionChip
-                      label="Stop"
+                      label={tr("Stop")}
                       tone="danger"
                       disabled={busyId === "tv-stop"}
                       onPress={() =>
                         void runAction("tv-stop", "/admin/tv/broadcast/stop", {
                           method: "POST",
                           body: {},
-                          confirm: "Stop live broadcast?",
+                          confirm: tr("Stop live broadcast?"),
                         })
                       }
                     />
@@ -2177,33 +1996,34 @@ function ScopedActionList({
               ) : null}
               {(extra?.series as any[] | undefined)?.length ? (
                 <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-                  <Text style={[styles.rowTitle, { color: surface.text }]}>Series</Text>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>{tr("Series")}</Text>
                   {(extra.series as any[]).slice(0, 12).map((s) => (
                     <View key={s.id} style={{ marginTop: 8, gap: 6 }}>
                       <Text style={styles.meta}>
-                        #{s.id} {s.title || s.name} · {s.isActive === false ? "inactive" : "active"}
+                        #{s.id} {s.title || s.name} · {ui.tr(s.isActive === false ? "inactive" : "active")}
                       </Text>
                       {(isAdmin || isSuperAdmin) ? (
                         <View style={styles.actions}>
                           <ActionChip
-                            label={s.isActive === false ? "Activate" : "Deactivate"}
+                            label={s.isActive === false ? tr("Activate") : tr("Deactivate")}
                             tone={s.isActive === false ? "ok" : "danger"}
                             disabled={busyId === `tvs-${s.id}`}
                             onPress={() =>
                               void runAction(`tvs-${s.id}`, `/admin/tv/series/${s.id}`, {
                                 method: "PUT",
                                 body: { isActive: s.isActive === false },
+                                confirm: s.isActive === false ? undefined : tr("Hide {0} from Flexa TV?", s.title || s.name),
                               })
                             }
                           />
                           <ActionChip
-                            label="Delete"
+                            label={tr("Delete")}
                             tone="danger"
                             disabled={busyId === `tvsdel-${s.id}`}
                             onPress={() =>
                               void runAction(`tvsdel-${s.id}`, `/admin/tv/series/${s.id}`, {
                                 method: "DELETE",
-                                confirm: `Delete series #${s.id}?`,
+                                confirm: tr("Delete series #{0}?", s.id),
                               })
                             }
                           />
@@ -2215,26 +2035,27 @@ function ScopedActionList({
               ) : null}
               {visibleItems.map((p, i) => (
                 <View key={p.id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-                  <Text style={[styles.rowTitle, { color: surface.text }]}>{p.title || p.name || `Program #${p.id}`}</Text>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>{p.title || p.name || `#${p.id}`}</Text>
                   <Text style={styles.meta}>
-                    {p.type || p.category || "—"} · {p.isActive === false ? "inactive" : "active"}
-                    {p.isFeatured ? " · featured" : ""} · {formatWhen(p.createdAt)}
+                    {p.type || p.category || "—"} · {ui.tr(p.isActive === false ? "inactive" : "active")}
+                    {p.isFeatured ? ` · ${tr("Featured")}` : ""} · {formatWhen(p.createdAt)}
                   </Text>
                   {(isAdmin || isSuperAdmin) && p.id ? (
                     <View style={styles.actions}>
                       <ActionChip
-                        label={p.isActive === false ? "Activate" : "Deactivate"}
+                        label={p.isActive === false ? tr("Activate") : tr("Deactivate")}
                         tone={p.isActive === false ? "ok" : "danger"}
                         disabled={busyId === `tv-${p.id}`}
                         onPress={() =>
                           void runAction(`tv-${p.id}`, `/admin/tv/programs/${p.id}`, {
                             method: "PUT",
                             body: { isActive: p.isActive === false },
+                            confirm: p.isActive === false ? undefined : tr("Hide {0} from Flexa TV?", p.title || p.name),
                           })
                         }
                       />
                       <ActionChip
-                        label={p.isFeatured ? "Unfeature" : "Feature"}
+                        label={p.isFeatured ? tr("Unfeature") : tr("Feature")}
                         disabled={busyId === `tvf-${p.id}`}
                         onPress={() =>
                           void runAction(`tvf-${p.id}`, `/admin/tv/programs/${p.id}`, {
@@ -2244,7 +2065,7 @@ function ScopedActionList({
                         }
                       />
                       <ActionChip
-                        label={String(p.type || "").toLowerCase() === "live" ? "Make program" : "Go live"}
+                        label={String(p.type || "").toLowerCase() === "live" ? tr("Make program") : tr("Go live")}
                         tone="ok"
                         disabled={busyId === `tvl-${p.id}`}
                         onPress={() =>
@@ -2256,29 +2077,30 @@ function ScopedActionList({
                             },
                             confirm:
                               String(p.type || "").toLowerCase() === "live"
-                                ? `Switch #${p.id} back to program?`
-                                : `Make #${p.id} live now?`,
+                                ? tr("Switch #{0} back to program?", p.id)
+                                : tr("Make #{0} live now?", p.id),
                           })
                         }
                       />
                       <ActionChip
-                        label="Broadcast this"
+                        label={tr("Broadcast this")}
                         disabled={busyId === `tvb-${p.id}`}
                         onPress={() =>
                           void runAction(`tvb-${p.id}`, "/admin/tv/broadcast/play", {
                             method: "POST",
                             body: { programId: p.id },
+                            confirm: tr("Broadcast {0} live now?", p.title || p.name),
                           })
                         }
                       />
                       <ActionChip
-                        label="Delete"
+                        label={tr("Delete")}
                         tone="danger"
                         disabled={busyId === `tvd-${p.id}`}
                         onPress={() =>
                           void runAction(`tvd-${p.id}`, `/admin/tv/programs/${p.id}`, {
                             method: "DELETE",
-                            confirm: `Delete program #${p.id}?`,
+                            confirm: tr("Delete program #{0}?", p.id),
                           })
                         }
                       />
@@ -2291,57 +2113,57 @@ function ScopedActionList({
 
           {kind === "music" ? (
             <>
-              {!enabled && <Text style={[styles.rowTitle, { color: surface.text }]}>Flexa Music is temporarily disabled.</Text>}
+              {!enabled && <Text style={[styles.rowTitle, { color: surface.text }]}>{tr("Flexa Music is temporarily disabled.")}</Text>}
               {extra?.stats || extra?.storage || extra?.providers ? (
                 <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-                  <Text style={[styles.rowTitle, { color: surface.text }]}>Music KPIs</Text>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>{tr("Music figures")}</Text>
                   <Text style={styles.meta}>
-                    Impressions {extra?.stats?.total_valid_impressions ?? "—"}
-                    {" · "}Pending storage {extra?.storage?.pending_count ?? extra?.storage?.pendingCount ?? "—"}
-                    {" · "}Bytes {extra?.storage?.estimated_storage_bytes ?? extra?.storage?.estimatedStorageBytes ?? "—"}
+                    {tr("Impressions")} {extra?.stats?.total_valid_impressions ?? "—"}
+                    {" · "}{tr("Files waiting")} {extra?.storage?.pending_count ?? extra?.storage?.pendingCount ?? "—"}
+                    {" · "}{((Number(extra?.storage?.estimated_storage_bytes ?? extra?.storage?.estimatedStorageBytes) || 0) / 1048576).toFixed(1)} MB
                   </Text>
                   {extra?.providers?.connected ? (
                     <Text style={styles.meta}>
-                      Providers:{" "}
+                      {tr("Sources")}:{" "}
                       {Object.entries(extra.providers.connected as Record<string, boolean>)
                         .filter(([, on]) => on)
                         .map(([k]) => k)
-                        .join(", ") || "none configured"}
+                        .join(", ") || tr("Not configured")}
                     </Text>
                   ) : null}
                 </View>
               ) : null}
               {enabled && (isAdmin || isSuperAdmin) ? (
                 <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-                  <Text style={[styles.rowTitle, { color: surface.text }]}>Import CMS</Text>
-                  <TextInput
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>{tr("Add content")}</Text>
+                  <Input
                     value={importQ}
                     onChangeText={setImportQ}
-                    placeholder="Search Jamendo / Pixabay…"
+                    placeholder={tr("Search Jamendo / Pixabay…")}
                     placeholderTextColor="#94A3B8"
                     style={styles.input}
                     autoCapitalize="none"
                   />
                   <View style={styles.actions}>
                     <ActionChip
-                      label={importBusy ? "…" : "Jamendo"}
+                      label={importBusy ? "…" : tr("Jamendo")}
                       tone="ok"
                       disabled={importBusy}
                       onPress={() => void searchMusicImport("jamendo")}
                     />
                     <ActionChip
-                      label={importBusy ? "…" : "Pixabay"}
+                      label={importBusy ? "…" : tr("Pixabay")}
                       disabled={importBusy}
                       onPress={() => void searchMusicImport("pixabay")}
                     />
                     <ActionChip
-                      label="Bulk Jamendo 20"
+                      label={tr("Bulk Jamendo 20")}
                       disabled={busyId === "jam-bulk" || importBusy}
                       onPress={() =>
                         void runAction("jam-bulk", "/admin/music/jamendo/bulk", {
                           method: "POST",
                           body: { count: 20 },
-                          confirm: "Import 20 popular Jamendo tracks?",
+                          confirm: tr("Import 20 popular Jamendo tracks?"),
                         })
                       }
                     />
@@ -2359,7 +2181,7 @@ function ScopedActionList({
                         </Text>
                         <View style={styles.actions}>
                           <ActionChip
-                            label="Import"
+                            label={tr("Import")}
                             tone="ok"
                             disabled={!audio || busyId === `imp-${i}`}
                             onPress={() =>
@@ -2386,17 +2208,17 @@ function ScopedActionList({
               ) : null}
               {enabled && (isAdmin || isSuperAdmin) ? (
                 <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-                  <Text style={[styles.rowTitle, { color: surface.text }]}>Create playlist</Text>
-                  <TextInput
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>{tr("Create playlist")}</Text>
+                  <Input
                     value={playlistTitle}
                     onChangeText={setPlaylistTitle}
-                    placeholder="Playlist title"
+                    placeholder={tr("Playlist title")}
                     placeholderTextColor="#94A3B8"
                     style={styles.input}
                   />
                   <View style={styles.actions}>
                     <ActionChip
-                      label="Create"
+                      label={tr("Create")}
                       tone="ok"
                       disabled={!playlistTitle.trim() || busyId === "pl-create"}
                       onPress={() =>
@@ -2411,10 +2233,10 @@ function ScopedActionList({
               ) : null}
               {enabled && (isAdmin || isSuperAdmin) ? (
                 <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-                  <Text style={[styles.rowTitle, { color: surface.text }]}>Bulk queue</Text>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>{tr("Songs waiting")}</Text>
                   <View style={styles.actions}>
                     <ActionChip
-                      label="Approve all pending"
+                      label={tr("Approve all pending")}
                       tone="ok"
                       disabled={
                         busyId === "music-bulk-approve" ||
@@ -2429,7 +2251,7 @@ function ScopedActionList({
                         void runAction("music-bulk-approve", "/admin/music/bulk-action", {
                           method: "POST",
                           body: { action: "approve", ids },
-                          confirm: `Approve ${ids.length} pending tracks?`,
+                          confirm: tr("Approve {0} pending tracks?", ids.length),
                         });
                       }}
                     />
@@ -2438,17 +2260,17 @@ function ScopedActionList({
               ) : null}
               {(extra?.playlists as any[] | undefined)?.length ? (
                 <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-                  <Text style={[styles.rowTitle, { color: surface.text }]}>Playlists</Text>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>{tr("Playlists")}</Text>
                   {(extra.playlists as any[]).slice(0, 10).map((pl) => (
                     <View key={pl.id} style={{ marginTop: 8, gap: 6 }}>
                       <Text style={styles.meta}>
-                        #{pl.id} {pl.title || pl.name} · tracks {pl.track_count ?? pl.trackCount ?? "—"}
-                        {pl.is_featured || pl.isFeatured ? " · featured" : ""}
+                        #{pl.id} {pl.title || pl.name} · {tr("{0} songs", pl.track_count ?? pl.trackCount ?? "—")}
+                        {pl.is_featured || pl.isFeatured ? ` · ${tr("Featured")}` : ""}
                       </Text>
                       {enabled && (isAdmin || isSuperAdmin) ? (
                         <View style={styles.actions}>
                           <ActionChip
-                            label={pl.is_featured || pl.isFeatured ? "Unfeature" : "Feature"}
+                            label={pl.is_featured || pl.isFeatured ? tr("Unfeature") : tr("Feature")}
                             disabled={busyId === `mpl-${pl.id}`}
                             onPress={() =>
                               void runAction(`mpl-${pl.id}`, `/admin/music/playlists/${pl.id}`, {
@@ -2458,13 +2280,13 @@ function ScopedActionList({
                             }
                           />
                           <ActionChip
-                            label="Delete"
+                            label={tr("Delete")}
                             tone="danger"
                             disabled={busyId === `mpldel-${pl.id}`}
                             onPress={() =>
                               void runAction(`mpldel-${pl.id}`, `/admin/music/playlists/${pl.id}`, {
                                 method: "DELETE",
-                                confirm: `Delete playlist #${pl.id}?`,
+                                confirm: tr("Delete playlist #{0}?", pl.id),
                               })
                             }
                           />
@@ -2476,19 +2298,19 @@ function ScopedActionList({
               ) : null}
               {(extra?.artists as any[] | undefined)?.length ? (
                 <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-                  <Text style={[styles.rowTitle, { color: surface.text }]}>Artists</Text>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>{tr("Artists")}</Text>
                   {(extra.artists as any[]).slice(0, 12).map((a, i) => {
                     const name = a.artist || a.name || a.artistName || `Artist ${i}`;
                     const verified = !!(a.is_verified || a.isVerified || a.is_artist_verified);
                     return (
                       <View key={`${name}-${i}`} style={{ marginTop: 8, gap: 6 }}>
                         <Text style={styles.meta}>
-                          {name} · {verified ? "verified" : "unverified"} · tracks {a.track_count ?? a.count ?? "—"}
+                          {name} · {ui.tr(verified ? "verified" : "unverified")} · {tr("{0} songs", a.track_count ?? a.count ?? "—")}
                         </Text>
                         {enabled && (isAdmin || isSuperAdmin) ? (
                           <View style={styles.actions}>
                             <ActionChip
-                              label={verified ? "Unverify" : "Verify"}
+                              label={verified ? tr("Unverify") : tr("Verify")}
                               tone={verified ? "danger" : "ok"}
                               disabled={busyId === `art-${i}`}
                               onPress={() =>
@@ -2507,15 +2329,15 @@ function ScopedActionList({
               ) : null}
               {(extra?.reports as any[] | undefined)?.length ? (
                 <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-                  <Text style={[styles.rowTitle, { color: surface.text }]}>Music reports</Text>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>{tr("Music reports")}</Text>
                   {(extra.reports as any[]).slice(0, 8).map((r) => (
                     <View key={r.id} style={{ marginTop: 8, gap: 6 }}>
                       <Text style={styles.meta}>
-                        #{r.id} track {r.targetId} · {r.reason} · {r.status}
+                        #{r.id} · {tr("Track")} #{r.targetId} · {r.reason} · {ui.tr(String(r.status), String(r.status))}
                       </Text>
                       <View style={styles.actions}>
                         <ActionChip
-                          label="Review"
+                          label={tr("Review")}
                           disabled={busyId === `mrep-${r.id}`}
                           onPress={() =>
                             void runAction(`mrep-${r.id}`, `/admin/reports/${r.id}`, {
@@ -2525,19 +2347,19 @@ function ScopedActionList({
                           }
                         />
                         <ActionChip
-                          label="Takedown"
+                          label={tr("Takedown")}
                           tone="danger"
                           disabled={busyId === `mtd-${r.id}`}
                           onPress={() =>
                             void runAction(`mtd-${r.id}`, `/admin/reports/${r.id}`, {
                               method: "PATCH",
                               body: { status: "taken_down" },
-                              confirm: `Take down track #${r.targetId}? Artist will be notified.`,
+                              confirm: tr("Take down track #{0}? Artist will be notified.", r.targetId),
                             })
                           }
                         />
                         <ActionChip
-                          label="Resolve"
+                          label={tr("Resolve")}
                           tone="ok"
                           disabled={busyId === `mres-${r.id}`}
                           onPress={() =>
@@ -2554,18 +2376,18 @@ function ScopedActionList({
               ) : null}
               {visibleItems.map((t, i) => (
                 <View key={t.id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-                  <Text style={[styles.rowTitle, { color: surface.text }]}>{t.title || t.name || `Track #${t.id}`}</Text>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>{t.title || t.name || `#${t.id}`}</Text>
                   <Text style={styles.meta}>
                     {t.artist || "—"} ·{" "}
-                    {t.is_active === false || t.isActive === false ? "pending/inactive" : "active"}
-                    {t.is_featured || t.isFeatured ? " · featured" : ""}
+                    {ui.tr(t.is_active === false || t.isActive === false ? "inactive" : "active")}
+                    {t.is_featured || t.isFeatured ? ` · ${tr("Featured")}` : ""}
                     {t.copyright_status ? ` · ${t.copyright_status}` : ""}
                   </Text>
                   {enabled && (isAdmin || isSuperAdmin) ? (
                     <View style={styles.actions}>
                       {(t.is_active === false || t.isActive === false) ? (
                         <ActionChip
-                          label="Approve"
+                          label={tr("Approve")}
                           tone="ok"
                           disabled={busyId === `map-${t.id}`}
                           onPress={() =>
@@ -2577,20 +2399,20 @@ function ScopedActionList({
                         />
                       ) : (
                         <ActionChip
-                          label="Deactivate"
+                          label={tr("Deactivate")}
                           tone="danger"
                           disabled={busyId === `mde-${t.id}`}
                           onPress={() =>
                             void runAction(`mde-${t.id}`, "/admin/music/bulk-action", {
                               method: "POST",
                               body: { action: "reject", ids: [t.id] },
-                              confirm: `Deactivate "${t.title}"?`,
+                              confirm: tr("Deactivate \"{0}\"?", t.title),
                             })
                           }
                         />
                       )}
                       <ActionChip
-                        label={t.is_featured || t.isFeatured ? "Unfeature" : "Feature"}
+                        label={t.is_featured || t.isFeatured ? tr("Unfeature") : tr("Feature")}
                         disabled={busyId === `mf-${t.id}`}
                         onPress={() =>
                           void runAction(`mf-${t.id}`, "/admin/music/bulk-action", {
@@ -2603,7 +2425,7 @@ function ScopedActionList({
                         }
                       />
                       <ActionChip
-                        label="Copyright OK"
+                        label={tr("Copyright OK")}
                         disabled={busyId === `mc-${t.id}`}
                         onPress={() =>
                           void runAction(`mc-${t.id}`, `/admin/music/${t.id}/copyright`, {
@@ -2613,46 +2435,48 @@ function ScopedActionList({
                         }
                       />
                       <ActionChip
-                        label="DMCA flag"
+                        label={tr("DMCA flag")}
                         tone="danger"
                         disabled={busyId === `mcd-${t.id}`}
                         onPress={() =>
                           void runAction(`mcd-${t.id}`, `/admin/music/${t.id}/copyright`, {
                             method: "PUT",
                             body: { copyright_status: "dmca" },
-                            confirm: `Flag "${t.title}" as DMCA?`,
+                            confirm: tr("Flag \"{0}\" as DMCA?", t.title),
                           })
                         }
                       />
                       <ActionChip
-                        label="Free"
+                        label={tr("Free")}
                         disabled={busyId === `mmf-${t.id}`}
                         onPress={() =>
                           void runAction(`mmf-${t.id}`, `/admin/music/${t.id}/monetization`, {
                             method: "PUT",
                             body: { monetization_type: "free", price_usd: 0 },
+                            confirm: tr("Make {0} free?", t.title),
                           })
                         }
                       />
                       <ActionChip
-                        label="Paid $0.99"
+                        label={tr("Paid $0.99")}
                         disabled={busyId === `mmp-${t.id}`}
                         onPress={() =>
                           void runAction(`mmp-${t.id}`, `/admin/music/${t.id}/monetization`, {
                             method: "PUT",
                             body: { monetization_type: "paid", price_usd: 0.99 },
+                            confirm: tr("Sell {0} for $0.99?", t.title),
                           })
                         }
                       />
                       <ActionChip
-                        label="Delete"
+                        label={tr("Delete")}
                         tone="danger"
                         disabled={busyId === `mdel-${t.id}`}
                         onPress={() =>
                           void runAction(`mdel-${t.id}`, "/admin/music/bulk-action", {
                             method: "POST",
                             body: { action: "delete", ids: [t.id] },
-                            confirm: `Permanently delete "${t.title}"?`,
+                            confirm: tr("Permanently delete \"{0}\"?", t.title),
                           })
                         }
                       />
@@ -2666,12 +2490,12 @@ function ScopedActionList({
           {kind === "audit-logs"
             ? visibleItems.map((l, i) => (
                 <View key={l.id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-                  <Text style={[styles.rowTitle, { color: surface.text }]}>{l.actionType || l.action || "Action"}</Text>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>{actionText(l.actionType || l.action)}</Text>
                   <Text style={styles.meta}>
-                    {l.actorName || l.adminName || `admin #${l.actorId ?? l.adminId ?? "—"}`} · {l.targetType || "—"}{" "}
+                    {l.actorName || l.adminName || `#${l.actorId ?? l.adminId ?? "—"}`} · {l.targetType || "—"}{" "}
                     {l.targetId != null ? `#${l.targetId}` : ""} · {formatWhen(l.createdAt)}
                   </Text>
-                  {l.details ? <Text style={styles.meta}>{String(l.details).slice(0, 160)}</Text> : null}
+                  {l.description || l.details ? <Text style={styles.meta} numberOfLines={3}>{String(l.description || l.details)}</Text> : null}
                 </View>
               ))
             : null}
@@ -2680,21 +2504,21 @@ function ScopedActionList({
             ? visibleItems.map((s, i) => (
                 <View key={s.id ?? s.userId ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
                   <Text style={[styles.rowTitle, { color: surface.text }]}>
-                    {s.userName || s.email || `User ${s.userId}`} · {s.plan || s.status || "VIP"}
+                    {s.userName || s.email || `#${s.userId}`} · {s.plan || tr("VIP")}
                   </Text>
                   <Text style={styles.meta}>
-                    {s.status || "—"} · ends {formatWhen(s.endsAt || s.expiresAt)}
+                    {ui.tr(s.status || "—")} · {tr("Ends {0}", formatWhen(s.expiresAt || s.endsAt) || "—")}
                   </Text>
-                  {isSuperAdmin ? (
+                  {isSuperAdmin && s.userId && s.status === "active" ? (
                     <View style={styles.actions}>
                       <ActionChip
-                        label="Revoke"
+                        label={tr("Revoke")}
                         tone="danger"
-                        disabled={busyId === `vip-${s.userId ?? s.id}`}
+                        disabled={busyId === `vip-${s.userId}`}
                         onPress={() =>
-                          void runAction(`vip-${s.userId ?? s.id}`, "/admin/subscriptions/revoke", {
-                            body: { userId: s.userId ?? s.id },
-                            confirm: `Revoke VIP for ${s.email || s.userName}?`,
+                          void runAction(`vip-${s.userId}`, "/admin/subscriptions/revoke", {
+                            body: { userId: s.userId },
+                            confirm: tr("Revoke VIP for {0}?", s.email || s.userName),
                           })
                         }
                       />
@@ -2714,7 +2538,7 @@ function ScopedActionList({
               ))}
               {isSuperAdmin ? (
                 <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-                  <Text style={[styles.rowTitle, { color: surface.text }]}>Update HTG rate</Text>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>{tr("Update HTG rate")}</Text>
                   <RatesCompose
                     busy={busyId === "rates"}
                     initialRate={extra?.rateHtgToUsd}
@@ -2726,10 +2550,10 @@ function ScopedActionList({
                           method: "POST",
                           body,
                         });
-                        Alert.alert("Saved", "FX display rates updated.");
+                        Alert.alert(tr("Saved"), tr("FX display rates updated."));
                         await load("refresh");
                       } catch (e) {
-                        Alert.alert("Save failed", e instanceof Error ? e.message : "Try again");
+                        Alert.alert(tr("Save failed"), e instanceof Error ? e.message : tr("Try again"));
                       } finally {
                         setBusyId(null);
                       }
@@ -2744,40 +2568,37 @@ function ScopedActionList({
             ? visibleItems.map((r, i) => (
                 <View key={r.id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
                   <Text style={[styles.rowTitle, { color: surface.text }]}>
-                    {r.reason || r.type || `Report #${r.id}`} · {r.status || "open"}
+                    {r.reason || r.type || `#${r.id}`}
                   </Text>
+                  <Status value={r.status||"pending"}/>
                   <Text style={styles.meta}>
-                    target {r.targetType || "—"} #{r.targetId ?? "—"} · {formatWhen(r.createdAt)}
+                    {ui.tr("target_"+r.targetType, r.targetType || "—")} #{r.targetId ?? "—"} · {r.reporterName || "—"} · {formatWhen(r.createdAt)}
                   </Text>
-                  <View style={styles.actions}>
+                  {(isAdmin || isModerator) && canBeDecided(r) ? <View style={styles.actions}>
                     <ActionChip
-                      label="Dismiss"
-                      disabled={!isAdmin || busyId === `rep-${r.id}`}
+                      label={tr("Dismiss")}
+                      disabled={busyId === `rep-${r.id}`}
                       onPress={() =>
                         void runAction(`rep-${r.id}`, `/admin/reports/${r.id}/decision`, {
-                          body: {
-                            decision: "dismiss",
-                            resolution: "Dismissed from native Flexa Control",
-                          },
-                          confirm: `Dismiss report #${r.id}?`,
+                          body: { decision: "dismiss" },
+                          reasonKey: "resolution",
+                          confirm: tr("Dismiss report #{0}?", r.id),
                         })
                       }
                     />
                     <ActionChip
-                      label="Resolve"
+                      label={tr("Resolve")}
                       tone="ok"
-                      disabled={!isAdmin || busyId === `rep-${r.id}`}
+                      disabled={busyId === `rep-${r.id}`}
                       onPress={() =>
                         void runAction(`rep-${r.id}`, `/admin/reports/${r.id}/decision`, {
-                          body: {
-                            decision: "resolve",
-                            resolution: "Resolved from native Flexa Control",
-                          },
-                          confirm: `Resolve report #${r.id}?`,
+                          body: { decision: "resolve" },
+                          reasonKey: "resolution",
+                          confirm: tr("Resolve report #{0}?", r.id),
                         })
                       }
                     />
-                  </View>
+                  </View> : null}
                 </View>
               ))
             : null}
@@ -2786,38 +2607,35 @@ function ScopedActionList({
             ? visibleItems.map((a, i) => (
                 <View key={a.id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
                   <Text style={[styles.rowTitle, { color: surface.text }]}>
-                    Appeal #{a.id} · {a.status || "open"}
+                    {tr("Appeal #{0}", a.id)} · {ui.tr("target_"+a.targetType, a.targetType || "—")} #{a.targetId ?? "—"}
                   </Text>
+                  <Status value={a.decision || a.status || "pending"}/>
                   <Text style={styles.meta}>
                     {a.reason || a.note || "—"} · {formatWhen(a.createdAt)}
                   </Text>
-                  {isAdmin ? (
+                  {isAdmin && canBeDecided(a) ? (
                     <View style={styles.actions}>
                       <ActionChip
-                        label="Overturn"
+                        label={tr("Overturn")}
                         tone="ok"
                         disabled={busyId === `apl-${a.id}`}
                         onPress={() =>
                           void runAction(`apl-${a.id}`, `/admin/appeals/${a.id}/decision`, {
-                            body: {
-                              decision: "overturn",
-                              decisionReason: "Overturned from native Flexa Control",
-                            },
-                            confirm: `Overturn appeal #${a.id}?`,
+                            body: { decision: "overturn" },
+                            reasonKey: "decisionReason",
+                            confirm: tr("Overturn appeal #{0}?", a.id),
                           })
                         }
                       />
                       <ActionChip
-                        label="Uphold"
+                        label={tr("Uphold")}
                         tone="danger"
                         disabled={busyId === `apl-${a.id}`}
                         onPress={() =>
                           void runAction(`apl-${a.id}`, `/admin/appeals/${a.id}/decision`, {
-                            body: {
-                              decision: "uphold",
-                              decisionReason: "Upheld from native Flexa Control",
-                            },
-                            confirm: `Uphold appeal #${a.id}?`,
+                            body: { decision: "uphold" },
+                            reasonKey: "decisionReason",
+                            confirm: tr("Uphold appeal #{0}?", a.id),
                           })
                         }
                       />
@@ -2832,33 +2650,32 @@ function ScopedActionList({
                 <View key={u.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
                   <View style={styles.record}><Avatar name={u.name||u.email||"?"} uri={u.avatar}/><Text style={styles.rowTitle}>{u.name || u.email}</Text></View>
                   <Text style={styles.meta}>
-                    {u.email} · {u.isBanned ? "banned" : ""} {u.isRestricted ? "restricted" : ""}{" "}
-                    {u.isFlagged || u.flagged ? "flagged" : ""}
+                    {u.email} · {u.country || "—"}
                   </Text>
                   <AccountModerationStatus user={u} />
                   <View style={styles.actions}>
                     {!u.isBanned && !u.isRestricted && <>
-                      <ActionChip label="Ban" tone="danger" disabled={!!busyId || !isAdmin} onPress={() => openUserModeration(u, "ban")} />
-                      <ActionChip label="Restrict" disabled={!!busyId} onPress={() => openUserModeration(u, "restrict")} />
+                      <ActionChip label={tr("Ban")} tone="danger" disabled={!!busyId || !isAdmin} onPress={() => openUserModeration(u, "ban")} />
+                      <ActionChip label={tr("Restrict")} disabled={!!busyId} onPress={() => openUserModeration(u, "restrict")} />
                     </>}
                     {u.isBanned ? (
                       <ActionChip
-                        label="Unban"
+                        label={tr("Unban")}
                         tone="ok"
                         disabled={busyId === `flg-${u.id}`}
                         onPress={() =>
                           void runAction(`flg-${u.id}`, `/admin/users/${u.id}/unban`, {
-                            confirm: `Unban ${u.email || u.name}?`,
+                            confirm: tr("Unban {0}?", u.email || u.name),
                           })
                         }
                       />
                     ) : null}
                     {u.isRestricted ? (
                       <ActionChip
-                        label="Unrestrict"
+                        label={tr("Unrestrict")}
                         disabled={busyId === `flg-${u.id}`}
                         onPress={() =>
-                          void runAction(`flg-${u.id}`, `/admin/users/${u.id}/unrestrict`)
+                          void runAction(`flg-${u.id}`, `/admin/users/${u.id}/unrestrict`, { confirm: tr("Lift the suspension of {0}?", u.name || u.email) })
                         }
                       />
                     ) : null}
@@ -2869,8 +2686,9 @@ function ScopedActionList({
 
           {kind === "broadcast-email" ? (
             <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-              <Text style={[styles.rowTitle, { color: surface.text }]}>Compose broadcast email</Text>
+              <Text style={[styles.rowTitle, { color: surface.text }]}>{tr("Compose broadcast email")}</Text>
               <BroadcastEmailCompose
+                total={extra?.total}
                 disabled={!isSuperAdmin}
                 busy={busyId === "bemail"}
                 onSend={async (body) => {
@@ -2882,13 +2700,13 @@ function ScopedActionList({
                       body,
                     });
                     Alert.alert(
-                      "Sent",
+                      tr("Sent"),
                       res?.mode === "test"
-                        ? "Test email sent."
-                        : `Broadcast sent to ${res?.sent ?? "?"} / ${res?.total ?? "?"}.`,
+                        ? tr("Test email sent.")
+                        : tr("Sent to {0} of {1} people.", res?.sent ?? "?", res?.total ?? "?"),
                     );
                   } catch (e) {
-                    Alert.alert("Send failed", e instanceof Error ? e.message : "Try again");
+                    Alert.alert(tr("Send failed"), e instanceof Error ? e.message : tr("Try again"));
                   } finally {
                     setBusyId(null);
                   }
@@ -2899,8 +2717,9 @@ function ScopedActionList({
 
           {kind === "broadcast-sms" ? (
             <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-              <Text style={[styles.rowTitle, { color: surface.text }]}>Compose broadcast SMS</Text>
+              <Text style={[styles.rowTitle, { color: surface.text }]}>{tr("Compose broadcast SMS")}</Text>
               <BroadcastSmsCompose
+                total={extra?.total}
                 disabled={!isSuperAdmin}
                 busy={busyId === "bsms"}
                 onSend={async (body) => {
@@ -2912,13 +2731,13 @@ function ScopedActionList({
                       body,
                     });
                     Alert.alert(
-                      "Sent",
+                      tr("Sent"),
                       res?.mode === "test"
-                        ? "Test SMS sent."
-                        : `SMS broadcast: ${res?.sent ?? "?"} sent, ${res?.failed ?? 0} failed.`,
+                        ? tr("Test SMS sent.")
+                        : tr("{0} sent, {1} failed.", res?.sent ?? "?", res?.failed ?? 0),
                     );
                   } catch (e) {
-                    Alert.alert("Send failed", e instanceof Error ? e.message : "Try again");
+                    Alert.alert(tr("Send failed"), e instanceof Error ? e.message : tr("Try again"));
                   } finally {
                     setBusyId(null);
                   }
@@ -2930,17 +2749,18 @@ function ScopedActionList({
           {kind === "system-health" ? (
             <>
               <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-                <Text style={styles.statLabel}>Status</Text>
-                <Text style={styles.statValue}>{String(extra?.status || "—").toUpperCase()}</Text>
+                <Text style={styles.statLabel}>{tr("Status")}</Text>
+                <Status value={String(extra?.status || "—")}/>
                 <Text style={styles.meta}>
-                  Online {extra?.onlineUsers ?? "—"} · Sockets {extra?.activeSockets ?? "—"}
+                  {tr("{0} people online · {1} live connections", extra?.onlineUsers ?? "—", extra?.activeSockets ?? "—")}
                 </Text>
               </View>
               {visibleItems.map((c) => (
                 <View key={c.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
                   <Text style={[styles.rowTitle, { color: surface.text }]}>
-                    {c.ok ? "OK" : "DOWN"} · {c.label}
+                    {c.label}
                   </Text>
+                  <Status value={c.ok ? "ok" : "unavailable"}/>
                   <Text style={styles.meta}>
                     {c.detail || (c.latencyMs != null ? `${c.latencyMs} ms` : "")}
                   </Text>
@@ -2952,23 +2772,23 @@ function ScopedActionList({
           {kind === "emergency" ? (
             <>
               <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-                <Text style={[styles.rowTitle, { color: surface.text }]}>Confirm phrase</Text>
-                <TextInput
+                <Text style={[styles.rowTitle, { color: surface.text }]}>{tr("Confirm phrase")}</Text>
+                <Input
                   style={styles.input}
                   value={emergencyConfirm}
                   onChangeText={setEmergencyConfirm}
-                  placeholder="Type EMERGENCY"
+                  placeholder={tr("Type EMERGENCY")} placeholderTextColor={surface.muted}
                   autoCapitalize="characters"
                 />
               </View>
               {visibleItems.map((row) => (
                 <View key={row.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-                  <Text style={[styles.rowTitle, { color: surface.text }]}>{row.label}</Text>
-                  <Text style={styles.meta}>{row.on ? "ON" : "OFF"}</Text>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>{tr(row.label)}</Text>
+                  <Text style={[styles.meta, row.on && { color: ui.danger, fontWeight: "700" }]}>{tr(row.on ? "Frozen" : "Normal")}</Text>
                   <View style={styles.actions}>
                     <ActionChip
-                      label={row.on ? "Turn off" : "Turn on"}
-                      tone={row.on ? "danger" : "ok"}
+                      label={row.on ? tr("Unfreeze") : tr("Freeze")}
+                      tone={row.on ? "ok" : "danger"}
                       disabled={!isSuperAdmin || busyId === row.id || emergencyConfirm.trim().toUpperCase() !== "EMERGENCY"}
                       onPress={() =>
                         void runAction(row.id, "/admin/emergency", {
@@ -2978,7 +2798,7 @@ function ScopedActionList({
                             value: !row.on,
                             confirm: "EMERGENCY",
                           },
-                          confirm: `${row.on ? "Disable" : "Enable"} ${row.label}?`,
+                          confirm: `${tr(row.on ? "Unfreeze" : "Freeze")} · ${tr(row.label)}?`,
                         })
                       }
                     />
@@ -2991,16 +2811,16 @@ function ScopedActionList({
           {kind === "global-search" ? (
             <>
               <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-                <TextInput
+                <Input
                   style={styles.input}
                   value={searchQ}
                   onChangeText={setSearchQ}
-                  placeholder="Name, email, phone, or ID"
+                  placeholder={tr("Name, email, phone, or ID")}
                   autoCapitalize="none"
                 />
                 <View style={styles.actions}>
                   <ActionChip
-                    label="Search"
+                    label={tr("Search")}
                     tone="ok"
                     disabled={searchQ.trim().length < 2 || busyId === "search"}
                     onPress={() => {
@@ -3019,7 +2839,7 @@ function ScopedActionList({
                           }));
                           setNote(null);
                         } catch (e) {
-                          Alert.alert("Search failed", e instanceof Error ? e.message : "Try again");
+                          Alert.alert(tr("Search failed"), e instanceof Error ? e.message : tr("Try again"));
                         } finally {
                           setBusyId(null);
                         }
@@ -3048,14 +2868,14 @@ function ScopedActionList({
           {kind === "mfa" ? (
             <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
               <Text style={[styles.rowTitle, { color: surface.text }]}>
-                {extra?.enabled ? "MFA enabled" : extra?.enrolled ? "MFA enrolled, not enabled" : "MFA not enrolled"}
+                {extra?.enabled ? tr("MFA enabled") : extra?.enrolled ? tr("MFA enrolled, not enabled") : tr("MFA not enrolled")}
               </Text>
-              {extra?.note ? <Text style={styles.meta}>{extra.note}</Text> : null}
+              <Text style={styles.meta}>{tr("Once active, sensitive actions ask for a 6-digit code.")}</Text>
               {!extra?.enabled ? (
                 <>
                   <View style={styles.actions}>
                     <ActionChip
-                      label="Start enrollment"
+                      label={tr("Start enrollment")}
                       tone="ok"
                       disabled={busyId === "mfa-enroll"}
                       onPress={() =>
@@ -3068,9 +2888,9 @@ function ScopedActionList({
                               body: {},
                             });
                             setExtra((prev: any) => ({ ...prev, pendingSecret: res?.secret, otpauthUrl: res?.otpauthUrl }));
-                            Alert.alert("Secret ready", res?.secret || "Add secret to authenticator, then confirm.");
+                            Alert.alert(tr("Secret ready"), tr("Add the secret to your authenticator app, then enter the 6-digit code."));
                           } catch (e) {
-                            Alert.alert("Enroll failed", e instanceof Error ? e.message : "Try again");
+                            Alert.alert(tr("Enroll failed"), e instanceof Error ? e.message : tr("Try again"));
                           } finally {
                             setBusyId(null);
                           }
@@ -3080,16 +2900,16 @@ function ScopedActionList({
                   </View>
                   {extra?.pendingSecret ? (
                     <>
-                      <Text style={styles.meta}>Secret: {extra.pendingSecret}</Text>
-                      <TextInput
+                      <Text style={styles.meta} selectable>{tr("Secret")}: {extra.pendingSecret}</Text>
+                      <Input
                         style={styles.input}
                         value={mfaCode}
                         onChangeText={setMfaCode}
-                        placeholder="6-digit code"
+                        placeholder={tr("6-digit code")}
                         keyboardType="number-pad"
                       />
                       <ActionChip
-                        label="Confirm MFA"
+                        label={tr("Confirm MFA")}
                         tone="ok"
                         disabled={mfaCode.trim().length < 6 || busyId === "mfa-confirm"}
                         onPress={() =>
@@ -3109,17 +2929,17 @@ function ScopedActionList({
           {kind === "finance" ? (
             <>
               <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-                <Text style={styles.statLabel}>Pending escrow releases</Text>
+                <Text style={styles.statLabel}>{tr("Pending escrow releases")}</Text>
                 <Text style={styles.statValue}>{extra?.pendingEscrowReleases ?? "—"}</Text>
-                <Text style={styles.meta}>{extra?.note || "30-day native currency buckets"}</Text>
+                <Text style={styles.meta}>{tr("Last {0} days. Amounts stay in their own currency.", extra?.days ?? 30)}</Text>
               </View>
               {visibleItems.map((b, i) => (
                 <View key={`${b.paymentMethod}-${b.paymentStatus}-${b.currency}-${i}`} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
                   <Text style={[styles.rowTitle, { color: surface.text }]}>
-                    {b.paymentMethod || "—"} · {b.paymentStatus || "—"}
+                    {b.paymentMethod || "—"} · {ui.tr(b.paymentStatus || "—", String(b.paymentStatus || "—").replace(/_/g, " "))}
                   </Text>
                   <Text style={styles.meta}>
-                    {b.currency || "—"} · count {b.count ?? 0} · sum {money(b.amountSum ?? 0)}
+                    {tr("{0} payments", b.count ?? 0)} · {amountText(b.amountSum ?? 0, b.currency || "USD")}
                   </Text>
                 </View>
               ))}
@@ -3129,19 +2949,19 @@ function ScopedActionList({
           {kind === "delivery-live" ? (
             <>
               <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-                <Text style={[styles.rowTitle, { color: surface.text }]}>Live ops</Text>
+                <Text style={[styles.rowTitle, { color: surface.text }]}>{tr("Live ops")}</Text>
                 <Text style={styles.meta}>
-                  Waiting {extra?.waiting ?? "—"} · In progress {extra?.inProgress ?? "—"}
+                  {tr("{0} waiting · {1} in progress", extra?.waiting ?? "—", extra?.inProgress ?? "—")}
                 </Text>
               </View>
               {visibleItems.map((d, i) => (
                 <View key={d.id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
                   <Text style={[styles.rowTitle, { color: surface.text }]}>
-                    #{d.id} · {d.status || "—"}
+                    {ui.tr("delivery")} #{d.id}
                   </Text>
+                  <Status value={d.status||"—"}/>
                   <Text style={styles.meta}>
-                    {[d.city, d.country].filter(Boolean).join(", ") || "—"}
-                    {d.driverId ? ` · driver #${d.driverId}` : " · no driver"}
+                    {[d.city, d.country].filter(Boolean).join(", ") || "—"}{" · "}{d.driverId || d.driverUserId ? `${tr("Driver")} #${d.driverUserId ?? d.driverId}` : tr("No driver yet")}
                   </Text>
                   {deliveryReviewActions(d)}
                 </View>
@@ -3151,7 +2971,7 @@ function ScopedActionList({
 
           {kind === "generic" ? (
             <Text style={styles.note}>
-              This module slug is registered in the catalog but has no dedicated native list yet.
+              {tr("This section is not available in the app yet.")}
             </Text>
           ) : null}
 
@@ -3175,26 +2995,27 @@ function ScopedActionList({
           )}
           {serverList && extra && pages > 1 ? (
             <View style={styles.pager}>
-              <ActionChip label="Previous" disabled={page <= 1 || !!busyId} onPress={() => setPage(page - 1)} />
+              <ActionChip label={tr("Previous")} disabled={page <= 1 || !!busyId} onPress={() => setPage(page - 1)} />
               <Text style={{ color: surface.text }}>{page} / {pages}</Text>
-              <ActionChip label="Next" disabled={page >= pages || !!busyId} onPress={() => setPage(page + 1)} />
+              <ActionChip label={tr("Next")} disabled={page >= pages || !!busyId} onPress={() => setPage(page + 1)} />
             </View>
           ) : null}
           {listKinds.has(kind) && filteredItems.length > pageSize ? (
             <View style={styles.actions}>
-              <ActionChip label="Previous" disabled={listPage <= 1} onPress={() => setListPage((p) => Math.max(1, p - 1))} />
-              <ActionChip label="Next" disabled={listPage >= listPageCount} onPress={() => setListPage((p) => Math.min(listPageCount, p + 1))} />
+              <ActionChip label={tr("Previous")} disabled={listPage <= 1} onPress={() => setListPage((p) => Math.max(1, p - 1))} />
+              <ActionChip label={tr("Next")} disabled={listPage >= listPageCount} onPress={() => setListPage((p) => Math.min(listPageCount, p + 1))} />
             </View>
           ) : null}
         </ScrollView>
       )}
+      {reasonSheet}
       {userModeration && <ControlSheet title={moderationUi[userModeration.action === "ban" ? 0 : 1]} close={() => { if (!busyId) setUserModeration(null); }}>
         <Text style={styles.rowTitle}>{userModeration.name}</Text>
         <Text style={styles.meta}>{moderationUi[2]}</Text>
-        <TextInput style={[styles.input, { color: surface.text }]} accessibilityLabel="Account moderation reason" placeholder={moderationUi[3]} placeholderTextColor={surface.muted} multiline maxLength={500} value={userModerationReason} onChangeText={setUserModerationReason} editable={!busyId} />
+        <Input style={[styles.input, { color: surface.text }]} accessibilityLabel={tr("Account moderation reason")} placeholder={moderationUi[3]} placeholderTextColor={surface.muted} multiline maxLength={500} value={userModerationReason} onChangeText={setUserModerationReason} editable={!busyId} />
         {userModeration.action === "restrict" && <>
           <Text style={styles.meta}>{moderationUi[4]}</Text>
-          <TextInput style={[styles.input, { color: surface.text }]} accessibilityLabel="Suspension days" keyboardType="number-pad" maxLength={4} value={userModerationDays} onChangeText={setUserModerationDays} editable={!busyId} />
+          <Input style={[styles.input, { color: surface.text }]} accessibilityLabel={tr("Suspension days")} keyboardType="number-pad" maxLength={4} value={userModerationDays} onChangeText={setUserModerationDays} editable={!busyId} />
         </>}
         <View style={styles.actions}>
           <ActionChip label={moderationUi[5]} disabled={!!busyId} onPress={() => setUserModeration(null)} />
@@ -3220,6 +3041,11 @@ function AccountModerationStatus({ user }: { user: any }) {
   </View>;
 }
 
+function actionText(action: unknown) {
+  const text = String(action || "—").replace(/[_.]/g, " ").trim();
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 function RatesCompose({
   onSave,
   busy,
@@ -3229,30 +3055,32 @@ function RatesCompose({
   busy: boolean;
   initialRate?: number | string;
 }) {
+  const tr = useScreenText();
+  const { confirm } = useAdminDialogs();
   const [rate, setRate] = useState(String(initialRate ?? ""));
   useEffect(() => {
     if (initialRate != null) setRate(String(initialRate));
   }, [initialRate]);
   return (
     <View style={{ gap: 8 }}>
-      <TextInput
+      <Input
         style={baseStyles.input}
         value={rate}
         onChangeText={setRate}
-        placeholder="HTG → USD rate"
+        placeholder={tr("HTG → USD rate")}
         keyboardType="decimal-pad"
       />
       <ActionChip
-        label={busy ? "Saving…" : "Save rate"}
+        label={busy ? tr("Saving…") : tr("Save rate")}
         tone="ok"
         disabled={busy || !rate.trim()}
         onPress={() => {
           const n = Number(rate);
-          if (!Number.isFinite(n)) {
-            Alert.alert("Invalid", "Enter a numeric HTG rate.");
+          if (!Number.isFinite(n) || n <= 0) {
+            Alert.alert(tr("Invalid"), tr("Enter a numeric HTG rate."));
             return;
           }
-          void onSave({ rateHtgToUsd: n });
+          confirm(tr("Change the rate to 1 HTG = {0} USD?", n), () => void onSave({ rateHtgToUsd: n }));
         }}
       />
     </View>
@@ -3263,51 +3091,57 @@ function BroadcastEmailCompose({
   onSend,
   busy,
   disabled,
+  total,
 }: {
   onSend: (body: Record<string, unknown>) => Promise<void>;
   busy: boolean;
   disabled?: boolean;
+  total?: number;
 }) {
+  const { confirm } = useAdminDialogs();
+  const tr = useScreenText();
   const [subject, setSubject] = useState("");
   const [htmlBody, setHtmlBody] = useState("");
   const [testEmail, setTestEmail] = useState("");
   return (
     <View style={{ gap: 8 }}>
-      <TextInput
+      <Input
         style={baseStyles.input}
         value={subject}
         onChangeText={setSubject}
-        placeholder="Subject"
+        placeholder={tr("Subject")}
         editable={!disabled}
       />
-      <TextInput
+      <Input
         style={[baseStyles.input, { minHeight: 88, textAlignVertical: "top" }]}
         value={htmlBody}
         onChangeText={setHtmlBody}
-        placeholder="HTML / message body"
+        placeholder={tr("HTML / message body")}
         multiline
         editable={!disabled}
       />
-      <TextInput
+      <Input
         style={baseStyles.input}
         value={testEmail}
         onChangeText={setTestEmail}
-        placeholder="Optional test email (sends only there)"
+        placeholder={tr("Optional test email (sends only there)")}
         autoCapitalize="none"
         keyboardType="email-address"
         editable={!disabled}
       />
       <ActionChip
-        label={busy ? "Sending…" : testEmail.trim() ? "Send test email" : "Broadcast to all"}
+        label={busy ? tr("Sending…") : testEmail.trim() ? tr("Send test email") : tr("Broadcast to all")}
         tone="ok"
         disabled={disabled || busy || !subject.trim() || !htmlBody.trim()}
-        onPress={() =>
-          void onSend({
+        onPress={() => {
+          const send = () => void onSend({
             subject: subject.trim(),
             htmlBody: htmlBody.trim(),
             ...(testEmail.trim() ? { testEmail: testEmail.trim() } : {}),
-          })
-        }
+          });
+          if (testEmail.trim()) send();
+          else confirm(tr("Send this email to {0} people? It cannot be undone.", total ?? "—"), send);
+        }}
       />
     </View>
   );
@@ -3317,41 +3151,47 @@ function BroadcastSmsCompose({
   onSend,
   busy,
   disabled,
+  total,
 }: {
   onSend: (body: Record<string, unknown>) => Promise<void>;
   busy: boolean;
   disabled?: boolean;
+  total?: number;
 }) {
+  const { confirm } = useAdminDialogs();
+  const tr = useScreenText();
   const [message, setMessage] = useState("");
   const [testPhone, setTestPhone] = useState("");
   return (
     <View style={{ gap: 8 }}>
-      <TextInput
+      <Input
         style={[baseStyles.input, { minHeight: 72, textAlignVertical: "top" }]}
         value={message}
         onChangeText={setMessage}
-        placeholder="SMS message"
+        placeholder={tr("SMS message")}
         multiline
         editable={!disabled}
       />
-      <TextInput
+      <Input
         style={baseStyles.input}
         value={testPhone}
         onChangeText={setTestPhone}
-        placeholder="Optional test phone"
+        placeholder={tr("Optional test phone")}
         keyboardType="phone-pad"
         editable={!disabled}
       />
       <ActionChip
-        label={busy ? "Sending…" : testPhone.trim() ? "Send test SMS" : "Broadcast SMS"}
+        label={busy ? tr("Sending…") : testPhone.trim() ? tr("Send test SMS") : tr("Broadcast SMS")}
         tone="ok"
         disabled={disabled || busy || !message.trim()}
-        onPress={() =>
-          void onSend({
+        onPress={() => {
+          const send = () => void onSend({
             message: message.trim(),
             ...(testPhone.trim() ? { testPhone: testPhone.trim() } : {}),
-          })
-        }
+          });
+          if (testPhone.trim()) send();
+          else confirm(tr("Send this SMS to {0} people? It cannot be undone.", total ?? "—"), send);
+        }}
       />
     </View>
   );

@@ -21,6 +21,7 @@ import {
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 import { WholesaleGate } from "./WholesaleGate";
 import { WholesaleShell } from "./WholesaleShell";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export type WholesaleProductListQuery = {
   q?: string;
@@ -64,6 +65,7 @@ export function WholesaleProductListScreen({
   showThumb = true,
   children,
 }: Props) {
+  const tr = useScreenText();
   const { token } = useAuth();
   const router = useRouter();
   const [products, setProducts] = useState<WholesaleProduct[]>([]);
@@ -77,7 +79,7 @@ export function WholesaleProductListScreen({
     try {
       setProducts(await fetchWholesaleProducts(query ?? { limit: 40 }, { token }));
     } catch (e: any) {
-      setError(e?.message || "Failed to load products");
+      setError(e?.message || tr("Could not load. Try again."));
       setProducts([]);
     } finally {
       setLoading(false);

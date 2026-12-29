@@ -12,8 +12,10 @@ import {
 } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 import { RetryError } from "@/components/RetryError";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function SellerBoostScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token } = useAuth();
   const [rows, setRows] = useState<WholesaleProduct[]>([]);
@@ -27,7 +29,7 @@ export default function SellerBoostScreen() {
     try {
       setRows(await fetchWholesaleProducts({ mine: true, status: "active", limit: 50 }, { token }));
     } catch (e: any) {
-      setError(e?.message || "Failed to load products");
+      setError(e?.message || tr("Could not load. Try again."));
     } finally {
       setLoading(false);
     }
@@ -49,14 +51,14 @@ export default function SellerBoostScreen() {
         ) : error ? (
           <RetryError message={error} onRetry={() => load()} />
         ) : rows.length === 0 ? (
-          <Text style={styles.empty}>Publish an active product to boost it.</Text>
+          <Text style={styles.empty}>{tr("Publish an active product to boost it.")}</Text>
         ) : (
           <View style={styles.list}>
             {rows.map((p) => (
               <View key={p.id} style={styles.row}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.title} numberOfLines={1}>{p.title}</Text>
-                  <Text style={styles.meta}>{p.featured ? "Featured" : "Not featured"}</Text>
+                  <Text style={styles.meta}>{p.featured ? tr("Featured") : tr("Not featured")}</Text>
                 </View>
                 <Switch value={!!p.featured} onValueChange={(v) => void toggle(p, v)} />
               </View>

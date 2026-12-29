@@ -10,6 +10,7 @@ import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { MAX_BOOST_VIDEO_BYTES } from "@/lib/boostVideoUpload";
 import { startVideoUpload } from "@/lib/videoUploadQueue";
+import { probeVideoDuration } from "@/lib/probeVideoDuration";
 import BoostWizard from "@/components/BoostWizard";
 import { VideoUploadChooser } from "@/components/VideoUploadCenter";
 import {
@@ -135,9 +136,11 @@ export default function MyBoosts() {
 
     setUploadingBoostId(boost.boostId);
     try {
+      const durationSeconds = await probeVideoDuration(file);
       const videoUrl = await startVideoUpload(file, token, {
         ownerId: user.id,
         purpose: "boost",
+        durationSeconds,
         returnPath: typeof window !== "undefined" ? `${window.location.pathname}${window.location.search}` : undefined,
       });
       const res = await fetch(`/api/boost/${boost.boostId}/video`, {

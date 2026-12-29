@@ -27,7 +27,11 @@
   },
   "pnpm": {
     "overrides": {
-      "lru-cache@^11": "11.4.0"
+      "lru-cache@^11": "11.4.0",
+      "qs@^6": "6.16.1",
+      "fast-xml-parser@^5": "5.12.1",
+      "semver@^6": "6.3.2",
+      "semver@^7": "7.8.6"
     }
   }
 }

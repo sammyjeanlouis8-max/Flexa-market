@@ -150,17 +150,33 @@ export async function reconcileStripeRefund(refund: Stripe.Refund): Promise<void
         .where(eq(transactionsTable.stripePaymentIntentId, paymentIntentId))
         .orderBy(transactionsTable.id).for("update")
       : [];
+    // A provider event can beat the response to the admin API. Lock the
+    // original request too, so the same refund never occupies two ledger rows.
+    const request = refund.metadata?.adminRequestId;
     const existing = await tx.select().from(stripeRefundLedgerTable)
       .where(or(
+        request ? eq(stripeRefundLedgerTable.requestId, request) : undefined,
         eq(stripeRefundLedgerTable.stripeRefundId, refund.id),
         eq(stripeRefundLedgerTable.requestId, `stripe-webhook:${refund.id}`),
       )).for("update");
     const ledger = existing[0];
+    if (existing.length > 1 || (ledger && (
+      (ledger.stripeRefundId && ledger.stripeRefundId !== refund.id) ||
+      (request && ledger.requestId === request && (
+        ledger.mode !== "stripe" || ledger.amountCents !== refund.amount ||
+        ledger.currency.toUpperCase() !== refund.currency.toUpperCase() ||
+        !linked.some(row => row.id === ledger.transactionId)
+      ))
+    ))) throw new Error("Conflicting Stripe refund receipt");
     const purchases = linked.filter(row => row.type === "purchase");
-    const scopedId = ledger?.actorId ? ledger.transactionId : Number(refund.metadata?.transactionId);
+    const scopedId = ledger && (ledger.actorId || ledger.requestId === request)
+      ? ledger.transactionId : Number(refund.metadata?.transactionId);
     const scoped = purchases.find(row => row.id === scopedId);
     if (purchases.length && scopedId && !scoped) throw new Error("Refund order mismatch");
     const lockedTx = scoped ?? purchases[0] ?? linked[0];
+    if (ledger && lockedTx && ledger.transactionId !== lockedTx.id) {
+      throw new Error("Refund transaction changed");
+    }
     const shared = !scoped && purchases.length > 1;
     const shares = shared ? purchaseShares(purchases, refund.amount) : null;
     let transactionId = lockedTx?.id ?? ledger?.transactionId;
@@ -184,7 +200,7 @@ export async function reconcileStripeRefund(refund: Stripe.Refund): Promise<void
       providerStatus: mergedStatus,
       failureCode: mergedStatus === status ? refund.failure_reason ?? null : ledger?.failureCode ?? null,
       failureMessage: mergedStatus === status ? refund.failure_reason ?? null : ledger?.failureMessage ?? null,
-      metadata: { source: "stripe_webhook", deferredDuringSettlement: rowTx.settlementStatus === "processing" },
+      metadata: { ...(ledger?.metadata ?? {}), source: "stripe_webhook", deferredDuringSettlement: rowTx.settlementStatus === "processing" },
     };
     let updatedLedger: RefundLedgerRow;
     if (ledger) {
@@ -212,7 +228,8 @@ export async function reconcileStripeRefund(refund: Stripe.Refund): Promise<void
           metadata: { source: "stripe_webhook", stripeRefundId: refund.id },
         }).onConflictDoUpdate({ target: stripeRefundLedgerTable.requestId,
           set: { providerStatus: mergedStatus, updatedAt: new Date() } });
-        if (mergedStatus === "succeeded" || shouldDeferSettlementMutation(sibling.settlementStatus)) {
+        if ((mergedStatus === "succeeded" && (sibling.escrowReleased || sibling.settlementStatus === "paid")) ||
+            shouldDeferSettlementMutation(sibling.settlementStatus)) {
           await upsertSettlementRecoveryReservationInTransaction(tx, {
             transactionId: sibling.id, kind: "refund", referenceId: refund.id,
             reason: "Shared Stripe refund", payload: { amountCents, currency: refund.currency, providerStatus: mergedStatus },

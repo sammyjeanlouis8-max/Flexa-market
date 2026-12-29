@@ -16,6 +16,9 @@ import { getEmergencyBlock } from "./emergencyControls";
 import { isPayoutBlocked } from "./settlementEligibility";
 import { logger } from "./logger";
 
+// Advance past failed rows so a batch of long-lived Stripe errors cannot
+// starve later orders. Correctness relies only on the database locks.
+let recoveryCursor = 0;
 const STALE_AFTER_MS = 10 * 60 * 1000;
 
 export function staleSettlementRecoveryAction(input: {
@@ -363,12 +366,14 @@ export async function reconcileStaleSettlementClaims(): Promise<number> {
     .where(and(
       eq(settlementRecoveryReservationsTable.status, "pending"),
       or(eq(transactionsTable.escrowReleased, true), eq(transactionsTable.settlementStatus, "paid")),
+      sql`${settlementRecoveryReservationsTable.transactionId} > ${recoveryCursor}`,
       sql`transactions.stripe_transfer_id IS NOT NULL AND (
         (kind = 'refund' AND payload->>'providerStatus' = 'succeeded') OR
         (kind = 'dispute' AND payload->>'disputeStatus' = 'lost'))`,
     ))
     .orderBy(asc(settlementRecoveryReservationsTable.transactionId))
     .limit(25);
+  recoveryCursor = deferred.length === 25 ? deferred[24]!.transactionId : 0;
   for (const row of deferred) {
     await applyDeferredRecoveryForSettlement(row.transactionId).catch(error =>
       logger.error({ error, transactionId: row.transactionId }, "Deferred settlement recovery failed"),

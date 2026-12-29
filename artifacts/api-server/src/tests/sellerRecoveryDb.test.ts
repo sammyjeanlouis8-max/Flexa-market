@@ -4,6 +4,7 @@ import {
   transactionsTable,
   usersTable,
   sellerTransferRecoveriesTable,
+  stripeRefundLedgerTable,
   settlementRecoveryReservationsTable,
 } from "@workspace/db";
 import { eq } from "drizzle-orm";
@@ -232,6 +233,41 @@ it.skipIf(process.env.FLEXA_RECOVERY_DB_TEST !== "1")(
         ),
       ).toEqual(i ? [3000, 1500] : [1000, 500]);
     }
+    const requestId = randomUUID();
+    const secondId = orders[1]!.id;
+    await db.insert(stripeRefundLedgerTable).values({
+      requestId,
+      transactionId: secondId,
+      idempotencyKey: requestId,
+      reason: "QA",
+      currency: "USD",
+      amountCents: 1000,
+      mode: "stripe",
+      providerStatus: "pending",
+    });
+    const early = {
+      ...refund,
+      id: "re_" + randomUUID(),
+      amount: 1000,
+      metadata: { adminRequestId: requestId, transactionId: String(secondId) },
+    };
+    await Promise.all([
+      reconcileStripeRefund(early),
+      reconcileStripeRefund(early),
+    ]);
+    const entries = await db
+      .select()
+      .from(stripeRefundLedgerTable)
+      .where(eq(stripeRefundLedgerTable.stripeRefundId, early.id));
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({
+      transactionId: secondId,
+      requestId,
+      providerStatus: "succeeded",
+    });
+    await expect(
+      reconcileStripeRefund({ ...early, amount: 2000 }),
+    ).rejects.toThrow("Conflicting Stripe refund receipt");
   },
   45000,
 );

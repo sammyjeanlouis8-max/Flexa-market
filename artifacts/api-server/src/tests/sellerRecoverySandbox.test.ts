@@ -18,7 +18,7 @@ vi.mock("../lib/stripeClient", async (importOriginal) => ({
 }));
 
 it.skipIf(process.env.FLEXA_RECOVERY_SANDBOX !== "1")(
-  "reconciles real sandbox partial and full refunds through the recovery worker",
+  "reconciles real sandbox refunds and terminal disputes through the recovery worker",
   async () => {
     const url = new URL(process.env.DATABASE_URL!);
     const key = process.env.STRIPE_TEST_SECRET_KEY ?? "";
@@ -106,6 +106,19 @@ it.skipIf(process.env.FLEXA_RECOVERY_SANDBOX !== "1")(
         reconcileStripeRefund(refund),
         reconcileStripeRefund(refund),
       ]);
+      if (i === 0) {
+        // Lose a real receipt at the application boundary and require the
+        // worker to find the existing reversal on retry.
+        const reverse = stripe.transfers.createReversal.bind(stripe.transfers);
+        const spy = vi
+          .spyOn(stripe.transfers, "createReversal")
+          .mockImplementationOnce(async (...args) => {
+            await reverse(...args);
+            throw new Error("QA lost receipt");
+          });
+        await expect(recover(id)).rejects.toThrow("QA lost receipt");
+        spy.mockRestore();
+      }
       await Promise.all([recover(id), recover(id)]);
       await reconcileStripeRefund(refund);
       await recover(id);
@@ -119,6 +132,106 @@ it.skipIf(process.env.FLEXA_RECOVERY_SANDBOX !== "1")(
       .where(eq(sellerTransferRecoveriesTable.transactionId, id));
     expect(ledger.reduce((sum, r) => sum + r.recoveredCents, 0)).toBe(9100);
     expect(ledger).toHaveLength(2);
+    const { handleDisputeClosed } = await import("../routes/stripeCheckout");
+    await Promise.all(
+      (["won", "lost"] as const).map(async (outcome) => {
+        const charge = await stripe.paymentIntents.create(
+          {
+            amount: 1000,
+            currency: "usd",
+            confirm: true,
+            payment_method_types: ["card"],
+            payment_method: "pm_card_createDisputeProductNotReceived",
+          },
+          { idempotencyKey: qa + "-" + outcome },
+        );
+        expect(charge.livemode).toBe(false);
+        expect(charge.status).toBe("succeeded");
+        const [purchase] = await db
+          .insert(transactionsTable)
+          .values({
+            userId: user!.id,
+            sellerUserId: user!.id,
+            type: "purchase",
+            paymentMethod: "stripe",
+            currency: "USD",
+            paymentStatus: "completed",
+            amount: 10,
+            buyerTotal: 10,
+            sellerEarnings: 9,
+            stripePaymentIntentId: charge.id,
+          })
+          .returning();
+        const orderId = purchase!.id;
+        const payout = await stripe.transfers.create(
+          {
+            ...sellerTransferParams(orderId, account, 9),
+            source_transaction: charge.latest_charge as string,
+          },
+          { idempotencyKey: qa + "-transfer-" + outcome },
+        );
+        expect(payout.livemode).toBe(false);
+        await db
+          .update(transactionsTable)
+          .set({
+            stripeTransferId: payout.id,
+            escrowReleased: true,
+            settlementStatus: "paid",
+          })
+          .where(eq(transactionsTable.id, orderId));
+        let dispute: Stripe.Dispute | undefined;
+        for (let i = 0; i < 18 && !dispute; i++) {
+          const list = await stripe.disputes.list({
+            charge: charge.latest_charge as string,
+            limit: 2,
+          });
+          if (list.data.length > 1)
+            throw new Error("Ambiguous sandbox dispute");
+          dispute = list.data[0];
+          if (!dispute)
+            await new Promise((resolve) => setTimeout(resolve, 5000));
+        }
+        if (
+          !dispute ||
+          dispute.livemode ||
+          dispute.payment_intent !== charge.id
+        )
+          throw new Error("Missing sandbox dispute");
+        let result = await stripe.disputes.update(
+          dispute.id,
+          {
+            evidence: {
+              uncategorized_text:
+                outcome === "won" ? "winning_evidence" : "losing_evidence",
+            },
+            submit: true,
+          },
+          { idempotencyKey: qa + "-evidence-" + outcome },
+        );
+        for (
+          let i = 0;
+          i < 30 && !["won", "lost"].includes(result.status);
+          i++
+        ) {
+          await new Promise((resolve) => setTimeout(resolve, 10000));
+          result = await stripe.disputes.retrieve(dispute.id);
+        }
+        expect(result.status).toBe(outcome);
+        await Promise.all([
+          handleDisputeClosed(result),
+          handleDisputeClosed(result),
+        ]);
+        await Promise.all([recover(orderId), recover(orderId)]);
+        const confirmed = await stripe.transfers.retrieve(payout.id);
+        expect(confirmed.amount_reversed).toBe(outcome === "won" ? 0 : 900);
+        expect(confirmed.reversals.total_count).toBe(outcome === "won" ? 0 : 1);
+        const entries = await db
+          .select()
+          .from(sellerTransferRecoveriesTable)
+          .where(eq(sellerTransferRecoveriesTable.transactionId, orderId));
+        expect(entries).toHaveLength(outcome === "won" ? 0 : 1);
+      }),
+    );
   },
-  120000,
+  540000,
 );

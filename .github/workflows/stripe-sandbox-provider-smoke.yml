@@ -84,20 +84,6 @@ jobs:
           status, decline = call("payment_intents", decline_params, "decline")
           check(status == 402 and decline.get("error", {}).get("code") == "card_declined",
                 "provider rejects simulated declined card")
-          # This test card simulates an initially successful refund which later fails.
-          # Poll the provider itself; do not treat the initial response as final.
-          failure_params = {**params, "payment_method": "pm_card_refundFail", "amount": 1000}
-          status, failed_refund_payment = call("payment_intents", failure_params, "refund-failure-payment")
-          check(status == 200 and failed_refund_payment.get("livemode") is False
-                and failed_refund_payment.get("status") == "succeeded", "provider accepted simulated refund-failure payment")
-          status, failure_refund = call("refunds", {"payment_intent": failed_refund_payment["id"], "amount": 1000}, "refund-failure")
-          check(status == 200 and failure_refund.get("payment_intent") == failed_refund_payment["id"], "provider created simulated refund-failure object")
-          deadline = time.monotonic() + 420
-          while failure_refund.get("status") != "failed" and time.monotonic() < deadline:
-              time.sleep(10)
-              status, failure_refund = call("refunds/" + failure_refund["id"])
-              check(status == 200, "refund-failure retrieval")
-          check(failure_refund.get("status") == "failed", "provider reports asynchronous refund failure")
           # Target only the dedicated QA seller; verify all required capabilities before moving simulated funds.
           seller_id = "acct_1UrzDlBmGhy1npmF"
           status, seller = call("accounts/" + seller_id)
@@ -114,6 +100,15 @@ jobs:
           transfer_params = {"amount": 9100, "currency": "usd", "destination": seller_id,
                              "source_transaction": sale["latest_charge"], "transfer_group": run}
           status, transfer = call("transfers", transfer_params, "seller-transfer")
+          print("Transfer diagnostics:", status, "livemode", transfer.get("livemode"), "amount", transfer.get("amount"),
+                "destination_matches", transfer.get("destination") == seller_id,
+                "source_matches", transfer.get("source_transaction") == sale["latest_charge"],
+                "error_code", transfer.get("error", {}).get("code"), flush=True)
+          if status != 200:
+              error = transfer.get("error", {})
+              message = str(error.get("message", "")).replace(key, "[redacted]")
+              message = re.sub(r"(?:sk|pk|rk|whsec)_[A-Za-z0-9_]+", "[redacted]", message)
+              print("Transfer provider error:", message.replace("\n", " ")[:400], flush=True)
           check(status == 200 and transfer.get("livemode") is False and transfer.get("amount") == 9100
                 and transfer.get("destination") == seller_id and transfer.get("source_transaction") == sale["latest_charge"],
                 "provider transferred USD 91 to QA seller against original charge")
@@ -130,5 +125,19 @@ jobs:
           status, recovered = call("transfers/" + transfer["id"])
           check(status == 200 and recovered.get("reversed") is True and recovered.get("amount_reversed") == 9100,
                 "provider confirms entire transfer reversed")
+          # This test card simulates an initially successful refund which later fails.
+          # Poll the provider itself; do not treat the initial response as final.
+          failure_params = {**params, "payment_method": "pm_card_refundFail", "amount": 1000}
+          status, failed_refund_payment = call("payment_intents", failure_params, "refund-failure-payment")
+          check(status == 200 and failed_refund_payment.get("livemode") is False
+                and failed_refund_payment.get("status") == "succeeded", "provider accepted simulated refund-failure payment")
+          status, failure_refund = call("refunds", {"payment_intent": failed_refund_payment["id"], "amount": 1000}, "refund-failure")
+          check(status == 200 and failure_refund.get("payment_intent") == failed_refund_payment["id"], "provider created simulated refund-failure object")
+          deadline = time.monotonic() + 420
+          while failure_refund.get("status") != "failed" and time.monotonic() < deadline:
+              time.sleep(10)
+              status, failure_refund = call("refunds/" + failure_refund["id"])
+              check(status == 200, "refund-failure retrieval")
+          check(failure_refund.get("status") == "failed", "provider reports asynchronous refund failure")
           print("PROVIDER ONLY. No Flexa order, seller ledger, delivery, webhook, payout, or mobile E2E acceptance has been verified.")
           PY

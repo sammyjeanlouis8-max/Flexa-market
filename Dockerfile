@@ -6,7 +6,7 @@ RUN npm install -g pnpm@10.26.1
 WORKDIR /app
 
 # Copy workspace manifests (layer-cache friendly)
-COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
+COPY package.json pnpm-workspace.yaml pnpm-lock.yaml tsconfig.base.json tsconfig.json ./
 COPY patches/ ./patches/
 
 # Copy shared libs and api-server source
@@ -21,7 +21,10 @@ ARG SOURCE_COMMIT_HASH
 RUN pnpm --filter @workspace/api-server run build
 
 # Create a standalone production deploy tree with correct node_modules
-RUN pnpm --filter @workspace/api-server deploy --prod --legacy /app/deploy
+# Legacy deploy resolves only the API production graph, not the mobile workspace.
+# Keep exact patch application failures fatal. The unused-patch allowance is
+# confined to this command; frozen workspace installs retain their strict checks.
+RUN pnpm --config.allow-unused-patches=true --config.ignore-patch-failures=false --filter @workspace/api-server deploy --prod --legacy /app/deploy
 
 # ── Stage 2: runtime ─────────────────────────────────────────────────────────
 FROM node:22-alpine

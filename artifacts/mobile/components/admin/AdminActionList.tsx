@@ -1135,7 +1135,7 @@ function ScopedActionList({
           {note ? <Text style={styles.note}>{ph(note)}</Text> : null}
           {kind === "moderation" && <MediaReviewButton />}
           {kind === "promo-videos" && <MediaReviewButton scope="boost_video" />}
-          {listKinds.has(kind) ? (
+          {listKinds.has(kind) && !(kind === "activity" && activityId != null) ? (
             <View style={{ gap: 8, marginBottom: 10 }}>
               <SearchField value={listQuery} onChange={value=>{setListQuery(value);setListPage(1);}}
                 placeholder={ui.tr(kind==="listings"?"findListing":serverList||amounts?"findPage":"find")}/>
@@ -1323,7 +1323,7 @@ function ScopedActionList({
                   const person = row.customerName || row.personName;
                   const avatar = row.customerName ? row.customerAvatar : row.personAvatar;
                   const status = row.status||row.verificationStatus||row.reviewStatus;
-                  const when = row.createdAt || row.startsAt;
+                  const when = moduleSection==="categories"||moduleSection==="countries" ? null : row.createdAt || row.startsAt;
                   return <View key={String(row.id??i)} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
                     <PreviewRow title={title} status={status}
                       media={image ? <Thumb uri={image} size={52} /> : person ? <Avatar name={person} uri={avatar} /> : <TileIcon name={moduleSection==="countries"?"globe":moduleSection==="reports"?"flag":moduleSection==="identity"?"shield":"file-text"} />}

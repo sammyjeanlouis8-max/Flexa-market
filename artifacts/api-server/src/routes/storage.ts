@@ -871,6 +871,31 @@ router.post("/storage/uploads/chunk-init", requireAuth, async (req: Request, res
     });
     return;
   }
+  // Client metadata is optional for old builds and advisory only. The assembled file
+  // is independently measured by ffprobe before conversion and storage.
+  const declaredDuration = req.body?.durationSeconds;
+  if (declaredDuration !== undefined) {
+    if (typeof declaredDuration !== "number" || !Number.isFinite(declaredDuration) || declaredDuration <= 0) {
+      res.status(400).json({ errorCode: "UPLOAD_METADATA_INVALID", error: "Invalid video duration." });
+      return;
+    }
+    if (isListingPurpose && declaredDuration < MIN_LISTING_VIDEO_SECONDS - 0.5) {
+      res.status(400).json({
+        errorCode: "VIDEO_DURATION_TOO_SHORT",
+        error: `Product videos must be at least ${MIN_LISTING_VIDEO_SECONDS} seconds.`,
+      });
+      return;
+    }
+    if (declaredDuration > maxSeconds + 0.5) {
+      res.status(400).json({
+        errorCode: "VIDEO_DURATION_EXCEEDED",
+        error: isListingPurpose
+          ? `Product videos must be ${MIN_LISTING_VIDEO_SECONDS}–${maxSeconds} seconds.`
+          : `Video must be ${maxSeconds} seconds or shorter.`,
+      });
+      return;
+    }
+  }
   // Product (listing) videos require a video-enabled subscription; admins/superadmins bypass.
   // Boost purpose keeps the existing paid Boost flow (no entitlement gate here).
   if (isListingPurpose) {

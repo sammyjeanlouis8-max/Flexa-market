@@ -309,6 +309,55 @@ describe("Boost video ingestion", () => {
     expect(response.status).toBe(400);
   });
 
+  describe("optional duration metadata at chunk initialization", () => {
+    const init = (purpose: "boost" | "listing", durationSeconds?: unknown) =>
+      fetch(`${baseUrl}/api/storage/uploads/chunk-init`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-test-user": "42" },
+        body: JSON.stringify({ purpose, totalChunks: 1, totalBytes: 3, contentType: "video/mp4", durationSeconds }),
+      });
+
+    it.each([null, 0, -1, "120", {}, []].map((duration) => ({ duration })))("rejects malformed optional metadata $duration before creating a session", async ({ duration }) => {
+      const before = durableUploadStore.sessions.size;
+      const response = await init("boost", duration);
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ errorCode: "UPLOAD_METADATA_INVALID" });
+      expect(durableUploadStore.sessions.size).toBe(before);
+    });
+
+    it.each(["boost", "listing"] as const)("rejects over-limit %s before creating a session", async (purpose) => {
+      const before = durableUploadStore.sessions.size;
+      const response = await init(purpose, 120.51);
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ errorCode: "VIDEO_DURATION_EXCEEDED" });
+      expect(durableUploadStore.sessions.size).toBe(before);
+    });
+
+    it("rejects a too-short listing before creating a session", async () => {
+      const before = durableUploadStore.sessions.size;
+      const response = await init("listing", 8.49);
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ errorCode: "VIDEO_DURATION_TOO_SHORT" });
+      expect(durableUploadStore.sessions.size).toBe(before);
+    });
+
+    it("preserves older clients and the authoritative probe's boundary tolerance", async () => {
+      vi.stubEnv("FLEXA_SELLER_SUBSCRIPTIONS", "0");
+      try {
+        for (const [purpose, duration] of [
+          ["boost", undefined], ["boost", 120.5], ["listing", 8.5], ["listing", 120.5],
+        ] as const) {
+          const response = await init(purpose, duration);
+          expect(response.status).toBe(200);
+          const { uploadId } = await response.json() as { uploadId: string };
+          expect(durableUploadStore.sessions.get(uploadId)).toMatchObject({ maxSeconds: 120, status: "uploading" });
+        }
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+  });
+
   describe("listing video permissions", () => {
     afterEach(() => vi.unstubAllEnvs());
 

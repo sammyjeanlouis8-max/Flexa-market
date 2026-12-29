@@ -334,13 +334,14 @@ export async function reconcileStaleSettlementClaims(): Promise<number> {
       logger.error({ error, transactionId: row.id }, "Stale settlement reconciliation failed");
     }
   }
-  const deferred = await db.select({ transactionId: settlementRecoveryReservationsTable.transactionId })
+  const deferred = await db.selectDistinct({ transactionId: settlementRecoveryReservationsTable.transactionId })
     .from(settlementRecoveryReservationsTable)
     .innerJoin(transactionsTable, eq(transactionsTable.id, settlementRecoveryReservationsTable.transactionId))
     .where(and(
       eq(settlementRecoveryReservationsTable.status, "pending"),
       eq(transactionsTable.escrowReleased, true),
     ))
+    .orderBy(asc(settlementRecoveryReservationsTable.transactionId))
     .limit(25);
   for (const row of deferred) {
     await applyDeferredRecoveryForSettlement(row.transactionId).catch(error =>

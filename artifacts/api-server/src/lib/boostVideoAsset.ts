@@ -8,7 +8,7 @@ interface VideoAssetProof {
 }
 
 function signingSecret(): string {
-  const secret = process.env["SESSION_SECRET"];
+  const secret = process.env["FLEXA_VIDEO_PROOF_SECRET"] || process.env["SESSION_SECRET"];
   if (!secret) throw new Error("SESSION_SECRET is required for Boost video upload proofs");
   return secret;
 }

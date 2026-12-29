@@ -1,5 +1,7 @@
 import {AdminHandoffs} from "@/components/Handoff";
 import { CatalogReviewButton } from "@/components/admin/CatalogReview";
+import { MediaReviewButton } from "@/components/admin/MediaReview";
+import { adminPromoMediaSource } from "@/lib/mediaUrl";
 import { ListingDecisions } from "@/components/admin/ListingDecisions";
 import { moderationSummary, visibleListingIds } from "@/lib/adminModeration";
 import { useMusicEnabled } from "@/lib/musicFeature";
@@ -1090,6 +1092,8 @@ function ScopedActionList({
             <ActionChip label="Retry" onPress={() => void load()} />
           </View>}
           {note ? <Text style={styles.note}>{note}</Text> : null}
+          {kind === "moderation" && <MediaReviewButton />}
+          {kind === "promo-videos" && <MediaReviewButton scope="boost_video" />}
           {listKinds.has(kind) ? (
             <View style={{ gap: 8, marginBottom: 10 }}>
               <SearchField value={listQuery} onChange={value=>{setListQuery(value);setListPage(1);}}
@@ -1493,10 +1497,10 @@ function ScopedActionList({
                         })
                       }
                     />
-                    <ActionChip
+                    {!l.isVideoOnly && <ActionChip
                       label={t("admin_listings_open") || "Open"}
                       onPress={()=>{setSelected(null);router.push(`/listing/${l.id}`);}}
-                    />
+                    />}
                   </View>
                 </ListingRecord>
               ))
@@ -1600,6 +1604,7 @@ function ScopedActionList({
                           void runAction(`m-boost-${id}`, `/admin/listings/${id}/boost`, {
                             method: "POST",
                             body: { days: 7 },
+                            confirm: `Grant 7 boost days to listing #${id}?`,
                           })
                         }
                       />}
@@ -1681,23 +1686,39 @@ function ScopedActionList({
           </>}
 
           {kind === "boosts"
-            ? visibleItems.map((b) => (
-                <View key={b.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-                  <Text style={[styles.rowTitle, { color: surface.text }]}>
-                    Boost #{b.id} · listing {b.listingId ?? "—"}
-                  </Text>
-                  <Text style={styles.meta}>
-                    {b.status || "—"} · {formatWhen(b.createdAt)}
-                  </Text>
-                  <View style={styles.actions}>
+            ? visibleItems.map((b) => {
+                const thumb = adminPromoMediaSource(b.posterUrl || b.listingImage, token);
+                return (
+                <View key={b.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]} testID={`admin-boost-card-${b.id}`}>
+                  <View style={styles.record}>
+                    {thumb ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        disabled={!b.hasVideo}
+                        onPress={() => setWatchingBoost({ id: Number(b.id), title: b.title || b.listingTitle, playUrl: b.boostVideoUrl, posterUrl: b.posterUrl })}
+                      >
+                        <Image source={thumb} style={{ width: 64, height: 64, borderRadius: 10, backgroundColor: "#0F172A" }} />
+                      </Pressable>
+                    ) : <TileIcon name="zap" />}
+                    <View style={{ flex: 1, gap: 3 }}>
+                      <Text style={[styles.rowTitle, { color: surface.text }]} numberOfLines={2}>
+                        {b.title || b.listingTitle || `Boost #${b.id}`}
+                      </Text>
+                      <Text style={styles.meta}>
+                        #{b.id} · {b.sellerName || `listing ${b.listingId ?? "—"}`} · {formatWhen(b.createdAt)}
+                      </Text>
+                      <Status value={b.status || b.paymentStatus || "pending"} />
+                    </View>
+                  </View>
+                  {b.paymentStatus === "pending_review" && <View style={styles.actions}>
                     <ActionChip
-                      label="Approve"
+                      label={ui.tr("approve")}
                       tone="ok"
                       disabled={!isAdmin || busyId === `b-${b.id}`}
                       onPress={() => void runAction(`b-${b.id}`, `/admin/boosts/${b.id}/approve`)}
                     />
                     <ActionChip
-                      label="Reject"
+                      label={ui.tr("reject")}
                       tone="danger"
                       disabled={!isAdmin || busyId === `b-${b.id}`}
                       onPress={() =>
@@ -1706,9 +1727,10 @@ function ScopedActionList({
                         })
                       }
                     />
-                  </View>
+                  </View>}
                 </View>
-              ))
+                );
+              })
             : null}
 
           {kind === "support" || kind === "live-support"
@@ -1745,7 +1767,7 @@ function ScopedActionList({
                       {v.title || v.listingTitle || `Boost campaign #${id}`}
                     </Text>
                     <Text style={styles.meta}>
-                      {v.listingCountry || v.country || "—"} · {v.status || v.paymentStatus || "—"} · listing{" "}
+                      {v.listingCountry || v.country || "—"} · {ui.tr(v.status || v.paymentStatus || "pending", v.status || v.paymentStatus || "—")} · listing{" "}
                       {v.listingId ?? "—"} · #{id}
                     </Text>
                     <AdminPromoVideoThumbRow
@@ -1763,7 +1785,20 @@ function ScopedActionList({
                         })
                       }
                     />
+                    {v.paymentStatus !== "pending_review" && v.listingId && v.listingModerationStatus !== "rejected" && (
+                      <TextInput
+                        accessibilityLabel={ui.tr("rejectReason")}
+                        style={[styles.input, { color: surface.text }]}
+                        multiline
+                        maxLength={450}
+                        placeholderTextColor={surface.muted}
+                        placeholder={ui.tr("rejectReason")}
+                        value={rejectNotes[`v-${id}`] ?? ""}
+                        onChangeText={(value) => setRejectNotes((prev) => ({ ...prev, [`v-${id}`]: value }))}
+                      />
+                    )}
                     <View style={styles.actions}>
+                      {v.paymentStatus === "pending_review" ? <>
                       <ActionChip
                         label={t("admin_promo_approve") || "Approve"}
                         tone="ok"
@@ -1785,7 +1820,20 @@ function ScopedActionList({
                           })
                         }
                       />
-                      {v.listingId ? (
+                      </> : v.listingId && v.listingModerationStatus !== "rejected" ? (
+                        <ActionChip
+                          label={ui.tr("rejectVideo")}
+                          tone="danger"
+                          disabled={busyId === `v-${id}` || !isAdmin || (rejectNotes[`v-${id}`]?.trim().length ?? 0) < 3}
+                          onPress={() =>
+                            void runAction(`v-${id}`, `/admin/videos/${v.listingId}/reject`, {
+                              body: { reason: rejectNotes[`v-${id}`]?.trim() },
+                              confirm: t("admin_promo_rejectConfirm") || "Reject this promotional campaign?",
+                            })
+                          }
+                        />
+                      ) : null}
+                      {v.listingId && !v.isVideoOnly && v.listingStatus !== "hidden" ? (
                         <ActionChip
                           label={t("admin_promo_openListing") || "Open listing"}
                           onPress={() => router.push(`/listing/${v.listingId}`)}

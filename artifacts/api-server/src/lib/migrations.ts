@@ -2742,6 +2742,7 @@ export async function runStartupMigrations(): Promise<void> {
         ELSE 'allowed'
       END,
       lifecycle_status = CASE
+        WHEN lifecycle_status = 'draft' AND status = 'hidden' AND moderation_status = 'approved' THEN 'draft'
         WHEN status = 'sold' THEN 'sold'
         WHEN moderation_status = 'rejected' THEN 'rejected'
         WHEN moderation_status = 'pending' THEN 'pending_review'
@@ -3211,6 +3212,23 @@ export async function runStartupMigrations(): Promise<void> {
   migrations.push({
     name: "boosts.campaign_status_backfill_paid",
     sql: `UPDATE boosts SET campaign_status = 'active' WHERE payment_status = 'paid' AND (campaign_status IS NULL OR campaign_status = 'pending') AND expires_at > now()`,
+  });
+
+  // Video-only boost listings stay drafts until a campaign is actually paid.
+  migrations.push({
+    name: "listings.boost_draft_lifecycle_repair",
+    sql: `
+      UPDATE listings l SET lifecycle_status = 'published'
+      WHERE l.status = 'hidden' AND l.price = 0 AND l.moderation_status = 'approved'
+        AND l.lifecycle_status = 'draft'
+        AND EXISTS (SELECT 1 FROM boosts b WHERE b.listing_id = l.id AND b.payment_status IN ('paid', 'cancelled'));
+      UPDATE listings l SET lifecycle_status = 'draft'
+      WHERE l.status = 'hidden' AND l.price = 0 AND l.moderation_status = 'approved'
+        AND l.lifecycle_status = 'published' AND COALESCE(l.is_boosted, false) = false
+        AND l.boost_start_at IS NULL
+        AND EXISTS (SELECT 1 FROM boosts b WHERE b.listing_id = l.id)
+        AND NOT EXISTS (SELECT 1 FROM boosts b WHERE b.listing_id = l.id AND b.payment_status NOT IN ('draft', 'sandbox'));
+    `,
   });
 
   // ── Boost Analytics: granular events + daily impressions table ──

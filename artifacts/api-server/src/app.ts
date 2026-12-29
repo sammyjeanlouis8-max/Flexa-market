@@ -2,6 +2,7 @@ import { musicEnabled, publicMusicGate } from "./lib/musicFeature";
 import express, { type Express, type Request, type Response, type NextFunction } from "express";
 import cors from "cors";
 import compression from "compression";
+import { apiSecurityHeaders } from "./middlewares/apiSecurityHeaders";
 import path from "path";
 import fs from "fs";
 import router from "./routes";
@@ -27,6 +28,9 @@ app.use((req: Request, _res: Response, next: NextFunction) => {
 
 // ─── Gzip compression — applied before all routes ─────────────────────────────
 app.use(compression());
+
+// API response headers only; keep webhook raw body and media access unchanged.
+app.use("/api", apiSecurityHeaders);
 
 // ─── Stripe webhook — MUST be registered BEFORE express.json() ────────────────
 app.post(

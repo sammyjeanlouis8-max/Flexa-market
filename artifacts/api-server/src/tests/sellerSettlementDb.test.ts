@@ -20,7 +20,7 @@ const sale = {
 } as typeof transactionsTable.$inferSelect;
 
 describe("seller settlement on PostgreSQL", () => {
-  it("requires proof and a mature release or valid buyer consent, including on recovery", async () => {
+  it("requires proof and five business days even with positive buyer consent, including on recovery", async () => {
     await db.transaction(async (tx) => {
       await tx.execute(sql`CREATE TEMP TABLE market_handoffs (
         order_id integer, buyer_id integer, seller_id integer, stage text, delivered_at timestamptz,
@@ -32,6 +32,20 @@ describe("seller settlement on PostgreSQL", () => {
       await tx.execute(sql`CREATE TEMP TABLE settlement_recovery_reservations (
         transaction_id integer, status text, kind text
       ) ON COMMIT DROP`);
+      await tx.execute(sql`CREATE TEMP TABLE deliveries (
+        transaction_id integer, status text, delivered_at timestamptz, code_verified_at timestamptz,
+        buyer_id integer, seller_id integer
+      ) ON COMMIT DROP`);
+      await tx.execute(sql`CREATE TEMP TABLE shipments (
+        order_id integer, tracking_status text, last_update timestamptz,
+        buyer_id integer, seller_id integer, raw_snapshot jsonb
+      ) ON COMMIT DROP`);
+      await tx.execute(sql`CREATE TEMP TABLE chargebacks (
+        stripe_payment_intent_id text, status text
+      ) ON COMMIT DROP`);
+      await tx.execute(sql`CREATE TEMP TABLE order_returns (
+        order_id integer, status text
+      ) ON COMMIT DROP`);
       const held = () => hasSettlementHold(tx, sale);
       expect(await held()).toBe(true);
       await tx.execute(sql`INSERT INTO pg_temp.market_handoffs VALUES
@@ -40,9 +54,14 @@ describe("seller settlement on PostgreSQL", () => {
       await tx.execute(
         sql`UPDATE pg_temp.market_handoffs SET rated_at = now() - interval '24 hours'`,
       );
+      // A positive rating and a later confirmation cannot shorten the protection window.
+      expect(await held()).toBe(true);
+      await tx.execute(
+        sql`UPDATE pg_temp.market_handoffs SET delivered_at = now() - interval '10 days', release_at = now() - interval '1 minute'`,
+      );
       expect(await held()).toBe(false);
       await tx.execute(
-        sql`UPDATE pg_temp.market_handoffs SET claim = 'open', release_at = now()`,
+        sql`UPDATE pg_temp.market_handoffs SET claim = 'open'`,
       );
       expect(await held()).toBe(true);
       await tx.execute(
@@ -61,6 +80,23 @@ describe("seller settlement on PostgreSQL", () => {
         sql`INSERT INTO pg_temp.settlement_recovery_reservations VALUES (41,'pending','dispute')`,
       );
       expect(await held()).toBe(true);
+      await tx.execute(sql`UPDATE pg_temp.settlement_recovery_reservations SET status = 'resolved'`);
+      expect(await held()).toBe(false);
+      await tx.execute(sql`INSERT INTO pg_temp.order_returns VALUES (41,'requested')`);
+      expect(await held()).toBe(true);
+      await tx.execute(sql`UPDATE pg_temp.order_returns SET status = 'admin_rejected'`);
+      expect(await held()).toBe(false);
+      const stripeSale = {
+        ...sale, paymentMethod: "stripe", stripePaymentIntentId: "pi_test",
+        currency: "USD", stripeVerifiedStatus: "succeeded", stripeVerifiedCurrency: "USD",
+        stripeVerifiedAmountCents: 10000,
+      };
+      await tx.execute(sql`INSERT INTO pg_temp.chargebacks VALUES ('pi_test','open')`);
+      expect(await hasSettlementHold(tx, stripeSale)).toBe(true);
+      await tx.execute(sql`UPDATE pg_temp.chargebacks SET status = 'lost'`);
+      expect(await hasSettlementHold(tx, stripeSale)).toBe(true);
+      await tx.execute(sql`UPDATE pg_temp.chargebacks SET status = 'won'`);
+      expect(await hasSettlementHold(tx, stripeSale)).toBe(false);
     });
   });
   it("credits the wallet once and never duplicates Stripe or manual funds", async () => {

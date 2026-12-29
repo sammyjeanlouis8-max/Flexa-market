@@ -7,7 +7,9 @@ import {
   transactionsTable,
   sellerTransferRecoveriesTable,
 } from "@workspace/db";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
+import { financialHoldCondition } from "../lib/settlementHold";
+import { orderPayoutView } from "../lib/orderPayoutView";
 import { sellerTransferParams } from "../lib/escrowSettlement";
 import { applyDeferredRecoveryForSettlement as recover } from "../lib/settlementRecovery";
 import { getStripeClient } from "../lib/stripeClient";
@@ -41,6 +43,15 @@ it.skipIf(process.env.FLEXA_RECOVERY_SANDBOX !== "1")(
     vi.mocked(getStripeClient).mockResolvedValue(stripe);
     const { reconcileStripeRefund } =
       await import("../routes/adminStripeTransactions");
+    const expectBlockedPayout = async (orderId: number) => {
+      const [order] = await db.select().from(transactionsTable)
+        .where(eq(transactionsTable.id, orderId));
+      expect(order).toBeDefined();
+      const holds = await db.execute(sql`SELECT 1 WHERE ${financialHoldCondition(order!)}`);
+      const view = orderPayoutView(order!, null, holds.rows.length > 0);
+      expect(["hold", "closed"]).toContain(view.status);
+      expect(view.estimatedReleaseAt).toBeNull();
+    };
     const qa = randomUUID();
     const [user] = await db
       .insert(usersTable)
@@ -125,6 +136,7 @@ it.skipIf(process.env.FLEXA_RECOVERY_SANDBOX !== "1")(
       const actual = await stripe.transfers.retrieve(transfer.id);
       expect(actual.amount_reversed).toBe(i ? 9100 : 2275);
       expect(actual.reversals.total_count).toBe(i + 1);
+      await expectBlockedPayout(id);
     }
     const ledger = await db
       .select()
@@ -239,11 +251,13 @@ it.skipIf(process.env.FLEXA_RECOVERY_SANDBOX !== "1")(
           result = await stripe.disputes.retrieve(dispute.id);
         }
         expect(result.status).toBe(outcome);
+        expect(result.livemode).toBe(false);
         await Promise.all([
           handleDisputeClosed(result),
           handleDisputeClosed(result),
         ]);
         await Promise.all([recover(orderId), recover(orderId)]);
+        if (outcome === "lost") await expectBlockedPayout(orderId);
         const confirmed = await stripe.transfers.retrieve(payout.id);
         expect(confirmed.amount_reversed).toBe(outcome === "won" ? 0 : 900);
         expect(confirmed.reversals.total_count).toBe(outcome === "won" ? 0 : 1);
@@ -386,6 +400,7 @@ it.skipIf(process.env.FLEXA_RECOVERY_SANDBOX !== "1")(
           eq(sellerTransferRecoveriesTable.transactionId, secondSale.orderId),
         );
     const debt = await lookup();
+    await expectBlockedPayout(secondSale.orderId);
     expect(debt).toHaveLength(1);
     expect(debt[0]).toMatchObject({
       sellerId: otherUser!.id,

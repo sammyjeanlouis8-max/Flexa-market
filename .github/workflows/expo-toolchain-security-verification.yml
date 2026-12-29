@@ -1,9 +1,11 @@
-name: Generate Expo toolchain lockfile (draft QA only)
+name: Expo toolchain dependency verification (QA only)
 on:
   pull_request:
     branches: [main]
     paths:
-      - '.github/workflows/expo-toolchain-lockfile-qa.yml'
+      - '.github/workflows/expo-toolchain-security-verification.yml'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
 permissions:
   contents: read
 jobs:
@@ -20,12 +22,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Generate candidate lock from registry
-        run: |
-          pnpm install --lockfile-only --ignore-scripts --no-frozen-lockfile
-          echo FLEXA_LOCK_DIFF_BEGIN
-          git diff --no-color -- pnpm-lock.yaml
-          echo FLEXA_LOCK_DIFF_END
       - name: Verify candidate lock with frozen install
         run: pnpm install --frozen-lockfile
       - name: Verify Expo config, iOS and Android JS bundles locally

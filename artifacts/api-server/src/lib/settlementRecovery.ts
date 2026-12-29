@@ -8,7 +8,7 @@ import {
 } from "@workspace/db";
 import { getStripeClient } from "./stripeClient";
 import { requireActiveStripeDestination } from "./usSellerPayoutPolicy";
-import { sellerSettlementUsd, sellerTransferParams, matchingSellerTransfer, escrowTransferIdempotencyKey } from "./escrowSettlement";
+import { sellerSettlementUsd, sellerTransferParams, matchingSellerTransfer, escrowTransferIdempotencyKey, withVerifiedSellerTransferSource } from "./escrowSettlement";
 import { hasSettlementHold } from "./settlementHold";
 import { recordSellerSettlement } from "./sellerSettlementLedger";
 import { getEmergencyBlock } from "./emergencyControls";
@@ -261,9 +261,12 @@ async function reconcileOne(transactionId: number, staleBefore: Date): Promise<v
     try {
       await requireActiveStripeDestination(destination);
       const stripe = await getStripeClient();
+      const sourced = await withVerifiedSellerTransferSource(
+        stripe, sellerTransferParams(transactionId, destination, sellerEarnings),
+        candidate.stripePaymentIntentId, Math.round((candidate.buyerTotal ?? candidate.amount) * 100),
+      );
       const transfer = await stripe.transfers.create(
-        sellerTransferParams(transactionId, destination, sellerEarnings),
-        { idempotencyKey: escrowTransferIdempotencyKey(transactionId) },
+        sourced, { idempotencyKey: escrowTransferIdempotencyKey(transactionId) },
       );
       existingTransferId = transfer.id;
     } catch (error) {

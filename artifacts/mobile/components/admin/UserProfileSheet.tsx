@@ -82,7 +82,7 @@ export function UserProfileSheet({ user, close, children }: { user: any; close: 
         <Text style={{ color: c.muted }}>{u.displayId || `FM-${u.id}`}</Text>
         <View style={s.badges}>
           <RoleBadge role={u.isSuperAdmin ? "superadmin" : u.role} />
-          {(u.roles ?? []).filter((r: string) => r.toLowerCase() !== String(u.role).toLowerCase()).map((r: string) => <RoleBadge key={r} role={r} />)}
+          {(u.roles ?? []).filter((r: string) => ["buyer", "seller", "driver"].includes(r.toLowerCase()) && r.toLowerCase() !== String(u.role).toLowerCase()).map((r: string) => <RoleBadge key={r} role={r} />)}
         </View>
       </View>
       {loading && <ActivityIndicator color={c.green} />}

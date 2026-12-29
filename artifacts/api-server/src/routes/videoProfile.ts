@@ -21,6 +21,7 @@ import {
   usernameBaseFromName,
 } from "../lib/videoProfile";
 import { logger } from "../lib/logger";
+import { videoThumbnailPath } from "../lib/videoPoster";
 
 const router = Router();
 
@@ -78,7 +79,8 @@ function mapVideoCard(row: {
 }) {
   const thumb =
     row.boostImageUrl ||
-    (Array.isArray(row.images) && row.images[0] ? row.images[0] : null);
+    (Array.isArray(row.images) && row.images[0] ? row.images[0] : null) ||
+    videoThumbnailPath(row.boostVideoUrl);
   return {
     id: row.id,
     title: row.title,

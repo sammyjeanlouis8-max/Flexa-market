@@ -42,6 +42,17 @@ export function wasabiVideoPosterPath(boostVideoUrl: string | null | undefined):
   return `/api/storage/video-poster?key=${encodeURIComponent(key)}`;
 }
 
+/** Still image for any stored promo video, or null when none can be derived. */
+export function videoThumbnailPath(videoUrl: string | null | undefined): string | null {
+  if (!videoUrl) return null;
+  if (videoUrl.includes("res.cloudinary.com") && videoUrl.includes("/video/upload/")) {
+    return videoUrl
+      .replace("/video/upload/", "/video/upload/so_0,w_360,h_640,c_fill,q_70/")
+      .replace(/\.(mp4|webm|mov|avi|mkv)(\?.*)?$/i, ".jpg");
+  }
+  return wasabiVideoPosterPath(videoUrl);
+}
+
 async function streamToBuffer(
   body: AsyncIterable<Uint8Array> | NodeJS.ReadableStream,
   maxBytes: number,

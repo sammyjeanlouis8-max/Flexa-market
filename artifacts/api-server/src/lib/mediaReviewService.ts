@@ -8,7 +8,7 @@
  * until AI/manual approve finishes — even when listing moderation is already approved.
  */
 import { and, desc, eq, inArray, isNotNull, lt, or, sql } from "drizzle-orm";
-import { db, mediaReviewsTable, notificationsTable, usersTable } from "@workspace/db";
+import { db, boostsTable, listingsTable, mediaReviewsTable, notificationsTable, usersTable } from "@workspace/db";
 import { hasRole } from "../middlewares/auth";
 import { logger } from "./logger";
 import {
@@ -61,14 +61,19 @@ export async function enqueueMediaReview(input: {
     .limit(1);
 
   if (existing) {
+    const scope = input.scope === "boost_video" ? "boost_video" : existing.scope;
     // Re-enqueue only if still in flight or previous analysis failed without final decision.
     if (["approved", "rejected"].includes(existing.status) && existing.appealStatus !== "open") {
+      return existing;
+    }
+    if (scope === "boost_video" && existing.scope === "boost_video" && existing.analyzedAt && existing.progressStep >= 2) {
       return existing;
     }
     const [updated] = await db
       .update(mediaReviewsTable)
       .set({
         status: "pending",
+        scope,
         progressStep: 1,
         progressLabel: "analysis",
         lastError: null,
@@ -105,17 +110,35 @@ export async function enqueueMediaReview(input: {
   return row;
 }
 
+/** Promotional videos stay off public surfaces until their review is approved. */
+export function isMediaReviewPubliclyAllowed(row: { status?: string | null; scope?: string | null } | null | undefined): boolean {
+  if (!row) return true;
+  if (row.scope === "boost_video") return String(row.status ?? "").toLowerCase() === "approved";
+  return isMediaStatusPubliclyAllowed(row.status);
+}
+
 export async function isMediaPubliclyAllowed(assetUrl: string | null | undefined): Promise<boolean> {
   const url = normalizeAssetUrl(assetUrl ?? "");
   if (!url) return false;
   const [row] = await db
-    .select({ status: mediaReviewsTable.status })
+    .select({ status: mediaReviewsTable.status, scope: mediaReviewsTable.scope })
     .from(mediaReviewsTable)
     .where(eq(mediaReviewsTable.assetUrl, url))
+    .orderBy(sql`CASE WHEN ${mediaReviewsTable.status} = 'rejected' THEN 0 WHEN ${mediaReviewsTable.scope} = 'boost_video' AND ${mediaReviewsTable.status} <> 'approved' THEN 1 ELSE 2 END`)
     .limit(1);
   // Legacy media with no review row stays visible (grandfathered).
   if (!row) return true;
-  return isMediaStatusPubliclyAllowed(row.status);
+  return isMediaReviewPubliclyAllowed(row);
+}
+
+/** Stored review URLs may hold the object key raw or URL-encoded. */
+export function storageKeyMatchPatterns(key: string): string[] {
+  const escape = (value: string) => `%${value.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+  return [...new Set([key, encodeURIComponent(key)])].map(escape);
+}
+
+function storageKeyReviewMatch(key: string) {
+  return or(...storageKeyMatchPatterns(key).map((pattern) => sql`${mediaReviewsTable.assetUrl} LIKE ${pattern}`))!;
 }
 
 /** Gate stream/proxy access by Wasabi object key (matches asset_url containing the key). */
@@ -125,7 +148,8 @@ export async function isStorageKeyPubliclyAllowed(storageKey: string | null | un
   const [row] = await db
     .select({ status: mediaReviewsTable.status })
     .from(mediaReviewsTable)
-    .where(sql`${mediaReviewsTable.assetUrl} LIKE ${"%" + key + "%"}`)
+    .where(storageKeyReviewMatch(key))
+    .orderBy(sql`CASE WHEN ${mediaReviewsTable.status} = 'rejected' THEN 0 ELSE 1 END`)
     .limit(1);
   if (!row) return true;
   return isMediaStatusPubliclyAllowed(row.status);
@@ -140,6 +164,7 @@ export async function canViewerAccessMedia(opts: {
   if (opts.isStaff) return true;
   const url = normalizeAssetUrl(opts.assetUrl ?? "");
   const key = String(opts.storageKey || "").trim();
+  const rejectedFirst = sql`CASE WHEN ${mediaReviewsTable.status} = 'rejected' THEN 0 ELSE 1 END`;
 
   let row: { status: string; ownerId: number } | undefined;
   if (url) {
@@ -147,16 +172,20 @@ export async function canViewerAccessMedia(opts: {
       .select({ status: mediaReviewsTable.status, ownerId: mediaReviewsTable.ownerId })
       .from(mediaReviewsTable)
       .where(eq(mediaReviewsTable.assetUrl, url))
+      .orderBy(rejectedFirst)
       .limit(1);
   }
   if (!row && key) {
     [row] = await db
       .select({ status: mediaReviewsTable.status, ownerId: mediaReviewsTable.ownerId })
       .from(mediaReviewsTable)
-      .where(sql`${mediaReviewsTable.assetUrl} LIKE ${"%" + key + "%"}`)
+      .where(storageKeyReviewMatch(key))
+      .orderBy(rejectedFirst)
       .limit(1);
   }
   if (!row) return true;
+  // Pending promo videos remain fetchable so owners can preview them in
+  // players that send no session; public feeds apply the stricter gate.
   if (isMediaStatusPubliclyAllowed(row.status)) return true;
   if (opts.viewerId && row.ownerId === opts.viewerId) return true;
   return false;
@@ -284,6 +313,22 @@ export async function processMediaReview(reviewId: number): Promise<void> {
     const msg = err?.message || "analysis failed";
     // Retry a few times; never reject on failure. After max attempts, fail-open
     // so listing photos are not stuck invisible on Home forever.
+    if (attempts >= MAX_ANALYSIS_ATTEMPTS && row.scope === "boost_video" && row.appealStatus !== "open") {
+      await db
+        .update(mediaReviewsTable)
+        .set({
+          status: "pending",
+          progressStep: 2,
+          progressLabel: "verification",
+          lastError: msg,
+          analysisAttempts: attempts,
+          analyzedAt: new Date(),
+          formalReason: "Automatic video analysis failed — needs human review.",
+        })
+        .where(and(eq(mediaReviewsTable.id, reviewId), inArray(mediaReviewsTable.status, ["pending", "analyzing"])));
+      await notifyModerators(row.ownerId, row.id, "Media needs human review");
+      return;
+    }
     if (attempts >= MAX_ANALYSIS_ATTEMPTS) {
       await db
         .update(mediaReviewsTable)
@@ -334,7 +379,18 @@ export async function processMediaReview(reviewId: number): Promise<void> {
   }
 
   const patch = applyResult(result);
-  await db
+  if (row.scope === "boost_video" && patch.status === "pending" && result.source === "rules_fallback"
+      && row.analysisAttempts + 1 < MAX_ANALYSIS_ATTEMPTS) {
+    await db.update(mediaReviewsTable).set({
+      status: "pending", progressStep: 1, progressLabel: "analysis",
+      lastError: result.formalReason || "analysis unavailable",
+    }).where(and(eq(mediaReviewsTable.id, reviewId), eq(mediaReviewsTable.status, "analyzing")));
+    setTimeout(() => {
+      void processMediaReview(reviewId).catch(() => {});
+    }, 30_000 * (row.analysisAttempts + 1));
+    return;
+  }
+  const [applied] = await db
     .update(mediaReviewsTable)
     .set({
       ...patch,
@@ -346,8 +402,14 @@ export async function processMediaReview(reviewId: number): Promise<void> {
         formalReason: result.formalReason,
       } as any,
     })
-    .where(eq(mediaReviewsTable.id, reviewId));
+    .where(and(eq(mediaReviewsTable.id, reviewId), inArray(mediaReviewsTable.status, ["pending", "analyzing", "verifying"])))
+    .returning({ id: mediaReviewsTable.id });
+  // A moderator may have decided while the analysis was running.
+  if (!applied) return;
 
+  if (patch.status === "approved" && row.scope === "boost_video") {
+    await restoreBoostTimeAfterReview(row);
+  }
   if (patch.status === "rejected") {
     await notifyOwner(row.ownerId, row.id, "media_rejected", result.formalReason);
     await notifyModerators(row.ownerId, row.id, `Media rejected: ${result.category}`);
@@ -356,6 +418,32 @@ export async function processMediaReview(reviewId: number): Promise<void> {
   }
 
   await maybeNotifyDelay(reviewId);
+}
+
+/** Give back the paid time a promo video spent waiting for review. */
+export async function restoreBoostTimeAfterReview(row: { entityId: number | null; assetUrl: string; createdAt: Date }) {
+  if (!row.entityId) return;
+  try {
+    await db.transaction(async (tx) => {
+      const [listing] = await tx.select().from(listingsTable).where(eq(listingsTable.id, row.entityId!)).for("update");
+      if (!listing?.isBoosted || listing.boostVideoUrl !== row.assetUrl || !listing.boostExpiresAt) return;
+      const now = new Date();
+      const [boost] = await tx.select().from(boostsTable).where(and(
+        eq(boostsTable.listingId, listing.id),
+        eq(boostsTable.paymentStatus, "paid"),
+      )).orderBy(desc(boostsTable.createdAt)).limit(1);
+      if (!boost || boost.impressions > 0 || ["paused", "cancelled"].includes(boost.campaignStatus)) return;
+      const started = (boost.startsAt ?? listing.boostStartAt ?? boost.createdAt).getTime();
+      const waited = now.getTime() - Math.max(started, new Date(row.createdAt).getTime());
+      if (waited < 60_000) return;
+      const expiresAt = new Date(boost.expiresAt.getTime() + waited);
+      if (expiresAt <= now) return;
+      await tx.update(boostsTable).set({ expiresAt, campaignStatus: "active" }).where(eq(boostsTable.id, boost.id));
+      await tx.update(listingsTable).set({ boostExpiresAt: expiresAt }).where(eq(listingsTable.id, listing.id));
+    });
+  } catch (err) {
+    logger.warn({ err, listingId: row.entityId }, "[mediaReview] could not restore boost time");
+  }
 }
 
 async function handleAppealAnalysis(
@@ -461,7 +549,9 @@ export async function maybeNotifyDelay(reviewId: number): Promise<void> {
     row.ownerId,
     row.id,
     "media_review_delay",
-    "Your media is still under review (past the usual 15-minute window). It remains visible while we finish verification.",
+    row.scope === "boost_video"
+      ? "Your promotional video is still under review. It will start showing once approved."
+      : "Your media is still under review (past the usual 15-minute window). It remains visible while we finish verification.",
   );
 }
 
@@ -610,6 +700,7 @@ export async function sweepMediaReviews(): Promise<void> {
     .where(and(
       inArray(mediaReviewsTable.status, ["pending", "analyzing"]),
       lt(mediaReviewsTable.analysisAttempts, MAX_ANALYSIS_ATTEMPTS),
+      sql`NOT (${mediaReviewsTable.scope} = 'boost_video' AND ${mediaReviewsTable.status} = 'pending' AND ${mediaReviewsTable.progressStep} >= 2)`,
       or(
         isNotNull(mediaReviewsTable.lastError),
         lt(mediaReviewsTable.updatedAt, sql`now() - interval '3 minutes'`),

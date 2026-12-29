@@ -4802,6 +4802,8 @@ export default {
     },
   },
   modCenter: {
+    rejectVideo: "Rejeter la vidéo",
+    rejectVideoReason: "Motif du rejet de cette vidéo",
     title: "Signalements",
     subtitle: "Annonces · Vidéos · Avis — Approuver, Refuser, Transférer.",
     roleSuper: "Super Admin",

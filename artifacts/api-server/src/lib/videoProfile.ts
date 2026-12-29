@@ -58,7 +58,7 @@ export function publicVideoListingSql() {
     AND coalesce(${listingsTable.lifecycleStatus}, 'published') <> 'draft'
     AND NOT EXISTS (
       SELECT 1 FROM media_reviews mr
-      WHERE mr.asset_url = ${listingsTable.boostVideoUrl} AND mr.status = 'rejected'
+      WHERE mr.asset_url = ${listingsTable.boostVideoUrl} AND (mr.status = 'rejected' OR (mr.scope = 'boost_video' AND mr.status <> 'approved'))
     )
     AND coalesce(${listingsTable.lifecycleStatus}, 'published') NOT IN ('suspended', 'archived', 'rejected')
     AND (

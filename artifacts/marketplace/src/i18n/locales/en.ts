@@ -5001,6 +5001,8 @@ export default {
     },
   },
   modCenter: {
+    rejectVideo: "Reject video",
+    rejectVideoReason: "Reason for rejecting this video",
     title: "Reports",
     subtitle: "Listings · Videos · Reviews — Approve, Refuse, Transfer.",
     roleSuper: "Super Admin",

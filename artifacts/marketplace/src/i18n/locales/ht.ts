@@ -4949,6 +4949,8 @@ export default {
     },
   },
   modCenter: {
+    rejectVideo: "Rejte videyo a",
+    rejectVideoReason: "Rezon pou rejte videyo sa a",
     title: "Siyalman",
     subtitle: "Anons · Videyo · Opinyon — Apwouve, Rejte, Transfere.",
     roleSuper: "Super Admin",

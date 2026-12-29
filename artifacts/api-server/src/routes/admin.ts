@@ -76,6 +76,9 @@ import { isGeminiConfigured } from "../lib/geminiProvider";
 
 import { adminPermissions, adminSearchBuckets, ownActivityOnly, validSearchScope } from "../lib/adminAccessPolicy";
 import { aggregateCountryDistribution } from "../lib/adminCountryDistribution";
+import { adminVideoMedia } from "../lib/adminBoostVideo";
+import { boostActivationLifecycle, isVideoOnlyBoostListing } from "../lib/boostCheckout";
+import { videoThumbnailPath } from "../lib/videoPoster";
 
 const router = Router();
 
@@ -2297,6 +2300,25 @@ router.post("/admin/users/add-admin-by-email", requireSuperAdmin, async (req, re
 
 // ─── Listings ─────────────────────────────────────────────────────────────────
 
+function adminListingVideoFields(listing: typeof listingsTable.$inferSelect, adminUserId: number) {
+  const raw = listing.boostVideoUrl || listing.listingVideoUrl || null;
+  const media = adminVideoMedia(raw, adminUserId);
+  return {
+    videoUrl: media.videoUrl ?? raw,
+    videoPosterUrl: media.posterUrl ?? listing.boostImageUrl ?? videoThumbnailPath(raw),
+    isVideoOnly: isVideoOnlyBoostListing(listing),
+  };
+}
+
+async function videoOnlyApproval(listing: typeof listingsTable.$inferSelect) {
+  const campaigns = Number(listing.price ?? 0) === 0 || listing.status === "hidden"
+    ? await db.select({ paymentStatus: boostsTable.paymentStatus }).from(boostsTable).where(eq(boostsTable.listingId, listing.id))
+    : [];
+  if (!isVideoOnlyBoostListing(listing, campaigns.length > 0)) return null;
+  const launched = !!listing.isBoosted || campaigns.some((c) => c.paymentStatus === "paid" || c.paymentStatus === "cancelled");
+  return { status: "hidden", lifecycleStatus: launched || !campaigns.length ? "published" : "draft" };
+}
+
 router.get("/admin/listings", requireRole("moderator"), async (req, res): Promise<void> => {
   const { country } = req.query as Record<string, string>;
   const admin = req.user!;
@@ -2315,6 +2337,7 @@ router.get("/admin/listings", requireRole("moderator"), async (req, res): Promis
       id: r.listings.id, title: r.listings.title, description: r.listings.description, price: r.listings.price,
       category: r.categories?.name ?? "Other", condition: r.listings.condition, location: r.listings.location,
       country: r.listings.country, images, imageCount: images.length, status: r.listings.status,
+      ...adminListingVideoFields(r.listings, req.userId!),
       isBoosted: r.listings.isBoosted, boostExpiresAt: r.listings.boostExpiresAt?.toISOString() ?? null,
       isFeatured: r.listings.isFeatured,
       viewCount: r.listings.viewCount, favoriteCount: r.listings.favoriteCount, sellerId: r.listings.sellerId,
@@ -2797,7 +2820,9 @@ router.get("/admin/moderation", requireRole("moderator"), async (req, res): Prom
     .limit(limit)
     .offset(offset);
 
-  const items = rows.map((r) => ({
+  const items = rows.map((r) => {
+    const video = adminListingVideoFields(r.listings, req.userId!);
+    return {
     id: r.listings.id,
     kind: "listing" as const,
     title: r.listings.title,
@@ -2805,7 +2830,8 @@ router.get("/admin/moderation", requireRole("moderator"), async (req, res): Prom
     price: r.listings.price,
     category: r.categories?.name ?? "Other",
     images: r.listings.images ?? [],
-    thumbnail: (r.listings.images ?? [])[0] ?? null,
+    thumbnail: (r.listings.images ?? [])[0] ?? video.videoPosterUrl,
+    ...video,
     hasVideo: !!(r.listings.listingVideoUrl || r.listings.boostVideoUrl),
     listingVideoUrl: r.listings.listingVideoUrl ?? null,
     location: r.listings.location,
@@ -2821,7 +2847,8 @@ router.get("/admin/moderation", requireRole("moderator"), async (req, res): Prom
     sellerName: r.users?.name ?? "Unknown",
     sellerAvatar: r.users?.avatar ?? null,
     createdAt: r.listings.createdAt.toISOString(),
-  }));
+  };
+  });
 
   // Backward-compatible: legacy clients expect a bare array when no pagination flags.
   if (!pageQ && !limitQ && !countryQ && !q && !contentType) {
@@ -2843,8 +2870,9 @@ router.post("/admin/moderation/:id/approve", requireRole("moderator"), async (re
   const scopeErr = assertListingInScope(req.user!, listing);
   if (scopeErr) { res.status(403).json({ error: scopeErr }); return; }
   const wasApproved = listing.moderationStatus === "approved";
+  const videoOnly = await videoOnlyApproval(listing);
   // Approving makes a listing active — enforce the seller's Market quota.
-  if (!wasApproved || listing.status !== "available") {
+  if (!videoOnly && (!wasApproved || listing.status !== "available")) {
     const alreadyActive =
       wasApproved &&
       listing.status === "available" &&
@@ -2872,8 +2900,9 @@ router.post("/admin/moderation/:id/approve", requireRole("moderator"), async (re
     lifecycleStatus: "published",
     rejectionCode: null,
     autoApproveAt: null,
+    ...(videoOnly ?? {}),
   } as any).where(eq(listingsTable.id, id));
-  if (!wasApproved) {
+  if (!wasApproved && !videoOnly) {
     await db.update(categoriesTable).set({ listingCount: sql`${categoriesTable.listingCount} + 1` }).where(eq(categoriesTable.id, listing.categoryId));
     if (listing.subcategoryId) {
       await db.update(categoriesTable).set({ listingCount: sql`${categoriesTable.listingCount} + 1` }).where(eq(categoriesTable.id, listing.subcategoryId));
@@ -3009,6 +3038,11 @@ router.get("/admin/boosts", requireAdmin, async (req, res): Promise<void> => {
       expiresAt:     boostsTable.expiresAt,
       createdAt:     boostsTable.createdAt,
       campaignVideoUrl: (boostsTable as any).videoUrl,
+      campaignStatus: boostsTable.campaignStatus,
+      adTitle:      boostsTable.adTitle,
+      listingStatus: listingsTable.status,
+      listingModerationStatus: listingsTable.moderationStatus,
+      boostImageUrl: listingsTable.boostImageUrl,
       listingId:     listingsTable.id,
       listingTitle:  listingsTable.title,
       listingImage:  listingsTable.images,
@@ -3047,17 +3081,26 @@ router.get("/admin/boosts", requireAdmin, async (req, res): Promise<void> => {
       adminUserId: req.userId!,
     });
     const { listingBoostVideoUrl: _lbv, campaignVideoUrl: _cv, ...rest } = r as any;
+    const expired = r.expiresAt < new Date();
+    let status = r.paymentStatus;
+    if (r.listingModerationStatus === "rejected") status = "rejected";
+    else if (r.paymentStatus === "paid") {
+      if (r.campaignStatus === "cancelled" || r.campaignStatus === "paused") status = r.campaignStatus;
+      else status = expired || r.campaignStatus === "completed" ? "expired" : "active";
+    }
     return {
       ...rest,
+      status,
+      isVideoOnly: r.listingStatus === "hidden",
       expiresAt: r.expiresAt.toISOString(),
       createdAt: r.createdAt.toISOString(),
       isExpired: r.expiresAt < new Date(),
       listingImage: (r.listingImage as string[])?.[0] ?? null,
       hasVideo: video.hasVideo,
       boostVideoUrl: video.boostVideoUrl,
-      posterUrl: video.posterUrl ?? ((r.listingImage as string[])?.[0] ?? null),
+      posterUrl: video.posterUrl ?? r.boostImageUrl ?? ((r.listingImage as string[])?.[0] ?? null),
       videoSource: video.videoSource,
-      title: r.listingTitle,
+      title: r.adTitle || r.listingTitle,
     };
   }));
 
@@ -3208,6 +3251,13 @@ router.post("/admin/listings/:id/boost", requireAdmin, async (req, res): Promise
 
   const now = new Date();
   const expiresAt = new Date(now.getTime() + days * 24 * 60 * 60 * 1000);
+  if (videoUrl) {
+    const { enqueueMediaReview } = await import("../lib/mediaReviewService");
+    await enqueueMediaReview({ ownerId: req.userId!, entityId: id, scope: "boost_video", assetUrl: videoUrl, mediaType: "video" })
+      .catch(() => undefined);
+  } else {
+    videoUrl = listing.boostVideoUrl || null;
+  }
 
   // Advantage+ = country-wide. Custom keeps explicit state/city. Always clear
   // stale regional pins so leftover seller geo cannot linger on admin boosts.
@@ -3220,6 +3270,7 @@ router.post("/admin/listings/:id/boost", requireAdmin, async (req, res): Promise
       isBoosted: true,
       boostExpiresAt: expiresAt,
       boostVideoUrl: videoUrl,
+      ...boostActivationLifecycle(listing),
       boostAudienceCountry: audienceCountry,
       boostAudienceState: freeBoostState,
       boostAudienceCity: freeBoostCity,
@@ -3340,12 +3391,15 @@ router.post("/admin/boosts/:boostId/approve", requireAdmin, async (req, res): Pr
       audienceNeighborhood: boost.audienceNeighborhood,
       audienceRadiusKm: boost.audienceRadiusKm,
     });
+    const [target] = await tx.select().from(listingsTable).where(eq(listingsTable.id, boost.listingId));
     await tx.update(listingsTable)
       .set({
         isBoosted: true,
         boostExpiresAt: boost.expiresAt,
         boostStartAt: new Date(),
         ...activatedAudience,
+        ...(boost.videoUrl ? { boostVideoUrl: boost.videoUrl } : {}),
+        ...(target ? boostActivationLifecycle(target) : {}),
       })
       .where(eq(listingsTable.id, boost.listingId));
 
@@ -4685,6 +4739,7 @@ router.post("/admin/moderation/bulk", requireRole("moderator"), async (req, res)
         }
       }
       if (action === "approve") {
+        const videoOnly = await videoOnlyApproval(listing);
         await db.update(listingsTable).set({
           moderationStatus: "approved",
           lifecycleStatus: "published",
@@ -4693,6 +4748,7 @@ router.post("/admin/moderation/bulk", requireRole("moderator"), async (req, res)
           autoApproveAt: null,
           moderatedAt: new Date(),
           moderatedBy: req.userId!,
+          ...(videoOnly ? { ...videoOnly, eligibilityClass: "allowed", rejectionCode: null } : {}),
         } as any).where(eq(listingsTable.id, id));
         await log(req.userId!, "moderation_bulk_approve", "listing", id, listing.title);
       } else if (action === "reject") {
@@ -4706,6 +4762,10 @@ router.post("/admin/moderation/bulk", requireRole("moderator"), async (req, res)
           moderatedAt: new Date(),
           moderatedBy: req.userId!,
         } as any).where(eq(listingsTable.id, id));
+        if (listing.boostVideoUrl) {
+          const { stopVideoPromotion } = await import("../lib/videoProfile");
+          await stopVideoPromotion(id).catch(() => undefined);
+        }
         await log(req.userId!, "moderation_bulk_reject", "listing", id, reason);
       } else {
         await db.update(listingsTable).set({

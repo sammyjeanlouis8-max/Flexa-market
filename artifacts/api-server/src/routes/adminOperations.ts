@@ -1,3 +1,4 @@
+import { listingThumbnail, userPreviews } from "../lib/adminPreviews";
 import { Router } from "express";
 import { parseAccountModerationReason } from "../lib/accountModerationReason";
 import { and, desc, eq, inArray } from "drizzle-orm";
@@ -223,9 +224,19 @@ router.get("/admin/appeals", requireRole("moderator"), async (req, res): Promise
     if (appeal.targetType === "listing") [target] = await db.select().from(listingsTable).where(eq(listingsTable.id, appeal.targetId));
     else if (appeal.targetType === "user") [target] = await db.select().from(usersTable).where(eq(usersTable.id, appeal.targetId));
     else if (appeal.targetType === "report") [target] = await db.select().from(reportsTable).where(eq(reportsTable.id, appeal.targetId));
-    if (target && (appeal.targetType === "listing" ? listingInScope(req.user!, target) : appeal.targetType === "user" ? userInAdminScope(req.user!, target) : await reportTargetInScope(req.user!, target))) visible.push(appeal);
+    if (target && (appeal.targetType === "listing" ? listingInScope(req.user!, target) : appeal.targetType === "user" ? userInAdminScope(req.user!, target) : await reportTargetInScope(req.user!, target))) visible.push({
+      ...appeal,
+      targetName: appeal.targetType === "listing" ? target.title : appeal.targetType === "user" ? target.name : target.reason ?? null,
+      targetImage: appeal.targetType === "listing" ? listingThumbnail(target) : appeal.targetType === "user" ? target.avatar ?? null : null,
+      canDecide: appeal.status === "pending" && appeal.originalActorId !== req.userId,
+    });
   }
-  res.json(visible);
+  const requesters = await userPreviews(visible.map((appeal) => appeal.requestedById));
+  res.json(visible.map((appeal) => ({
+    ...appeal,
+    requestedByName: requesters.get(appeal.requestedById)?.name ?? null,
+    requestedByAvatar: requesters.get(appeal.requestedById)?.avatar ?? null,
+  })));
 });
 router.get("/admin/appeals/:id", requireRole("moderator"), async (req, res): Promise<void> => {
   const id = Number(req.params.id); if (!Number.isSafeInteger(id)) { res.status(400).json({ error: "Invalid id" }); return; }

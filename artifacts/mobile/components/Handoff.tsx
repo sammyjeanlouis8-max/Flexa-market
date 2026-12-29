@@ -1,4 +1,7 @@
 import { useAuth } from "@/context/AuthContext";
+import { resolveMediaUrl } from "@/lib/mediaUrl";
+import { Person, PreviewRow, Thumb, usePhrase } from "@/components/admin/AdminPreview";
+import { useControlUI } from "@/components/admin/ControlUI";
 import { getApiBase as base } from "@/lib/api";
 import {
   View,
@@ -66,7 +69,7 @@ function Photo({ uri }: { uri: string }) {
   return (
     <Image
       accessibilityLabel="Foto kòmann nan"
-      source={{ uri }}
+      source={{ uri: resolveMediaUrl(uri) }}
       style={{
         width: "100%",
         height: 205,
@@ -630,8 +633,10 @@ function Detail({
 }
 export function AdminHandoffs() {
   const { token, user } = useAuth();
+  const c = useControlUI();
+  const ph = usePhrase();
   const [items, set] = useState<
-      { order_id: number; stage: string; claim?: string }[]
+      { order_id: number; stage: string; claim?: string; listingTitle?: string | null; listingImage?: string | null; sellerName?: string | null; sellerAvatar?: string | null }[]
     >([]),
     [current, select] = useState(0),
     [msg, error] = useState("");
@@ -648,37 +653,37 @@ export function AdminHandoffs() {
         "/admin/handoffs?before=" + before,
       );
       set(before ? [...items, ...rows] : rows);
-      if (!rows.length) error("Pa gen lòt livrezon.");
+      if (!rows.length) error(ph("Nothing here yet"));
     } catch (e) {
-      error("Lis la pa disponib.");
+      error(ph("Unavailable"));
     }
   }
+  const action = (label: string, on: () => void) => (
+    <Pressable accessibilityRole="button" onPress={on} style={{ minHeight: 44, borderRadius: 11, backgroundColor: c.chip, alignItems: "center", justifyContent: "center", paddingHorizontal: 14 }}>
+      <Text style={{ color: c.text, fontWeight: "700" }}>{label}</Text>
+    </Pressable>
+  );
   return (
-    <Panel>
-      <Heading>Prèv livrezon machann yo</Heading>
-      <Button label="Chaje livrezon yo" on={() => void view()} />
-      {msg ? <Line>{msg}</Line> : null}
+    <View style={{ padding: 14, gap: 10, backgroundColor: c.card, borderColor: c.border, borderRadius: 16, borderWidth: 1, marginBottom: 12 }}>
+      <Text style={{ fontSize: 16, fontWeight: "700", color: c.text }}>{ph("Seller delivery proofs")}</Text>
+      {action(ph(items.length ? "Refresh" : "Open"), () => void view())}
+      {msg ? <Text style={{ color: c.muted }}>{msg}</Text> : null}
       {current ? (
         <>
-          <Button label="Fèmen detay yo" on={() => select(0)} />
+          {action(c.tr("close"), () => select(0))}
           <Handoff admin id={current} refresh={() => void view()} />
         </>
       ) : (
         items.map((i) => (
-          <Button
-            key={i.order_id}
-            label={"#" + i.order_id + " · " + labels[i.claim || i.stage]}
-            on={() => select(i.order_id)}
-          />
+          <View key={i.order_id} style={{ paddingTop: 10, borderTopWidth: 1, borderTopColor: c.border, gap: 6 }}>
+            <PreviewRow media={<Thumb uri={i.listingImage} size={48} />} title={i.listingTitle || "#" + i.order_id}
+              meta={"#" + i.order_id + " · " + (labels[i.claim || i.stage] ?? i.stage)} onPress={() => select(i.order_id)} />
+            <Person name={i.sellerName} avatar={i.sellerAvatar} role={ph("Seller")} />
+          </View>
         ))
       )}
-      {!current && items.length >= 50 ? (
-        <Button
-          label="Montre plis"
-          on={() => void view(items[items.length - 1]!.order_id)}
-        />
-      ) : null}
-    </Panel>
+      {!current && items.length >= 50 ? action(ph("Next"), () => void view(items[items.length - 1]!.order_id)) : null}
+    </View>
   );
 }
 export function HandoffInbox() {

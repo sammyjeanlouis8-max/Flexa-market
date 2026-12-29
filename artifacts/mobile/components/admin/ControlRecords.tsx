@@ -2,7 +2,9 @@ import { Feather } from "@expo/vector-icons";
 import React, { type ReactNode, useState } from "react";
 import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { cleanListingImageUrls } from "@/lib/listingImages";
-import { adminPromoMediaSource, adminPromoVideoPosterUrl, resolveMediaUrl } from "@/lib/mediaUrl";
+import { adminAvatarSource, adminPromoMediaSource, adminPromoVideoPosterUrl } from "@/lib/mediaUrl";
+import { Image as ExpoImage } from "expo-image";
+import { FLEXA_MARKET_LOGO } from "@/lib/messageSystemAvatar";
 import { useAuth } from "@/context/AuthContext";
 import { AdminPromoVideoPlayer, AdminPromoVideoThumbRow } from "./AdminPromoVideoPlayer";
 import { amountText } from "@/lib/controlDesign";
@@ -33,9 +35,9 @@ type Listing = {
 
 export function Status({ value }: { value: string }) {
   const c = useControlUI();
-  const color = ["approved", "paid", "completed", "delivered", "active"].includes(value)
+  const color = ["approved", "paid", "completed", "delivered", "active", "verified", "resolved", "healthy", "succeeded"].includes(value)
     ? c.green
-    : ["failed", "blocked", "cancelled", "rejected", "disputed"].includes(value)
+    : ["failed", "blocked", "cancelled", "rejected", "disputed", "revoked", "suspended", "expired"].includes(value)
       ? c.danger
       : c.amber;
   return (
@@ -48,16 +50,18 @@ export function Status({ value }: { value: string }) {
   );
 }
 
-export function Avatar({ name, uri }: { name: string; uri?: string | null }) {
+export function Avatar({ name, uri, size = 44, online = false }: { name: string; uri?: string | null; size?: number; online?: boolean }) {
   const c = useControlUI();
-  const [failed, setFailed] = useState(false);
-  const src = uri && resolveMediaUrl(uri);
-  return src && !failed ? (
-    <Image source={{ uri: src }} onError={() => setFailed(true)} style={s.avatar} />
-  ) : (
-    <View style={[s.avatar, { backgroundColor: c.mint }]}>
-      <Text style={{ color: c.green, fontWeight: "800", fontSize: 16 }}>
-        {name
+  const { token } = useAuth();
+  const [failedUri, setFailedUri] = useState<string | null>(null);
+  const box = { width: size, height: size, borderRadius: size / 2 };
+  const brand = !!uri && /flexa-logo/i.test(uri);
+  const src = brand ? undefined : adminAvatarSource(uri, token);
+  const photo = brand ? FLEXA_MARKET_LOGO : src && failedUri !== src.uri ? src : undefined;
+  return (
+    <View style={[s.avatar, box, { backgroundColor: c.mint }]}>
+      <Text style={{ color: c.green, fontWeight: "800", fontSize: Math.max(9, Math.round(size * 0.36)) }}>
+        {String(name || "?")
           .trim()
           .split(/\s+/)
           .slice(0, 2)
@@ -65,6 +69,16 @@ export function Avatar({ name, uri }: { name: string; uri?: string | null }) {
           .join("")
           .toUpperCase()}
       </Text>
+      {photo ? (
+        <ExpoImage
+          source={photo as any}
+          contentFit="cover"
+          cachePolicy="memory-disk"
+          onError={() => src && setFailedUri(src.uri)}
+          style={[StyleSheet.absoluteFill, { borderRadius: size / 2 }]}
+        />
+      ) : null}
+      {online && <View style={[s.online, { borderColor: c.card }]} />}
     </View>
   );
 }
@@ -128,9 +142,12 @@ export function ListingRecord({
           <Text numberOfLines={2} style={[s.title, { color: c.text }]}>
             {title}
           </Text>
-          <Text numberOfLines={1} style={{ color: c.muted }}>
-            {row.sellerName || location || "#" + id}
-          </Text>
+          <View style={[s.line, { gap: 6 }]}>
+            {!!row.sellerName && <Avatar name={row.sellerName} uri={row.sellerAvatar} size={20} />}
+            <Text numberOfLines={1} style={{ color: c.muted, flexShrink: 1 }}>
+              {row.sellerName || location || "#" + id}
+            </Text>
+          </View>
           <View style={s.line}>
             <Text style={[s.title, { color: c.green, flexShrink: 1 }]}>{price}</Text>
             {!!status && <Status value={status} />}
@@ -201,6 +218,7 @@ export function MoneyRecord({
   subtitle,
   name,
   avatar,
+  thumbnail,
   amount,
   status,
   onPress,
@@ -209,11 +227,15 @@ export function MoneyRecord({
   subtitle: string;
   name?: string;
   avatar?: string | null;
+  thumbnail?: string | null;
   amount?: string;
   status?: string;
   onPress: () => void;
 }) {
   const c = useControlUI();
+  const { token } = useAuth();
+  const [thumbFailed, setThumbFailed] = useState(false);
+  const thumb = thumbnail && !thumbFailed ? adminPromoMediaSource(thumbnail, token) : undefined;
   return (
     <Pressable
       accessibilityRole="button"
@@ -224,7 +246,16 @@ export function MoneyRecord({
         { borderColor: c.border, backgroundColor: pressed ? c.mint : c.card },
       ]}
     >
-      {name ? <Avatar name={name} uri={avatar} /> : <TileIcon name="credit-card" />}
+      {thumb ? (
+        <View>
+          <Image source={thumb} onError={() => setThumbFailed(true)} style={[s.thumb, { backgroundColor: c.chip }]} />
+          {!!name && (
+            <View style={[s.badge, { borderColor: c.card }]}>
+              <Avatar name={name} uri={avatar} size={22} />
+            </View>
+          )}
+        </View>
+      ) : name ? <Avatar name={name} uri={avatar} /> : <TileIcon name="credit-card" />}
       <View style={{ flex: 1, gap: 5 }}>
         <Text style={[s.title, { color: c.text }]} numberOfLines={2}>
           {title}
@@ -280,11 +311,14 @@ const s = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    paddingHorizontal: 8,
-    paddingVertical: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    padding: 12,
+    borderWidth: 1,
+    borderRadius: 16,
+    marginBottom: 10,
   },
   cover: { width: 78, height: 76, borderRadius: 11 },
+  thumb: { width: 56, height: 56, borderRadius: 12 },
+  badge: { position: "absolute", right: -5, bottom: -5, borderWidth: 2, borderRadius: 13 },
   playBadge: {
     position: "absolute",
     right: 5,
@@ -296,12 +330,13 @@ const s = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  online: { position: "absolute", right: 0, bottom: 0, width: 13, height: 13, borderRadius: 7, borderWidth: 2, backgroundColor: "#16A34A" },
   avatar: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
   title: { fontSize: 16, fontWeight: "700", letterSpacing: -0.25 },
   big: { fontSize: 23, fontWeight: "800", letterSpacing: -0.6, flexShrink: 1 },
   box: { borderWidth: 1, borderRadius: 14, padding: 12 },
   status: { flexDirection: "row", alignItems: "center", gap: 5, flexShrink: 1 },
   dot: { width: 7, height: 7, borderRadius: 4 },
-  money: { borderWidth: 1, borderRadius: 14, padding: 12, marginBottom: 8 },
+  money: { borderWidth: 1, borderRadius: 16, padding: 12, marginBottom: 10 },
   field: { minHeight: 42, paddingVertical: 9, borderBottomWidth: StyleSheet.hairlineWidth },
 });

@@ -132,3 +132,21 @@ export function adminPromoVideoPosterUrl(uri?: string | null): string | undefine
     return undefined;
   }
 }
+
+/** Normalizes stored profile photo URLs, including legacy direct storage links. */
+export function adminAvatarSource(uri: string | null | undefined, token?: string | null) {
+  const raw = typeof uri === "string" ? uri.trim() : "";
+  if (!raw || raw === "null" || raw === "undefined") return undefined;
+  if (/^data:image\//i.test(raw)) return { uri: raw };
+  let out = raw;
+  const wasabi = /^https?:\/\/[^/]*wasabisys\.com\/[^/]+\/([^?#]+)$/i.exec(raw);
+  if (wasabi) out = `/api/storage/wasabi-image?key=${encodeURIComponent(decodeURIComponent(wasabi[1]))}`;
+  else if (/^(uploads|avatars)\//.test(raw)) out = `/api/storage/wasabi-image?key=${encodeURIComponent(raw)}`;
+  else if (raw.startsWith("/storage/")) out = `/api${raw}`;
+  else {
+    const own = /^https?:\/\/(?:www\.)?(?:flexamarket\.com|lionfish-app-feohg\.ondigitalocean\.app)(\/api\/storage\/.*)$/i.exec(raw);
+    if (own) out = own[1];
+  }
+  out = out.replace(/^(https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\/)(v\d+\/)/i, "$1c_fill,w_240,h_240,q_auto,f_jpg/$2");
+  return adminPromoMediaSource(out, token);
+}

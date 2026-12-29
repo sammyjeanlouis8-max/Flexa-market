@@ -1059,6 +1059,7 @@ export default function Sell() {
       const uploadedUrl = await startVideoUpload(file, token, {
         ownerId: user.id,
         purpose: "listing",
+        durationSeconds: seconds,
         returnPath: typeof window !== "undefined" ? `${window.location.pathname}${window.location.search}` : undefined,
       });
       setListingVideoUrl(uploadedUrl);

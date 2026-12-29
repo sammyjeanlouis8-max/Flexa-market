@@ -3,6 +3,7 @@ import {
   matchingSellerTransfer,
   sellerSettlementUsd,
   sellerTransferParams,
+  verifiedTransferSource,
 } from "../lib/escrowSettlement";
 
 describe("market seller settlement", () => {
@@ -56,5 +57,28 @@ describe("market seller settlement", () => {
     expect(() =>
       matchingSellerTransfer([{ ...t, ...change }], params),
     ).toThrow();
+  });
+});
+
+describe("seller transfer source charge", () => {
+  const transfer = sellerTransferParams(42, "acct_seller", 91);
+  const charge = { id: "ch_test", currency: "usd", amount: 10300, amount_captured: 10300,
+    amount_refunded: 0, paid: true, captured: true, disputed: false };
+  const input = { paymentStatus: "succeeded", paymentCurrency: "usd", amountReceived: 10300,
+    charge, expectedPaymentCents: 10300, transfer };
+  it("ties the seller transfer to the successful original charge", () => {
+    expect(verifiedTransferSource(input)).toBe("ch_test");
+  });
+  it.each([
+    { amount_refunded: 1 }, { disputed: true }, { paid: false }, { captured: false },
+    { amount_captured: 9000 }, { currency: "cad" }, { amount: 9000 },
+  ])("holds an unsafe source charge: %j", (change) => {
+    expect(() => verifiedTransferSource({ ...input, charge: { ...charge, ...change } })).toThrow();
+  });
+  it("holds missing or mismatched payment references", () => {
+    expect(() => verifiedTransferSource({ ...input, charge: null })).toThrow();
+    expect(() => verifiedTransferSource({ ...input, paymentStatus: "processing" })).toThrow();
+    expect(() => verifiedTransferSource({ ...input, amountReceived: 10299 })).toThrow();
+    expect(() => verifiedTransferSource({ ...input, expectedPaymentCents: 10299 })).toThrow();
   });
 });

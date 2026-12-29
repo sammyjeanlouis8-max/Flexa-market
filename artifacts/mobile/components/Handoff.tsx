@@ -63,9 +63,10 @@ function Line({ children }: Props) {
   );
 }
 function Photo({ uri }: { uri: string }) {
+  const tr = useScreenText();
   return (
     <Image
-      accessibilityLabel="Foto kòmann nan"
+      accessibilityLabel={tr("Foto kòmann nan")}
       source={{ uri }}
       style={{
         width: "100%",
@@ -98,6 +99,7 @@ function Field({ hint, value, change, limit }: Input) {
   );
 }
 function Button({ label, on, off, selected }: Choice) {
+  const tr = useScreenText();
   return (
     <Pressable
       accessibilityRole="button"
@@ -121,7 +123,7 @@ function Button({ label, on, off, selected }: Choice) {
         }}
       >
         {selected ? "✓ " : ""}
-        {label}
+        {tr(label)}
       </Text>
     </Pressable>
   );
@@ -156,6 +158,7 @@ async function capture() {
   ).base64;
 }
 import React, { useState, useEffect, useRef, type ReactNode } from "react";
+import { useScreenText } from "@/hooks/useScreenText";
 type Order = {
   id: number;
   stage: string;
@@ -266,6 +269,7 @@ function Detail({
   close?: () => void;
   token: string;
 }) {
+  const tr = useScreenText();
   const path = (admin ? "/admin" : "") + "/handoffs/" + id;
   const [o, set] = useState<Order | null>(null),
     [busy, lock] = useState(false),
@@ -360,7 +364,7 @@ function Detail({
   if (!o)
     return (
       <Panel>
-        <Line>{err || "N ap chaje kòmann nan…"}</Line>
+        <Line>{err || tr("N ap chaje kòmann nan…")}</Line>
         {err ? button("Eseye ankò", reload) : null}
       </Panel>
     );
@@ -373,7 +377,7 @@ function Detail({
   return (
     <Panel>
       <Heading>
-        Livrezon #{id} · {labels[o.stage]}
+        {tr("Livrezon #")}{id} · {tr(labels[o.stage] ?? "")}
       </Heading>
       {o.image ? <Photo uri={o.image} /> : null}
       <Line>{o.title}</Line>
@@ -381,48 +385,48 @@ function Detail({
         {o.address} {o.unit ? " · " + o.unit : ""}
       </Heading>
       <Line>
-        {o.doorstep ? "Depo devan pòt la otorize" : "Remiz an men"}{" "}
+        {o.doorstep ? tr("Depo devan pòt la otorize") : tr("Remiz an men")}{" "}
         {o.instructions || ""}
       </Line>
       {o.pin ? (
-        <Heading>Kòd ou se {o.pin}. Bay li lè w resevwa pakè a sèlman.</Heading>
+        <Heading>{tr("Kòd ou se")} {o.pin}{tr(". Bay li lè w resevwa pakè a sèlman.")}</Heading>
       ) : null}
       {o.delivered ? (
         <Line>
-          {when(o.delivered)} · {labels[o.place ?? ""]} {o.note}
+          {when(o.delivered)} · {tr(labels[o.place ?? ""] ?? "")} {o.note}
         </Line>
       ) : null}
-      {o.hidden ? <Line>Nimewo bilding nan pa t vizib.</Line> : null}
+      {o.hidden ? <Line>{tr("Nimewo bilding nan pa t vizib.")}</Line> : null}
       {Object.entries(o.photos).map(([k, url]) => (
         <React.Fragment key={k}>
-          <Line>{labels[k]}</Line>
+          <Line>{tr(labels[k] ?? "")}</Line>
           <Photo uri={url} />
         </React.Fragment>
       ))}
       {o.claim ? (
         <Line>
-          {labels[o.claim]} · {o.complaint} {o.review}
+          {tr(labels[o.claim] ?? "")} · {o.complaint} {o.review}
         </Line>
       ) : null}
       {o.paid ? (
-        <Line>Peman libere</Line>
+        <Line>{tr("Peman libere")}</Line>
       ) : o.decision === "yes" ? (
-        <Line>Konfimasyon final anrejistre. Peman an ap trete.</Line>
+        <Line>{tr("Konfimasyon final anrejistre. Peman an ap trete.")}</Line>
       ) : due && o.release ? (
-        <Line>Dat peman ki prevwa a se {when(o.release)}.</Line>
+        <Line>{tr("Dat peman ki prevwa a se")} {when(o.release)}.</Line>
       ) : null}
       {live && o.buyer && ["ready", "accepted"].includes(o.stage) ? (
         <>
           {button("Resevwa an men", () => D(false), false, !door)}
           {button("Mwen otorize depo devan pòt la", () => D(true), false, door)}
           <Field
-            hint="Nimewo pòt oswa apatman"
+            hint={tr("Nimewo pòt oswa apatman")}
             change={U}
             value={unit}
             limit={40}
           />
           <Field
-            hint="Enstriksyon livrezon"
+            hint={tr("Enstriksyon livrezon")}
             change={I}
             value={instructions}
             limit={320}
@@ -451,7 +455,7 @@ function Detail({
             : null}
           {retry ? (
             <>
-              <Line>Foto an atant. Kite ekran an ouvè.</Line>
+              <Line>{tr("Foto an atant. Kite ekran an ouvè.")}</Line>
               <Photo uri={"data:image/jpeg;base64," + retry.photo} />
               {button(
                 "Voye foto a ankò",
@@ -477,12 +481,12 @@ function Detail({
                     () => take("door"),
                     !!retry,
                   )}
-                  <Heading>Kote mwen depoze pakè a</Heading>
+                  <Heading>{tr("Kote mwen depoze pakè a")}</Heading>
                   {["front", "left", "right", "other"].map((k) =>
-                    button(labels[k]!, () => P(k), false, place === k),
+                    button(tr(labels[k] ?? ""), () => P(k), false, place === k),
                   )}
                   <Field
-                    hint="Presize kote a"
+                    hint={tr("Presize kote a")}
                     value={note}
                     change={N}
                     limit={200}
@@ -496,15 +500,14 @@ function Detail({
                 </>
               ) : (
                 <Field
-                  hint="Kòd 6 chif achtè a"
+                  hint={tr("Kòd 6 chif achtè a")}
                   value={pin}
                   change={K}
                   limit={6}
                 />
               )}
               <Line>
-                Si w bay pèmisyon, Flexa ap anrejistre pozisyon GPS la lè w
-                konfime livrezon an.
+                {tr("Si w bay pèmisyon, Flexa ap anrejistre pozisyon GPS la lè w konfime livrezon an.")}
               </Line>
               {button(
                 "Konfime livrezon an",
@@ -525,7 +528,7 @@ function Detail({
         <>
           {!o.rating ? (
             <>
-              <Heading>Èske w satisfè ak livrezon an?</Heading>
+              <Heading>{tr("Èske w satisfè ak livrezon an?")}</Heading>
               {[
                 "Pa satisfè ditou",
                 "Pa satisfè",
@@ -539,10 +542,9 @@ function Detail({
           ) : null}
           {o.follow ? (
             <>
-              <Heading>Èske w toujou satisfè ak kòmann sa a?</Heading>
+              <Heading>{tr("Èske w toujou satisfè ak kòmann sa a?")}</Heading>
               <Line>
-                Si w konfime, Flexa ap otorize peman {o.amount} {o.currency} pou
-                machann nan. Ou p ap ka mande retou nan app la apre sa.
+                {tr("Si w konfime, Flexa ap otorize peman")} {o.amount} {o.currency} {tr("pou machann nan. Ou p ap ka mande retou nan app la apre sa.")}
               </Line>
               {button(
                 sure ? "Konfime peman an epi fèmen retou" : "Wi, mwen satisfè",
@@ -555,12 +557,12 @@ function Detail({
               {button("Inyore", () => save("decision", { choice: "ignore" }))}
             </>
           ) : null}
-          <Heading>Rapòte yon pwoblèm</Heading>
+          <Heading>{tr("Rapòte yon pwoblèm")}</Heading>
           {button("Mwen poko resevwa kòmann nan", () =>
             R("Mwen poko resevwa kòmann nan."),
           )}
           <Field
-            hint="Eksplike pwoblèm nan"
+            hint={tr("Eksplike pwoblèm nan")}
             value={reason}
             change={R}
             limit={600}
@@ -577,9 +579,7 @@ function Detail({
       {o.buyer && o.doorstep && o.unit && (o.rating ?? 0) >= 4 && !o.claim ? (
         <>
           <Line>
-            Si w dakò, yon lòt machann k ap livre pou ou nan menm apatman an ka
-            wè foto pòt sa a ak tout sa ki vizib ladan l. Ou ka retire pèmisyon
-            an nenpòt lè.
+            {tr("Si w dakò, yon lòt machann k ap livre pou ou nan menm apatman an ka wè foto pòt sa a ak tout sa ki vizib ladan l. Ou ka retire pèmisyon an nenpòt lè.")}
           </Line>
           {button(
             o.shared ? "Sispann pataje foto a" : "Pataje foto pòt sa a",
@@ -599,12 +599,12 @@ function Detail({
                 Math.round(o.gps.accuracy) +
                 " m · " +
                 when(o.gps.time)
-              : "Pa gen pozisyon GPS pou depo sa a."}
+              : tr("Pa gen pozisyon GPS pou depo sa a.")}
           </Line>
           {!readOnly && o.claim === "open" ? (
             <>
               <Field
-                hint="Rezon desizyon an"
+                hint={tr("Rezon desizyon an")}
                 value={reason}
                 change={R}
                 limit={600}
@@ -629,6 +629,7 @@ function Detail({
   );
 }
 export function AdminHandoffs() {
+  const tr = useScreenText();
   const { token, user } = useAuth();
   const [items, set] = useState<
       { order_id: number; stage: string; claim?: string }[]
@@ -648,33 +649,33 @@ export function AdminHandoffs() {
         "/admin/handoffs?before=" + before,
       );
       set(before ? [...items, ...rows] : rows);
-      if (!rows.length) error("Pa gen lòt livrezon.");
+      if (!rows.length) error(tr("Pa gen lòt livrezon."));
     } catch (e) {
-      error("Lis la pa disponib.");
+      error(tr("Lis la pa disponib."));
     }
   }
   return (
     <Panel>
-      <Heading>Prèv livrezon machann yo</Heading>
-      <Button label="Chaje livrezon yo" on={() => void view()} />
+      <Heading>{tr("Prèv livrezon machann yo")}</Heading>
+      <Button label={tr("Chaje livrezon yo")} on={() => void view()} />
       {msg ? <Line>{msg}</Line> : null}
       {current ? (
         <>
-          <Button label="Fèmen detay yo" on={() => select(0)} />
+          <Button label={tr("Fèmen detay yo")} on={() => select(0)} />
           <Handoff admin id={current} refresh={() => void view()} />
         </>
       ) : (
         items.map((i) => (
           <Button
             key={i.order_id}
-            label={"#" + i.order_id + " · " + labels[i.claim || i.stage]}
+            label={"#" + i.order_id + " · " + tr(labels[i.claim || i.stage] ?? "")}
             on={() => select(i.order_id)}
           />
         ))
       )}
       {!current && items.length >= 50 ? (
         <Button
-          label="Montre plis"
+          label={tr("Montre plis")}
           on={() => void view(items[items.length - 1]!.order_id)}
         />
       ) : null}
@@ -682,6 +683,7 @@ export function AdminHandoffs() {
   );
 }
 export function HandoffInbox() {
+  const tr = useScreenText();
   const { token, user } = useAuth();
   const [id, show] = useState(0);
   useEffect(() => {
@@ -705,7 +707,7 @@ export function HandoffInbox() {
   if (!id || !token) return null;
   return (
     <Popup close={close}>
-      <Button label="Fèmen" on={close} />
+      <Button label={tr("Fèmen")} on={close} />
       <Handoff id={id} close={close} />
     </Popup>
   );

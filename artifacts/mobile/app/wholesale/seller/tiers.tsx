@@ -7,6 +7,7 @@ import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { fetchWholesaleProducts, formatMoney, type WholesaleProduct } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
+import { RetryError } from "@/components/RetryError";
 
 export default function VolumePricingScreen() {
   const { t } = useLanguage();
@@ -38,7 +39,7 @@ export default function VolumePricingScreen() {
         {loading ? (
           <ActivityIndicator color={T.accent} />
         ) : error ? (
-          <Text style={styles.error}>{error}</Text>
+          <RetryError message={error} onRetry={() => load()} />
         ) : rows.length === 0 ? (
           <Text style={styles.empty}>No products yet. Add volume tiers when creating or editing a product.</Text>
         ) : (

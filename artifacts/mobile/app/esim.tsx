@@ -8,15 +8,17 @@ import { useRouter } from "expo-router";
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function EsimDeferredScreen() {
+  const tr = useScreenText();
   const insets = useSafeAreaInsets();
   const router = useRouter();
 
   return (
     <View style={[styles.root, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 24 }]}>
       <View style={styles.topBar}>
-        <Pressable hitSlop={4} testID="auto-esim-c4076e92"
+        <Pressable accessibilityRole="button" accessibilityLabel={tr("Back")} hitSlop={4} testID="auto-esim-c4076e92"
           style={styles.back}
           onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
         >

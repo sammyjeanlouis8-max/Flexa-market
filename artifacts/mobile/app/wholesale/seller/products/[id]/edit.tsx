@@ -30,8 +30,10 @@ import {
 } from "@/lib/wholesaleApi";
 import { WHOLESALE_CATEGORIES, findWholesaleCategory } from "@/lib/wholesaleTaxonomy";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function EditProductScreen() {
+  const tr = useScreenText();
   const { t, lang } = useLanguage();
   const copy = catalogText(lang);
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -212,7 +214,7 @@ export default function EditProductScreen() {
                   <Feather name="video" size={18} color={T.white} />
                 </View>
               ))}
-              <Pressable testID="auto-edit-639a3aa2" style={styles.add} onPress={() => void pickVideo()}>
+              <Pressable accessibilityRole="button" accessibilityLabel={tr("Add video")} testID="auto-edit-639a3aa2" style={styles.add} onPress={() => void pickVideo()}>
                 <Feather name="video" size={18} color={T.forest} />
               </Pressable>
             </View>

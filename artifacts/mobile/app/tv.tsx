@@ -27,6 +27,7 @@ import { reportContent } from "@/lib/engagementApi";
 import { resolveMediaUrl } from "@/lib/mediaUrl";
 import { isFlexaTvEnabled } from "@/lib/flexaTvLaunch";
 import { apiRequest, formatWhen } from "@/lib/request";
+import { useScreenText } from "@/hooks/useScreenText";
 
 type Program = {
   id: number;
@@ -74,6 +75,7 @@ function thumbUri(p: Program): string | undefined {
 }
 
 export default function TvScreen() {
+  const tr = useScreenText();
   const router = useRouter();
   const { t } = useLanguage();
   const insets = useSafeAreaInsets();
@@ -325,10 +327,10 @@ export default function TvScreen() {
                     </Text>
                   </View>
                 </Pressable>
-                <Pressable testID={`tv-report-${item.id}`} onPress={() => reportProgram(item)} hitSlop={8}>
+                <Pressable accessibilityRole="button" accessibilityLabel={tr("Report")} testID={`tv-report-${item.id}`} onPress={() => reportProgram(item)} hitSlop={8}>
                   <Feather name="flag" size={18} color="#DC2626" />
                 </Pressable>
-                <Pressable onPress={() => void play(item)} hitSlop={8} disabled={!canPlay}>
+                <Pressable accessibilityRole="button" accessibilityLabel={tr("Play")} onPress={() => void play(item)} hitSlop={8} disabled={!canPlay}>
                   <Feather name="play-circle" size={24} color={canPlay ? colors.flexaGreen : "#CBD5E1"} />
                 </Pressable>
               </View>
@@ -343,7 +345,7 @@ export default function TvScreen() {
             <Text style={styles.playerTitle} numberOfLines={1}>
               {playing.title}
             </Text>
-            <Pressable testID="tv-player-close" onPress={stopPlayback} hitSlop={10}>
+            <Pressable accessibilityRole="button" accessibilityLabel={tr("Close")} testID="tv-player-close" onPress={stopPlayback} hitSlop={10}>
               <Feather name="x" size={22} color="#F8FAFC" />
             </Pressable>
           </View>

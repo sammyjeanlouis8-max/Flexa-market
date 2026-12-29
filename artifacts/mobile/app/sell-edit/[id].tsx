@@ -14,6 +14,7 @@ import { useMarketplace } from "@/context/MarketplaceContext";
 import { fetchCategories, fetchListing } from "@/lib/api";
 import { listingDetailCountryParam } from "@/lib/listingDetailCountry";
 import { updateListing, type CreateListingInput } from "@/lib/sellerListingsApi";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const FOREST = "#146C43";
 const FOREST_DARK = "#0F5434";
@@ -34,6 +35,7 @@ function completionPercent(v: ListingEditorValues): number {
 }
 
 export default function SellEditScreen() {
+  const tr = useScreenText();
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -106,7 +108,7 @@ export default function SellEditScreen() {
           setProgress(completionPercent(values));
         }
       } catch (e) {
-        if (!cancelled) setError(e instanceof Error ? e.message : "Could not load listing");
+        if (!cancelled) setError(e instanceof Error ? e.message : tr("Could not load listing"));
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -121,11 +123,11 @@ export default function SellEditScreen() {
     setBusy(true);
     try {
       await updateListing(id, payload, { token });
-      Alert.alert("Saved", "Listing updated.", [
-        { text: "OK", onPress: () => router.replace("/my-listings") },
+      Alert.alert(tr("Saved"), tr("Listing updated."), [
+        { text: tr("OK"), onPress: () => router.replace("/my-listings") },
       ]);
     } catch (e) {
-      Alert.alert("Update failed", e instanceof Error ? e.message : "Try again");
+      Alert.alert(tr("Update failed"), e instanceof Error ? e.message : tr("Try again"));
     } finally {
       setBusy(false);
     }
@@ -155,7 +157,7 @@ export default function SellEditScreen() {
         style={[styles.header, { paddingTop: insets.top + 6 }]}
       >
         <View style={styles.navRow}>
-          <Pressable
+          <Pressable accessibilityRole="button" accessibilityLabel={tr("Back")}
             testID="sell-edit-back"
             style={styles.backBtn}
             onPress={handleBack}
@@ -164,9 +166,9 @@ export default function SellEditScreen() {
             <Feather name="arrow-left" size={22} color="#fff" />
           </Pressable>
           <View style={styles.titleBlock}>
-            <Text style={styles.eyebrow}>Seller hub</Text>
-            <Text style={styles.title}>Edit listing</Text>
-            <Text style={styles.subtitle}>Update photos, pricing, and visibility.</Text>
+            <Text style={styles.eyebrow}>{tr("Seller hub")}</Text>
+            <Text style={styles.title}>{tr("Edit listing")}</Text>
+            <Text style={styles.subtitle}>{tr("Update photos, pricing, and visibility.")}</Text>
           </View>
           <View style={styles.progressBadge}>
             <Text style={styles.progressBadgeText}>{progress}%</Text>
@@ -197,12 +199,12 @@ export default function SellEditScreen() {
       {loading ? (
         <View style={styles.center}>
           <ActivityIndicator color={FOREST} />
-          <Text style={styles.loadingHint}>Loading listing…</Text>
+          <Text style={styles.loadingHint}>{tr("Loading listing…")}</Text>
         </View>
       ) : error || !initial ? (
         <View style={styles.center}>
           <Feather name="alert-circle" size={28} color="#B91C1C" />
-          <Text style={styles.error}>{error || "Listing not found"}</Text>
+          <Text style={styles.error}>{error || tr("Listing not found")}</Text>
         </View>
       ) : (
         <ListingEditor

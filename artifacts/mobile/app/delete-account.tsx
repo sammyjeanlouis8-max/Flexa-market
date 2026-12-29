@@ -25,6 +25,7 @@ import { apiRequest } from "@/lib/request";
 
 import { manageSubscriptionUrl } from "@/lib/revenueCat";
 import { useLanguage } from "@/context/LanguageContext";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const billing = {
   ht: ["Efase kont lan pa anile abònman ou. Apple oswa Google Play ap kontinye faktire w si w pa anile l nan magazen kote w te achte l la.", "Jere abònman mwen"],
@@ -39,6 +40,7 @@ const MINT = "#ECFDF5";
 const REMOVED_ITEMS = ["Profile & photos", "Listings visibility", "Notifications", "Login access"];
 
 export default function DeleteAccountScreen() {
+  const tr = useScreenText();
   const router = useRouter();
   const { lang } = useLanguage();
   const [notice, manage] = billing[lang as keyof typeof billing] ?? billing.en;
@@ -55,20 +57,22 @@ export default function DeleteAccountScreen() {
 
   const submit = () => {
     if (confirm.trim().toUpperCase() !== "DELETE") {
-      setError('Type DELETE to confirm');
+      setError(tr("Type DELETE to confirm"));
       return;
     }
     if (!password.trim()) {
-      setError("Password is required");
+      setError(tr("Password is required"));
       return;
     }
     Alert.alert(
-      "Delete account permanently?",
-      notice + "\n\nSome payment and verification records may be retained for legal or fraud prevention purposes.",
+      tr("Delete account permanently?"),
+      notice + `
+
+${tr("Some payment and verification records may be retained for legal or fraud prevention purposes.")}`,
       [
-        { text: "Cancel", style: "cancel" },
+        { text: tr("Cancel"), style: "cancel" },
         {
-          text: "Delete",
+          text: tr("Delete"),
           style: "destructive",
           onPress: async () => {
             if (!token) return;
@@ -81,10 +85,10 @@ export default function DeleteAccountScreen() {
                 body: { password },
               });
               await logout();
-              Alert.alert("Account deleted", "Your account has been removed.");
+              Alert.alert(tr("Account deleted"), tr("Your account has been removed."));
               router.replace("/");
             } catch (e) {
-              setError(e instanceof Error ? e.message : "Deletion failed");
+              setError(e instanceof Error ? e.message : tr("Deletion failed"));
             } finally {
               setBusy(false);
             }
@@ -99,7 +103,7 @@ export default function DeleteAccountScreen() {
       style={styles.root}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
-      <AppHeader title="Delete account" showBack showCart={false} />
+      <AppHeader title={tr("Delete account")} showBack showCart={false} />
       <ScrollView
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 24 }]}
@@ -114,19 +118,18 @@ export default function DeleteAccountScreen() {
           <View style={styles.heroIcon}>
             <Feather name="alert-triangle" size={28} color="#FEF2F2" />
           </View>
-          <Text style={styles.heroEyebrow}>Permanent action</Text>
+          <Text style={styles.heroEyebrow}>{tr("Permanent action")}</Text>
           <Text style={styles.heroTitle}>
-            Account deletion is permanent. Listings and messages become inaccessible. Promo credits
-            are not refundable.
+            {tr("Account deletion is permanent. Listings and messages become inaccessible. Promo credits are not refundable.")}
           </Text>
           <View style={styles.heroPill}>
             <Feather name="info" size={13} color="#7F1D1D" />
-            <Text style={styles.heroPillText}>Cannot be undone</Text>
+            <Text style={styles.heroPillText}>{tr("Cannot be undone")}</Text>
           </View>
         </LinearGradient>
 
         <View style={styles.infoCard}>
-          <Text style={styles.section}>What gets removed</Text>
+          <Text style={styles.section}>{tr("What gets removed")}</Text>
           {REMOVED_ITEMS.map((t) => (
             <View key={t} style={styles.bulletRow}>
               <Feather name="x-circle" size={14} color="#DC2626" />
@@ -144,8 +147,8 @@ export default function DeleteAccountScreen() {
           </Pressable>
         </View>
         <View style={styles.confirmCard}>
-          <Text style={styles.section}>Confirm deletion</Text>
-          <Text style={styles.label}>Type DELETE</Text>
+          <Text style={styles.section}>{tr("Confirm deletion")}</Text>
+          <Text style={styles.label}>{tr("Type DELETE")}</Text>
           <TextInput
             style={styles.input}
             value={confirm}
@@ -154,13 +157,13 @@ export default function DeleteAccountScreen() {
             placeholder="DELETE"
             placeholderTextColor="#94A3B8"
           />
-          <Text style={styles.label}>Password</Text>
+          <Text style={styles.label}>{tr("Password")}</Text>
           <TextInput
             style={styles.input}
             value={password}
             onChangeText={setPassword}
             secureTextEntry
-            placeholder="Current password"
+            placeholder={tr("Current password")}
             placeholderTextColor="#94A3B8"
           />
           <Pressable
@@ -168,7 +171,7 @@ export default function DeleteAccountScreen() {
             onPress={() => router.push("/auth/forgot-password" as any)}
             style={{ marginTop: 8 }}
           >
-            <Text style={[styles.link, { color: FOREST_DARK }]}>Forgot password?</Text>
+            <Text style={[styles.link, { color: FOREST_DARK }]}>{tr("Forgot password?")}</Text>
           </Pressable>
           {error ? (
             <View style={styles.errCard}>
@@ -183,13 +186,13 @@ export default function DeleteAccountScreen() {
             disabled={busy}
           >
             <Feather name="trash-2" size={18} color="#fff" />
-            <Text style={styles.btnText}>{busy ? "Deleting…" : "Delete my account"}</Text>
+            <Text style={styles.btnText}>{busy ? tr("Deleting…") : tr("Delete my account")}</Text>
           </Pressable>
         </View>
 
         <Pressable testID="auto-delete-account-4927e75d" style={styles.supportLink} onPress={() => router.push("/support")}>
           <Feather name="help-circle" size={16} color={FOREST_DARK} />
-          <Text style={styles.link}>Need help? Contact support</Text>
+          <Text style={styles.link}>{tr("Need help? Contact support")}</Text>
         </Pressable>
       </ScrollView>
     </KeyboardAvoidingView>

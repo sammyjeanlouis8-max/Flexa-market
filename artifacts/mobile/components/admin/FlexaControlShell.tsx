@@ -12,6 +12,7 @@ import { isGlobalCountryAdmin } from "@/lib/adminCountryAccess";
 import { COUNTRY_FLAGS } from "@/lib/countries";
 import { ControlSheet, useControlUI } from "./ControlUI";
 import colors from "@/constants/colors";
+import { useScreenText } from "@/hooks/useScreenText";
 
 function GateState({
   title,
@@ -47,6 +48,7 @@ export function FlexaControlShell({
   children: ReactNode;
   activeTab?: (typeof BOTTOM_TABS)[number]["id"];
 }) {
+  const tr = useScreenText();
   const router = useRouter();
   const { t } = useLanguage();
   const pathname = usePathname();
@@ -104,7 +106,7 @@ export function FlexaControlShell({
     return (
       <View style={[styles.root, { paddingTop: insets.top }]}>
         <View style={styles.header}>
-          <Pressable onPress={() => router.back()} hitSlop={2} style={styles.iconBtn}>
+          <Pressable accessibilityRole="button" accessibilityLabel={tr("Back")} onPress={() => router.back()} hitSlop={2} style={styles.iconBtn}>
             <Feather name="arrow-left" size={22} color="#fff" />
           </Pressable>
           <View style={{ flex: 1 }}>
@@ -126,7 +128,7 @@ export function FlexaControlShell({
     return (
       <View style={[styles.root, { paddingTop: insets.top }]}>
         <View style={styles.header}>
-          <Pressable onPress={() => router.back()} hitSlop={2} style={styles.iconBtn}>
+          <Pressable accessibilityRole="button" accessibilityLabel={tr("Back")} onPress={() => router.back()} hitSlop={2} style={styles.iconBtn}>
             <Feather name="arrow-left" size={22} color="#fff" />
           </Pressable>
           <View style={{ flex: 1 }}>
@@ -148,7 +150,7 @@ export function FlexaControlShell({
     return (
       <View style={[styles.root, { paddingTop: insets.top }]}>
         <View style={styles.header}>
-          <Pressable onPress={() => router.back()} hitSlop={2} style={styles.iconBtn}>
+          <Pressable accessibilityRole="button" accessibilityLabel={tr("Back")} onPress={() => router.back()} hitSlop={2} style={styles.iconBtn}>
             <Feather name="arrow-left" size={22} color="#fff" />
           </Pressable>
           <View style={{ flex: 1 }}>

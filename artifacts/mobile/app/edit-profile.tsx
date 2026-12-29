@@ -27,8 +27,10 @@ import {
   updateUserProfile,
   uploadAvatarImage,
 } from "@/lib/profileApi";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function EditProfileScreen() {
+  const tr = useScreenText();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const params = useLocalSearchParams<{ verifyPhone?: string }>();
@@ -246,7 +248,7 @@ export default function EditProfileScreen() {
         contentContainerStyle={[styles.scrollPad, { paddingBottom: insets.bottom + 32 }]}
         keyboardShouldPersistTaps="handled"
       >
-        <Pressable testID="auto-edit-profile-10a4a738" style={styles.avatarWrap} onPress={() => void onPickAvatar()}>
+        <Pressable accessibilityRole="button" accessibilityLabel={tr("Add photo")} testID="auto-edit-profile-10a4a738" style={styles.avatarWrap} onPress={() => void onPickAvatar()}>
           {avatar ? (
             <Image source={{ uri: avatar }} style={styles.avatar} contentFit="cover" />
           ) : (

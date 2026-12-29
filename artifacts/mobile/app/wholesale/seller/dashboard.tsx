@@ -14,6 +14,7 @@ import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { fetchSellerStats, type WholesaleSellerStats } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
+import { RetryError } from "@/components/RetryError";
 
 export default function WholesaleSellerDashboardScreen() {
   const { t } = useLanguage();
@@ -52,7 +53,7 @@ export default function WholesaleSellerDashboardScreen() {
           </View>
         ) : error ? (
           <View style={styles.errorCard}>
-            <Text style={styles.error}>{error}</Text>
+            <RetryError message={error} onRetry={() => load()} />
           </View>
         ) : stats ? (
           <>

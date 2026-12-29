@@ -25,6 +25,7 @@ import {
   postListingComment,
   type PromoComment,
 } from "@/lib/videosApi";
+import { useScreenText } from "@/hooks/useScreenText";
 
 type Props = {
   visible: boolean;
@@ -50,6 +51,7 @@ export default function PromoVideoCommentsSheet({
   onRequireAuth,
   variant = "promo",
 }: Props) {
+  const tr = useScreenText();
   const insets = useSafeAreaInsets();
   const { t } = useLanguage();
   const listing = variant === "listing";
@@ -238,7 +240,7 @@ export default function PromoVideoCommentsSheet({
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <View style={styles.root}>
-        <Pressable style={listing ? styles.backdropListing : styles.backdrop} onPress={onClose} />
+        <Pressable accessibilityRole="button" accessibilityLabel={tr("Close")} style={listing ? styles.backdropListing : styles.backdrop} onPress={onClose} />
         <KeyboardAvoidingView
           behavior={Platform.OS === "ios" ? "padding" : undefined}
           style={[
@@ -295,7 +297,7 @@ export default function PromoVideoCommentsSheet({
               <Text style={styles.replyText} numberOfLines={1}>
                 {t("pvReply")} @{replyTo.userName}
               </Text>
-              <Pressable onPress={() => setReplyTo(null)} hitSlop={8}>
+              <Pressable accessibilityRole="button" accessibilityLabel={tr("Close")} onPress={() => setReplyTo(null)} hitSlop={8}>
                 <Feather name="x" size={16} color="#64748B" />
               </Pressable>
             </View>

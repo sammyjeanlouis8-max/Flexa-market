@@ -19,6 +19,7 @@ import { AppHeader } from "@/components/shell/AppHeader";
 import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
 import { apiRequest, money } from "@/lib/request";
+import { useScreenText } from "@/hooks/useScreenText";
 
 type Job = {
   id: number;
@@ -53,6 +54,7 @@ const NEXT_LABEL: Record<string, string> = {
 };
 
 export default function DriverJobDetailScreen() {
+  const tr = useScreenText();
   const { id: idParam } = useLocalSearchParams<{ id: string }>();
   const id = Number(idParam);
   const router = useRouter();
@@ -72,7 +74,7 @@ export default function DriverJobDetailScreen() {
       setJob(d as Job);
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not load delivery");
+      setError(e instanceof Error ? e.message : tr("Could not load delivery"));
     }
   }, [token, id]);
 
@@ -99,7 +101,7 @@ export default function DriverJobDetailScreen() {
       });
       await load();
     } catch (e) {
-      Alert.alert("Update failed", e instanceof Error ? e.message : "Try again");
+      Alert.alert(tr("Update failed"), e instanceof Error ? e.message : tr("Try again"));
     } finally {
       setBusy(false);
     }
@@ -114,8 +116,8 @@ export default function DriverJobDetailScreen() {
         method: "POST",
         body: { code: pin.trim() },
       });
-      Alert.alert("Delivery confirmed", "PIN accepted. Order marked delivered.", [
-        { text: "OK", onPress: () => router.replace("/driver-dashboard") },
+      Alert.alert(tr("Delivery confirmed"), tr("PIN accepted. Order marked delivered."), [
+        { text: tr("OK"), onPress: () => router.replace("/driver-dashboard") },
       ]);
     } catch (e) {
       // Backend may 500 after success — reload to confirm
@@ -124,7 +126,7 @@ export default function DriverJobDetailScreen() {
         router.replace("/driver-dashboard");
         return;
       }
-      Alert.alert("Invalid PIN", e instanceof Error ? e.message : "Check the buyer PIN");
+      Alert.alert(tr("Invalid PIN"), e instanceof Error ? e.message : tr("Check the buyer PIN"));
     } finally {
       setBusy(false);
     }
@@ -133,7 +135,7 @@ export default function DriverJobDetailScreen() {
   if (!job && !error) {
     return (
       <View style={styles.root}>
-        <AppHeader title="Delivery details" showBack />
+        <AppHeader title={tr("Delivery details")} showBack />
         <View style={styles.center}>
           <ActivityIndicator color={colors.flexaGreen} />
         </View>
@@ -144,11 +146,11 @@ export default function DriverJobDetailScreen() {
   if (error && !job) {
     return (
       <View style={styles.root}>
-        <AppHeader title="Delivery details" showBack />
+        <AppHeader title={tr("Delivery details")} showBack />
         <View style={styles.center}>
           <Text style={styles.err}>{error}</Text>
           <Pressable testID="auto-id-7b6d0ca1" style={styles.btn} onPress={() => router.back()}>
-            <Text style={styles.btnText}>Back</Text>
+            <Text style={styles.btnText}>{tr("Back")}</Text>
           </Pressable>
         </View>
       </View>
@@ -161,34 +163,34 @@ export default function DriverJobDetailScreen() {
 
   return (
     <View style={styles.root} testID="driver-job-detail">
-      <AppHeader title="Delivery details" showBack />
+      <AppHeader title={tr("Delivery details")} showBack />
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         <View style={styles.card}>
           <Text style={styles.status}>{job!.status.replace(/_/g, " ")}</Text>
-          <Text style={styles.title}>{job!.listingTitle || `Delivery #${job!.id}`}</Text>
-          {job!.orderRef ? <Text style={styles.meta}>Order {job!.orderRef}</Text> : null}
+          <Text style={styles.title}>{job!.listingTitle || tr("Delivery #{0}", job!.id)}</Text>
+          {job!.orderRef ? <Text style={styles.meta}>{tr("Order")} {job!.orderRef}</Text> : null}
           {job!.driverEarnings != null ? (
-            <Text style={styles.pay}>Earn {money(job!.driverEarnings)}</Text>
+            <Text style={styles.pay}>{tr("Earn")} {money(job!.driverEarnings)}</Text>
           ) : null}
         </View>
 
         <View style={styles.card}>
-          <Text style={styles.label}>Pickup</Text>
+          <Text style={styles.label}>{tr("Pickup")}</Text>
           <Text style={styles.route}>
             {[job!.pickupAddress, job!.pickupCity].filter(Boolean).join(", ") || "—"}
           </Text>
-          <Text style={[styles.label, { marginTop: 12 }]}>Drop-off</Text>
+          <Text style={[styles.label, { marginTop: 12 }]}>{tr("Drop-off")}</Text>
           <Text style={styles.route}>
             {[job!.deliveryAddress, job!.deliveryCity].filter(Boolean).join(", ") || "—"}
           </Text>
           {job!.sellerNote ? (
             <>
-              <Text style={[styles.label, { marginTop: 12 }]}>Seller note</Text>
+              <Text style={[styles.label, { marginTop: 12 }]}>{tr("Seller note")}</Text>
               <Text style={styles.meta}>{job!.sellerNote}</Text>
             </>
           ) : null}
-          {job!.buyerName ? <Text style={styles.meta}>Buyer: {job!.buyerName}</Text> : null}
-          {job!.sellerName ? <Text style={styles.meta}>Seller: {job!.sellerName}</Text> : null}
+          {job!.buyerName ? <Text style={styles.meta}>{tr("Buyer:")} {job!.buyerName}</Text> : null}
+          {job!.sellerName ? <Text style={styles.meta}>{tr("Seller:")} {job!.sellerName}</Text> : null}
         </View>
 
         {canAdvance && nextLabel && job!.status !== "arrived" && job!.status !== "delivered" ? (
@@ -198,17 +200,16 @@ export default function DriverJobDetailScreen() {
             onPress={() => void advance()}
             testID="driver-job-advance"
           >
-            <Text style={styles.btnText}>{busy ? "Updating…" : nextLabel}</Text>
+            <Text style={styles.btnText}>{busy ? tr("Updating…") : nextLabel}</Text>
           </Pressable>
         ) : null}
 
         {(showPin || job!.status === "arrived") && job!.status !== "delivered" ? (
           <View style={styles.pinCard} testID="driver-job-pin-panel">
             <Feather name="lock" size={18} color={colors.flexaOrange} />
-            <Text style={styles.pinTitle}>Enter customer delivery PIN</Text>
+            <Text style={styles.pinTitle}>{tr("Enter customer delivery PIN")}</Text>
             <Text style={styles.meta}>
-              Hand the package to the customer, then enter their Haiti delivery PIN. No doorstep
-              photo required.
+              {tr("Hand the package to the customer, then enter their Haiti delivery PIN. No doorstep photo required.")}
             </Text>
             <TextInput
               style={styles.pinInput}
@@ -227,7 +228,7 @@ export default function DriverJobDetailScreen() {
               onPress={() => void verifyPin()}
               testID="delivery-pin-confirm"
             >
-              <Text style={styles.btnText}>{busy ? "Confirming…" : "Confirm delivery"}</Text>
+              <Text style={styles.btnText}>{busy ? tr("Confirming…") : tr("Confirm delivery")}</Text>
             </Pressable>
           </View>
         ) : null}
@@ -235,7 +236,7 @@ export default function DriverJobDetailScreen() {
         {job!.status === "delivered" ? (
           <View style={styles.done}>
             <Feather name="check-circle" size={28} color="#16A34A" />
-            <Text style={styles.doneText}>Delivered</Text>
+            <Text style={styles.doneText}>{tr("Delivered")}</Text>
           </View>
         ) : null}
       </ScrollView>

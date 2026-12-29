@@ -7,6 +7,7 @@ import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { fetchCompare, formatMoney, removeCompare, type WholesaleProduct } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
+import { RetryError } from "@/components/RetryError";
 
 export default function CompareProductsScreen() {
   const { t } = useLanguage();
@@ -43,7 +44,7 @@ export default function CompareProductsScreen() {
         {loading ? (
           <ActivityIndicator color={T.accent} />
         ) : error ? (
-          <Text style={styles.error}>{error}</Text>
+          <RetryError message={error} onRetry={() => load()} />
         ) : products.length === 0 ? (
           <Text style={styles.empty}>Add products to compare from a product detail page.</Text>
         ) : (

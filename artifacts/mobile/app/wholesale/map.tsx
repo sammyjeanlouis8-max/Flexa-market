@@ -20,9 +20,12 @@ import {
   type WholesaleWarehouse,
 } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
+import { useScreenText } from "@/hooks/useScreenText";
+import { RetryError } from "@/components/RetryError";
 
 /** Native depot map surface — GPS list + system Maps deep links (no WebView). */
 export default function WholesaleMapScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token, user } = useAuth();
   const { country: marketCountry } = useMarketplace();
@@ -117,7 +120,7 @@ export default function WholesaleMapScreen() {
         {loading ? (
           <ActivityIndicator color={T.accent} />
         ) : error ? (
-          <Text style={styles.error}>{error}</Text>
+          <RetryError message={error} onRetry={() => load()} />
         ) : rows.length === 0 ? (
           <Text style={styles.empty}>
             No verified warehouses in {country || "your country"} yet.
@@ -145,7 +148,7 @@ export default function WholesaleMapScreen() {
                           ? 50
                           : ((bounds.maxLat - w.latitude) / (bounds.maxLat - bounds.minLat)) * 100;
                       return (
-                        <Pressable
+                        <Pressable accessibilityRole="button" accessibilityLabel={tr("Open map")}
                           testID="auto-map-6a5ba65b"
                           key={w.id}
                           style={[

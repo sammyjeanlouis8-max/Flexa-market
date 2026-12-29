@@ -4,6 +4,7 @@ import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useGigFavorites } from "@/components/services/GigFavorites";
 import { useLanguage } from "@/context/LanguageContext";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const C = {
   green: "#00583B",
@@ -63,6 +64,7 @@ export function ServicesFeedCard({
   onDelete,
   testID,
 }: ServicesFeedCardProps) {
+  const tr = useScreenText();
   const hasOwnerActions = !!(onEdit || onDelete || onMenu);
   const { t } = useLanguage();
   const { favorites, toggleFavorite } = useGigFavorites();
@@ -156,7 +158,7 @@ export function ServicesFeedCard({
                 </Pressable>
               ) : null}
               {onMenu && !onEdit && !onDelete ? (
-                <Pressable
+                <Pressable accessibilityRole="button" accessibilityLabel={tr("More options")}
                   onPress={(e) => {
                     e.stopPropagation?.();
                     onMenu();
@@ -201,7 +203,7 @@ export function ServicesFeedCard({
               </Pressable>
             ) : null}
             {onMenu && !onEdit && !onDelete ? (
-              <Pressable
+              <Pressable accessibilityRole="button" accessibilityLabel={tr("More options")}
                 onPress={(e) => {
                   e.stopPropagation?.();
                   onMenu();

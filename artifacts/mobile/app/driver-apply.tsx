@@ -21,6 +21,8 @@ import { AppHeader } from "@/components/shell/AppHeader";
 import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
 import { apiRequest } from "@/lib/request";
+import { useScreenText } from "@/hooks/useScreenText";
+import { RetryError } from "@/components/RetryError";
 
 const FOREST = "#146C43";
 const FOREST_DARK = "#0F5434";
@@ -72,6 +74,7 @@ function communesFor(zones: ZonesPayload | null, department: string): string[] {
 }
 
 export default function DriverApplyScreen() {
+  const tr = useScreenText();
   const router = useRouter();
   const { token, user, isLoading: authLoading } = useAuth();
   const [loading, setLoading] = useState(true);
@@ -179,7 +182,7 @@ export default function DriverApplyScreen() {
       }
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not load application");
+      setError(e instanceof Error ? e.message : tr("Could not load application"));
     } finally {
       setLoading(false);
     }
@@ -227,10 +230,10 @@ export default function DriverApplyScreen() {
       });
       if (res.applicationId) setApplicationId(res.applicationId);
       if (res.application?.status) setStatus(res.application.status);
-      Alert.alert("Draft saved");
+      Alert.alert(tr("Draft saved"));
       await load();
     } catch (e) {
-      Alert.alert("Save failed", e instanceof Error ? e.message : "Try again");
+      Alert.alert(tr("Save failed"), e instanceof Error ? e.message : tr("Try again"));
     } finally {
       setBusy(false);
     }
@@ -239,15 +242,15 @@ export default function DriverApplyScreen() {
   const submit = async () => {
     if (!token) return;
     if (!form.firstName.trim() || !(form.callPhone || form.whatsappNumber)) {
-      Alert.alert("Missing fields", "First name and phone are required.");
+      Alert.alert(tr("Missing fields"), tr("First name and phone are required."));
       return;
     }
     if (!form.residentialDepartment || !form.residentialCommune) {
-      Alert.alert("Residence required", "Select your residential department and commune.");
+      Alert.alert(tr("Residence required"), tr("Select your residential department and commune."));
       return;
     }
     if (!form.workDepartment || form.workCommunes.length === 0) {
-      Alert.alert("Work zones required", "Select a work department and at least one commune.");
+      Alert.alert(tr("Work zones required"), tr("Select a work department and at least one commune."));
       return;
     }
     setBusy(true);
@@ -259,10 +262,10 @@ export default function DriverApplyScreen() {
       });
       if (res.applicationId) setApplicationId(res.applicationId);
       if (res.application?.status) setStatus(res.application.status);
-      Alert.alert("Submitted", "Your driver application is under review.");
+      Alert.alert(tr("Submitted"), tr("Your driver application is under review."));
       await load();
     } catch (e) {
-      Alert.alert("Submit failed", e instanceof Error ? e.message : "Try again");
+      Alert.alert(tr("Submit failed"), e instanceof Error ? e.message : tr("Try again"));
     } finally {
       setBusy(false);
     }
@@ -271,11 +274,11 @@ export default function DriverApplyScreen() {
   const locked = status === "pending" || status === "approved";
 
   const stepLabel = !status
-    ? "Step 1 · Application"
+    ? tr("Step 1 · Application")
     : status === "draft"
-      ? "Draft saved"
+      ? tr("Draft saved")
       : status === "pending"
-        ? "Under review"
+        ? tr("Under review")
         : status === "approved"
           ? "Approved"
           : `Status · ${status}`;
@@ -300,14 +303,14 @@ export default function DriverApplyScreen() {
 
   return (
     <View style={styles.root}>
-      <AppHeader title="Apply as driver" showBack />
+      <AppHeader title={tr("Apply as driver")} showBack />
       {loading ? (
         <View style={styles.center}>
           <ActivityIndicator color={colors.flexaGreen} />
         </View>
       ) : (
         <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
-          {error ? <Text style={styles.err}>{error}</Text> : null}
+          {error ? <RetryError message={error} onRetry={() => load()} /> : null}
 
           <LinearGradient
             colors={[FOREST, FOREST_DARK]}
@@ -316,10 +319,10 @@ export default function DriverApplyScreen() {
             style={styles.hero}
           >
             <Text style={styles.heroEyebrow}>LIVREZÒN · DRIVER</Text>
-            <Text style={styles.heroTitle}>Apply as driver</Text>
+            <Text style={styles.heroTitle}>{tr("Apply as driver")}</Text>
             <Text style={styles.heroSub}>{stepLabel}</Text>
             {applicationId ? (
-              <Text style={styles.heroId}>ID {applicationId}</Text>
+              <Text style={styles.heroId}>{tr("ID")} {applicationId}</Text>
             ) : null}
             {adminNote ? <Text style={styles.heroNote}>{adminNote}</Text> : null}
             {status === "approved" ? (
@@ -328,7 +331,7 @@ export default function DriverApplyScreen() {
                 style={styles.heroBtn}
                 onPress={() => router.push("/driver-dashboard")}
               >
-                <Text style={styles.heroBtnText}>Open driver dashboard</Text>
+                <Text style={styles.heroBtnText}>{tr("Open driver dashboard")}</Text>
                 <Feather name="arrow-right" size={16} color={FOREST_DARK} />
               </Pressable>
             ) : null}
@@ -337,16 +340,16 @@ export default function DriverApplyScreen() {
           <View style={styles.sectionCard}>
             <View style={styles.sectionHead}>
               <Feather name="user" size={16} color={FOREST} />
-              <Text style={styles.sectionTitle}>Personal</Text>
+              <Text style={styles.sectionTitle}>{tr("Personal")}</Text>
             </View>
-            <Text style={styles.label}>First name</Text>
+            <Text style={styles.label}>{tr("First name")}</Text>
             <TextInput
               style={styles.input}
               editable={!locked}
               value={form.firstName}
               onChangeText={(v) => set("firstName", v)}
             />
-            <Text style={styles.label}>Last name</Text>
+            <Text style={styles.label}>{tr("Last name")}</Text>
             <TextInput
               style={styles.input}
               editable={!locked}
@@ -358,9 +361,9 @@ export default function DriverApplyScreen() {
           <View style={styles.sectionCard}>
             <View style={styles.sectionHead}>
               <Feather name="map-pin" size={16} color={FOREST} />
-              <Text style={styles.sectionTitle}>Residence & work zones</Text>
+              <Text style={styles.sectionTitle}>{tr("Residence & work zones")}</Text>
             </View>
-            <Text style={styles.label}>Residential department</Text>
+            <Text style={styles.label}>{tr("Residential department")}</Text>
             <Pressable
               testID="auto-driver-apply-58842271"
               style={styles.select}
@@ -368,12 +371,12 @@ export default function DriverApplyScreen() {
               onPress={() => setPicker("residentialDept")}
             >
               <Text style={styles.selectText}>
-                {form.residentialDepartment || "Select department"}
+                {form.residentialDepartment || tr("Select department")}
               </Text>
               <Feather name="chevron-down" size={18} color="#64748B" />
             </Pressable>
 
-            <Text style={styles.label}>Residential commune</Text>
+            <Text style={styles.label}>{tr("Residential commune")}</Text>
             <Pressable
               testID="auto-driver-apply-c2edc4c6"
               style={styles.select}
@@ -381,25 +384,25 @@ export default function DriverApplyScreen() {
               onPress={() => setPicker("residentialCommune")}
             >
               <Text style={styles.selectText}>
-                {form.residentialCommune || "Select commune"}
+                {form.residentialCommune || tr("Select commune")}
               </Text>
               <Feather name="chevron-down" size={18} color="#64748B" />
             </Pressable>
 
-            <Text style={styles.label}>Work department</Text>
+            <Text style={styles.label}>{tr("Work department")}</Text>
             <Pressable
               testID="auto-driver-apply-ade0265b"
               style={styles.select}
               disabled={locked}
               onPress={() => setPicker("workDept")}
             >
-              <Text style={styles.selectText}>{form.workDepartment || "Select department"}</Text>
+              <Text style={styles.selectText}>{form.workDepartment || tr("Select department")}</Text>
               <Feather name="chevron-down" size={18} color="#64748B" />
             </Pressable>
 
-            <Text style={styles.label}>Work communes</Text>
+            <Text style={styles.label}>{tr("Work communes")}</Text>
             <Text style={styles.hint}>
-              Separate from your residential address. Choose where you want to accept deliveries.
+              {tr("Separate from your residential address. Choose where you want to accept deliveries.")}
             </Text>
             <View style={styles.chips}>
               {workCommunesOptions.map((c) => {
@@ -417,9 +420,9 @@ export default function DriverApplyScreen() {
                 );
               })}
               {!form.workDepartment ? (
-                <Text style={styles.hint}>Select a work department first.</Text>
+                <Text style={styles.hint}>{tr("Select a work department first.")}</Text>
               ) : workCommunesOptions.length === 0 ? (
-                <Text style={styles.hint}>No communes available.</Text>
+                <Text style={styles.hint}>{tr("No communes available.")}</Text>
               ) : null}
             </View>
           </View>
@@ -427,7 +430,7 @@ export default function DriverApplyScreen() {
           <View style={styles.sectionCard}>
             <View style={styles.sectionHead}>
               <Feather name="phone" size={16} color={FOREST} />
-              <Text style={styles.sectionTitle}>Contact</Text>
+              <Text style={styles.sectionTitle}>{tr("Contact")}</Text>
             </View>
             <Text style={styles.label}>WhatsApp</Text>
             <TextInput
@@ -437,7 +440,7 @@ export default function DriverApplyScreen() {
               onChangeText={(v) => set("whatsappNumber", v)}
               keyboardType="phone-pad"
             />
-            <Text style={styles.label}>Call phone</Text>
+            <Text style={styles.label}>{tr("Call phone")}</Text>
             <TextInput
               style={styles.input}
               editable={!locked}
@@ -450,9 +453,9 @@ export default function DriverApplyScreen() {
           <View style={styles.sectionCard}>
             <View style={styles.sectionHead}>
               <Feather name="truck" size={16} color={FOREST} />
-              <Text style={styles.sectionTitle}>Vehicle</Text>
+              <Text style={styles.sectionTitle}>{tr("Vehicle")}</Text>
             </View>
-            <Text style={styles.label}>Vehicle type</Text>
+            <Text style={styles.label}>{tr("Vehicle type")}</Text>
             <View style={styles.chips}>
               {VEHICLES.map((v) => (
                 <Pressable
@@ -468,21 +471,21 @@ export default function DriverApplyScreen() {
                 </Pressable>
               ))}
             </View>
-            <Text style={styles.label}>Vehicle brand</Text>
+            <Text style={styles.label}>{tr("Vehicle brand")}</Text>
             <TextInput
               style={styles.input}
               editable={!locked}
               value={form.vehicleBrand}
               onChangeText={(v) => set("vehicleBrand", v)}
             />
-            <Text style={styles.label}>Vehicle model</Text>
+            <Text style={styles.label}>{tr("Vehicle model")}</Text>
             <TextInput
               style={styles.input}
               editable={!locked}
               value={form.vehicleModel}
               onChangeText={(v) => set("vehicleModel", v)}
             />
-            <Text style={styles.label}>License plate</Text>
+            <Text style={styles.label}>{tr("License plate")}</Text>
             <TextInput
               style={styles.input}
               editable={!locked}
@@ -500,7 +503,7 @@ export default function DriverApplyScreen() {
                 onPress={() => void saveDraft()}
                 disabled={busy}
               >
-                <Text style={styles.btnGhostText}>Save draft</Text>
+                <Text style={styles.btnGhostText}>{tr("Save draft")}</Text>
               </Pressable>
               <Pressable
                 testID="auto-driver-apply-608357c9"
@@ -508,7 +511,7 @@ export default function DriverApplyScreen() {
                 onPress={() => void submit()}
                 disabled={busy}
               >
-                <Text style={styles.btnText}>{busy ? "Working…" : "Submit application"}</Text>
+                <Text style={styles.btnText}>{busy ? tr("Working…") : tr("Submit application")}</Text>
               </Pressable>
             </View>
           ) : null}
@@ -521,14 +524,14 @@ export default function DriverApplyScreen() {
         transparent
         onRequestClose={() => setPicker(null)}
       >
-        <Pressable testID="auto-driver-apply-44c40ce1" style={styles.modalBackdrop} onPress={() => setPicker(null)} />
+        <Pressable accessibilityRole="button" accessibilityLabel={tr("Close")} testID="auto-driver-apply-44c40ce1" style={styles.modalBackdrop} onPress={() => setPicker(null)} />
         <View style={styles.modalSheet}>
           <Text style={styles.modalTitle}>
             {picker === "residentialDept"
-              ? "Residential department"
+              ? tr("Residential department")
               : picker === "residentialCommune"
-                ? "Residential commune"
-                : "Work department"}
+                ? tr("Residential commune")
+                : tr("Work department")}
           </Text>
           <ScrollView>
             {pickerOptions.map((o) => (
@@ -554,7 +557,7 @@ export default function DriverApplyScreen() {
               </Pressable>
             ))}
             {pickerOptions.length === 0 ? (
-              <Text style={styles.hint}>No options available</Text>
+              <Text style={styles.hint}>{tr("No options available")}</Text>
             ) : null}
           </ScrollView>
         </View>

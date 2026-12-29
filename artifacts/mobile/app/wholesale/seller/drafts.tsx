@@ -11,6 +11,7 @@ import {
   type WholesaleProduct,
 } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
+import { RetryError } from "@/components/RetryError";
 
 export default function WholesaleDraftsScreen() {
   const { t } = useLanguage();
@@ -45,7 +46,7 @@ export default function WholesaleDraftsScreen() {
         {loading ? (
           <ActivityIndicator color={T.accent} />
         ) : error ? (
-          <Text style={styles.error}>{error}</Text>
+          <RetryError message={error} onRetry={() => load()} />
         ) : rows.length === 0 ? (
           <Text style={styles.empty}>No server drafts. Use Add product → Save draft.</Text>
         ) : (

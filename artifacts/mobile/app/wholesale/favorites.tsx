@@ -12,6 +12,7 @@ import {
   type WholesaleProduct,
 } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
+import { RetryError } from "@/components/RetryError";
 
 export default function WholesaleFavoritesScreen() {
   const { t } = useLanguage();
@@ -56,7 +57,7 @@ export default function WholesaleFavoritesScreen() {
         {loading ? (
           <ActivityIndicator color={T.accent} />
         ) : error ? (
-          <Text style={styles.error}>{error}</Text>
+          <RetryError message={error} onRetry={() => load()} />
         ) : rows.length === 0 ? (
           <Text style={styles.empty}>
             No favorites in {country || "your country"} — heart a product from its detail page.

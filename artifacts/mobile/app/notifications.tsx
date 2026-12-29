@@ -28,7 +28,7 @@ import {
   type AppNotification,
 } from "@/lib/notificationsApi";
 import { formatDate } from "@/lib/orderUi";
-import { getPushPrepStatus } from "@/lib/pushPrep";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const FOREST = colors.flexaGreen;
 const FOREST_DEEP = "#105D33";
@@ -80,13 +80,15 @@ function sortByNewest(a: AppNotification, b: AppNotification) {
   return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
 }
 
+const UNREAD = "Unread";
+
 function buildSections(items: AppNotification[]) {
   const unread = items.filter((n) => !n.isRead).sort(sortByNewest);
   const read = items.filter((n) => n.isRead);
   const sections: { title: string; data: AppNotification[] }[] = [];
 
   if (unread.length) {
-    sections.push({ title: `Unread · ${unread.length}`, data: unread });
+    sections.push({ title: UNREAD, data: unread });
   }
 
   const groups = new Map<string, AppNotification[]>();
@@ -110,13 +112,13 @@ function buildSections(items: AppNotification[]) {
 }
 
 export default function NotificationsScreen() {
+  const tr = useScreenText();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { token, isLoading: authLoading } = useAuth();
   const [items, setItems] = useState<AppNotification[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const pushStatus = getPushPrepStatus();
 
   const load = useCallback(
     async (mode: "initial" | "refresh" = "initial") => {
@@ -128,7 +130,7 @@ export default function NotificationsScreen() {
         setError(null);
       } catch (e) {
         setError(
-          e instanceof Error ? e.message : "Could not load notifications",
+          e instanceof Error ? e.message : tr("Could not load notifications"),
         );
       } finally {
         setRefreshing(false);
@@ -210,32 +212,20 @@ export default function NotificationsScreen() {
 
   const listHeader = (
     <View style={styles.hero}>
-      <Text style={styles.heroEyebrow}>Inbox</Text>
-      <Text style={styles.heroTitle}>Notifications</Text>
+      <Text style={styles.heroEyebrow}>{tr("Inbox")}</Text>
+      <Text style={styles.heroTitle}>{tr("Notifications")}</Text>
       <Text style={styles.heroSub}>
-        Order updates, Kominike messages, and account alerts from your Flexa account.
+        {tr("Order updates, messages, and account alerts.")}
       </Text>
       <View style={styles.heroStats}>
         <View style={styles.heroStat}>
           <Text style={styles.heroStatValue}>{items?.length ?? "—"}</Text>
-          <Text style={styles.heroStatLabel}>Total</Text>
+          <Text style={styles.heroStatLabel}>{tr("Total")}</Text>
         </View>
         <View style={styles.heroStat}>
           <Text style={styles.heroStatValue}>{unread}</Text>
-          <Text style={styles.heroStatLabel}>Unread</Text>
+          <Text style={styles.heroStatLabel}>{tr("Unread")}</Text>
         </View>
-      </View>
-      <View style={styles.pushNote}>
-        <Feather name="info" size={12} color={FOREST_DEEP} />
-        <Text style={styles.pushNoteText}>
-          Push prep:{" "}
-          {pushStatus.tokenRegistered
-            ? "token registered this session"
-            : pushStatus.registrationAttempted
-              ? pushStatus.lastError || "token not registered yet"
-              : "registers after sign-in"}
-          . Real API only — no simulated events.
-        </Text>
       </View>
     </View>
   );
@@ -243,7 +233,7 @@ export default function NotificationsScreen() {
   return (
     <View style={styles.root}>
       <AppHeader
-        title="Notifications"
+        title={tr("Notifications")}
         showBrand={false}
         showBack
         showCart={false}
@@ -256,7 +246,7 @@ export default function NotificationsScreen() {
               hitSlop={8}
               style={styles.markAllBtn}
             >
-              <Text style={styles.markAll}>Read all</Text>
+              <Text style={styles.markAll}>{tr("Read all")}</Text>
             </Pressable>
           ) : undefined
         }
@@ -273,7 +263,7 @@ export default function NotificationsScreen() {
             style={styles.ctaPrimary}
             onPress={() => load("initial")}
           >
-            <Text style={styles.ctaPrimaryText}>Retry</Text>
+            <Text style={styles.ctaPrimaryText}>{tr("Retry")}</Text>
           </Pressable>
         </View>
       ) : (
@@ -282,7 +272,7 @@ export default function NotificationsScreen() {
           keyExtractor={(item) => String(item.id)}
           renderItem={renderItem}
           renderSectionHeader={({ section: { title } }) => (
-            <Text style={styles.sectionTitle}>{title}</Text>
+            <Text style={styles.sectionTitle}>{title === UNREAD ? tr("Unread · {0}", unread) : tr(title)}</Text>
           )}
           stickySectionHeadersEnabled={false}
           ListHeaderComponent={listHeader}
@@ -305,10 +295,9 @@ export default function NotificationsScreen() {
               <View style={styles.emptyIconWrap}>
                 <Feather name="bell" size={28} color={FOREST} />
               </View>
-              <Text style={styles.emptyTitle}>No notifications</Text>
+              <Text style={styles.emptyTitle}>{tr("No notifications")}</Text>
               <Text style={styles.emptySub}>
-                Order updates, Kominike messages, and account alerts appear here
-                when the backend creates them.
+                {tr("Order updates, messages, and account alerts.")}
               </Text>
             </View>
           }
@@ -359,22 +348,6 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: "rgba(255,255,255,0.85)",
     marginTop: 2,
-  },
-  pushNote: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 8,
-    marginTop: 12,
-    backgroundColor: MINT,
-    borderRadius: 14,
-    padding: 10,
-  },
-  pushNoteText: {
-    flex: 1,
-    fontSize: 11,
-    color: FOREST_DEEP,
-    lineHeight: 15,
-    fontWeight: "600",
   },
   sectionTitle: {
     fontSize: 13,

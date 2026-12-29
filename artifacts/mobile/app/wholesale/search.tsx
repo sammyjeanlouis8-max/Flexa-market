@@ -23,8 +23,10 @@ import {
 } from "@/lib/wholesaleApi";
 import { WHOLESALE_CATEGORIES } from "@/lib/wholesaleTaxonomy";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function WholesaleSearchScreen() {
+  const tr = useScreenText();
   const { token, user } = useAuth();
   const { t, lang } = useLanguage();
   const copy = catalogText(lang);
@@ -195,7 +197,7 @@ export default function WholesaleSearchScreen() {
             onSubmitEditing={submit}
             testID="wholesale-native-search"
           />
-          <Pressable
+          <Pressable accessibilityRole="button" accessibilityLabel={tr("Search")}
             hitSlop={{ top: 0, bottom: 0, left: 1, right: 1 }}
             testID="wholesale-native-search-go"
             style={styles.searchBtn}

@@ -20,6 +20,7 @@ import {
   type WholesaleWarehouse,
 } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
+import { RetryError } from "@/components/RetryError";
 
 export default function WholesaleInventoryScreen() {
   const { t } = useLanguage();
@@ -98,7 +99,7 @@ export default function WholesaleInventoryScreen() {
         {loading ? (
           <ActivityIndicator color={T.accent} />
         ) : error ? (
-          <Text style={styles.error}>{error}</Text>
+          <RetryError message={error} onRetry={() => load()} />
         ) : rows.length === 0 ? (
           <Text style={styles.empty}>No inventory yet — publish a product to a verified warehouse.</Text>
         ) : (

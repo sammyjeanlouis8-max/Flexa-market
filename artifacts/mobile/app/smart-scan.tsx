@@ -25,6 +25,7 @@ import {
   type SmartScanMode,
   type SmartScanResult,
 } from "@/lib/smartScanApi";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const CODE_BARCODE_TYPES = [
   "qr",
@@ -76,6 +77,7 @@ function isSafeInternalHref(href: string | null | undefined): href is string {
 }
 
 export default function SmartScanScreen() {
+  const tr = useScreenText();
   const insets = useSafeAreaInsets();
   const { t, lang } = useLanguage();
   const { token } = useAuth();
@@ -199,7 +201,7 @@ export default function SmartScanScreen() {
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
       <View style={styles.header}>
-        <Pressable hitSlop={7} testID="auto-smart-scan-e80b98a1" onPress={() => router.back()} style={styles.backBtn}>
+        <Pressable accessibilityRole="button" accessibilityLabel={tr("Back")} hitSlop={7} testID="auto-smart-scan-e80b98a1" onPress={() => router.back()} style={styles.backBtn}>
           <Feather name="arrow-left" size={18} color={T.white} />
         </Pressable>
         <View style={{ flex: 1 }}>

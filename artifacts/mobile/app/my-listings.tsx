@@ -28,6 +28,7 @@ import {
 } from "@/lib/sellerListingsApi";
 import { CATALOG_LIST_VIRTUALIZATION } from "@/lib/listVirtualization";
 import { useLanguage } from "@/context/LanguageContext";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const FOREST = colors.flexaGreen;
 const FOREST_DEEP = "#105D33";
@@ -85,6 +86,7 @@ function statusChip(
 }
 
 export default function MyListingsScreen() {
+  const tr = useScreenText();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { t } = useLanguage();
@@ -102,7 +104,7 @@ export default function MyListingsScreen() {
         setRows(data);
         setError(null);
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Could not load listings");
+        setError(e instanceof Error ? e.message : tr("Could not load listings"));
         setRows((prev) => prev ?? []);
       } finally {
         setRefreshing(false);
@@ -124,10 +126,10 @@ export default function MyListingsScreen() {
   const kpis = useMemo(() => (rows ? listingKpis(rows) : null), [rows]);
 
   const onDelete = (item: SellerListing) => {
-    Alert.alert("Delete listing?", item.title, [
-      { text: "Cancel", style: "cancel" },
+    Alert.alert(tr("Delete listing?"), item.title, [
+      { text: tr("Cancel"), style: "cancel" },
       {
-        text: "Delete",
+        text: tr("Delete"),
         style: "destructive",
         onPress: async () => {
           if (!token) return;
@@ -135,7 +137,7 @@ export default function MyListingsScreen() {
             await deleteListing(item.id, { token });
             setRows((prev) => (prev ?? []).filter((x) => x.id !== item.id));
           } catch (e) {
-            Alert.alert("Delete failed", e instanceof Error ? e.message : "Try again");
+            Alert.alert(tr("Delete failed"), e instanceof Error ? e.message : tr("Try again"));
           }
         },
       },
@@ -148,7 +150,7 @@ export default function MyListingsScreen() {
       const updated = await setListingVisibility(item.id, item.status === "removed", { token });
       setRows((prev) => (prev ?? []).map((row) => (row.id === item.id ? { ...row, ...updated } : row)));
     } catch (e) {
-      Alert.alert("Visibility", e instanceof Error ? e.message : "Could not update listing visibility");
+      Alert.alert("Visibility", e instanceof Error ? e.message : tr("Could not update listing visibility"));
     }
   };
 
@@ -186,10 +188,10 @@ export default function MyListingsScreen() {
             </Text>
             <View style={styles.metaRow}>
               <View style={[styles.statusBadge, { backgroundColor: chip.bg }]}>
-                <Text style={[styles.statusBadgeText, { color: chip.color }]}>{chip.label}</Text>
+                <Text style={[styles.statusBadgeText, { color: chip.color }]}>{tr(chip.label)}</Text>
               </View>
               <Text style={styles.statsText}>
-                {item.viewCount ?? 0} views · {item.favoriteCount ?? 0} saves
+                {item.viewCount ?? 0} {tr("views ·")} {item.favoriteCount ?? 0} saves
               </Text>
             </View>
           </View>
@@ -202,7 +204,7 @@ export default function MyListingsScreen() {
             onPress={() => router.push(`/listing/${item.id}`)}
           >
             <Feather name="eye" size={16} color={FOREST} />
-            <Text style={styles.actionText}>View</Text>
+            <Text style={styles.actionText}>{tr("View")}</Text>
           </Pressable>
           <Pressable
             testID="auto-my-listings-f8da2c65"
@@ -210,7 +212,7 @@ export default function MyListingsScreen() {
             onPress={() => router.push(`/sell-edit/${item.id}`)}
           >
             <Feather name="edit-2" size={16} color={FOREST} />
-            <Text style={styles.actionText}>Edit</Text>
+            <Text style={styles.actionText}>{tr("Edit")}</Text>
           </Pressable>
           <Pressable
             testID="auto-my-listings-f4fa0c9f"
@@ -240,7 +242,7 @@ export default function MyListingsScreen() {
             onPress={() => router.push({ pathname: "/analytics", params: { listingId: String(item.id) } })}
           >
             <Feather name="bar-chart-2" size={16} color={FOREST} />
-            <Text style={styles.actionText}>Statistics</Text>
+            <Text style={styles.actionText}>{tr("Statistics")}</Text>
           </Pressable>
           <Pressable
             testID="auto-my-listings-eb100790"
@@ -248,7 +250,7 @@ export default function MyListingsScreen() {
             onPress={() => onDelete(item)}
           >
             <Feather name="trash-2" size={16} color="#B91C1C" />
-            <Text style={[styles.actionText, { color: "#B91C1C" }]}>Delete</Text>
+            <Text style={[styles.actionText, { color: "#B91C1C" }]}>{tr("Delete")}</Text>
           </Pressable>
         </View>
       </View>
@@ -257,9 +259,9 @@ export default function MyListingsScreen() {
 
   const listHeader = kpis ? (
     <View style={styles.hero}>
-      <Text style={styles.heroEyebrow}>Seller hub</Text>
-      <Text style={styles.heroTitle}>My listings</Text>
-      <Text style={styles.heroSub}>Manage inventory, visibility, boosts, and per-listing stats.</Text>
+      <Text style={styles.heroEyebrow}>{tr("Seller hub")}</Text>
+      <Text style={styles.heroTitle}>{tr("My listings")}</Text>
+      <Text style={styles.heroSub}>{tr("Manage inventory, visibility, boosts, and per-listing stats.")}</Text>
       <View style={styles.kpiRow}>
         {(
           [
@@ -280,12 +282,12 @@ export default function MyListingsScreen() {
   return (
     <View style={styles.root}>
       <AppHeader
-        title="My listings"
+        title={tr("My listings")}
         showBrand={false}
         showBack
         showCart={false}
         rightExtra={
-          <Pressable hitSlop={4} testID="auto-my-listings-017befd1" onPress={() => router.push("/sell")} style={styles.headerAdd}>
+          <Pressable accessibilityRole="button" accessibilityLabel={tr("Add")} hitSlop={4} testID="auto-my-listings-017befd1" onPress={() => router.push("/sell")} style={styles.headerAdd}>
             <Feather name="plus" size={20} color="#fff" />
           </Pressable>
         }
@@ -293,7 +295,7 @@ export default function MyListingsScreen() {
       {rows === null && !error ? (
         <View style={styles.center}>
           <ActivityIndicator color={FOREST} />
-          <Text style={styles.loadingHint}>Loading your listings…</Text>
+          <Text style={styles.loadingHint}>{tr("Loading your listings…")}</Text>
         </View>
       ) : (
         <FlatList
@@ -316,10 +318,10 @@ export default function MyListingsScreen() {
                 <Feather name="package" size={28} color={FOREST} />
               </View>
               <Text style={styles.emptyTitle}>
-                {error ? "Could not load listings" : "No listings yet"}
+                {error ? tr("Could not load listings") : tr("No listings yet")}
               </Text>
               <Text style={styles.emptySub}>
-                {error || "Publish your first item to start selling on Flexa Market."}
+                {error || tr("Publish your first item to start selling on Flexa Market.")}
               </Text>
               <Pressable
                 testID="auto-my-listings-sell-cta"
@@ -327,7 +329,7 @@ export default function MyListingsScreen() {
                 onPress={() => router.push("/sell")}
               >
                 <Feather name="plus-circle" size={18} color="#fff" />
-                <Text style={styles.ctaPrimaryText}>Start selling</Text>
+                <Text style={styles.ctaPrimaryText}>{tr("Start selling")}</Text>
               </Pressable>
             </View>
           }

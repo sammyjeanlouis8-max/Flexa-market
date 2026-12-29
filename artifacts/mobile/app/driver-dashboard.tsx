@@ -19,6 +19,7 @@ import colors from "@/constants/colors";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { useAuth } from "@/context/AuthContext";
 import { apiRequest, formatWhen, money } from "@/lib/request";
+import { useScreenText } from "@/hooks/useScreenText";
 
 type Delivery = {
   id: number;
@@ -32,6 +33,7 @@ type Delivery = {
 };
 
 export default function DriverDashboardScreen() {
+  const tr = useScreenText();
   const router = useRouter();
   const { token, isLoading: authLoading } = useAuth();
   const { country } = useMarketplace();
@@ -62,7 +64,7 @@ export default function DriverDashboardScreen() {
         setStats(st);
         setError(null);
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Could not load dashboard");
+        setError(e instanceof Error ? e.message : tr("Could not load dashboard"));
       } finally {
         setRefreshing(false);
       }
@@ -85,11 +87,11 @@ export default function DriverDashboardScreen() {
     setBusyId(id);
     try {
       await apiRequest(`/delivery/${id}/accept`, { token, method: "POST", body: {} });
-      Alert.alert("Accepted", "Delivery assigned to you.");
+      Alert.alert(tr("Accepted"), tr("Delivery assigned to you."));
       await load();
       setTab("mine");
     } catch (e) {
-      Alert.alert("Accept failed", e instanceof Error ? e.message : "Try again");
+      Alert.alert(tr("Accept failed"), e instanceof Error ? e.message : tr("Try again"));
     } finally {
       setBusyId(null);
     }
@@ -101,11 +103,11 @@ export default function DriverDashboardScreen() {
     stats?.isOnline === true ||
     appStatus === "approved" ||
     appStatus === "active";
-  const onlineLabel = isOnline ? "Online · ready for jobs" : `Status: ${appStatus || "offline"}`;
+  const onlineLabel = isOnline ? tr("Online · ready for jobs") : tr("Status: {0}", appStatus || "offline");
 
   return (
     <View style={styles.root}>
-      <AppHeader title="Driver dashboard" showBack />
+      <AppHeader title={tr("Driver dashboard")} showBack />
 
       <View style={styles.hero}>
         <View style={styles.heroDecorA} />
@@ -117,8 +119,8 @@ export default function DriverDashboardScreen() {
         </View>
         <Text style={styles.heroSub}>
           {country === "Haiti"
-            ? "Haiti offers open in Livrezòn — tap Available for satellite feed."
-            : "Accept nearby deliveries and track milestones in My jobs."}
+            ? tr("Haiti offers open in Livrezòn — tap Available for satellite feed.")
+            : tr("Accept nearby deliveries and track milestones in My jobs.")}
         </Text>
       </View>
 
@@ -127,21 +129,21 @@ export default function DriverDashboardScreen() {
           <View style={styles.statIcon}>
             <Feather name="activity" size={16} color={colors.flexaGreen} />
           </View>
-          <Text style={styles.statLabel}>Status</Text>
+          <Text style={styles.statLabel}>{tr("Status")}</Text>
           <Text style={styles.statValue}>{appStatus || "—"}</Text>
         </View>
         <View style={styles.stat}>
           <View style={styles.statIcon}>
             <Feather name="package" size={16} color={colors.flexaOrange} />
           </View>
-          <Text style={styles.statLabel}>Deliveries</Text>
+          <Text style={styles.statLabel}>{tr("Deliveries")}</Text>
           <Text style={styles.statValue}>{stats?.deliveryCount ?? stats?.completed ?? "—"}</Text>
         </View>
         <View style={styles.stat}>
           <View style={styles.statIcon}>
             <Feather name="dollar-sign" size={16} color={colors.flexaEmerald} />
           </View>
-          <Text style={styles.statLabel}>Earnings</Text>
+          <Text style={styles.statLabel}>{tr("Earnings")}</Text>
           <Text style={styles.statValue}>{money(stats?.earningsTotal ?? stats?.earnings ?? 0)}</Text>
         </View>
       </View>
@@ -151,23 +153,23 @@ export default function DriverDashboardScreen() {
           [
             {
               icon: "radio" as const,
-              label: "Livrezòn",
+              label: tr("Livrezòn"),
               onPress: () => router.push("/delivery/deliveries"),
             },
             {
               icon: "map" as const,
-              label: "Available",
+              label: tr("Available"),
               onPress: () =>
                 country === "Haiti" ? router.push("/delivery/deliveries") : setTab("available"),
             },
             {
               icon: "briefcase" as const,
-              label: "My jobs",
+              label: tr("My jobs"),
               onPress: () => setTab("mine"),
             },
             {
               icon: "file-text" as const,
-              label: "Apply",
+              label: tr("Apply"),
               onPress: () => router.push("/driver-apply"),
             },
           ] as const
@@ -194,7 +196,7 @@ export default function DriverDashboardScreen() {
             }
           >
             <Text style={[styles.tabText, tab === t && { color: "#fff" }]}>
-              {t === "available" ? "Available" : "My jobs"}
+              {t === "available" ? tr("Available") : tr("My jobs")}
             </Text>
           </Pressable>
         ))}
@@ -218,20 +220,20 @@ export default function DriverDashboardScreen() {
               </View>
             ) : appStatus && appStatus !== "approved" && appStatus !== "active" ? (
               <Pressable testID="auto-driver-dashboard-6b2f8523" style={styles.banner} onPress={() => router.push("/driver-apply")}>
-                <Text style={styles.bannerText}>Application status: {appStatus}. Tap to review.</Text>
+                <Text style={styles.bannerText}>{tr("Application status:")} {appStatus}{tr(". Tap to review.")}</Text>
               </Pressable>
             ) : null
           }
           ListEmptyComponent={
             <View style={styles.center}>
               <Feather name="truck" size={32} color="#94A3B8" />
-              <Text style={styles.empty}>No deliveries here</Text>
+              <Text style={styles.empty}>{tr("No deliveries here")}</Text>
             </View>
           }
           renderItem={({ item }) => (
             <View style={styles.card}>
               <Text style={styles.route}>
-                {item.pickupCity || "Pickup"} → {item.deliveryCity || "Dropoff"}
+                {item.pickupCity || tr("Pickup")} → {item.deliveryCity || tr("Dropoff")}
               </Text>
               <Text style={styles.meta}>
                 {item.status?.replace(/_/g, " ")} · {formatWhen(item.createdAt)}
@@ -245,7 +247,7 @@ export default function DriverDashboardScreen() {
                   onPress={() => void accept(item.id)}
                   testID={`driver-accept-${item.id}`}
                 >
-                  <Text style={styles.btnText}>{busyId === item.id ? "Accepting…" : "Accept"}</Text>
+                  <Text style={styles.btnText}>{busyId === item.id ? tr("Accepting…") : tr("Accept")}</Text>
                 </Pressable>
               ) : (
                 <View style={{ marginTop: 10, gap: 8 }}>
@@ -254,11 +256,11 @@ export default function DriverDashboardScreen() {
                     onPress={() => router.push(`/delivery/job/${item.id}`)}
                     testID={`driver-open-job-${item.id}`}
                   >
-                    <Text style={styles.btnText}>Open job · milestones & PIN</Text>
+                    <Text style={styles.btnText}>{tr("Open job · milestones & PIN")}</Text>
                   </Pressable>
                   {item.trackingNumber ? (
                     <Pressable testID="auto-driver-dashboard-90e8422d" onPress={() => router.push(`/track/${item.trackingNumber}`)}>
-                      <Text style={styles.link}>Track</Text>
+                      <Text style={styles.link}>{tr("Track")}</Text>
                     </Pressable>
                   ) : null}
                 </View>

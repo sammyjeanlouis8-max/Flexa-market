@@ -27,12 +27,14 @@ import {
   type ListingEngagement,
 } from "@/lib/engagementApi";
 import { setMusicChromeSuppressed } from "@/lib/musicPlayer";
+import { useScreenText } from "@/hooks/useScreenText";
 
 type Props = {
   listingId: number;
 };
 
 export function ProductEngagementBar({ listingId }: Props) {
+  const tr = useScreenText();
   const { token } = useAuth();
   const [eng, setEng] = useState<ListingEngagement>(() => emptyListingEngagement(listingId));
   const [loading, setLoading] = useState(true);
@@ -226,7 +228,7 @@ export function ProductEngagementBar({ listingId }: Props) {
             <Text style={styles.sheetTitle}>Verified purchase rating</Text>
             <View style={styles.starsRow}>
               {[1, 2, 3, 4, 5].map((s) => (
-                <Pressable key={s} onPress={() => setStars(s)}>
+                <Pressable accessibilityRole="button" accessibilityLabel={tr("{0} stars", s)} key={s} onPress={() => setStars(s)}>
                   <Feather name="star" size={28} color={s <= stars ? "#F59E0B" : "#CBD5E1"} />
                 </Pressable>
               ))}

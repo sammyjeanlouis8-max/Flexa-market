@@ -30,6 +30,7 @@ import {
 } from "@/lib/boostApi";
 import { formatDuration } from "@/lib/videosApi";
 import { resolveMediaUrl } from "@/lib/mediaUrl";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const FOREST = "#146C43";
 const FOREST_DARK = "#0F5434";
@@ -58,6 +59,7 @@ const TAB_STATUS_STYLE: Record<MyVideosTab, { bg: string; fg: string }> = {
 };
 
 export default function MyVideosScreen() {
+  const tr = useScreenText();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { t } = useLanguage();
@@ -330,7 +332,7 @@ export default function MyVideosScreen() {
               <Text style={styles.cardTitle} numberOfLines={2}>
                 {item.title}
               </Text>
-              <Pressable
+              <Pressable accessibilityRole="button" accessibilityLabel={tr("More options")}
                 onPress={() => openMenu(item)}
                 hitSlop={12}
                 style={styles.moreBtn}

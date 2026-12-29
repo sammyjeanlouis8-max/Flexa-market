@@ -8,6 +8,7 @@ import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { fetchAdminOverview } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
+import { RetryError } from "@/components/RetryError";
 
 export default function AdminWholesaleHome() {
   const { t } = useLanguage();
@@ -44,7 +45,7 @@ export default function AdminWholesaleHome() {
         {loading ? (
           <ActivityIndicator color={T.accent} />
         ) : error ? (
-          <Text style={styles.error}>{error}</Text>
+          <RetryError message={error} onRetry={() => load()} />
         ) : data ? (
           <>
             <View style={styles.stats}>

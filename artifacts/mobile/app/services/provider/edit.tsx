@@ -19,6 +19,7 @@ import {
   fetchDigitalProviderProfile,
   upsertDigitalProviderProfile,
 } from "@/lib/digitalServicesApi";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const C = {
   green: "#00583B",
@@ -30,6 +31,7 @@ const C = {
 };
 
 export default function EditDigitalProviderProfileScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token, user } = useAuth();
   const router = useRouter();
@@ -148,7 +150,7 @@ export default function EditDigitalProviderProfileScreen() {
   return (
     <View style={[styles.root, { paddingTop: insets.top }]} testID="provider-edit-screen">
       <View style={styles.header}>
-        <Pressable onPress={() => router.back()} hitSlop={8}>
+        <Pressable accessibilityRole="button" accessibilityLabel={tr("Back")} onPress={() => router.back()} hitSlop={8}>
           <Feather name="arrow-left" size={20} color={C.white} />
         </Pressable>
         <Text style={styles.headerTitle}>{t("services_editProfile") || "Modifier le profil"}</Text>

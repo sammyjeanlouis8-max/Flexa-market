@@ -23,10 +23,12 @@ import { AppHeader } from "@/components/shell/AppHeader";
 import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
 import { apiRequest, ApiError } from "@/lib/request";
+import { useScreenText } from "@/hooks/useScreenText";
 
 type Msg = { id: string; role: "user" | "assistant"; content: string };
 
 export default function CalculatorScreen() {
+  const tr = useScreenText();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { lang, t, tx } = useLanguage();
@@ -190,7 +192,7 @@ export default function CalculatorScreen() {
             maxLength={2000}
             editable={!sending}
           />
-          <Pressable hitSlop={3} testID="auto-calculator-f55e4803"
+          <Pressable accessibilityRole="button" accessibilityLabel={tr("Send")} hitSlop={3} testID="auto-calculator-f55e4803"
             style={[styles.send, (!draft.trim() || sending) && { opacity: 0.5 }]}
             onPress={() => void send(draft)}
             disabled={!draft.trim() || sending}

@@ -55,6 +55,7 @@ import {
   defaultCurrencyForCountry,
 } from "@/lib/flexaCurrency";
 import { CurrencyPriceField } from "@/components/CurrencySelector";
+import { useScreenText } from "@/hooks/useScreenText";
 
 type LocalMedia = {
   key: string;
@@ -95,6 +96,7 @@ function emptyDraft(): WholesaleProductDraft {
 }
 
 export default function WholesaleSellerNewScreen() {
+  const tr = useScreenText();
   const insets = useSafeAreaInsets();
   const { token } = useAuth();
   const { t,lang } = useLanguage();
@@ -678,7 +680,7 @@ export default function WholesaleSellerNewScreen() {
             <View style={{ flex: 1 }}>
               <Field label={t("wholesale_formUnitPrice")} value={tier.unitPrice} onChange={(v) => updateTier(i, { unitPrice: v })} keyboard="decimal-pad" />
             </View>
-            <Pressable testID="auto-new-3256578a" style={styles.tierRemove} onPress={() => removeTier(i)}>
+            <Pressable accessibilityRole="button" accessibilityLabel={tr("Close")} testID="auto-new-3256578a" style={styles.tierRemove} onPress={() => removeTier(i)}>
               <Feather name="x" size={16} color={T.danger} />
             </Pressable>
           </View>

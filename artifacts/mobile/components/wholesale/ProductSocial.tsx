@@ -33,6 +33,7 @@ import {
   type WholesaleSocialComment,
 } from "@/lib/wholesaleApi";
 import { WHOLESALE_COLORS as C } from "@/lib/wholesaleTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const COMMENT_MAX = 500;
 
@@ -60,6 +61,7 @@ export function ProductSocial({
   country?: string;
   compact?: boolean;
 }) {
+  const tr = useScreenText();
   const { t, lang } = useLanguage();
   const { token, user } = useAuth();
   const router = useRouter();
@@ -330,7 +332,7 @@ export function ProductSocial({
         onRequestClose={() => setSheetOpen(false)}
       >
         <View style={styles.sheetBackdrop}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={() => setSheetOpen(false)} />
+          <Pressable accessibilityRole="button" accessibilityLabel={tr("Close")} style={StyleSheet.absoluteFill} onPress={() => setSheetOpen(false)} />
           <KeyboardAvoidingView
             behavior={Platform.OS === "ios" ? "padding" : undefined}
             style={[styles.sheet, { paddingBottom: Math.max(12, insets.bottom) }]}
@@ -340,7 +342,7 @@ export function ProductSocial({
               <Text style={styles.sheetTitle}>
                 {commentsLabel} ({social.count})
               </Text>
-              <Pressable
+              <Pressable accessibilityRole="button" accessibilityLabel={tr("Close")}
                 onPress={() => setSheetOpen(false)}
                 hitSlop={10}
                 testID="wholesale-social-sheet-close"

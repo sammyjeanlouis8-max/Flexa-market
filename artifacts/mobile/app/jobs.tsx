@@ -24,6 +24,7 @@ import { useAuth } from "@/context/AuthContext";
 import { blockUser, reportContent } from "@/lib/engagementApi";
 import { apiRequest, formatWhen, money } from "@/lib/request";
 import { CATALOG_LIST_VIRTUALIZATION } from "@/lib/listVirtualization";
+import { useScreenText } from "@/hooks/useScreenText";
 
 type Job = {
   id: number;
@@ -68,6 +69,7 @@ function jobPlace(job: Job): string {
 }
 
 export default function JobsScreen() {
+  const tr = useScreenText();
   const router = useRouter();
   const { token, user, isLoading: authLoading } = useAuth();
   const [tab, setTab] = useState<Tab>("browse");
@@ -114,7 +116,7 @@ export default function JobsScreen() {
         setIdentity(status && typeof status === "object" ? status : null);
         setError(null);
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Pa ka chaje djòb yo");
+        setError(e instanceof Error ? e.message : tr("Pa ka chaje djòb yo"));
         setBrowse((p) => p ?? []);
         setMine((p) => p ?? []);
         setApplications((p) => p ?? []);
@@ -128,11 +130,11 @@ export default function JobsScreen() {
   const requireIdentity = () => {
     if (identity?.adminBypass || identity?.canApply) return true;
     Alert.alert(
-      "Konfime idantite",
-      "Ou dwe verifye telefòn ou epi fini KYC (ID + selfie) anvan ou aplike oswa asepte yon djòb.",
+      tr("Konfime idantite"),
+      tr("Ou dwe verifye telefòn ou epi fini KYC (ID + selfie) anvan ou aplike oswa asepte yon djòb."),
       [
-        { text: "Anile", style: "cancel" },
-        { text: "Ale nan KYC", onPress: () => router.push("/kyc") },
+        { text: tr("Anile"), style: "cancel" },
+        { text: tr("Ale nan KYC"), onPress: () => router.push("/kyc") },
       ],
     );
     return false;
@@ -177,7 +179,7 @@ export default function JobsScreen() {
           whatsapp: whatsapp.trim() || undefined,
         },
       });
-      Alert.alert("Aplikasyon voye", "Anplwayè a ap wè aplikasyon ou.");
+      Alert.alert(tr("Aplikasyon voye"), tr("Anplwayè a ap wè aplikasyon ou."));
       setApplying(null);
       setCoverLetter("");
       setWhatsapp("");
@@ -185,12 +187,12 @@ export default function JobsScreen() {
       setTab("applications");
     } catch (e: any) {
       if (e?.body?.code === "JOBS_IDENTITY_REQUIRED" || /KYC|idantite|identity/i.test(String(e?.message || ""))) {
-        Alert.alert("Konfime idantite", e?.message || "Verifye telefòn + KYC anvan.", [
-          { text: "Anile", style: "cancel" },
-          { text: "Ale nan KYC", onPress: () => router.push("/kyc") },
+        Alert.alert(tr("Konfime idantite"), e?.message || tr("Verifye telefòn + KYC anvan."), [
+          { text: tr("Anile"), style: "cancel" },
+          { text: tr("Ale nan KYC"), onPress: () => router.push("/kyc") },
         ]);
       } else {
-        Alert.alert("Pa ka aplike", e instanceof Error ? e.message : "Eseye ankò");
+        Alert.alert(tr("Pa ka aplike"), e instanceof Error ? e.message : tr("Eseye ankò"));
       }
     } finally {
       setSubmitting(false);
@@ -200,11 +202,11 @@ export default function JobsScreen() {
   if (!authLoading && token && !isHaiti) {
     return (
       <View style={styles.root}>
-        <AppHeader title="Djòb" showBack />
+        <AppHeader title={tr("Djòb")} showBack />
         <View style={styles.center}>
           <Feather name="briefcase" size={36} color="#94A3B8" />
-          <Text style={styles.empty}>Djòb disponib ann Ayiti sèlman</Text>
-          <Text style={styles.sub}>Nou ap elaji pi vit. Mèsi pou pasyans ou.</Text>
+          <Text style={styles.empty}>{tr("Djòb disponib ann Ayiti sèlman")}</Text>
+          <Text style={styles.sub}>{tr("Nou ap elaji pi vit. Mèsi pou pasyans ou.")}</Text>
         </View>
       </View>
     );
@@ -218,33 +220,33 @@ export default function JobsScreen() {
   const openPostJob = () => {
     if (!requireIdentity()) return;
     Alert.alert(
-      "Poste yon djòb",
-      "Soti sou Flexa Market (web) pou pibliye yon djòb ak detay konplè, oswa verifye ou kòm anplwayè nan KYC.",
+      tr("Poste yon djòb"),
+      tr("Soti sou Flexa Market (web) pou pibliye yon djòb ak detay konplè, oswa verifye ou kòm anplwayè nan KYC."),
       [
-        { text: "Ale nan KYC", onPress: () => router.push("/kyc") },
-        { text: "OK", style: "cancel" },
+        { text: tr("Ale nan KYC"), onPress: () => router.push("/kyc") },
+        { text: tr("OK"), style: "cancel" },
       ],
     );
   };
 
   return (
     <View style={styles.root}>
-      <AppHeader title="Djòb" showBack />
+      <AppHeader title={tr("Djòb")} showBack />
 
       <View style={styles.hero}>
         <View style={styles.heroDecorA} />
         <View style={styles.heroDecorB} />
-        <Text style={styles.heroEyebrow}>JOBS · DJÒB</Text>
-        <Text style={styles.heroTitle}>Jwenn bon djòb,{"\n"}lavi ou chanje!</Text>
-        <Text style={styles.heroSub}>Achte, vann, epi jwenn travay an sekirite sou Flexa Market.</Text>
+        <Text style={styles.heroEyebrow}>{tr("JOBS · DJÒB")}</Text>
+        <Text style={styles.heroTitle}>{tr("Jwenn bon djòb,")}{"\n"}{tr("lavi ou chanje!")}</Text>
+        <Text style={styles.heroSub}>{tr("Achte, vann, epi jwenn travay an sekirite sou Flexa Market.")}</Text>
         <View style={styles.heroActions}>
           <Pressable style={styles.heroCtaPrimary} onPress={openPostJob}>
             <View style={styles.heroCtaIcon}>
               <Feather name="plus" size={18} color="#fff" />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.heroCtaTitle}>Poste Djòb</Text>
-              <Text style={styles.heroCtaMeta}>Pibliye yon travay</Text>
+              <Text style={styles.heroCtaTitle}>{tr("Poste Djòb")}</Text>
+              <Text style={styles.heroCtaMeta}>{tr("Pibliye yon travay")}</Text>
             </View>
             <Feather name="chevron-right" size={16} color="rgba(255,255,255,0.85)" />
           </Pressable>
@@ -253,8 +255,8 @@ export default function JobsScreen() {
               <Feather name="user" size={18} color="#fff" />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.heroCtaTitle}>Aplike</Text>
-              <Text style={styles.heroCtaMeta}>Jwenn travay</Text>
+              <Text style={styles.heroCtaTitle}>{tr("Aplike")}</Text>
+              <Text style={styles.heroCtaMeta}>{tr("Jwenn travay")}</Text>
             </View>
             <Feather name="chevron-right" size={16} color="rgba(255,255,255,0.85)" />
           </Pressable>
@@ -264,10 +266,10 @@ export default function JobsScreen() {
       <View style={styles.featureRow}>
         {(
           [
-            { icon: "shield" as const, label: "Sekirite", color: colors.flexaGreen },
-            { icon: "zap" as const, label: "Rapid", color: colors.flexaOrange },
-            { icon: "map-pin" as const, label: "Toupre", color: "#0EA5E9" },
-            { icon: "check-circle" as const, label: "Verifye", color: "#059669" },
+            { icon: "shield" as const, label: tr("Sekirite"), color: colors.flexaGreen },
+            { icon: "zap" as const, label: tr("Rapid"), color: colors.flexaOrange },
+            { icon: "map-pin" as const, label: tr("Toupre"), color: "#0EA5E9" },
+            { icon: "check-circle" as const, label: tr("Verifye"), color: "#059669" },
           ] as const
         ).map((f) => (
           <View key={f.label} style={styles.featureItem}>
@@ -282,9 +284,9 @@ export default function JobsScreen() {
       <View style={styles.tabs}>
         {(
           [
-            { id: "browse" as const, label: "Disponib" },
-            { id: "mine" as const, label: "Pa m" },
-            { id: "applications" as const, label: "Aplikasyon" },
+            { id: "browse" as const, label: tr("Disponib") },
+            { id: "mine" as const, label: tr("Pa m") },
+            { id: "applications" as const, label: tr("Aplikasyon") },
           ] as const
         ).map((t) => (
           <Pressable
@@ -302,11 +304,11 @@ export default function JobsScreen() {
           <Feather name="shield" size={16} color={colors.flexaGreen} />
           <View style={{ flex: 1, gap: 6 }}>
             <Text style={styles.identityText}>
-              Konfime idantite (telefòn + KYC) obligatwa pou poste ak aplike.
-              {!identity.phoneVerified ? " Telefòn poko verifye." : ""}
+              {tr("Konfime idantite (telefòn + KYC) obligatwa pou poste ak aplike.")}
+              {!identity.phoneVerified ? ` ${tr("Telefòn poko verifye.")}` : ""}
               {!identity.kycApproved ? ` KYC: ${identity.kycStatus || "not_submitted"}.` : ""}
               {!identity.phoneVerified
-                ? " Si ou pa resevwa SMS, konfime telefòn lan pa email."
+                ? ` ${tr("Si ou pa resevwa SMS, konfime telefòn lan pa email.")}`
                 : ""}
             </Text>
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
@@ -315,11 +317,11 @@ export default function JobsScreen() {
                   style={styles.identityBtn}
                   onPress={() => router.push("/edit-profile?verifyPhone=1")}
                 >
-                  <Text style={styles.identityBtnText}>Konfime pa email</Text>
+                  <Text style={styles.identityBtnText}>{tr("Konfime pa email")}</Text>
                 </Pressable>
               ) : null}
               <Pressable style={[styles.identityBtn, styles.identityBtnAlt]} onPress={() => router.push("/kyc")}>
-                <Text style={[styles.identityBtnText, { color: colors.flexaGreen }]}>Ale nan KYC</Text>
+                <Text style={[styles.identityBtnText, { color: colors.flexaGreen }]}>{tr("Ale nan KYC")}</Text>
               </Pressable>
             </View>
           </View>
@@ -332,7 +334,7 @@ export default function JobsScreen() {
           <TextInput
             value={query}
             onChangeText={setQuery}
-            placeholder="Chèche djòb, kategori, kote…"
+            placeholder={tr("Chèche djòb, kategori, kote…")}
             placeholderTextColor="#94A3B8"
             style={styles.search}
           />
@@ -355,14 +357,14 @@ export default function JobsScreen() {
           ListEmptyComponent={
             <View style={styles.center}>
               <Feather name="file-text" size={36} color="#94A3B8" />
-              <Text style={styles.empty}>Pa gen aplikasyon toujou</Text>
-              <Text style={styles.sub}>Aplike sou yon djòb nan tab Disponib.</Text>
+              <Text style={styles.empty}>{tr("Pa gen aplikasyon toujou")}</Text>
+              <Text style={styles.sub}>{tr("Aplike sou yon djòb nan tab Disponib.")}</Text>
             </View>
           }
           renderItem={({ item }) => (
             <View style={styles.card}>
-              <Text style={styles.title}>{item.job_title || `Djòb #${item.job_id}`}</Text>
-              <Text style={styles.metaText}>Status: {item.status}</Text>
+              <Text style={styles.title}>{item.job_title || tr("Djòb #{0}", item.job_id)}</Text>
+              <Text style={styles.metaText}>{tr("Estati:")} {item.status}</Text>
               <Text style={styles.when}>{formatWhen(item.created_at)}</Text>
             </View>
           )}
@@ -384,8 +386,8 @@ export default function JobsScreen() {
             ) : (
               <Text style={styles.intro}>
                 {tab === "browse"
-                  ? "Djòb ouvè toupre ou. Aplike dirèkteman sou board la."
-                  : "Djòb ou poste oswa ou pran."}
+                  ? tr("Djòb ouvè toupre ou. Aplike dirèkteman sou board la.")
+                  : tr("Djòb ou poste oswa ou pran.")}
               </Text>
             )
           }
@@ -393,9 +395,9 @@ export default function JobsScreen() {
             <View style={styles.center}>
               <Feather name="briefcase" size={36} color="#94A3B8" />
               <Text style={styles.empty}>
-                {tab === "browse" ? "Pa gen djòb ouvè kounye a" : "Ou poko gen djòb"}
+                {tab === "browse" ? tr("Pa gen djòb ouvè kounye a") : tr("Ou poko gen djòb")}
               </Text>
-              <Text style={styles.sub}>Rale pou rafrechi oswa tounen pita.</Text>
+              <Text style={styles.sub}>{tr("Rale pou rafrechi oswa tounen pita.")}</Text>
             </View>
           }
           renderItem={({ item }) => {
@@ -418,7 +420,7 @@ export default function JobsScreen() {
                   </Text>
                 ) : null}
                 <View style={styles.meta}>
-                  <Text style={styles.metaText}>{jobPlace(item)}</Text>
+                  <Text style={styles.metaText}>{tr(jobPlace(item))}</Text>
                   {pay != null ? <Text style={styles.pay}>{money(pay)}</Text> : null}
                 </View>
                 <Text style={styles.when}>
@@ -426,7 +428,7 @@ export default function JobsScreen() {
                   {formatWhen(item.createdAt)}
                 </Text>
                 {already ? (
-                  <Text style={styles.statusNote}>Aplikasyon: {already}</Text>
+                  <Text style={styles.statusNote}>{tr("Aplikasyon:")} {already}</Text>
                 ) : null}
                 {tab === "browse" ? (
                   <Pressable
@@ -440,13 +442,13 @@ export default function JobsScreen() {
                     disabled={!canApply}
                   >
                     <Text style={styles.btnText}>
-                      {canApply ? "Aplike" : isMyPosting ? "Se djòb ou" : already ? "Deja aplike" : "Pa disponib"}
+                      {canApply ? tr("Aplike") : isMyPosting ? tr("Se djòb ou") : already ? tr("Deja aplike") : tr("Pa disponib")}
                     </Text>
                   </Pressable>
                 ) : (
                   <Text style={styles.statusNote}>
-                    Status: {item.status}
-                    {typeof item.applicationCount === "number" ? ` · ${item.applicationCount} kandida` : ""}
+                    {tr("Estati:")} {item.status}
+                    {typeof item.applicationCount === "number" ? ` · ${tr("{0} kandida", item.applicationCount)}` : ""}
                   </Text>
                 )}
                 {tab === "browse" && !isMyPosting && item.posterId ? (
@@ -459,10 +461,10 @@ export default function JobsScreen() {
                           router.push("/auth/login");
                           return;
                         }
-                        Alert.alert("Rapòte djòb", "Rapòte anons sa a bay moderasyon Flexa?", [
-                          { text: "Anile", style: "cancel" },
+                        Alert.alert(tr("Rapòte djòb"), tr("Rapòte anons sa a bay moderasyon Flexa?"), [
+                          { text: tr("Anile"), style: "cancel" },
                           {
-                            text: "Rapòte",
+                            text: tr("Rapòte"),
                             style: "destructive",
                             onPress: () =>
                               void reportContent(
@@ -473,18 +475,18 @@ export default function JobsScreen() {
                                 },
                                 token,
                               )
-                                .then(() => Alert.alert("Rapòte", "Mèsi — ekip la ap verifye."))
+                                .then(() => Alert.alert(tr("Rapòte"), tr("Mèsi — ekip la ap verifye.")))
                                 .catch((e: unknown) =>
                                   Alert.alert(
-                                    "Echwe",
-                                    e instanceof Error ? e.message : "Eseye ankò",
+                                    tr("Echwe"),
+                                    e instanceof Error ? e.message : tr("Eseye ankò"),
                                   ),
                                 ),
                           },
                         ]);
                       }}
                     >
-                      <Text style={styles.safetyText}>Rapòte</Text>
+                      <Text style={styles.safetyText}>{tr("Rapòte")}</Text>
                     </Pressable>
                     <Pressable
                       testID={`jobs-block-${item.id}`}
@@ -494,10 +496,10 @@ export default function JobsScreen() {
                           router.push("/auth/login");
                           return;
                         }
-                        Alert.alert("Bloke anplwayè", "Ou pap wè anons yo ankò. Kontinye?", [
-                          { text: "Anile", style: "cancel" },
+                        Alert.alert(tr("Bloke anplwayè"), tr("Ou pap wè anons yo ankò. Kontinye?"), [
+                          { text: tr("Anile"), style: "cancel" },
                           {
-                            text: "Bloke",
+                            text: tr("Bloke"),
                             style: "destructive",
                             onPress: () =>
                               void blockUser(Number(item.posterId), token)
@@ -505,19 +507,19 @@ export default function JobsScreen() {
                                   setBrowse((prev) =>
                                     (prev || []).filter((j) => j.posterId !== item.posterId),
                                   );
-                                  Alert.alert("Bloke", "Anplwayè bloke.");
+                                  Alert.alert(tr("Bloke"), tr("Anplwayè bloke."));
                                 })
                                 .catch((e: unknown) =>
                                   Alert.alert(
-                                    "Echwe",
-                                    e instanceof Error ? e.message : "Eseye ankò",
+                                    tr("Echwe"),
+                                    e instanceof Error ? e.message : tr("Eseye ankò"),
                                   ),
                                 ),
                           },
                         ]);
                       }}
                     >
-                      <Text style={styles.safetyText}>Bloke</Text>
+                      <Text style={styles.safetyText}>{tr("Bloke")}</Text>
                     </Pressable>
                   </View>
                 ) : null}
@@ -530,12 +532,12 @@ export default function JobsScreen() {
       <Modal visible={!!applying} animationType="slide" transparent onRequestClose={() => setApplying(null)}>
         <View style={styles.modalBackdrop}>
           <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>Aplike: {applying?.title}</Text>
-            <Text style={styles.modalHint}>Ekri yon ti mesaj (opsyonèl) epi WhatsApp ou.</Text>
+            <Text style={styles.modalTitle}>{tr("Aplike:")} {applying?.title}</Text>
+            <Text style={styles.modalHint}>{tr("Ekri yon ti mesaj (opsyonèl) epi WhatsApp ou.")}</Text>
             <TextInput
               value={coverLetter}
               onChangeText={setCoverLetter}
-              placeholder="Poukisa ou se bon kandida…"
+              placeholder={tr("Poukisa ou se bon kandida…")}
               placeholderTextColor="#94A3B8"
               multiline
               style={[styles.input, { minHeight: 90 }]}
@@ -550,14 +552,14 @@ export default function JobsScreen() {
             />
             <View style={styles.modalActions}>
               <Pressable style={styles.btnGhost} onPress={() => setApplying(null)}>
-                <Text style={styles.btnGhostText}>Anile</Text>
+                <Text style={styles.btnGhostText}>{tr("Anile")}</Text>
               </Pressable>
               <Pressable
                 style={[styles.btn, submitting && { opacity: 0.6 }]}
                 onPress={() => void submitApply()}
                 disabled={submitting}
               >
-                <Text style={styles.btnText}>{submitting ? "Ap voye…" : "Voye aplikasyon"}</Text>
+                <Text style={styles.btnText}>{submitting ? tr("Ap voye…") : tr("Voye aplikasyon")}</Text>
               </Pressable>
             </View>
           </View>

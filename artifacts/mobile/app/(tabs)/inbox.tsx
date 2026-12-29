@@ -32,6 +32,7 @@ import {
 } from "@/lib/chatSocket";
 import { resolveChatAvatarSource } from "@/lib/messageSystemAvatar";
 import { resolveMediaUrl } from "@/lib/mediaUrl";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const FOREST = "#146C43";
 const FOREST_DARK = "#0F5434";
@@ -41,6 +42,7 @@ const ORANGE = "#F97316";
 type RoleFilter = "all" | "buyer" | "seller";
 
 export default function InboxTab() {
+  const tr = useScreenText();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { token, user, isLoading: authLoading } = useAuth();
@@ -187,7 +189,7 @@ export default function InboxTab() {
             <Text style={styles.heroTitle}>{t("inbox_title")}</Text>
             <Text style={styles.heroSubtitle}>{t("inbox_subtitle")}</Text>
           </View>
-          <Pressable
+          <Pressable accessibilityRole="button" accessibilityLabel={tr("Notifications")}
             hitSlop={3}
             testID="auto-inbox-021aeb3c"
             style={styles.notifBtn}

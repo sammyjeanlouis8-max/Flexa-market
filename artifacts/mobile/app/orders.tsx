@@ -32,6 +32,7 @@ import {
   orderRef,
   type OrderFilterKey,
 } from "@/lib/orderUi";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const FOREST = colors.flexaGreen;
 const FOREST_DEEP = "#105D33";
@@ -48,6 +49,7 @@ function orderKpis(rows: PurchaseOrder[]) {
 }
 
 export default function OrdersScreen() {
+  const tr = useScreenText();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { token, user, isLoading: authLoading } = useAuth();
@@ -66,7 +68,7 @@ export default function OrdersScreen() {
         setOrders(rows);
         setError(null);
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Could not load orders");
+        setError(e instanceof Error ? e.message : tr("Could not load orders"));
         setOrders((prev) => prev ?? []);
       } finally {
         setRefreshing(false);
@@ -128,7 +130,7 @@ export default function OrdersScreen() {
           </Text>
           <View style={[styles.badge, { backgroundColor: status.bg }]}>
             <Text style={[styles.badgeText, { color: status.color }]}>
-              {status.label}
+              {tr(status.label)}
             </Text>
           </View>
         </View>
@@ -140,10 +142,10 @@ export default function OrdersScreen() {
   const listHeader = (
     <>
       <View style={styles.hero}>
-        <Text style={styles.heroEyebrow}>Purchases</Text>
-        <Text style={styles.heroTitle}>My orders</Text>
+        <Text style={styles.heroEyebrow}>{tr("Purchases")}</Text>
+        <Text style={styles.heroTitle}>{tr("My orders")}</Text>
         <Text style={styles.heroSub}>
-          Track shipments and delivery status for card checkouts.
+          {tr("Track shipments and delivery status for card checkouts.")}
         </Text>
         {kpis ? (
           <View style={styles.kpiRow}>
@@ -175,7 +177,7 @@ export default function OrdersScreen() {
               onPress={() => setFilter(key)}
             >
               <Text style={[styles.chipText, on && styles.chipTextOn]}>
-                {ORDER_FILTER_LABELS[key]}
+                {tr(ORDER_FILTER_LABELS[key])}
               </Text>
             </Pressable>
           );
@@ -186,7 +188,7 @@ export default function OrdersScreen() {
 
   return (
     <View style={styles.root}>
-      <AppHeader title="My orders" showBack showBrand={false} showCart={false} />
+      <AppHeader title={tr("My orders")} showBack showBrand={false} showCart={false} />
 
       {authLoading || (token && orders === null && !error) ? (
         <ActivityIndicator color={colors.flexaOrange} style={{ marginTop: 40 }} />
@@ -199,7 +201,7 @@ export default function OrdersScreen() {
             style={styles.ctaPrimary}
             onPress={() => load("initial")}
           >
-            <Text style={styles.ctaPrimaryText}>Retry</Text>
+            <Text style={styles.ctaPrimaryText}>{tr("Retry")}</Text>
           </Pressable>
         </View>
       ) : (
@@ -228,19 +230,19 @@ export default function OrdersScreen() {
               </View>
               <Text style={styles.emptyTitle}>
                 {orders && orders.length > 0
-                  ? "No orders in this filter"
-                  : "No orders yet"}
+                  ? tr("No orders in this filter")
+                  : tr("No orders yet")}
               </Text>
               <Text style={styles.emptySub}>
                 {orders && orders.length > 0
-                  ? "Try another status filter or show all orders."
+                  ? tr("Try another status filter or show all orders.")
                   : user
-                    ? "Purchases paid with card appear here after checkout."
-                    : "Sign in to view your purchases."}
+                    ? tr("Purchases paid with card appear here after checkout.")
+                    : tr("Sign in to view your purchases.")}
               </Text>
               {orders && orders.length > 0 ? (
                 <Pressable style={styles.ctaOutline} onPress={() => setFilter("all")}>
-                  <Text style={styles.ctaOutlineText}>Show all orders</Text>
+                  <Text style={styles.ctaOutlineText}>{tr("Show all orders")}</Text>
                 </Pressable>
               ) : (
                 <Pressable
@@ -248,7 +250,7 @@ export default function OrdersScreen() {
                   style={styles.ctaPrimary}
                   onPress={() => router.replace("/")}
                 >
-                  <Text style={styles.ctaPrimaryText}>Browse marketplace</Text>
+                  <Text style={styles.ctaPrimaryText}>{tr("Browse marketplace")}</Text>
                 </Pressable>
               )}
             </View>

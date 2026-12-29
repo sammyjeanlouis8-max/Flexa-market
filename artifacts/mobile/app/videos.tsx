@@ -53,6 +53,7 @@ import {
   type FeedSort,
   type PromoVideo,
 } from "@/lib/videosApi";
+import { useScreenText } from "@/hooks/useScreenText";
 
 type HubTab = "following" | "foryou" | "trending";
 
@@ -100,6 +101,7 @@ function FeedItem({
   onUpdate,
   playbackPositions,
 }: FeedItemProps) {
+  const tr = useScreenText();
   const router = useRouter();
   const { token, user } = useAuth();
   const { t } = useLanguage();
@@ -470,7 +472,7 @@ function FeedItem({
           <Text style={styles.railCount}>{formatCompactCount(item.sharesCount)}</Text>
         </Pressable>
 
-        <Pressable style={styles.railBtn} onPress={() => onOpenMenu(item)} testID={`promo-more-${item.id}`}>
+        <Pressable accessibilityRole="button" accessibilityLabel={tr("More options")} style={styles.railBtn} onPress={() => onOpenMenu(item)} testID={`promo-more-${item.id}`}>
           <View style={styles.railIcon}>
             <Feather name="more-horizontal" size={24} color="#FFFFFF" />
           </View>
@@ -560,6 +562,7 @@ function FeedItem({
 }
 
 export default function VideosScreen() {
+  const tr = useScreenText();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { height: winH } = useWindowDimensions();
@@ -1001,7 +1004,7 @@ export default function VideosScreen() {
       />
 
       <Modal visible={!!menuVideo} transparent animationType="fade" onRequestClose={() => setMenuVideo(null)}>
-        <Pressable testID="auto-videos-5880fcee" style={styles.menuBackdrop} onPress={() => setMenuVideo(null)} />
+        <Pressable accessibilityRole="button" accessibilityLabel={tr("Close")} testID="auto-videos-5880fcee" style={styles.menuBackdrop} onPress={() => setMenuVideo(null)} />
         <View style={[styles.menuSheet, { paddingBottom: Math.max(insets.bottom, 16) }]}>
           {(user?.id && menuVideo?.sellerId === user.id
             ? [
@@ -1035,7 +1038,7 @@ export default function VideosScreen() {
       <Modal visible={searchOpen} animationType="slide" onRequestClose={() => setSearchOpen(false)}>
         <View style={[styles.searchRoot, { paddingTop: insets.top + 8 }]}>
           <View style={styles.searchHeader}>
-            <Pressable hitSlop={4} testID="auto-videos-46cf550b" onPress={() => setSearchOpen(false)} style={styles.iconBtn}>
+            <Pressable accessibilityRole="button" accessibilityLabel={tr("Back")} hitSlop={4} testID="auto-videos-46cf550b" onPress={() => setSearchOpen(false)} style={styles.iconBtn}>
               <Feather name="arrow-left" size={22} color="#0F172A" />
             </Pressable>
             <TextInput

@@ -60,6 +60,7 @@ import { isFavorite, toggleFavorite } from "@/lib/restaurantFavorites";
 import { formatDishAvailabilityLine } from "@/lib/restaurantAvailability";
 import { localizeDishCategory } from "@/lib/restaurantCountryCuisines";
 import { C } from "@/lib/restaurantTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 type TabKey = "menu" | "info" | "reviews";
 
@@ -83,6 +84,7 @@ function publicAddress(row: Restaurant): string {
 }
 
 export default function RestaurantDetailScreen() {
+  const tr = useScreenText();
   const { t, lang } = useLanguage();
   const tx = (key: string, fallback: string) => {
     const value = t(key);
@@ -664,7 +666,7 @@ export default function RestaurantDetailScreen() {
                   <Text style={[styles.commentBody, { flex: 1 }]}>{c.body}</Text>
                   {token ? (
                     <View style={{ flexDirection: "row", gap: 10 }}>
-                      <Pressable
+                      <Pressable accessibilityRole="button" accessibilityLabel={tr("Report")}
                         testID={`restaurant-dish-comment-report-${c.id}`}
                         hitSlop={8}
                         onPress={() =>

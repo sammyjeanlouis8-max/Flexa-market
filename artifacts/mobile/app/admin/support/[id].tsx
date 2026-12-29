@@ -24,6 +24,7 @@ import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
 import { useAdminControl } from "@/context/AdminControlContext";
 import { apiRequest, formatWhen } from "@/lib/request";
+import { useScreenText } from "@/hooks/useScreenText";
 
 type Message = {
   id: number;
@@ -52,6 +53,7 @@ export default function AdminSupportTicketScreen() {
 }
 
 function Ticket(){
+  const tr = useScreenText();
   const styles=useStyles();
   const { id } = useLocalSearchParams<{ id: string }>();
   const threadId = Number(id);
@@ -208,7 +210,7 @@ function Ticket(){
                 placeholderTextColor="#94A3B8"
                 multiline
               />
-              <Pressable hitSlop={3} testID="auto-id-98f3404d"
+              <Pressable accessibilityRole="button" accessibilityLabel={tr("Send")} hitSlop={3} testID="auto-id-98f3404d"
                 style={[styles.send, (!draft.trim() || sending || !staffOk) && { opacity: 0.45 }]}
                 disabled={!draft.trim() || sending || !staffOk}
                 onPress={() => void send()}

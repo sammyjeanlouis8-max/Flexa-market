@@ -54,6 +54,7 @@ import { fetchBoostAnalytics, type BoostAnalyticsSummary } from "@/lib/boostApi"
 import { blockUser, reportContent } from "@/lib/engagementApi";
 import { reportListing } from "@/lib/videosApi";
 import { isContactOnlyListing } from "@/lib/contactOnly";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const THUMB_SIZE = 56;
 const THUMB_GAP = 8;
@@ -230,6 +231,7 @@ function RatingDistributionBars({
 }
 
 export default function PremiumListingDetail() {
+  const tr = useScreenText();
   const params = useLocalSearchParams<{ id?: string | string[] }>();
   const rawId = params.id;
   const id = Array.isArray(rawId) ? rawId[0] : rawId;
@@ -2279,7 +2281,7 @@ export default function PremiumListingDetail() {
           <View style={styles.statsCard}>
             <View style={styles.statsHeader}>
               <Text style={styles.dialogTitle}>Product Statistics</Text>
-              <Pressable onPress={() => setStatsOpen(false)}>
+              <Pressable accessibilityRole="button" accessibilityLabel={tr("Close")} onPress={() => setStatsOpen(false)}>
                 <Feather name="x" size={20} color="#0F172A" />
               </Pressable>
             </View>

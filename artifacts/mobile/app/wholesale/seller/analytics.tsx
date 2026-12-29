@@ -7,6 +7,7 @@ import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { fetchSellerAnalytics } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
+import { RetryError } from "@/components/RetryError";
 
 export default function SellerAnalyticsScreen() {
   const { t } = useLanguage();
@@ -36,7 +37,7 @@ export default function SellerAnalyticsScreen() {
         {loading ? (
           <ActivityIndicator color={T.accent} />
         ) : error ? (
-          <Text style={styles.error}>{error}</Text>
+          <RetryError message={error} onRetry={() => load()} />
         ) : !data ? null : (
           <View style={styles.grid}>
             <Stat label="Active products" value={data.products.active} />

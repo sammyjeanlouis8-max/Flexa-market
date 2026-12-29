@@ -48,6 +48,7 @@ import {
   saveHomeServiceResume,
 } from "@/lib/customerHomeServiceAccess";
 import { blockUser, reportContent } from "@/lib/engagementApi";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const GREEN = "#087A36";
 const DARK_GREEN = "#00552D";
@@ -67,6 +68,7 @@ function isValidPublicPhone(phone?: string | null): boolean {
 }
 
 export default function BeautyBusinessProfileScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token, user } = useAuth();
   const router = useRouter();
@@ -445,7 +447,7 @@ export default function BeautyBusinessProfileScreen() {
                 ) : null}
                 {coverUrls.length > 1 ? (
                   <View style={styles.coverNav}>
-                    <Pressable
+                    <Pressable accessibilityRole="button" accessibilityLabel={tr("Back")}
                       hitSlop={6}
                       style={styles.coverNavBtn}
                       onPress={() =>
@@ -454,7 +456,7 @@ export default function BeautyBusinessProfileScreen() {
                     >
                       <Ionicons name="chevron-back" size={18} color="#fff" />
                     </Pressable>
-                    <Pressable
+                    <Pressable accessibilityRole="button" accessibilityLabel={tr("Next")}
                       hitSlop={6}
                       style={styles.coverNavBtn}
                       onPress={() => setCoverIndex((i) => (i + 1) % coverUrls.length)}
@@ -795,7 +797,7 @@ export default function BeautyBusinessProfileScreen() {
                             <Text style={styles.svcName}>★ {rev.overallRating.toFixed(1)}</Text>
                             {token ? (
                               <View style={{ flexDirection: "row", gap: 10 }}>
-                                <Pressable
+                                <Pressable accessibilityRole="button" accessibilityLabel={tr("Report")}
                                   testID={`beauty-review-report-${rev.id}`}
                                   hitSlop={8}
                                   onPress={() =>
@@ -917,7 +919,7 @@ export default function BeautyBusinessProfileScreen() {
       </View>
 
       <Modal visible={!!galleryUrl} transparent animationType="fade" onRequestClose={() => setGalleryUrl(null)}>
-        <Pressable style={styles.galleryBackdrop} onPress={() => setGalleryUrl(null)}>
+        <Pressable accessibilityRole="button" accessibilityLabel={tr("Close")} style={styles.galleryBackdrop} onPress={() => setGalleryUrl(null)}>
           {galleryUrl ? (
             <Image source={{ uri: galleryUrl }} style={styles.galleryImg} resizeMode="contain" />
           ) : null}

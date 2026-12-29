@@ -22,6 +22,7 @@ import { useMarketplace } from "@/context/MarketplaceContext";
 import { fetchServicesBusinesses, type ServicesBusiness } from "@/lib/servicesApi";
 import { resolveStaffBrowseCountry } from "@/lib/staffBrowseCountry";
 import { servicesTheme as T } from "@/lib/servicesTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const FOREST = "#146C43";
 const FOREST_DARK = "#0F5434";
@@ -31,6 +32,7 @@ const ORANGE = "#F97316";
 type DomainFilter = "all" | "local" | "digital";
 
 export default function ServicesDiscoverScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token, user } = useAuth();
   const { country: shoppingCountry } = useMarketplace();
@@ -180,7 +182,7 @@ export default function ServicesDiscoverScreen() {
             autoCorrect={false}
           />
           {q.length > 0 ? (
-            <Pressable onPress={() => setQ("")} hitSlop={8}>
+            <Pressable accessibilityRole="button" accessibilityLabel={tr("Close")} onPress={() => setQ("")} hitSlop={8}>
               <Feather name="x-circle" size={18} color={T.muted} />
             </Pressable>
           ) : null}

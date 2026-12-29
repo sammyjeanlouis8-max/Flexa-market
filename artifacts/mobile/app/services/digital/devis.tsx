@@ -20,6 +20,7 @@ import { getApiBase } from "@/lib/api";
 import { ChatKeyboardFrame } from "@/components/chat/ChatKeyboardFrame";
 import { ensureFocusedInputVisible } from "@/components/KeyboardAwareScrollViewCompat";
 import { withNativeStoreHeaders } from "@/lib/nativeStoreUa";
+import { useScreenText } from "@/hooks/useScreenText";
 
 type ServiceOption = {
   id: number;
@@ -45,6 +46,7 @@ function money(amountCents: number, currency: string) {
 }
 
 export default function DigitalDevisScreen() {
+  const tr = useScreenText();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { token } = useAuth();
@@ -110,7 +112,7 @@ export default function DigitalDevisScreen() {
         setAmount(cents > 0 ? (cents / 100).toFixed(2) : "");
         setStripeOn(draft?.sendCheckoutLink !== false);
       } catch (err: any) {
-        setError(err?.message || "Could not load devis");
+        setError(err?.message || tr("Could not load devis"));
       }
     })();
   }, [token, conversationId]);
@@ -125,7 +127,7 @@ export default function DigitalDevisScreen() {
 
   async function submit(draft: boolean) {
     if (!token || !canSend || !serviceId) {
-      setError("Titre, service et montant requis");
+      setError(tr("Titre, service et montant requis"));
       return;
     }
     Keyboard.dismiss();
@@ -155,10 +157,10 @@ export default function DigitalDevisScreen() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data?.error || "Could not send devis");
-      if (draft) setNotice("Brouillon enregistré");
+      if (draft) setNotice(tr("Brouillon enregistré"));
       else router.replace(`/chat/${conversationId}` as any);
     } catch (err: any) {
-      setError(err?.message || "Could not send devis");
+      setError(err?.message || tr("Could not send devis"));
     } finally {
       setBusy(false);
     }
@@ -167,15 +169,15 @@ export default function DigitalDevisScreen() {
   return (
     <ChatKeyboardFrame top={insets.top} bottom={insets.bottom} reserveBottomOnIOS backgroundColor="#F3F5F4">
       <View style={styles.header}>
-        <Pressable onPress={() => router.back()} hitSlop={8} style={styles.back}>
+        <Pressable accessibilityRole="button" accessibilityLabel={tr("Back")} onPress={() => router.back()} hitSlop={8} style={styles.back}>
           <Feather name="arrow-left" size={24} color="#fff" />
         </Pressable>
         <View style={{ flex: 1, alignItems: "center" }}>
-          <Text style={styles.headerTitle}>Nouveau devis</Text>
-          <Text style={styles.headerSub}>Client : {clientName || "…"}</Text>
+          <Text style={styles.headerTitle}>{tr("Nouveau devis")}</Text>
+          <Text style={styles.headerSub}>{tr("Client :")} {clientName || "…"}</Text>
         </View>
         <Pressable onPress={() => setPreview(true)}>
-          <Text style={styles.preview}>Aperçu</Text>
+          <Text style={styles.preview}>{tr("Aperçu")}</Text>
         </Pressable>
       </View>
       <ScrollView ref={scrollRef} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
@@ -189,26 +191,26 @@ export default function DigitalDevisScreen() {
             <View style={styles.cover} />
           )}
           <View style={{ flex: 1 }}>
-            <Text style={styles.kicker}>SERVICE ASSOCIÉ</Text>
-            <Text style={styles.serviceTitle}>{service?.title || "Choisir un service"}</Text>
+            <Text style={styles.kicker}>{tr("SERVICE ASSOCIÉ")}</Text>
+            <Text style={styles.serviceTitle}>{service?.title || tr("Choisir un service")}</Text>
           </View>
         </Pressable>
 
         <View style={styles.card}>
-          <Text style={styles.label}>Titre du devis</Text>
+          <Text style={styles.label}>{tr("Titre du devis")}</Text>
           <TextInput ref={titleRef} onFocus={() => focusField(titleRef)} value={title} onChangeText={setTitle} style={styles.input} maxLength={120} />
-          <Text style={styles.label}>Description des livrables</Text>
+          <Text style={styles.label}>{tr("Description des livrables")}</Text>
           <TextInput ref={deliverablesRef} onFocus={() => focusField(deliverablesRef)} value={deliverables} onChangeText={setDeliverables} style={[styles.input, styles.area]} multiline maxLength={800} />
           <View style={styles.row}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.label}>Délai de livraison</Text>
+              <Text style={styles.label}>{tr("Délai de livraison")}</Text>
               <Pressable style={styles.select} onPress={() => setDayPicker(true)}>
                 <Text style={styles.selectText}>{deliveryDays} jour{deliveryDays > 1 ? "s" : ""}</Text>
                 <Feather name="chevron-down" size={16} color="#12201A" />
               </Pressable>
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.label}>Révisions incluses</Text>
+              <Text style={styles.label}>{tr("Révisions incluses")}</Text>
               <Pressable style={styles.select} onPress={() => setRevPicker(true)}>
                 <Text style={styles.selectText}>{revisions}</Text>
                 <Feather name="chevron-down" size={16} color="#12201A" />
@@ -226,7 +228,7 @@ export default function DigitalDevisScreen() {
               <Text style={[styles.currencyText, currency === "DOP" && styles.currencyTextOn]}>DOP</Text>
             </Pressable>
           </View>
-          <Text style={styles.label}>Montant</Text>
+          <Text style={styles.label}>{tr("Montant")}</Text>
           <TextInput
             ref={amountRef}
             onFocus={() => focusField(amountRef)}
@@ -237,16 +239,16 @@ export default function DigitalDevisScreen() {
             style={[styles.input, styles.amount]}
           />
           <View style={styles.feeBox}>
-            <Text style={styles.feeText}>Frais de service ({feePercent}%) · -{currency === "USD" ? "$" : ""}{(fee / 100).toFixed(2)}{currency === "DOP" ? " DOP" : ""}</Text>
-            <Text style={styles.netText}>Net à recevoir · {money(amountCents - fee, currency)}</Text>
+            <Text style={styles.feeText}>{tr("Frais de service (")}{feePercent}%) · -{currency === "USD" ? "$" : ""}{(fee / 100).toFixed(2)}{currency === "DOP" ? " DOP" : ""}</Text>
+            <Text style={styles.netText}>{tr("Net à recevoir ·")} {money(amountCents - fee, currency)}</Text>
           </View>
         </View>
 
         <View style={styles.stripeCard}>
           <Feather name="shield" size={22} color={GREEN} />
           <View style={{ flex: 1 }}>
-            <Text style={styles.stripeTitle}>Lien de paiement</Text>
-            <Text style={styles.stripeSub}>Envoyer le lien de paiement dans le chat</Text>
+            <Text style={styles.stripeTitle}>{tr("Lien de paiement")}</Text>
+            <Text style={styles.stripeSub}>{tr("Envoyer le lien de paiement dans le chat")}</Text>
           </View>
           <Switch value={stripeOn} onValueChange={setStripeOn} trackColor={{ true: GREEN, false: "#D1D5DB" }} />
         </View>
@@ -255,10 +257,10 @@ export default function DigitalDevisScreen() {
       </ScrollView>
         <View style={styles.actions}>
           <Pressable style={styles.draft} disabled={busy} onPress={() => void submit(true)}>
-            <Text style={styles.draftText}>Brouillon</Text>
+            <Text style={styles.draftText}>{tr("Brouillon")}</Text>
           </Pressable>
           <Pressable style={styles.send} disabled={busy || !canSend} testID="digital-devis-send" onPress={() => void submit(false)}>
-            {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.sendText}>Envoyer le devis</Text>}
+            {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.sendText}>{tr("Envoyer le devis")}</Text>}
             <Feather name="send" size={16} color="#fff" />
           </Pressable>
         </View>
@@ -306,16 +308,16 @@ export default function DigitalDevisScreen() {
       <Modal visible={preview} transparent animationType="slide" onRequestClose={() => setPreview(false)}>
         <View style={styles.modal}>
           <View style={styles.sheet}>
-            <Text style={styles.headerTitleDark}>Aperçu du devis</Text>
-            <Text>Client : {clientName}</Text>
+            <Text style={styles.headerTitleDark}>{tr("Aperçu du devis")}</Text>
+            <Text>{tr("Client :")} {clientName}</Text>
             <Text>{service?.title}</Text>
-            <Text style={styles.serviceTitle}>{title || "Titre du devis"}</Text>
-            <Text>{deliverables || "Description des livrables"}</Text>
-            <Text>{deliveryDays} jour{deliveryDays > 1 ? "s" : ""} · {revisions} révision{revisions > 1 ? "s" : ""}</Text>
+            <Text style={styles.serviceTitle}>{title || tr("Titre du devis")}</Text>
+            <Text>{deliverables || tr("Description des livrables")}</Text>
+            <Text>{deliveryDays} jour{deliveryDays > 1 ? "s" : ""} · {revisions} {tr("révision")}{revisions > 1 ? "s" : ""}</Text>
             <Text style={styles.netText}>{money(amountCents > 0 ? amountCents : 0, currency)}</Text>
-            <Text>{stripeOn ? "Le lien de paiement sécurisé sera envoyé dans le chat." : "Le devis sera envoyé sans lien de paiement."}</Text>
+            <Text>{stripeOn ? tr("Le lien de paiement sécurisé sera envoyé dans le chat.") : tr("Le devis sera envoyé sans lien de paiement.")}</Text>
             <Pressable style={styles.send} onPress={() => setPreview(false)}>
-              <Text style={styles.sendText}>Fermer</Text>
+              <Text style={styles.sendText}>{tr("Fermer")}</Text>
             </Pressable>
           </View>
         </View>

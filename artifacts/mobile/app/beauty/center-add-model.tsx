@@ -42,6 +42,7 @@ import {
 import { CurrencyPriceField } from "@/components/CurrencySelector";
 import { defaultCurrencyForCountry } from "@/lib/flexaCurrency";
 import { isHttpsImageUrl } from "@/lib/nativePhotoPicker";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const GREEN = "#087A36";
 const DARK_GREEN = "#00552D";
@@ -66,6 +67,7 @@ const PAY_MODES = [
 type VariationDraft = { id: string; name: string; price: string; durationMinutes: number };
 
 export default function BeautyCenterAddModelScreen() {
+  const tr = useScreenText();
   const { t, tx, lang } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
@@ -568,7 +570,7 @@ export default function BeautyCenterAddModelScreen() {
                   placeholder={currency}
                   placeholderTextColor={MUTED}
                 />
-                <Pressable
+                <Pressable accessibilityRole="button" accessibilityLabel={tr("Close")}
                   onPress={() => setVariations((prev) => prev.filter((_, i) => i !== idx))}
                   style={styles.touch}
                 >

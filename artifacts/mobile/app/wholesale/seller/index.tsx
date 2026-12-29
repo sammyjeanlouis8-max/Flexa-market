@@ -24,6 +24,7 @@ import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { useScreenText } from "@/hooks/useScreenText";
 import { canAccessWholesaleAdmin } from "@/lib/wholesaleAccess";
 import {
   fetchSellerStats,
@@ -38,6 +39,7 @@ import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 export default function SellerHomeScreen() {
   const { token, user } = useAuth();
   const { t, lang } = useLanguage();
+  const tr = useScreenText();
   const tx = (key: string, fallback: string) => {
     const value = t(key);
     return !value || value === key ? fallback : value;
@@ -181,6 +183,15 @@ export default function SellerHomeScreen() {
       href: "/wholesale/seller/team",
       icon: "users" as const,
     },
+    { title: tr("Earnings"), meta: "", href: "/wholesale/seller/earnings", icon: "dollar-sign" as const },
+    { title: tr("Analytics"), meta: "", href: "/wholesale/seller/analytics", icon: "activity" as const },
+    { title: tr("Customers"), meta: "", href: "/wholesale/seller/customers", icon: "user-check" as const },
+    { title: tr("Reviews"), meta: "", href: "/wholesale/seller/reviews", icon: "star" as const },
+    { title: tr("Price tiers"), meta: "", href: "/wholesale/seller/tiers", icon: "tag" as const },
+    { title: tr("Archived"), meta: "", href: "/wholesale/seller/archived", icon: "archive" as const },
+    { title: tr("Documents"), meta: "", href: "/wholesale/seller/documents", icon: "file" as const },
+    { title: tr("Store profile"), meta: "", href: "/wholesale/seller/profile", icon: "briefcase" as const },
+    { title: tr("Blocked people"), meta: "", href: "/wholesale/blocked", icon: "slash" as const },
   ];
 
   return (
@@ -365,7 +376,7 @@ export default function SellerHomeScreen() {
                     </View>
                     <View style={{ flex: 1 }}>
                       <Text style={styles.title}>{item.title}</Text>
-                      <Text style={styles.meta}>{item.meta}</Text>
+                      {item.meta ? <Text style={styles.meta}>{item.meta}</Text> : null}
                     </View>
                     <Feather name="chevron-right" size={16} color={T.muted} />
                   </Pressable>

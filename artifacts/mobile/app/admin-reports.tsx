@@ -25,8 +25,10 @@ import {
   fetchAdminReports,
   type AdminReport,
 } from "@/lib/adminApi";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function AdminReportsScreen() {
+  const tr = useScreenText();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { token, user, isLoading: authLoading } = useAuth();
@@ -118,7 +120,7 @@ export default function AdminReportsScreen() {
   return (
     <View style={[styles.root, { paddingTop: insets.top + 8, backgroundColor: c.background }]} testID="admin-reports">
       <View style={styles.topBar}>
-        <Pressable hitSlop={4} testID="auto-admin-reports-11983e33" onPress={() => router.back()} style={styles.back}>
+        <Pressable accessibilityRole="button" accessibilityLabel={tr("Back")} hitSlop={4} testID="auto-admin-reports-11983e33" onPress={() => router.back()} style={styles.back}>
           <Feather name="arrow-left" size={20} color={c.foreground} />
         </Pressable>
         <View style={{ flex: 1 }}>

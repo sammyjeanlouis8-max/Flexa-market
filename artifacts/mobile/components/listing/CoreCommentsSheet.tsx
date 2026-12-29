@@ -34,6 +34,7 @@ import {
   postListingComment,
   type PromoComment,
 } from "@/lib/videosApi";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const QUICK_EMOJIS = ["❤️", "😍", "😂", "🔥", "👍", "👏", "🙌", "😊"] as const;
 const PAGE_SIZE = 20;
@@ -75,6 +76,7 @@ export default function CoreCommentsSheet({
   onClose,
   onCountChange,
 }: Props) {
+  const tr = useScreenText();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { token, user } = useAuth();
@@ -350,12 +352,12 @@ export default function CoreCommentsSheet({
     const open = !!expandedReplies[item.id];
     return (
       <View key={item.id} style={[styles.row, nested && styles.nested]}>
-        <Pressable onPress={() => router.push(`/shop/${item.userId}` as any)}>
+        <Pressable accessibilityRole="button" accessibilityLabel={tr("Open profile")} onPress={() => router.push(`/shop/${item.userId}` as any)}>
           <Avatar uri={item.userAvatar} name={item.userName} />
         </Pressable>
         <View style={styles.body}>
           <View style={styles.metaRow}>
-            <Pressable onPress={() => router.push(`/shop/${item.userId}` as any)} style={styles.nameWrap}>
+            <Pressable accessibilityRole="button" accessibilityLabel={tr("Open profile")} onPress={() => router.push(`/shop/${item.userId}` as any)} style={styles.nameWrap}>
               <Text style={styles.name} numberOfLines={1}>
                 {item.userName}
               </Text>
@@ -368,7 +370,7 @@ export default function CoreCommentsSheet({
                 <Feather name="check-circle" size={14} color="#0B5F4B" />
               ) : null}
             </Pressable>
-            <Pressable
+            <Pressable accessibilityRole="button" accessibilityLabel={tr("More options")}
               testID={`core-comment-menu-${item.id}`}
               onPress={() => openMenu(item)}
               hitSlop={10}
@@ -430,7 +432,7 @@ export default function CoreCommentsSheet({
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <View style={styles.root}>
-        <Pressable style={styles.backdrop} onPress={onClose} />
+        <Pressable accessibilityRole="button" accessibilityLabel={tr("Close")} style={styles.backdrop} onPress={onClose} />
         <KeyboardAvoidingView
           behavior={Platform.OS === "ios" ? "padding" : undefined}
           style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 10) }]}
@@ -438,7 +440,7 @@ export default function CoreCommentsSheet({
           <View style={styles.handle} />
           <View style={styles.header}>
             <Text style={styles.title}>Comments ({displayTotal})</Text>
-            <Pressable onPress={onClose} hitSlop={10} style={styles.closeHit} testID="core-comments-close">
+            <Pressable accessibilityRole="button" accessibilityLabel={tr("Close")} onPress={onClose} hitSlop={10} style={styles.closeHit} testID="core-comments-close">
               <Feather name="x" size={22} color="#0F172A" />
             </Pressable>
           </View>
@@ -496,7 +498,7 @@ export default function CoreCommentsSheet({
                 <Text style={{ fontSize: 18 }}>😊</Text>
               </Pressable>
             </View>
-            <Pressable
+            <Pressable accessibilityRole="button" accessibilityLabel={tr("Send")}
               hitSlop={2}
               style={[styles.send, (!text.trim() || sending) && styles.sendDisabled]}
               onPress={() => void submit()}

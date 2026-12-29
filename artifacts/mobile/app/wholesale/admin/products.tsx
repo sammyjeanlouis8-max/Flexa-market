@@ -14,6 +14,7 @@ import { canAccessWholesaleAdmin } from "@/lib/wholesaleAccess";
 import { fetchAdminWholesaleProducts, formatMoney } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 import { catalogText } from "../../../../../lib/wholesale/catalog";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function AdminProductsScreen() {
   const { country, status } = useLocalSearchParams<{ country?: string; status?: string }>();
@@ -21,6 +22,7 @@ export default function AdminProductsScreen() {
 }
 
 function Products({ country, initialStatus }: { country?: string; initialStatus?: string }) {
+  const tr = useScreenText();
   const { token, user } = useAuth();
   const { t, lang } = useLanguage();
   const copy = catalogText(lang);
@@ -50,7 +52,7 @@ function Products({ country, initialStatus }: { country?: string; initialStatus?
           <Text style={styles.price}>{formatMoney(p.unitPrice,p.currency)}</Text><Text style={styles.meta}>Stock: {p.stockQuantity ?? "—"} · {p.status} · {p.reviewStatus || "—"}</Text></View>
         </View>
         <View style={styles.actions}>
-          {p.status==="active" && p.reviewStatus==="approved" && <Pressable testID="auto-products-c28959d0" onPress={()=>router.push(`/wholesale/products/${p.id}`)} style={styles.action}><Feather name="eye" size={18} color={T.forest}/></Pressable>}
+          {p.status==="active" && p.reviewStatus==="approved" && <Pressable accessibilityRole="button" accessibilityLabel={tr("Show or hide")} testID="auto-products-c28959d0" onPress={()=>router.push(`/wholesale/products/${p.id}`)} style={styles.action}><Feather name="eye" size={18} color={T.forest}/></Pressable>}
           <Pressable accessibilityRole="button" onPress={()=>router.push(`/wholesale/seller/products/${p.id}/edit`)} style={styles.action}><Text style={styles.price}>{copy("edit")}</Text><Feather name="chevron-right" color={T.forest} size={16}/></Pressable>
         </View>
         {canAccessWholesaleAdmin(user) && p.status !== "archived" && <CatalogReviewActions module="wholesale" entityTable="wholesale_products" entityId={p.id} status={p.reviewStatus} country={country} onChanged={retry} />}

@@ -27,8 +27,10 @@ import {
   rejectModerationItem,
   type ModerationItem,
 } from "@/lib/adminApi";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function AdminModerationScreen() {
+  const tr = useScreenText();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { token, user, isLoading: authLoading } = useAuth();
@@ -132,7 +134,7 @@ export default function AdminModerationScreen() {
   return (
     <View style={[styles.root, { paddingTop: insets.top + 8, backgroundColor: c.background }]} testID="admin-moderation">
       <View style={styles.topBar}>
-        <Pressable hitSlop={4} testID="auto-admin-moderation-908d766e" onPress={() => router.back()} style={styles.back}>
+        <Pressable accessibilityRole="button" accessibilityLabel={tr("Back")} hitSlop={4} testID="auto-admin-moderation-908d766e" onPress={() => router.back()} style={styles.back}>
           <Feather name="arrow-left" size={20} color={c.foreground} />
         </Pressable>
         <View style={{ flex: 1 }}>

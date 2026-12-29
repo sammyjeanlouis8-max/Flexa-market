@@ -12,6 +12,7 @@ import {
   sendWholesalePaymentRequest,
 } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
+import { RetryError } from "@/components/RetryError";
 
 export default function QuoteDetailsScreen() {
   const { t } = useLanguage();
@@ -91,7 +92,7 @@ export default function QuoteDetailsScreen() {
         {loading ? (
           <ActivityIndicator color={T.accent} />
         ) : error ? (
-          <Text style={styles.error}>{error}</Text>
+          <RetryError message={error} onRetry={() => load()} />
         ) : !quote ? (
           <Text style={styles.empty}>Quotation not found.</Text>
         ) : (

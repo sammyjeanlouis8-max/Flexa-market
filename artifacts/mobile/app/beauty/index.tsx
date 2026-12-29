@@ -26,10 +26,12 @@ import {
 } from "@/lib/beautyApi";
 import { resolveBeautyBrowseCountry } from "@/lib/beautyBrowseCountry";
 import { beautyTheme as T } from "@/lib/beautyTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const HOME_CATEGORIES = BEAUTY_PRIMARY_CATEGORIES;
 
 export default function BeautyHubScreen() {
+  const tr = useScreenText();
   const { t, tx } = useLanguage();
   const { token, user } = useAuth();
   const { country: marketCountry, isReady: marketReady } = useMarketplace();
@@ -128,7 +130,7 @@ export default function BeautyHubScreen() {
             </Text>
           </View>
           <View style={styles.headerActions}>
-            <Pressable
+            <Pressable accessibilityLabel={tr("Save to favorites")}
               hitSlop={4}
               style={styles.iconBtn}
               onPress={() => router.push("/beauty/favorites" as any)}
@@ -137,7 +139,7 @@ export default function BeautyHubScreen() {
             >
               <Feather name="heart" size={18} color={T.primary} />
             </Pressable>
-            <Pressable
+            <Pressable accessibilityLabel={tr("Browse marketplace")}
               hitSlop={4}
               style={styles.iconBtn}
               onPress={() => router.push("/" as any)}
@@ -176,7 +178,7 @@ export default function BeautyHubScreen() {
             returnKeyType="search"
             onSubmitEditing={() => goDiscover()}
           />
-          <Pressable hitSlop={{ top: 0, bottom: 0, left: 1, right: 1 }} testID="auto-index-b55760fb" style={styles.discoverBtn} onPress={() => goDiscover()}>
+          <Pressable accessibilityRole="button" accessibilityLabel={tr("Search")} hitSlop={{ top: 0, bottom: 0, left: 1, right: 1 }} testID="auto-index-b55760fb" style={styles.discoverBtn} onPress={() => goDiscover()}>
             <Feather name="search" size={16} color={T.white} />
           </Pressable>
         </View>
@@ -286,7 +288,7 @@ export default function BeautyHubScreen() {
                   ) : (
                     <View style={[styles.coverImg, styles.coverFallback]} />
                   )}
-                  <Pressable
+                  <Pressable accessibilityRole="button" accessibilityLabel={tr("Save to favorites")}
                     style={styles.favOverlay}
                     onPress={(e) => {
                       e.stopPropagation?.();

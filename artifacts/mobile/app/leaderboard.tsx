@@ -19,6 +19,7 @@ import { AppHeader } from "@/components/shell/AppHeader";
 import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
 import { apiRequest } from "@/lib/request";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const FOREST = "#146C43";
 const FOREST_DARK = "#0F5434";
@@ -49,6 +50,7 @@ function rankStyle(rank: number) {
 }
 
 export default function LeaderboardScreen() {
+  const tr = useScreenText();
   const router = useRouter();
   const { token, isLoading: authLoading } = useAuth();
   const [rows, setRows] = useState<Row[] | null>(null);
@@ -71,7 +73,7 @@ export default function LeaderboardScreen() {
         }
         setError(null);
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Could not load leaderboard");
+        setError(e instanceof Error ? e.message : tr("Could not load leaderboard"));
         setRows((p) => p ?? []);
       } finally {
         setRefreshing(false);
@@ -92,12 +94,12 @@ export default function LeaderboardScreen() {
       if (!token) router.push("/auth/login");
       return;
     }
-    await Share.share({ message: `Join Flexa Market with my code ${mine?.referralCode}: ${link}` });
+    await Share.share({ message: tr("Join Flexa Market with my code {0}: {1}", mine?.referralCode, link) });
   };
 
   return (
     <View style={styles.root}>
-      <AppHeader title="Referral Program" showBack />
+      <AppHeader title={tr("Referral Program")} showBack />
       {rows === null && !error ? (
         <View style={styles.center}>
           <ActivityIndicator color={FOREST} />
@@ -124,26 +126,26 @@ export default function LeaderboardScreen() {
                 end={{ x: 1, y: 1 }}
                 style={styles.hero}
               >
-                <Text style={styles.heroEyebrow}>Growth</Text>
-                <Text style={styles.heroTitle}>Top referrers</Text>
+                <Text style={styles.heroEyebrow}>{tr("Growth")}</Text>
+                <Text style={styles.heroTitle}>{tr("Top referrers")}</Text>
                 <Text style={styles.heroSub}>
-                  Merchants who refer the most earn higher visibility.
+                  {tr("Merchants who refer the most earn higher visibility.")}
                 </Text>
                 {rows && rows.length > 0 ? (
                   <View style={styles.heroStats}>
                     <View style={styles.heroStat}>
                       <Text style={styles.heroStatValue}>{rows.length}</Text>
-                      <Text style={styles.heroStatLabel}>Ranked</Text>
+                      <Text style={styles.heroStatLabel}>{tr("Ranked")}</Text>
                     </View>
                     {mine ? (
                       <>
                         <View style={styles.heroStat}>
                           <Text style={styles.heroStatValue}>{mine.referralPoints ?? 0}</Text>
-                          <Text style={styles.heroStatLabel}>Your pts</Text>
+                          <Text style={styles.heroStatLabel}>{tr("Your pts")}</Text>
                         </View>
                         <View style={styles.heroStat}>
                           <Text style={styles.heroStatValue}>{mine.referralCount ?? 0}</Text>
-                          <Text style={styles.heroStatLabel}>Referrals</Text>
+                          <Text style={styles.heroStatLabel}>{tr("Referrals")}</Text>
                         </View>
                       </>
                     ) : null}
@@ -158,18 +160,18 @@ export default function LeaderboardScreen() {
                       <Feather name="user" size={16} color={FOREST} />
                     </View>
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.mineTitle}>Your rank #{mine.leaderboardRank ?? "—"}</Text>
+                      <Text style={styles.mineTitle}>{tr("Your rank #")}{mine.leaderboardRank ?? "—"}</Text>
                       <Text style={styles.mineMeta}>
-                        {mine.referralPoints ?? 0} pts · {mine.referralCount ?? 0} referrals
+                        {mine.referralPoints ?? 0} {tr("pts ·")} {mine.referralCount ?? 0} referrals
                       </Text>
                     </View>
                   </View>
                   {mine.referralCode ? (
-                    <Text style={styles.code}>Code: {mine.referralCode}</Text>
+                    <Text style={styles.code}>{tr("Code:")} {mine.referralCode}</Text>
                   ) : null}
                   <Pressable testID="auto-leaderboard-095cf8e0" style={styles.share} onPress={() => void share()}>
                     <Feather name="share-2" size={16} color="#fff" />
-                    <Text style={styles.shareText}>Share invite</Text>
+                    <Text style={styles.shareText}>{tr("Share invite")}</Text>
                   </Pressable>
                 </View>
               ) : !authLoading && !token ? (
@@ -178,16 +180,16 @@ export default function LeaderboardScreen() {
                   style={styles.share}
                   onPress={() => router.push("/auth/login")}
                 >
-                  <Text style={styles.shareText}>Log in to see your rank</Text>
+                  <Text style={styles.shareText}>{tr("Log in to see your rank")}</Text>
                 </Pressable>
               ) : null}
 
-              <Text style={styles.leaderLabel}>Leaderboard</Text>
+              <Text style={styles.leaderLabel}>{tr("Leaderboard")}</Text>
             </View>
           }
           ListEmptyComponent={
             <View style={styles.center}>
-              <Text style={styles.empty}>No referral rankings yet</Text>
+              <Text style={styles.empty}>{tr("No referral rankings yet")}</Text>
             </View>
           }
           renderItem={({ item }) => {
@@ -201,7 +203,7 @@ export default function LeaderboardScreen() {
                 <View style={{ flex: 1 }}>
                   <Text style={styles.name}>{item.name}</Text>
                   <Text style={styles.meta}>
-                    {item.referralCount} referrals · {item.referralPoints} pts
+                    {item.referralCount} {tr("referrals ·")} {item.referralPoints} pts
                   </Text>
                 </View>
                 {item.rank <= 3 ? <Feather name="award" size={18} color={ORANGE} /> : null}

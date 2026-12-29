@@ -2,6 +2,7 @@
  * Orders — same DigitalOcean APIs as marketplace Orders / OrderDetail.
  */
 import { getApiBase } from "./api";
+import { apiRequest } from "./request";
 
 export type PurchaseOrder = {
   id: number;
@@ -29,7 +30,16 @@ export type PurchaseOrder = {
   cardRefundStatus?: string | null;
 };
 
+export type OrderPayout = {
+  status: string;
+  amountUsd: number | null;
+  /** An estimate, never a promise. Only set once the order is delivered. */
+  estimatedReleaseAt: string | null;
+};
+
 export type OrderDetail = {
+  /** Sent to the seller only. Older servers do not send it. */
+  payout?: OrderPayout | null;
   hasHandoff?:boolean;
   orderId: number;
   orderRef: string;
@@ -276,3 +286,51 @@ export async function registerOrderTracking(
   }
   return { ok: true, shipmentId: data.shipmentId };
 }
+
+export type CardCancellation = {
+  eligible: boolean;
+  canRequest: boolean;
+  request: { status: string; amount: number | string; currency: string; refundedAt: string | null } | null;
+};
+
+export type OrderReturn = {
+  id: number;
+  status: string;
+  reason: string;
+  description: string | null;
+  seller_note: string | null;
+  admin_note: string | null;
+  refund_amount: number | string | null;
+  return_tracking_number: string | null;
+  return_carrier: string | null;
+  return_recipient_name: string | null;
+  return_phone: string | null;
+  return_address_line1: string | null;
+  return_address_line2: string | null;
+  return_city: string | null;
+  return_state: string | null;
+  return_postal_code: string | null;
+  return_country: string | null;
+  return_instructions: string | null;
+};
+
+export type ReturnAddress = Record<
+  "recipientName" | "phone" | "line1" | "line2" | "city" | "state" | "postalCode" | "country" | "instructions",
+  string
+>;
+
+export const fetchCardCancellation = (orderId: number, token: string) =>
+  apiRequest<CardCancellation>(`/orders/${orderId}/card-cancellation`, { token });
+export const cancelCardOrder = (orderId: number, token: string) =>
+  apiRequest(`/transactions/${orderId}/cancel`, { token, method: "POST" });
+export const fetchOrderReturn = (orderId: number, token: string) =>
+  apiRequest<OrderReturn | null>(`/orders/${orderId}/return`, { token });
+export const requestOrderReturn = (orderId: number, body: { reason: string; description: string }, token: string) =>
+  apiRequest(`/orders/${orderId}/return`, { token, method: "POST", body });
+export const respondToReturn = (
+  returnId: number,
+  body: { decision: "accept"; returnAddress: ReturnAddress } | { decision: "reject" },
+  token: string,
+) => apiRequest(`/returns/${returnId}/seller-respond`, { token, method: "POST", body });
+export const shipReturn = (returnId: number, body: { carrier: string; trackingNumber: string }, token: string) =>
+  apiRequest(`/returns/${returnId}/buyer-ship`, { token, method: "POST", body });

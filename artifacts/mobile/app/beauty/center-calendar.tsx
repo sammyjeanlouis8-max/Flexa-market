@@ -22,6 +22,7 @@ import {
   type BeautyAppointment,
 } from "@/lib/beautyApi";
 import { beautyTheme as T } from "@/lib/beautyTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const FOREST = "#146C43";
 const FOREST_DARK = "#0F5434";
@@ -47,6 +48,7 @@ function addDays(d: Date, n: number): Date {
 }
 
 export default function BeautyCenterCalendarScreen() {
+  const tr = useScreenText();
   const { t, tx, lang } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
@@ -153,13 +155,13 @@ export default function BeautyCenterCalendarScreen() {
         </LinearGradient>
 
         <View style={styles.navCard}>
-          <Pressable hitSlop={4} testID="auto-center-calendar-9bc9e75d" style={styles.navBtn} onPress={() => setAnchor((d) => addDays(d, -7))}>
+          <Pressable accessibilityRole="button" accessibilityLabel={tr("Back")} hitSlop={4} testID="auto-center-calendar-9bc9e75d" style={styles.navBtn} onPress={() => setAnchor((d) => addDays(d, -7))}>
             <Feather name="chevron-left" size={20} color={FOREST_DARK} />
           </Pressable>
           <Text style={styles.rangeLabel}>
             {range.from.toLocaleDateString(lang)} – {range.to.toLocaleDateString(lang)}
           </Text>
-          <Pressable hitSlop={4} testID="auto-center-calendar-4c7ca754" style={styles.navBtn} onPress={() => setAnchor((d) => addDays(d, 7))}>
+          <Pressable accessibilityRole="button" accessibilityLabel={tr("Next")} hitSlop={4} testID="auto-center-calendar-4c7ca754" style={styles.navBtn} onPress={() => setAnchor((d) => addDays(d, 7))}>
             <Feather name="chevron-right" size={20} color={FOREST_DARK} />
           </Pressable>
         </View>

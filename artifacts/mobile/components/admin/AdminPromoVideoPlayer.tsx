@@ -19,6 +19,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { ApiError, apiRequest } from "@/lib/request";
 import { adminPromoMediaSource, adminPromoVideoPosterUrl } from "@/lib/mediaUrl";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export type AdminPromoVideoPlayerProps = {
   boostId: number;
@@ -37,6 +38,7 @@ export function AdminPromoVideoPlayer({
   posterUrl,
   title,
 }: AdminPromoVideoPlayerProps) {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token } = useAuth();
   const insets = useSafeAreaInsets();
@@ -166,7 +168,7 @@ export function AdminPromoVideoPlayer({
     <Modal visible={visible} animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose}>
       <View style={[styles.root, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
         <View style={styles.header}>
-          <Pressable hitSlop={6} onPress={onClose} style={styles.closeBtn} testID="admin-promo-video-close">
+          <Pressable accessibilityRole="button" accessibilityLabel={tr("Close")} hitSlop={6} onPress={onClose} style={styles.closeBtn} testID="admin-promo-video-close">
             <Feather name="x" size={22} color="#FFF" />
           </Pressable>
           <Text style={styles.headerTitle} numberOfLines={1}>
@@ -237,7 +239,7 @@ export function AdminPromoVideoPlayer({
               <Feather name="rotate-ccw" size={20} color="#FFF" />
               <Text style={styles.ctrlLabel}>-10s</Text>
             </Pressable>
-            <Pressable style={[styles.ctrl, styles.playBtn]} onPress={() => void togglePlay().catch(() => undefined)} testID="admin-promo-play-pause">
+            <Pressable accessibilityRole="button" accessibilityLabel={tr("Pause")} style={[styles.ctrl, styles.playBtn]} onPress={() => void togglePlay().catch(() => undefined)} testID="admin-promo-play-pause">
               <Feather name={playing ? "pause" : "play"} size={26} color="#0F172A" />
             </Pressable>
             <Pressable style={styles.ctrl} onPress={() => void seekBy(10_000).catch(() => undefined)} testID="admin-promo-seek-fwd">

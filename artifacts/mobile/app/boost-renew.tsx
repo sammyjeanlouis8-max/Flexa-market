@@ -23,11 +23,13 @@ import { useMarketplace } from "@/context/MarketplaceContext";
 import { fetchBoosterCampaigns, type BoosterCampaign } from "@/lib/boostApi";
 import type { GeoPlace } from "@/lib/geoPlaces";
 import { resolveMediaUrl } from "@/lib/mediaUrl";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const FOREST = "#146C43";
 const ORANGE = "#F97316";
 
 export default function BoostRenewScreen() {
+  const tr = useScreenText();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { t } = useLanguage();
@@ -97,7 +99,7 @@ export default function BoostRenewScreen() {
   return (
     <View style={[styles.root, { paddingTop: insets.top }]} testID="boost-renew-screen">
       <View style={styles.header}>
-        <Pressable
+        <Pressable accessibilityRole="button" accessibilityLabel={tr("Back")}
           hitSlop={4}
           onPress={() => (router.canGoBack() ? router.back() : router.replace("/my-videos" as any))}
           style={styles.back}

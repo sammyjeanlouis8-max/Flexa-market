@@ -45,6 +45,7 @@ import {
   uploadListingProductVideo,
 } from "@/lib/uploadListingProductVideo";
 import { assetDurationSeconds } from "@/lib/mediaPicker";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const CONDITIONS: CreateListingInput["condition"][] = [
   "new",
@@ -67,6 +68,7 @@ type LocalImage = {
 };
 
 export default function SellTab() {
+  const tr = useScreenText();
   const [personalDelivery,setPersonalDelivery]=useState(false);
   const { t, tx, lang } = useLanguage();
   const insets = useSafeAreaInsets();
@@ -661,7 +663,7 @@ export default function SellTab() {
                 </View>
               )}
               {playableVideoUri ? (
-                <Pressable
+                <Pressable accessibilityRole="button" accessibilityLabel={tr("Pause")}
                   testID="sell-video-play-toggle"
                   style={styles.videoPlayBtn}
                   onPress={() => void toggleVideoPlayback()}

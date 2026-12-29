@@ -1,4 +1,6 @@
 import {Handoff} from "@/components/Handoff";
+import { OrderAftercare } from "@/components/orders/OrderAftercare";
+import { useScreenText } from "@/hooks/useScreenText";
 /**
  * Native Order Details — GET /api/orders/:id
  * Haiti domestic = Livrezon / FM driver (PIN).
@@ -67,6 +69,7 @@ export default function OrderDetailScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { t } = useLanguage();
+  const tr = useScreenText();
   const { token, isLoading: authLoading } = useAuth();
   const [order, setOrder] = useState<OrderDetail | null>(null);
   const [tracking, setTracking] = useState<CarrierTracking | null>(null);
@@ -321,6 +324,8 @@ export default function OrderDetailScreen() {
           hitSlop={4}
           testID="order-back"
           style={styles.iconBtn}
+          accessibilityRole="button"
+          accessibilityLabel={tr("Back")}
           onPress={() =>
             router.canGoBack() ? router.back() : router.replace("/orders")
           }
@@ -383,7 +388,7 @@ export default function OrderDetailScreen() {
             {status ? (
               <View style={styles.heroPill}>
                 <Feather name="activity" size={13} color={FOREST_DARK} />
-                <Text style={styles.heroPillText}>{status.label}</Text>
+                <Text style={styles.heroPillText}>{tr(status.label)}</Text>
               </View>
             ) : null}
             <Pressable testID="order-view-product" style={styles.heroLink} onPress={() => router.push(`/listing/${order.listing.id}`)}>
@@ -679,6 +684,8 @@ export default function OrderDetailScreen() {
               )}
             </Pressable>
           ) : null}
+
+          {token ? <OrderAftercare order={order} token={token} onChanged={() => void load("refresh")} /> : null}
 
           {canLeaveReview ? (
             <View style={styles.card} testID="order-leave-review">

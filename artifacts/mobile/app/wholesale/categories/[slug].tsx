@@ -16,6 +16,7 @@ import {
 } from "@/lib/wholesaleApi";
 import { findWholesaleCategory } from "@/lib/wholesaleTaxonomy";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
+import { RetryError } from "@/components/RetryError";
 
 export default function WholesaleCategorySlugScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
@@ -78,7 +79,7 @@ export default function WholesaleCategorySlugScreen() {
           {loading ? (
             <ActivityIndicator color={T.accent} />
           ) : error ? (
-            <Text style={styles.error}>{error}</Text>
+            <RetryError message={error} onRetry={() => load()} />
           ) : rows.length === 0 ? (
             <View style={styles.emptyWrap}>
               <Text style={styles.empty}>No products in this category for {country}.</Text>

@@ -37,6 +37,7 @@ import { smartScanBarcode, smartScanQr } from "@/lib/smartScanApi";
 import { autopartsTheme as T } from "@/lib/autopartsTheme";
 import { CurrencyPriceField } from "@/components/CurrencySelector";
 import { MarketplaceDynamicForm } from "@/components/marketplace/MarketplaceDynamicForm";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const DRAFT_KEY = "flexa_autoparts_add_product_draft_v1";
 const MAX_PHOTOS = 8;
@@ -90,6 +91,7 @@ const emptyForm = (): DraftForm => ({
 });
 
 export default function AutopartsAddProductScreen() {
+  const tr = useScreenText();
   const { t, lang } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
@@ -476,7 +478,7 @@ export default function AutopartsAddProductScreen() {
           {form.photos.map((uri) => (
             <View key={uri} style={styles.thumbWrap}>
               <Image source={{ uri }} style={styles.thumb} contentFit="cover" />
-              <Pressable testID="auto-add-product-de4ee8b6"
+              <Pressable accessibilityRole="button" accessibilityLabel={tr("Close")} testID="auto-add-product-de4ee8b6"
                 style={styles.thumbRemove}
                 onPress={() => setForm((f) => ({ ...f, photos: f.photos.filter((p) => p !== uri) }))}
               >

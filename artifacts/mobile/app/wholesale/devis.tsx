@@ -6,10 +6,12 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@/context/AuthContext";
 import { getApiBase } from "@/lib/api";
 import { fetchWholesaleProducts, type WholesaleProduct } from "@/lib/wholesaleApi";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const GREEN = "#0B3D32";
 
 export default function WholesaleChatDevisScreen() {
+  const tr = useScreenText();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { token } = useAuth();
@@ -43,7 +45,7 @@ export default function WholesaleChatDevisScreen() {
 
   async function send(draft: boolean) {
     if (!token || !product || !buyerId || !conversationId) {
-      setError("Connectez-vous et choisissez un produit.");
+      setError(tr("Connectez-vous et choisissez un produit."));
       return;
     }
     setBusy(true);
@@ -72,7 +74,7 @@ export default function WholesaleChatDevisScreen() {
       if (!res.ok) throw new Error(data?.error || "Could not send devis");
       if (!draft) router.replace(`/chat/${conversationId}` as any);
     } catch (err: any) {
-      setError(err?.message || "Could not send devis");
+      setError(err?.message || tr("Could not send devis"));
     } finally {
       setBusy(false);
     }
@@ -81,33 +83,33 @@ export default function WholesaleChatDevisScreen() {
   return (
     <View style={[styles.page, { paddingTop: insets.top }]}>
       <View style={styles.header}>
-        <Pressable onPress={() => router.back()}><Feather name="arrow-left" size={22} color="#fff" /></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={tr("Back")} onPress={() => router.back()}><Feather name="arrow-left" size={22} color="#fff" /></Pressable>
         <View style={{ alignItems: "center" }}>
-          <Text style={styles.headerTitle}>Nouveau devis</Text>
-          <Text style={styles.headerSub}>Client : {params.client || "…"}</Text>
+          <Text style={styles.headerTitle}>{tr("Nouveau devis")}</Text>
+          <Text style={styles.headerSub}>{tr("Client :")} {params.client || "…"}</Text>
         </View>
         <View style={{ width: 22 }} />
       </View>
       <ScrollView contentContainerStyle={styles.body}>
         {error ? <Text style={styles.error}>{error}</Text> : null}
         <View style={styles.card}>
-          <Text style={styles.label}>Produit</Text>
+          <Text style={styles.label}>{tr("Produit")}</Text>
           {products.map((row) => (
             <Pressable key={row.id} onPress={() => { setProductId(row.id); setUnitPrice(String(row.unitPrice)); setQty(String(Math.max(1, row.minOrderQty || 1))); }} style={[styles.product, productId === row.id && styles.productOn]}>
               <Text style={styles.productText}>{row.title}</Text>
             </Pressable>
           ))}
-          <Text style={styles.label}>Quantité</Text>
+          <Text style={styles.label}>{tr("Quantité")}</Text>
           <TextInput value={qty} onChangeText={setQty} keyboardType="number-pad" style={styles.input} />
-          <Text style={styles.label}>Prix unitaire</Text>
+          <Text style={styles.label}>{tr("Prix unitaire")}</Text>
           <TextInput value={unitPrice} onChangeText={setUnitPrice} keyboardType="decimal-pad" style={styles.input} />
-          <Text style={styles.label}>Livraison</Text>
+          <Text style={styles.label}>{tr("Livraison")}</Text>
           <TextInput value={shipping} onChangeText={setShipping} keyboardType="decimal-pad" style={styles.input} />
-          <Text style={styles.total}>Total · {total.toFixed(2)} {product?.currency || "USD"}</Text>
+          <Text style={styles.total}>{tr("Total ·")} {total.toFixed(2)} {product?.currency || "USD"}</Text>
         </View>
         <View style={styles.actions}>
-          <Pressable style={styles.draft} disabled={busy} onPress={() => void send(true)}><Text style={styles.draftText}>Brouillon</Text></Pressable>
-          <Pressable style={styles.send} disabled={busy} onPress={() => void send(false)}><Text style={styles.sendText}>Envoyer le devis</Text></Pressable>
+          <Pressable style={styles.draft} disabled={busy} onPress={() => void send(true)}><Text style={styles.draftText}>{tr("Brouillon")}</Text></Pressable>
+          <Pressable style={styles.send} disabled={busy} onPress={() => void send(false)}><Text style={styles.sendText}>{tr("Envoyer le devis")}</Text></Pressable>
         </View>
       </ScrollView>
     </View>

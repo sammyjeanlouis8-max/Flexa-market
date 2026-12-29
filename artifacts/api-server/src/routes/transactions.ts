@@ -1,3 +1,4 @@
+import { orderPayoutView } from "../lib/orderPayoutView";
 import { recordSellerSettlement } from "../lib/sellerSettlementLedger";
 import { hasSettlementHold } from "../lib/settlementHold";
 import { openSellerAlert } from "../lib/handoffJobs";
@@ -970,7 +971,8 @@ router.get("/orders/:id", requireAuth, async (req, res): Promise<void> => {
 
   // FM delivery: fetch linked delivery + driver info if it's an FM driver order
   const fmDelivery = await loadFmDelivery(orderId);
-  const hasHandoff=!!(await db.execute(sql`select 1 from market_handoffs where order_id=${orderId}`)).rows.length;
+  const [handoffRow]=(await db.execute(sql`select claim from market_handoffs where order_id=${orderId}`)).rows as { claim: string | null }[];
+  const hasHandoff=!!handoffRow;
 
   res.json({
     hasHandoff,
@@ -1007,6 +1009,8 @@ router.get("/orders/:id", requireAuth, async (req, res): Promise<void> => {
     escrowReleased: tx.escrowReleased,
     escrowReleasedAt: tx.escrowReleasedAt,
     autoReleaseAt: tx.autoReleaseAt,
+    // Seller only: status of the money, never a bank-deposit promise
+    payout: isSeller ? orderPayoutView(tx, handoffRow?.claim ?? null) : undefined,
     // Delivery type & buyer-proposed fee
     deliveryType: tx.deliveryType ?? "delivery",
     buyerProposedDeliveryFee: tx.buyerProposedDeliveryFee ?? null,

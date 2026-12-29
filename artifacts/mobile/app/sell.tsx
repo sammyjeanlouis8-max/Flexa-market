@@ -38,6 +38,7 @@ import {
 import { type NativePaidPlanId } from "@/lib/sellerPlanIds";
 import { fetchNativeEntitlement, waitForNativePurchaseSync } from "@/lib/subscriptionApi";
 import { defaultCurrencyForCountry } from "@/lib/flexaCurrency";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const DRAFT_KEY = "flexa_sell_draft_v2";
 const DRAFT_MAX_AGE_MS = 7 * 24 * 3_600_000;
@@ -47,6 +48,7 @@ const PURPLE_BOTTOM = "#1E0538";
 type DraftBlob = ListingEditorValues & { savedAt?: string };
 
 export default function SellScreen() {
+  const tr = useScreenText();
   const router = useRouter();
   const { t, lang } = useLanguage();
   const insets = useSafeAreaInsets();
@@ -302,7 +304,7 @@ export default function SellScreen() {
           <Text style={styles.brandText}>Flexa Market</Text>
         </View>
         <View style={styles.navRow}>
-          <Pressable testID="auto-sell-dcf64790" style={styles.backBtn} onPress={handleBack} hitSlop={10}>
+          <Pressable accessibilityRole="button" accessibilityLabel={tr("Back")} testID="auto-sell-dcf64790" style={styles.backBtn} onPress={handleBack} hitSlop={10}>
             <Feather name="arrow-left" size={22} color="#fff" />
           </Pressable>
           <View style={styles.titleBlock}>

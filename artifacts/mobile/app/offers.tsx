@@ -31,6 +31,7 @@ import {
   rejectOffer,
   type Offer,
 } from "@/lib/offersApi";
+import { useScreenText } from "@/hooks/useScreenText";
 
 type Tab = "received" | "sent";
 
@@ -55,6 +56,7 @@ function statusChip(status: string): { label: string; bg: string; color: string 
 }
 
 export default function OffersScreen() {
+  const tr = useScreenText();
   const router = useRouter();
   const { t } = useLanguage();
   const insets = useSafeAreaInsets();
@@ -81,7 +83,7 @@ export default function OffersScreen() {
         setReceived(data.received);
         setError(null);
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Could not load offers");
+        setError(e instanceof Error ? e.message : tr("Could not load offers"));
       } finally {
         setLoading(false);
         setRefreshing(false);
@@ -115,7 +117,7 @@ export default function OffersScreen() {
       await fn();
       await load("refresh");
     } catch (e) {
-      Alert.alert("Action failed", e instanceof Error ? e.message : "Try again");
+      Alert.alert(tr("Action failed"), e instanceof Error ? e.message : tr("Try again"));
     } finally {
       setBusyId(null);
     }
@@ -142,11 +144,11 @@ export default function OffersScreen() {
             )}
             <View style={styles.listingMeta}>
               <Text style={styles.title} numberOfLines={2}>
-                {item.listingTitle || `Listing #${item.listingId}`}
+                {item.listingTitle || tr("Listing #{0}", item.listingId)}
               </Text>
               {party ? (
                 <Text style={styles.party} numberOfLines={1}>
-                  {isReceived ? `From ${party}` : `To ${party}`}
+                  {isReceived ? tr("From {0}", party) : tr("To {0}", party)}
                 </Text>
               ) : null}
             </View>
@@ -154,18 +156,18 @@ export default function OffersScreen() {
           </Pressable>
           <View style={styles.amountRow}>
             <View>
-              <Text style={styles.amountLabel}>Offer</Text>
+              <Text style={styles.amountLabel}>{tr("Offer")}</Text>
               <Text style={styles.amount}>{formatMoney(item.amount, item.listingCurrency)}</Text>
             </View>
             <View style={[styles.statusChip, { backgroundColor: chip.bg }]}>
-              <Text style={[styles.statusChipText, { color: chip.color }]}>{chip.label}</Text>
+              <Text style={[styles.statusChipText, { color: chip.color }]}>{tr(chip.label)}</Text>
             </View>
           </View>
           {item.counterAmount != null ? (
             <View style={styles.counterRow}>
               <Feather name="repeat" size={14} color="#1D4ED8" />
               <Text style={styles.counterText}>
-                Counter {formatMoney(item.counterAmount, item.listingCurrency)}
+                {tr("Counter")} {formatMoney(item.counterAmount, item.listingCurrency)}
               </Text>
             </View>
           ) : null}
@@ -183,7 +185,7 @@ export default function OffersScreen() {
               disabled={busyId === item.id}
               onPress={() => void run(item.id, () => acceptOffer(item.id, { token: token! }))}
             >
-              <Text style={styles.btnText}>Accept</Text>
+              <Text style={styles.btnText}>{tr("Accept")}</Text>
             </Pressable>
             <Pressable
               testID="auto-offers-b87303a2"
@@ -195,7 +197,7 @@ export default function OffersScreen() {
                 setCounterMsg("");
               }}
             >
-              <Text style={[styles.btnText, { color: FOREST }]}>Counter</Text>
+              <Text style={[styles.btnText, { color: FOREST }]}>{tr("Counter")}</Text>
             </Pressable>
             <Pressable
               testID="auto-offers-d46cbba4"
@@ -203,7 +205,7 @@ export default function OffersScreen() {
               disabled={busyId === item.id}
               onPress={() => void run(item.id, () => rejectOffer(item.id, { token: token! }))}
             >
-              <Text style={styles.btnText}>Reject</Text>
+              <Text style={styles.btnText}>{tr("Reject")}</Text>
             </Pressable>
           </View>
         ) : null}
@@ -228,7 +230,7 @@ export default function OffersScreen() {
             disabled={busyId === item.id}
             onPress={() => void run(item.id, () => acceptCounter(item.id, { token: token! }))}
           >
-            <Text style={styles.btnText}>Accept counter</Text>
+            <Text style={styles.btnText}>{tr("Accept counter")}</Text>
           </Pressable>
         ) : null}
       </View>
@@ -238,23 +240,23 @@ export default function OffersScreen() {
   const listHeader = (
   <>
       <View style={styles.hero}>
-        <Text style={styles.heroEyebrow}>Negotiations</Text>
-        <Text style={styles.heroTitle}>Offers</Text>
+        <Text style={styles.heroEyebrow}>{tr("Negotiations")}</Text>
+        <Text style={styles.heroTitle}>{tr("Offers")}</Text>
         <Text style={styles.heroSub}>
-          Review offers on your listings or follow up on bids you sent.
+          {tr("Review offers on your listings or follow up on bids you sent.")}
         </Text>
         <View style={styles.kpiRow}>
           <View style={styles.kpiChip}>
             <Text style={styles.kpiValue}>{received.length}</Text>
-            <Text style={styles.kpiLabel}>Received</Text>
+            <Text style={styles.kpiLabel}>{tr("Received")}</Text>
           </View>
           <View style={styles.kpiChip}>
             <Text style={styles.kpiValue}>{sent.length}</Text>
-            <Text style={styles.kpiLabel}>Sent</Text>
+            <Text style={styles.kpiLabel}>{tr("Sent")}</Text>
           </View>
           <View style={styles.kpiChip}>
             <Text style={styles.kpiValue}>{pendingReceived + counterSent}</Text>
-            <Text style={styles.kpiLabel}>Action needed</Text>
+            <Text style={styles.kpiLabel}>{tr("Action needed")}</Text>
           </View>
         </View>
       </View>
@@ -271,7 +273,7 @@ export default function OffersScreen() {
               onPress={() => setTab(t)}
             >
               <Text style={[styles.tabText, on && styles.tabTextOn]}>
-                {t === "received" ? "Received" : "Sent"}
+                {t === "received" ? tr("Received") : tr("Sent")}
               </Text>
               {badge > 0 ? (
                 <View style={[styles.tabBadge, on && styles.tabBadgeOn]}>
@@ -287,8 +289,8 @@ export default function OffersScreen() {
           <Feather name="inbox" size={14} color={FOREST_DEEP} />
           <Text style={styles.pendingBannerText}>
             {tab === "received"
-              ? `${heroPending} pending offer${heroPending === 1 ? "" : "s"} need a response`
-              : `${heroPending} counter${heroPending === 1 ? "" : "s"} awaiting your reply`}
+              ? tr("{0} pending offer(s) need a response", heroPending)
+              : tr("{0} counter(s) awaiting your reply", heroPending)}
           </Text>
         </View>
       ) : null}
@@ -297,7 +299,7 @@ export default function OffersScreen() {
 
   return (
     <View style={styles.root}>
-      <AppHeader title="Offers" showBrand={false} showBack showCart={false} />
+      <AppHeader title={tr("Offers")} showBrand={false} showBack showCart={false} />
 
       {loading ? (
         <View style={styles.center}>
@@ -323,24 +325,24 @@ export default function OffersScreen() {
                 <Feather name="tag" size={28} color={FOREST} />
               </View>
               <Text style={styles.emptyTitle}>
-                {error ? "Could not load offers" : "No offers in this tab"}
+                {error ? tr("Could not load offers") : tr("No offers in this tab")}
               </Text>
               <Text style={styles.emptySub}>
                 {error ||
                   (tab === "received"
-                    ? "When buyers send offers on your listings, they appear here."
-                    : "Offers you make on listings show up under Sent.")}
+                    ? tr("When buyers send offers on your listings, they appear here.")
+                    : tr("Offers you make on listings show up under Sent."))}
               </Text>
               {error ? (
                 <Pressable style={styles.btnOk} onPress={() => void load("initial")}>
-                  <Text style={[styles.btnText, { paddingHorizontal: 16 }]}>Retry</Text>
+                  <Text style={[styles.btnText, { paddingHorizontal: 16 }]}>{tr("Retry")}</Text>
                 </Pressable>
               ) : (
                 <Pressable
                   style={styles.ctaOutline}
                   onPress={() => router.replace("/")}
                 >
-                  <Text style={styles.ctaOutlineText}>Browse listings</Text>
+                  <Text style={styles.ctaOutlineText}>{tr("Browse listings")}</Text>
                 </Pressable>
               )}
             </View>
@@ -349,22 +351,22 @@ export default function OffersScreen() {
       )}
 
       <Modal visible={!!counterFor} transparent animationType="slide">
-        <Pressable testID="auto-offers-9ef5fd00" style={styles.backdrop} onPress={() => setCounterFor(null)} />
+        <Pressable accessibilityRole="button" accessibilityLabel={tr("Close")} testID="auto-offers-9ef5fd00" style={styles.backdrop} onPress={() => setCounterFor(null)} />
         <View style={styles.sheet}>
-          <Text style={styles.sheetTitle}>Counter offer</Text>
+          <Text style={styles.sheetTitle}>{tr("Counter offer")}</Text>
           <TextInput
             style={styles.input}
             value={counterAmount}
             onChangeText={setCounterAmount}
             keyboardType="decimal-pad"
-            placeholder="Amount"
+            placeholder={tr("Amount")}
             placeholderTextColor="#94A3B8"
           />
           <TextInput
             style={[styles.input, { marginTop: 10 }]}
             value={counterMsg}
             onChangeText={setCounterMsg}
-            placeholder="Message (optional)"
+            placeholder={tr("Message (optional)")}
             placeholderTextColor="#94A3B8"
           />
           <Pressable
@@ -374,7 +376,7 @@ export default function OffersScreen() {
               if (!counterFor || !token) return;
               const amount = Number(counterAmount);
               if (!Number.isFinite(amount) || amount <= 0) {
-                Alert.alert("Invalid amount", "Enter a positive counter amount.");
+                Alert.alert(tr("Invalid amount"), tr("Enter a positive counter amount."));
                 return;
               }
               void run(counterFor.id, () =>
@@ -382,11 +384,11 @@ export default function OffersScreen() {
               ).then(() => setCounterFor(null));
             }}
           >
-            <Text style={styles.btnText}>Send counter</Text>
+            <Text style={styles.btnText}>{tr("Send counter")}</Text>
           </Pressable>
           <Pressable testID="auto-offers-23ee1d4f" style={styles.cancel} onPress={() => setCounterFor(null)}>
             <Feather name="x" size={16} color="#64748B" />
-            <Text style={{ color: "#64748B", fontWeight: "600" }}>Cancel</Text>
+            <Text style={{ color: "#64748B", fontWeight: "600" }}>{tr("Cancel")}</Text>
           </Pressable>
         </View>
       </Modal>

@@ -33,6 +33,7 @@ import {
   setRestaurantVisibilityAdmin,
   suspendRestaurantAdmin,
 } from "@/lib/restaurantApi";
+import { RetryError } from "@/components/RetryError";
 
 export default function AdminRestaurantDetailScreen() {
   const styles=useStyles();
@@ -116,7 +117,7 @@ export default function AdminRestaurantDetailScreen() {
     <FlexaControlShell activeTab="more">
       <ScrollView contentContainerStyle={styles.pad}>
 
-        {err ? <Text style={styles.err}>{err}</Text> : null}
+        {err ? <RetryError message={err} onRetry={() => load()} /> : null}
         {!r ? (
           <Text style={styles.meta}>Restaurant not found</Text>
         ) : (

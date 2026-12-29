@@ -26,6 +26,7 @@ import {
   type ActiveBoost,
 } from "@/lib/boostApi";
 import { formatMoney } from "@/lib/orderUi";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const FOREST = "#146C43";
 const FOREST_DARK = "#0F5434";
@@ -70,6 +71,7 @@ function progressPct(item: ActiveBoost): number {
 }
 
 export default function MyBoostsScreen() {
+  const tr = useScreenText();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { t } = useLanguage();
@@ -190,7 +192,7 @@ export default function MyBoostsScreen() {
   const listHeader = (
     <View style={styles.headerBlock}>
       <View style={styles.topBar}>
-        <Pressable
+        <Pressable accessibilityLabel={tr("Back")}
           onPress={() => router.back()}
           hitSlop={10}
           style={styles.backBtn}
@@ -200,7 +202,7 @@ export default function MyBoostsScreen() {
           <Feather name="arrow-left" size={20} color={INK} />
         </Pressable>
         <Text style={styles.topTitle}>{tx("boost_flexaBoost", "Flexa Boost")}</Text>
-        <Pressable
+        <Pressable accessibilityLabel={tr("Settings")}
           onPress={() => router.push("/settings" as any)}
           hitSlop={10}
           style={styles.settingsBtn}

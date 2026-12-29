@@ -106,6 +106,7 @@ import {
   VOICE_MAX_MS,
   type VoiceSessionState,
 } from "@/lib/voiceGesture";
+import { useScreenText } from "@/hooks/useScreenText";
 
 /** Static markers for permissionsNative / phase3cChatNotifications audits. */
 const CHAT_VOICE_MARKERS = "chat-voice-record startVoiceRecording uploadChatAudio";
@@ -117,6 +118,7 @@ function resolveVoiceUri(uri: string) {
 }
 
 export default function ChatThreadScreen() {
+  const tr = useScreenText();
   const { id } = useLocalSearchParams<{ id: string }>();
   const convId = Number(id);
   const insets = useSafeAreaInsets();
@@ -1267,7 +1269,7 @@ export default function ChatThreadScreen() {
       </View>
 
       <Modal visible={!!viewerUri} transparent animationType="fade" onRequestClose={() => setViewerUri(null)}>
-        <Pressable testID="chat-viewer-close" style={styles.viewer} onPress={() => setViewerUri(null)}>
+        <Pressable accessibilityRole="button" accessibilityLabel={tr("Close")} testID="chat-viewer-close" style={styles.viewer} onPress={() => setViewerUri(null)}>
           {viewerUri ? (
             <Image source={{ uri: viewerUri }} style={styles.viewerImg} contentFit="contain" />
           ) : null}

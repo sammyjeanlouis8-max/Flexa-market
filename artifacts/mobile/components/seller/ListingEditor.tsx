@@ -31,6 +31,7 @@ import { smartScanBarcode } from "@/lib/smartScanApi";
 import { uploadListingImage } from "@/lib/uploadMedia";
 import { resolveMediaUrl } from "@/lib/mediaUrl";
 import { CurrencyPriceField } from "@/components/CurrencySelector";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const ORANGE = "#FF7A00";
 const ORANGE_DEEP = "#F97316";
@@ -110,6 +111,7 @@ export function ListingEditor({
   onSaveDraft,
   hideChrome,
 }: Props) {
+  const tr = useScreenText();
   const insets = useSafeAreaInsets();
   const { t } = useLanguage();
   const showDelivery = isLocalDeliveryCountry(initial.country);
@@ -509,7 +511,7 @@ export function ListingEditor({
               <Text style={styles.videoHint} numberOfLines={1}>
                 Product video ready
               </Text>
-              <Pressable
+              <Pressable accessibilityRole="button" accessibilityLabel={tr("Refresh")}
                 testID="listing-editor-replace-video"
                 onPress={() => void pickVideo()}
                 hitSlop={8}
@@ -517,7 +519,7 @@ export function ListingEditor({
               >
                 <Feather name="refresh-cw" size={15} color="#0F766E" />
               </Pressable>
-              <Pressable testID="listing-editor-remove-video" onPress={() => setVideoUrl(null)} hitSlop={8}>
+              <Pressable accessibilityRole="button" accessibilityLabel={tr("Delete")} testID="listing-editor-remove-video" onPress={() => setVideoUrl(null)} hitSlop={8}>
                 <Feather name="trash-2" size={16} color="#B91C1C" />
               </Pressable>
             </View>
@@ -761,7 +763,7 @@ export function ListingEditor({
       <Modal visible={scanOpen} animationType="slide" onRequestClose={() => setScanOpen(false)}>
         <View style={[styles.scanModal, { paddingTop: insets.top + 8 }]}>
           <View style={styles.scanHeader}>
-            <Pressable onPress={() => setScanOpen(false)}>
+            <Pressable accessibilityRole="button" accessibilityLabel={tr("Close")} onPress={() => setScanOpen(false)}>
               <Feather name="x" size={22} color="#fff" />
             </Pressable>
             <Text style={styles.scanHeaderTitle}>Scan barcode</Text>
@@ -844,13 +846,14 @@ function PickerModal({
   onSelect: (id: string) => void;
   search?: boolean;
 }) {
+  const tr = useScreenText();
   const [q, setQ] = useState("");
   const filtered = search
     ? options.filter((o) => o.label.toLowerCase().includes(q.trim().toLowerCase()))
     : options;
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <Pressable style={styles.modalBackdrop} onPress={onClose} />
+      <Pressable accessibilityRole="button" accessibilityLabel={tr("Close")} style={styles.modalBackdrop} onPress={onClose} />
       <View style={styles.modalSheet}>
         <Text style={styles.modalTitle}>{title}</Text>
         {search ? (

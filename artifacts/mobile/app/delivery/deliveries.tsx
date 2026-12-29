@@ -29,6 +29,7 @@ import colors from "@/constants/colors";
 import { deliveryCopy } from "@/lib/deliveryCopy";
 import { formatHtg } from "@/lib/haitiCommunes";
 import { apiRequest } from "@/lib/request";
+import { useScreenText } from "@/hooks/useScreenText";
 
 type Job = {
   id: number;
@@ -232,6 +233,7 @@ export default function Deliveries() {
 }
 
 function Offers({ token, staff }: { token: string; staff: boolean }) {
+  const tr = useScreenText();
   const router = useRouter();
   const { lang } = useLanguage();
   // Prefer HT when lang unset (Haiti drivers); deliveryCopy already defaults HT for empty.
@@ -677,7 +679,7 @@ function Offers({ token, staff }: { token: string; staff: boolean }) {
         animationType="slide"
         onRequestClose={() => setZoneOpen(false)}
       >
-        <Pressable style={s.modalBackdrop} onPress={() => setZoneOpen(false)} />
+        <Pressable accessibilityRole="button" accessibilityLabel={tr("Close")} style={s.modalBackdrop} onPress={() => setZoneOpen(false)} />
         <View style={[s.modalSheet, { paddingBottom: Math.max(bottom, 16) }]}>
           <View style={s.handle} />
           <Text style={s.modalTitle}>{t.zonePick}</Text>
@@ -928,6 +930,7 @@ function OfferDetail({
   onOpenMaps: () => void;
   acceptTestID: string;
 }) {
+  const tr = useScreenText();
   const pay = earningsHtgOf(job);
   const parts = htgParts(pay);
   const km = kmOf(job);
@@ -1004,7 +1007,7 @@ function OfferDetail({
       <View style={s.detailBody}>
         <View style={[s.mapShell, { height: mapHeight }]}>
           {previewUri ? (
-            <Pressable style={StyleSheet.absoluteFillObject} onPress={onOpenMaps}>
+            <Pressable accessibilityRole="button" accessibilityLabel={tr("Open map")} style={StyleSheet.absoluteFillObject} onPress={onOpenMaps}>
               <Image
                 accessibilityLabel={t.map}
                 source={{ uri: previewUri }}

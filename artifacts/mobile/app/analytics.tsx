@@ -20,6 +20,7 @@ import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
 import { formatMoney } from "@/lib/orderUi";
 import { fetchSellerAnalytics, type SellerAnalytics } from "@/lib/sellerAnalyticsApi";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const RANGES = ["today", "7d", "30d", "90d"] as const;
 
@@ -51,6 +52,7 @@ const METRICS: {
 ];
 
 export default function AnalyticsScreen() {
+  const tr = useScreenText();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ listingId?: string }>();
@@ -72,7 +74,7 @@ export default function AnalyticsScreen() {
         setData(rows);
         setError(null);
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Could not load analytics");
+        setError(e instanceof Error ? e.message : tr("Could not load analytics"));
       } finally {
         setRefreshing(false);
         setRangeLoading(false);
@@ -109,10 +111,10 @@ export default function AnalyticsScreen() {
   const listHeader = (
     <View>
       <View style={styles.hero}>
-        <Text style={styles.heroEyebrow}>Seller insights</Text>
-        <Text style={styles.heroTitle}>Analytics</Text>
+        <Text style={styles.heroEyebrow}>{tr("Seller insights")}</Text>
+        <Text style={styles.heroTitle}>{tr("Analytics")}</Text>
         <Text style={styles.heroSub}>
-          Real performance from your listings — views, clicks, sales, and boost spend.
+          {tr("Real performance from your listings — views, clicks, sales, and boost spend.")}
         </Text>
       </View>
 
@@ -126,7 +128,7 @@ export default function AnalyticsScreen() {
               style={[styles.tab, on && styles.tabOn]}
               onPress={() => setRange(r)}
             >
-              <Text style={[styles.tabText, on && styles.tabTextOn]}>{RANGE_LABELS[r]}</Text>
+              <Text style={[styles.tabText, on && styles.tabTextOn]}>{tr(RANGE_LABELS[r])}</Text>
             </Pressable>
           );
         })}
@@ -137,7 +139,7 @@ export default function AnalyticsScreen() {
           <Feather name="alert-circle" size={20} color="#B91C1C" />
           <Text style={styles.error}>{error}</Text>
           <Pressable style={styles.retryBtn} onPress={() => void load("initial")}>
-            <Text style={styles.retryText}>Retry</Text>
+            <Text style={styles.retryText}>{tr("Retry")}</Text>
           </Pressable>
         </View>
       ) : null}
@@ -146,7 +148,7 @@ export default function AnalyticsScreen() {
         <ActivityIndicator color={FOREST} style={{ marginVertical: 8 }} />
       ) : null}
 
-      <Text style={styles.sectionEyebrow}>Overview</Text>
+      <Text style={styles.sectionEyebrow}>{tr("Overview")}</Text>
       <View style={styles.grid}>
         {METRICS.map((m) => (
           <View key={m.key} style={styles.stat}>
@@ -154,7 +156,7 @@ export default function AnalyticsScreen() {
               <Feather name={m.icon} size={14} color={FOREST} />
             </View>
             <Text style={styles.statValue}>{formatMetric(m.key, m.format)}</Text>
-            <Text style={styles.statLabel}>{m.label}</Text>
+            <Text style={styles.statLabel}>{tr(m.label)}</Text>
           </View>
         ))}
       </View>
@@ -162,34 +164,34 @@ export default function AnalyticsScreen() {
       <View style={styles.channel}>
         <View style={styles.channelHead}>
           <Feather name="zap" size={16} color={FOREST_DEEP} />
-          <Text style={styles.channelTitle}>Boost channel</Text>
+          <Text style={styles.channelTitle}>{tr("Boost channel")}</Text>
         </View>
         <Text style={styles.channelLine}>
-          Active campaigns: {data?.channels.boosts.activeCampaigns ?? 0}
+          {tr("Active campaigns:")} {data?.channels.boosts.activeCampaigns ?? 0}
         </Text>
         <Text style={styles.channelLine}>
-          Ad spend: {formatMoney(data?.channels.boosts.adSpend ?? 0)} · Remaining{" "}
+          {tr("Ad spend:")} {formatMoney(data?.channels.boosts.adSpend ?? 0)} {tr("· Remaining")}{" "}
           {formatMoney(data?.channels.boosts.remainingBudget ?? 0)}
         </Text>
       </View>
 
       <Text style={styles.section}>
-        {listingId ? "Selected listing" : "Top listings"}
+        {listingId ? tr("Selected listing") : tr("Top listings")}
       </Text>
       <Text style={styles.sectionHint}>
-        Tap a row to open the listing. Metrics reflect the selected date range only.
+        {tr("Tap a row to open the listing. Metrics reflect the selected date range only.")}
       </Text>
     </View>
   );
 
   return (
     <View style={styles.root}>
-      <AppHeader title="Analytics" showBrand={false} showBack showCart={false} />
+      <AppHeader title={tr("Analytics")} showBrand={false} showBack showCart={false} />
 
       {!data && !error ? (
         <View style={styles.center}>
           <ActivityIndicator color={FOREST} size="large" />
-          <Text style={styles.loadingHint}>Loading analytics…</Text>
+          <Text style={styles.loadingHint}>{tr("Loading analytics…")}</Text>
         </View>
       ) : (
         <FlatList
@@ -211,13 +213,13 @@ export default function AnalyticsScreen() {
               </View>
               <Text style={styles.emptyTitle}>
                 {listingId
-                  ? "No analytics for this listing"
-                  : "No listing breakdown yet"}
+                  ? tr("No analytics for this listing")
+                  : tr("No listing breakdown yet")}
               </Text>
               <Text style={styles.emptySub}>
                 {listingId
-                  ? "Try a wider date range or check back after more traffic."
-                  : "Listing-level stats appear when you have active inventory in this period."}
+                  ? tr("Try a wider date range or check back after more traffic.")
+                  : tr("Listing-level stats appear when you have active inventory in this period.")}
               </Text>
             </View>
           }
@@ -239,8 +241,8 @@ export default function AnalyticsScreen() {
                   {item.title}
                 </Text>
                 <Text style={styles.sub}>
-                  {item.views} views · {formatMoney(item.price)}
-                  {item.isBoosted ? " · Boosted" : ""}
+                  {item.views} {tr("views ·")} {formatMoney(item.price)}
+                  {item.isBoosted ? ` · ${tr("Boosted")}` : ""}
                 </Text>
               </View>
               <Feather name="chevron-right" size={16} color="#94A3B8" />

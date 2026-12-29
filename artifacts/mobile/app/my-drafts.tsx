@@ -25,6 +25,7 @@ import {
   isDraftListing,
   type SellerListing,
 } from "@/lib/sellerListingsApi";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const FOREST = "#146C43";
 const FOREST_DARK = "#0F5434";
@@ -54,6 +55,7 @@ function boostStatusStyle(status: string): { bg: string; fg: string } {
 }
 
 export default function MyDraftsScreen() {
+  const tr = useScreenText();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { token, user, isLoading: authLoading } = useAuth();
@@ -87,7 +89,7 @@ export default function MyDraftsScreen() {
         );
         setError(null);
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Could not load drafts");
+        setError(e instanceof Error ? e.message : tr("Could not load drafts"));
         setListings((p) => p ?? []);
         setBoosts((p) => p ?? []);
       } finally {
@@ -130,10 +132,10 @@ export default function MyDraftsScreen() {
         end={{ x: 1, y: 1 }}
         style={styles.hero}
       >
-        <Text style={styles.heroEyebrow}>Seller workspace</Text>
-        <Text style={styles.heroTitle}>My drafts</Text>
+        <Text style={styles.heroEyebrow}>{tr("Seller workspace")}</Text>
+        <Text style={styles.heroTitle}>{tr("My drafts")}</Text>
         <Text style={styles.heroSub}>
-          Unpublished listings and boost campaigns waiting to go live.
+          {tr("Unpublished listings and boost campaigns waiting to go live.")}
         </Text>
       </LinearGradient>
 
@@ -141,22 +143,22 @@ export default function MyDraftsScreen() {
         <View style={styles.statTile}>
           <Feather name="file-text" size={14} color={FOREST} style={styles.statIcon} />
           <Text style={styles.statValue}>{listingCount}</Text>
-          <Text style={styles.statLabel}>Listing drafts</Text>
+          <Text style={styles.statLabel}>{tr("Listing drafts")}</Text>
         </View>
         <View style={styles.statTile}>
           <Feather name="zap" size={14} color={FOREST} style={styles.statIcon} />
           <Text style={styles.statValue}>{boostCount}</Text>
-          <Text style={styles.statLabel}>Boost drafts</Text>
+          <Text style={styles.statLabel}>{tr("Boost drafts")}</Text>
         </View>
         <View style={styles.statTile}>
           <Feather name="clock" size={14} color={FOREST} style={styles.statIcon} />
           <Text style={styles.statValue}>{pendingReview}</Text>
-          <Text style={styles.statLabel}>In review</Text>
+          <Text style={styles.statLabel}>{tr("In review")}</Text>
         </View>
         <View style={styles.statTile}>
           <Feather name="layers" size={14} color={FOREST} style={styles.statIcon} />
           <Text style={styles.statValue}>{listingCount + boostCount}</Text>
-          <Text style={styles.statLabel}>Total saved</Text>
+          <Text style={styles.statLabel}>{tr("Total saved")}</Text>
         </View>
       </View>
 
@@ -177,7 +179,7 @@ export default function MyDraftsScreen() {
                 color={on ? "#fff" : FOREST}
               />
               <Text style={[styles.tabText, on && styles.tabTextOn]}>
-                {t === "listings" ? "Listings" : "Boosts"}
+                {t === "listings" ? tr("Listings") : tr("Boosts")}
                 {listings !== null && boosts !== null ? ` (${count})` : ""}
               </Text>
             </Pressable>
@@ -189,11 +191,11 @@ export default function MyDraftsScreen() {
 
   return (
     <View style={styles.root}>
-      <AppHeader title="My drafts" showBrand={false} showBack showCart={false} />
+      <AppHeader title={tr("My drafts")} showBrand={false} showBack showCart={false} />
       {listings === null && boosts === null && !error ? (
         <View style={styles.center}>
           <ActivityIndicator color={FOREST} />
-          <Text style={styles.loadingHint}>Loading drafts…</Text>
+          <Text style={styles.loadingHint}>{tr("Loading drafts…")}</Text>
         </View>
       ) : (
         <FlatList
@@ -220,10 +222,10 @@ export default function MyDraftsScreen() {
                 />
               </View>
               <Text style={styles.emptyTitle}>
-                {error ? "Could not load drafts" : tab === "listings" ? "No listing drafts" : "No boost drafts"}
+                {error ? tr("Could not load drafts") : tab === "listings" ? tr("No listing drafts") : tr("No boost drafts")}
               </Text>
               <Text style={styles.emptySub}>
-                {error || (tab === "listings" ? "Save a listing from Sell to see it here." : "Paused or draft boosts appear in this tab.")}
+                {error || (tab === "listings" ? tr("Save a listing from Sell to see it here.") : tr("Paused or draft boosts appear in this tab."))}
               </Text>
             </View>
           }

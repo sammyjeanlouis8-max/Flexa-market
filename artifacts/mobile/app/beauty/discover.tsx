@@ -22,6 +22,7 @@ import { useMarketplace } from "@/context/MarketplaceContext";
 import { fetchBeautyBusinesses, type BeautyBusiness } from "@/lib/beautyApi";
 import { resolveBeautyBrowseCountry } from "@/lib/beautyBrowseCountry";
 import { beautyTheme as T } from "@/lib/beautyTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const FOREST = "#146C43";
 const FOREST_DARK = "#0F5434";
@@ -37,6 +38,7 @@ const TYPES = [
 ] as const;
 
 export default function BeautyDiscoverScreen() {
+  const tr = useScreenText();
   const { t, tx } = useLanguage();
   const { token, user } = useAuth();
   const { country: marketCountry, setCountry } = useMarketplace();
@@ -186,7 +188,7 @@ export default function BeautyDiscoverScreen() {
             autoCorrect={false}
           />
           {q.length > 0 ? (
-            <Pressable onPress={() => setQ("")} hitSlop={8}>
+            <Pressable accessibilityRole="button" accessibilityLabel={tr("Close")} onPress={() => setQ("")} hitSlop={8}>
               <Feather name="x-circle" size={18} color={T.muted} />
             </Pressable>
           ) : null}

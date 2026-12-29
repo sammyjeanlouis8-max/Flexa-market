@@ -35,6 +35,7 @@ import {
   type DigitalReview,
 } from "@/lib/digitalServicesApi";
 import { reportContent } from "@/lib/engagementApi";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const C = {
   green: "#00583B",
@@ -59,6 +60,7 @@ function levelLabel(level: string | null | undefined, t: (k: string) => string):
 }
 
 export default function DigitalProviderProfileScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token, user } = useAuth();
   const router = useRouter();
@@ -313,7 +315,7 @@ export default function DigitalProviderProfileScreen() {
           testID="provider-profile-screen"
         >
           <View>
-            <Pressable onPress={() => profile.coverPhotoUrl && setCoverPreview(true)}>
+            <Pressable accessibilityRole="button" accessibilityLabel={tr("Open photo")} onPress={() => profile.coverPhotoUrl && setCoverPreview(true)}>
               {profile.coverPhotoUrl ? (
                 <Image
                   source={{ uri: profile.coverPhotoUrl }}
@@ -329,7 +331,7 @@ export default function DigitalProviderProfileScreen() {
               )}
             </Pressable>
             {isOwner ? (
-              <Pressable
+              <Pressable accessibilityRole="button" accessibilityLabel={tr("Add photo")}
                 hitSlop={6}
                 style={styles.coverCam}
                 onPress={() => router.push("/services/provider/edit" as any)}
@@ -354,7 +356,7 @@ export default function DigitalProviderProfileScreen() {
             </View>
             {!isOwner ? (
               <View style={styles.actionBtns}>
-                <Pressable
+                <Pressable accessibilityRole="button" accessibilityLabel={tr("Save to favorites")}
                   hitSlop={2}
                   style={[styles.iconBtn, favorited && styles.iconBtnOn]}
                   onPress={() => providerId > 0 && toggleProviderFavorite(providerId)}
@@ -362,7 +364,7 @@ export default function DigitalProviderProfileScreen() {
                 >
                   <Feather name="heart" size={20} color={favorited ? C.white : C.green} />
                 </Pressable>
-                <Pressable hitSlop={2} style={styles.iconBtn} onPress={() => void onShare()} testID="provider-share">
+                <Pressable accessibilityRole="button" accessibilityLabel={tr("Share")} hitSlop={2} style={styles.iconBtn} onPress={() => void onShare()} testID="provider-share">
                   <Feather name="share" size={20} color={C.green} />
                 </Pressable>
               </View>
@@ -614,7 +616,7 @@ export default function DigitalProviderProfileScreen() {
                           {r.createdAt ? ` · ${new Date(r.createdAt).toLocaleDateString()}` : ""}
                         </Text>
                         {token ? (
-                          <Pressable
+                          <Pressable accessibilityRole="button" accessibilityLabel={tr("Report")}
                             testID={`provider-review-report-${r.id}`}
                             hitSlop={8}
                             onPress={() =>
@@ -689,7 +691,7 @@ export default function DigitalProviderProfileScreen() {
                   projects.map((p) => (
                     <View key={p.id} style={styles.projectCard}>
                       {p.images[0] ? (
-                        <Pressable onPress={() => setLightboxUri(p.images[0])}>
+                        <Pressable accessibilityRole="button" accessibilityLabel={tr("Open photo")} onPress={() => setLightboxUri(p.images[0])}>
                           <Image
                             source={{ uri: p.images[0] }}
                             style={styles.projectCover}
@@ -712,7 +714,7 @@ export default function DigitalProviderProfileScreen() {
       )}
 
       {coverPreview && profile?.coverPhotoUrl ? (
-        <Pressable style={styles.lightbox} onPress={() => setCoverPreview(false)}>
+        <Pressable accessibilityRole="button" accessibilityLabel={tr("Close")} style={styles.lightbox} onPress={() => setCoverPreview(false)}>
           <Image
             source={{ uri: profile.coverPhotoUrl }}
             style={styles.lightboxImg}
@@ -721,7 +723,7 @@ export default function DigitalProviderProfileScreen() {
         </Pressable>
       ) : null}
       {lightboxUri ? (
-        <Pressable style={styles.lightbox} onPress={() => setLightboxUri(null)}>
+        <Pressable accessibilityRole="button" accessibilityLabel={tr("Close")} style={styles.lightbox} onPress={() => setLightboxUri(null)}>
           <Image source={{ uri: lightboxUri }} style={styles.lightboxImg} contentFit="contain" />
         </Pressable>
       ) : null}

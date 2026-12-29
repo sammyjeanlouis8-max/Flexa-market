@@ -22,8 +22,10 @@ import {
 } from "@/lib/musicAdBreak";
 import { getPlayerState, pause, play, seek } from "@/lib/musicPlayer";
 import { musicTheme } from "@/lib/musicTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function SponsoredAdsScreen() {
+  const tr = useScreenText();
   const router = useRouter();
   const { t } = useLanguage();
   const [history, setHistory] = useState<SponsoredAdHistoryEntry[]>([]);
@@ -121,7 +123,7 @@ export default function SponsoredAdsScreen() {
                 <Text style={styles.watchText}>{t("music_sponsoredWatch")}</Text>
               </Pressable>
               {entry.productPath ? (
-                <Pressable testID="auto-sponsored-ads-99729b99" onPress={() => openProduct(entry)} hitSlop={8}>
+                <Pressable accessibilityRole="button" accessibilityLabel={tr("Shop")} testID="auto-sponsored-ads-99729b99" onPress={() => openProduct(entry)} hitSlop={8}>
                   <Feather name="shopping-bag" size={20} color={musicTheme.orange} />
                 </Pressable>
               ) : null}
@@ -132,7 +134,7 @@ export default function SponsoredAdsScreen() {
 
       <Modal visible={!!watch} animationType="slide" onRequestClose={closeWatch}>
         <View style={styles.modal}>
-          <Pressable testID="auto-sponsored-ads-de18498b" style={styles.modalClose} onPress={closeWatch}>
+          <Pressable accessibilityRole="button" accessibilityLabel={tr("Close")} testID="auto-sponsored-ads-de18498b" style={styles.modalClose} onPress={closeWatch}>
             <Feather name="x" size={28} color={musicTheme.white} />
           </Pressable>
           {watch ? (

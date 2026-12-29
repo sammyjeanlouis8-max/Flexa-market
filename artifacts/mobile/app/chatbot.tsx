@@ -25,6 +25,7 @@ import { useLanguage } from "@/context/LanguageContext";
 import { useAuth } from "@/context/AuthContext";
 import { mapWebPathToNative } from "@/lib/nativePath";
 import { apiRequest } from "@/lib/request";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const FOREST = "#146C43";
 const FOREST_DARK = "#0F5434";
@@ -38,6 +39,7 @@ type Msg = {
 };
 
 export default function ChatbotScreen() {
+  const tr = useScreenText();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { lang, t } = useLanguage();
@@ -237,7 +239,7 @@ export default function ChatbotScreen() {
             multiline
             maxLength={2000}
           />
-          <Pressable
+          <Pressable accessibilityRole="button" accessibilityLabel={tr("Send")}
             hitSlop={2}
             testID="auto-chatbot-f96931d9"
             style={[styles.send, (!draft.trim() || sending) && { opacity: 0.5 }]}

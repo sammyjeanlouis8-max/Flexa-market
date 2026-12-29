@@ -16,6 +16,7 @@ import { useLanguage } from "@/context/LanguageContext";
 import { resolveVoiceDrag, VOICE_SLIDE_LOCK_PX } from "@/lib/voiceGesture";
 import { VoiceRecordingOverlay } from "./VoiceRecordingOverlay";
 import { chatTheme as T } from "./chatTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 type Props = {
   draft: string;
@@ -71,6 +72,7 @@ export function ChatComposer({
   galleryTestID = "chat-gallery",
   sendTestID = "chat-send",
 }: Props) {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const effectivePlaceholder = placeholder ?? (t("chat_typeMessage") || "Type a message");
   const [attachOpen, setAttachOpen] = useState(false);
@@ -138,7 +140,7 @@ export function ChatComposer({
           <Text style={styles.replyText} numberOfLines={2}>
             {replyPreview}
           </Text>
-          <Pressable testID="chat-reply-cancel" onPress={onCancelReply} hitSlop={8}>
+          <Pressable accessibilityRole="button" accessibilityLabel={tr("Close")} testID="chat-reply-cancel" onPress={onCancelReply} hitSlop={8}>
             <Feather name="x" size={16} color={T.muted} />
           </Pressable>
         </View>

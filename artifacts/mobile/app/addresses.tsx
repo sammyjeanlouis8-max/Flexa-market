@@ -31,6 +31,7 @@ import {
   type AddressKind,
   type UserAddress,
 } from "@/lib/addressesApi";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const FOREST = "#146C43";
 const FOREST_DARK = "#0F5434";
@@ -57,13 +58,14 @@ const emptyForm = (countryHint?: string, kind: AddressKind = "delivery"): Addres
 });
 
 export default function AddressesScreen() {
+  const tr = useScreenText();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { kind: kindParam } = useLocalSearchParams<{ kind?: string }>();
   const addressKind: AddressKind =
     kindParam === "ship_from" ? "ship_from" : "delivery";
   const screenTitle =
-    addressKind === "ship_from" ? "Warehouses / Depots" : "Addresses";
+    addressKind === "ship_from" ? tr("Warehouses / Depots") : "Addresses";
   const { token, user, isLoading: authLoading } = useAuth();
   const [rows, setRows] = useState<UserAddress[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -85,7 +87,7 @@ export default function AddressesScreen() {
         setRows(data.addresses);
         setError(null);
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Could not load addresses");
+        setError(e instanceof Error ? e.message : tr("Could not load addresses"));
         setRows((prev) => prev ?? []);
       } finally {
         setRefreshing(false);
@@ -114,7 +116,7 @@ export default function AddressesScreen() {
     setEditingId(a.id);
     setForm({
       kind: (a.kind as AddressKind) || addressKind,
-      label: a.label ?? (addressKind === "ship_from" ? "Warehouse / Depot" : "Home"),
+      label: a.label ?? (addressKind === "ship_from" ? tr("Warehouse / Depot") : tr("Home")),
       fullName: a.fullName,
       phone: a.phone,
       email: a.email ?? null,
@@ -133,7 +135,7 @@ export default function AddressesScreen() {
     if (!token) return;
     const err = validateAddressInput(form);
     if (err) {
-      Alert.alert("Check address", err);
+      Alert.alert(tr("Check address"), err);
       return;
     }
     setSaving(true);
@@ -146,17 +148,17 @@ export default function AddressesScreen() {
       setEditorOpen(false);
       await load("refresh");
     } catch (e) {
-      Alert.alert("Save failed", e instanceof Error ? e.message : "Could not save");
+      Alert.alert(tr("Save failed"), e instanceof Error ? e.message : tr("Could not save"));
     } finally {
       setSaving(false);
     }
   };
 
   const onDelete = (a: UserAddress) => {
-    Alert.alert("Delete address", `Remove “${a.label || a.fullName}”?`, [
-      { text: "Cancel", style: "cancel" },
+    Alert.alert(tr("Delete address"), tr("Remove “{0}”?", a.label || a.fullName), [
+      { text: tr("Cancel"), style: "cancel" },
       {
-        text: "Delete",
+        text: tr("Delete"),
         style: "destructive",
         onPress: async () => {
           if (!token) return;
@@ -164,7 +166,7 @@ export default function AddressesScreen() {
             await deleteAddress(a.id, { token });
             await load("refresh");
           } catch (e) {
-            Alert.alert("Delete failed", e instanceof Error ? e.message : "Error");
+            Alert.alert(tr("Delete failed"), e instanceof Error ? e.message : tr("Error"));
           }
         },
       },
@@ -177,7 +179,7 @@ export default function AddressesScreen() {
       await setDefaultAddress(a.id, { token });
       await load("refresh");
     } catch (e) {
-      Alert.alert("Default failed", e instanceof Error ? e.message : "Error");
+      Alert.alert(tr("Default failed"), e instanceof Error ? e.message : tr("Error"));
     }
   };
 
@@ -198,8 +200,8 @@ export default function AddressesScreen() {
 
   const heroHint =
     addressKind === "ship_from"
-      ? "Pickup and ship-from locations for your listings."
-      : "Saved on your account — reused automatically at checkout.";
+      ? tr("Pickup and ship-from locations for your listings.")
+      : tr("Saved on your account — reused automatically at checkout.");
 
   const listHeader = (
     <>
@@ -210,15 +212,15 @@ export default function AddressesScreen() {
         style={[styles.hero, { paddingTop: insets.top + 10 }]}
       >
         <View style={styles.heroTop}>
-          <Pressable hitSlop={4} testID="auto-addresses-48dc0538" style={styles.heroBack} onPress={goBack}>
+          <Pressable accessibilityRole="button" accessibilityLabel={tr("Back")} hitSlop={4} testID="auto-addresses-48dc0538" style={styles.heroBack} onPress={goBack}>
             <Feather name="arrow-left" size={22} color="#FFFFFF" />
           </Pressable>
-          <Pressable hitSlop={4} testID="auto-addresses-0fd1905d" style={styles.heroAdd} onPress={openCreate}>
+          <Pressable accessibilityRole="button" accessibilityLabel={tr("Add")} hitSlop={4} testID="auto-addresses-0fd1905d" style={styles.heroAdd} onPress={openCreate}>
             <Feather name="plus" size={20} color="#FFFFFF" />
           </Pressable>
         </View>
         <Text style={styles.heroEyebrow}>
-          {addressKind === "ship_from" ? "Selling" : "Account"}
+          {addressKind === "ship_from" ? tr("Selling") : tr("Account")}
         </Text>
         <Text style={styles.heroTitle}>{screenTitle}</Text>
         <Text style={styles.heroHint}>{heroHint}</Text>
@@ -226,11 +228,11 @@ export default function AddressesScreen() {
           <View style={styles.heroStats}>
             <View style={styles.heroStatTile}>
               <Text style={styles.heroStatValue}>{savedCount}</Text>
-              <Text style={styles.heroStatLabel}>Saved</Text>
+              <Text style={styles.heroStatLabel}>{tr("Saved")}</Text>
             </View>
             <View style={styles.heroStatTile}>
               <Text style={styles.heroStatValue}>{defaultCount}</Text>
-              <Text style={styles.heroStatLabel}>Default</Text>
+              <Text style={styles.heroStatLabel}>{tr("Default")}</Text>
             </View>
           </View>
         ) : null}
@@ -270,15 +272,15 @@ export default function AddressesScreen() {
               <View style={styles.emptyIcon}>
                 <Feather name="map-pin" size={28} color={FOREST} />
               </View>
-              <Text style={styles.emptyTitle}>No addresses yet</Text>
+              <Text style={styles.emptyTitle}>{tr("No addresses yet")}</Text>
               <Text style={styles.empty}>
                 {addressKind === "ship_from"
-                  ? "Add a warehouse or depot so buyers know where items ship from."
-                  : "Add a delivery address for faster checkout on every order."}
+                  ? tr("Add a warehouse or depot so buyers know where items ship from.")
+                  : tr("Add a delivery address for faster checkout on every order.")}
               </Text>
               <Pressable style={styles.emptyBtn} onPress={openCreate}>
                 <Feather name="plus" size={18} color="#fff" />
-                <Text style={styles.emptyBtnText}>Add address</Text>
+                <Text style={styles.emptyBtnText}>{tr("Add address")}</Text>
               </Pressable>
             </View>
           )
@@ -286,11 +288,11 @@ export default function AddressesScreen() {
         renderItem={({ item }) => (
             <View style={[styles.card, item.isDefault && styles.cardDefault]}>
               <View style={styles.cardTop}>
-                <Text style={styles.cardLabel}>{item.label || "Address"}</Text>
+                <Text style={styles.cardLabel}>{item.label || tr("Address")}</Text>
                 {item.isDefault ? (
                   <View style={styles.defaultBadge}>
                     <Feather name="star" size={10} color={FOREST_DARK} />
-                    <Text style={styles.defaultBadgeText}>Default</Text>
+                    <Text style={styles.defaultBadgeText}>{tr("Default")}</Text>
                   </View>
                 ) : null}
               </View>
@@ -306,17 +308,17 @@ export default function AddressesScreen() {
               <View style={styles.cardActions}>
                 {!item.isDefault ? (
                   <Pressable testID="auto-addresses-b367e7b2" onPress={() => void onSetDefault(item)}>
-                    <Text style={styles.link}>Set default</Text>
+                    <Text style={styles.link}>{tr("Set default")}</Text>
                   </Pressable>
                 ) : (
                   <View />
                 )}
                 <View style={styles.cardActionsRight}>
                   <Pressable testID="auto-addresses-f5d97d29" onPress={() => openEdit(item)}>
-                    <Text style={styles.link}>Edit</Text>
+                    <Text style={styles.link}>{tr("Edit")}</Text>
                   </Pressable>
                   <Pressable testID="auto-addresses-83c07d6e" onPress={() => onDelete(item)}>
-                    <Text style={[styles.link, { color: "#B91C1C" }]}>Delete</Text>
+                    <Text style={[styles.link, { color: "#B91C1C" }]}>{tr("Delete")}</Text>
                   </Pressable>
                 </View>
               </View>
@@ -328,10 +330,10 @@ export default function AddressesScreen() {
       <Modal visible={editorOpen} animationType="slide" onRequestClose={() => setEditorOpen(false)}>
         <View style={[styles.modalRoot, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 16 }]}>
           <View style={styles.topBar}>
-            <Pressable hitSlop={4} testID="auto-addresses-56a913d4" style={styles.back} onPress={() => setEditorOpen(false)}>
+            <Pressable accessibilityRole="button" accessibilityLabel={tr("Close")} hitSlop={4} testID="auto-addresses-56a913d4" style={styles.back} onPress={() => setEditorOpen(false)}>
               <Feather name="x" size={22} color="#0F172A" />
             </Pressable>
-            <Text style={styles.title}>{editingId ? "Edit address" : "Add address"}</Text>
+            <Text style={styles.title}>{editingId ? tr("Edit address") : tr("Add address")}</Text>
             <View style={{ width: 40 }} />
           </View>
           <ScrollView keyboardShouldPersistTaps="handled">
@@ -360,7 +362,7 @@ export default function AddressesScreen() {
                 />
               </View>
             ))}
-            <Text style={styles.fieldLabel}>Country</Text>
+            <Text style={styles.fieldLabel}>{tr("Country")}</Text>
             <View style={styles.countryRow}>
               {COUNTRIES.map((c) => (
                 <Pressable testID="auto-addresses-1bc6a839"
@@ -374,7 +376,7 @@ export default function AddressesScreen() {
                       form.country === c.code && styles.countryChipTextOn,
                     ]}
                   >
-                    {c.label}
+                    {tr(c.label)}
                   </Text>
                 </Pressable>
               ))}
@@ -388,7 +390,7 @@ export default function AddressesScreen() {
                 size={20}
                 color={form.isDefault ? FOREST : "#94A3B8"}
               />
-              <Text style={styles.checkText}>Set as default delivery address</Text>
+              <Text style={styles.checkText}>{tr("Set as default delivery address")}</Text>
             </Pressable>
             <Pressable testID="auto-addresses-28947f4b"
               style={[styles.saveBtn, saving && { opacity: 0.7 }]}
@@ -398,7 +400,7 @@ export default function AddressesScreen() {
               {saving ? (
                 <ActivityIndicator color="#fff" />
               ) : (
-                <Text style={styles.saveBtnText}>Save address</Text>
+                <Text style={styles.saveBtnText}>{tr("Save address")}</Text>
               )}
             </Pressable>
           </ScrollView>

@@ -66,6 +66,7 @@ import {
   type PlayerState,
 } from "@/lib/musicPlayer";
 import { musicTheme } from "@/lib/musicTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const LIKED_KEY = "flexa_music_liked_ids";
 
@@ -78,6 +79,7 @@ function fmt(ms: number) {
 }
 
 export default function NowPlayingScreen() {
+  const tr = useScreenText();
   const insets = useSafeAreaInsets();
   const { width: windowW, height: windowH } = useWindowDimensions();
   const router = useRouter();
@@ -302,7 +304,7 @@ export default function NowPlayingScreen() {
   if (!track) {
     return (
       <View style={[styles.root, styles.content, { paddingTop: insets.top + 24 }]}>
-        <Pressable testID="auto-now-playing-52318e71" onPress={minimize} hitSlop={12}>
+        <Pressable accessibilityRole="button" accessibilityLabel={tr("Minimize player")} testID="auto-now-playing-52318e71" onPress={minimize} hitSlop={12}>
           <Feather name="chevron-down" size={28} color={musicTheme.text} />
         </Pressable>
         <Text style={styles.empty}>{t("music_nothingPlaying")}</Text>
@@ -559,7 +561,7 @@ export default function NowPlayingScreen() {
           <View style={styles.sheetCard}>
             <View style={styles.sheetHead}>
               <Text style={styles.sheetTitle}>{t("music_queue") || "Queue"}</Text>
-              <Pressable testID="auto-now-playing-da27ab6c" onPress={() => setShowQueue(false)}>
+              <Pressable accessibilityRole="button" accessibilityLabel={tr("Close")} testID="auto-now-playing-da27ab6c" onPress={() => setShowQueue(false)}>
                 <Feather name="x" size={22} color={musicTheme.text} />
               </Pressable>
             </View>
@@ -590,7 +592,7 @@ export default function NowPlayingScreen() {
           <View style={styles.sheetCard}>
             <View style={styles.sheetHead}>
               <Text style={styles.sheetTitle}>{t("music_lyrics") || "Lyrics"}</Text>
-              <Pressable testID="auto-now-playing-44f8d457" onPress={() => setShowLyrics(false)}>
+              <Pressable accessibilityRole="button" accessibilityLabel={tr("Close")} testID="auto-now-playing-44f8d457" onPress={() => setShowLyrics(false)}>
                 <Feather name="x" size={22} color={musicTheme.text} />
               </Pressable>
             </View>
@@ -787,7 +789,7 @@ export default function NowPlayingScreen() {
           <View style={styles.sheetCard}>
             <View style={styles.sheetHead}>
               <Text style={styles.sheetTitle}>{t("music_addToPlaylist") || "Add to playlist"}</Text>
-              <Pressable onPress={() => setShowAddPlaylist(false)} hitSlop={8}>
+              <Pressable accessibilityRole="button" accessibilityLabel={tr("Close")} onPress={() => setShowAddPlaylist(false)} hitSlop={8}>
                 <Feather name="x" size={22} color={musicTheme.text} />
               </Pressable>
             </View>
@@ -839,7 +841,7 @@ export default function NowPlayingScreen() {
           <View style={[styles.sheetCard, { paddingBottom: Math.max(insets.bottom, 12) }]}>
             <View style={styles.sheetHead}>
               <Text style={styles.sheetTitle}>{t("music_comments")}</Text>
-              <Pressable onPress={() => setShowComments(false)} hitSlop={8}>
+              <Pressable accessibilityRole="button" accessibilityLabel={tr("Close")} onPress={() => setShowComments(false)} hitSlop={8}>
                 <Feather name="x" size={22} color={musicTheme.text} />
               </Pressable>
             </View>
@@ -958,7 +960,7 @@ export default function NowPlayingScreen() {
                 value={commentDraft}
                 onChangeText={setCommentDraft}
               />
-              <Pressable
+              <Pressable accessibilityRole="button" accessibilityLabel={tr("Send")}
                 onPress={() => void sendMusicComment()}
                 style={{
                   backgroundColor: musicTheme.emerald,

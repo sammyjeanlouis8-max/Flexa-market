@@ -1,3 +1,4 @@
+import { OfflineBanner } from "@/components/OfflineBanner";
 import {HandoffInbox} from "@/components/Handoff";
 import { Platform } from "react-native";
 import { Fragment } from "react";
@@ -164,6 +165,7 @@ export default function RootLayout() {
                     <Stack.Screen name="website" />
                     <Stack.Screen name="+not-found" />
                   </Stack>
+                  <OfflineBanner />
                   <HandoffInbox/>
                   <AppDrawer />
                   {enabled ? <MusicChrome /> : null}

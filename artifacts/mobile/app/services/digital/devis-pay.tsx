@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@/context/AuthContext";
 import { ChatKeyboardFrame } from "@/components/chat/ChatKeyboardFrame";
 import { fetchDigitalDevisStatus, presentDigitalDevisPayment, startDigitalDevisCheckout, type DigitalDevisStatus } from "@/lib/digitalDevisPayment";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const GREEN = "#0B3D32";
 function money(cents: number, currency: string) {
@@ -13,6 +14,7 @@ function money(cents: number, currency: string) {
   return currency === "USD" ? `US$ ${value}` : `${value} ${currency}`;
 }
 export default function DigitalDevisPayScreen() {
+  const tr = useScreenText();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { token } = useAuth();
@@ -34,7 +36,7 @@ export default function DigitalDevisPayScreen() {
     setError("");
     if (!token || !Number.isSafeInteger(id) || id <= 0) {
       setLoading(false);
-      setError("Connectez-vous comme client pour payer ce devis.");
+      setError(tr("Connectez-vous comme client pour payer ce devis."));
       return () => ctl.abort();
     }
     void fetchDigitalDevisStatus(id, token, ctl.signal).then(data => { if (!ctl.signal.aborted) setQuote(data); }).catch(err => {
@@ -59,23 +61,23 @@ export default function DigitalDevisPayScreen() {
       const before = quote.amountPaidCents;
       const checkout = await startDigitalDevisCheckout(id, token, mode, mode === "partial" ? partialCents : undefined);
       const result = await presentDigitalDevisPayment(checkout);
-      if (result === "canceled") { setNotice("Paiement annulé. Aucun nouveau paiement confirmé."); return; }
+      if (result === "canceled") { setNotice(tr("Paiement annulé. Aucun nouveau paiement confirmé.")); return; }
       // PaymentSheet success alone is not a local ledger confirmation.
-      setNotice("Paiement envoyé. Vérification en cours…");
+      setNotice(tr("Paiement envoyé. Vérification en cours…"));
       for (let attempt = 0; attempt < 6; attempt++) {
         const verified = await fetchDigitalDevisStatus(id, token);
         setQuote(verified);
         if (verified.amountPaidCents >= before + checkout.amountCents) {
-          setNotice(verified.status === "paid" ? "Paiement confirmé." : "Paiement partiel confirmé.");
+          setNotice(verified.status === "paid" ? tr("Paiement confirmé.") : tr("Paiement partiel confirmé."));
           setPartialOpen(false);
           setPartial("");
           return;
         }
         await new Promise(resolve => setTimeout(resolve, 1500));
       }
-      setNotice("Confirmation en cours. Actualisez le statut avant de réessayer.");
+      setNotice(tr("Confirmation en cours. Actualisez le statut avant de réessayer."));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Impossible de démarrer le paiement.");
+      setError(err instanceof Error ? err.message : tr("Impossible de démarrer le paiement."));
     } finally {
       setBusy(false);
       inFlight.current = false;
@@ -85,42 +87,42 @@ export default function DigitalDevisPayScreen() {
   return (
     <ChatKeyboardFrame top={insets.top} bottom={insets.bottom} reserveBottomOnIOS backgroundColor="#F3F5F4">
       <View style={styles.header}>
-        <Pressable onPress={() => router.back()} hitSlop={8}><Feather name="arrow-left" size={22} color="#fff" /></Pressable>
-        <Text style={styles.headerTitle}>Paiement du devis</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel={tr("Back")} onPress={() => router.back()} hitSlop={8}><Feather name="arrow-left" size={22} color="#fff" /></Pressable>
+        <Text style={styles.headerTitle}>{tr("Paiement du devis")}</Text>
         <View style={{ width: 22 }} />
       </View>
       <ScrollView style={{flex: 1}} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
         {loading ? <ActivityIndicator color={GREEN} /> : null}
         {quote ? (
           <View style={styles.partialBox}>
-            <Text style={styles.label}>Montant restant à payer</Text>
+            <Text style={styles.label}>{tr("Montant restant à payer")}</Text>
             <Text testID="digital-devis-balance" style={styles.title}>{money(remaining, quote.currency)}</Text>
-            <Text style={styles.sub}>Total : {money(quote.amountCents, quote.currency)} · Déjà payé : {money(quote.amountPaidCents, quote.currency)}</Text>
+            <Text style={styles.sub}>{tr("Total :")} {money(quote.amountCents, quote.currency)} {tr("· Déjà payé :")} {money(quote.amountPaidCents, quote.currency)}</Text>
           </View>
         ) : null}
         {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
         {notice ? <Text accessibilityRole="alert" style={styles.sub}>{notice}</Text> : null}
-        {quote?.paymentPendingConfirmation ? <Text style={styles.sub}>Paiement en cours de confirmation. Actualisez le statut.</Text> : null}
-        {quote?.status === "paid" ? <Text style={styles.title}>Devis payé</Text> : null}
+        {quote?.paymentPendingConfirmation ? <Text style={styles.sub}>{tr("Paiement en cours de confirmation. Actualisez le statut.")}</Text> : null}
+        {quote?.status === "paid" ? <Text style={styles.title}>{tr("Devis payé")}</Text> : null}
         {payable ? (
           <>
-            <Text style={styles.sub}>Paiement sécurisé par carte Stripe dans l’application.</Text>
+            <Text style={styles.sub}>{tr("Paiement sécurisé par carte Stripe dans l’application.")}</Text>
             <Pressable style={styles.primary} disabled={busy || loading} testID="digital-devis-pay-full" onPress={() => void start("full")}>
-              {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryText}>Payer {money(remaining, quote!.currency)}</Text>}
+              {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryText}>{tr("Payer")} {money(remaining, quote!.currency)}</Text>}
             </Pressable>
             <Pressable style={styles.secondary} disabled={busy} onPress={() => setPartialOpen(v => !v)}>
-              <Text style={styles.secondaryText}>Payer une partie</Text>
+              <Text style={styles.secondaryText}>{tr("Payer une partie")}</Text>
             </Pressable>
             {partialOpen ? <View style={styles.partialBox}>
-              <Text style={styles.label}>Montant à payer ({quote!.currency})</Text>
+              <Text style={styles.label}>{tr("Montant à payer (")}{quote!.currency})</Text>
               <TextInput value={partial} onChangeText={v => setPartial(v.replace(",", ".").replace(/[^0-9.]/g, ""))} keyboardType="decimal-pad" style={styles.input} placeholder="0.00" editable={!busy} />
               <Pressable style={[styles.primary, !partialValid && {opacity: 0.5}]} disabled={busy || !partialValid} onPress={() => void start("partial")}>
-                <Text style={styles.primaryText}>Continuer vers le paiement</Text>
+                <Text style={styles.primaryText}>{tr("Continuer vers le paiement")}</Text>
               </Pressable>
             </View> : null}
           </>
         ) : null}
-        {!loading && !busy ? <Pressable onPress={() => setRefresh(v => v + 1)} style={styles.secondary}><Text style={styles.secondaryText}>Actualiser le statut</Text></Pressable> : null}
+        {!loading && !busy ? <Pressable onPress={() => setRefresh(v => v + 1)} style={styles.secondary}><Text style={styles.secondaryText}>{tr("Actualiser le statut")}</Text></Pressable> : null}
       </ScrollView>
     </ChatKeyboardFrame>
   );

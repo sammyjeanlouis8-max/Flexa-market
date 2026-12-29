@@ -30,10 +30,12 @@ import {
   type WholesaleWarehouse,
 } from "@/lib/wholesaleApi";
 import { WHOLESALE_COLORS, wholesaleTheme as T } from "@/lib/wholesaleTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 type ProfileTab = "products" | "about" | "reviews" | "warehouses";
 
 export default function WholesaleStoreScreen() {
+  const tr = useScreenText();
   const { id } = useLocalSearchParams<{ id: string }>();
   const sellerId = Number(id);
   const { token, user } = useAuth();
@@ -307,10 +309,10 @@ export default function WholesaleStoreScreen() {
                       {t("wholesale_requestQuote") || "Request a quote"}
                     </Text>
                   </Pressable>
-                  <Pressable hitSlop={6} style={styles.iconAction} onPress={() => requireAuth() && router.push("/wholesale/favorites")} testID="wholesale-store-favorite">
+                  <Pressable accessibilityRole="button" accessibilityLabel={tr("Save to favorites")} hitSlop={6} style={styles.iconAction} onPress={() => requireAuth() && router.push("/wholesale/favorites")} testID="wholesale-store-favorite">
                     <Feather name="heart" size={16} color={WHOLESALE_COLORS.primary} />
                   </Pressable>
-                  <Pressable hitSlop={6} style={styles.iconAction} onPress={() => void onShare()} testID="wholesale-store-share">
+                  <Pressable accessibilityRole="button" accessibilityLabel={tr("Share")} hitSlop={6} style={styles.iconAction} onPress={() => void onShare()} testID="wholesale-store-share">
                     <Feather name="share-2" size={16} color={WHOLESALE_COLORS.primary} />
                   </Pressable>
                 </View>

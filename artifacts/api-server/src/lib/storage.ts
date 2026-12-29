@@ -12,7 +12,8 @@
  */
 
 import { randomUUID } from "crypto";
-import { isConfigured as wasabiConfigured, uploadMedia } from "./wasabi";
+import { isConfigured as wasabiConfigured, uploadMedia, uploadMediaStream } from "./wasabi";
+import { createReadStream } from "node:fs";
 import { ObjectStorageService } from "./objectStorage";
 
 const _objectStorage = new ObjectStorageService();
@@ -66,4 +67,37 @@ export async function uploadToStorage(
     backend: "object-storage",
     key: objectId,
   };
+}
+
+/**
+ * Stream a spooled file from disk to the same backend and URL shape as buffer
+ * uploads. The caller owns the temporary file and is responsible for cleanup.
+ */
+export async function uploadFileToStorage(
+  filePath: string,
+  bytes: number,
+  mimetype: string,
+  keyPrefix?: string,
+): Promise<StorageUploadResult> {
+  if (!Number.isSafeInteger(bytes) || bytes < 1) throw new Error("Invalid upload length");
+  const stream = createReadStream(filePath);
+  try {
+    if (wasabiConfigured()) {
+      const result = await uploadMediaStream(stream, bytes, mimetype, keyPrefix);
+      const mime = String(mimetype || "").split(";")[0].trim().toLowerCase();
+      const proxyPath = mime.startsWith("video/")
+        ? `/api/storage/video-stream?key=${encodeURIComponent(result.key)}`
+        : `/api/storage/wasabi-image?key=${encodeURIComponent(result.key)}`;
+      return { url: proxyPath, backend: "wasabi", key: result.key };
+    }
+    const objectId = keyPrefix ? `${keyPrefix}/${randomUUID()}` : randomUUID();
+    const storedUrl = await _objectStorage.uploadStreamById(objectId, stream, mimetype);
+    return {
+      url: storedUrl ?? `/api/storage/objects/uploads/${objectId}`,
+      backend: "object-storage",
+      key: objectId,
+    };
+  } finally {
+    stream.destroy();
+  }
 }

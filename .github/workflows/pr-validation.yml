@@ -95,6 +95,9 @@ jobs:
             src/tests/beautyRoutes.smoke.test.ts \
             src/tests/autoparts.smoke.test.ts \
             src/tests/adminSecurityP0.test.ts \
+            src/tests/scopedSigningSecrets.test.ts \
+            src/tests/uploadProxyTokens.test.ts \
+            src/tests/boostVideoAsset.test.ts \
             src/tests/adminOperationalScope.test.ts \
             src/tests/adminDeliveryForceReview.test.ts \
             src/tests/androidDigitalPurchaseGuard.test.ts \

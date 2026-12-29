@@ -336,6 +336,7 @@ router.post("/admin/returns/:returnId/decide", requireAuth, requireAdmin, async 
 
   const noteVal = String(note ?? "").trim();
   let returnSettlementReserved = false;
+  let providerRefundAttempted = false;
   if (decision === "approve") {
     const [reserved] = await db.update(transactionsTable).set({
       // This state is not payout-claimable. It serializes the refund provider
@@ -365,9 +366,10 @@ router.post("/admin/returns/:returnId/decide", requireAuth, requireAdmin, async 
   try {
     if (decision === "approve") {
       const refundAmount  = parseFloat(String(ret.refund_amount ?? ret.tx_amount ?? 0));
-      const sellerId: number | null = ret.tx_seller_id ? Number(ret.tx_seller_id) : null;
       const buyerId       = Number(ret.buyer_id);
-      const isStripeOrder = ret.tx_payment_method === "stripe" && !!ret.tx_stripe_pi;
+      const isStripeOrder = ret.tx_payment_method === "stripe";
+      if (!Number.isFinite(refundAmount) || refundAmount <= 0) throw new Error("Invalid refund amount");
+      if (isStripeOrder && !ret.tx_stripe_pi) throw new Error("Missing Stripe PaymentIntent; manual reconciliation required");
 
       let stripeRefundId: string | null = null;
 
@@ -376,6 +378,7 @@ router.post("/admin/returns/:returnId/decide", requireAuth, requireAdmin, async 
         // Duplicate calls (same session) return the same refund object — no double charge.
         try {
           const stripe = await getStripeClient();
+          providerRefundAttempted = true;
           const stripeRefund = await stripe.refunds.create(
             {
               payment_intent: String(ret.tx_stripe_pi),
@@ -386,47 +389,27 @@ router.post("/admin/returns/:returnId/decide", requireAuth, requireAdmin, async 
             { idempotencyKey: `return-approve-${returnId}` },
           );
           stripeRefundId = stripeRefund.id;
-          logger.info({ returnId, stripeRefundId, refundAmount }, "Stripe refund created");
+          logger.info({ returnId, stripeRefundId, refundAmount, status: stripeRefund.status }, "Stripe refund received");
+          if (stripeRefund.status !== "succeeded") {
+            await db.execute(sql`UPDATE order_returns SET stripe_refund_id = ${stripeRefundId}, admin_note = ${noteVal} WHERE id = ${returnId} AND status = 'processing'`);
+            await db.update(transactionsTable).set({ settlementError: `Stripe refund ${stripeRefund.status ?? "unknown"}; reconciliation required` })
+              .where(eq(transactionsTable.id, Number(ret.order_id)));
+            res.status(202).json({ ok: false, status: "processing", stripeRefundId, providerStatus: stripeRefund.status });
+            return;
+          }
         } catch (stripeErr: any) {
           const code: string = stripeErr?.code ?? stripeErr?.raw?.code ?? "";
-          if (code === "charge_already_refunded") {
-            // Card was already fully refunded in a previous session — treat as success.
-            // Do NOT credit wallet. stripeRefundId stays null (no new refund created).
-            logger.info({ returnId, code }, "Stripe: charge already refunded — treating as success");
-          } else {
-            // Surface to outer catch → rolls back lock, returns 502 to admin for retry.
-            throw Object.assign(new Error(stripeErr?.message ?? "Stripe API error"), { isStripe: true, code });
-          }
+          // A provider conflict or transport timeout does not prove this return
+          // was refunded. Preserve the hold for reconciliation, not a fresh payout.
+          throw Object.assign(new Error(stripeErr?.message ?? "Stripe API error"), { isStripe: true, code });
         }
       }
 
       const refundMethod = isStripeOrder ? "stripe_card" : "wallet";
 
-      // ── Atomic idempotent seller debit ────────────────────────────────────
-      // Single CTE: ledger INSERT is the guard. The balance UPDATE runs only
-      // when the ledger row was newly inserted (EXISTS check on CTE output).
-      // On retry the INSERT conflicts → RETURNING produces no rows → balance
-      // UPDATE WHERE EXISTS(...) matches nothing → no double-debit, ever.
-      // Conflict target includes "WHERE payment_ref IS NOT NULL" to match the
-      // partial unique index wallet_transactions_payment_ref_unique_idx exactly.
-      if (sellerId) {
-        await db.execute(
-          sql`WITH ins AS (
-                INSERT INTO wallet_transactions (user_id, type, amount_usd, payment_ref, status, note)
-                VALUES (${sellerId}, 'return_debit', ${-refundAmount},
-                        ${"return-" + returnId}, 'completed',
-                        ${"Ranbousman retou kòmand #" + ret.order_id})
-                ON CONFLICT (payment_ref) WHERE payment_ref IS NOT NULL DO NOTHING
-                RETURNING id
-              )
-              UPDATE promo_wallets
-              SET balance_usd = GREATEST(balance_usd - ${refundAmount}, 0),
-                  updated_at  = NOW()
-              WHERE user_id = ${sellerId}
-                AND EXISTS (SELECT 1 FROM ins)`,
-        );
-      }
-
+      // The reservation above permits only an unreleased settlement. No seller
+      // proceeds have been paid by this path; a wallet debit would take unrelated
+      // funds. Post-release returns remain blocked for explicit recovery.
       if (!isStripeOrder) {
         // ── Atomic idempotent buyer credit (non-Stripe orders only) ──────────
         // Same CTE pattern: ledger INSERT guards the wallet upsert.
@@ -532,6 +515,13 @@ router.post("/admin/returns/:returnId/decide", requireAuth, requireAdmin, async 
     }
 
   } catch (err: any) {
+    if (returnSettlementReserved && providerRefundAttempted) {
+      await db.update(transactionsTable).set({ settlementError: "Stripe return refund requires provider reconciliation" })
+        .where(eq(transactionsTable.id, Number(ret.order_id))).catch(() => {});
+      logger.error({ returnId, code: err?.code }, "Return refund result uncertain; payment hold preserved");
+      res.status(502).json({ error: "Refund requires reconciliation; payout remains blocked" });
+      return;
+    }
     if (returnSettlementReserved) {
       await db.update(transactionsTable).set({
         settlementStatus: String(ret.tx_settlement_status ?? "pending"),

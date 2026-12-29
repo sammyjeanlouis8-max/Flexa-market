@@ -216,6 +216,18 @@ const phrases: Record<string, [string, string, string]> = {
   "High priority": ["Priyorite wo", "Priorité haute", "Prioridad alta"],
   Unassigned: ["Pa asiyen", "Non assigné", "Sin asignar"],
   "Assigned to": ["Asiyen bay", "Assigné à", "Asignado a"],
+  Profile: ["Pwofil", "Profil", "Perfil"],
+  "Super Admin": ["Super Admin", "Super Admin", "Super Admin"],
+  Admin: ["Admin", "Admin", "Admin"],
+  Moderator: ["Moderatè", "Modérateur", "Moderador"],
+  "Support agent": ["Ajan sipò", "Agent d’assistance", "Agente de soporte"],
+  Member: ["Manm", "Membre", "Miembro"],
+  Email: ["Imèl", "E-mail", "Correo"],
+  "Member since": ["Manm depi", "Membre depuis", "Miembro desde"],
+  "Last seen": ["Dènye fwa", "Dernière visite", "Última vez"],
+  "Assigned area": ["Zòn asiyen", "Zone assignée", "Zona asignada"],
+  "Sales total": ["Total vant", "Total des ventes", "Total de ventas"],
+  "View activity": ["Wè aktivite", "Voir l’activité", "Ver actividad"],
   "Team member": ["Manm ekip", "Membre de l’équipe", "Miembro del equipo"],
 };
 

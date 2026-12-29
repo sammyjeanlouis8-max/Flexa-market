@@ -36,6 +36,7 @@ import { Blank, ControlSheet, Heading, SearchField, Segments, TileIcon, useContr
 import { ModuleMetric } from "./ModuleMetric";
 import { Avatar, Field, ListingRecord, MoneyRecord, Status } from "./ControlRecords";
 import { SupportFilters, SupportTicketCard } from "./SupportInbox";
+import { RoleBadge, UserProfileSheet, staffScope } from "./UserProfileSheet";
 import { BarList, Person, PreviewRow, PrivateThumb, Thumb, TrendChart, usePhrase } from "./AdminPreview";
 import { adminPhrase, countryName, humanize } from "@/lib/adminPhrases";
 import { amountText } from "@/lib/controlDesign";
@@ -1448,12 +1449,18 @@ function ScopedActionList({
 
           {kind === "users"
             ? visibleItems.map((u) => (
-                <View key={u.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-                  <PreviewRow media={<Avatar name={u.name||u.email||"?"} uri={u.avatar} size={48} />} title={u.name || u.email || `#${u.id}`}
-                    meta={[u.email, u.country, humanize(u.role || "user")].filter(Boolean).join(" · ")}
-                    onPress={adminPathAllowed("/admin/activity", role, can) ? () => router.push(`/admin/activity?userId=${u.id}` as any) : undefined}>
-                    {u.isVerified && <Text style={{ color: ui.green, fontSize: 12, fontWeight: "700" }}>✓ {ph("Verified")}</Text>}
+                <React.Fragment key={u.id}>
+                <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <PreviewRow media={<Avatar name={u.name||u.email||"?"} uri={u.avatar} size={52} online={!!u.isOnline} />} title={u.name || u.email || `#${u.id}`}
+                    meta={[u.email, u.country].filter(Boolean).join(" · ")} onPress={() => setSelected(u.id)}>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 4 }}>
+                      <RoleBadge role={u.isSuperAdmin ? "superadmin" : u.role} />
+                      {u.isVerified && <Feather name="check-circle" size={14} color={ui.green} />}
+                      {(u.isBanned || u.isRestricted) && <Status value={u.isBanned ? "blocked" : "suspended"} />}
+                    </View>
                   </PreviewRow>
+                </View>
+                {selected === u.id && <UserProfileSheet user={u} close={() => setSelected(null)}>
                   <AccountModerationStatus user={u} />
                   <View style={styles.actions}>
                     {u.isBanned ? (
@@ -1472,13 +1479,13 @@ function ScopedActionList({
                         label="Ban"
                         tone="danger"
                         disabled={busyId === `u-${u.id}` || !isAdmin}
-                        onPress={() => openUserModeration(u, "ban")}
+                        onPress={() => { setSelected(null); openUserModeration(u, "ban"); }}
                       />
                     )}
                     <ActionChip
                       label={u.isRestricted ? "Unrestrict" : "Restrict"}
                       disabled={busyId === `u-${u.id}`}
-                      onPress={() => u.isRestricted ? void runAction(`u-${u.id}`, `/admin/users/${u.id}/unrestrict`) : openUserModeration(u, "restrict")}
+                      onPress={() => { if (u.isRestricted) { void runAction(`u-${u.id}`, `/admin/users/${u.id}/unrestrict`); return; } setSelected(null); openUserModeration(u, "restrict"); }}
                     />
                     <ActionChip
                       label={u.isVerified ? "Unverify" : "Verify"}
@@ -1491,7 +1498,9 @@ function ScopedActionList({
                       }
                     />
                   </View>
-                </View>
+                  <ActionChip label="View activity" onPress={() => { setSelected(null); router.push(`/admin/activity?userId=${u.id}` as any); }} />
+                </UserProfileSheet>}
+                </React.Fragment>
               ))
             : null}
 
@@ -1978,9 +1987,13 @@ function ScopedActionList({
           {kind === "team"
             ? visibleItems.map((u) => (
                 <View key={u.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-                  <PreviewRow media={<Avatar name={u.name||u.email||"?"} uri={u.avatar} size={48} />} title={u.name || u.email || `#${u.id}`}
-                    meta={`${humanize(u.role || (u.isSuperAdmin ? "superadmin" : "admin"))} · ${u.adminScopeCountry || u.country || ui.tr("global")}`}
-                    onPress={adminPathAllowed("/admin/access", role, can) ? () => router.push("/admin/access" as any) : undefined} />
+                  <PreviewRow media={<Avatar name={u.name||u.email||"?"} uri={u.avatar} size={52} />} title={u.name || u.email || `#${u.id}`}
+                    meta={`${ph("Assigned area")} · ${staffScope(u) || ui.tr("global")}`} onPress={() => setSelected(u.id)}>
+                    <View style={{ marginTop: 4 }}><RoleBadge role={u.isSuperAdmin ? "superadmin" : u.role || "admin"} /></View>
+                  </PreviewRow>
+                  {selected === u.id && <UserProfileSheet user={u} close={() => setSelected(null)}>
+                    <ActionChip label="View activity" onPress={() => { setSelected(null); router.push(`/admin/activity?userId=${u.id}` as any); }} />
+                  </UserProfileSheet>}
                 </View>
               ))
             : null}
@@ -3004,7 +3017,8 @@ function ScopedActionList({
           {kind === "flagged"
             ? visibleItems.map((u) => (
                 <View key={u.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-                  <PreviewRow media={<Avatar name={u.name||u.email||"?"} uri={u.avatar} size={48} />} title={u.name || u.email || `#${u.id}`} meta={[u.email, u.country].filter(Boolean).join(" · ")} />
+                  <PreviewRow media={<Avatar name={u.name||u.email||"?"} uri={u.avatar} size={52} />} title={u.name || u.email || `#${u.id}`} meta={[u.email, u.country].filter(Boolean).join(" · ")} onPress={() => setSelected(u.id)} />
+                  {selected === u.id && <UserProfileSheet user={u} close={() => setSelected(null)} />}
                   <AccountModerationStatus user={u} />
                   <View style={styles.actions}>
                     {!u.isBanned && !u.isRestricted && <>

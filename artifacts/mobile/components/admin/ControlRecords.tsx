@@ -2,7 +2,9 @@ import { Feather } from "@expo/vector-icons";
 import React, { type ReactNode, useState } from "react";
 import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { cleanListingImageUrls } from "@/lib/listingImages";
-import { adminPromoMediaSource, adminPromoVideoPosterUrl, resolveMediaUrl } from "@/lib/mediaUrl";
+import { adminAvatarSource, adminPromoMediaSource, adminPromoVideoPosterUrl } from "@/lib/mediaUrl";
+import { Image as ExpoImage } from "expo-image";
+import { FLEXA_MARKET_LOGO } from "@/lib/messageSystemAvatar";
 import { useAuth } from "@/context/AuthContext";
 import { AdminPromoVideoPlayer, AdminPromoVideoThumbRow } from "./AdminPromoVideoPlayer";
 import { amountText } from "@/lib/controlDesign";
@@ -48,16 +50,17 @@ export function Status({ value }: { value: string }) {
   );
 }
 
-export function Avatar({ name, uri, size = 44 }: { name: string; uri?: string | null; size?: number }) {
+export function Avatar({ name, uri, size = 44, online = false }: { name: string; uri?: string | null; size?: number; online?: boolean }) {
   const c = useControlUI();
-  const [failed, setFailed] = useState(false);
-  const src = uri && resolveMediaUrl(uri);
+  const { token } = useAuth();
+  const [failedUri, setFailedUri] = useState<string | null>(null);
   const box = { width: size, height: size, borderRadius: size / 2 };
-  return src && !failed ? (
-    <Image source={{ uri: src }} onError={() => setFailed(true)} style={[s.avatar, box]} />
-  ) : (
+  const brand = !!uri && /flexa-logo/i.test(uri);
+  const src = brand ? undefined : adminAvatarSource(uri, token);
+  const photo = brand ? FLEXA_MARKET_LOGO : src && failedUri !== src.uri ? src : undefined;
+  return (
     <View style={[s.avatar, box, { backgroundColor: c.mint }]}>
-      <Text style={{ color: c.green, fontWeight: "800", fontSize: Math.max(10, Math.round(size * 0.36)) }}>
+      <Text style={{ color: c.green, fontWeight: "800", fontSize: Math.max(9, Math.round(size * 0.36)) }}>
         {String(name || "?")
           .trim()
           .split(/\s+/)
@@ -66,6 +69,16 @@ export function Avatar({ name, uri, size = 44 }: { name: string; uri?: string | 
           .join("")
           .toUpperCase()}
       </Text>
+      {photo ? (
+        <ExpoImage
+          source={photo as any}
+          contentFit="cover"
+          cachePolicy="memory-disk"
+          onError={() => src && setFailedUri(src.uri)}
+          style={[StyleSheet.absoluteFill, { borderRadius: size / 2 }]}
+        />
+      ) : null}
+      {online && <View style={[s.online, { borderColor: c.card }]} />}
     </View>
   );
 }
@@ -317,6 +330,7 @@ const s = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  online: { position: "absolute", right: 0, bottom: 0, width: 13, height: 13, borderRadius: 7, borderWidth: 2, backgroundColor: "#16A34A" },
   avatar: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
   title: { fontSize: 16, fontWeight: "700", letterSpacing: -0.25 },
   big: { fontSize: 23, fontWeight: "800", letterSpacing: -0.6, flexShrink: 1 },

@@ -3,6 +3,7 @@ import { PgDialect } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { db, pool } from "@workspace/db";
 import { runStartupMigrations } from "../lib/migrations";
+import { logger } from "../lib/logger";
 
 const enabled = process.env.FLEXA_DISPOSABLE_DB_SETUP === "1";
 it.skipIf(!enabled)("initializes only the disposable CI database", async () => {
@@ -13,8 +14,19 @@ it.skipIf(!enabled)("initializes only the disposable CI database", async () => {
   // Exercise real PostgreSQL, not a mocked migration: spy calls through to the database.
   vi.stubEnv("FLEXA_MUSIC_ENABLED", "false");
   const execute = vi.spyOn(db, "execute");
+  const migrationInfo = vi.spyOn(logger, "info");
   try {
     await runStartupMigrations();
+    const summaries = migrationInfo.mock.calls.filter((args) => args[1] === "Startup migrations complete");
+    expect(summaries).toHaveLength(1);
+    const summary = summaries[0]?.[0];
+    console.info("DISPOSABLE_POSTGRES_MIGRATION_SUMMARY", JSON.stringify(summary));
+    expect(summary).toMatchObject({ failed: 0, applied: expect.any(Number) });
+    const results = await Promise.allSettled(execute.mock.results.map((entry) => {
+      if (entry.type === "throw") return Promise.reject(entry.value);
+      return Promise.resolve(entry.value);
+    }));
+    expect(results.filter((entry) => entry.status === "rejected")).toHaveLength(0);
     const dialect = new PgDialect();
     const queries = execute.mock.calls.map(([query]) =>
       typeof query === "string" ? query : dialect.sqlToQuery(query.getSQL()).sql,
@@ -23,6 +35,7 @@ it.skipIf(!enabled)("initializes only the disposable CI database", async () => {
     expect(queries.some((query) => /INSERT INTO music_earnings/i.test(query))).toBe(false);
     expect(queries.some((query) => /UPDATE music_tracks SET is_active = TRUE WHERE is_active = FALSE/i.test(query))).toBe(false);
   } finally {
+    migrationInfo.mockRestore();
     execute.mockRestore();
     vi.unstubAllEnvs();
   }

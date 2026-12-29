@@ -18,8 +18,10 @@ jobs:
   iphone-smoke:
     name: iPhone simulator guest launch
     # Expo SDK 54 uses Xcode 26.0; RN 0.81 fmt cannot compile with Xcode 26.4+.
-    runs-on: macos-15
-    timeout-minutes: 60
+    # The Intel pool avoids hosted macOS ARM64 capacity shortages that leave
+    # this job unassigned. The simulator build follows the runner architecture.
+    runs-on: macos-15-intel
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -47,10 +49,24 @@ jobs:
           SCHEME=$(xcodebuild -list -json -workspace "$WORKSPACE" | python3 -c 'import sys,json; s=json.load(sys.stdin)["workspace"]["schemes"]; print(next(x for x in s if "Flexa" in x or x == "mobile"))')
           xcodebuild -workspace "$WORKSPACE" -scheme "$SCHEME" -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/flexa-ios" CODE_SIGNING_ALLOWED=NO ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=YES build
       - name: Boot iPhone and verify app survives guest launch
+        timeout-minutes: 25
         run: |
-          UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for rt,xs in d.items() if rt.endswith("iOS-26-0") for x in xs if x["name"].startswith("iPhone")))')
-          xcrun simctl boot "$UDID" || xcrun simctl list devices booted | grep "$UDID"
-          xcrun simctl bootstatus "$UDID" -b
+          # CoreSimulator can hang on hosted runners; bound each call and retry once.
+          limit() { perl -e 'alarm shift; exec @ARGV or die "exec failed: $!"' "$@"; }
+          boot_iphone() {
+            local devices
+            devices=$(limit 90 xcrun simctl list devices available -j) || return 1
+            UDID=$(printf '%s' "$devices" | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for rt,xs in d.items() if rt.endswith("iOS-26-0") for x in xs if x["name"].startswith("iPhone")))') || return 1
+            echo "Booting simulator $UDID"
+            limit 120 xcrun simctl boot "$UDID" || limit 60 xcrun simctl list devices booted | grep "$UDID" || return 1
+            limit 420 xcrun simctl bootstatus "$UDID" -b
+          }
+          if ! boot_iphone; then
+            echo "::warning::iPhone simulator did not boot; restarting CoreSimulator and retrying"
+            killall -9 com.apple.CoreSimulator.CoreSimulatorService 2>/dev/null || true
+            sleep 5
+            boot_iphone
+          fi
           APP=$(find "$RUNNER_TEMP/flexa-ios/Build/Products/Release-iphonesimulator" -maxdepth 1 -name '*.app' | head -n 1)
           test -n "$APP"
           xcrun simctl install "$UDID" "$APP"

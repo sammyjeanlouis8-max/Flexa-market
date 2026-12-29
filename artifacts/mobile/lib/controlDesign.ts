@@ -158,6 +158,20 @@ const labels: Record<string, [string, string, string, string]> = {
   retry: ["Retry", "Eseye ankò", "Réessayer", "Reintentar"],
   page: ["Page", "Paj", "Page", "Página"],
   close: ["Close", "Fèmen", "Fermer", "Cerrar"],
+  active: ["Active", "Aktif", "Active", "Activa"],
+  expired: ["Expired", "Ekspire", "Expirée", "Vencida"],
+  draft: ["Draft", "Bouyon", "Brouillon", "Borrador"],
+  paused: ["Paused", "An poz", "En pause", "En pausa"],
+  cancelled: ["Cancelled", "Anile", "Annulée", "Cancelada"],
+  pending_review: ["Payment review", "Peman pou verifye", "Paiement à vérifier", "Pago por revisar"],
+  sandbox: ["Test purchase", "Acha tès", "Achat test", "Compra de prueba"],
+  rejectVideo: ["Reject video", "Rejte videyo a", "Rejeter la vidéo", "Rechazar el video"],
+  rejectReason: ["Reason for rejection", "Rezon rejè a", "Motif du rejet", "Motivo del rechazo"],
+  mediaReviews: ["Media reviews", "Revizyon medya", "Vérification des médias", "Revisión de medios"],
+  needs_review: ["To review", "Pou revize", "À vérifier", "Por revisar"],
+  noMediaReviews: ["No media to review", "Pa gen medya pou revize", "Aucun média à vérifier", "No hay medios por revisar"],
+  acceptAppeal: ["Accept appeal", "Aksepte apèl la", "Accepter l’appel", "Aceptar la apelación"],
+  upholdRejection: ["Keep rejection", "Kenbe rejè a", "Maintenir le rejet", "Mantener el rechazo"],
 };
 export function controlLabel(lang: string, key: string, fallback = key) {
   return labels[key]?.[lang === "ht" ? 1 : lang === "fr" ? 2 : lang === "es" ? 3 : 0] ?? fallback;

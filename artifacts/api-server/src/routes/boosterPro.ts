@@ -1,6 +1,6 @@
 import { activeAudienceLimit, IMAGE_DRAFT_METHOD, productBoostPhoto } from "../lib/nativeProductBoost";
-import { enqueueMediaReview, isMediaPubliclyAllowed } from "../lib/mediaReviewService";
-import { webBoostCheckout, CampaignConflict, lockBoostListing } from "../lib/boostCheckout";
+import { enqueueMediaReview } from "../lib/mediaReviewService";
+import { webBoostCheckout, CampaignConflict, lockBoostListing, boostActivationLifecycle } from "../lib/boostCheckout";
 /**
  * Booster Pro — saved audiences, analytics, drafts, image/video launch, events.
  */
@@ -13,7 +13,7 @@ import {
   categoriesTable,
   usersTable,
 } from "@workspace/db";
-import { eq, and, desc, sql } from "drizzle-orm";
+import { eq, and, desc, isNull, sql } from "drizzle-orm";
 import { requireAuth, optionalAuth, requireNotRestricted, requireCardNotBlocked } from "../middlewares/auth";
 import {
   validateAudience,
@@ -157,7 +157,7 @@ router.get("/booster/campaigns", requireAuth, async (req, res): Promise<void> =>
       description: boostsTable.adDescription,
       price: listingsTable.price,
       images: listingsTable.images,
-      boostVideoUrl: sql<string | null>`CASE WHEN ${boostsTable.paymentStatus} = 'draft' THEN ${boostsTable.videoUrl} ELSE ${listingsTable.boostVideoUrl} END`,
+      boostVideoUrl: sql<string | null>`CASE WHEN ${boostsTable.paymentStatus} = 'draft' THEN ${boostsTable.videoUrl} ELSE COALESCE(${boostsTable.videoUrl}, ${listingsTable.boostVideoUrl}) END`,
       boostImageUrl: listingsTable.boostImageUrl,
       audienceType: boostsTable.audienceType,
       audienceCountry: boostsTable.audienceCountry,
@@ -423,7 +423,42 @@ router.post("/booster/campaigns", requireAuth, requireNotRestricted, requireCard
     if (nativePhoto && !productBoostPhoto(listing, userId, audience.country)) {
       res.status(409).json({ error: "An available product with an approved photo is required." }); return;
     }
-  } else {
+  }
+  // A cancelled store purchase leaves its draft behind; reuse it on retry.
+  let reusedDraft: { id: number; listingId: number } | undefined;
+  if (isNativeVideoPricing && mode === "draft" && (videoUrl || nativePhoto)) {
+    [reusedDraft] = await db
+      .select({ id: boostsTable.id, listingId: boostsTable.listingId })
+      .from(boostsTable)
+      .innerJoin(listingsTable, eq(listingsTable.id, boostsTable.listingId))
+      .where(and(
+        eq(boostsTable.userId, userId),
+        eq(boostsTable.paymentStatus, "draft"),
+        eq(boostsTable.campaignStatus, "draft"),
+        isNull(boostsTable.paymentRef),
+        eq(boostsTable.adFormat, adFormat),
+        eq(listingsTable.sellerId, userId),
+        eq(listingsTable.moderationStatus, "approved"),
+        nativePhoto ? eq(boostsTable.paymentMethod, IMAGE_DRAFT_METHOD) : eq(boostsTable.videoUrl, videoUrl!),
+        listingId
+          ? eq(boostsTable.listingId, listingId)
+          : and(eq(listingsTable.status, "hidden"), eq(listingsTable.lifecycleStatus, "draft")),
+      ))
+      .orderBy(desc(boostsTable.createdAt))
+      .limit(1);
+    if (reusedDraft && !listingId) {
+      listingId = reusedDraft.listingId;
+      await db.update(listingsTable).set({
+        title: adTitle,
+        description: adDescription || adTitle,
+        location: audience.city || audience.state || audience.country,
+        city: audience.city ?? null,
+        state: audience.state ?? null,
+        country: audience.country,
+      }).where(eq(listingsTable.id, listingId));
+    }
+  }
+  if (!listingId) {
     const [cat] = await db.select({ id: categoriesTable.id }).from(categoriesTable).limit(1);
     if (!cat) { res.status(500).json({ error: "No category available" }); return; }
     const [created] = await db
@@ -467,9 +502,7 @@ router.post("/booster/campaigns", requireAuth, requireNotRestricted, requireCard
   const dailyBudget = dailyBudgetFromTotal(budget, plan);
 
   if (mode === "draft") {
-    const [boost] = await db
-      .insert(boostsTable)
-      .values({
+    const draftValues = {
         listingId: listingId!,
         userId,
         plan,
@@ -499,8 +532,19 @@ router.post("/booster/campaigns", requireAuth, requireNotRestricted, requireCard
         videoUrl,
         startsAt,
         expiresAt,
-      })
-      .returning();
+    };
+    let boost = reusedDraft
+      ? (await db.update(boostsTable).set(draftValues).where(and(
+          eq(boostsTable.id, reusedDraft.id),
+          eq(boostsTable.paymentStatus, "draft"),
+          eq(boostsTable.campaignStatus, "draft"),
+          isNull(boostsTable.paymentRef),
+        )).returning())[0]
+      : undefined;
+    if (!boost && reusedDraft) {
+      res.status(409).json({ error: "Campaign changed. Refresh and retry." }); return;
+    }
+    boost ??= (await db.insert(boostsTable).values(draftValues).returning())[0];
 
     // Draft creatives belong to the campaign. Never replace a live listing.
     res.status(201).json({ boostId: boost.id, listingId, status: "draft", nativePhotoReady: nativePhoto });
@@ -520,7 +564,7 @@ router.post("/booster/campaigns", requireAuth, requireNotRestricted, requireCard
   try {
     let activatedId = 0;
     const result = await deductWalletHybrid(userId, budget, `Booster Pro: ${adTitle}`, "boost_debit", userId, async (tx) => {
-      await lockBoostListing(tx, listingId!, userId);
+      const locked = await lockBoostListing(tx, listingId!, userId);
       const [boost] = await tx
         .insert(boostsTable)
         .values({
@@ -561,6 +605,7 @@ router.post("/booster/campaigns", requireAuth, requireNotRestricted, requireCard
         .update(listingsTable)
         .set({
           ...(listingIdIn ? {} : { title: adTitle, description: adDescription || adTitle }),
+          ...boostActivationLifecycle(locked),
           isBoosted: true,
           boostStartAt: startsAt,
           boostExpiresAt: expiresAt,
@@ -653,13 +698,15 @@ router.post("/booster/campaigns/:id/renew", requireAuth, requireNotRestricted, r
     return;
   }
 
-  const videoUrl = listing.boostVideoUrl;
+  const videoUrl = boost.videoUrl || listing.boostVideoUrl;
   if (!videoUrl) {
     res.status(400).json({ error: "This campaign has no video to renew" });
     return;
   }
 
-  if (boost.expiresAt > now || !(await isMediaPubliclyAllowed(videoUrl))) {
+  if (boost.expiresAt > now || (await enqueueMediaReview({
+    ownerId: userId, entityId: listing.id, scope: "boost_video", assetUrl: videoUrl, mediaType: "video",
+  })).status === "rejected") {
     res.status(409).json({ error: "This campaign is not eligible for renewal" }); return;
   }
   const days = Number(req.body?.durationDays);
@@ -714,7 +761,7 @@ router.post("/booster/campaigns/:id/renew", requireAuth, requireNotRestricted, r
   try {
     let activatedId = 0;
     const result = await deductWalletHybrid(userId, budget, `Renew boost #${boostId}`, "boost_debit", userId, async (tx) => {
-      await lockBoostListing(tx, listing.id, userId);
+      const locked = await lockBoostListing(tx, listing.id, userId);
       const [created] = await tx.insert(boostsTable).values({
         listingId: listing.id,
         userId,
@@ -758,6 +805,7 @@ router.post("/booster/campaigns/:id/renew", requireAuth, requireNotRestricted, r
       });
 
       await tx.update(listingsTable).set({
+        ...boostActivationLifecycle(locked),
         isBoosted: true,
         boostStartAt: startsAt,
         boostExpiresAt: expiresAt,

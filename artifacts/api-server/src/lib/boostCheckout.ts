@@ -36,3 +36,18 @@ export async function lockBoostListing(
   }
   return row;
 }
+
+/** A paid campaign releases a video-only boost listing from its draft state. */
+export function boostActivationLifecycle(row: { status?: string | null; lifecycleStatus?: string | null }) {
+  return row.status === "hidden" && row.lifecycleStatus === "draft" ? { lifecycleStatus: "published" } : {};
+}
+
+/** Video-only boosts are stored as hidden, zero-priced listings. */
+export function isVideoOnlyBoostListing(row: {
+  status?: string | null; price?: number | null; images?: string[] | null;
+  boostVideoUrl?: string | null; description?: string | null;
+}, hasCampaign = false) {
+  if (row.status === "hidden") return true;
+  if (Number(row.price ?? 0) !== 0 || (row.images ?? []).length > 0) return false;
+  return hasCampaign || !!row.boostVideoUrl || row.description === "Video promotion boost";
+}

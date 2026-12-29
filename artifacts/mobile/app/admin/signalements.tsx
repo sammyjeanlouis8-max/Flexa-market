@@ -27,12 +27,15 @@ import { FlexaControlShell } from "@/components/admin/FlexaControlShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { apiRequest } from "@/lib/request";
+import { adminPromoMediaSource } from "@/lib/mediaUrl";
+import { AdminPromoVideoPlayer, AdminPromoVideoThumbRow } from "@/components/admin/AdminPromoVideoPlayer";
 
 type TabKey = "annonces" | "videos" | "avis";
 
 type SignalItem = {
   id: number;
-  kind: "listing" | "report" | "boost";
+  kind: "listing" | "report" | "boost" | "media";
+  videoUrl?: string | null;
   title: string;
   reason?: string;
   status?: string;
@@ -77,18 +80,20 @@ function ReportInbox() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [refuseNote, setRefuseNote] = useState("");
+  const [watching, setWatching] = useState<SignalItem | null>(null);
 
   const load = useCallback(async () => {
     if (!token || !allowed || phase !== "allowed" || (!isAdmin && !isModerator)) return;
     setError(null);
     try {
       const country=effectiveCountry?"&country="+encodeURIComponent(effectiveCountry):"";
-      const [modRes, reportsRes, boostsRes] = await Promise.all([
+      const [modRes, reportsRes, boostsRes, mediaRes] = await Promise.all([
         apiRequest<any>("/admin/moderation?status=pending&limit=40"+country, { token }).catch(() =>
           country?Promise.reject(new Error("Queue unavailable")):apiRequest<any>("/admin/moderation", { token }),
         ),
         apiRequest<any>("/admin/reports", { token }),
-        isAdmin ? apiRequest<any>("/admin/boosts?status=pending&limit=40"+country, { token }) : null,
+        isAdmin ? apiRequest<any>("/admin/boosts?status=pending_review&limit=40"+country, { token }) : null,
+        apiRequest<any>("/admin/media-reviews?queue=needs_review&scope=boost_video", { token }).catch(() => null),
       ]);
 
       const listingsRaw = Array.isArray(modRes) ? modRes : modRes?.items ?? [];
@@ -104,6 +109,7 @@ function ReportInbox() {
         thumbnail: row.thumbnail || row.images?.[0] || null,
         images: Array.isArray(row.images) ? row.images : [],
         hasVideo: !!row.hasVideo,
+        videoUrl: row.videoUrl ?? null,
         createdAt: row.createdAt,
         country: row.country ?? null,
       }));
@@ -139,11 +145,26 @@ function ReportInbox() {
         reason: String(b.rejectionReason || b.plan || "Boost pending review"),
         status: String(b.status || b.paymentStatus || "pending"),
         thumbnail: b.posterUrl || b.thumbnail || null,
+        videoUrl: b.boostVideoUrl ?? null,
         hasVideo: !!(b.hasVideo || b.boostVideoUrl || b.videoUrl),
         createdAt: b.createdAt,
       }));
 
-      const merged = [...listings, ...reports, ...boosts];
+      const media: SignalItem[] = (Array.isArray(mediaRes?.reviews) ? mediaRes.reviews : [])
+        .filter((m: any) => !effectiveCountry || m.country === effectiveCountry)
+        .map((m: any) => ({
+          id: Number(m.id),
+          kind: "media" as const,
+          title: String(m.title || `Video #${m.id}`),
+          reason: String(m.formalReason || ""),
+          status: String(m.status || "pending"),
+          thumbnail: m.posterUrl ?? null,
+          videoUrl: m.previewUrl ?? null,
+          hasVideo: true,
+          createdAt: m.createdAt,
+          country: m.country ?? null,
+        }));
+      const merged = [...listings, ...reports, ...boosts, ...media];
       setItems(merged);
       setSelected((prev) => {
         if (!prev) return merged[0] ?? null;
@@ -176,6 +197,7 @@ function ReportInbox() {
         (i) =>
           (i.kind === "listing" && i.hasVideo) ||
           i.kind === "boost" ||
+          i.kind === "media" ||
           (musicOn && i.kind === "report" && i.targetType === "music_track"),
       );
     }
@@ -202,13 +224,9 @@ function ReportInbox() {
       if (active.kind === "listing") {
         await apiRequest(`/admin/moderation/${active.id}/approve`, { token, method: "POST" });
       } else if (active.kind === "boost") {
-        await apiRequest(`/admin/boosts/${active.id}/approve`, { token, method: "POST" }).catch(() =>
-          apiRequest(`/admin/boosts/${active.id}`, {
-            token,
-            method: "PATCH",
-            body: { status: "active" },
-          }),
-        );
+        await apiRequest(`/admin/boosts/${active.id}/approve`, { token, method: "POST" });
+      } else if (active.kind === "media") {
+        await apiRequest(`/admin/media-reviews/${active.id}/decide`, { token, method: "POST", body: { decision: "approved" } });
       } else {
         await apiRequest(`/admin/reports/${active.id}/decision`, {
           token,
@@ -241,6 +259,8 @@ function ReportInbox() {
           method: "POST",
           body: { reason: note },
         });
+      } else if (active.kind === "media") {
+        await apiRequest(`/admin/media-reviews/${active.id}/decide`, { token, method: "POST", body: { decision: "rejected", reason: note } });
       } else if (active.kind === "boost") {
         await apiRequest(`/admin/boosts/${active.id}/reject`, {
           token,
@@ -280,7 +300,7 @@ function ReportInbox() {
             void (async () => {
               setBusy(true);
               try {
-                if (active.kind === "boost") {
+                if (active.kind === "boost" || active.kind === "media") {
                   Alert.alert(
                     tx(t, "common_error", "Error"),
                     tx(
@@ -334,6 +354,7 @@ function ReportInbox() {
   ];
 
   const heroUri = active?.thumbnail || active?.images?.[0] || null;
+  const hero = adminPromoMediaSource(heroUri, token);
   const warning =
     active?.reason?.trim() ||
     tx(t, "admin_signal_defaultWarning", "Signalement en attente de revue");
@@ -376,6 +397,7 @@ function ReportInbox() {
                 return (
                   (i.kind === "listing" && i.hasVideo) ||
                   i.kind === "boost" ||
+                  i.kind === "media" ||
                   (musicOn && i.kind === "report" && i.targetType === "music_track")
                 );
               return (
@@ -465,9 +487,17 @@ function ReportInbox() {
 
                 {active ? (
                   <View style={styles.card} testID="admin-signal-detail">
-                    {heroUri ? (
+                    {adminPromoMediaSource(active.videoUrl, token, "video") ? (
+                      <AdminPromoVideoThumbRow
+                        boostId={active.id}
+                        hasVideo
+                        videoUrl={active.videoUrl}
+                        posterUrl={heroUri}
+                        onWatch={() => setWatching(active)}
+                      />
+                    ) : hero && heroUri ? (
                       <Image
-                        source={{ uri: heroUri }}
+                        source={hero}
                         style={styles.hero}
                         contentFit="cover"
                       />
@@ -543,6 +573,17 @@ function ReportInbox() {
           </ScrollView>
         )}
       </View>
+      {watching && (
+        <AdminPromoVideoPlayer
+          boostId={watching.id}
+          direct={watching.kind !== "boost"}
+          visible
+          title={watching.title}
+          initialPlayUrl={watching.videoUrl}
+          posterUrl={watching.thumbnail}
+          onClose={() => setWatching(null)}
+        />
+      )}
     </FlexaControlShell>
   );
 }

@@ -22,6 +22,8 @@ import { adminPromoMediaSource, adminPromoVideoPosterUrl } from "@/lib/mediaUrl"
 
 export type AdminPromoVideoPlayerProps = {
   boostId: number;
+  /** Play initialPlayUrl directly, for videos that are not tied to a campaign. */
+  direct?: boolean;
   visible: boolean;
   onClose: () => void;
   initialPlayUrl?: string | null;
@@ -31,6 +33,7 @@ export type AdminPromoVideoPlayerProps = {
 
 export function AdminPromoVideoPlayer({
   boostId,
+  direct = false,
   visible,
   onClose,
   initialPlayUrl,
@@ -76,7 +79,7 @@ export function AdminPromoVideoPlayer({
     setPositionMs(0);
     setDurationMs(0);
     try {
-      const data = await apiRequest<{
+      const data = direct ? { playUrl: initialPlayUrl || "", posterUrl: null } : await apiRequest<{
         playUrl: string;
         posterUrl?: string | null;
       }>(`/admin/boosts/${boostId}/video`, { token, signal });
@@ -97,7 +100,7 @@ export function AdminPromoVideoPlayer({
     } finally {
       if (!signal.aborted) setLoading(false);
     }
-  }, [boostId, t, token]);
+  }, [boostId, direct, initialPlayUrl, t, token]);
 
   useEffect(() => {
     if (!visible) return;
@@ -271,7 +274,10 @@ export function AdminPromoVideoThumbRow({
   const { t } = useLanguage();
   const { token } = useAuth();
   const primary = useMemo(() => adminPromoMediaSource(adminPromoVideoPosterUrl(videoUrl), token), [videoUrl, token]);
-  const fallback = useMemo(() => adminPromoMediaSource(posterUrl, token), [posterUrl, token]);
+  const fallback = useMemo(() => {
+    const source = adminPromoMediaSource(posterUrl, token);
+    return source && source.uri !== primary?.uri ? source : undefined;
+  }, [posterUrl, token, primary]);
   const [failedPrimary, setFailedPrimary] = useState(false);
   const [failedFallback, setFailedFallback] = useState(false);
   useEffect(() => {

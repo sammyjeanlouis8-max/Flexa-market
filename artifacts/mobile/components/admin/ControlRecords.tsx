@@ -2,7 +2,9 @@ import { Feather } from "@expo/vector-icons";
 import React, { type ReactNode, useState } from "react";
 import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { cleanListingImageUrls } from "@/lib/listingImages";
-import { resolveMediaUrl } from "@/lib/mediaUrl";
+import { adminPromoMediaSource, adminPromoVideoPosterUrl, resolveMediaUrl } from "@/lib/mediaUrl";
+import { useAuth } from "@/context/AuthContext";
+import { AdminPromoVideoPlayer, AdminPromoVideoThumbRow } from "./AdminPromoVideoPlayer";
 import { amountText } from "@/lib/controlDesign";
 import { formatWhen } from "@/lib/request";
 import { AdminListingPhotoGallery } from "./AdminListingPhotoGallery";
@@ -24,6 +26,9 @@ type Listing = {
   description?: string;
   moderationStatus?: string;
   status?: string;
+  videoUrl?: string | null;
+  videoPosterUrl?: string | null;
+  isVideoOnly?: boolean;
 };
 
 export function Status({ value }: { value: string }) {
@@ -81,8 +86,15 @@ export function ListingRecord({
 }) {
   const c = useControlUI();
   const id = Number(row.listingId ?? row.id);
-  const cover = cleanListingImageUrls(row.images)[0];
+  const { token } = useAuth();
+  const photos = cleanListingImageUrls(row.images);
+  const videoCover = adminPromoMediaSource(adminPromoVideoPosterUrl(row.videoUrl) || row.videoPosterUrl, token);
+  const playable = !!adminPromoMediaSource(row.videoUrl, token, "video");
   const [failed, setFailed] = useState(false);
+  const [videoFailed, setVideoFailed] = useState(false);
+  const [watching, setWatching] = useState(false);
+  const photo = !failed ? photos[0] : undefined;
+  const cover = photo ? { uri: photo } : !videoFailed ? videoCover : undefined;
   const title = row.title || row.reason || "#" + id;
   const price = amountText(row.price, "USD");
   const status = row.moderationStatus || row.status;
@@ -98,8 +110,15 @@ export function ListingRecord({
           { borderColor: c.border, backgroundColor: pressed ? c.mint : c.card },
         ]}
       >
-        {cover && !failed ? (
-          <Image source={{ uri: cover }} style={s.cover} onError={() => setFailed(true)} />
+        {cover ? (
+          <View>
+            <Image source={cover} style={s.cover} onError={() => (photo ? setFailed(true) : setVideoFailed(true))} />
+            {playable && (
+              <View style={s.playBadge} pointerEvents="none">
+                <Feather name="play" size={12} color="#fff" />
+              </View>
+            )}
+          </View>
         ) : (
           <View style={[s.cover, { backgroundColor: c.chip, alignItems: "center", justifyContent: "center" }]}>
             <Feather name="image" size={24} color={c.muted} />
@@ -122,11 +141,33 @@ export function ListingRecord({
       </Pressable>
       {open && (
         <ControlSheet title={c.tr("listingDetail")} close={close}>
-          <AdminListingPhotoGallery
-            listingId={id}
-            images={row.images}
-            testID={`admin-listings-gallery-${id}`}
-          />
+          {(photos.length > 0 || !playable) && (
+            <AdminListingPhotoGallery
+              listingId={id}
+              images={row.images}
+              testID={`admin-listings-gallery-${id}`}
+            />
+          )}
+          {playable && (
+            <AdminPromoVideoThumbRow
+              boostId={id}
+              hasVideo
+              videoUrl={row.videoUrl}
+              posterUrl={row.videoPosterUrl}
+              onWatch={() => setWatching(true)}
+            />
+          )}
+          {watching && (
+            <AdminPromoVideoPlayer
+              boostId={id}
+              direct
+              visible
+              title={title}
+              initialPlayUrl={row.videoUrl}
+              posterUrl={row.videoPosterUrl}
+              onClose={() => setWatching(false)}
+            />
+          )}
           <View style={[s.line, { flexWrap: "wrap", justifyContent: "space-between" }]}>
             <Text style={[s.big, { color: c.text }]}>{title}</Text>
             <Text style={[s.big, { color: c.green }]}>{price}</Text>
@@ -244,6 +285,17 @@ const s = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   cover: { width: 78, height: 76, borderRadius: 11 },
+  playBadge: {
+    position: "absolute",
+    right: 5,
+    bottom: 5,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: "rgba(15,23,42,0.75)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
   avatar: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
   title: { fontSize: 16, fontWeight: "700", letterSpacing: -0.25 },
   big: { fontSize: 23, fontWeight: "800", letterSpacing: -0.6, flexShrink: 1 },

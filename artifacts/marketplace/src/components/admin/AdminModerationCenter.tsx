@@ -58,7 +58,11 @@ type OverviewStats = {
 
 type ModerationItem = {
   id: number;
-  kind?: "listing" | "report" | "boost";
+  kind?: "listing" | "report" | "boost" | "media";
+  videoUrl?: string | null;
+  videoPosterUrl?: string | null;
+  isVideoOnly?: boolean;
+  appealOpen?: boolean;
   title: string;
   description?: string;
   category?: string;
@@ -314,7 +318,7 @@ export default function AdminModerationCenter() {
         const data = await adminFetch<any[]>("/api/admin/boosts");
         const rows = Array.isArray(data) ? data : [];
         return rows
-          .filter((b) => b.paymentStatus === "pending" || b.paymentStatus === "pending_review")
+          .filter((b) => b.paymentStatus === "pending_review")
           .filter((b) => country === "all" || b.country === country || b.listingCountry === country)
           .map((b): ModerationItem => ({
             id: b.id,
@@ -334,6 +338,41 @@ export default function AdminModerationCenter() {
           }));
       } catch {
         // Boost admin APIs are admin+; moderators see an empty boost lane.
+        return [] as ModerationItem[];
+      }
+    },
+  });
+
+  const mediaQuery = useQuery({
+    queryKey: ["moderation-media", country],
+    enabled: queueTab === "videos" || queueTab === "all",
+    queryFn: async () => {
+      try {
+        const [pending, appeals] = await Promise.all([
+          adminFetch<{ reviews: any[] }>("/api/admin/media-reviews?queue=needs_review&scope=boost_video"),
+          adminFetch<{ reviews: any[] }>("/api/admin/media-reviews?queue=appeals&scope=boost_video"),
+        ]);
+        return [...(appeals.reviews ?? []), ...(pending.reviews ?? [])]
+          .filter((m) => country === "all" || m.country === country)
+          .map((m): ModerationItem => ({
+            id: m.id,
+            kind: "media",
+            title: m.title || `${t("modCenter.typeVideo", { defaultValue: "Video" })} #${m.id}`,
+            description: m.appealNote || undefined,
+            reason: m.formalReason || undefined,
+            country: m.country ?? null,
+            sellerName: m.ownerName ?? undefined,
+            listingId: m.entityId ?? undefined,
+            thumbnail: m.posterUrl ?? null,
+            posterUrl: m.posterUrl ?? null,
+            videoUrl: m.previewUrl ?? null,
+            hasVideo: true,
+            isVideoOnly: true,
+            appealOpen: m.appealStatus === "open",
+            createdAt: m.createdAt,
+            status: m.appealStatus === "open" ? "appeal" : m.status,
+          }));
+      } catch {
         return [] as ModerationItem[];
       }
     },
@@ -364,10 +403,16 @@ export default function AdminModerationCenter() {
       const listings = listingsQuery.data?.items ?? [];
       const reports = (reportsQuery.data ?? []).slice(0, 8);
       const boosts = (boostsQuery.data ?? []).slice(0, 8);
-      return filterPeriod([...listings, ...reports, ...boosts]);
+      const media = (mediaQuery.data ?? []).slice(0, 8);
+      return filterPeriod([...media, ...listings, ...reports, ...boosts]);
+    }
+    if (queueTab === "videos") {
+      const media = page === 1 ? (mediaQuery.data ?? []).filter((m) =>
+        !debouncedSearch || m.title.toLowerCase().includes(debouncedSearch.toLowerCase())) : [];
+      return filterPeriod([...media, ...(listingsQuery.data?.items ?? [])]);
     }
     return filterPeriod(listingsQuery.data?.items ?? []);
-  }, [queueTab, listingsQuery.data, reportsQuery.data, boostsQuery.data, withinPeriod]);
+  }, [queueTab, listingsQuery.data, reportsQuery.data, boostsQuery.data, mediaQuery.data, withinPeriod, page, debouncedSearch]);
 
   const queueLoading =
     (queueTab === "reports" && reportsQuery.isLoading) ||
@@ -380,8 +425,14 @@ export default function AdminModerationCenter() {
       qc.invalidateQueries({ queryKey: ["moderation-queue"] }),
       qc.invalidateQueries({ queryKey: ["moderation-reports"] }),
       qc.invalidateQueries({ queryKey: ["moderation-boosts"] }),
+      qc.invalidateQueries({ queryKey: ["moderation-media"] }),
     ]);
   }, [qc]);
+
+  const decideMedia = (item: ModerationItem, approve: boolean, reason?: string) =>
+    item.appealOpen
+      ? adminFetch(`/api/admin/media-reviews/${item.id}/appeal-decision`, "POST", { decision: approve ? "accepted" : "upheld", reason })
+      : adminFetch(`/api/admin/media-reviews/${item.id}/decide`, "POST", { decision: approve ? "approved" : "rejected", reason });
 
   const runApprove = async (item: ModerationItem) => {
     if (item.kind === "report" || item.kind === "boost") {
@@ -401,7 +452,8 @@ export default function AdminModerationCenter() {
     }
     setActionId(item.id);
     try {
-      await adminFetch(`/api/admin/moderation/${item.id}/approve`, "POST");
+      if (item.kind === "media") await decideMedia(item, true);
+      else await adminFetch(`/api/admin/moderation/${item.id}/approve`, "POST");
       toast({ title: t("modCenter.approved", { defaultValue: "Approved" }) });
       setDetailItem(null);
       await invalidateAll();
@@ -424,7 +476,9 @@ export default function AdminModerationCenter() {
     }
     setActionId(rejectTarget.id);
     try {
-      if (rejectTarget.kind === "boost") {
+      if (rejectTarget.kind === "media") {
+        await decideMedia(rejectTarget, false, reason);
+      } else if (rejectTarget.kind === "boost") {
         await adminFetch(`/api/admin/boosts/${rejectTarget.id}/reject`, "POST", { reason });
       } else if (rejectTarget.kind === "report") {
         await adminFetch(`/api/admin/reports/${rejectTarget.id}/decision`, "POST", {
@@ -455,7 +509,7 @@ export default function AdminModerationCenter() {
       "",
     );
     if (reason === null || !reason.trim()) return;
-    if (item.kind === "boost") {
+    if (item.kind === "boost" || item.kind === "media") {
       toast({
         title: t("modCenter.transferBoostWeb", {
           defaultValue: "Les boosts se transfèrent via le panneau Boosts.",
@@ -929,8 +983,17 @@ export default function AdminModerationCenter() {
                             posterUrl={item.posterUrl || item.thumbnail}
                             title={item.title}
                           />
+                        ) : item.videoUrl ? (
+                          <AdminPromoVideoWatch
+                            boostId={item.id}
+                            direct
+                            hasVideo
+                            playUrl={item.videoUrl}
+                            posterUrl={item.videoPosterUrl || item.posterUrl || item.thumbnail}
+                            title={item.title}
+                          />
                         ) : null}
-                        {(!item.kind || item.kind === "listing" || item.kind === "boost") && (
+                        {(!item.kind || item.kind === "listing" || item.kind === "boost" || item.kind === "media") && (
                           <Button
                             size="sm"
                             disabled={busy}
@@ -1104,7 +1167,16 @@ export default function AdminModerationCenter() {
                 <X className="h-4 w-4" />
               </Button>
             </div>
-            {detailItem.thumbnail || detailItem.images?.[0] ? (
+            {detailItem.videoUrl || detailItem.boostVideoUrl ? (
+              <video
+                src={detailItem.videoUrl || detailItem.boostVideoUrl || undefined}
+                poster={detailItem.videoPosterUrl || detailItem.posterUrl || detailItem.thumbnail || undefined}
+                controls
+                playsInline
+                preload="metadata"
+                className="mb-3 max-h-72 w-full rounded-xl bg-black object-contain"
+              />
+            ) : detailItem.thumbnail || detailItem.images?.[0] ? (
               <img
                 src={detailItem.thumbnail || detailItem.images?.[0]}
                 alt=""
@@ -1144,7 +1216,7 @@ export default function AdminModerationCenter() {
               ) : null}
             </dl>
             <div className="mt-4 flex flex-wrap gap-2">
-              {(!detailItem.kind || detailItem.kind === "listing") && (
+              {(!detailItem.kind || detailItem.kind === "listing" || detailItem.kind === "media") && (
                 <Button
                   size="sm"
                   className="bg-emerald-600 text-white hover:bg-emerald-700"
@@ -1163,7 +1235,7 @@ export default function AdminModerationCenter() {
               >
                 {t("modCenter.reject", { defaultValue: "Reject" })}
               </Button>
-              {detailItem.kind !== "report" && detailItem.kind !== "boost" && (
+              {detailItem.kind !== "report" && detailItem.kind !== "boost" && !detailItem.isVideoOnly && (
                 <Button
                   size="sm"
                   variant="outline"

@@ -101,13 +101,12 @@ export async function upsertSettlementRecoveryReservationInTransaction(
   const previousStatus = String(previousPayload.providerStatus ?? "");
   const mergedProviderStatus = String(payload.providerStatus ?? "");
   if (existing) {
+    const remainsResolved = existing.status === "resolved" && mergedProviderStatus === previousStatus;
     await tx.update(settlementRecoveryReservationsTable).set({
-      status: existing.status === "resolved" && mergedProviderStatus === previousStatus
-        ? "resolved"
-        : "pending",
+      status: remainsResolved ? "resolved" : "pending",
       reason: input.reason,
       payload,
-      resolvedAt: null,
+      resolvedAt: remainsResolved ? existing.resolvedAt : null,
     }).where(eq(settlementRecoveryReservationsTable.id, existing.id));
   } else {
     await tx.insert(settlementRecoveryReservationsTable).values({

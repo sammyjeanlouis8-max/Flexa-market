@@ -82,6 +82,7 @@ jobs:
           files=()
           for f in \
             src/tests/usersMeRoute.test.ts \
+            src/tests/httpCorsOriginPolicy.test.ts \
             src/tests/accountSharingPolicy.test.ts \
             src/tests/accountModerationReviewOnly.test.ts \
             src/tests/authRegisterValidation.test.ts \

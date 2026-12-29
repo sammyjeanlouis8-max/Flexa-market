@@ -225,7 +225,7 @@ export default function KycScreen() {
                           style={[styles.stepLabel, (done || active) && styles.stepLabelOn]}
                           numberOfLines={1}
                         >
-                          {label}
+                          {tr(label)}
                         </Text>
                       </View>
                     </React.Fragment>

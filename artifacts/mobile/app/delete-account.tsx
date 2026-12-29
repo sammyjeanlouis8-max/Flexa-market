@@ -133,7 +133,7 @@ ${tr("Some payment and verification records may be retained for legal or fraud p
           {REMOVED_ITEMS.map((t) => (
             <View key={t} style={styles.bulletRow}>
               <Feather name="x-circle" size={14} color="#DC2626" />
-              <Text style={styles.bullet}>{t}</Text>
+              <Text style={styles.bullet}>{tr(t)}</Text>
             </View>
           ))}
         </View>

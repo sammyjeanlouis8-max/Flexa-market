@@ -21,7 +21,9 @@ import { AppHeader } from "@/components/shell/AppHeader";
 import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
 import { apiRequest } from "@/lib/request";
+import { useLanguage } from "@/context/LanguageContext";
 import { useScreenText } from "@/hooks/useScreenText";
+import { controlLabel } from "@/lib/controlDesign";
 import { RetryError } from "@/components/RetryError";
 
 const FOREST = "#146C43";
@@ -75,6 +77,7 @@ function communesFor(zones: ZonesPayload | null, department: string): string[] {
 
 export default function DriverApplyScreen() {
   const tr = useScreenText();
+  const { lang } = useLanguage();
   const router = useRouter();
   const { token, user, isLoading: authLoading } = useAuth();
   const [loading, setLoading] = useState(true);
@@ -280,8 +283,8 @@ export default function DriverApplyScreen() {
       : status === "pending"
         ? tr("Under review")
         : status === "approved"
-          ? "Approved"
-          : `Status · ${status}`;
+          ? tr("Approved")
+          : `${tr("Status")} · ${controlLabel(lang, status, status.replace(/_/g, " "))}`;
 
   const toggleWorkCommune = (c: string) => {
     if (locked) return;

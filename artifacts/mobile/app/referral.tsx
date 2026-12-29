@@ -58,9 +58,9 @@ export default function ReferralRoute() {
     (key: string) => {
       const v = tLang(key);
       if (v && v !== key) return v;
-      return FALLBACK[key] || key;
+      return tr(FALLBACK[key] || key);
     },
-    [tLang],
+    [tLang, tr],
   );
 
   const [data, setData] = useState<ReferralData | null>(null);

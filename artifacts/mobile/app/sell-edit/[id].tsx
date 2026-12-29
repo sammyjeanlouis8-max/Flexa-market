@@ -188,7 +188,7 @@ export default function SellEditScreen() {
                   {on ? <Feather name="check" size={10} color="#fff" /> : null}
                 </View>
                 <Text style={[styles.stepLabel, on && styles.stepLabelOn]} numberOfLines={1}>
-                  {label}
+                  {tr(label)}
                 </Text>
               </View>
             );
@@ -210,7 +210,7 @@ export default function SellEditScreen() {
         <ListingEditor
           token={token}
           initial={initial}
-          submitLabel="Save changes"
+          submitLabel={tr("Save changes")}
           busy={busy}
           onSubmit={onSubmit}
           hideChrome

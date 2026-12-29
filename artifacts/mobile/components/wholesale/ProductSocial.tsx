@@ -249,7 +249,7 @@ export function ProductSocial({
                 );
                 setSocial(data);
               } catch (e: any) {
-                Alert.alert("", e?.message || "Could not delete");
+                Alert.alert("", e?.message || tr("Could not delete"));
               }
             })();
           },

@@ -235,7 +235,7 @@ export default function SellScreen() {
       const mod = String((listing as { moderationStatus?: string | null })?.moderationStatus || "")
         .toLowerCase();
       const title =
-        mod === "rejected" ? tr("Not published") : mod === "pending" ? tr("In review") : "Published";
+        mod === "rejected" ? tr("Not published") : mod === "pending" ? tr("In review") : tr("Published");
       const message =
         mod === "rejected"
           ? tr("This listing was rejected by moderation. You can edit it from My listings.")
@@ -326,7 +326,7 @@ export default function SellScreen() {
         <ListingEditor
           token={token}
           initial={initial}
-          submitLabel="Publish Product"
+          submitLabel={tr("Publish Product")}
           busy={busy}
           onSubmit={onSubmit}
           onSaveDraft={handleSaveDraft}

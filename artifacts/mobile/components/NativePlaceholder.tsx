@@ -9,6 +9,7 @@ import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import colors from "@/constants/colors";
+import { useScreenText } from "@/hooks/useScreenText";
 
 type Props = {
   title: string;
@@ -21,6 +22,7 @@ export default function NativePlaceholder({
   subtitle = "This screen is being rebuilt as native React Native. The Flexa Market website still has the full experience while we migrate.",
   showBack = true,
 }: Props) {
+  const tr = useScreenText();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const c = colors.light;
@@ -33,7 +35,7 @@ export default function NativePlaceholder({
           onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
           style={styles.back}
           accessibilityRole="button"
-          accessibilityLabel="Go back"
+          accessibilityLabel={tr("Go back")}
         >
           <Feather name="arrow-left" size={22} color={c.foreground} />
         </Pressable>

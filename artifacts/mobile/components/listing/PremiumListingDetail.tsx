@@ -1450,7 +1450,7 @@ export default function PremiumListingDetail() {
         <View style={styles.tabs}>
           <View style={styles.tabRow}>
             {(["details", "reviews", "similar"] as const).map((tid) => {
-              const label = tid === "details" ? "Details" : tid === "reviews" ? `Reviews (${sellerReviewsCount})` : "Similar";
+              const label = tid === "details" ? tr("Details") : tid === "reviews" ? tr("Reviews ({0})", sellerReviewsCount) : tr("Similar");
               const active = tab === tid;
               return (
                 <Pressable key={tid} onPress={() => setTab(tid)} style={styles.tabBtn}>
@@ -1520,29 +1520,29 @@ export default function PremiumListingDetail() {
                     "package",
                     "Availability",
                     listing.status === "removed"
-                      ? "Hidden"
+                      ? tr("Hidden")
                       : listing.moderationStatus === "pending"
-                        ? "Under Review"
+                        ? tr("Under Review")
                         : listing.moderationStatus === "rejected"
-                          ? "Rejected"
+                          ? tr("Rejected")
                           : availability.status === "in"
                             ? listingStock != null && listingStock > 0
-                              ? `In Stock (${listingStock} units)`
-                              : "In Stock"
+                              ? tr("In Stock ({0} units)", listingStock)
+                              : tr("In Stock")
                             : availability.status === "low"
                               ? listingStock != null
-                                ? `Low Stock (${listingStock} units)`
-                                : "Low Stock"
+                                ? tr("Low Stock ({0} units)", listingStock)
+                                : tr("Low Stock")
                               : availability.status === "out"
-                                ? "Out of Stock"
-                                : "Unavailable",
+                                ? tr("Out of Stock")
+                                : tr("Unavailable"),
                     availability.status === "in" || availability.status === "low",
                   ],
                 ] as Array<[string, string, string, boolean]>
               ).map(([icon, label, value, highlight]) => (
                 <View key={label} style={styles.infoRow}>
                   <Feather name={icon as any} size={16} color="#64748B" />
-                  <Text style={styles.infoLabel}>{label}</Text>
+                  <Text style={styles.infoLabel}>{tr(label)}</Text>
                   <Text style={[styles.infoValue, highlight && styles.infoValueIn]}>
                     {value}
                   </Text>

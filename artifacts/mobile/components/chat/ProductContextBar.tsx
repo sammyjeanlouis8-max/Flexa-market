@@ -31,7 +31,7 @@ export function ProductContextBar({ product, onOpen, testID = "chat-product-cont
   const imageUri = resolveMediaUrl(product.listingImage) || product.listingImage || null;
   const price = Number(product.listingPrice);
   const showPrice = Number.isFinite(price) && price > 0 && !product.listingIsVideoOnly;
-  const cta = product.listingIsVideoOnly ? "View video" : tr("View product");
+  const cta = product.listingIsVideoOnly ? tr("View video") : tr("View product");
 
   return (
     <View style={styles.wrap} testID={testID}>

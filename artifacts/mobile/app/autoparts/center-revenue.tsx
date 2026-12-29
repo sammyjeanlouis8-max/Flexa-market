@@ -21,7 +21,7 @@ export default function AutopartsCenterRevenueScreen() {
     const id = Number(storeId);
     if (!Number.isFinite(id)) {
       setLoading(false);
-      setError("Missing storeId");
+      setError(tr("Missing storeId"));
       return;
     }
     setLoading(true);

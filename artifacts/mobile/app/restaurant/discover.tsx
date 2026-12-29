@@ -327,7 +327,7 @@ export default function RestaurantDiscoverScreen() {
                 style={[styles.chip, adminStatus === id && styles.chipOn]}
                 onPress={() => setAdminStatus(id)}
               >
-                <Text style={[styles.chipText, adminStatus === id && styles.chipTextOn]}>{label}</Text>
+                <Text style={[styles.chipText, adminStatus === id && styles.chipTextOn]}>{tr(label)}</Text>
               </Pressable>
             ))}
           </ScrollView>
@@ -357,7 +357,7 @@ export default function RestaurantDiscoverScreen() {
               {error === "restricted"
                 ? t("restaurant_countryDisabled") || "Flexa Restaurant is not available for this location."
                 : error === "auth"
-                  ? "Sign in to browse Flexa Restaurant (staff preview)."
+                  ? tr("Sign in to browse Flexa Restaurant (staff preview).")
                   : t("restaurant_emptyTitle") || "No restaurants available near you yet."}
             </Text>
             <Text style={styles.muted}>

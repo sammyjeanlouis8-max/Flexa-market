@@ -372,7 +372,7 @@ export default function RestaurantAddScreen() {
     <RestaurantShell title={t("restaurant_addRestaurantTitle")} subtitle={t("restaurant_addRestaurantSubtitle")}>
       <Text style={styles.note}>{t("restaurant_deliveryManagedByBusiness")}</Text>
       <Text style={styles.stepLabel}>
-        {t("restaurant_stepOf") || `Step ${step + 1} of ${STEPS.length}`} · {STEPS[step]}
+        {t("restaurant_stepOf") || `Step ${step + 1} of ${STEPS.length}`} · {tr(STEPS[step])}
       </Text>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.steps}>
@@ -383,7 +383,7 @@ export default function RestaurantAddScreen() {
             onPress={() => { if (i <= step) setStep(i); }}
           >
             <Text style={[styles.stepChipText, step === i && styles.stepChipTextOn]} numberOfLines={1}>
-              {i + 1}. {label}
+              {i + 1}. {tr(label)}
             </Text>
           </Pressable>
         ))}

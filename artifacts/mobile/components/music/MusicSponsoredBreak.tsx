@@ -226,7 +226,7 @@ function MusicSponsoredBreakForeground({
           <View style={[styles.logoBar, { height: 14 }]} />
           <View style={[styles.logoBar, { height: 10 }]} />
         </View>
-        <Text style={styles.brand}>Flexa Music</Text>
+        <Text style={styles.brand}>{tr("Flexa Music")}</Text>
       </View>
       <View style={styles.frame}>
         <View style={styles.videoWrap}>
@@ -298,9 +298,9 @@ function MusicSponsoredBreakForeground({
           <View style={styles.miniCover} />
         )}
         <View style={styles.miniMeta}>
-          <Text style={styles.miniPausedLabel}>Music paused</Text>
+          <Text style={styles.miniPausedLabel}>{tr("Music paused")}</Text>
           <Text style={styles.miniTitle} numberOfLines={1}>
-            {player.track?.title ?? "Flexa Music"}
+            {player.track?.title ?? tr("Flexa Music")}
           </Text>
         </View>
         <Feather name="pause" size={16} color="rgba(255,255,255,0.4)" />

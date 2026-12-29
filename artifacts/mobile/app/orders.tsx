@@ -159,7 +159,7 @@ export default function OrdersScreen() {
             ).map(([key, label, count]) => (
               <View key={key} style={styles.kpiChip}>
                 <Text style={styles.kpiValue}>{count}</Text>
-                <Text style={styles.kpiLabel}>{label}</Text>
+                <Text style={styles.kpiLabel}>{tr(label)}</Text>
               </View>
             ))}
           </View>

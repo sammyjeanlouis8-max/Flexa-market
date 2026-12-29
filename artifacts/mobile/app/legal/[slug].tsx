@@ -7,8 +7,10 @@ import { Alert, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View
 import { AppHeader } from "@/components/shell/AppHeader";
 import colors from "@/constants/colors";
 import { APPLE_STANDARD_EULA, LEGAL_DOCS, resolveLegalSlug } from "@/constants/legalContent";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function LegalSlugScreen() {
+  const tr = useScreenText();
   const { slug } = useLocalSearchParams<{ slug: string }>();
   const router = useRouter();
   const doc = resolveLegalSlug(Array.isArray(slug) ? slug[0] : slug);
@@ -16,14 +18,14 @@ export default function LegalSlugScreen() {
   if (!doc) {
     return (
       <View style={styles.root}>
-        <AppHeader title="Legal" showBack showCart={false} />
+        <AppHeader title={tr("Legal")} showBack showCart={false} />
         <View style={styles.center}>
-          <Text style={styles.missing}>Document not found</Text>
+          <Text style={styles.missing}>{tr("Document not found")}</Text>
           <Text style={styles.sub}>
-            Try privacy, terms, eula, cookies, or community-guidelines.
+            {tr("Try privacy, terms, eula, cookies, or community-guidelines.")}
           </Text>
           <Pressable testID="auto-slug-52b07121" style={styles.cta} onPress={() => router.push("/help-center")}>
-            <Text style={styles.ctaText}>Help Center</Text>
+            <Text style={styles.ctaText}>{tr("Help Center")}</Text>
           </Pressable>
         </View>
       </View>
@@ -41,10 +43,10 @@ export default function LegalSlugScreen() {
             accessibilityRole="link"
             style={styles.section}
             onPress={() => void Linking.openURL(APPLE_STANDARD_EULA).catch(() =>
-              Alert.alert("Apple Standard EULA", APPLE_STANDARD_EULA)
+              Alert.alert(tr("Apple Standard EULA"), APPLE_STANDARD_EULA)
             )}
           >
-            <Text style={styles.linkText}>Apple Standard EULA</Text>
+            <Text style={styles.linkText}>{tr("Apple Standard EULA")}</Text>
           </Pressable>
         )}
         {doc.sections.map((s) => (
@@ -58,7 +60,7 @@ export default function LegalSlugScreen() {
           </View>
         ))}
         <Pressable testID="auto-slug-0e14ef02" style={styles.link} onPress={() => router.push("/support")}>
-          <Text style={styles.linkText}>Contact support</Text>
+          <Text style={styles.linkText}>{tr("Contact support")}</Text>
         </Pressable>
       </ScrollView>
     </View>

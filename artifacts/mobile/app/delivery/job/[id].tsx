@@ -200,7 +200,7 @@ export default function DriverJobDetailScreen() {
             onPress={() => void advance()}
             testID="driver-job-advance"
           >
-            <Text style={styles.btnText}>{busy ? tr("Updating…") : nextLabel}</Text>
+            <Text style={styles.btnText}>{busy ? tr("Updating…") : tr(nextLabel)}</Text>
           </Pressable>
         ) : null}
 

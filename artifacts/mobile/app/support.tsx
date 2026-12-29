@@ -24,6 +24,8 @@ import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
 import { apiRequest, formatWhen } from "@/lib/request";
 import { useScreenText } from "@/hooks/useScreenText";
+import { controlLabel } from "@/lib/controlDesign";
+import { useLanguage } from "@/context/LanguageContext";
 
 type Thread = {
   id: number;
@@ -50,6 +52,7 @@ const FAQ_TILES = [
 
 export default function SupportListScreen() {
   const tr = useScreenText();
+  const { lang } = useLanguage();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { token, isLoading: authLoading } = useAuth();
@@ -243,7 +246,7 @@ export default function SupportListScreen() {
                     <Text style={styles.ref}>#{item.ticketRef || item.id}</Text>
                     <View style={[styles.badge, { backgroundColor: `${statusColor(item.status)}22` }]}>
                       <Text style={[styles.badgeText, { color: statusColor(item.status) }]}>
-                        {item.status.replace(/_/g, " ")}
+                        {controlLabel(lang, item.status, item.status.replace(/_/g, " "))}
                       </Text>
                     </View>
                   </View>

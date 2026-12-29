@@ -113,7 +113,7 @@ export default function TvScreen() {
       setPrograms(progList);
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not load Flexa TV");
+      setError(e instanceof Error ? e.message : tr("Could not load Flexa TV"));
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -145,8 +145,8 @@ export default function TvScreen() {
     const uri = resolvePlayUri(p);
     if (!uri) {
       Alert.alert(
-        "Not available in-app",
-        "This program has no authorized Flexa playback source. Only Flexa uploads and approved embeds can play here.",
+        tr("Not available in-app"),
+        tr("This program has no authorized Flexa playback source. Only Flexa uploads and approved embeds can play here."),
       );
       return;
     }
@@ -167,19 +167,19 @@ export default function TvScreen() {
       router.push("/auth/login" as any);
       return;
     }
-    Alert.alert("Report program", "Report this Flexa TV program to moderation?", [
-      { text: "Cancel", style: "cancel" },
+    Alert.alert(tr("Report program"), tr("Report this Flexa TV program to moderation?"), [
+      { text: tr("Cancel"), style: "cancel" },
       {
-        text: "Report",
+        text: tr("Report"),
         style: "destructive",
         onPress: () =>
           void reportContent(
             { targetType: "tv_program", targetId: p.id, reason: "Inappropriate TV content" },
             token,
           )
-            .then(() => Alert.alert("Reported", "Thanks — our team will review this program."))
+            .then(() => Alert.alert(tr("Reported"), tr("Thanks — our team will review this program.")))
             .catch((e: unknown) =>
-              Alert.alert("Report failed", e instanceof Error ? e.message : "Try again"),
+              Alert.alert(tr("Report failed"), e instanceof Error ? e.message : tr("Try again")),
             ),
       },
     ]);
@@ -195,13 +195,13 @@ export default function TvScreen() {
           <View style={styles.banner}>
             <Text style={styles.bannerText}>{error}</Text>
             <Pressable testID="auto-tv-e99d4a2d" onPress={() => void load()}>
-              <Text style={styles.retry}>Retry</Text>
+              <Text style={styles.retry}>{tr("Retry")}</Text>
             </Pressable>
           </View>
         ) : null}
 
         <Text style={styles.kicker}>FLEXA TV</Text>
-        <Text style={styles.hero}>Now playing</Text>
+        <Text style={styles.hero}>{tr("Now playing")}</Text>
 
         {now ? (
           <Pressable testID="auto-tv-71d68ebb" style={styles.nowCard} onPress={() => void play(now)}>
@@ -215,31 +215,31 @@ export default function TvScreen() {
             <View style={styles.nowOverlay}>
               <View style={styles.livePill}>
                 <View style={styles.liveDot} />
-                <Text style={styles.liveText}>{now.type === "live" ? "LIVE" : "FEATURED"}</Text>
+                <Text style={styles.liveText}>{now.type === "live" ? "LIVE" : tr("FEATURED")}</Text>
               </View>
               <Text style={styles.nowTitle} numberOfLines={2}>
                 {now.title}
               </Text>
               {now.seriesTitle ? <Text style={styles.metaLight}>{now.seriesTitle}</Text> : null}
               <Text style={styles.metaLight} numberOfLines={2}>
-                {now.description || "Tap to watch in Flexa"}
+                {now.description || tr("Tap to watch in Flexa")}
               </Text>
               <View style={styles.watchRow}>
                 <Feather name="play-circle" size={18} color="#fff" />
-                <Text style={styles.watchLabel}>Watch in app</Text>
+                <Text style={styles.watchLabel}>{tr("Watch in app")}</Text>
               </View>
             </View>
           </Pressable>
         ) : (
           <View style={styles.emptyNow}>
-            <Text style={styles.empty}>Nothing scheduled right now</Text>
+            <Text style={styles.empty}>{tr("Nothing scheduled right now")}</Text>
             <Text style={[styles.empty, { marginTop: 4, fontWeight: "500" }]}>
-              Authorized Flexa programs appear here when published.
+              {tr("Authorized Flexa programs appear here when published.")}
             </Text>
           </View>
         )}
 
-        <Text style={[styles.hero, { marginTop: 20 }]}>Schedule & catalog</Text>
+        <Text style={[styles.hero, { marginTop: 20 }]}>{tr("Schedule & catalog")}</Text>
       </View>
     ),
     [error, heroHeight, load, now],
@@ -291,7 +291,7 @@ export default function TvScreen() {
           ListEmptyComponent={
             !error ? (
               <View style={styles.center}>
-                <Text style={styles.empty}>No programs available</Text>
+                <Text style={styles.empty}>{tr("No programs available")}</Text>
                 <Pressable testID="auto-tv-7e0ca4e7" onPress={() => router.push("/help-center")}>
                   <Text style={styles.retry}>{t("guest_center")}</Text>
                 </Pressable>
@@ -357,7 +357,7 @@ export default function TvScreen() {
             resizeMode={ResizeMode.CONTAIN}
             shouldPlay
             onError={() => {
-              Alert.alert("Playback error", "Could not play this authorized source. Try again later.");
+              Alert.alert(tr("Playback error"), tr("Could not play this authorized source. Try again later."));
               stopPlayback();
             }}
           />

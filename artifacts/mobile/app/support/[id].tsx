@@ -21,6 +21,8 @@ import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
 import { apiRequest, formatWhen } from "@/lib/request";
 import { useScreenText } from "@/hooks/useScreenText";
+import { controlLabel } from "@/lib/controlDesign";
+import { useLanguage } from "@/context/LanguageContext";
 
 type Message = {
   id: number;
@@ -41,6 +43,7 @@ type Thread = {
 
 export default function SupportThreadScreen() {
   const tr = useScreenText();
+  const { lang } = useLanguage();
   const { id } = useLocalSearchParams<{ id: string }>();
   const threadId = Number(id);
   const insets = useSafeAreaInsets();
@@ -123,7 +126,7 @@ export default function SupportThreadScreen() {
           <Text style={styles.subject} numberOfLines={2}>
             {thread.subject}
           </Text>
-          <Text style={styles.status}>{thread.status.replace(/_/g, " ")}</Text>
+          <Text style={styles.status}>{controlLabel(lang, thread.status, thread.status.replace(/_/g, " "))}</Text>
         </View>
       ) : null}
       {error ? (

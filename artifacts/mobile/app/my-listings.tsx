@@ -272,7 +272,7 @@ export default function MyListingsScreen() {
         ).map(([label, count]) => (
           <View key={label} style={styles.kpiChip}>
             <Text style={styles.kpiValue}>{count}</Text>
-            <Text style={styles.kpiLabel}>{label}</Text>
+            <Text style={styles.kpiLabel}>{tr(label)}</Text>
           </View>
         ))}
       </View>

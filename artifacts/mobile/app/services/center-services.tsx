@@ -43,8 +43,10 @@ import {
   DIGITAL_OFFER_CATEGORIES,
   digitalFormConfigForSlug,
 } from "@/lib/servicesDigitalFormProfiles";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function ServicesCenterServicesScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
@@ -222,7 +224,7 @@ export default function ServicesCenterServicesScreen() {
       missing.push(
         t("services_nameRequired") ||
           t("services_serviceName") ||
-          (domainKind === "digital" ? "Offer title" : "Service name"),
+          (domainKind === "digital" ? tr("Offer title") : tr("Service name")),
       );
     }
     const needsPrice = domainKind === "digital" || priceType !== "quote";

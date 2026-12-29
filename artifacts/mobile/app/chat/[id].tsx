@@ -1257,10 +1257,10 @@ export default function ChatThreadScreen() {
               replyTo
                 ? replyTo.content ||
                   (replyTo.messageType === "image"
-                    ? "Photo"
+                    ? tr("Photo")
                     : replyTo.messageType === "audio"
-                      ? "Voice message"
-                      : "Message")
+                      ? tr("Voice message")
+                      : tr("Message"))
                 : null
             }
             onCancelReply={() => setReplyTo(null)}

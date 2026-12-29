@@ -30,19 +30,17 @@ export default function EsimDeferredScreen() {
 
       <View style={styles.card}>
         <View style={styles.badge}>
-          <Text style={styles.badgeText}>DEFERRED</Text>
+          <Text style={styles.badgeText}>{tr("DEFERRED")}</Text>
         </View>
-        <Text style={styles.heading}>eSIM purchases are not available yet</Text>
+        <Text style={styles.heading}>{tr("eSIM purchases are not available yet")}</Text>
         <Text style={styles.body}>
-          The mobile carrier / eSIM provider integration is not ready. Flexa Market
-          will not show fake plans, fake prices, or fake QR codes.
+          {tr("eSIM is not ready yet. Flexa Market will not show fake plans or prices.")}
         </Text>
         <Text style={styles.body}>
-          Existing eSIM-related backend code is preserved and left inactive. This
-          feature will be enabled in a later phase once the provider is approved.
+          {tr("This feature will open once a provider is approved.")}
         </Text>
         <Pressable testID="auto-esim-74e031e7" style={styles.btn} onPress={() => router.replace("/")}>
-          <Text style={styles.btnText}>Back to marketplace</Text>
+          <Text style={styles.btnText}>{tr("Back to marketplace")}</Text>
         </Pressable>
       </View>
     </View>

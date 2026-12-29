@@ -143,7 +143,7 @@ export default function BeautyBusinessProfileScreen() {
       .slice()
       .sort((a, b) => a.weekday - b.weekday)
       .map((h) => {
-        const day = WEEKDAYS[h.weekday] || String(h.weekday);
+        const day = tr(WEEKDAYS[h.weekday] || String(h.weekday));
         if (h.isClosed) return `${day}: ${t("beauty_closed")}`;
         return `${day}: ${h.openTime}–${h.closeTime}`;
       });

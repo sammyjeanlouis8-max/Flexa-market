@@ -65,7 +65,7 @@ export default function AddressesScreen() {
   const addressKind: AddressKind =
     kindParam === "ship_from" ? "ship_from" : "delivery";
   const screenTitle =
-    addressKind === "ship_from" ? tr("Warehouses / Depots") : "Addresses";
+    addressKind === "ship_from" ? tr("Warehouses / Depots") : tr("Addresses");
   const { token, user, isLoading: authLoading } = useAuth();
   const [rows, setRows] = useState<UserAddress[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -350,11 +350,11 @@ export default function AddressesScreen() {
               ] as const
             ).map(([key, label, placeholder]) => (
               <View key={key} style={styles.field}>
-                <Text style={styles.fieldLabel}>{label}</Text>
+                <Text style={styles.fieldLabel}>{tr(label)}</Text>
                 <TextInput
                   style={styles.input}
                   value={String(form[key] ?? "")}
-                  placeholder={placeholder}
+                  placeholder={tr(placeholder)}
                   placeholderTextColor="#94A3B8"
                   onChangeText={(v) => setField(key, v)}
                   autoCapitalize={key === "phone" ? "none" : "words"}

@@ -15,6 +15,7 @@ import {
 import { wholesaleTheme as T, WHOLESALE_COLORS } from "@/lib/wholesaleTheme";
 import { useLanguage } from "@/context/LanguageContext";
 import { WholesaleProductCard } from "./WholesaleProductCard";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const GAP = 12;
 const H_PAD = 16;
@@ -40,6 +41,7 @@ export function WholesaleProductList({
   layout?: "home" | "store";
   isStoreOwner?: boolean;
 }) {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { width, fontScale } = useWindowDimensions();
   const [containerWidth, setContainerWidth] = useState(0);
@@ -66,7 +68,7 @@ export function WholesaleProductList({
   if (loading) return <ActivityIndicator color={T.accent} style={{ marginTop: 16 }} />;
   if (error) return <Text style={styles.error}>{error}</Text>;
   if (products.length === 0) {
-    return <Text style={styles.empty}>{empty || "No products found."}</Text>;
+    return <Text style={styles.empty}>{empty || tr("No products found.")}</Text>;
   }
 
   return (

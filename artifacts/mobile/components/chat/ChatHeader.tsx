@@ -80,7 +80,7 @@ export function ChatHeader({
           <Pressable
             testID={productTestID || `${testIDPrefix}-product`}
             accessibilityRole="button"
-            accessibilityLabel="Open product"
+            accessibilityLabel={tr("Open product")}
             style={styles.iconBtn}
             onPress={onOpenProduct}
             hitSlop={8}

@@ -62,7 +62,7 @@ export function DigitalPaymentRequestBar({
       setChoices(next);
       if (next[0]) setSelected(`${next[0].listingId}:${next[0].pkg.id}`);
     } catch (err: any) {
-      setError(err?.message || "Could not load services");
+      setError(err?.message || tr("Could not load services"));
     } finally {
       setBusy(false);
     }
@@ -94,7 +94,7 @@ export function DigitalPaymentRequestBar({
       setOpen(false);
       onSent();
     } catch (err: any) {
-      setError(err?.message || "Could not send quote");
+      setError(err?.message || tr("Could not send quote"));
     } finally {
       setBusy(false);
     }

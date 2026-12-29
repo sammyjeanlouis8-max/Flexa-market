@@ -244,11 +244,11 @@ export function SellerNativeVerification({ module }: { module: SellerVerificatio
       galleryOnly: !!opts.galleryOnly,
       copy: {
         title: opts.title || tr("Add photo"),
-        gallery: "Choose Photo",
-        camera: "Take Photo",
-        cancel: "Cancel",
-        permPhotos: "Allow photo access to continue, or take a photo with the camera.",
-        permCamera: "Camera access is required to capture this photo.",
+        gallery: tr("Choose Photo"),
+        camera: tr("Take Photo"),
+        cancel: tr("Cancel"),
+        permPhotos: tr("Allow photo access to continue, or take a photo with the camera."),
+        permCamera: tr("Camera access is required to capture this photo."),
       },
     });
     if (!photos[0]) return;

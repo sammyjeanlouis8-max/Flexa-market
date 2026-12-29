@@ -295,6 +295,8 @@ export default function PremiumListingDetail() {
   const galleryVideoRef = useRef<Video>(null);
   const fullscreenVideoRef = useRef<Video>(null);
   const galleryVideoWantsPlayRef = useRef(false);
+  const videoAttemptRef = useRef(0);
+  const [videoRetryKey, setVideoRetryKey] = useState(0);
   const galleryRef = useRef<ScrollView>(null);
   const thumbRailRef = useRef<ScrollView>(null);
   /** Measured pager width — do not assume winW (safe-area / layout lag broke scrollTo). */
@@ -333,6 +335,7 @@ export default function PremiumListingDetail() {
   }, [media.length, imageIndex]);
 
   const setVideoPlaybackIntent = useCallback((wants: boolean) => {
+    videoAttemptRef.current += 1;
     galleryVideoWantsPlayRef.current = wants;
     setGalleryVideoWantsPlay(wants);
   }, []);
@@ -378,27 +381,35 @@ export default function PremiumListingDetail() {
     setGalleryVideoError(false);
     setGalleryVideoLoading(true);
     setVideoPlaybackIntent(true);
+    const attempt = videoAttemptRef.current;
+    if (galleryVideoError) {
+      // Reload a failed native player instead of calling play on an unloaded source.
+      setVideoRetryKey((key) => key + 1);
+    }
     try {
       await Audio.setAudioModeAsync({ playsInSilentModeIOS: true });
     } catch {
       /* ignore */
     }
+    if (attempt !== videoAttemptRef.current) return;
     const player = fullscreen ? fullscreenVideoRef.current : galleryVideoRef.current;
-    if (!player) {
-      // Intent stays true so shouldPlay starts the surface once the Video mounts.
-      setGalleryVideoLoading(false);
-      return;
-    }
+    // shouldPlay starts a new or reloading native player when it becomes ready.
+    if (!player || galleryVideoError) return;
     try {
+      const status = await player.getStatusAsync();
+      if (attempt !== videoAttemptRef.current || !status.isLoaded) return;
       await player.setIsMutedAsync(galleryVideoMuted);
+      if (attempt !== videoAttemptRef.current) return;
       await player.playAsync();
+      if (!galleryVideoWantsPlayRef.current) await player.pauseAsync();
     } catch {
-      setGalleryVideoError(true);
-      setVideoPlaybackIntent(false);
-    } finally {
-      setGalleryVideoLoading(false);
+      if (attempt === videoAttemptRef.current) {
+        setGalleryVideoError(true);
+        setVideoPlaybackIntent(false);
+        setGalleryVideoLoading(false);
+      }
     }
-  }, [fullscreen, galleryVideoMuted, setVideoPlaybackIntent]);
+  }, [fullscreen, galleryVideoError, galleryVideoMuted, setVideoPlaybackIntent]);
 
   const toggleGalleryVideoPlayback = useCallback(async () => {
     const player = fullscreen ? fullscreenVideoRef.current : galleryVideoRef.current;
@@ -1257,6 +1268,7 @@ export default function PremiumListingDetail() {
                         {idx === imageIndex && !fullscreen ? (
                           <Video
                             ref={galleryVideoRef}
+                            key={`gallery-${item.uri}-${videoRetryKey}`}
                             source={{ uri: item.uri }}
                             style={StyleSheet.absoluteFillObject}
                             posterSource={item.poster ? { uri: item.poster } : undefined}
@@ -1279,31 +1291,12 @@ export default function PremiumListingDetail() {
                             onPlaybackStatusUpdate={onGalleryVideoStatus}
                           />
                         ) : null}
-                        {galleryVideoLoading ? (
+                        {idx === imageIndex && galleryVideoLoading && galleryVideoWantsPlay ? (
                           <View style={styles.videoPlayOverlay} pointerEvents="none">
                             <ActivityIndicator color="#FFFFFF" />
                           </View>
                         ) : null}
-                        {galleryVideoError ? (
-                          <Pressable
-                            hitSlop={2}
-                            style={styles.videoPlayOverlay}
-                            onPress={(e) => {
-                              e?.stopPropagation?.();
-                              void playGalleryVideoWithSound();
-                            }}
-                            accessibilityRole="button"
-                            accessibilityLabel="Retry video playback"
-                            testID="listing-gallery-video-retry"
-                          >
-                            <Feather name="refresh-cw" size={20} color="#FFFFFF" />
-                            <Text style={styles.videoRetryText}>Retry</Text>
-                          </Pressable>
-                        ) : !galleryVideoWantsPlay ? (
-                          <View style={styles.videoPlayOverlay} pointerEvents="none">
-                            <Feather name="play" size={20} color="#FFFFFF" />
-                          </View>
-                        ) : (
+                        {idx === imageIndex && !galleryVideoError && galleryVideoWantsPlay ? (
                           <View style={styles.videoControlsRow} pointerEvents="box-none">
                             <Pressable
                               style={styles.videoCtrlBtn}
@@ -1339,7 +1332,7 @@ export default function PremiumListingDetail() {
                               <Feather name="maximize-2" size={16} color="#FFFFFF" />
                             </Pressable>
                           </View>
-                        )}
+                        ) : null}
                       </View>
                     )}
                   </Pressable>
@@ -1354,6 +1347,19 @@ export default function PremiumListingDetail() {
             {/* Overlay sits above the pager (zIndex + elevation) so arrows receive presses.
                 pointerEvents=box-none lets swipes pass through empty areas to the ScrollView. */}
             <View style={styles.mediaOverlay} pointerEvents="box-none">
+              {media[imageIndex]?.type === "video" && !fullscreen && !galleryVideoWantsPlay ? (
+                <GesturePressable
+                  style={styles.videoPlayOverlay}
+                  hitSlop={6}
+                  accessibilityRole="button"
+                  accessibilityLabel={galleryVideoError ? "Retry video playback" : "Play product video"}
+                  testID={galleryVideoError ? "listing-gallery-video-retry" : "listing-overlay-video-play"}
+                  onPress={() => void playGalleryVideoWithSound()}
+                >
+                  <Feather name={galleryVideoError ? "refresh-cw" : "play"} size={24} color="#FFFFFF" />
+                </GesturePressable>
+              ) : null}
+
               {media.length ? (
                 <Text style={styles.mediaCounter} pointerEvents="none">
                   {imageIndex + 1}/{media.length}
@@ -2182,7 +2188,7 @@ export default function PremiumListingDetail() {
                 ) : null}
                 <Video
                   ref={fullscreenVideoRef}
-                  key={`fs-vid-${current.uri}`}
+                  key={`fs-vid-${current.uri}-${videoRetryKey}`}
                   source={{ uri: current.uri }}
                   style={StyleSheet.absoluteFillObject}
                   posterSource={current.poster ? { uri: current.poster } : undefined}
@@ -2204,18 +2210,24 @@ export default function PremiumListingDetail() {
                   }}
                   onPlaybackStatusUpdate={onGalleryVideoStatus}
                 />
-                {galleryVideoLoading ? (
+                {galleryVideoLoading && galleryVideoWantsPlay ? (
                   <View pointerEvents="none" style={styles.fullscreenVideoHint}>
                     <ActivityIndicator color="#FFFFFF" size="large" />
                   </View>
-                ) : galleryVideoError ? (
-                  <View pointerEvents="none" style={styles.fullscreenVideoHint}>
-                    <Feather name="refresh-cw" size={28} color="#FFFFFF" />
-                  </View>
                 ) : !galleryVideoWantsPlay ? (
-                  <View pointerEvents="none" style={styles.fullscreenVideoHint}>
-                    <Feather name="play" size={28} color="#FFFFFF" />
-                  </View>
+                  <Pressable
+                    style={styles.fullscreenVideoHint}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel={galleryVideoError ? "Retry video playback" : "Play product video"}
+                    testID={galleryVideoError ? "listing-fullscreen-video-retry" : "listing-fullscreen-video-play"}
+                    onPress={(e) => {
+                      e?.stopPropagation?.();
+                      void playGalleryVideoWithSound();
+                    }}
+                  >
+                    <Feather name={galleryVideoError ? "refresh-cw" : "play"} size={28} color="#FFFFFF" />
+                  </Pressable>
                 ) : (
                   <View style={styles.fullscreenVideoChrome} pointerEvents="box-none">
                     <Pressable
@@ -2398,9 +2410,9 @@ const styles = StyleSheet.create({
     position: "absolute",
     alignSelf: "center",
     top: "44%",
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
     backgroundColor: "rgba(15,23,42,0.45)",
     alignItems: "center",
     justifyContent: "center",

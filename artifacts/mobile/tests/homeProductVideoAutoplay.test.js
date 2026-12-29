@@ -115,3 +115,58 @@ describe("listing detail product video playback", () => {
     assert.match(pdp, /idx === imageIndex && !fullscreen/);
   });
 });
+
+describe("listing video touch and loading regressions", () => {
+  function harness({ player, error = false } = {}) {
+    const source = read("components/listing/PremiumListingDetail.tsx");
+    const callback = source.match(/const playGalleryVideoWithSound = useCallback\((async \(\) => \{[\s\S]*?\n  \}), \[fullscreen,/)[1];
+    const attempt = { current: 0 };
+    const wants = { current: false };
+    const state = { loading: false, error, reloads: 0 };
+    const setIntent = (value) => { attempt.current++; wants.current = value; };
+    const play = require("node:vm").runInNewContext("(" + callback + ")", {
+      setGalleryVideoError: (v) => { state.error = v; },
+      setGalleryVideoLoading: (v) => { state.loading = v; },
+      setVideoPlaybackIntent: setIntent,
+      videoAttemptRef: attempt,
+      galleryVideoWantsPlayRef: wants,
+      galleryVideoError: error,
+      galleryVideoMuted: false,
+      setVideoRetryKey: (fn) => { state.reloads = fn(state.reloads); },
+      Audio: { setAudioModeAsync: async () => {} },
+      fullscreen: false,
+      galleryVideoRef: { current: player },
+      fullscreenVideoRef: { current: null },
+    });
+    return { play, state, wants, setIntent };
+  }
+  it("retains intent until a native source finishes loading", async () => {
+    const h = harness({ player: { getStatusAsync: async () => ({ isLoaded: false }), playAsync: async () => assert.fail("unloaded player") } });
+    await h.play();
+    assert.equal(h.wants.current, true);
+    assert.equal(h.state.error, false);
+  });
+  it("does not start a player after navigation or cancellation", async () => {
+    let resolveStatus;
+    const status = new Promise((resolve) => { resolveStatus = resolve; });
+    const h = harness({ player: { getStatusAsync: () => status, playAsync: async () => assert.fail("cancelled player") } });
+    const task = h.play();
+    await Promise.resolve();
+    h.setIntent(false);
+    resolveStatus({ isLoaded: true });
+    await task;
+    assert.equal(h.wants.current, false);
+  });
+  it("retries a failed player by remounting it instead of playing the failed source", async () => {
+    const h = harness({ error: true, player: { getStatusAsync: async () => assert.fail("failed native source") } });
+    await h.play();
+    assert.equal(h.state.reloads, 1);
+    assert.equal(h.state.error, false);
+    assert.equal(h.wants.current, true);
+  });
+  it("gives the gallery overlay and fullscreen an interactive accessible play target", () => {
+    const source = read("components/listing/PremiumListingDetail.tsx");
+    assert.match(source, /style=\{styles.mediaOverlay\}[\s\S]*?<GesturePressable[\s\S]*?listing-overlay-video-play[\s\S]*?onPress=\{\(\) => void playGalleryVideoWithSound\(\)\}/);
+    assert.match(source, /<Pressable\s+style=\{styles.fullscreenVideoHint\}[\s\S]*?listing-fullscreen-video-play[\s\S]*?void playGalleryVideoWithSound\(\)/);
+  });
+});

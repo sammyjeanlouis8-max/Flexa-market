@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { getStripeOnlySellerCountryCode, isStripeOnlySellerCountry, isStripeOnlySale, getNewSaleStripeCountry, requireActiveStripeDestination, requireSupportedStripeSellerCountry } from "../lib/usSellerPayoutPolicy";
+import { getStripeOnlySellerCountryCode, isStripeOnlySellerCountry, isStripeOnlySale, getNewSaleStripeCountry, requireActiveStripeDestination, requireSupportedStripeSellerCountry, supportsStandardConnectRoute } from "../lib/usSellerPayoutPolicy";
 import { isStripeOnlySellerCountry as isStripeOnlyFrontendCountry, isStripeOnlySale as isStripeOnlyFrontendSale, STRIPE_SUPPORTED_COUNTRIES } from "../../../marketplace/src/lib/paymentCountries";
 import { resolveSettlementRoute } from "../lib/escrowSettlement";
 
@@ -75,7 +75,7 @@ describe("Haiti-only FM seller payout policy", () => {
 
   it("verifies live transfer and payout readiness", async () => {
     retrieveAccount.mockResolvedValue({
-      details_submitted: true, payouts_enabled: true, capabilities: { transfers: "active" },
+      country: "US", details_submitted: true, payouts_enabled: true, capabilities: { transfers: "active" },
     });
     await expect(requireActiveStripeDestination("acct_test")).resolves.toBeUndefined();
     expect(retrieveAccount).toHaveBeenCalledWith("acct_test");
@@ -127,6 +127,30 @@ describe("Haiti-only FM seller payout policy", () => {
       if (prev === undefined) delete process.env.STRIPE_PLATFORM_COUNTRY;
       else process.env.STRIPE_PLATFORM_COUNTRY = prev;
     }
+  });
+
+  it.each(["HT", "DO", "BR", "IN", "JP", "KE", "MX"])(
+    "blocks unsupported US standard Connect cross-border destination %s", destination => {
+      expect(supportsStandardConnectRoute("US", destination)).toBe(false);
+    },
+  );
+  it.each(["US", "CA", "FR", "GB", "AU", "SG"])(
+    "permits documented eligible standard Connect route to %s", destination => {
+      expect(supportsStandardConnectRoute("US", destination)).toBe(true);
+    },
+  );
+  it("rejects an unsupported provider country even without a seller profile", async () => {
+    retrieveAccount.mockResolvedValue({
+      country: "JP", details_submitted: true, payouts_enabled: true, capabilities: { transfers: "active" },
+    });
+    await expect(requireActiveStripeDestination("acct_test")).rejects.toThrow("STRIPE_COUNTRY_UNSUPPORTED");
+  });
+  it("rejects a recipient-service-agreement account on the standard rail", async () => {
+    retrieveAccount.mockResolvedValue({
+      country: "CA", details_submitted: true, payouts_enabled: true, capabilities: { transfers: "active" },
+      tos_acceptance: { service_agreement: "recipient" },
+    });
+    await expect(requireActiveStripeDestination("acct_test")).rejects.toThrow("STRIPE_COUNTRY_UNSUPPORTED");
   });
 
   it("rejects unsupported Mexico onboarding before creating a connected account", async () => {

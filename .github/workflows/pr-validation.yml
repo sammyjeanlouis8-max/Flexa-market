@@ -69,6 +69,8 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Build workspace libs (declarations)
         run: pnpm run typecheck:libs
+      - name: Local WebSocket handshake and transport regression
+        run: node --test lib/db/tests/wsTransport.test.mjs
       - name: Payment and push safety regressions (mock services/database)
         run: |
           node --test \

@@ -76,6 +76,10 @@ import { isGeminiConfigured } from "../lib/geminiProvider";
 
 import { adminPermissions, adminSearchBuckets, ownActivityOnly, validSearchScope } from "../lib/adminAccessPolicy";
 import { aggregateCountryDistribution } from "../lib/adminCountryDistribution";
+import { adminVideoMedia } from "../lib/adminBoostVideo";
+import { listingPreviews, userPreviews, withDeliveryPreviews } from "../lib/adminPreviews";
+import { boostActivationLifecycle, isVideoOnlyBoostListing } from "../lib/boostCheckout";
+import { videoThumbnailPath } from "../lib/videoPoster";
 
 const router = Router();
 
@@ -1341,9 +1345,13 @@ router.get("/admin/users/:id", requireAdmin, async (req, res): Promise<void> => 
       ? (phoneFull || "Unavailable")
       : maskPhone(phoneFull);
 
+  const kycRow = await db.execute(sql`SELECT kyc_status, (kyc_document_url IS NOT NULL AND kyc_selfie_url IS NOT NULL) AS ready FROM users WHERE id = ${id}`);
+  const kyc = kycRow.rows[0] as { kyc_status?: string | null; ready?: boolean } | undefined;
   res.json({
     user: {
       ...formatControlUserListRow(user, { isOnline }),
+      kycStatus: kyc?.kyc_status ?? "not_submitted",
+      kycReady: kyc?.kyc_status === "pending" && !!kyc?.ready,
       displayId,
       email: emailFull,
       phone: phoneFull,
@@ -1673,11 +1681,16 @@ router.get("/admin/users/:id/activity", requireAdmin, async (req, res): Promise<
     if (!seenDeliveries.has(d.id)) { seenDeliveries.add(d.id); activeDeliveries.push(d); }
   }
 
+  const previews = await listingPreviews([...listings.map((l) => l.id), ...purchases.map((t) => t.listingId), ...sales.map((t) => t.listingId)]);
+  const withListing = <T extends { listingId: number | null }>(t: T) => {
+    const listing = t.listingId ? previews.get(t.listingId) : undefined;
+    return { ...t, listingTitle: listing?.title ?? null, listingImage: listing?.thumbnail ?? null };
+  };
   res.json({
     user: formatUser(user),
-    listings,
-    purchases,
-    sales,
+    listings: listings.map((l) => ({ ...l, thumbnail: previews.get(l.id)?.thumbnail ?? null })),
+    purchases: purchases.map(withListing),
+    sales: sales.map(withListing),
     loginLogs: loginLogs.map(l => ({ ...l, ...parseUserAgent(l.userAgent) })),
     wallet: wallet[0] ?? null,
     activeDeliveries,
@@ -2297,6 +2310,37 @@ router.post("/admin/users/add-admin-by-email", requireSuperAdmin, async (req, re
 
 // ─── Listings ─────────────────────────────────────────────────────────────────
 
+/** Campaign videos for zero-priced listings whose own video link was cleared. */
+async function campaignVideosFor(listings: Array<typeof listingsTable.$inferSelect>) {
+  const ids = listings.filter((l) => !l.boostVideoUrl && Number(l.price ?? 0) === 0 && !(l.images ?? []).length).map((l) => l.id);
+  const found = new Map<number, string>();
+  if (!ids.length) return found;
+  const rows = await db.select({ listingId: boostsTable.listingId, videoUrl: boostsTable.videoUrl }).from(boostsTable)
+    .where(and(inArray(boostsTable.listingId, ids), isNotNull(boostsTable.videoUrl)))
+    .orderBy(desc(boostsTable.createdAt));
+  for (const row of rows) if (row.videoUrl && !found.has(row.listingId)) found.set(row.listingId, row.videoUrl);
+  return found;
+}
+
+function adminListingVideoFields(listing: typeof listingsTable.$inferSelect, adminUserId: number, campaignVideo?: string) {
+  const raw = listing.boostVideoUrl || campaignVideo || listing.listingVideoUrl || null;
+  const media = adminVideoMedia(raw, adminUserId);
+  return {
+    videoUrl: media.videoUrl ?? raw,
+    videoPosterUrl: media.posterUrl ?? listing.boostImageUrl ?? videoThumbnailPath(raw),
+    isVideoOnly: isVideoOnlyBoostListing(listing, !!campaignVideo),
+  };
+}
+
+async function videoOnlyApproval(listing: typeof listingsTable.$inferSelect) {
+  const campaigns = Number(listing.price ?? 0) === 0 || listing.status === "hidden"
+    ? await db.select({ paymentStatus: boostsTable.paymentStatus }).from(boostsTable).where(eq(boostsTable.listingId, listing.id))
+    : [];
+  if (!isVideoOnlyBoostListing(listing, campaigns.length > 0)) return null;
+  const launched = !!listing.isBoosted || campaigns.some((c) => c.paymentStatus === "paid" || c.paymentStatus === "cancelled");
+  return { status: "hidden", lifecycleStatus: launched || !campaigns.length ? "published" : "draft" };
+}
+
 router.get("/admin/listings", requireRole("moderator"), async (req, res): Promise<void> => {
   const { country } = req.query as Record<string, string>;
   const admin = req.user!;
@@ -2308,6 +2352,7 @@ router.get("/admin/listings", requireRole("moderator"), async (req, res): Promis
     .leftJoin(categoriesTable, eq(listingsTable.categoryId, categoriesTable.id))
     .where(conditions.length ? and(...conditions) : undefined)
     .orderBy(desc(listingsTable.createdAt));
+  const campaignVideos = await campaignVideosFor(rows.map(r => r.listings));
   res.json(rows.map(r => {
     // Same clean/order rules as product detail — cover stays first; full gallery for admin cards.
     const images = cleanListingImages(r.listings.images ?? []);
@@ -2315,6 +2360,7 @@ router.get("/admin/listings", requireRole("moderator"), async (req, res): Promis
       id: r.listings.id, title: r.listings.title, description: r.listings.description, price: r.listings.price,
       category: r.categories?.name ?? "Other", condition: r.listings.condition, location: r.listings.location,
       country: r.listings.country, images, imageCount: images.length, status: r.listings.status,
+      ...adminListingVideoFields(r.listings, req.userId!, campaignVideos.get(r.listings.id)),
       isBoosted: r.listings.isBoosted, boostExpiresAt: r.listings.boostExpiresAt?.toISOString() ?? null,
       isFeatured: r.listings.isFeatured,
       viewCount: r.listings.viewCount, favoriteCount: r.listings.favoriteCount, sellerId: r.listings.sellerId,
@@ -2797,7 +2843,10 @@ router.get("/admin/moderation", requireRole("moderator"), async (req, res): Prom
     .limit(limit)
     .offset(offset);
 
-  const items = rows.map((r) => ({
+  const campaignVideos = await campaignVideosFor(rows.map((r) => r.listings));
+  const items = rows.map((r) => {
+    const video = adminListingVideoFields(r.listings, req.userId!, campaignVideos.get(r.listings.id));
+    return {
     id: r.listings.id,
     kind: "listing" as const,
     title: r.listings.title,
@@ -2805,8 +2854,9 @@ router.get("/admin/moderation", requireRole("moderator"), async (req, res): Prom
     price: r.listings.price,
     category: r.categories?.name ?? "Other",
     images: r.listings.images ?? [],
-    thumbnail: (r.listings.images ?? [])[0] ?? null,
-    hasVideo: !!(r.listings.listingVideoUrl || r.listings.boostVideoUrl),
+    thumbnail: (r.listings.images ?? [])[0] ?? video.videoPosterUrl,
+    ...video,
+    hasVideo: !!(r.listings.listingVideoUrl || r.listings.boostVideoUrl || campaignVideos.has(r.listings.id)),
     listingVideoUrl: r.listings.listingVideoUrl ?? null,
     location: r.listings.location,
     country: r.listings.country,
@@ -2821,7 +2871,8 @@ router.get("/admin/moderation", requireRole("moderator"), async (req, res): Prom
     sellerName: r.users?.name ?? "Unknown",
     sellerAvatar: r.users?.avatar ?? null,
     createdAt: r.listings.createdAt.toISOString(),
-  }));
+  };
+  });
 
   // Backward-compatible: legacy clients expect a bare array when no pagination flags.
   if (!pageQ && !limitQ && !countryQ && !q && !contentType) {
@@ -2843,8 +2894,9 @@ router.post("/admin/moderation/:id/approve", requireRole("moderator"), async (re
   const scopeErr = assertListingInScope(req.user!, listing);
   if (scopeErr) { res.status(403).json({ error: scopeErr }); return; }
   const wasApproved = listing.moderationStatus === "approved";
+  const videoOnly = await videoOnlyApproval(listing);
   // Approving makes a listing active — enforce the seller's Market quota.
-  if (!wasApproved || listing.status !== "available") {
+  if (!videoOnly && (!wasApproved || listing.status !== "available")) {
     const alreadyActive =
       wasApproved &&
       listing.status === "available" &&
@@ -2872,8 +2924,9 @@ router.post("/admin/moderation/:id/approve", requireRole("moderator"), async (re
     lifecycleStatus: "published",
     rejectionCode: null,
     autoApproveAt: null,
+    ...(videoOnly ?? {}),
   } as any).where(eq(listingsTable.id, id));
-  if (!wasApproved) {
+  if (!wasApproved && !videoOnly) {
     await db.update(categoriesTable).set({ listingCount: sql`${categoriesTable.listingCount} + 1` }).where(eq(categoriesTable.id, listing.categoryId));
     if (listing.subcategoryId) {
       await db.update(categoriesTable).set({ listingCount: sql`${categoriesTable.listingCount} + 1` }).where(eq(categoriesTable.id, listing.subcategoryId));
@@ -3009,6 +3062,11 @@ router.get("/admin/boosts", requireAdmin, async (req, res): Promise<void> => {
       expiresAt:     boostsTable.expiresAt,
       createdAt:     boostsTable.createdAt,
       campaignVideoUrl: (boostsTable as any).videoUrl,
+      campaignStatus: boostsTable.campaignStatus,
+      adTitle:      boostsTable.adTitle,
+      listingStatus: listingsTable.status,
+      listingModerationStatus: listingsTable.moderationStatus,
+      boostImageUrl: listingsTable.boostImageUrl,
       listingId:     listingsTable.id,
       listingTitle:  listingsTable.title,
       listingImage:  listingsTable.images,
@@ -3018,6 +3076,7 @@ router.get("/admin/boosts", requireAdmin, async (req, res): Promise<void> => {
       isBoosted:     listingsTable.isBoosted,
       sellerId:      usersTable.id,
       sellerName:    usersTable.name,
+      sellerAvatar:  usersTable.avatar,
     })
     .from(boostsTable)
     .innerJoin(listingsTable, eq(boostsTable.listingId, listingsTable.id))
@@ -3047,17 +3106,26 @@ router.get("/admin/boosts", requireAdmin, async (req, res): Promise<void> => {
       adminUserId: req.userId!,
     });
     const { listingBoostVideoUrl: _lbv, campaignVideoUrl: _cv, ...rest } = r as any;
+    const expired = r.expiresAt < new Date();
+    let status = r.paymentStatus;
+    if (r.listingModerationStatus === "rejected") status = "rejected";
+    else if (r.paymentStatus === "paid") {
+      if (r.campaignStatus === "cancelled" || r.campaignStatus === "paused") status = r.campaignStatus;
+      else status = expired || r.campaignStatus === "completed" ? "expired" : "active";
+    }
     return {
       ...rest,
+      status,
+      isVideoOnly: isVideoOnlyBoostListing({ status: r.listingStatus, price: r.listingPrice, images: r.listingImage as string[] }, true),
       expiresAt: r.expiresAt.toISOString(),
       createdAt: r.createdAt.toISOString(),
       isExpired: r.expiresAt < new Date(),
       listingImage: (r.listingImage as string[])?.[0] ?? null,
       hasVideo: video.hasVideo,
       boostVideoUrl: video.boostVideoUrl,
-      posterUrl: video.posterUrl ?? ((r.listingImage as string[])?.[0] ?? null),
+      posterUrl: video.posterUrl ?? r.boostImageUrl ?? ((r.listingImage as string[])?.[0] ?? null),
       videoSource: video.videoSource,
-      title: r.listingTitle,
+      title: r.adTitle || r.listingTitle,
     };
   }));
 
@@ -3208,6 +3276,13 @@ router.post("/admin/listings/:id/boost", requireAdmin, async (req, res): Promise
 
   const now = new Date();
   const expiresAt = new Date(now.getTime() + days * 24 * 60 * 60 * 1000);
+  if (videoUrl) {
+    const { enqueueMediaReview } = await import("../lib/mediaReviewService");
+    await enqueueMediaReview({ ownerId: req.userId!, entityId: id, scope: "boost_video", assetUrl: videoUrl, mediaType: "video" })
+      .catch(() => undefined);
+  } else {
+    videoUrl = listing.boostVideoUrl || (await campaignVideosFor([listing])).get(id) || null;
+  }
 
   // Advantage+ = country-wide. Custom keeps explicit state/city. Always clear
   // stale regional pins so leftover seller geo cannot linger on admin boosts.
@@ -3220,6 +3295,7 @@ router.post("/admin/listings/:id/boost", requireAdmin, async (req, res): Promise
       isBoosted: true,
       boostExpiresAt: expiresAt,
       boostVideoUrl: videoUrl,
+      ...boostActivationLifecycle(listing),
       boostAudienceCountry: audienceCountry,
       boostAudienceState: freeBoostState,
       boostAudienceCity: freeBoostCity,
@@ -3340,12 +3416,15 @@ router.post("/admin/boosts/:boostId/approve", requireAdmin, async (req, res): Pr
       audienceNeighborhood: boost.audienceNeighborhood,
       audienceRadiusKm: boost.audienceRadiusKm,
     });
+    const [target] = await tx.select().from(listingsTable).where(eq(listingsTable.id, boost.listingId));
     await tx.update(listingsTable)
       .set({
         isBoosted: true,
         boostExpiresAt: boost.expiresAt,
         boostStartAt: new Date(),
         ...activatedAudience,
+        ...(boost.videoUrl ? { boostVideoUrl: boost.videoUrl } : {}),
+        ...(target ? boostActivationLifecycle(target) : {}),
       })
       .where(eq(listingsTable.id, boost.listingId));
 
@@ -3736,7 +3815,9 @@ router.get("/admin/payments", requireRole("admin"), async (req, res): Promise<vo
       description: transactionsTable.description,
       createdAt: transactionsTable.createdAt,
       listingTitle: listingsTable.title,
+      sellerUserId: transactionsTable.sellerUserId,
       userName: usersTable.name,
+      userAvatar: usersTable.avatar,
       userEmail: usersTable.email,
       userIsBanned: usersTable.isBanned,
       userIsFlagged: usersTable.isFlagged,
@@ -3761,6 +3842,7 @@ router.get("/admin/payments", requireRole("admin"), async (req, res): Promise<vo
     .groupBy(transactionsTable.userId);
   const failuresMap = new Map(recentFailedByUser.map((r) => [r.userId, Number(r.n)]));
 
+  const [sellers, products] = await Promise.all([userPreviews(txs.map((t) => t.sellerUserId)), listingPreviews(txs.map((t) => t.listingId))]);
   const enriched = txs.map((t) => {
     const reasons: string[] = [];
     if (t.userIsBanned) reasons.push("User is banned");
@@ -3772,6 +3854,8 @@ router.get("/admin/payments", requireRole("admin"), async (req, res): Promise<vo
     // Normalized contract for frontend: nested user{} + status/isSuspicious aliases.
     return {
       ...t,
+      seller: t.sellerUserId ? sellers.get(t.sellerUserId) ?? null : null,
+      listingImage: t.listingId ? products.get(t.listingId)?.thumbnail ?? null : null,
       stripeManaged: transactionLooksLikeStripe(t),
       stripePaymentIntentId: undefined,
       stripeCheckoutSessionId: undefined,
@@ -4285,12 +4369,12 @@ router.get("/admin/orders-overview", requireAdmin, async (req, res): Promise<voi
       t.driver_name, t.driver_phone, t.delivery_description, t.delivery_type,
       t.shipping_city, t.shipping_region, t.created_at, t.shipped_at,
       t.auto_release_at, t.escrow_released,
-      b.id   AS buyer_id,   b.name AS buyer_name,   b.phone AS buyer_phone,
-      s.id   AS seller_id,  s.name AS seller_name,
-      l.title AS listing_title,
+      b.id   AS buyer_id,   b.name AS buyer_name,   b.phone AS buyer_phone, b.avatar AS buyer_avatar,
+      s.id   AS seller_id,  s.name AS seller_name, s.avatar AS seller_avatar,
+      l.title AS listing_title, l.id AS listing_id, t.currency,
       d.id   AS delivery_id, d.status AS delivery_status,
       d.verification_code,
-      du.name AS driver_user_name, du.phone AS driver_user_phone
+      du.name AS driver_user_name, du.phone AS driver_user_phone, du.avatar AS driver_user_avatar
     FROM transactions t
     LEFT JOIN users b  ON b.id  = t.user_id
     LEFT JOIN users s  ON s.id  = t.seller_user_id
@@ -4308,6 +4392,7 @@ router.get("/admin/orders-overview", requireAdmin, async (req, res): Promise<voi
     LIMIT ${lim} OFFSET ${off}
   `);
 
+  const products = await listingPreviews(rows.rows.map((r) => Number(r.listing_id)));
   res.json(rows.rows.map(r => ({
     id: r.id,
     orderRef: `BZH-${String(r.id).padStart(6, "0")}`,
@@ -4325,14 +4410,18 @@ router.get("/admin/orders-overview", requireAdmin, async (req, res): Promise<voi
     shippedAt: r.shipped_at,
     autoReleaseAt: r.auto_release_at,
     escrowReleased: r.escrow_released,
-    buyer:  r.buyer_id  ? { id: r.buyer_id,  name: r.buyer_name,  phone: r.buyer_phone }  : null,
-    seller: r.seller_id ? { id: r.seller_id, name: r.seller_name } : null,
+    buyer:  r.buyer_id  ? { id: r.buyer_id,  name: r.buyer_name,  phone: r.buyer_phone, avatar: r.buyer_avatar }  : null,
+    seller: r.seller_id ? { id: r.seller_id, name: r.seller_name, avatar: r.seller_avatar } : null,
     listingTitle: r.listing_title,
+    listingId: r.listing_id,
+    listingImage: products.get(Number(r.listing_id))?.thumbnail ?? null,
+    currency: r.currency,
     delivery: r.delivery_id ? {
       id:               r.delivery_id,
       status:           r.delivery_status,
       verificationCode: getRole(admin) === "superadmin" ? r.verification_code : undefined,
       driverUserName:   r.driver_user_name,
+      driverUserAvatar: r.driver_user_avatar,
       driverUserPhone:  r.driver_user_phone,
     } : null,
   })));
@@ -4685,6 +4774,7 @@ router.post("/admin/moderation/bulk", requireRole("moderator"), async (req, res)
         }
       }
       if (action === "approve") {
+        const videoOnly = await videoOnlyApproval(listing);
         await db.update(listingsTable).set({
           moderationStatus: "approved",
           lifecycleStatus: "published",
@@ -4693,6 +4783,7 @@ router.post("/admin/moderation/bulk", requireRole("moderator"), async (req, res)
           autoApproveAt: null,
           moderatedAt: new Date(),
           moderatedBy: req.userId!,
+          ...(videoOnly ? { ...videoOnly, eligibilityClass: "allowed", rejectionCode: null } : {}),
         } as any).where(eq(listingsTable.id, id));
         await log(req.userId!, "moderation_bulk_approve", "listing", id, listing.title);
       } else if (action === "reject") {
@@ -4706,6 +4797,10 @@ router.post("/admin/moderation/bulk", requireRole("moderator"), async (req, res)
           moderatedAt: new Date(),
           moderatedBy: req.userId!,
         } as any).where(eq(listingsTable.id, id));
+        if (listing.boostVideoUrl) {
+          const { stopVideoPromotion } = await import("../lib/videoProfile");
+          await stopVideoPromotion(id).catch(() => undefined);
+        }
         await log(req.userId!, "moderation_bulk_reject", "listing", id, reason);
       } else {
         await db.update(listingsTable).set({
@@ -4843,7 +4938,9 @@ router.get("/admin/finance/export.csv", requireFinanceAdmin, async (req, res): P
 router.get("/admin/delivery/live", requireAdmin, async (req, res): Promise<void> => {
   const limit = Math.min(100, Math.max(1, parseInt(String(req.query.limit ?? "40"), 10) || 40));
   const activeStatuses = ["waiting", "driver_assigned", "accepted", "picked_up", "on_the_way", "in_transit", "arrived", "arriving", "buyer_absent"];
-  const scope = operationalScopeWhere(req.user, deliveriesTable.country, deliveriesTable.deliveryCity);
+  const liveCountry = typeof req.query.country === "string" ? req.query.country.trim() : "";
+  const assigned = operationalScopeWhere(req.user, deliveriesTable.country, deliveriesTable.deliveryCity);
+  const scope = liveCountry && liveCountry !== "all" ? and(assigned, eq(deliveriesTable.country, liveCountry)) : assigned;
   const rows = await db
     .select({
       id: deliveriesTable.id,
@@ -4853,6 +4950,9 @@ router.get("/admin/delivery/live", requireAdmin, async (req, res): Promise<void>
       buyerId: deliveriesTable.buyerId,
       driverId: deliveriesTable.driverId,
       driverUserId: deliveriesTable.driverUserId,
+      sellerId: deliveriesTable.sellerId,
+      listingId: deliveriesTable.listingId,
+      transactionId: deliveriesTable.transactionId,
       totalAmount: deliveriesTable.totalAmount,
       currency: deliveriesTable.currency,
       acceptedAt: deliveriesTable.acceptedAt,
@@ -4885,7 +4985,7 @@ router.get("/admin/delivery/live", requireAdmin, async (req, res): Promise<void>
       inProgress: Number(inProgress?.count ?? 0),
       shown: rows.length,
     },
-    deliveries: await withForceReviewInfo(rows),
+    deliveries: await withForceReviewInfo(await withDeliveryPreviews(rows)),
   });
 });
 
@@ -5150,7 +5250,17 @@ router.get("/admin/global-search", requireRole("moderator"), async (req, res): P
     })),
   ].sort((a, b) => b.score - a.score);
 
-  res.json({ q, count: results.length, results, buckets });
+  const [people, products] = await Promise.all([
+    userPreviews(users.map((u) => u.id)),
+    listingPreviews([...listings.map((l) => l.id), ...orders.map((o) => o.listingId)]),
+  ]);
+  const withPreviews = results.map((hit) => ({
+    ...hit,
+    avatar: hit.bucket === "users" ? people.get(hit.id)?.avatar ?? null : null,
+    thumbnail: hit.bucket === "listings" ? products.get(hit.id)?.thumbnail ?? null
+      : hit.bucket === "orders" && hit.meta.listingId ? products.get(hit.meta.listingId)?.thumbnail ?? null : null,
+  }));
+  res.json({ q, count: results.length, results: withPreviews, buckets });
 });
 
 router.get("/admin/notifications/feed", requireRole("moderator"), async (req, res): Promise<void> => {

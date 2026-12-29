@@ -15,6 +15,7 @@ import {
 } from "@workspace/db";
 import { and, eq, sql, gte, inArray, desc } from "drizzle-orm";
 import { requireAuth, optionalAuth } from "../middlewares/auth";
+import { videoThumbnailPath } from "../lib/videoPoster";
 import {
   estimatedSpendUsd,
   metric,
@@ -90,7 +91,7 @@ router.get("/boost-analytics", requireAuth, async (req, res): Promise<void> => {
         listingId: listingsTable.id,
         title: sql<string>`COALESCE(${boostsTable.adTitle}, ${listingsTable.title})`,
         thumbnail: sql<string | null>`COALESCE(${listingsTable.boostImageUrl}, ${listingsTable.images}[1])`,
-        boostVideoUrl: listingsTable.boostVideoUrl,
+        boostVideoUrl: sql<string | null>`COALESCE(${boostsTable.videoUrl}, ${listingsTable.boostVideoUrl})`,
         paymentStatus: boostsTable.paymentStatus,
         campaignStatus: boostsTable.campaignStatus,
         impressions: boostsTable.impressions,
@@ -125,7 +126,7 @@ router.get("/boost-analytics", requireAuth, async (req, res): Promise<void> => {
         boostId: r.boostId,
         listingId: r.listingId,
         title: r.title,
-        thumbnail: r.thumbnail,
+        thumbnail: r.thumbnail || videoThumbnailPath(r.boostVideoUrl),
         boostVideoUrl: r.boostVideoUrl,
         status,
         budget,
@@ -474,7 +475,7 @@ router.get("/boost-analytics/:boostId", requireAuth, async (req, res): Promise<v
         listingId: listingsTable.id,
         title: sql<string>`COALESCE(${boostsTable.adTitle}, ${listingsTable.title})`,
         thumbnail: sql<string | null>`COALESCE(${listingsTable.boostImageUrl}, ${listingsTable.images}[1])`,
-        boostVideoUrl: listingsTable.boostVideoUrl,
+        boostVideoUrl: sql<string | null>`COALESCE(${boostsTable.videoUrl}, ${listingsTable.boostVideoUrl})`,
         productTitle: listingsTable.title,
         productPrice: listingsTable.price,
         paymentStatus: boostsTable.paymentStatus,
@@ -677,7 +678,7 @@ router.get("/boost-analytics/:boostId", requireAuth, async (req, res): Promise<v
         boostId: row.boostId,
         listingId: row.listingId,
         title: row.title,
-        thumbnail: row.thumbnail,
+        thumbnail: row.thumbnail || videoThumbnailPath(row.boostVideoUrl),
         boostVideoUrl: row.boostVideoUrl,
         product: { title: row.productTitle, price: row.productPrice },
         status,

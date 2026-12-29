@@ -1,0 +1,31 @@
+name: Production Docker builds
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - Dockerfile
+      - Dockerfile.marketplace
+      - 'patches/**'
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - .github/workflows/docker-production-builds.yml
+permissions:
+  contents: read
+concurrency:
+  group: docker-production-builds-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    name: Build ${{ matrix.file }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        file: [Dockerfile, Dockerfile.marketplace]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build production image without publishing
+        run: docker build --build-arg SOURCE_COMMIT_HASH="${GITHUB_SHA}" -f "${{ matrix.file }}" -t flexa-ci:local .

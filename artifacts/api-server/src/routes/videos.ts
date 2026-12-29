@@ -338,7 +338,7 @@ function buildVideoListingEligibility(alias: string, scope: VideoViewerScope): R
     AND coalesce(${l("lifecycle_status")}, 'published') NOT IN ('draft', 'suspended', 'archived', 'rejected')
     AND NOT EXISTS (
       SELECT 1 FROM media_reviews mr
-      WHERE mr.asset_url = ${l("boost_video_url")} AND mr.status = 'rejected'
+      WHERE mr.asset_url = ${l("boost_video_url")} AND (mr.status = 'rejected' OR (mr.scope = 'boost_video' AND mr.status <> 'approved'))
     )
     AND (
       (

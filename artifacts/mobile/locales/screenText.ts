@@ -4,6 +4,8 @@
  * {0}, {1} are replaced by the arguments of tr(). Other languages use English.
  */
 export const SCREEN_TEXT: Record<string, readonly [string, string, string, string]> = {
+  "View activity": ["View activity", "Voir l’activité", "Ver actividad", "Gade aktivite"],
+  "Cancel order": ["Cancel order", "Annuler la commande", "Cancelar pedido", "Anile kòmand lan"],
   "Could not load orders": ["Could not load orders", "Impossible de charger les commandes", "No se pudieron cargar los pedidos", "Pa ka chaje kòmand yo"],
   "Purchases": ["Purchases", "Achats", "Compras", "Acha"],
   "My orders": ["My orders", "Mes commandes", "Mis pedidos", "Kòmand mwen yo"],

@@ -3,6 +3,7 @@ name: PR validation
 # Non-deploying checks for pull requests. Never triggers DigitalOcean deploy,
 # EAS builds, TestFlight, or production OTA publishes.
 on:
+  workflow_dispatch:
   pull_request:
     branches:
       - main
@@ -69,6 +70,10 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Build workspace libs (declarations)
         run: pnpm run typecheck:libs
+      - name: Local WebSocket handshake and transport regression
+        run: node --test lib/db/tests/wsTransport.test.mjs
+      - name: Local parser, storage and JWT consumer compatibility
+        run: node --test artifacts/api-server/tests/transitiveParserCompatibility.test.mjs
       - name: Payment and push safety regressions (mock services/database)
         run: |
           node --test \
@@ -94,6 +99,7 @@ jobs:
             src/tests/translationTimeout.test.ts \
             src/tests/listingCountryIsolation.test.ts \
             src/tests/listingMedia.test.ts \
+            src/tests/verifiedListingPhotos.test.ts \
             src/tests/marketplaceCountryEligibility.test.ts \
             src/tests/beautyRoutes.smoke.test.ts \
             src/tests/autoparts.smoke.test.ts \
@@ -117,6 +123,13 @@ jobs:
             exit 0
           fi
           pnpm exec vitest run "${files[@]}" --passWithNoTests
+
+      - name: Marketplace payment safety regression (required files)
+        working-directory: artifacts/api-server
+        run: |
+          set -euo pipefail
+          for f in src/tests/sellerTransferRecovery.test.ts src/tests/handoffPolicy.test.ts src/tests/marketplacePaymentSafety.test.ts src/tests/usSellerPayoutPolicy.test.ts src/tests/sellerSettlement.test.ts; do test -f "$f"; done
+          pnpm exec vitest run src/tests/sellerTransferRecovery.test.ts src/tests/handoffPolicy.test.ts src/tests/marketplacePaymentSafety.test.ts src/tests/usSellerPayoutPolicy.test.ts src/tests/sellerSettlement.test.ts
 
   api-integration-readonly:
     name: API integration (read-only public)
@@ -277,6 +290,7 @@ jobs:
       - name: API database integration and quote money tests
         working-directory: artifacts/api-server
         env:
+          FLEXA_RECOVERY_DB_TEST: "1"
           RESTAURANT_DB_TEST: "1"
           FLEXA_ACCOUNT_SHARING_DB_TEST: "1"
           FLEXA_DELIVERY_REVIEW_DB_TEST: "1"
@@ -287,6 +301,7 @@ jobs:
             src/tests/restaurantReservationFlow.test.ts \
             src/tests/quoteMoneyBugs.integration.test.ts \
             src/tests/sellerSalesReport.test.ts \
+            src/tests/sellerRecoveryDb.test.ts \
             src/tests/sellerSettlementDb.test.ts \
             src/tests/controlPayouts.test.ts \
             src/tests/wholesaleSellerSettingsEdit.test.ts \

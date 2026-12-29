@@ -1,0 +1,244 @@
+name: Stripe sandbox provider smoke (not marketplace E2E)
+
+on:
+  push:
+    branches:
+      - fix/marketplace-payment-safety-20261229
+    paths:
+      - .github/workflows/stripe-sandbox-provider-smoke.yml
+      - artifacts/api-server/src/tests/sellerRecoverySandbox.test.ts
+      - artifacts/api-server/src/lib/sellerTransferRecovery.ts
+      - artifacts/api-server/src/lib/settlementRecovery.ts
+
+permissions: {}
+concurrency:
+  group: stripe-sandbox-provider-smoke
+  cancel-in-progress: false
+
+jobs:
+  sandbox-provider:
+    if: github.ref == 'refs/heads/fix/marketplace-payment-safety-20261229'
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    environment: stripe-sandbox-qa
+    steps:
+      - name: Verify sandbox identity and provider-only payment primitives
+        env:
+          STRIPE_TEST_SECRET_KEY: ${{ secrets.STRIPE_TEST_SECRET_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, json, re, time, urllib.request, urllib.parse, urllib.error
+
+          key = os.environ.get("STRIPE_TEST_SECRET_KEY", "")
+          if not key.startswith("sk_test_"):
+              raise SystemExit("Missing sandbox-only credential; no API call made")
+
+          def check(condition, label):
+              if not condition:
+                  raise SystemExit("FAIL: " + label)
+              print("PASS: " + label, flush=True)
+
+          run = "flexa-qa-" + os.environ["GITHUB_RUN_ID"] + "-" + os.environ["GITHUB_RUN_ATTEMPT"]
+
+          def call(path, params=None, idem=None):
+              # Match artifacts/api-server/src/lib/stripeClient.ts exactly.
+              headers = {"Authorization": "Bearer " + key, "Stripe-Version": "2024-06-20"}
+              if idem:
+                  headers["Idempotency-Key"] = run + "-" + idem
+              body = None if params is None else urllib.parse.urlencode(params).encode()
+              req = urllib.request.Request("https://api.stripe.com/v1/" + path, data=body, headers=headers)
+              try:
+                  with urllib.request.urlopen(req, timeout=25) as response:
+                      return response.status, json.load(response)
+              except urllib.error.HTTPError as error:
+                  return error.code, json.load(error)
+
+          status, account = call("account")
+          check(status == 200 and account.get("id") == "acct_1UryedBmGhz0vgbw", "expected isolated Flexa Market QA account")
+          status, balance = call("balance")
+          check(status == 200 and balance.get("livemode") is False, "Stripe reports non-live balance")
+
+          params = {"amount": 10300, "currency": "usd", "payment_method": "pm_card_bypassPending",
+                    "payment_method_types[]": "card", "confirm": "true", "metadata[qa_run]": run}
+          # Simulated fees and disputes consume available USD across QA runs.
+          # Only seed a bounded test reserve after both identity checks above.
+          def available_usd(snapshot):
+              return sum(b["amount"] for b in snapshot["available"] if b["currency"] == "usd")
+          if available_usd(balance) < 35000:
+              seed = {**params, "amount": 50000, "metadata[purpose]": "sandbox_test_reserve"}
+              status, fixture = call("payment_intents", seed, "sandbox-reserve")
+              check(status == 200 and fixture.get("livemode") is False and
+                    fixture.get("status") == "succeeded" and fixture.get("amount_received") == 50000,
+                    "simulated reserve payment in isolated QA account")
+              for _ in range(12):
+                  status, balance = call("balance")
+                  check(status == 200 and balance.get("livemode") is False, "non-live reserve balance")
+                  if available_usd(balance) >= 35000:
+                      break
+                  time.sleep(5)
+              check(available_usd(balance) >= 35000, "QA platform has available test funds")
+          status, payment = call("payment_intents", params, "payment")
+          print("Payment diagnostics:", status, "status", payment.get("status"), "error_code", payment.get("error", {}).get("code"), "error_type", payment.get("error", {}).get("type"), flush=True)
+          if status != 200:
+              error = payment.get("error", {})
+              message = str(error.get("message", "")).replace(key, "[redacted]")
+              message = re.sub(r"(?:sk|pk|rk|whsec)_[A-Za-z0-9_]+", "[redacted]", message)
+              print("Stripe diagnostic:", str(error.get("param", ""))[:100], message.replace("\n", " ")[:400], flush=True)
+          check(status == 200 and payment.get("livemode") is False and payment.get("status") == "succeeded"
+                and payment.get("amount_received") == 10300, "provider accepted simulated USD 103 payment")
+          status, duplicate = call("payment_intents", params, "payment")
+          check(status == 200 and duplicate.get("id") == payment["id"], "provider payment idempotency")
+
+          status, refund = call("refunds", {"payment_intent": payment["id"], "amount": 10300}, "refund")
+          print("Refund diagnostics:", status, "status", refund.get("status"), "amount", refund.get("amount"), "error_code", refund.get("error", {}).get("code"), flush=True)
+          check(status == 200 and refund.get("payment_intent") == payment["id"] and refund.get("amount") == 10300
+                and refund.get("status") == "succeeded", "provider accepted simulated full refund")
+          status, refunded_charge = call("charges/" + refund["charge"])
+          check(status == 200 and refunded_charge.get("livemode") is False and refunded_charge.get("amount_refunded") == 10300, "sandbox charge confirms full refund")
+          status, duplicate = call("refunds", {"payment_intent": payment["id"], "amount": 10300}, "refund")
+          check(status == 200 and duplicate.get("id") == refund["id"], "provider refund idempotency")
+
+          decline_params = {**params, "payment_method": "pm_card_visa_chargeDeclined"}
+          status, decline = call("payment_intents", decline_params, "decline")
+          check(status == 402 and decline.get("error", {}).get("code") == "card_declined",
+                "provider rejects simulated declined card")
+          # Target only the dedicated QA seller; verify all required capabilities before moving simulated funds.
+          seller_id = "acct_1UrzDlBmGhy1npmF"
+          status, seller = call("accounts/" + seller_id)
+          check(status == 200 and seller.get("id") == seller_id and seller.get("country") == "US", "expected isolated QA seller")
+          print("Connect capabilities:", seller.get("capabilities"), "payouts_enabled", seller.get("payouts_enabled"),
+                "requirements_due", seller.get("requirements", {}).get("currently_due"), flush=True)
+          check(seller.get("capabilities", {}).get("transfers") == "active" and seller.get("payouts_enabled") is True,
+                "QA seller ready for transfers and payouts")
+
+          # Separate simulated payment, transfer and reversal, tied to the original source charge.
+          status, sale = call("payment_intents", params, "connect-sale")
+          check(status == 200 and sale.get("livemode") is False and sale.get("status") == "succeeded"
+                and sale.get("amount_received") == 10300 and bool(sale.get("latest_charge")), "Connect sale USD 103")
+          transfer_params = {"amount": 9100, "currency": "usd", "destination": seller_id,
+                             "source_transaction": sale["latest_charge"], "transfer_group": run}
+          status, transfer = call("transfers", transfer_params, "seller-transfer")
+          print("Transfer diagnostics:", status, "livemode", transfer.get("livemode"), "amount", transfer.get("amount"),
+                "destination_matches", transfer.get("destination") == seller_id,
+                "source_matches", transfer.get("source_transaction") == sale["latest_charge"],
+                "error_code", transfer.get("error", {}).get("code"), flush=True)
+          if status != 200:
+              error = transfer.get("error", {})
+              message = str(error.get("message", "")).replace(key, "[redacted]")
+              message = re.sub(r"(?:sk|pk|rk|whsec)_[A-Za-z0-9_]+", "[redacted]", message)
+              print("Transfer provider error:", message.replace("\n", " ")[:400], flush=True)
+          check(status == 200 and transfer.get("livemode") is False and transfer.get("amount") == 9100
+                and transfer.get("destination") == seller_id and transfer.get("source_transaction") == sale["latest_charge"],
+                "provider transferred USD 91 to QA seller against original charge")
+          status, duplicate = call("transfers", transfer_params, "seller-transfer")
+          check(status == 200 and duplicate.get("id") == transfer["id"], "provider transfer idempotency")
+          status, connect_refund = call("refunds", {"payment_intent": sale["id"], "amount": 10300}, "connect-refund")
+          check(status == 200 and connect_refund.get("status") == "succeeded", "provider accepted full post-transfer refund")
+          reversal_path = "transfers/" + transfer["id"] + "/reversals"
+          status, reversal = call(reversal_path, {"amount": 9100}, "seller-reversal")
+          check(status == 200 and reversal.get("amount") == 9100 and reversal.get("transfer") == transfer["id"],
+                "provider reversed USD 91 from QA seller")
+          status, duplicate = call(reversal_path, {"amount": 9100}, "seller-reversal")
+          check(status == 200 and duplicate.get("id") == reversal["id"], "provider reversal idempotency")
+          status, recovered = call("transfers/" + transfer["id"])
+          check(status == 200 and recovered.get("reversed") is True and recovered.get("amount_reversed") == 9100,
+                "provider confirms entire transfer reversed")
+          # This test card simulates an initially successful refund which later fails.
+          # Poll the provider itself; do not treat the initial response as final.
+          failure_params = {**params, "payment_method": "pm_card_refundFail", "amount": 1000}
+          status, failed_refund_payment = call("payment_intents", failure_params, "refund-failure-payment")
+          check(status == 200 and failed_refund_payment.get("livemode") is False
+                and failed_refund_payment.get("status") == "succeeded", "provider accepted simulated refund-failure payment")
+          status, failure_refund = call("refunds", {"payment_intent": failed_refund_payment["id"], "amount": 1000}, "refund-failure")
+          check(status == 200 and failure_refund.get("payment_intent") == failed_refund_payment["id"], "provider created simulated refund-failure object")
+          deadline = time.monotonic() + 420
+          while failure_refund.get("status") != "failed" and time.monotonic() < deadline:
+              time.sleep(10)
+              status, failure_refund = call("refunds/" + failure_refund["id"])
+              check(status == 200, "refund-failure retrieval")
+          check(failure_refund.get("status") == "failed", "provider reports asynchronous refund failure")
+          # Provider dispute outcome fixtures, not Flexa's dispute handling.
+          disputes = []
+          for outcome in ("winning", "losing"):
+              dispute_params = {**params, "payment_method": "pm_card_createDisputeProductNotReceived", "amount": 1000}
+              status, disputed_sale = call("payment_intents", dispute_params, outcome + "-sale")
+              check(status == 200 and disputed_sale.get("livemode") is False
+                    and disputed_sale.get("status") == "succeeded", outcome + " simulated dispute payment")
+              deadline = time.monotonic() + 90
+              while True:
+                  status, results = call("disputes?" + urllib.parse.urlencode({"charge": disputed_sale["latest_charge"], "limit": 2}))
+                  check(status == 200, "retrieve " + outcome + " dispute")
+                  if results.get("data") or time.monotonic() >= deadline:
+                      break
+                  time.sleep(5)
+              check(len(results.get("data", [])) == 1, outcome + " unique provider dispute")
+              dispute = results["data"][0]
+              check(dispute.get("livemode") is False and dispute.get("reason") == "product_not_received",
+                    outcome + " simulated product-not-received dispute")
+              status, updated = call("disputes/" + dispute["id"],
+                  {"evidence[uncategorized_text]": outcome + "_evidence", "submit": "true"}, outcome + "-evidence")
+              check(status == 200 and updated.get("id") == dispute["id"], outcome + " evidence submitted")
+              disputes.append((dispute["id"], "won" if outcome == "winning" else "lost"))
+          deadline = time.monotonic() + 240
+          for dispute_id, expected in disputes:
+              while True:
+                  status, dispute = call("disputes/" + dispute_id)
+                  check(status == 200 and dispute.get("livemode") is False, "retrieve submitted dispute")
+                  if dispute.get("status") in ("won", "lost") or time.monotonic() >= deadline:
+                      break
+                  time.sleep(10)
+              check(dispute.get("status") == expected, "provider dispute outcome " + expected)
+          print("PROVIDER ONLY. No Flexa order, seller ledger, delivery, webhook, payout, or mobile E2E acceptance has been verified.")
+          PY
+
+  sandbox-recovery:
+    name: Sandbox recovery with disposable PostgreSQL
+    if: github.ref == 'refs/heads/fix/marketplace-payment-safety-20261229'
+    environment: stripe-sandbox-qa
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: flexa_qa
+          POSTGRES_PASSWORD: local-ci-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d flexa_qa"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      DATABASE_URL: postgresql://postgres:local-ci-only@127.0.0.1:5432/flexa_qa
+      SESSION_SECRET: qa-only-not-a-production-secret
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run typecheck:libs
+      - name: Prepare isolated schema
+        run: pnpm --filter @workspace/db exec drizzle-kit push
+      - name: Run startup migrations without starting workers
+        working-directory: artifacts/api-server
+        env:
+          FLEXA_DISPOSABLE_DB_SETUP: "1"
+        run: pnpm exec vitest run src/tests/disposableDbSetup.test.ts --testTimeout 180000
+      - name: Check refunds, disputes and two-seller debt recovery in the QA account
+        working-directory: artifacts/api-server
+        env:
+          FLEXA_RECOVERY_SANDBOX: "1"
+          QA_SECOND_SELLER: acct_1Us70bBpvq6OeMxb
+          STRIPE_TEST_SECRET_KEY: ${{ secrets.STRIPE_TEST_SECRET_KEY }}
+        run: pnpm exec vitest run src/tests/sellerRecoverySandbox.test.ts

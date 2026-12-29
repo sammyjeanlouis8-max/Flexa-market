@@ -1,4 +1,7 @@
 import { useControlUI } from "@/components/admin/ControlUI";
+import { Avatar } from "@/components/admin/ControlRecords";
+import { SupportCategory, SupportPriority, SupportStatus, supportSubject, supportWhen } from "@/components/admin/SupportInbox";
+import { Person, Thumb, usePhrase } from "@/components/admin/AdminPreview";
 /**
  * Flexa Control — administrative support ticket detail.
  * Uses staff support APIs; stays inside /admin (does not open customer /support).
@@ -23,8 +26,7 @@ import { FlexaControlShell } from "@/components/admin/FlexaControlShell";
 import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
 import { useAdminControl } from "@/context/AdminControlContext";
-import { apiRequest, formatWhen } from "@/lib/request";
-import { useScreenText } from "@/hooks/useScreenText";
+import { apiRequest } from "@/lib/request";
 
 type Message = {
   id: number;
@@ -32,6 +34,9 @@ type Message = {
   isAdminReply: boolean;
   senderRole?: string;
   senderName?: string;
+  senderAvatar?: string | null;
+  mediaUrl?: string | null;
+  mediaMime?: string | null;
   createdAt: string;
 };
 
@@ -40,9 +45,13 @@ type Thread = {
   ticketRef?: string;
   subject: string;
   status: string;
-  assignedAdminId?: number | null;
   priority?: string;
   category?: string;
+  userName?: string;
+  userAvatar?: string | null;
+  assignedAdminId?: number | null;
+  assignedAdminName?: string | null;
+  assignedAdminAvatar?: string | null;
   messages: Message[];
 };
 
@@ -54,8 +63,8 @@ export default function AdminSupportTicketScreen() {
 }
 
 function Ticket(){
-  const tr = useScreenText();
   const styles=useStyles();
+  const ph=usePhrase();
   const ui=useControlUI();
   const { id } = useLocalSearchParams<{ id: string }>();
   const threadId = Number(id);
@@ -77,9 +86,9 @@ function Ticket(){
       setThread(data);
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : tr("Could not load. Try again."));
+      setError(e instanceof Error ? e.message : "Could not load ticket");
     }
-  }, [token, threadId, tr]);
+  }, [token, threadId]);
 
   useEffect(() => {
     if (token) void load();
@@ -97,7 +106,7 @@ function Ticket(){
       setDraft("");
       await load();
     } catch (e) {
-      Alert.alert(tr("Send failed"), e instanceof Error ? e.message : tr("Try again"));
+      Alert.alert(ph("Action failed"), e instanceof Error ? e.message : ph("Try again"));
     } finally {
       setSending(false);
     }
@@ -108,16 +117,16 @@ function Ticket(){
     setBusy(true);
     try {
       await apiRequest(path, { token, method: "POST", body: body ?? {} });
-      Alert.alert(label, tr("Action completed."));
       await load();
     } catch (e) {
-      Alert.alert(label, e instanceof Error ? e.message : tr("Action failed"));
+      Alert.alert(ph(label), e instanceof Error ? e.message : ph("Action failed"));
     } finally {
       setBusy(false);
     }
   };
 
   const staffOk = isAdmin || can("supportTickets");
+  const closed = thread?.status === "closed";
 
   return (
       <KeyboardAvoidingView
@@ -126,15 +135,12 @@ function Ticket(){
         keyboardVerticalOffset={80}
       >
         <View style={styles.head}>
-          <View style={styles.backBtn}><Feather name="message-square" size={20} color="#0C9761" /></View>
+          {thread?.userName ? <Avatar name={thread.userName} uri={thread.userAvatar} /> : <View style={styles.backBtn}><Feather name="message-square" size={20} color="#0C9761" /></View>}
           <View style={{ flex: 1 }}>
-            <Text style={styles.title} numberOfLines={1}>
-              {thread?.ticketRef || tr("Ticket #{0}", threadId)}
-            </Text>
-            <Text style={styles.sub} numberOfLines={1}>
-              {thread?.subject || tr("Support case")} · {ui.tr(thread?.status || "—")}
-            </Text>
+            <Text style={styles.title} numberOfLines={1}>{thread?.userName || thread?.ticketRef || `#${threadId}`}</Text>
+            <Text style={styles.sub} numberOfLines={1}>{thread?.ticketRef || `#${threadId}`}</Text>
           </View>
+          <SupportStatus value={thread?.status} />
         </View>
 
         {!thread && !error ? (
@@ -145,41 +151,41 @@ function Ticket(){
           <View style={styles.center}>
             <Text style={styles.error}>{error}</Text>
             <Pressable testID="auto-id-5a778130" onPress={() => void load()}>
-              <Text style={styles.retry}>{tr("Retry")}</Text>
+              <Text style={styles.retry}>{ph("Retry")}</Text>
             </Pressable>
           </View>
         ) : (
           <>
-            <View style={styles.actions}>
-              {thread?.status !== "closed" ? <>
-              <Pressable testID="auto-id-5a0c6bdb"
-                style={[styles.chip, (!staffOk || thread?.assignedAdminId != null) && styles.chipDisabled]}
-                disabled={!staffOk || busy || thread?.assignedAdminId != null}
-                onPress={() =>
-                  void runStaffAction(`/support/threads/${threadId}/claim`, tr("Claim"))
-                }
-              >
-                <Text style={styles.chipText}>{tr("Claim")}</Text>
-              </Pressable>
-              <Pressable testID="auto-id-86dadc85"
-                style={[styles.chip, !staffOk && styles.chipDisabled]}
-                disabled={!staffOk || busy}
-                onPress={() =>
-                  void runStaffAction(`/support/threads/${threadId}/close`, tr("Close"))
-                }
-              >
-                <Text style={styles.chipText}>{tr("Close")}</Text>
-              </Pressable>
-              </> :
-              <Pressable testID="auto-id-4e25ff76"
-                style={[styles.chip, !staffOk && styles.chipDisabled]}
-                disabled={!staffOk || busy}
-                onPress={() =>
-                  void runStaffAction(`/support/threads/${threadId}/reopen`, tr("Reopen"))
-                }
-              >
-                <Text style={styles.chipText}>{tr("Reopen")}</Text>
-              </Pressable>}
+            <View style={styles.summary}>
+              <Text style={styles.subject} numberOfLines={2}>{supportSubject(thread?.subject)}</Text>
+              <View style={styles.tags}>
+                <SupportCategory value={thread?.category} />
+                <SupportPriority value={thread?.priority} />
+              </View>
+              {!!thread?.assignedAdminName && <Person name={thread.assignedAdminName} avatar={thread.assignedAdminAvatar} role={ph("Assigned to")} />}
+              <View style={styles.actions}>
+                {!closed && !thread?.assignedAdminId && <Pressable testID="auto-id-5a0c6bdb" accessibilityRole="button"
+                  style={[styles.chip, styles.chipPrimary, !staffOk && styles.chipDisabled]}
+                  disabled={!staffOk || busy}
+                  onPress={() => void runStaffAction(`/support/threads/${threadId}/claim`, "Claim")}>
+                  <Feather name="user-check" size={15} color="#fff" />
+                  <Text style={[styles.chipText, { color: "#fff" }]}>{ph("Claim")}</Text>
+                </Pressable>}
+                {!closed && <Pressable testID="auto-id-86dadc85" accessibilityRole="button"
+                  style={[styles.chip, !staffOk && styles.chipDisabled]}
+                  disabled={!staffOk || busy}
+                  onPress={() => void runStaffAction(`/support/threads/${threadId}/close`, "Close")}>
+                  <Feather name="check-circle" size={15} color={ui.green} />
+                  <Text style={styles.chipText}>{ph("Close ticket")}</Text>
+                </Pressable>}
+                {closed && <Pressable testID="auto-id-4e25ff76" accessibilityRole="button"
+                  style={[styles.chip, !staffOk && styles.chipDisabled]}
+                  disabled={!staffOk || busy}
+                  onPress={() => void runStaffAction(`/support/threads/${threadId}/reopen`, "Reopen")}>
+                  <Feather name="rotate-ccw" size={15} color={ui.green} />
+                  <Text style={styles.chipText}>{ph("Reopen")}</Text>
+                </Pressable>}
+              </View>
             </View>
 
             <FlatList
@@ -188,7 +194,7 @@ function Ticket(){
               keyExtractor={(m) => String(m.id)}
               contentContainerStyle={{ padding: 16, paddingBottom: 24 }}
               onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: true })}
-              ListEmptyComponent={<Text style={styles.muted}>{tr("No messages yet.")}</Text>}
+              ListEmptyComponent={<Text style={styles.muted}>{ph("No messages yet.")}</Text>}
               renderItem={({ item }) => (
                 <View
                   style={[
@@ -196,11 +202,14 @@ function Ticket(){
                     item.isAdminReply ? styles.bubbleAdmin : styles.bubbleUser,
                   ]}
                 >
-                  <Text style={styles.bubbleMeta}>
-                    {item.isAdminReply ? item.senderName || tr("Staff") : item.senderName || tr("Customer")}{" "}
-                    · {formatWhen(item.createdAt)}
-                  </Text>
-                  <Text style={styles.bubbleText}>{item.content}</Text>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                    <Avatar name={item.senderName || "?"} uri={item.senderAvatar} size={22} />
+                    <Text style={[styles.bubbleMeta, { flexShrink: 1 }]}>
+                      {item.senderName || ph(item.isAdminReply ? "Team member" : "Customer")} · {supportWhen(item.createdAt, ui.lang)}
+                    </Text>
+                  </View>
+                  {!!item.mediaUrl && String(item.mediaMime || "").startsWith("image/") && <Thumb uri={item.mediaUrl} size={180} icon="image" zoom />}
+                  {!!item.content && <Text style={styles.bubbleText}>{item.content}</Text>}
                 </View>
               )}
             />
@@ -210,11 +219,11 @@ function Ticket(){
                 style={styles.input}
                 value={draft}
                 onChangeText={setDraft}
-                placeholder={tr("Reply as Flexa Control…")}
+                placeholder={ph("Write a reply…")}
                 placeholderTextColor="#94A3B8"
                 multiline
               />
-              <Pressable accessibilityRole="button" accessibilityLabel={tr("Send")} hitSlop={3} testID="auto-id-98f3404d"
+              <Pressable hitSlop={3} testID="auto-id-98f3404d"
                 style={[styles.send, (!draft.trim() || sending || !staffOk) && { opacity: 0.45 }]}
                 disabled={!draft.trim() || sending || !staffOk}
                 onPress={() => void send()}
@@ -249,36 +258,32 @@ function useStyles(){
     justifyContent: "center",
     backgroundColor: ui.chip,
   },
-  title: { fontSize: 20, fontWeight: "800", color: ui.text },
+  title: { fontSize: 17, fontWeight: "800", color: ui.text },
   sub: { fontSize: 12, color: ui.muted, marginTop: 2 },
   center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 8 },
   error: { color: "#B91C1C", textAlign: "center", paddingHorizontal: 24 },
   retry: { color: colors.flexaGreen, fontWeight: "700" },
-  actions: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    backgroundColor: ui.bg,
-    borderBottomWidth: 1,
-    borderBottomColor: ui.border,
-  },
+  summary: { gap: 8, padding: 14, backgroundColor: ui.card, borderBottomWidth: 1, borderBottomColor: ui.border },
+  subject: { fontSize: 16, lineHeight: 21, fontWeight: "700", color: ui.text },
+  tags: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 12 },
+  actions: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   chip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
     backgroundColor: ui.mint,
-    borderWidth: 1,
-    borderColor: ui.border,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 11,minHeight:44,justifyContent:"center",
+    paddingHorizontal: 14,
+    borderRadius: 11,minHeight:40,justifyContent:"center",
   },
+  chipPrimary: { backgroundColor: "#096841" },
   chipDisabled: { opacity: 0.4 },
-  chipText: { color: ui.green, fontWeight: "700", fontSize: 12 },
+  chipText: { color: ui.green, fontWeight: "700", fontSize: 13 },
   bubble: {
     borderRadius: 14,
     padding: 12,
     marginBottom: 10,
     maxWidth: "86%",
+    gap: 6,
   },
   bubbleAdmin: {
     alignSelf: "flex-end",
@@ -292,8 +297,8 @@ function useStyles(){
     borderWidth: 1,
     borderColor: ui.border,
   },
-  bubbleMeta: { fontSize: 12, color: ui.muted, marginBottom: 4 },
-  bubbleText: { color: ui.text, fontSize: 16, lineHeight: 22 },
+  bubbleMeta: { fontSize: 12, color: ui.muted },
+  bubbleText: { color: ui.text, fontSize: 15, lineHeight: 21 },
   muted: { color: ui.muted, textAlign: "center", marginTop: 24 },
   composer: {
     flexDirection: "row",

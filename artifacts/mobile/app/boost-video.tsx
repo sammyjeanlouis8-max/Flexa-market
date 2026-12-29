@@ -297,8 +297,10 @@ export default function BoostVideoScreen({ productFirst = false }: { productFirs
     setUploadPct(null);
   };
 
+  const uploadedVideo = useRef<{ uri: string; url: string } | null>(null);
   const uploadLocalVideo = async (): Promise<string | null> => {
     if (!token || !videoUri) return remoteVideoUrl;
+    if (uploadedVideo.current?.uri === videoUri) return uploadedVideo.current.url;
     if (remoteVideoUrl && !videoUri.startsWith("file:")) return remoteVideoUrl;
     if (!videoUri.startsWith("file:") && !videoUri.startsWith("content:")) {
       return resolveMediaUrl(videoUri) || videoUri;
@@ -345,6 +347,7 @@ export default function BoostVideoScreen({ productFirst = false }: { productFirs
     if (finalized.status === "complete" && finalized.url) {
       setUploadPct(100);
       setRemoteVideoUrl(finalized.url);
+      uploadedVideo.current = { uri: videoUri, url: finalized.url };
       return finalized.url;
     }
     // Server-side H.264 normalization can queue behind other uploads: wait up to ~6 min.
@@ -358,6 +361,7 @@ export default function BoostVideoScreen({ productFirst = false }: { productFirs
       if (status.status === "complete" && status.url) {
         setUploadPct(100);
         setRemoteVideoUrl(status.url);
+        uploadedVideo.current = { uri: videoUri, url: status.url };
         return status.url;
       }
       if (status.status === "failed") throw new Error(t("videoDraft_uploadError"));

@@ -692,6 +692,8 @@ router.get("/admin/delivery/applications", requireAdmin, async (req, res): Promi
 
   const conditions: any[] = [];
   if (status) conditions.push(eq(driverApplicationsTable.status, String(status)));
+  const country = typeof req.query.country === "string" ? req.query.country.trim() : "";
+  if (country && country !== "all") conditions.push(eq(driverApplicationsTable.country, country));
   conditions.push(...scopeConds);
 
   const apps = await db
@@ -771,7 +773,7 @@ router.patch("/admin/delivery/applications/:id/approve", requireAdmin, async (re
   const appId = parseInt(String(req.params.id), 10);
   const adminId = req.userId!;
   const admin = req.user as any;
-  const { adminNote, vehicleType } = req.body;
+  const { adminNote, vehicleType } = req.body ?? {};
 
   const [app] = await db
     .select()
@@ -833,7 +835,8 @@ router.patch("/admin/delivery/applications/:id/reject", requireAdmin, async (req
   const appId = parseInt(String(req.params.id), 10);
   const adminId = req.userId!;
   const admin = req.user as any;
-  const { adminNote, allowEdit } = req.body;
+  const { allowEdit } = req.body ?? {};
+  const adminNote = req.body?.adminNote ?? req.body?.reason;
 
   const [app] = await db.select().from(driverApplicationsTable).where(eq(driverApplicationsTable.id, appId)).limit(1);
   if (!app) { res.status(404).json({ error: "Application not found" }); return; }
@@ -2458,9 +2461,9 @@ router.post("/delivery/:id/verify-code", requireAuth, async (req, res): Promise<
         codeVerifiedAt: now,
         status: "delivered",
         deliveredAt: now,
-        paymentHeldUntil: now,
-        sellerPaymentReleased: true,
-        sellerPaymentReleasedAt: now,
+        paymentHeldUntil: delivery.transactionId ? dueForCountry(now, delivery.country) : now,
+        sellerPaymentReleased: !delivery.transactionId,
+        sellerPaymentReleasedAt: delivery.transactionId ? null : now,
         verificationCode: null,
         pinAttemptCount: 0,
         pinLockedUntil: null,
@@ -3676,6 +3679,11 @@ router.get("/admin/deliveries", requireAdmin, async (req, res): Promise<void> =>
       createdAt: deliveriesTable.createdAt,
       sellerName: sellerUsers.name,
       sellerAvatar: sellerUsers.avatar,
+      sellerId: deliveriesTable.sellerId,
+      buyerId: deliveriesTable.buyerId,
+      driverUserId: deliveriesTable.driverUserId,
+      listingId: deliveriesTable.listingId,
+      transactionId: deliveriesTable.transactionId,
       driverName: driverUsers.name,
       driverAvatar: driverUsers.avatar,
       pickupPhotoUrl: deliveriesTable.pickupPhotoUrl,
@@ -3688,7 +3696,8 @@ router.get("/admin/deliveries", requireAdmin, async (req, res): Promise<void> =>
     .orderBy(desc(deliveriesTable.createdAt))
     .limit(200);
 
-  res.json({ deliveries: await withForceReviewInfo(deliveries) });
+  const { withDeliveryPreviews } = await import("../lib/adminPreviews");
+  res.json({ deliveries: await withForceReviewInfo(await withDeliveryPreviews(deliveries)) });
 });
 
 // POST /api/admin/deliveries/:id/cancel — only Super Admin may force-cancel and refund
@@ -3878,9 +3887,9 @@ router.post("/admin/deliveries/:id/force-complete", requireSuperAdmin, async (re
       status: "delivered",
       deliveredAt: now,
       codeVerifiedAt: now,
-      paymentHeldUntil: now,
-      sellerPaymentReleased: true,
-      sellerPaymentReleasedAt: now,
+      paymentHeldUntil: delivery.transactionId ? dueForCountry(now, delivery.country) : now,
+      sellerPaymentReleased: !delivery.transactionId,
+      sellerPaymentReleasedAt: delivery.transactionId ? null : now,
       updatedAt: now,
     }).where(and(
       eq(deliveriesTable.id, deliveryId),
@@ -4825,6 +4834,7 @@ router.get("/delivery/buyer/active", requireAuth, async (req, res): Promise<void
 // GET /api/admin/delivery/list — admin sees all deliveries
 router.get("/admin/delivery/list", requireAdmin, async (req, res): Promise<void> => {
   const reviewId = Number(req.query.reviewId);
+  const country = typeof req.query.country === "string" ? req.query.country.trim() : "";
   const deliveries = await db
     .select({
       id: deliveriesTable.id,
@@ -4836,16 +4846,22 @@ router.get("/admin/delivery/list", requireAdmin, async (req, res): Promise<void>
       currency: deliveriesTable.currency,
       createdAt: deliveriesTable.createdAt,
       sellerName: usersTable.name,
+      sellerId: deliveriesTable.sellerId,
+      buyerId: deliveriesTable.buyerId,
+      driverUserId: deliveriesTable.driverUserId,
+      listingId: deliveriesTable.listingId,
+      transactionId: deliveriesTable.transactionId,
       pickupPhotoUrl:  deliveriesTable.pickupPhotoUrl,
       dropoffPhotoUrl: deliveriesTable.dropoffPhotoUrl,
     })
     .from(deliveriesTable)
     .leftJoin(usersTable, eq(deliveriesTable.sellerId, usersTable.id))
-    .where(and(operationalScopeWhere(req.user, deliveriesTable.country, deliveriesTable.deliveryCity), Number.isSafeInteger(reviewId) && reviewId > 0 ? eq(deliveriesTable.id, reviewId) : undefined))
+    .where(and(operationalScopeWhere(req.user, deliveriesTable.country, deliveriesTable.deliveryCity), Number.isSafeInteger(reviewId) && reviewId > 0 ? eq(deliveriesTable.id, reviewId) : undefined, country && country !== "all" ? eq(deliveriesTable.country, country) : undefined))
     .orderBy(desc(deliveriesTable.createdAt))
     .limit(100);
 
-  res.json({ deliveries: await withForceReviewInfo(deliveries) });
+  const { withDeliveryPreviews } = await import("../lib/adminPreviews");
+  res.json({ deliveries: await withForceReviewInfo(await withDeliveryPreviews(deliveries)) });
 });
 
 // ─── Driver cancels an accepted delivery (before pickup) ───────────────────────

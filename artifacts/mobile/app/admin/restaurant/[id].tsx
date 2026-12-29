@@ -1,6 +1,9 @@
 import { useAdminDialogs } from "@/components/admin/AdminDialogs";
 import { useScreenText } from "@/hooks/useScreenText";
 import { Heading } from "@/components/admin/ControlUI";
+import { Person, PreviewRow, Thumb } from "@/components/admin/AdminPreview";
+import { Status } from "@/components/admin/ControlRecords";
+import { humanize } from "@/lib/adminPhrases";
 import { Field } from "@/components/admin/ControlRecords";
 import { useControlUI } from "@/components/admin/ControlUI";
 import { useAdminControl } from "@/context/AdminControlContext";
@@ -24,7 +27,7 @@ import {
 import { FlexaControlShell } from "@/components/admin/FlexaControlShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
-import { getApiBase } from "@/lib/api";
+import { apiRequest } from "@/lib/request";
 import {
   decideRestaurantApplication,
   decideRestaurantIdentity,
@@ -84,23 +87,11 @@ export default function AdminRestaurantDetailScreen() {
 
   async function openPrivateDoc(path: string | null | undefined) {
     if (!path || !token) return;
-    const url = path.startsWith("http") ? path : `${getApiBase().replace(/\/api\/?$/, "")}${path.startsWith("/") ? path : `/${path}`}`;
-    // Prefer absolute API path through getApiBase host.
-    const apiUrl = path.startsWith("/api/")
-      ? `${getApiBase().replace(/\/api$/, "")}${path}`
-      : url;
     try {
-      // Fetch with auth — follow redirect to signed URL without caching.
-      const res = await fetch(apiUrl, {
-        headers: { Authorization: `Bearer ${token}`, Accept: "*/*" },
-        redirect: "follow",
-      });
-      if (!res.ok) {
-        Alert.alert(tr("Document"), tr("Access denied"));
-        return;
-      }
-      const finalUrl = res.url;
-      await Linking.openURL(finalUrl);
+      const res = await apiRequest<{ url?: string }>(`${path.replace(/^\/api/, "")}&format=json`, { token });
+      if (!res?.url) throw new Error("Could not open document");
+      if (!/^https:\/\//i.test(res.url)) throw new Error(tr("Error"));
+      await Linking.openURL(res.url);
     } catch (e: any) {
       Alert.alert(tr("Document"), e?.message || tr("Could not open document"));
     }
@@ -129,10 +120,10 @@ export default function AdminRestaurantDetailScreen() {
           <Text style={styles.meta}>{tr("Restaurant not found")}</Text>
         ) : (
           <>
-            <Heading title={r.name} icon="shopping-bag"/>
-            <Text style={styles.meta}>
-              #{r.id} · {st(r.status)} · {tr("Identity")}: {st(r.identityStatus)} · {r.country}
-            </Text>
+            <PreviewRow media={<Thumb uri={r.logoUrl || r.coverUrl} size={72} icon="coffee" zoom />} title={r.name}
+              meta={`#${r.id} · ${r.country} · ID ${humanize(r.identityStatus)}`}>
+              {!!r.status && <Status value={r.status} />}
+            </PreviewRow>
             <View style={styles.actions}>
               <Btn
                 label={t("restaurant_previewAsCustomer") || "Preview (customer view)"}
@@ -154,10 +145,10 @@ export default function AdminRestaurantDetailScreen() {
             </Section>
 
             <Section title={tr("2. Owner information")}>
-              <Line label={tr("Name")} value={owner?.name || "—"} />
+              {owner?.name ? <Person name={owner.name} avatar={owner.avatar} /> : <Line label={tr("Name")} value="—" />}
               <Line label={tr("Email")} value={owner?.email || "—"} />
               <Line label={tr("Country")} value={owner?.country || "—"} />
-              <Line label={tr("Market KYC")} value={st(owner?.kycStatus)} />
+              <Line label={tr("Market KYC")} value={owner?.kycStatus || "—"} />
             </Section>
 
             <Section title={tr("3. Identity verification")}>
@@ -197,7 +188,7 @@ export default function AdminRestaurantDetailScreen() {
                 <Btn
                   label={tr("Revoke approval")}
                   danger
-                  disabled={busy}
+                  disabled={busy || r.identityStatus !== "verified"}
                   onPress={() =>
                     askReason(tr("Revoke the identity approval of {0}?", r.name), (reason) => void run(() => revokeRestaurantIdentity(restaurantId, { reason }, { token: token! })))
                   }
@@ -236,14 +227,12 @@ export default function AdminRestaurantDetailScreen() {
             <Section title={tr("5. Menu and products")}>
               {(data?.menu || []).slice(0, 40).map((m: any) => (
                 <View key={m.id} style={styles.menuRow}>
-                  <Text style={styles.rowTitle}>
-                    {m.name} · {m.price} {m.currency}
-                    {m.isDeleted ? ` · ${tr("removed")}` : m.available ? "" : ` · ${tr("hidden")}`}
-                  </Text>
+                  <PreviewRow media={<Thumb uri={m.photos?.[0]} size={52} icon="coffee" />} title={m.name}
+                    meta={`${m.price} ${m.currency}${m.isDeleted ? " · removed" : m.available ? "" : " · hidden"}`} />
                   <View style={styles.actions}>
                     <Btn
                       label={tr("Hide")}
-                      disabled={busy}
+                      disabled={busy || !m.available}
                       onPress={() =>
                         askReason(tr("Hide {0} from the menu?", m.name), (reason) => void run(() => moderateRestaurantMenuItem(restaurantId, m.id, { action: "hide", reason }, { token: token! })))
                       }
@@ -251,14 +240,14 @@ export default function AdminRestaurantDetailScreen() {
                     <Btn
                       label={tr("Remove")}
                       danger
-                      disabled={busy}
+                      disabled={busy || !!m.isDeleted}
                       onPress={() =>
                         askReason(tr("Remove {0} from the menu?", m.name), (reason) => void run(() => moderateRestaurantMenuItem(restaurantId, m.id, { action: "remove", reason }, { token: token! })))
                       }
                     />
                     <Btn
                       label={tr("Restore")}
-                      disabled={busy}
+                      disabled={busy || !!m.available}
                       onPress={() =>
                         void run(() =>
                           moderateRestaurantMenuItem(
@@ -278,19 +267,23 @@ export default function AdminRestaurantDetailScreen() {
 
             <Section title={tr("6. Reports")}>
               {(data?.reports || []).slice(0, 20).map((rep: any) => (
-                <Text key={rep.id} style={styles.meta}>
-                  #{rep.id} · {rep.reason} · {rep.status} · {rep.details?.slice?.(0, 80)}
-                </Text>
+                <View key={rep.id} style={{ gap: 4, paddingVertical: 6 }}>
+                  <Person name={rep.personName} avatar={rep.personAvatar} />
+                  <Text style={styles.meta}>#{rep.id} · {humanize(rep.reason)} · {humanize(rep.status)} · {rep.details?.slice?.(0, 80)}</Text>
+                </View>
               ))}
               {!data?.reports?.length ? <Text style={styles.meta}>{tr("No reports")}</Text> : null}
             </Section>
 
             <Section title={tr("7. Moderation history")}>
               {(data?.moderationHistory || []).slice(0, 30).map((log: any) => (
-                <Text key={log.id} style={styles.meta}>
-                  {new Date(log.createdAt).toLocaleString()} · {log.actorName || `#${log.actorId}`} · {String(log.action || "—").replace(/_/g, " ")}
-                  {log.details ? ` — ${String(log.details).slice(0, 100)}` : ""}
-                </Text>
+                <View key={log.id} style={{ gap: 4, paddingVertical: 6 }}>
+                  <Person name={log.personName || `#${log.actorId}`} avatar={log.personAvatar} />
+                  <Text style={styles.meta}>
+                    {new Date(log.createdAt).toLocaleString()} · {humanize(log.action)}
+                    {log.details ? ` — ${String(log.details).slice(0, 100)}` : ""}
+                  </Text>
+                </View>
               ))}
             </Section>
 
@@ -299,7 +292,7 @@ export default function AdminRestaurantDetailScreen() {
               <View style={styles.actions}>
                 <Btn
                   label={tr("Approve application")}
-                  disabled={busy}
+                  disabled={busy || ["approved", "published"].includes(r.status)}
                   onPress={() =>
                     confirm(tr("Approve the application of {0}?", r.name), () => void run(() => decideRestaurantApplication(restaurantId, { decision: "approved" }, { token: token! })))
                   }
@@ -307,28 +300,28 @@ export default function AdminRestaurantDetailScreen() {
                 <Btn
                   label={t("restaurant_adminSuspend") || "Suspend"}
                   danger
-                  disabled={busy}
+                  disabled={busy || r.status === "suspended"}
                   onPress={() =>
                     askReason(tr("Suspend {0}?", r.name), (reason) => void run(() => suspendRestaurantAdmin(restaurantId, { reason }, { token: token! })))
                   }
                 />
                 <Btn
                   label={t("restaurant_adminReactivate") || "Reactivate"}
-                  disabled={busy}
+                  disabled={busy || r.status !== "suspended"}
                   onPress={() =>
                     askReason(tr("Reactivate {0}?", r.name), (reason) => void run(() => setRestaurantVisibilityAdmin(restaurantId, { action: "reactivate", reason }, { token: token! })))
                   }
                 />
                 <Btn
                   label={t("restaurant_adminHide") || "Hide"}
-                  disabled={busy}
+                  disabled={busy || !!r.temporarilyClosed}
                   onPress={() =>
                     askReason(tr("Hide {0} from the public?", r.name), (reason) => void run(() => setRestaurantVisibilityAdmin(restaurantId, { action: "hide", reason }, { token: token! })))
                   }
                 />
                 <Btn
                   label={tr("Restore visibility")}
-                  disabled={busy}
+                  disabled={busy || !r.temporarilyClosed && r.status !== "closed"}
                   onPress={() =>
                     askReason(tr("Make {0} visible again?", r.name), (reason) => void run(() => setRestaurantVisibilityAdmin(restaurantId, { action: "restore", reason }, { token: token! })))
                   }
@@ -336,7 +329,7 @@ export default function AdminRestaurantDetailScreen() {
                 <Btn
                   label={t("restaurant_adminRemove") || "Remove restaurant"}
                   danger
-                  disabled={busy}
+                  disabled={busy || r.status === "closed"}
                   onPress={() =>
                     askReason(tr("Close {0} to the public? Orders and financial records are kept.", r.name), (reason) => void run(() => setRestaurantVisibilityAdmin(restaurantId, { action: "remove", reason }, { token: token! })))
                   }

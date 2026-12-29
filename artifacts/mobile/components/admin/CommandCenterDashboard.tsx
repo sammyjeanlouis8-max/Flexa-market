@@ -262,26 +262,24 @@ function Overview() {
             apiRequest<any>(deliveryPath, { token })
               .then((res) => {
                 const rows = Array.isArray(res) ? res : res?.deliveries ?? [];
-                setDeliveryCount(Array.isArray(rows) ? cappedCount(rows.length, 100) : null);
+                setDeliveryCount(Array.isArray(rows) ? cappedCount(rows.length, 50) : null);
               })
               .catch(() => setDeliveryCount(null)),
           );
-          tasks.push(
-            apiRequest<any>("/support/threads?all=1", { token })
-              .then((res) => setSupportCount(Array.isArray(res) ? res.filter((row: any) => row.status !== "closed").length : null))
-              .catch(() => setSupportCount(null)),
-          );
         }
-        if (!isModerator) {
-          tasks.push(
-            apiRequest<any>("/admin/appeals", { token })
-              .then((res) => {
-                const rows = Array.isArray(res) ? res : res?.appeals ?? [];
-                setAppealCount(Array.isArray(rows) ? rows.filter((row: any) => row.status === "pending").length : null);
-              })
-              .catch(() => setAppealCount(null)),
-          );
-        }
+        tasks.push(
+          apiRequest<any>("/support/threads?all=1", { token })
+            .then((res) => setSupportCount(Array.isArray(res) ? res.filter((t: any) => t.status !== "closed").length : null))
+            .catch(() => setSupportCount(null)),
+        );
+        tasks.push(
+          apiRequest<any>("/admin/appeals", { token })
+            .then((res) => {
+              const rows = Array.isArray(res) ? res : res?.appeals ?? [];
+              setAppealCount(Array.isArray(rows) ? rows.filter((a: any) => a.status === "pending").length : null);
+            })
+            .catch(() => setAppealCount(null)),
+        );
         await Promise.all(tasks);
         setError(null);
       } catch (e) {
@@ -417,7 +415,7 @@ function Overview() {
         <View style={styles.errorBox}>
           <Text style={styles.errorText}>{error}</Text>
           <Pressable onPress={() => void load()}>
-            <Text style={styles.retry}>{tr("Retry")}</Text>
+            <Text style={styles.retry}>{ui.tr("retry")}</Text>
           </Pressable>
         </View>
       ) : (

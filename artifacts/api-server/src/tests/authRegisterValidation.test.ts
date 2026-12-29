@@ -40,6 +40,13 @@ describe("auth register password policy", () => {
     });
   });
 
+  it("handles Zod 4 PropertyKey paths without leaking symbol fields", () => {
+    expect(formatRegisterValidationError({ message: "Required", path: [Symbol("internal")] }))
+      .toEqual({ error: "Required", field: undefined });
+    expect(formatRegisterValidationError({ message: "Required", path: [0] }))
+      .toEqual({ error: "0 is required or invalid", field: "0" });
+  });
+
   it("accepts an 8+ character password when other required fields are valid", () => {
     const parsed = RegisterBody.safeParse({
       name: "Test User",

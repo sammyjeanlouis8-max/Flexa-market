@@ -2,6 +2,7 @@
  * Boost campaigns — methods, estimate, my-active, analytics, drafts.
  * Native checkout uses verified store receipts. Wallet initiation stays disabled.
  */
+import { resolveMediaUrl, toVideoPosterUrl } from "./mediaUrl";
 import { getApiBase } from "./api";
 import { withNativeStoreHeaders } from "./nativeStoreUa";
 
@@ -208,7 +209,8 @@ export async function fetchMyActiveBoosts(opts: AuthOpts): Promise<ActiveBoost[]
   const res = await authed("/boost/my-active", opts);
   const data = await readJson(res);
   if (!res.ok) throw new Error(data.error || `My boosts failed (${res.status})`);
-  return Array.isArray(data?.boosts) ? data.boosts : [];
+  const rows: ActiveBoost[] = Array.isArray(data?.boosts) ? data.boosts : [];
+  return rows.map((row) => ({ ...row, thumbnail: resolveMediaUrl(row.thumbnail) ?? null }));
 }
 
 export async function cancelBoost(boostId: number, opts: AuthOpts): Promise<void> {
@@ -406,6 +408,7 @@ export async function fetchBoostAnalytics(
       (endsAt ? new Date(endsAt).getTime() <= Date.now() : false);
     return {
       ...c,
+      thumbnail: resolveMediaUrl(c.thumbnail) ?? toVideoPosterUrl(c.boostVideoUrl) ?? null,
       status,
       endsAt,
       canRenew: Boolean(c.canRenew) || expired,

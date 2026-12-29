@@ -118,7 +118,7 @@ export function payoutReady(
     !!h.delivered_at &&
     h.delivered_at <= now &&
     (!h.claim || h.claim === "dismissed") &&
-    (!!h.final_at || (!!h.release_at && h.release_at <= now))
+    (!!h.release_at && h.release_at <= now)
   );
 }
 export function addressKey(a: (string | null | undefined)[]) {

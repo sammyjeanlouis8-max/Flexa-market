@@ -1,0 +1,97 @@
+name: Tar, glob, minimatch and terser verification (QA only)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/tar7-terser-security-verification.yml'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'scripts/security/toolchain-major-compat.test.mjs'
+      - 'patches/**'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify candidate lock with frozen install
+        run: pnpm install --frozen-lockfile
+      - name: Verify actual Expo toolchain consumers
+        run: node --test scripts/security/toolchain-major-compat.test.mjs
+      - name: Verify Expo config, iOS and Android JS bundles locally
+        working-directory: artifacts/mobile
+        env:
+          CI: '1'
+          EXPO_NO_TELEMETRY: '1'
+        run: |
+          pnpm exec expo config --type introspect --json > "$RUNNER_TEMP/flexa-introspect.json"
+          node -e 'const fs=require("node:fs"); const config=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); if(!config.ios?.bundleIdentifier || !config.android?.package) process.exit(1); console.log("Expo native config identifiers present")' "$RUNNER_TEMP/flexa-introspect.json"
+          pnpm exec expo export --platform ios --output-dir "$RUNNER_TEMP/flexa-ios-export"
+          pnpm exec expo export --platform android --output-dir "$RUNNER_TEMP/flexa-android-export"
+          pnpm run release:check
+      - name: Typecheck shared declarations and API
+        run: |
+          pnpm run typecheck:libs
+          pnpm --filter @workspace/api-server run typecheck
+          pnpm --filter @workspace/mobile run typecheck
+          pnpm --filter @workspace/marketplace run typecheck
+      - name: Checkout exact PR base for contemporaneous audit comparison
+        if: always()
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: audit-baseline
+          persist-credentials: false
+      - name: Read baseline audit evidence without installing or modifying dependencies
+        if: always()
+        working-directory: audit-baseline
+        shell: bash
+        run: |
+          set +e
+          pnpm audit --prod --json > "$RUNNER_TEMP/flexa-tar7-baseline-audit.json"
+          status=$?
+          set -e
+          node - "$RUNNER_TEMP/flexa-tar7-baseline-audit.json" <<'NODE'
+          const fs = require('node:fs');
+          const report = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+          if (report.error || !report.metadata) process.exit(1);
+          console.log('BASELINE TOTALS', JSON.stringify(report.metadata.vulnerabilities));
+          console.log('BASELINE TARGET ADVISORIES', JSON.stringify(Object.values(report.advisories || {}).filter(x => ['tar','terser','glob','minimatch'].includes(x.module_name)).map(x => ({module:x.module_name,severity:x.severity,url:x.url}))));
+          NODE
+          echo "Baseline audit status: $status (evidence only; final candidate audit below is a hard gate)"
+      - name: Audit report
+        if: always()
+        shell: bash
+        run: |
+          set +e
+          pnpm audit --prod --json > "$RUNNER_TEMP/flexa-tar7-terser-audit.json"
+          audit_status=$?
+          set -e
+          node - "$RUNNER_TEMP/flexa-tar7-terser-audit.json" <<'NODE'
+          const fs = require('node:fs');
+          const report = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+          if (report.error || !report.metadata) process.exit(1);
+          console.log('AUDIT TOTALS', JSON.stringify(report.metadata.vulnerabilities));
+          console.log('TARGET ADVISORIES', JSON.stringify(Object.values(report.advisories || {}).filter(x => ['tar','terser'].includes(x.module_name)).map(x => ({module:x.module_name,severity:x.severity,url:x.url,paths:(x.findings || []).flatMap(f=>f.paths || [])}))));
+          NODE
+          exit "$audit_status"
+      - name: Preserve audit proof
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tar7-terser-security-audit
+          path: |
+            ${{ runner.temp }}/flexa-tar7-terser-audit.json
+            ${{ runner.temp }}/flexa-tar7-baseline-audit.json
+          if-no-files-found: error
+          retention-days: 7

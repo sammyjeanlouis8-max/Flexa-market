@@ -1,0 +1,65 @@
+name: Generate Zod migration lockfile (draft QA only)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/zod-lockfile-qa.yml'
+permissions:
+  contents: read
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Generate candidate lock from registry
+        run: |
+          pnpm install --lockfile-only --ignore-scripts --no-frozen-lockfile
+          echo FLEXA_LOCK_DIFF_BEGIN
+          git diff --no-color -- pnpm-lock.yaml
+          echo FLEXA_LOCK_DIFF_END
+      - name: Verify frozen installation
+        run: pnpm install --frozen-lockfile
+      - name: Typecheck shared libraries
+        run: pnpm run typecheck:libs
+      - name: API TypeScript
+        if: always()
+        run: pnpm --filter @workspace/api-server run typecheck
+      - name: Marketplace TypeScript
+        if: always()
+        run: pnpm --filter @workspace/marketplace run typecheck
+      - name: Mobile TypeScript
+        if: always()
+        run: pnpm --filter @workspace/mobile run typecheck
+      - name: Security audit report
+        if: always()
+        shell: bash
+        run: |
+          set +e
+          pnpm audit --prod --json > "$RUNNER_TEMP/flexa-zod-audit.json"
+          audit_status=$?
+          set -e
+          node - "$RUNNER_TEMP/flexa-zod-audit.json" <<'NODE'
+          const fs = require('node:fs');
+          const report = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+          if (report.error || !report.metadata) process.exit(1);
+          console.log('AUDIT TOTALS', JSON.stringify(report.metadata.vulnerabilities));
+          console.log('TARGET ADVISORIES', JSON.stringify(Object.values(report.advisories || {}).filter(x => x.module_name === 'zod').map(x => ({module:x.module_name,severity:x.severity,url:x.url,paths:(x.findings || []).flatMap(f=>f.paths || [])}))));
+          NODE
+          exit "$audit_status"
+      - name: Preserve audit proof
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zod-migration-audit
+          path: ${{ runner.temp }}/flexa-zod-audit.json
+          if-no-files-found: error
+          retention-days: 7

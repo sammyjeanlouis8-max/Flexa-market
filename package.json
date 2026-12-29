@@ -27,7 +27,9 @@
   },
   "pnpm": {
     "overrides": {
-      "lru-cache@^11": "11.4.0"
+      "lru-cache@^11": "11.4.0",
+      "@bacons/xcode@1.0.0-alpha.27>uuid": "11.1.1",
+      "xcode@3.0.1>uuid": "11.1.1"
     }
   }
 }

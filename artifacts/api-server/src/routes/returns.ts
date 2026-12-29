@@ -46,48 +46,44 @@ router.post("/orders/:id/return", requireAuth, async (req, res): Promise<void> =
     res.status(400).json({ error: "Deskripsyon obligatwa (omwen 10 karaktè)" }); return;
   }
 
-  const [tx] = await db
-    .select()
-    .from(transactionsTable)
-    .where(eq(transactionsTable.id, orderId));
-  if (!tx) { res.status(404).json({ error: "Kòmand pa jwenn" }); return; }
-  if (tx.userId !== req.userId) { res.status(403).json({ error: "Sèlman achetè a ka mande retou" }); return; }
-  const final = await db.execute(sql`select 1 from market_handoffs where order_id=${orderId} and final_at is not null`);
-  if(final.rows.length){res.status(409).json({error:"Kòmann nan deja konfime.",code:"FINAL_HANDOFF"});return;}
-  if (tx.orderStatus !== "completed") {
-    res.status(409).json({ error: "Retou sèlman disponib pou kòmand ki konplète" }); return;
-  }
-
-  const isLocal = tx.listingCountry === "Haiti" || tx.listingCountry === "Dominican Republic";
-  if (isLocal) {
-    res.status(409).json({ error: "Retou pa disponib pou livrezon lokal (Ayiti / RD)" }); return;
-  }
-
-  const countryWindow = getReturnWindowDays(tx.listingCountry ?? "");
-  if (countryWindow === 0) {
-    res.status(409).json({ error: `Retou pa disponib pou peyi ${tx.listingCountry ?? "sa a"} — vant final` }); return;
-  }
-
-  const releaseDate = tx.escrowReleasedAt ?? tx.deliveredAt ?? tx.buyerConfirmedAt;
-  if (!releaseDate) { res.status(409).json({ error: "Kòmand pa livré toujou" }); return; }
-  const daysSince = (Date.now() - new Date(releaseDate).getTime()) / 86400000;
-  if (daysSince > countryWindow) {
-    res.status(409).json({ error: `Delè retou ekspire (limit ${countryWindow} jou apre livrezon pou ${tx.listingCountry ?? "peyi sa"})` }); return;
-  }
-
-  const existing = await queryRows(
-    sql`SELECT id FROM order_returns WHERE order_id = ${orderId} AND status NOT IN ('admin_rejected') LIMIT 1`,
-  );
-  if (existing.length > 0) {
-    res.status(409).json({ error: "Yon demann retou deja egziste pou kòmand sa a", returnId: existing[0].id }); return;
-  }
-
-  const inserted = await queryRows(
-    sql`INSERT INTO order_returns (order_id, buyer_id, seller_id, reason, description, status, refund_amount)
+  // Serialize eligibility and return creation with the settlement worker and
+  // other return requests. Never check for a duplicate outside this row lock.
+  const opened = await db.transaction(async q => {
+    const [tx] = await q.select().from(transactionsTable)
+      .where(eq(transactionsTable.id, orderId)).for("update");
+    if (!tx) return { ok: false as const, status: 404, body: { error: "Kòmand pa jwenn" } };
+    if (tx.userId !== req.userId) return { ok: false as const, status: 403, body: { error: "Sèlman achetè a ka mande retou" } };
+    const final = await q.execute(sql`SELECT 1 FROM market_handoffs WHERE order_id = ${orderId} AND final_at IS NOT NULL`);
+    if (final.rows.length) return { ok: false as const, status: 409, body: { error: "Kòmann nan deja konfime.", code: "FINAL_HANDOFF" } };
+    if (tx.orderStatus !== "completed") {
+      return { ok: false as const, status: 409, body: { error: "Retou sèlman disponib pou kòmand ki konplète" } };
+    }
+    if (tx.listingCountry === "Haiti" || tx.listingCountry === "Dominican Republic") {
+      return { ok: false as const, status: 409, body: { error: "Retou pa disponib pou livrezon lokal (Ayiti / RD)" } };
+    }
+    const countryWindow = getReturnWindowDays(tx.listingCountry ?? "");
+    if (countryWindow === 0) {
+      return { ok: false as const, status: 409, body: { error: `Retou pa disponib pou peyi ${tx.listingCountry ?? "sa a"} — vant final` } };
+    }
+    const releaseDate = tx.escrowReleasedAt ?? tx.deliveredAt ?? tx.buyerConfirmedAt;
+    if (!releaseDate) return { ok: false as const, status: 409, body: { error: "Kòmand pa livré toujou" } };
+    const daysSince = (Date.now() - new Date(releaseDate).getTime()) / 86400000;
+    if (!Number.isFinite(daysSince) || daysSince < 0 || daysSince > countryWindow) {
+      return { ok: false as const, status: 409, body: { error: `Delè retou pa valid (limit ${countryWindow} jou pou ${tx.listingCountry ?? "peyi sa"})` } };
+    }
+    const existing = await q.execute(sql`SELECT id FROM order_returns WHERE order_id = ${orderId} AND status NOT IN ('admin_rejected') LIMIT 1`);
+    if (existing.rows.length) {
+      return { ok: false as const, status: 409, body: { error: "Yon demann retou deja egziste pou kòmand sa a", returnId: existing.rows[0]?.id } };
+    }
+    const inserted = await q.execute(sql`INSERT INTO order_returns (order_id, buyer_id, seller_id, reason, description, status, refund_amount)
         VALUES (${orderId}, ${req.userId}, ${tx.sellerUserId ?? null}, ${reason}, ${desc}, 'requested', ${tx.amount})
-        RETURNING id`,
-  );
-  const returnId = Number(inserted[0]?.id);
+        RETURNING id`);
+    const returnId = Number(inserted.rows[0]?.id);
+    if (!Number.isSafeInteger(returnId) || returnId <= 0) throw new Error("Return insert did not produce a valid id");
+    return { ok: true as const, tx, returnId };
+  });
+  if (!opened.ok) { res.status(opened.status).json(opened.body); return; }
+  const { tx, returnId } = opened;
 
   if (tx.sellerUserId) {
     await db.insert(notificationsTable).values({

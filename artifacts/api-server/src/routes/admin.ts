@@ -2300,13 +2300,25 @@ router.post("/admin/users/add-admin-by-email", requireSuperAdmin, async (req, re
 
 // ─── Listings ─────────────────────────────────────────────────────────────────
 
-function adminListingVideoFields(listing: typeof listingsTable.$inferSelect, adminUserId: number) {
-  const raw = listing.boostVideoUrl || listing.listingVideoUrl || null;
+/** Campaign videos for zero-priced listings whose own video link was cleared. */
+async function campaignVideosFor(listings: Array<typeof listingsTable.$inferSelect>) {
+  const ids = listings.filter((l) => !l.boostVideoUrl && Number(l.price ?? 0) === 0 && !(l.images ?? []).length).map((l) => l.id);
+  const found = new Map<number, string>();
+  if (!ids.length) return found;
+  const rows = await db.select({ listingId: boostsTable.listingId, videoUrl: boostsTable.videoUrl }).from(boostsTable)
+    .where(and(inArray(boostsTable.listingId, ids), isNotNull(boostsTable.videoUrl)))
+    .orderBy(desc(boostsTable.createdAt));
+  for (const row of rows) if (row.videoUrl && !found.has(row.listingId)) found.set(row.listingId, row.videoUrl);
+  return found;
+}
+
+function adminListingVideoFields(listing: typeof listingsTable.$inferSelect, adminUserId: number, campaignVideo?: string) {
+  const raw = listing.boostVideoUrl || campaignVideo || listing.listingVideoUrl || null;
   const media = adminVideoMedia(raw, adminUserId);
   return {
     videoUrl: media.videoUrl ?? raw,
     videoPosterUrl: media.posterUrl ?? listing.boostImageUrl ?? videoThumbnailPath(raw),
-    isVideoOnly: isVideoOnlyBoostListing(listing),
+    isVideoOnly: isVideoOnlyBoostListing(listing, !!campaignVideo),
   };
 }
 
@@ -2330,6 +2342,7 @@ router.get("/admin/listings", requireRole("moderator"), async (req, res): Promis
     .leftJoin(categoriesTable, eq(listingsTable.categoryId, categoriesTable.id))
     .where(conditions.length ? and(...conditions) : undefined)
     .orderBy(desc(listingsTable.createdAt));
+  const campaignVideos = await campaignVideosFor(rows.map(r => r.listings));
   res.json(rows.map(r => {
     // Same clean/order rules as product detail — cover stays first; full gallery for admin cards.
     const images = cleanListingImages(r.listings.images ?? []);
@@ -2337,7 +2350,7 @@ router.get("/admin/listings", requireRole("moderator"), async (req, res): Promis
       id: r.listings.id, title: r.listings.title, description: r.listings.description, price: r.listings.price,
       category: r.categories?.name ?? "Other", condition: r.listings.condition, location: r.listings.location,
       country: r.listings.country, images, imageCount: images.length, status: r.listings.status,
-      ...adminListingVideoFields(r.listings, req.userId!),
+      ...adminListingVideoFields(r.listings, req.userId!, campaignVideos.get(r.listings.id)),
       isBoosted: r.listings.isBoosted, boostExpiresAt: r.listings.boostExpiresAt?.toISOString() ?? null,
       isFeatured: r.listings.isFeatured,
       viewCount: r.listings.viewCount, favoriteCount: r.listings.favoriteCount, sellerId: r.listings.sellerId,
@@ -2820,8 +2833,9 @@ router.get("/admin/moderation", requireRole("moderator"), async (req, res): Prom
     .limit(limit)
     .offset(offset);
 
+  const campaignVideos = await campaignVideosFor(rows.map((r) => r.listings));
   const items = rows.map((r) => {
-    const video = adminListingVideoFields(r.listings, req.userId!);
+    const video = adminListingVideoFields(r.listings, req.userId!, campaignVideos.get(r.listings.id));
     return {
     id: r.listings.id,
     kind: "listing" as const,
@@ -2832,7 +2846,7 @@ router.get("/admin/moderation", requireRole("moderator"), async (req, res): Prom
     images: r.listings.images ?? [],
     thumbnail: (r.listings.images ?? [])[0] ?? video.videoPosterUrl,
     ...video,
-    hasVideo: !!(r.listings.listingVideoUrl || r.listings.boostVideoUrl),
+    hasVideo: !!(r.listings.listingVideoUrl || r.listings.boostVideoUrl || campaignVideos.has(r.listings.id)),
     listingVideoUrl: r.listings.listingVideoUrl ?? null,
     location: r.listings.location,
     country: r.listings.country,
@@ -3091,7 +3105,7 @@ router.get("/admin/boosts", requireAdmin, async (req, res): Promise<void> => {
     return {
       ...rest,
       status,
-      isVideoOnly: r.listingStatus === "hidden",
+      isVideoOnly: isVideoOnlyBoostListing({ status: r.listingStatus, price: r.listingPrice, images: r.listingImage as string[] }, true),
       expiresAt: r.expiresAt.toISOString(),
       createdAt: r.createdAt.toISOString(),
       isExpired: r.expiresAt < new Date(),
@@ -3256,7 +3270,7 @@ router.post("/admin/listings/:id/boost", requireAdmin, async (req, res): Promise
     await enqueueMediaReview({ ownerId: req.userId!, entityId: id, scope: "boost_video", assetUrl: videoUrl, mediaType: "video" })
       .catch(() => undefined);
   } else {
-    videoUrl = listing.boostVideoUrl || null;
+    videoUrl = listing.boostVideoUrl || (await campaignVideosFor([listing])).get(id) || null;
   }
 
   // Advantage+ = country-wide. Custom keeps explicit state/city. Always clear

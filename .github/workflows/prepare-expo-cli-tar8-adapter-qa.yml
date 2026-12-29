@@ -1,4 +1,4 @@
-name: Prepare exact Expo tar8 adapter patches (QA only)
+name: Verify exact Expo tar8 adapter on clean runner (QA only)
 on:
   push:
     branches:
@@ -23,26 +23,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22.24.0'
-      - name: Exact main and isolated lock
+      - name: Verify exact main, lock and scoped package patches
         run: |
           test "$(git rev-parse refs/remotes/origin/main)" = eff39c814bb2ab492c278b7a22459c8c3582fa32
-          pnpm install --frozen-lockfile
-      - name: Generate exact scoped package patches
-        run: node scripts/security/prepare-expo-cli-tar8-adapter.mjs
-      - name: Generate candidate lock
-        run: pnpm install --lockfile-only --ignore-scripts --no-frozen-lockfile
-      - name: Emit exact patch files and lock diff with Git blob hashes
-        run: |
-          for f in package.json patches/@expo__cli@54.0.23.patch patches/@expo__cli@54.0.27.patch; do
-            echo "FLEXA_FILE_START $f $(git hash-object "$f")"
-            cat "$f"
-            echo "FLEXA_FILE_END $f"
-          done
-          echo "FLEXA_LOCK_BLOB $(git hash-object pnpm-lock.yaml)"
-          echo FLEXA_LOCK_PATCH_START
-          git diff --no-color --unified=3 -- pnpm-lock.yaml
-          echo FLEXA_LOCK_PATCH_END
-      - name: Verify exact patched lock with frozen install
+          test "$(git hash-object pnpm-lock.yaml)" = 34d4d8c5b6bde4613317c134c1d553ed02e68186
+          test "$(git hash-object patches/@expo__cli@54.0.23.patch)" = 039de22f2648724112bd971effb4ea609d8cd5d4
+          test "$(git hash-object patches/@expo__cli@54.0.27.patch)" = 039de22f2648724112bd971effb4ea609d8cd5d4
+      - name: Fresh frozen install (no stale unpatched store entries)
         run: pnpm install --frozen-lockfile
       - name: Test actual Expo npm extraction on both installed CLI versions
         run: node --test scripts/security/expo-cli-tar8-extract.test.mjs

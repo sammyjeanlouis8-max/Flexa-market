@@ -7,6 +7,7 @@ WORKDIR /app
 
 # Copy workspace manifests (layer-cache friendly)
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
+COPY patches/ ./patches/
 
 # Copy shared libs and api-server source
 COPY lib/ ./lib/

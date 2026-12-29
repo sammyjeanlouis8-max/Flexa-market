@@ -1,3 +1,4 @@
+import { screenText } from "../locales/screenText";
 /** Translations for Flexa Control action copy, keyed by the English text. */
 const phrases: Record<string, [string, string, string]> = {
   Approve: ["Apwouve", "Approuver", "Aprobar"],
@@ -234,8 +235,8 @@ const phrases: Record<string, [string, string, string]> = {
 };
 
 export function adminPhrase(lang: string, text: string): string {
-  const row = phrases[text];
-  if (!row) return text;
+  const row = Object.prototype.hasOwnProperty.call(phrases, text) ? phrases[text] : undefined;
+  if (!row) return screenText(lang, text);
   return lang === "ht" ? row[0] : lang === "fr" ? row[1] : lang === "es" ? row[2] : text;
 }
 

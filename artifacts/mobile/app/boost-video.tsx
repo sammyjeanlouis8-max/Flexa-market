@@ -50,6 +50,7 @@ import { apiRequest } from "@/lib/request";
 import { fetchSellerListings } from "@/lib/sellerListingsApi";
 import { BoostAudienceTargeting } from "@/components/boost/BoostAudienceTargeting";
 import type { GeoPlace } from "@/lib/geoPlaces";
+import { useScreenText } from "@/hooks/useScreenText";
 
 type Mode = "existing" | "new" | "video_only";
 const MAX_VIDEO_MS = 120_000;
@@ -57,6 +58,7 @@ const MAX_VIDEO_MS = 120_000;
 type ListingOption = { id: number; title: string; thumbnail?: string | null };
 
 export default function BoostVideoScreen({ productFirst = false }: { productFirst?: boolean } = {}) {
+  const tr = useScreenText();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { t } = useLanguage();
@@ -429,7 +431,7 @@ export default function BoostVideoScreen({ productFirst = false }: { productFirs
       const saved = await prepareDraft(token);
       Alert.alert(t("promoSaved"), `#${saved.boostId} · ${t(selectedPlan.days === 1 ? "videoDraft_day" : "videoDraft_week")}`, [
         { text: t("promoOpenDrafts"), onPress: () => router.push("/my-drafts" as any) },
-        { text: "OK" },
+        { text: tr("OK") },
       ]);
     } catch (e) {
       Alert.alert(t("promoFailed"), t("pvRetry"));
@@ -509,7 +511,7 @@ export default function BoostVideoScreen({ productFirst = false }: { productFirs
       }
       Alert.alert(t("videoDraft_success"), `${t("videoDraft_active")} #${activated.boostId}.`, [
         { text: t("boost_myCampaigns"), onPress: () => router.push("/my-boosts") },
-        { text: "OK" },
+        { text: tr("OK") },
       ]);
     } catch (e) {
       const record = await pendingActivation(AsyncStorage, user.id).catch(() => null);
@@ -524,7 +526,7 @@ export default function BoostVideoScreen({ productFirst = false }: { productFirs
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
       <View style={styles.header}>
-        <Pressable testID="auto-boost-video-8baf4a08"
+        <Pressable accessibilityRole="button" accessibilityLabel={tr("Back")} testID="auto-boost-video-8baf4a08"
           onPress={() => {
             if (purchaseBusy) return;
             if (!pending && step === "purchase") {
@@ -539,7 +541,7 @@ export default function BoostVideoScreen({ productFirst = false }: { productFirs
           <Feather name="arrow-left" size={20} color="#FFFFFF" />
         </Pressable>
         <Text style={styles.brand}>Flexa Market</Text>
-        <Pressable hitSlop={4} testID="auto-boost-video-d9c5e5db" style={styles.iconBtn} onPress={() => router.push("/my-listings" as any)}>
+        <Pressable accessibilityRole="button" accessibilityLabel={tr("Listings")} hitSlop={4} testID="auto-boost-video-d9c5e5db" style={styles.iconBtn} onPress={() => router.push("/my-listings" as any)}>
           <Feather name="home" size={18} color="#FFFFFF" />
         </Pressable>
       </View>

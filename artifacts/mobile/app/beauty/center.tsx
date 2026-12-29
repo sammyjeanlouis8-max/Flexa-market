@@ -28,6 +28,7 @@ import {
 } from "@/lib/beautyApi";
 import { beautyTheme as T } from "@/lib/beautyTheme";
 import { ModuleReviewBanner } from "@/components/ModuleReviewBanner";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const FOREST = "#146C43";
 const FOREST_DARK = "#0F5434";
@@ -128,6 +129,7 @@ const LINKS: Array<{
 ];
 
 export default function BeautyCenterScreen() {
+  const tr = useScreenText();
   const { t, tx } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
@@ -416,7 +418,7 @@ export default function BeautyCenterScreen() {
                       <Text style={styles.badge}>{beautyStatusLabel(a.status)}</Text>
                     </View>
                     <Text style={styles.muted}>
-                      {a.serviceNameSnapshot || "Service"} · {new Date(a.startsAt).toLocaleString()}
+                      {a.serviceNameSnapshot || tr("Service")} · {new Date(a.startsAt).toLocaleString()}
                     </Text>
                     {a.status === "pending_confirmation" ? (
                       <View style={styles.actions}>

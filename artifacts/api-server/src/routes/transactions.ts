@@ -1,5 +1,7 @@
+import { returnWindowOpen } from "../lib/orderReturnWindow";
+import { orderPayoutView } from "../lib/orderPayoutView";
 import { recordSellerSettlement } from "../lib/sellerSettlementLedger";
-import { hasSettlementHold, verifiedDeliveryWindow } from "../lib/settlementHold";
+import { financialHoldCondition, hasSettlementHold, verifiedDeliveryWindow } from "../lib/settlementHold";
 import { openSellerAlert } from "../lib/handoffJobs";
 import { contactOnlyError, hasContactOnlyListing } from "../lib/contactOnlyCheckout";
 import crypto from "node:crypto";
@@ -980,7 +982,14 @@ router.get("/orders/:id", requireAuth, async (req, res): Promise<void> => {
 
   // FM delivery: fetch linked delivery + driver info if it's an FM driver order
   const fmDelivery = await loadFmDelivery(orderId);
-  const hasHandoff=!!(await db.execute(sql`select 1 from market_handoffs where order_id=${orderId}`)).rows.length;
+  const [handoffRow]=(await db.execute(sql`select claim, final_at from market_handoffs where order_id=${orderId}`)).rows as { claim: string | null; final_at: Date | null }[];
+  const hasHandoff=!!handoffRow;
+
+  let payout;
+  if (isSeller && tx.sellerUserId === req.userId && !isBuyer) {
+    const holds = await db.execute(sql`SELECT 1 WHERE ${financialHoldCondition(tx)}`);
+    payout = orderPayoutView(tx, handoffRow?.claim ?? null, holds.rows.length > 0);
+  }
 
   res.json({
     hasHandoff,
@@ -1017,6 +1026,8 @@ router.get("/orders/:id", requireAuth, async (req, res): Promise<void> => {
     escrowReleased: tx.escrowReleased,
     escrowReleasedAt: tx.escrowReleasedAt,
     autoReleaseAt: ["delivered", "completed"].includes(tx.orderStatus) ? tx.autoReleaseAt : null,
+    // Seller only: status of the money, never a bank-deposit promise
+    payout,
     // Delivery type & buyer-proposed fee
     deliveryType: tx.deliveryType ?? "delivery",
     buyerProposedDeliveryFee: tx.buyerProposedDeliveryFee ?? null,
@@ -1034,6 +1045,7 @@ router.get("/orders/:id", requireAuth, async (req, res): Promise<void> => {
     isSeller,
     isBuyer,
     isAdminView: isAdminReq,
+    returnWindowOpen: isBuyer && returnWindowOpen(tx, handoffRow?.final_at != null),
     listingCity: listing.city ?? null,
     listing: { id: listing.id, title: listing.title, images: listing.images, country: listing.country },
     merchant: {

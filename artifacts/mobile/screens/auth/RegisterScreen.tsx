@@ -25,6 +25,7 @@ import {
   ISO_TO_COUNTRY,
   PHONE_COUNTRIES,
 } from "../../lib/phoneCountries";
+import { useScreenText } from "@/hooks/useScreenText";
 
 type RegisterScreenProps = {
   onSuccess: (token: string) => Promise<void> | void;
@@ -39,6 +40,7 @@ export default function RegisterScreen({
   onOpenWebsite,
   initialPromoCode = "",
 }: RegisterScreenProps) {
+  const tr = useScreenText();
   const router = useRouter();
   const { t } = useLanguage();
   const [name, setName] = useState("");
@@ -219,7 +221,7 @@ export default function RegisterScreen({
             testID="input-password"
             editable={!loading}
             right={
-              <Pressable onPress={() => setShowPassword((v) => !v)} hitSlop={8}>
+              <Pressable accessibilityRole="button" accessibilityLabel={tr("Show or hide")} onPress={() => setShowPassword((v) => !v)} hitSlop={8}>
                 <Feather
                   name={showPassword ? "eye-off" : "eye"}
                   size={18}
@@ -241,7 +243,7 @@ export default function RegisterScreen({
             testID="input-confirm-password"
             editable={!loading}
             right={
-              <Pressable onPress={() => setShowPassword((v) => !v)} hitSlop={8}>
+              <Pressable accessibilityRole="button" accessibilityLabel={tr("Show or hide")} onPress={() => setShowPassword((v) => !v)} hitSlop={8}>
                 <Feather
                   name={showPassword ? "eye-off" : "eye"}
                   size={18}

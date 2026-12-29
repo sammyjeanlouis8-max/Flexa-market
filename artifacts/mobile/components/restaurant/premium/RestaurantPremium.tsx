@@ -7,6 +7,7 @@ import { Image } from "expo-image";
 import React, { useEffect, useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
 import { C } from "@/lib/restaurantTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export type IconName = React.ComponentProps<typeof Ionicons>["name"];
 
@@ -98,9 +99,10 @@ export function PremiumHeader({
   onBack: () => void;
   right?: ReactNode;
 }) {
+  const tr = useScreenText();
   return (
     <View style={S.header}>
-      <Pressable accessibilityRole="button" onPress={onBack} style={S.touchTarget}>
+      <Pressable accessibilityLabel={tr("Back")} accessibilityRole="button" onPress={onBack} style={S.touchTarget}>
         <Ionicons name="arrow-back" size={23} color={C.white} />
       </Pressable>
       {logo}

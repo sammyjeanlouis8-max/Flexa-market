@@ -39,8 +39,10 @@ import {
 import { restaurantTheme as T } from "@/lib/restaurantTheme";
 import { CurrencyPriceField } from "@/components/CurrencySelector";
 import { defaultCurrencyForCountry } from "@/lib/flexaCurrency";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function OwnerDishesScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
@@ -177,7 +179,7 @@ export default function OwnerDishesScreen() {
         ],
       );
     } catch (e: any) {
-      setError(e?.message || "Could not create dish");
+      setError(e?.message || tr("Could not create dish"));
     } finally {
       setSaving(false);
     }
@@ -225,7 +227,7 @@ export default function OwnerDishesScreen() {
       setEditPhotos([]);
       await load();
     } catch (e: any) {
-      setError(e?.message || "Could not update dish");
+      setError(e?.message || tr("Could not update dish"));
     } finally {
       setSaving(false);
       setBusyId(null);
@@ -239,7 +241,7 @@ export default function OwnerDishesScreen() {
       await setDishAvailability(restaurantId, dish.id, !dish.defaultAvailable, { token });
       await load();
     } catch (e: any) {
-      setError(e?.message || "Could not update availability");
+      setError(e?.message || tr("Could not update availability"));
     } finally {
       setBusyId(null);
     }
@@ -250,9 +252,9 @@ export default function OwnerDishesScreen() {
       t("restaurant_deleteDish") || "Delete dish?",
       dish.name,
       [
-        { text: "Cancel", style: "cancel" },
+        { text: tr("Cancel"), style: "cancel" },
         {
-          text: "Delete",
+          text: tr("Delete"),
           style: "destructive",
           onPress: () => {
             void (async () => {
@@ -262,7 +264,7 @@ export default function OwnerDishesScreen() {
                 await deleteDishModel(restaurantId, dish.id, { token });
                 await load();
               } catch (e: any) {
-                setError(e?.message || "Could not delete dish");
+                setError(e?.message || tr("Could not delete dish"));
               } finally {
                 setBusyId(null);
               }
@@ -469,14 +471,14 @@ export default function OwnerDishesScreen() {
                   <TextInput
                     value={editName}
                     onChangeText={setEditName}
-                    placeholder="Name"
+                    placeholder={tr("Name")}
                     placeholderTextColor={T.muted}
                     style={styles.input}
                   />
                   <TextInput
                     value={editDescription}
                     onChangeText={setEditDescription}
-                    placeholder="Description"
+                    placeholder={tr("Description")}
                     placeholderTextColor={T.muted}
                     style={styles.input}
                     multiline

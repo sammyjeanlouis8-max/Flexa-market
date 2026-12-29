@@ -1,3 +1,8 @@
+import { Alert } from "@/lib/actionAlert";
+import { useScreenText } from "@/hooks/useScreenText";
+import { useAdminDialogs } from "./AdminDialogs";
+import { DriverApplicationDetails } from "./DriverApplicationDetails";
+import { applicantName, applicationCanBeDecided, applicationDocuments, boostStatus } from "@/lib/adminRows";
 import {AdminHandoffs} from "@/components/Handoff";
 import { CatalogReviewButton } from "@/components/admin/CatalogReview";
 import { MediaReviewButton } from "@/components/admin/MediaReview";
@@ -15,7 +20,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   ActivityIndicator,
   Image,
-  Alert,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -37,7 +41,7 @@ import { ModuleMetric } from "./ModuleMetric";
 import { Avatar, Field, ListingRecord, MoneyRecord, Status } from "./ControlRecords";
 import { SupportFilters, SupportTicketCard } from "./SupportInbox";
 import { RoleBadge, UserProfileSheet, staffScope } from "./UserProfileSheet";
-import { BarList, Person, PreviewRow, PrivateThumb, Thumb, TrendChart, usePhrase } from "./AdminPreview";
+import { BarList, Person, PreviewRow, Thumb, TrendChart, usePhrase } from "./AdminPreview";
 import { adminPhrase, countryName, humanize } from "@/lib/adminPhrases";
 import { amountText } from "@/lib/controlDesign";
 import { MORE_MODULES, adminPathAllowed } from "@/lib/adminModules";
@@ -185,6 +189,8 @@ function ScopedActionList({
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const tr = useScreenText();
+  const { confirm, askReason, closeReason, reasonSheet } = useAdminDialogs(!!busyId);
   const [userModeration, setUserModeration] = useState<{ id: number; name: string; action: "ban" | "restrict" } | null>(null);
   const [userModerationReason, setUserModerationReason] = useState("");
   const [userModerationDays, setUserModerationDays] = useState("7");
@@ -807,7 +813,7 @@ function ScopedActionList({
           }
           default:
             next = [];
-            
+
         }
         if (version !== revision.current) return;
         setPartialErrors(failed);
@@ -866,7 +872,7 @@ function ScopedActionList({
     if (focusId != null && kind !== "activity" && items.some((row) => Number(row.id) === focusId)) return items.filter((row) => Number(row.id) === focusId);
     const q = listQuery.trim().toLowerCase();
     const matches=supportList&&supportFilter!=="all"?items.filter(row=>row.status===supportFilter):kind==="listings"&&filter!=="all"?items.filter(row=>row.moderationStatus===filter):
-      (kind==="boosts"||kind==="promo-videos")&&filter!=="all"?items.filter(row=>String(row.status||row.reviewStatus)==filter):items;
+      (kind==="boosts"||kind==="promo-videos")&&filter!=="all"?items.filter(row=>boostStatus(row)===filter):items;
     if(!q)return matches;
     return matches.filter((row) => JSON.stringify(row).toLowerCase().includes(q));
   }, [items, kind, filter, listKinds, listQuery, focusId, supportList, supportFilter]);
@@ -905,10 +911,10 @@ function ScopedActionList({
     async (
       key: string,
       path: string,
-      opts: { method?: string; body?: unknown; confirm?: string } = {},
+      opts: { method?: string; body?: Record<string, unknown>; confirm?: string; reasonKey?: string } = {},
     ) => {
       if (!token) return;
-      const go = async () => {
+      const go = async (body = opts.body) => {
         if (actionPending.current) return;
         actionPending.current = true;
         setBusyId(key);
@@ -916,9 +922,10 @@ function ScopedActionList({
           const result = await apiRequest(path, {
             token,
             method: opts.method || "POST",
-            body: opts.body,
+            body,
           });
           setSelected(null);
+          closeReason();
           if (key.startsWith("user-moderation-")) setUserModeration(null);
           if (key.startsWith("payment-")) {
             setReview(null);
@@ -926,30 +933,35 @@ function ScopedActionList({
           }
           await load("refresh");
           if (key === "bulk-mod") {
-            const summary = moderationSummary(result, (opts.body as { ids: number[] }).ids.length);
+            const summary = moderationSummary(result, (body as { ids: number[] }).ids.length);
             Alert.alert(summary.title, summary.message);
           } else {
-            Alert.alert(adminPhrase(lang, "Saved"), adminPhrase(lang, "Action completed."));
+            Alert.alert(tr("Saved"), tr("Action completed."));
           }
         } catch (e) {
-          Alert.alert(adminPhrase(lang, "Action failed"), e instanceof Error ? e.message : adminPhrase(lang, "Try again"));
+          Alert.alert(tr("Action failed"), e instanceof Error ? e.message : tr("Try again"));
         } finally {
           actionPending.current = false;
           setBusyId(null);
         }
       };
-      if (opts.confirm) {
-        Alert.alert(adminPhrase(lang, "Confirm"), opts.confirm, [
-          { text: adminPhrase(lang, "Cancel"), style: "cancel" },
-          { text: adminPhrase(lang, "Continue"), style: "destructive", onPress: () => void go() },
-        ]);
+      if (opts.reasonKey) {
+        const key = opts.reasonKey;
+        const open = () => askReason(opts.confirm ?? tr("Reason"), (text) => void go({ ...opts.body, [key]: text }));
+        // iOS cannot present a second modal while the record sheet is open or closing.
+        if (selected == null) open();
+        else {
+          setSelected(null);
+          setTimeout(open, 500);
+        }
+      } else if (opts.confirm) {
+        confirm(opts.confirm, () => void go());
       } else {
         await go();
       }
     },
-    [token, load, lang],
+    [token, load, tr, confirm, askReason, closeReason, selected],
   );
-
   function runSearch() {
     const q = searchQ.trim();
     if (!token || q.length < 2 || busyId === "search") return;
@@ -1016,7 +1028,7 @@ function ScopedActionList({
         {eligible && review?.status === "requested" && <ActionChip label={forceCopy[7]} tone="ok" disabled={busyId === `del-${d.id}`}
           onPress={() => void runAction(`del-${d.id}`, `/admin/deliveries/${d.id}/force-complete`, {method:"POST",body:{},confirm:`${forceCopy[7]} #${d.id}?`})}/>}
         {["waiting","driver_assigned"].includes(d.status) && <ActionChip label={lang==="ht"?"Anile":lang==="fr"?"Annuler":lang==="es"?"Cancelar":"Cancel"} tone="danger" disabled={busyId === `del-${d.id}`}
-          onPress={() => void runAction(`del-${d.id}`, `/admin/deliveries/${d.id}/cancel`, {method:"POST",body:{reason:"Cancelled from native Flexa Control"},confirm:ask("Cancel", `${ph("Delivery")} #${d.id}`)})}/>}
+          onPress={() => void runAction(`del-${d.id}`, `/admin/deliveries/${d.id}/cancel`, {method:"POST",reasonKey:"reason",confirm:ask("Cancel", `${ph("Delivery")} #${d.id}`)})}/>}
       </View>}
     </>;
   }
@@ -1277,8 +1289,8 @@ function ScopedActionList({
                                   method: "PATCH",
                                   body: {
                                     verificationStatus: "rejected",
-                                    rejectionReason: "Failed verification review",
                                   },
+                                  reasonKey: "rejectionReason",
                                   confirm: ask("Reject", w.name),
                                 })
                               }
@@ -1417,13 +1429,8 @@ function ScopedActionList({
                           onPress={() =>
                             void runAction(`v-${kind}-${it.id}`, decidePath, {
                               method: kind === "restaurants" ? "PATCH" : "POST",
-                              body:
-                                kind === "restaurants"
-                                  ? { decision: "rejected", note: "Rejected from native Flexa Control" }
-                                  : {
-                                      decision: "reject",
-                                      reason: "Rejected from native Flexa Control",
-                                    },
+                              body: {decision: kind === "restaurants" ? "rejected" : "reject"},
+                              reasonKey: kind === "restaurants" ? "note" : "reason",
                               confirm: ask("Reject", title),
                             })
                           }
@@ -1558,7 +1565,7 @@ function ScopedActionList({
                       onPress={() =>
                         void runAction(`l-sus-${l.id}`, `/admin/moderation/${l.id}/suspend`, {
                           method: "POST",
-                          body: { reason: "Suspended from native Flexa Control" },
+                          reasonKey: "reason",
                           confirm: ask(t("admin_listings_suspend") || "Suspend", l.title || `#${l.id}`),
                         })
                       }
@@ -1667,7 +1674,7 @@ function ScopedActionList({
                         onPress={() =>
                           void runAction(`m-sus-${id}`, `/admin/moderation/${id}/suspend`, {
                             method: "POST",
-                            body: { reason: "Suspended from native Flexa Control" },
+                            reasonKey: "reason",
                             confirm: ask(t("admin_listings_suspend") || "Suspend", m.title || `#${id}`),
                           })
                         }
@@ -1846,7 +1853,7 @@ function ScopedActionList({
                       <Text style={styles.meta}>
                         #{b.id} · {formatWhen(b.createdAt)}{b.price != null ? ` · ${amountText(b.price, "USD")}` : ""}
                       </Text>
-                      <Status value={b.status || b.paymentStatus || "pending"} />
+                      <Status value={boostStatus(b) || "—"} />
                     </View>
                   </View>
                   {b.paymentStatus === "pending_review" && <View style={styles.actions}>
@@ -1854,7 +1861,7 @@ function ScopedActionList({
                       label={ui.tr("approve")}
                       tone="ok"
                       disabled={!isAdmin || busyId === `b-${b.id}`}
-                      onPress={() => void runAction(`b-${b.id}`, `/admin/boosts/${b.id}/approve`)}
+                      onPress={() => void runAction(`b-${b.id}`, `/admin/boosts/${b.id}/approve`, {confirm: ask("Approve", "#"+b.id)})}
                     />
                     <ActionChip
                       label={ui.tr("reject")}
@@ -1862,7 +1869,7 @@ function ScopedActionList({
                       disabled={!isAdmin || busyId === `b-${b.id}`}
                       onPress={() =>
                         void runAction(`b-${b.id}`, `/admin/boosts/${b.id}/reject`, {
-                          body: { reason: "Rejected from native Flexa Control" },
+                          reasonKey: "reason",
                         })
                       }
                     />
@@ -1891,7 +1898,7 @@ function ScopedActionList({
                     <Person name={v.sellerName} avatar={v.sellerAvatar} />
                     <View style={styles.record}>
                       <Text style={[styles.meta, { flex: 1 }]}>{v.listingCountry || v.country || "—"} · #{id}</Text>
-                      <Status value={v.status || v.paymentStatus || "pending"} />
+                      <Status value={boostStatus(v) || "—"} />
                     </View>
                     <AdminPromoVideoThumbRow
                       boostId={Number(id)}
@@ -1938,7 +1945,7 @@ function ScopedActionList({
                         disabled={!id || busyId === `v-${id}` || !isAdmin}
                         onPress={() =>
                           void runAction(`v-${id}`, `/admin/boosts/${id}/reject`, {
-                            body: { reason: "Rejected from native Flexa Control" },
+                            reasonKey: "reason",
                             confirm: t("admin_promo_rejectConfirm") || "Reject this promotional campaign?",
                           })
                         }
@@ -2044,7 +2051,7 @@ function ScopedActionList({
                       onPress={() =>
                         void runAction(`loan-${loan.id}`, `/admin/loans/${loan.id}`, {
                           method: "PATCH",
-                          body: { status: "rejected", reviewerNote: "Rejected from native Flexa Control" },
+                          body: { status: "rejected", }, reasonKey: "reviewerNote",
                           confirm: `Reject loan #${loan.id}?`,
                         })
                       }
@@ -2089,7 +2096,7 @@ function ScopedActionList({
                         disabled={!isAdmin || busyId === `fc-${u.userId ?? u.id}`}
                         onPress={() =>
                           void runAction(`fc-${u.userId ?? u.id}`, "/admin/flex-card/block", {
-                            body: { userId: u.userId ?? u.id, reason: "Blocked from native Flexa Control" },
+                            body: { userId: u.userId ?? u.id }, reasonKey: "reason",
                             confirm: `Block Flex Card for ${u.email || u.name}?`,
                           })
                         }
@@ -2140,16 +2147,11 @@ function ScopedActionList({
 
           {kind === "driver-applications"
             ? visibleItems.map((app) => {
-                const name = [app.firstName, app.lastName].filter(Boolean).join(" ") || app.userName || app.userEmail || `#${app.id}`;
+                const name = applicantName(app);
                 const vehicle = [humanize(app.vehicleType), app.vehicleBrand, app.vehicleModel, app.vehicleYear, app.licensePlateNumber].filter(Boolean).join(" · ");
-                const docs = ([
-                  ["Identity document", app.photoNationalId], ["Selfie", app.selfiePhotoUrl || app.facePhotoFront || app.photoFront],
-                  ["Selfie", app.facePhotoHoldingId || app.photoIdSelfie], ["License", app.photoLicenseFront], ["License", app.photoLicenseBack],
-                  ["Registration", app.photoVehicleRegistration], ["Insurance", app.photoVehicleInsurance],
-                  ["Vehicle", app.photoVehicleFront], ["Vehicle", app.photoVehicleSide], ["Vehicle", app.photoVehicleBack], ["Plate", app.photoLicensePlate],
-                ] as [string, string | null][]).filter(([, uri]) => !!uri);
+                const docs = applicationDocuments(app);
                 const open = selected === app.id;
-                const pending = !["approved", "rejected", "draft"].includes(app.status);
+                const pending = isAdmin && applicationCanBeDecided(app);
                 return (
                 <View key={app.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
                   <PreviewRow media={<Avatar name={name} uri={app.userAvatar} size={48} />} title={name}
@@ -2162,20 +2164,16 @@ function ScopedActionList({
                     <Text style={{ flex: 1, color: ui.green, fontWeight: "700" }}>{ph("Documents")} · {docs.length}</Text>
                     <Feather name={open ? "chevron-up" : "chevron-down"} size={18} color={ui.green} />
                   </Pressable>}
-                  {open && <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
-                    {docs.map(([label, uri], i) => <View key={i} style={{ width: 84, gap: 4 }}>
-                      <PrivateThumb uri={uri!} size={84} />
-                      <Text style={[styles.meta, { fontSize: 11, lineHeight: 14 }]} numberOfLines={2}>{ph(label)}</Text>
-                    </View>)}
-                  </View>}
-                  {pending && <TextInput style={styles.input} value={rejectNotes[`drv-${app.id}`] ?? ""} maxLength={450}
+                  {open && <DriverApplicationDetails application={app} />}
+                  {!docs.length && <Text style={styles.meta}>{tr("No document was sent with this application.")}</Text>}
+                  {pending && (open || !docs.length) && <TextInput style={styles.input} value={rejectNotes[`drv-${app.id}`] ?? ""} maxLength={450}
                     onChangeText={(value) => setRejectNotes((prev) => ({ ...prev, [`drv-${app.id}`]: value }))}
                     placeholder={ph("Rejection reason")} placeholderTextColor={surface.muted} accessibilityLabel={ph("Rejection reason")} />}
-                  {pending && <View style={styles.actions}>
+                  {pending && (open || !docs.length) && <View style={styles.actions}>
                     <ActionChip
                       label="Approve"
                       tone="ok"
-                      disabled={!isAdmin || busyId === `drv-${app.id}`}
+                      disabled={!open || !docs.length || !!busyId}
                       onPress={() =>
                         void runAction(`drv-${app.id}`, `/admin/delivery/applications/${app.id}/approve`, {
                           method: "PATCH",
@@ -2230,7 +2228,7 @@ function ScopedActionList({
                       onPress={() =>
                         void runAction(`agt-${app.id}`, `/admin/agents/${app.id}/reject`, {
                           method: "PATCH",
-                          body: { reason: "Rejected from native Flexa Control" },
+                          reasonKey: "reason",
                           confirm: `Reject agent #${app.id}?`,
                         })
                       }
@@ -2940,9 +2938,7 @@ function ScopedActionList({
                       onPress={() =>
                         void runAction(`rep-${r.id}`, `/admin/reports/${r.id}/decision`, {
                           body: {
-                            decision: "dismiss",
-                            resolution: "Dismissed from native Flexa Control",
-                          },
+                            decision: "dismiss", }, reasonKey: "resolution",
                           confirm: ask("Dismiss", `#${r.id}`),
                         })
                       }
@@ -2954,9 +2950,7 @@ function ScopedActionList({
                       onPress={() =>
                         void runAction(`rep-${r.id}`, `/admin/reports/${r.id}/decision`, {
                           body: {
-                            decision: "resolve",
-                            resolution: "Resolved from native Flexa Control",
-                          },
+                            decision: "resolve", }, reasonKey: "resolution",
                           confirm: ask("Resolve", `#${r.id}`),
                         })
                       }
@@ -2982,9 +2976,7 @@ function ScopedActionList({
                         onPress={() =>
                           void runAction(`apl-${a.id}`, `/admin/appeals/${a.id}/decision`, {
                             body: {
-                              decision: "overturn",
-                              decisionReason: "Overturned from native Flexa Control",
-                            },
+                              decision: "overturn", }, reasonKey: "decisionReason",
                             confirm: ask("Overturn", `#${a.id}`),
                           })
                         }
@@ -2996,9 +2988,7 @@ function ScopedActionList({
                         onPress={() =>
                           void runAction(`apl-${a.id}`, `/admin/appeals/${a.id}/decision`, {
                             body: {
-                              decision: "uphold",
-                              decisionReason: "Upheld from native Flexa Control",
-                            },
+                              decision: "uphold", }, reasonKey: "decisionReason",
                             confirm: ask("Uphold", `#${a.id}`),
                           })
                         }
@@ -3319,6 +3309,7 @@ function ScopedActionList({
           ) : null}
         </ScrollView>
       )}
+      {reasonSheet}
       {userModeration && <ControlSheet title={moderationUi[userModeration.action === "ban" ? 0 : 1]} close={() => { if (!busyId) setUserModeration(null); }}>
         <Text style={styles.rowTitle}>{userModeration.name}</Text>
         <Text style={styles.meta}>{moderationUi[2]}</Text>

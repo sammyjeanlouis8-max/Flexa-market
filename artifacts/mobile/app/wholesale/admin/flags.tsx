@@ -7,8 +7,10 @@ import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { fetchAdminFlags, type WholesaleProduct } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function AdminFlaggedProductsScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token } = useAuth();
   const { country } = useLocalSearchParams<{ country?: string }>();
@@ -52,15 +54,14 @@ export default function AdminFlaggedProductsScreen() {
         ) : error ? (
           <Pressable onPress={() => retry()} style={styles.row}><Text style={styles.error}>{error} · {t("wholesale_retry")}</Text></Pressable>
         ) : rows.length === 0 ? (
-          <Text style={styles.empty}>No integrity flags.</Text>
+          <Text style={styles.empty}>{tr("No integrity flags.")}</Text>
         ) : (
           <View style={styles.list}>
             {rows.map((p) => (
               <Pressable testID="auto-flags-84b8b607" key={p.id} style={styles.row} onPress={() => router.push(`/wholesale/products/${p.id}`)}>
                 <Text style={styles.title}>{p.title}</Text>
                 <Text style={styles.meta}>
-                  {(p.images?.length || 0) < 1 ? "Missing photo · " : ""}
-                  {!p.warehouseId ? "Missing warehouse" : `Warehouse #${p.warehouseId}`}
+                  {[(p.images?.length || 0) < 1 && tr("No photo"), p.warehouseId ? `${tr("Depot")} #${p.warehouseId}` : tr("No depot")].filter(Boolean).join(" · ")}
                 </Text>
               </Pressable>
             ))}

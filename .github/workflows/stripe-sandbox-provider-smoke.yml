@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - fix/marketplace-payment-safety-20261229
+      - fix/native-gaps-20261229
     paths:
       - .github/workflows/stripe-sandbox-provider-smoke.yml
       - artifacts/api-server/src/tests/sellerRecoverySandbox.test.ts
@@ -17,7 +18,13 @@ concurrency:
 
 jobs:
   sandbox-provider:
-    if: github.ref == 'refs/heads/fix/marketplace-payment-safety-20261229'
+    # PR 937 is limited to the reviewed non-forced update from its verified head.
+    if: >-
+      github.ref == 'refs/heads/fix/marketplace-payment-safety-20261229' ||
+      (github.repository == 'sammyjeanlouis8-max/Flexa-market' &&
+       github.ref == 'refs/heads/fix/native-gaps-20261229' &&
+       github.event.forced == false &&
+       github.event.before == '62005ed730494bc2fec388cc421dcbc3f4bd8db1')
     runs-on: ubuntu-latest
     timeout-minutes: 18
     environment: stripe-sandbox-qa
@@ -195,7 +202,13 @@ jobs:
 
   sandbox-recovery:
     name: Sandbox recovery with disposable PostgreSQL
-    if: github.ref == 'refs/heads/fix/marketplace-payment-safety-20261229'
+    # PR 937 is limited to the reviewed non-forced update from its verified head.
+    if: >-
+      github.ref == 'refs/heads/fix/marketplace-payment-safety-20261229' ||
+      (github.repository == 'sammyjeanlouis8-max/Flexa-market' &&
+       github.ref == 'refs/heads/fix/native-gaps-20261229' &&
+       github.event.forced == false &&
+       github.event.before == '62005ed730494bc2fec388cc421dcbc3f4bd8db1')
     environment: stripe-sandbox-qa
     runs-on: ubuntu-latest
     timeout-minutes: 25

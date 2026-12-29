@@ -12,6 +12,7 @@ import { useLanguage } from "@/context/LanguageContext";
 import { getRestaurantCart, orderableLines } from "@/lib/restaurantCart";
 import { fetchUnreadCount } from "@/lib/notificationsApi";
 import { RESTAURANT_COLORS, restaurantTheme as T } from "@/lib/restaurantTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 type Tab = {
   key: string;
@@ -94,6 +95,7 @@ export function RestaurantShell({
   /** Content rendered inside the green header below the brand row (e.g. home search). */
   headerExtra?: ReactNode;
 }) {
+  const tr = useScreenText();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const pathname = usePathname();
@@ -165,7 +167,7 @@ export function RestaurantShell({
               hitSlop={6}
               onPress={() => router.push("/restaurant")}
               style={styles.iconBtn}
-              accessibilityLabel="Back to restaurant home"
+              accessibilityLabel={tr("Back to restaurant home")}
               testID="restaurant-back"
             >
               <Feather name="arrow-left" size={18} color={T.white} />

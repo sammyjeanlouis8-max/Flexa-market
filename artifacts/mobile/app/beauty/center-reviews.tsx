@@ -25,6 +25,7 @@ import {
 } from "@/lib/beautyApi";
 import { reportContent } from "@/lib/engagementApi";
 import { beautyTheme as T } from "@/lib/beautyTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const FOREST = "#146C43";
 const FOREST_DARK = "#0F5434";
@@ -39,6 +40,7 @@ type ReviewRow = {
 };
 
 export default function BeautyCenterReviewsScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
@@ -217,7 +219,7 @@ export default function BeautyCenterReviewsScreen() {
                                 .catch((e: unknown) =>
                                   Alert.alert(
                                     t("beauty_reportFailed") || "Report failed",
-                                    e instanceof Error ? e.message : "Try again",
+                                    e instanceof Error ? e.message : tr("Try again"),
                                   ),
                                 ),
                           },

@@ -1,3 +1,9 @@
+import { Alert } from "@/lib/actionAlert";
+import { useAdminDialogs } from "@/components/admin/AdminDialogs";
+import { useScreenText } from "@/hooks/useScreenText";
+import { boostStatus, canBeDecided } from "@/lib/adminRows";
+import { reasonReady } from "@/lib/adminReason";
+import { controlLabel } from "@/lib/controlDesign";
 import { useControlUI } from "@/components/admin/ControlUI";
 import { Person } from "@/components/admin/AdminPreview";
 import { useAdminControl } from "@/context/AdminControlContext";
@@ -12,7 +18,6 @@ import { useRouter, useLocalSearchParams } from "expo-router";
 import React, { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -67,7 +72,10 @@ export default function AdminSignalementsScreen(){
 }
 function ReportInbox() {
   const styles=useStyles();
-  const { t } = useLanguage();
+  const palette=useControlUI();
+  const { t, lang } = useLanguage();
+  const { confirm } = useAdminDialogs();
+  const tr = useScreenText();
   const { token } = useAuth();
   const router = useRouter();
   const [query,setQuery]=useState("");
@@ -121,18 +129,16 @@ function ReportInbox() {
 
       const reportsRaw = Array.isArray(reportsRes) ? reportsRes : reportsRes?.reports ?? [];
       const openReports = reportsRaw.filter((r: any) => {
-        const s = String(r.status || "pending").toLowerCase();
-        return s === "pending" || s === "open" || s === "reviewing";
+        // The server only accepts a decision on a pending report.
+        return canBeDecided(r);
       });
       const reports: SignalItem[] = openReports.map((r: any) => ({
         id: Number(r.id),
         kind: "report" as const,
         title:
           r.targetName ? String(r.targetName) : r.targetType === "listing"
-            ? `Report · listing #${r.targetId}`
-            : r.targetType === "user"
-              ? `Report · user #${r.targetId}`
-              : `Report · ${r.targetType || "item"} #${r.targetId}`,
+            ? `${controlLabel(lang, "target_listing")} #${r.targetId}`
+            : `${controlLabel(lang, "target_" + r.targetType, r.targetType || "—")} #${r.targetId}`,
         reason: String(r.reason || ""),
         status: String(r.status || "pending"),
         targetType: String(r.targetType || ""),
@@ -150,8 +156,8 @@ function ReportInbox() {
         id: Number(b.id),
         kind: "boost" as const,
         title: String(b.title || b.listingTitle || `Boost #${b.id}`),
-        reason: String(b.rejectionReason || b.plan || "Boost pending review"),
-        status: String(b.status || b.paymentStatus || "pending"),
+        reason: String(b.rejectionReason || controlLabel(lang, "pending_review")),
+        status: boostStatus(b),
         thumbnail: b.posterUrl || b.thumbnail || b.listingImage || null,
         personName: b.sellerName ?? null,
         personAvatar: b.sellerAvatar ?? null,
@@ -187,7 +193,7 @@ function ReportInbox() {
       setItems([]);
       setSelected(null);
     }
-  }, [token,t,isAdmin,isModerator,phase,allowed,effectiveCountry]);
+  }, [token,t,lang,isAdmin,isModerator,phase,allowed,effectiveCountry]);
 
   useFocusEffect(
     useCallback(() => {
@@ -252,7 +258,7 @@ function ReportInbox() {
       }
       await load();
     } catch (e: any) {
-      Alert.alert(tx(t, "common_error", "Error"), e?.message || "Failed");
+      Alert.alert(tx(t, "common_error", "Error"), e?.message || tr("Action failed"));
     } finally {
       setBusy(false);
     }
@@ -260,9 +266,8 @@ function ReportInbox() {
 
   async function runRefuse() {
     if (!token || !active) return;
-    const note =
-      refuseNote.trim() ||
-      tx(t, "admin_signal_refuseDefault", "Refused by moderator after review");
+    const note = refuseNote.trim();
+    if (!reasonReady(note)) return;
     setBusy(true);
     try {
       if (active.kind === "listing") {
@@ -289,7 +294,7 @@ function ReportInbox() {
       setRefuseNote("");
       await load();
     } catch (e: any) {
-      Alert.alert(tx(t, "common_error", "Error"), e?.message || "Failed");
+      Alert.alert(tx(t, "common_error", "Error"), e?.message || tr("Action failed"));
     } finally {
       setBusy(false);
     }
@@ -348,7 +353,7 @@ function ReportInbox() {
                 );
                 await load();
               } catch (e: any) {
-                Alert.alert(tx(t, "common_error", "Error"), e?.message || "Failed");
+                Alert.alert(tx(t, "common_error", "Error"), e?.message || tr("Action failed"));
               } finally {
                 setBusy(false);
               }
@@ -375,8 +380,8 @@ function ReportInbox() {
     return (
       <FlexaControlShell activeTab="more">
         <View style={{ padding: 20, gap: 8 }}>
-          <Text style={{ fontSize: 20, fontWeight: "900", color: "#0F172A" }}>Access denied</Text>
-          <Text style={{ color: "#475569", lineHeight: 20 }}>Signalements are available to moderators and admins.</Text>
+          <Text style={{ fontSize: 20, fontWeight: "900", color: "#0F172A" }}>{tr("Access denied")}</Text>
+          <Text style={{ color: "#475569", lineHeight: 20 }}>{tr("Admin or moderator role required.")}</Text>
         </View>
       </FlexaControlShell>
     );
@@ -394,7 +399,7 @@ function ReportInbox() {
           </View>
         </View>
 
-        <View style={{paddingHorizontal:16}}><SearchField value={query} onChange={v=>{setQuery(v);setRefuseNote("");}} placeholder={tx(t,"common_search","Search")}/></View>
+        <View style={{paddingHorizontal:16}}><SearchField value={query} onChange={v=>{setQuery(v);setRefuseNote("");}} placeholder={tr("Search")}/></View>
         <View style={styles.tabs}>
           {tabs.map((tabDef) => {
             const on = tab === tabDef.id;
@@ -535,11 +540,7 @@ function ReportInbox() {
                     <TextInput
                       value={refuseNote}
                       onChangeText={setRefuseNote}
-                      placeholder={tx(
-                        t,
-                        "admin_signal_refusePlaceholder",
-                        "Note de refus (optionnel)",
-                      )}
+                      placeholder={tr("Reason, required to refuse")}
                       placeholderTextColor="#94A3B8"
                       style={styles.note}
                       multiline
@@ -551,7 +552,7 @@ function ReportInbox() {
                         testID="admin-signal-approve"
                         style={[styles.btn, styles.btnApprove, busy && { opacity: 0.6 }]}
                         disabled={busy}
-                        onPress={() => void runApprove()}
+                        onPress={() => confirm(tr("{0} · {1}?", tx(t, "admin_signal_approve", "Approve"), active.title), () => void runApprove())}
                       >
                         {busy ? (
                           <ActivityIndicator color="#fff" />
@@ -563,11 +564,11 @@ function ReportInbox() {
                       </Pressable>
                       <Pressable
                         testID="admin-signal-refuse"
-                        style={[styles.btn, styles.btnRefuse, busy && { opacity: 0.6 }]}
-                        disabled={busy}
-                        onPress={() => void runRefuse()}
+                        style={[styles.btn, styles.btnRefuse, (busy || !reasonReady(refuseNote)) && { opacity: 0.5 }]}
+                        disabled={busy || !reasonReady(refuseNote)}
+                        onPress={() => confirm(tr("{0} · {1}?", tx(t, "admin_signal_refuse", "Refuse"), active.title), () => void runRefuse())}
                       >
-                        <Text style={[styles.btnText,{color:DANGER}]}>
+                        <Text style={[styles.btnText,{color:palette.danger}]}>
                           {tx(t, "admin_signal_refuse", "Refuser")}
                         </Text>
                       </Pressable>

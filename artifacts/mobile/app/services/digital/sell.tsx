@@ -30,10 +30,12 @@ import {
 } from "@/lib/digitalServicesApi";
 import { servicesTheme as T } from "@/lib/servicesTheme";
 import { SERVICES_DIGITAL_CATEGORIES } from "@/lib/servicesCategoriesCatalog";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const DRAFT_KEY = "flexa_digital_gig_draft_v1";
 
 export default function DigitalServiceSellScreen() {
+  const tr = useScreenText();
   const { t, lang } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
@@ -123,7 +125,7 @@ export default function DigitalServiceSellScreen() {
         setDraftReady(true);
       })
       .catch((e: any) => {
-        if (!cancelled) setError(e?.message || "Could not load gig");
+        if (!cancelled) setError(e?.message || tr("Could not load gig"));
       })
       .finally(() => {
         if (!cancelled) setLoadingEdit(false);
@@ -225,7 +227,7 @@ export default function DigitalServiceSellScreen() {
                       "AI suggestions filled empty fields only. Review before saving.",
                   );
                 } catch (err: any) {
-                  setError(err?.message || "AI assist unavailable — continue manually.");
+                  setError(err?.message || tr("AI assist unavailable — continue manually."));
                 } finally {
                   setAiLoading(false);
                 }
@@ -385,7 +387,7 @@ export default function DigitalServiceSellScreen() {
                         [
                           {
                             tier: "basic",
-                            title: "Basic",
+                            title: tr("Basic"),
                             price: priceNum,
                             deliveryDays: daysNum,
                             revisions: revNum,
@@ -393,7 +395,7 @@ export default function DigitalServiceSellScreen() {
                           },
                           {
                             tier: "standard",
-                            title: "Standard",
+                            title: tr("Standard"),
                             price: Math.round(priceNum * 1.6 * 100) / 100,
                             deliveryDays: Math.max(1, daysNum - 1),
                             revisions: revNum + 1,
@@ -401,7 +403,7 @@ export default function DigitalServiceSellScreen() {
                           },
                           {
                             tier: "premium",
-                            title: "Premium",
+                            title: tr("Premium"),
                             price: Math.round(priceNum * 2.4 * 100) / 100,
                             deliveryDays: Math.max(1, daysNum - 2),
                             revisions: -1,
@@ -439,7 +441,7 @@ export default function DigitalServiceSellScreen() {
                     );
                     if (id) router.replace(`/services/digital/${id}` as any);
                   } catch (err: any) {
-                    setError(err?.message || (isEdit ? "Could not update listing" : "Could not create listing"));
+                    setError(err?.message || (isEdit ? tr("Could not update listing") : tr("Could not create listing")));
                   } finally {
                     setSaving(false);
                   }

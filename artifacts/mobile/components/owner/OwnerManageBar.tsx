@@ -5,6 +5,7 @@
 import React from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { useLanguage } from "@/context/LanguageContext";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export type OwnerManageAction =
   | "add"
@@ -71,6 +72,7 @@ export function OwnerManageBar({
   accent = "#146C43",
   danger = "#B91C1C",
 }: Props) {
+  const tr = useScreenText();
   const { t } = useLanguage();
   if (!actions.length) return null;
 
@@ -78,7 +80,7 @@ export function OwnerManageBar({
     if (override) return override;
     const translated = t(I18N_KEYS[key]);
     if (translated && translated !== I18N_KEYS[key]) return translated;
-    return FALLBACK_LABELS[key];
+    return tr(FALLBACK_LABELS[key]);
   };
 
   return (

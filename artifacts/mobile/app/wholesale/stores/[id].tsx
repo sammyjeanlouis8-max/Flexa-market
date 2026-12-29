@@ -30,10 +30,12 @@ import {
   type WholesaleWarehouse,
 } from "@/lib/wholesaleApi";
 import { WHOLESALE_COLORS, wholesaleTheme as T } from "@/lib/wholesaleTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 type ProfileTab = "products" | "about" | "reviews" | "warehouses";
 
 export default function WholesaleStoreScreen() {
+  const tr = useScreenText();
   const { id } = useLocalSearchParams<{ id: string }>();
   const sellerId = Number(id);
   const { token, user } = useAuth();
@@ -69,7 +71,7 @@ export default function WholesaleStoreScreen() {
     || warehouses.find((w) => w.coverImageUrl)?.coverImageUrl
     || null;
   const logoUrl = settings.logoUrl || sellerAvatar || null;
-  const businessName = profile?.businessName || sellerName || "Wholesale store";
+  const businessName = profile?.businessName || sellerName || tr("Wholesale store");
   const primaryWarehouse = warehouses[0] || null;
   const city = primaryWarehouse?.city || null;
   const verified = warehouses.some((w) => w.verificationStatus === "verified");
@@ -158,7 +160,7 @@ export default function WholesaleStoreScreen() {
       );
       router.push(`/chat/${conv.id}` as any);
     } catch (e: any) {
-      Alert.alert("Error", e?.message || "Could not start chat");
+      Alert.alert(tr("Error"), e?.message || tr("Could not start chat"));
     } finally {
       setBusy(false);
     }
@@ -178,7 +180,7 @@ export default function WholesaleStoreScreen() {
       );
       router.push(`/chat/${result.conversationId}` as any);
     } catch (e: any) {
-      Alert.alert("Error", e?.message || "Could not request quote");
+      Alert.alert(tr("Error"), e?.message || tr("Could not request quote"));
     } finally {
       setBusy(false);
     }
@@ -307,10 +309,10 @@ export default function WholesaleStoreScreen() {
                       {t("wholesale_requestQuote") || "Request a quote"}
                     </Text>
                   </Pressable>
-                  <Pressable hitSlop={6} style={styles.iconAction} onPress={() => requireAuth() && router.push("/wholesale/favorites")} testID="wholesale-store-favorite">
+                  <Pressable accessibilityRole="button" accessibilityLabel={tr("Save to favorites")} hitSlop={6} style={styles.iconAction} onPress={() => requireAuth() && router.push("/wholesale/favorites")} testID="wholesale-store-favorite">
                     <Feather name="heart" size={16} color={WHOLESALE_COLORS.primary} />
                   </Pressable>
-                  <Pressable hitSlop={6} style={styles.iconAction} onPress={() => void onShare()} testID="wholesale-store-share">
+                  <Pressable accessibilityRole="button" accessibilityLabel={tr("Share")} hitSlop={6} style={styles.iconAction} onPress={() => void onShare()} testID="wholesale-store-share">
                     <Feather name="share-2" size={16} color={WHOLESALE_COLORS.primary} />
                   </Pressable>
                 </View>
@@ -323,10 +325,10 @@ export default function WholesaleStoreScreen() {
                     style={styles.safetyBtn}
                     onPress={() => {
                       if (!requireAuth()) return;
-                      Alert.alert("Report supplier", "Report this wholesale store to Flexa moderation?", [
-                        { text: "Cancel", style: "cancel" },
+                      Alert.alert(tr("Report supplier"), tr("Report this wholesale store to Flexa moderation?"), [
+                        { text: tr("Cancel"), style: "cancel" },
                         {
-                          text: "Report",
+                          text: tr("Report"),
                           style: "destructive",
                           onPress: () =>
                             void reportContent(
@@ -337,37 +339,37 @@ export default function WholesaleStoreScreen() {
                               },
                               token!,
                             )
-                              .then(() => Alert.alert("Reported", "Thanks — our team will review this supplier."))
+                              .then(() => Alert.alert(tr("Reported"), tr("Thanks — our team will review this supplier.")))
                               .catch((e: unknown) =>
-                                Alert.alert("Report failed", e instanceof Error ? e.message : "Try again"),
+                                Alert.alert(tr("Report failed"), e instanceof Error ? e.message : tr("Try again")),
                               ),
                         },
                       ]);
                     }}
                   >
-                    <Text style={styles.safetyText}>Report</Text>
+                    <Text style={styles.safetyText}>{tr("Report")}</Text>
                   </Pressable>
                   <Pressable
                     testID="wholesale-store-block"
                     style={styles.safetyBtn}
                     onPress={() => {
                       if (!requireAuth()) return;
-                      Alert.alert("Block supplier", "You will no longer see this supplier’s products or messages. Continue?", [
-                        { text: "Cancel", style: "cancel" },
+                      Alert.alert(tr("Block supplier"), tr("You will no longer see this supplier’s products or messages. Continue?"), [
+                        { text: tr("Cancel"), style: "cancel" },
                         {
-                          text: "Block",
+                          text: tr("Block"),
                           style: "destructive",
                           onPress: () =>
                             void blockUser(sellerId, token!)
-                              .then(() => Alert.alert("Blocked", "Supplier blocked."))
+                              .then(() => Alert.alert(tr("Blocked"), tr("Supplier blocked.")))
                               .catch((e: unknown) =>
-                                Alert.alert("Block failed", e instanceof Error ? e.message : "Try again"),
+                                Alert.alert(tr("Block failed"), e instanceof Error ? e.message : tr("Try again")),
                               ),
                         },
                       ]);
                     }}
                   >
-                    <Text style={styles.safetyText}>Block</Text>
+                    <Text style={styles.safetyText}>{tr("Block")}</Text>
                   </Pressable>
                 </View>
               ) : null}

@@ -16,6 +16,7 @@ import { useLanguage } from "@/context/LanguageContext";
 import { resolveVoiceDrag, VOICE_SLIDE_LOCK_PX } from "@/lib/voiceGesture";
 import { VoiceRecordingOverlay } from "./VoiceRecordingOverlay";
 import { chatTheme as T } from "./chatTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 type Props = {
   draft: string;
@@ -71,6 +72,7 @@ export function ChatComposer({
   galleryTestID = "chat-gallery",
   sendTestID = "chat-send",
 }: Props) {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const effectivePlaceholder = placeholder ?? (t("chat_typeMessage") || "Type a message");
   const [attachOpen, setAttachOpen] = useState(false);
@@ -138,7 +140,7 @@ export function ChatComposer({
           <Text style={styles.replyText} numberOfLines={2}>
             {replyPreview}
           </Text>
-          <Pressable testID="chat-reply-cancel" onPress={onCancelReply} hitSlop={8}>
+          <Pressable accessibilityRole="button" accessibilityLabel={tr("Close")} testID="chat-reply-cancel" onPress={onCancelReply} hitSlop={8}>
             <Feather name="x" size={16} color={T.muted} />
           </Pressable>
         </View>
@@ -184,7 +186,7 @@ export function ChatComposer({
             <Pressable
               testID="chat-attach-plus"
               accessibilityRole="button"
-              accessibilityLabel="Attachments"
+              accessibilityLabel={tr("Attachments")}
               style={styles.plusBtn}
               onPress={() => setAttachOpen(true)}
               disabled={sending || recording}
@@ -208,7 +210,7 @@ export function ChatComposer({
               <Pressable
                 testID={galleryTestID}
                 accessibilityRole="button"
-                accessibilityLabel="Photo library"
+                accessibilityLabel={tr("Photo library")}
                 style={styles.galleryInInput}
                 onPress={onOpenGallery}
                 disabled={sending || recording}
@@ -223,7 +225,7 @@ export function ChatComposer({
           <Pressable
             testID={sendTestID}
             accessibilityRole="button"
-            accessibilityLabel="Send message"
+            accessibilityLabel={tr("Send message")}
             style={[styles.sendBtn, (!hasText || sending || recording) && styles.sendDisabled]}
             onPress={onSend}
             disabled={!hasText || sending || recording}
@@ -264,7 +266,7 @@ export function ChatComposer({
       <Modal visible={attachOpen} transparent animationType="fade" onRequestClose={() => setAttachOpen(false)}>
         <Pressable testID="chat-attach-backdrop" style={styles.sheetBackdrop} onPress={() => setAttachOpen(false)}>
           <View style={styles.sheet}>
-            <Text style={styles.sheetTitle}>Attach</Text>
+            <Text style={styles.sheetTitle}>{tr("Attach")}</Text>
             <Pressable
               testID="chat-attach-camera"
               style={styles.sheetRow}
@@ -276,14 +278,14 @@ export function ChatComposer({
               <View style={[styles.sheetIcon, { backgroundColor: T.orangeSoft }]}>
                 <Feather name="camera" size={18} color={T.orange} />
               </View>
-              <Text style={styles.sheetLabel}>Camera</Text>
+              <Text style={styles.sheetLabel}>{tr("Camera")}</Text>
             </Pressable>
             <Pressable
               testID="chat-attach-cancel"
               style={styles.sheetCancel}
               onPress={() => setAttachOpen(false)}
             >
-              <Text style={styles.sheetCancelText}>Cancel</Text>
+              <Text style={styles.sheetCancelText}>{tr("Cancel")}</Text>
             </Pressable>
           </View>
         </Pressable>

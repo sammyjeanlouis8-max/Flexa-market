@@ -22,6 +22,7 @@ import {
   updateDigitalPortfolioProject,
   type DigitalPortfolioProject,
 } from "@/lib/digitalServicesApi";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const C = {
   green: "#00583B",
@@ -33,6 +34,7 @@ const C = {
 };
 
 export default function ProviderPortfolioManageScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token, user } = useAuth();
   const router = useRouter();
@@ -102,7 +104,7 @@ export default function ProviderPortfolioManageScreen() {
       await load();
       Alert.alert(t("common_saved") || "Saved", t("services_portfolioSaved") || "Portfolio updated.");
     } catch (e: any) {
-      Alert.alert(t("common_error") || "Error", e?.message || "Save failed");
+      Alert.alert(t("common_error") || "Error", e?.message || tr("Save failed"));
     } finally {
       setSaving(false);
     }
@@ -125,7 +127,7 @@ export default function ProviderPortfolioManageScreen() {
                 if (editingId === id) resetForm();
                 await load();
               } catch (e: any) {
-                Alert.alert(t("common_error") || "Error", e?.message || "Delete failed");
+                Alert.alert(t("common_error") || "Error", e?.message || tr("Delete failed"));
               }
             })();
           },
@@ -145,7 +147,7 @@ export default function ProviderPortfolioManageScreen() {
   return (
     <View style={[styles.root, { paddingTop: insets.top }]} testID="provider-portfolio-screen">
       <View style={styles.header}>
-        <Pressable onPress={() => router.back()} hitSlop={8}>
+        <Pressable accessibilityRole="button" accessibilityLabel={tr("Back")} onPress={() => router.back()} hitSlop={8}>
           <Feather name="arrow-left" size={20} color={C.white} />
         </Pressable>
         <Text style={styles.headerTitle}>
@@ -222,7 +224,7 @@ export default function ProviderPortfolioManageScreen() {
               <View key={p.id} style={styles.card} testID={`portfolio-item-${p.id}`}>
                 <Text style={styles.cardTitle}>{p.title || t("services_untitledProject") || "Untitled"}</Text>
                 {p.description ? <Text style={styles.cardDesc} numberOfLines={2}>{p.description}</Text> : null}
-                <Text style={styles.cardMeta}>{p.images.length} photo(s)</Text>
+                <Text style={styles.cardMeta}>{p.images.length} {tr("photo(s)")}</Text>
                 <View style={styles.cardActions}>
                   <Pressable onPress={() => startEdit(p)}>
                     <Text style={styles.link}>{t("common_edit") || "Modifier"}</Text>

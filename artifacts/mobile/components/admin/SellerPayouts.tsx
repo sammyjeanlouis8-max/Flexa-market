@@ -7,6 +7,7 @@ import { amountText, payoutSubtotal, searchKey, type Payout } from "@/lib/contro
 import { apiRequest, formatWhen } from "@/lib/request";
 import { Avatar, Field, MoneyRecord, Status } from "./ControlRecords";
 import { Blank, ControlSheet, Heading, SearchField, Segments, Summary, useControlUI } from "./ControlUI";
+import { useScreenText } from "@/hooks/useScreenText";
 
 function PayoutDetail({ item, close }: { item: Payout; close: () => void }) {
   const c = useControlUI();
@@ -64,6 +65,7 @@ function PayoutDetail({ item, close }: { item: Payout; close: () => void }) {
 }
 
 export function SellerPayouts({ country }: { country: string | null }) {
+  const tr = useScreenText();
   const c = useControlUI();
   const { token } = useAuth();
   const [rows, setRows] = useState<Payout[]>([]);
@@ -94,7 +96,7 @@ export function SellerPayouts({ country }: { country: string | null }) {
       })
       .catch((e) => {
         if (live) {
-          setError(e.message || "Unavailable");
+          setError(e.message || tr("Unavailable"));
           setRows([]);
           setNext(null);
         }

@@ -14,8 +14,11 @@ import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { fetchSellerStats, type WholesaleSellerStats } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
+import { RetryError } from "@/components/RetryError";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function WholesaleSellerDashboardScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
@@ -30,7 +33,7 @@ export default function WholesaleSellerDashboardScreen() {
     try {
       setStats(await fetchSellerStats({ token }));
     } catch (e: any) {
-      setError(e?.message || "Failed to load dashboard");
+      setError(e?.message || tr("Could not load. Try again."));
     } finally {
       setLoading(false);
     }
@@ -48,19 +51,19 @@ export default function WholesaleSellerDashboardScreen() {
         {loading ? (
           <View style={styles.loadingWrap}>
             <ActivityIndicator color={T.accent} />
-            <Text style={styles.loadingText}>Loading dashboard…</Text>
+            <Text style={styles.loadingText}>{tr("Loading dashboard…")}</Text>
           </View>
         ) : error ? (
           <View style={styles.errorCard}>
-            <Text style={styles.error}>{error}</Text>
+            <RetryError message={error} onRetry={() => load()} />
           </View>
         ) : stats ? (
           <>
             <View style={styles.hero}>
-              <Text style={styles.heroEyebrow}>Wholesale seller</Text>
-              <Text style={styles.heroTitle}>Depot & chat hub</Text>
+              <Text style={styles.heroEyebrow}>{tr("Wholesale seller")}</Text>
+              <Text style={styles.heroTitle}>{tr("Depot & chat hub")}</Text>
               <Text style={styles.heroMeta}>
-                {stats.listings.active} active · {stats.openInquiries} open chats
+                {stats.listings.active} {tr("active ·")} {stats.openInquiries} {tr("open chats")}
               </Text>
             </View>
 
@@ -70,58 +73,58 @@ export default function WholesaleSellerDashboardScreen() {
               onPress={() => router.push("/wholesale/seller/new" as any)}
             >
               <Feather name="plus" size={18} color="#FFFFFF" />
-              <Text style={styles.primaryCtaText}>Add product</Text>
+              <Text style={styles.primaryCtaText}>{tr("Add product")}</Text>
             </Pressable>
 
             <View style={styles.stats}>
-              <Stat label="Active" value={stats.listings.active} />
-              <Stat label="Drafts" value={stats.listings.draft} />
-              <Stat label="Verified depots" value={stats.warehouses.verified} />
-              <Stat label="Open chats" value={stats.openInquiries} />
+              <Stat label={tr("Active")} value={stats.listings.active} />
+              <Stat label={tr("Drafts")} value={stats.listings.draft} />
+              <Stat label={tr("Verified depots")} value={stats.warehouses.verified} />
+              <Stat label={tr("Open chats")} value={stats.openInquiries} />
             </View>
 
             {stats.sellableCountries.length ? (
               <View style={styles.countriesCard}>
-                <Text style={styles.countriesLabel}>Sellable countries</Text>
+                <Text style={styles.countriesLabel}>{tr("Sellable countries")}</Text>
                 <Text style={styles.countries}>{stats.sellableCountries.join(", ")}</Text>
               </View>
             ) : (
               <View style={styles.warnCard}>
                 <Text style={styles.warn}>
-                  No verified warehouses yet — register a depot before publishing.
+                  {tr("No verified warehouses yet — register a depot before publishing.")}
                 </Text>
               </View>
             )}
 
-            <Text style={styles.sectionLabel}>Quick actions</Text>
+            <Text style={styles.sectionLabel}>{tr("Quick actions")}</Text>
             <View style={styles.list}>
               {[
                 {
-                  title: "Warehouses",
+                  title: tr("Warehouses"),
                   meta: "Multi-country verification",
                   href: "/wholesale/seller/warehouse",
                   icon: "home" as const,
                 },
                 {
-                  title: "Inventory",
+                  title: tr("Inventory"),
                   meta: "Stock by warehouse",
                   href: "/wholesale/seller/inventory",
                   icon: "layers" as const,
                 },
                 {
-                  title: "Drafts",
-                  meta: `${stats.listings.draft} unpublished`,
+                  title: tr("Drafts"),
+                  meta: tr("{0} unpublished", stats.listings.draft),
                   href: "/wholesale/seller/drafts",
                   icon: "edit-3" as const,
                 },
                 {
-                  title: "Buyer inquiries",
+                  title: tr("Buyer inquiries"),
                   meta: "Quote requests",
                   href: "/wholesale/seller/inquiries",
                   icon: "message-circle" as const,
                 },
                 {
-                  title: "My listings",
+                  title: tr("My listings"),
                   meta: "Active depot stock",
                   href: "/wholesale/seller",
                   icon: "package" as const,
@@ -138,7 +141,7 @@ export default function WholesaleSellerDashboardScreen() {
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.rowTitle}>{item.title}</Text>
-                    <Text style={styles.rowMeta}>{item.meta}</Text>
+                    <Text style={styles.rowMeta}>{tr(item.meta)}</Text>
                   </View>
                   <Feather name="chevron-right" size={16} color={T.muted} />
                 </Pressable>

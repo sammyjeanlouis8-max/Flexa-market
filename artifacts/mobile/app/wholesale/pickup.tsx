@@ -8,8 +8,11 @@ import { useAuth } from "@/context/AuthContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { fetchWarehouses, type WholesaleWarehouse } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
+import { RetryError } from "@/components/RetryError";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function DepotPickupScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token, user } = useAuth();
   const { country: marketCountry } = useMarketplace();
@@ -24,7 +27,7 @@ export default function DepotPickupScreen() {
     setError(null);
     try {
       if (!country) {
-        setError("Set your profile country to see pickup depots.");
+        setError(tr("Set your profile country to see pickup depots."));
         setRows([]);
         setLoading(false);
         return;
@@ -32,7 +35,7 @@ export default function DepotPickupScreen() {
       const list = await fetchWarehouses({ verified: true, country, limit: 50 }, { token });
       setRows(list);
     } catch (e: any) {
-      setError(e?.message || "Failed to load depots");
+      setError(e?.message || tr("Could not load. Try again."));
     } finally {
       setLoading(false);
     }
@@ -59,9 +62,9 @@ export default function DepotPickupScreen() {
         {loading ? (
           <ActivityIndicator color={T.accent} />
         ) : error ? (
-          <Text style={styles.error}>{error}</Text>
+          <RetryError message={error} onRetry={() => load()} />
         ) : rows.length === 0 ? (
-          <Text style={styles.empty}>No verified pickup depots in your country yet.</Text>
+          <Text style={styles.empty}>{tr("No verified pickup depots in your country yet.")}</Text>
         ) : (
           <View style={styles.list}>
             {rows.map((w) => (
@@ -69,10 +72,10 @@ export default function DepotPickupScreen() {
                 <Pressable testID="auto-pickup-ac405b90" onPress={() => router.push(`/wholesale/stores/${w.sellerId}`)}>
                   <Text style={styles.title}>{w.name}</Text>
                 </Pressable>
-                <Text style={styles.meta}>{w.address || "Address on request"}</Text>
+                <Text style={styles.meta}>{w.address || tr("Address on request")}</Text>
                 <Text style={styles.meta}>{w.city}, {w.country}</Text>
                 <Pressable testID="auto-pickup-5fb0a5a6" onPress={() => openMaps(w)}>
-                  <Text style={styles.link}>Open directions</Text>
+                  <Text style={styles.link}>{tr("Open directions")}</Text>
                 </Pressable>
               </View>
             ))}

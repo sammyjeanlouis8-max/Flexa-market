@@ -8,8 +8,10 @@ import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { fetchAdminChats } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function AdminChatModerationScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token } = useAuth();
   const { country } = useLocalSearchParams<{ country?: string }>();
@@ -26,14 +28,14 @@ export default function AdminChatModerationScreen() {
             <Text style={styles.error}>{error} · {t("wholesale_retry")}</Text>
           </Pressable>
         ) : rows.length === 0 ? (
-          <Text style={styles.empty}>No wholesale chats yet.</Text>
+          <Text style={styles.empty}>{tr("No wholesale chats yet.")}</Text>
         ) : (
           <View style={styles.list}>
             {rows.map((r) => (
               <Pressable testID="auto-chats-b23179ba" key={r.id} style={styles.row} onPress={() => router.push(`/chat/${r.id}`)}>
-                <Text style={styles.title}>Chat #{r.id}</Text>
+                <Text style={styles.title}>{tr("Chat")} #{r.id}</Text>
                 <Text style={styles.meta} numberOfLines={2}>
-                  Buyer {r.buyerId} ↔ Seller {r.sellerId}
+                  {tr("Buyer")} #{r.buyerId} ↔ {tr("Seller")} #{r.sellerId}
                   {r.lastMessage ? ` · ${r.lastMessage}` : ""}
                 </Text>
               </Pressable>

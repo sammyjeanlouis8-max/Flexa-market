@@ -11,8 +11,11 @@ import {
   type WholesaleProduct,
 } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
+import { RetryError } from "@/components/RetryError";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function WholesaleDraftsScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
@@ -27,7 +30,7 @@ export default function WholesaleDraftsScreen() {
     try {
       setRows(await fetchWholesaleProducts({ mine: true, status: "draft" }, { token }));
     } catch (e: any) {
-      setError(e?.message || "Failed to load drafts");
+      setError(e?.message || tr("Could not load. Try again."));
     } finally {
       setLoading(false);
     }
@@ -45,9 +48,9 @@ export default function WholesaleDraftsScreen() {
         {loading ? (
           <ActivityIndicator color={T.accent} />
         ) : error ? (
-          <Text style={styles.error}>{error}</Text>
+          <RetryError message={error} onRetry={() => load()} />
         ) : rows.length === 0 ? (
-          <Text style={styles.empty}>No server drafts. Use Add product → Save draft.</Text>
+          <Text style={styles.empty}>{tr("No server drafts. Use Add product → Save draft.")}</Text>
         ) : (
           <View style={styles.list}>
             {rows.map((p) => (
@@ -59,7 +62,7 @@ export default function WholesaleDraftsScreen() {
                 <View style={{ flex: 1 }}>
                   <Text style={styles.title}>{p.title}</Text>
                   <Text style={styles.meta}>
-                    {formatMoney(p.unitPrice, p.currency)} · {p.country || "No country"} · draft
+                    {formatMoney(p.unitPrice, p.currency)} · {p.country || tr("No country")} {tr("· draft")}
                   </Text>
                 </View>
               </Pressable>

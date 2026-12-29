@@ -14,6 +14,7 @@ import { useMarketplace } from "@/context/MarketplaceContext";
 import { resolveMediaUrl } from "@/lib/mediaUrl";
 import { useTabContentPaddingBottom } from "@/hooks/useTabContentInsets";
 import { COUNTRY_FLAGS } from "@/lib/countries";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const FOREST = "#146C43";
 const FOREST_DARK = "#0F5434";
@@ -60,6 +61,7 @@ const LINKS: Link[] = [
 ];
 
 export default function ProfileTab() {
+  const tr = useScreenText();
   const insets = useSafeAreaInsets();
   const padBottom = useTabContentPaddingBottom(32);
   const router = useRouter();
@@ -117,7 +119,7 @@ export default function ProfileTab() {
         await Browser.openBrowserAsync(url);
       } catch {
         if(liveToken.current===token) Alert.alert(t("market_connectFailed"),t("market_openStripeDashboard"),[
-          {text:t("common_retry"),onPress:()=>router.push("/settings/payments")}, {text:"OK",style:"cancel"}
+          {text:t("common_retry"),onPress:()=>router.push("/settings/payments")}, {text:tr("OK"),style:"cancel"}
         ]);
       } finally {stripeBusy.current=false}
       return;

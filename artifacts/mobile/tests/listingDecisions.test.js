@@ -36,7 +36,10 @@ function render(user, props = {}, token = "test-only", status = 200) {
       default: { createElement: (tag, props, ...children) => ({ tag, ...props, children }) },
       useRef: current => ({ current }), useState: value => [value, () => {}],
     },
-    "react-native": { Alert: { alert: (...args) => alerts.push(args) }, StyleSheet: { create: x => x },
+    "@/lib/actionAlert": load("lib/actionAlert.ts", {
+      "react-native": { Alert: { alert: (...args) => alerts.push(args) } },
+    }),
+    "react-native": { StyleSheet: { create: x => x },
       Pressable: "button", Text: "text", View: "view" },
     "@/context/AuthContext": { useAuth: () => ({ user, token }) },
     "@/context/LanguageContext": { useLanguage: () => ({ lang: "ht" }) },

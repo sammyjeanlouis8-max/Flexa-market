@@ -23,6 +23,9 @@ import { AppHeader } from "@/components/shell/AppHeader";
 import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
 import { apiRequest, formatWhen } from "@/lib/request";
+import { useScreenText } from "@/hooks/useScreenText";
+import { controlLabel } from "@/lib/controlDesign";
+import { useLanguage } from "@/context/LanguageContext";
 
 type Thread = {
   id: number;
@@ -48,6 +51,8 @@ const FAQ_TILES = [
 ];
 
 export default function SupportListScreen() {
+  const tr = useScreenText();
+  const { lang } = useLanguage();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { token, isLoading: authLoading } = useAuth();
@@ -76,7 +81,7 @@ export default function SupportListScreen() {
         setThreads(Array.isArray(data) ? data : []);
         setError(null);
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Could not load tickets");
+        setError(e instanceof Error ? e.message : tr("Could not load tickets"));
         setThreads((prev) => prev ?? []);
       } finally {
         setRefreshing(false);
@@ -115,7 +120,7 @@ export default function SupportListScreen() {
       setMessage("");
       router.push(`/support/${res.id}`);
     } catch (e) {
-      setCreateError(e instanceof Error ? e.message : "Could not create ticket");
+      setCreateError(e instanceof Error ? e.message : tr("Could not create ticket"));
     } finally {
       setCreating(false);
     }
@@ -139,12 +144,12 @@ export default function SupportListScreen() {
   const listHeader = (
     <View style={styles.heroBlock}>
       <View style={styles.hero}>
-        <Text style={styles.heroEyebrow}>Help center</Text>
-        <Text style={styles.heroTitle}>Support</Text>
+        <Text style={styles.heroEyebrow}>{tr("Help center")}</Text>
+        <Text style={styles.heroTitle}>{tr("Support")}</Text>
         <Text style={styles.heroSub}>
           {threads
-            ? `${openCount} open ticket${openCount === 1 ? "" : "s"}`
-            : "We reply in-app — usually within one business day."}
+            ? tr("{0} open ticket(s)", openCount)
+            : tr("We reply in-app — usually within one business day.")}
         </Text>
       </View>
 
@@ -159,7 +164,7 @@ export default function SupportListScreen() {
             }}
           >
             <Feather name={tile.icon} size={18} color={FOREST} />
-            <Text style={styles.faqLabel}>{tile.label}</Text>
+            <Text style={styles.faqLabel}>{tr(tile.label)}</Text>
           </Pressable>
         ))}
       </View>
@@ -168,7 +173,7 @@ export default function SupportListScreen() {
         <View style={styles.banner}>
           <Text style={styles.bannerText}>{error}</Text>
           <Pressable testID="auto-support-cd494252" onPress={() => void load("initial")}>
-            <Text style={styles.retry}>Retry</Text>
+            <Text style={styles.retry}>{tr("Retry")}</Text>
           </Pressable>
         </View>
       ) : null}
@@ -178,10 +183,10 @@ export default function SupportListScreen() {
   return (
     <View style={styles.root}>
       <AppHeader
-        title="Support"
+        title={tr("Support")}
         showBack
         rightExtra={
-          <Pressable hitSlop={4} testID="auto-support-9c3e7ef3" style={styles.headerBtn} onPress={() => openCompose()}>
+          <Pressable accessibilityRole="button" accessibilityLabel={tr("Add")} hitSlop={4} testID="auto-support-9c3e7ef3" style={styles.headerBtn} onPress={() => openCompose()}>
             <Feather name="plus" size={20} color="#fff" />
           </Pressable>
         }
@@ -213,19 +218,19 @@ export default function SupportListScreen() {
                 <View style={styles.emptyIconWrap}>
                   <Feather name="life-buoy" size={28} color={FOREST} />
                 </View>
-                <Text style={styles.emptyTitle}>No support tickets yet</Text>
+                <Text style={styles.emptyTitle}>{tr("No support tickets yet")}</Text>
                 <Text style={styles.emptySub}>
-                  Open a ticket and our team will reply in-app.
+                  {tr("Open a ticket and our team will reply in-app.")}
                 </Text>
                 <Pressable
                   testID="auto-support-e534a2d7"
                   style={styles.ctaPrimary}
                   onPress={() => openCompose()}
                 >
-                  <Text style={styles.ctaPrimaryText}>New ticket</Text>
+                  <Text style={styles.ctaPrimaryText}>{tr("New ticket")}</Text>
                 </Pressable>
                 <Pressable testID="auto-support-cabfb5fc" onPress={() => router.push("/chatbot")}>
-                  <Text style={styles.link}>Or ask FlexaBot</Text>
+                  <Text style={styles.link}>{tr("Or ask FlexaBot")}</Text>
                 </Pressable>
               </View>
             }
@@ -241,7 +246,7 @@ export default function SupportListScreen() {
                     <Text style={styles.ref}>#{item.ticketRef || item.id}</Text>
                     <View style={[styles.badge, { backgroundColor: `${statusColor(item.status)}22` }]}>
                       <Text style={[styles.badgeText, { color: statusColor(item.status) }]}>
-                        {item.status.replace(/_/g, " ")}
+                        {controlLabel(lang, item.status, item.status.replace(/_/g, " "))}
                       </Text>
                     </View>
                   </View>
@@ -272,7 +277,7 @@ export default function SupportListScreen() {
             <View style={[styles.stickyCta, { paddingBottom: insets.bottom + 10 }]}>
               <Pressable style={styles.ctaPrimaryWide} onPress={() => openCompose()}>
                 <Feather name="plus" size={18} color="#fff" />
-                <Text style={styles.ctaPrimaryText}>New ticket</Text>
+                <Text style={styles.ctaPrimaryText}>{tr("New ticket")}</Text>
               </Pressable>
             </View>
           ) : null}
@@ -290,18 +295,18 @@ export default function SupportListScreen() {
           >
             <View style={styles.modalBar}>
               <Pressable testID="auto-support-7c3d262c" onPress={() => setCompose(false)}>
-                <Text style={styles.cancel}>Cancel</Text>
+                <Text style={styles.cancel}>{tr("Cancel")}</Text>
               </Pressable>
-              <Text style={styles.modalTitle}>New ticket</Text>
+              <Text style={styles.modalTitle}>{tr("New ticket")}</Text>
               <Pressable testID="auto-support-88a39fee" onPress={() => void createTicket()} disabled={creating}>
                 <Text style={[styles.send, creating && { opacity: 0.5 }]}>
-                  {creating ? "…" : "Send"}
+                  {creating ? "…" : tr("Send")}
                 </Text>
               </Pressable>
             </View>
             <TextInput
               style={styles.input}
-              placeholder="Subject"
+              placeholder={tr("Subject")}
               placeholderTextColor="#94A3B8"
               value={subject}
               onChangeText={setSubject}
@@ -309,7 +314,7 @@ export default function SupportListScreen() {
             />
             <TextInput
               style={[styles.input, styles.message]}
-              placeholder="Describe your issue…"
+              placeholder={tr("Describe your issue…")}
               placeholderTextColor="#94A3B8"
               value={message}
               onChangeText={setMessage}

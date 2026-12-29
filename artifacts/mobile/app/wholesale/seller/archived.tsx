@@ -14,8 +14,10 @@ import {
   type WholesaleProduct,
 } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function WholesaleArchivedScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
@@ -31,7 +33,7 @@ export default function WholesaleArchivedScreen() {
     try {
       setRows(await fetchWholesaleProducts({ mine: true, status: "archived" }, { token }));
     } catch (e: any) {
-      setError(e?.message || "Failed to load archived");
+      setError(e?.message || tr("Could not load. Try again."));
     } finally {
       setLoading(false);
     }
@@ -51,7 +53,7 @@ export default function WholesaleArchivedScreen() {
       else await restoreWholesaleProduct(p.id, { token });
       await load();
     } catch (e: any) {
-      setError(e?.message || "Restore failed");
+      setError(e?.message || tr("Restore failed"));
     } finally {
       setBusyId(null);
     }
@@ -65,7 +67,7 @@ export default function WholesaleArchivedScreen() {
         ) : error ? (
           <Text style={styles.error}>{error}</Text>
         ) : rows.length === 0 ? (
-          <Text style={styles.empty}>No archived products.</Text>
+          <Text style={styles.empty}>{tr("No archived products.")}</Text>
         ) : (
           <View style={styles.list}>
             {rows.map((p) => (

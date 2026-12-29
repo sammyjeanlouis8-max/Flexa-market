@@ -64,6 +64,7 @@ import {
   trackVideoImpression,
   type PromoVideo,
 } from "@/lib/videosApi";
+import { useScreenText } from "@/hooks/useScreenText";
 
 /** Approx. scroll Y past which the 3-up promo strip leaves the viewport. */
 const PROMO_STRIP_SCROLL_AWAY_Y = 240;
@@ -223,6 +224,7 @@ const categoryLabels: Record<string, string[]> = {
 };
 
 export default function HomeTab() {
+  const tr = useScreenText();
   const router = useRouter();
   const { token, user } = useAuth();
   const { t, lang } = useLanguage();
@@ -455,7 +457,7 @@ export default function HomeTab() {
             setHasMoreFeed(false);
             setNextCursor(null);
           }
-          setFeedError("Impossible de charger les recommandations.");
+          setFeedError(tr("Impossible de charger les recommandations."));
         }
       } finally {
         if (version === feedRequestVersion.current) {
@@ -810,7 +812,7 @@ export default function HomeTab() {
         setCategories(catList as Category[]);
       } catch (e) {
         if (signal.aborted || (e as any)?.name === "AbortError" || version !== requestVersion.current) return;
-        setError(e instanceof Error ? e.message : "Could not load marketplace");
+        setError(e instanceof Error ? e.message : tr("Could not load marketplace"));
       } finally {
         if (homeActiveRequest.current === controller) {
           homeActiveRequest.current = null;
@@ -860,7 +862,7 @@ export default function HomeTab() {
       setTotalPages(page1.totalPages ?? 1);
     } catch (e) {
       if (version !== requestVersion.current) return;
-      setError(e instanceof Error ? e.message : "Search failed");
+      setError(e instanceof Error ? e.message : tr("Search failed"));
     } finally {
       if (version === requestVersion.current) setLoading(false);
     }
@@ -905,7 +907,7 @@ export default function HomeTab() {
       setTotalPages(data.totalPages ?? totalPages);
     } catch {
       if (version === requestVersion.current) {
-        setPaginationError("Impossible de charger les autres produits.");
+        setPaginationError(tr("Impossible de charger les autres produits."));
       }
     } finally {
       loadingMoreRef.current = false;
@@ -988,7 +990,7 @@ export default function HomeTab() {
           style={styles.countryChip}
           onPress={() => router.push("/settings")}
           accessibilityRole="button"
-          accessibilityLabel={`Change country, currently ${isAllCountries ? "All Countries" : country}`}
+          accessibilityLabel={`Change country, currently ${isAllCountries ? tr("All Countries") : country}`}
           testID="home-country-chip"
         >
           <Text style={styles.countryChipFlag}>
@@ -1401,7 +1403,7 @@ export default function HomeTab() {
                   style={styles.emptyCta}
                   testID="home-pagination-retry"
                 >
-                  <Text style={styles.emptyCtaText}>Réessayer</Text>
+                  <Text style={styles.emptyCtaText}>{tr("Réessayer")}</Text>
                 </Pressable>
               </View>
             ) : (

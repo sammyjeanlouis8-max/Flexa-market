@@ -22,6 +22,7 @@ import { restaurantCanonicalId, uniqueByCanonicalId } from "@/lib/restaurantHome
 import { fetchRestaurants, type Restaurant } from "@/lib/restaurantApi";
 import { resolveStaffBrowseCountry } from "@/lib/staffBrowseCountry";
 import { restaurantTheme as T } from "@/lib/restaurantTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const FOREST = "#146C43";
 const FOREST_DARK = "#0F5434";
@@ -38,6 +39,7 @@ const CATEGORIES = [
 ] as const;
 
 export default function RestaurantDiscoverScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token, user } = useAuth();
   const router = useRouter();
@@ -250,7 +252,7 @@ export default function RestaurantDiscoverScreen() {
             style={styles.search}
           />
           {q.length > 0 ? (
-            <Pressable testID="auto-discover-clear-q" onPress={() => setQ("")} hitSlop={8}>
+            <Pressable accessibilityRole="button" accessibilityLabel={tr("Close")} testID="auto-discover-clear-q" onPress={() => setQ("")} hitSlop={8}>
               <Feather name="x-circle" size={18} color={T.muted} />
             </Pressable>
           ) : null}
@@ -325,7 +327,7 @@ export default function RestaurantDiscoverScreen() {
                 style={[styles.chip, adminStatus === id && styles.chipOn]}
                 onPress={() => setAdminStatus(id)}
               >
-                <Text style={[styles.chipText, adminStatus === id && styles.chipTextOn]}>{label}</Text>
+                <Text style={[styles.chipText, adminStatus === id && styles.chipTextOn]}>{tr(label)}</Text>
               </Pressable>
             ))}
           </ScrollView>
@@ -341,7 +343,7 @@ export default function RestaurantDiscoverScreen() {
         ) : error === "load" ? (
           <View style={styles.emptyCard}>
             <Feather name="alert-circle" size={22} color="#b91c1c" />
-            <Text style={styles.err}>Unable to load nearby businesses. Please try again.</Text>
+            <Text style={styles.err}>{tr("Unable to load nearby businesses. Please try again.")}</Text>
             <Pressable testID="auto-discover-2c66851b" style={styles.retry} onPress={() => void load()}>
               <Text style={styles.retryText}>{t("common_retry") || "Retry"}</Text>
             </Pressable>
@@ -355,7 +357,7 @@ export default function RestaurantDiscoverScreen() {
               {error === "restricted"
                 ? t("restaurant_countryDisabled") || "Flexa Restaurant is not available for this location."
                 : error === "auth"
-                  ? "Sign in to browse Flexa Restaurant (staff preview)."
+                  ? tr("Sign in to browse Flexa Restaurant (staff preview).")
                   : t("restaurant_emptyTitle") || "No restaurants available near you yet."}
             </Text>
             <Text style={styles.muted}>
@@ -376,7 +378,7 @@ export default function RestaurantDiscoverScreen() {
                     }}
                   >
                     <Text style={[styles.chipText, allCountries && styles.chipTextOn]}>
-                      🌍 All Countries
+                      {tr("🌍 All Countries")}
                     </Text>
                   </Pressable>
                 ) : null}

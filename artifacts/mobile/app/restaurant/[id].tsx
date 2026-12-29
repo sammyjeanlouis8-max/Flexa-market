@@ -60,6 +60,7 @@ import { isFavorite, toggleFavorite } from "@/lib/restaurantFavorites";
 import { formatDishAvailabilityLine } from "@/lib/restaurantAvailability";
 import { localizeDishCategory } from "@/lib/restaurantCountryCuisines";
 import { C } from "@/lib/restaurantTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 type TabKey = "menu" | "info" | "reviews";
 
@@ -83,6 +84,7 @@ function publicAddress(row: Restaurant): string {
 }
 
 export default function RestaurantDetailScreen() {
+  const tr = useScreenText();
   const { t, lang } = useLanguage();
   const tx = (key: string, fallback: string) => {
     const value = t(key);
@@ -366,7 +368,7 @@ export default function RestaurantDetailScreen() {
       }
       Alert.alert(
         t("restaurant_messageFailed") || "Message failed",
-        e instanceof Error ? e.message : "Try again",
+        e instanceof Error ? e.message : tr("Try again"),
       );
     }
   }
@@ -395,7 +397,7 @@ export default function RestaurantDetailScreen() {
               .catch((e: unknown) =>
                 Alert.alert(
                   t("restaurant_reportFailed") || "Report failed",
-                  e instanceof Error ? e.message : "Try again",
+                  e instanceof Error ? e.message : tr("Try again"),
                 ),
               ),
         },
@@ -412,7 +414,7 @@ export default function RestaurantDetailScreen() {
               .catch((e: unknown) =>
                 Alert.alert(
                   t("restaurant_reportFailed") || "Report failed",
-                  e instanceof Error ? e.message : "Try again",
+                  e instanceof Error ? e.message : tr("Try again"),
                 ),
               ),
         },
@@ -445,7 +447,7 @@ export default function RestaurantDetailScreen() {
               .catch((e: unknown) =>
                 Alert.alert(
                   t("restaurant_blockFailed") || "Block failed",
-                  e instanceof Error ? e.message : "Try again",
+                  e instanceof Error ? e.message : tr("Try again"),
                 ),
               ),
         },
@@ -522,7 +524,7 @@ export default function RestaurantDetailScreen() {
             <Text style={styles.serviceTitle}>
               {isOpen ? t("restaurant_openNow") || "Open now" : t("restaurant_closed") || "Closed"}
             </Text>
-            <Text style={styles.smallText}>{formatHours(row)}</Text>
+            <Text style={styles.smallText}>{tr(formatHours(row))}</Text>
           </View>
         </View>
       ) : null}
@@ -616,7 +618,7 @@ export default function RestaurantDetailScreen() {
           <Text style={styles.infoTitle}>{t("restaurant_information") || "Information"}</Text>
           {row.description ? <Text style={styles.infoBody}>{row.description}</Text> : null}
           <Text style={styles.infoBody}>{publicAddress(row)}</Text>
-          <Text style={styles.infoBody}>{formatHours(row)}</Text>
+          <Text style={styles.infoBody}>{tr(formatHours(row))}</Text>
           <Text style={styles.infoMuted}>{t("restaurant_deliveryManagedByBusiness")}</Text>
           {restaurantHasPublicLocation(row) ? (
             <StatusBadge active label={t("restaurant_locationAvailable") || "Location available"} />
@@ -664,7 +666,7 @@ export default function RestaurantDetailScreen() {
                   <Text style={[styles.commentBody, { flex: 1 }]}>{c.body}</Text>
                   {token ? (
                     <View style={{ flexDirection: "row", gap: 10 }}>
-                      <Pressable
+                      <Pressable accessibilityRole="button" accessibilityLabel={tr("Report")}
                         testID={`restaurant-dish-comment-report-${c.id}`}
                         hitSlop={8}
                         onPress={() =>
@@ -695,7 +697,7 @@ export default function RestaurantDetailScreen() {
                                     .catch((e: unknown) =>
                                       Alert.alert(
                                         t("restaurant_reportFailed") || "Report failed",
-                                        e instanceof Error ? e.message : "Try again",
+                                        e instanceof Error ? e.message : tr("Try again"),
                                       ),
                                     ),
                               },
@@ -729,7 +731,7 @@ export default function RestaurantDetailScreen() {
                                     .catch((e: unknown) =>
                                       Alert.alert(
                                         t("restaurant_blockFailed") || "Block failed",
-                                        e instanceof Error ? e.message : "Try again",
+                                        e instanceof Error ? e.message : tr("Try again"),
                                       ),
                                     ),
                               },
@@ -765,13 +767,13 @@ export default function RestaurantDetailScreen() {
         onBack={() => router.back()}
         right={
           <View style={styles.inline}>
-            <Pressable onPress={() => void onFavorite()} style={styles.touchTarget} accessibilityLabel="Favorite">
+            <Pressable onPress={() => void onFavorite()} style={styles.touchTarget} accessibilityLabel={tr("Favorite")}>
               <Ionicons name={fav ? "heart" : "heart-outline"} size={23} color={C.white} />
             </Pressable>
             <Pressable
               onPress={() => router.push("/restaurant/cart" as any)}
               style={styles.touchTarget}
-              accessibilityLabel="Cart"
+              accessibilityLabel={tr("Cart")}
             >
               <Ionicons name="cart-outline" size={24} color={C.white} />
               {cartQty > 0 ? (

@@ -37,7 +37,7 @@ export function Status({ value }: { value: string }) {
   const c = useControlUI();
   const color = ["approved", "paid", "completed", "delivered", "active", "verified", "resolved", "healthy", "succeeded"].includes(value)
     ? c.green
-    : ["failed", "blocked", "cancelled", "rejected", "disputed", "revoked", "suspended", "expired"].includes(value)
+    : ["failed", "blocked", "cancelled", "rejected", "disputed", "revoked", "suspended", "expired", "critical", "unavailable", "canceled"].includes(value)
       ? c.danger
       : c.amber;
   return (

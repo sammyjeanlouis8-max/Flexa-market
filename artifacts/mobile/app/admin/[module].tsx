@@ -1,3 +1,5 @@
+import { useLanguage } from "@/context/LanguageContext";
+import { controlLabel } from "@/lib/controlDesign";
 import { useAdminControl } from "@/context/AdminControlContext";
 import { Redirect } from "expo-router";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -7,6 +9,7 @@ import { FlexaControlShell } from "@/components/admin/FlexaControlShell";
 import { AdminActionList, type ModuleKind } from "@/components/admin/AdminActionList";
 import { MORE_MODULES, adminPathAllowed } from "@/lib/adminModules";
 import { useMusicEnabled } from "@/lib/musicFeature";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const KIND_BY_SLUG: Record<string, ModuleKind> = {
   users: "users",
@@ -68,6 +71,7 @@ const STORE_BLOCKED_KINDS = new Set<ModuleKind>([
 ]);
 
 export default function AdminModuleRoute() {
+  const tr = useScreenText();
   const router = useRouter();
   const {role, can, phase} = useAdminControl();
   const musicOn = useMusicEnabled();
@@ -75,7 +79,8 @@ export default function AdminModuleRoute() {
   const key = String(slug || "");
   const def = MORE_MODULES.find((m) => m.slug === key || m.href.endsWith(`/${key}`));
   const kind = KIND_BY_SLUG[key] || KIND_BY_SLUG[def?.href.split("/").pop() ?? ""] || "generic";
-  const title = def?.title || key.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+  const { lang } = useLanguage();
+  const title = def ? controlLabel(lang, def.slug, def.title) : key.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 
   if (def?.hideInStoreBinary || STORE_BLOCKED_KINDS.has(kind) || key === "moncash-transactions") {
     return (
@@ -83,14 +88,14 @@ export default function AdminModuleRoute() {
         <View style={styles.wrap} testID="admin-store-blocked-module">
           <Text style={styles.title}>{title}</Text>
           <Text style={styles.body}>
-            Wallet, card, cash-agent, and loan operations are restricted from this mobile console.
+            {tr("Wallet, card, cash-agent, and loan operations are restricted from this mobile console.")}
           </Text>
           <Pressable
             testID="admin-store-blocked-back"
             style={styles.btn}
             onPress={() => router.replace("/admin" as any)}
           >
-            <Text style={styles.btnText}>Back to Command Center</Text>
+            <Text style={styles.btnText}>{tr("Back to Command Center")}</Text>
           </Pressable>
         </View>
       </FlexaControlShell>
@@ -104,10 +109,10 @@ export default function AdminModuleRoute() {
     return (
       <FlexaControlShell activeTab="more">
         <View style={styles.wrap} testID="admin-music-disabled">
-          <Text style={styles.title}>Flexa Music</Text>
-          <Text style={styles.body}>Flexa Music is temporarily disabled.</Text>
+          <Text style={styles.title}>{tr("Flexa Music")}</Text>
+          <Text style={styles.body}>{tr("Flexa Music is temporarily disabled.")}</Text>
           <Pressable style={styles.btn} onPress={() => router.replace("/admin" as any)}>
-            <Text style={styles.btnText}>Back to Command Center</Text>
+            <Text style={styles.btnText}>{tr("Back to Command Center")}</Text>
           </Pressable>
         </View>
       </FlexaControlShell>
@@ -115,7 +120,7 @@ export default function AdminModuleRoute() {
   }
   return (
     <FlexaControlShell activeTab="more">
-      <AdminActionList slug={def?.slug} kind={kind} title={title} emptyHint={kind === "moderation" ? "No pending listings in this review queue." : def?.desc} />
+      <AdminActionList slug={def?.slug} kind={kind} title={title}  />
     </FlexaControlShell>
   );
 }

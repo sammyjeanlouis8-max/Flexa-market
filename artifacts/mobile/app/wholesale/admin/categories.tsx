@@ -7,8 +7,10 @@ import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { fetchAdminCategories } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function AdminCategoriesScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token } = useAuth();
   const { rows, loading, error, retry, pager } = useAdminPage(fetchAdminCategories, token);
@@ -23,13 +25,13 @@ export default function AdminCategoriesScreen() {
             <Text style={styles.error}>{error} · {t("wholesale_retry")}</Text>
           </Pressable>
         ) : rows.length === 0 ? (
-          <Text style={styles.empty}>No categorized products.</Text>
+          <Text style={styles.empty}>{tr("No categorized products.")}</Text>
         ) : (
           <View style={styles.list}>
             {rows.map((r) => (
               <View key={String(r.category)} style={styles.row}>
-                <Text style={styles.title}>{r.category || "Uncategorized"}</Text>
-                <Text style={styles.meta}>{r.active} active · {r.count} total</Text>
+                <Text style={styles.title}>{r.category || tr("Uncategorized")}</Text>
+                <Text style={styles.meta}>{tr("{0} active of {1}", r.active, r.count)}</Text>
               </View>
             ))}
           </View>

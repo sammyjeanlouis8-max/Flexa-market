@@ -11,10 +11,12 @@ import {
   markWholesaleNotificationsRead,
 } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 type N = Awaited<ReturnType<typeof fetchWholesaleNotifications>>["notifications"][number];
 
 export default function WholesaleNotificationsScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
@@ -30,7 +32,7 @@ export default function WholesaleNotificationsScreen() {
       const page = await fetchWholesaleNotifications({ token, limit: 50 });
       setRows(page.notifications);
     } catch (e: any) {
-      setError(e?.message || "Failed to load notifications");
+      setError(e?.message || tr("Could not load. Try again."));
     } finally {
       setLoading(false);
     }
@@ -51,7 +53,7 @@ export default function WholesaleNotificationsScreen() {
         subtitle={t("wholesale_subtitleNotifications") || "Wholesale quotes, deals, and depot updates"}
         headerRight={
           <Pressable testID="auto-notifications-c0121e98" onPress={() => void markAll()}>
-            <Text style={styles.mark}>Mark all read</Text>
+            <Text style={styles.mark}>{tr("Mark all read")}</Text>
           </Pressable>
         }
       >
@@ -60,7 +62,7 @@ export default function WholesaleNotificationsScreen() {
         ) : error ? (
           <Text style={styles.error}>{error}</Text>
         ) : rows.length === 0 ? (
-          <Text style={styles.empty}>No wholesale notifications yet.</Text>
+          <Text style={styles.empty}>{tr("No wholesale notifications yet.")}</Text>
         ) : (
           <View style={styles.list}>
             {rows.map((n) => (
@@ -77,10 +79,10 @@ export default function WholesaleNotificationsScreen() {
                       token
                         && void acceptSellerTeamInvite({ token, inviteId: n.id })
                           .then(load)
-                          .catch((e: any) => setError(e?.message || "Could not accept invite"))
+                          .catch((e: any) => setError(e?.message || tr("Could not accept invite")))
                     }
                   >
-                    <Text style={styles.mark}>Accept invite</Text>
+                    <Text style={styles.mark}>{tr("Accept invite")}</Text>
                   </Pressable>
                 ) : null}
               </View>

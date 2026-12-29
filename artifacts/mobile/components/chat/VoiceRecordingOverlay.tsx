@@ -3,6 +3,7 @@ import React, { useEffect, useRef } from "react";
 import { Animated, Easing, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { formatVoiceDuration } from "@/lib/voiceGesture";
 import { chatTheme as T } from "./chatTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export { VOICE_SLIDE_CANCEL_PX, VOICE_SLIDE_LOCK_PX } from "@/lib/voiceGesture";
 
@@ -61,6 +62,7 @@ export function VoiceRecordingOverlay({
   bottomInset = 0,
   slideLabel = "Slide to cancel",
 }: Props) {
+  const tr = useScreenText();
   const fallbackX = useRef(new Animated.Value(0)).current;
   const x = dragX ?? fallbackX;
   if (!visible) return null;
@@ -107,7 +109,7 @@ export function VoiceRecordingOverlay({
         <Pressable
           testID="chat-voice-delete"
           accessibilityRole="button"
-          accessibilityLabel="Delete recording"
+          accessibilityLabel={tr("Delete recording")}
           style={styles.iconBtn}
           onPress={onCancel}
         >
@@ -116,7 +118,7 @@ export function VoiceRecordingOverlay({
         <Pressable
           testID="chat-voice-stop"
           accessibilityRole="button"
-          accessibilityLabel={paused ? "Resume recording" : "Pause recording"}
+          accessibilityLabel={paused ? tr("Resume recording") : tr("Pause recording")}
           style={styles.iconBtn}
           onPress={onStop}
         >
@@ -125,7 +127,7 @@ export function VoiceRecordingOverlay({
         <Pressable
           testID="chat-voice-send"
           accessibilityRole="button"
-          accessibilityLabel="Send voice message"
+          accessibilityLabel={tr("Send voice message")}
           style={styles.sendBtn}
           onPress={onSend ?? onStop}
         >

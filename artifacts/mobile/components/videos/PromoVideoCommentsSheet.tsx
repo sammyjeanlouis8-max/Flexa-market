@@ -25,6 +25,7 @@ import {
   postListingComment,
   type PromoComment,
 } from "@/lib/videosApi";
+import { useScreenText } from "@/hooks/useScreenText";
 
 type Props = {
   visible: boolean;
@@ -50,6 +51,7 @@ export default function PromoVideoCommentsSheet({
   onRequireAuth,
   variant = "promo",
 }: Props) {
+  const tr = useScreenText();
   const insets = useSafeAreaInsets();
   const { t } = useLanguage();
   const listing = variant === "listing";
@@ -181,7 +183,7 @@ export default function PromoVideoCommentsSheet({
                         .catch((e: unknown) =>
                           Alert.alert(
                             t("pvLoadError") || "Report failed",
-                            e instanceof Error ? e.message : "Try again",
+                            e instanceof Error ? e.message : tr("Try again"),
                           ),
                         ),
                   },
@@ -215,7 +217,7 @@ export default function PromoVideoCommentsSheet({
                           .catch((e: unknown) =>
                             Alert.alert(
                               t("pvLoadError") || "Block failed",
-                              e instanceof Error ? e.message : "Try again",
+                              e instanceof Error ? e.message : tr("Try again"),
                             ),
                           ),
                     },
@@ -233,12 +235,12 @@ export default function PromoVideoCommentsSheet({
     </View>
   );
 
-  const emptyMessage = error || (listing ? "No comments yet. Start the conversation." : t("pvCommentsEmpty"));
+  const emptyMessage = error || (listing ? tr("No comments yet. Start the conversation.") : t("pvCommentsEmpty"));
 
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <View style={styles.root}>
-        <Pressable style={listing ? styles.backdropListing : styles.backdrop} onPress={onClose} />
+        <Pressable accessibilityRole="button" accessibilityLabel={tr("Close")} style={listing ? styles.backdropListing : styles.backdrop} onPress={onClose} />
         <KeyboardAvoidingView
           behavior={Platform.OS === "ios" ? "padding" : undefined}
           style={[
@@ -258,7 +260,7 @@ export default function PromoVideoCommentsSheet({
               style={styles.closeHit}
               testID="promo-comments-close"
               accessibilityRole="button"
-              accessibilityLabel="Close"
+              accessibilityLabel={tr("Close")}
             >
               <Feather name="x" size={listing ? 24 : 22} color="#0F172A" />
             </Pressable>
@@ -295,7 +297,7 @@ export default function PromoVideoCommentsSheet({
               <Text style={styles.replyText} numberOfLines={1}>
                 {t("pvReply")} @{replyTo.userName}
               </Text>
-              <Pressable onPress={() => setReplyTo(null)} hitSlop={8}>
+              <Pressable accessibilityRole="button" accessibilityLabel={tr("Close")} onPress={() => setReplyTo(null)} hitSlop={8}>
                 <Feather name="x" size={16} color="#64748B" />
               </Pressable>
             </View>
@@ -306,7 +308,7 @@ export default function PromoVideoCommentsSheet({
               style={[styles.input, listing && styles.inputListing]}
               value={text}
               onChangeText={setText}
-              placeholder={listing ? "Write a comment…" : t("pvWriteComment")}
+              placeholder={listing ? tr("Write a comment…") : t("pvWriteComment")}
               placeholderTextColor="#94A3B8"
               multiline
               textAlignVertical="center"

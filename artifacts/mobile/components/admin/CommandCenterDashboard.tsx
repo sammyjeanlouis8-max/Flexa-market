@@ -20,7 +20,9 @@ import { Heading, Summary, TileIcon, ControlSheet, useControlUI } from "./Contro
 import { COUNTRY_FLAGS } from "@/lib/countries";
 
 import { fetchAdminOnlineCount } from "@/lib/adminApi";
-import { apiRequest } from "@/lib/request";
+import { apiRequest, formatWhen } from "@/lib/request";
+import { cappedCount } from "@/lib/adminRows";
+import { useScreenText } from "@/hooks/useScreenText";
 import colors from "@/constants/colors";
 
 type TrafficResponse = {
@@ -87,20 +89,21 @@ function KpiTile({
   unavailable?: boolean;
 }) {
   const { isDark } = useTheme();
+  const tr = useScreenText();
   const tones = {
     green: { bg: "#ECFDF5", border: "#A7F3D0", fg: "#064E3B", iconBg: "#059669" },
     blue: { bg: "#F0F9FF", border: "#BAE6FD", fg: "#0C4A6E", iconBg: "#0284C7" },
     orange: { bg: "#FFF7ED", border: "#FED7AA", fg: "#7C2D12", iconBg: "#F97316" },
     purple: { bg: "#F5F3FF", border: "#DDD6FE", fg: "#4C1D95", iconBg: "#7C3AED" },
   }[tone];
-  const display = unavailable ? "N/A" : value;
+  const display = unavailable ? tr("Unavailable") : value;
   const tileBg = isDark ? "#111827" : "#fff";
   const tileBorder = isDark ? "#1F2937" : "#DCE3E4";
   const tileFg = isDark ? "#F8FAFC" : tones.fg;
   const Inner = (
     <>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-        <Text style={[styles.kpiLabel, { flex: 1 }, { color: isDark ? "#CBD5E1" : tones.fg }]}>{label}</Text>
+        <Text style={[styles.kpiLabel, { flex: 1 }, { color: isDark ? "#CBD5E1" : tones.fg }]}>{tr(label)}</Text>
         <View style={[styles.kpiIcon, { backgroundColor: tones.iconBg }]}>
           <Feather name={icon} size={16} color="#fff" />
         </View>
@@ -132,10 +135,11 @@ function KpiTile({
 }
 
 function SimpleChart({ series }: { series: { date: string; visits: number }[] }) {
+  const tr = useScreenText();
   const surface=useControlUI();
   const max = Math.max(1, ...series.map((s) => s.visits));
   if (!series.length) {
-    return <Text style={[styles.muted,{color:surface.muted}]}>No visitor series for this period.</Text>;
+    return <Text style={[styles.muted,{color:surface.muted}]}>{tr("No visitor series for this period.")}</Text>;
   }
   const barMax = 100;
   return (
@@ -199,9 +203,10 @@ function Overview() {
   const [error, setError] = useState<string | null>(null);
   const [periodOpen,setPeriodOpen]=useState(false);
   const ui=useControlUI();
+  const tr = useScreenText();
   const [syncedAt, setSyncedAt] = useState<string | null>(null);
   const [onlineUsers, setOnlineUsers] = useState<number | null>(null);
-  const [deliveryCount, setDeliveryCount] = useState<number | null>(null);
+  const [deliveryCount, setDeliveryCount] = useState<string | null>(null);
   const [supportCount, setSupportCount] = useState<number | null>(null);
   const [appealCount, setAppealCount] = useState<number | null>(null);
   const { isDark } = useTheme();
@@ -257,7 +262,7 @@ function Overview() {
             apiRequest<any>(deliveryPath, { token })
               .then((res) => {
                 const rows = Array.isArray(res) ? res : res?.deliveries ?? [];
-                setDeliveryCount(Array.isArray(rows) ? rows.length : null);
+                setDeliveryCount(Array.isArray(rows) ? cappedCount(rows.length, 50) : null);
               })
               .catch(() => setDeliveryCount(null)),
           );
@@ -278,7 +283,7 @@ function Overview() {
         await Promise.all(tasks);
         setError(null);
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Failed to load dashboard");
+        setError(e instanceof Error ? e.message : tr("Could not load. Try again."));
       } finally {
         setLoading(false);
         setRefreshing(false);
@@ -462,7 +467,7 @@ function Overview() {
           </View>}
           <View style={styles.kpiGrid}>
             {adminPathAllowed("/admin/users", role, can) && (<KpiTile
-              label="USERS"
+              label={tr("USERS")}
               value={fmtInt(registeredUsers)}
               unavailable={statsUnavailable}
               tone="green"
@@ -470,7 +475,7 @@ function Overview() {
               onPress={() => router.push("/admin/users" as any)}
             />)}
             {adminPathAllowed("/admin/activity", role, can) && (<KpiTile
-              label="ONLINE NOW"
+              label={tr("ONLINE NOW")}
               value={fmtInt(
                 onlineUsers ??
                   summary?.activeNow ??
@@ -484,7 +489,7 @@ function Overview() {
               onPress={() => router.push("/admin/activity" as any)}
             />)}
             {adminPathAllowed("/admin/users", role, can) && (<KpiTile
-              label="ACTIVE 30D"
+              label={tr("ACTIVE 30D")}
               value={fmtInt(stats?.activeUsers)}
               unavailable={statsUnavailable}
               tone="green"
@@ -492,7 +497,7 @@ function Overview() {
               onPress={() => router.push("/admin/users" as any)}
             />)}
             {adminPathAllowed("/admin/users", role, can) && (<KpiTile
-              label="NEW THIS WEEK"
+              label={tr("NEW THIS WEEK")}
               value={fmtInt(stats?.newRegistrationsThisWeek)}
               unavailable={statsUnavailable}
               tone="blue"
@@ -500,7 +505,7 @@ function Overview() {
               onPress={() => router.push("/admin/users" as any)}
             />)}
             {adminPathAllowed("/admin/users", role, can) && (<KpiTile
-              label="NEW THIS MONTH"
+              label={tr("NEW THIS MONTH")}
               value={fmtInt(stats?.newRegistrationsThisMonth)}
               unavailable={statsUnavailable}
               tone="purple"
@@ -508,7 +513,7 @@ function Overview() {
               onPress={() => router.push("/admin/users" as any)}
             />)}
             {adminPathAllowed("/admin/users", role, can) && (<KpiTile
-              label="NEW TODAY"
+              label={tr("NEW TODAY")}
               value={fmtInt(stats?.newRegistrationsToday)}
               unavailable={statsUnavailable}
               tone="orange"
@@ -516,7 +521,7 @@ function Overview() {
               onPress={() => router.push("/admin/users" as any)}
             />)}
             {adminPathAllowed("/admin/users", role, can) && (<KpiTile
-              label="SELLERS"
+              label={tr("SELLERS")}
               value={fmtInt(stats?.registeredSellers)}
               unavailable={statsUnavailable}
               tone="green"
@@ -524,7 +529,7 @@ function Overview() {
               onPress={() => router.push("/admin/users" as any)}
             />)}
             {adminPathAllowed("/admin/listings", role, can) && (<KpiTile
-              label="LISTINGS"
+              label={tr("LISTINGS")}
               value={fmtInt(stats?.activeListings ?? stats?.totalListings)}
               unavailable={statsUnavailable}
               tone="blue"
@@ -532,7 +537,7 @@ function Overview() {
               onPress={() => router.push("/admin/listings" as any)}
             />)}
             {adminPathAllowed("/admin/signalements", role, can) && (<KpiTile
-              label="PENDING LISTINGS"
+              label={tr("PENDING LISTINGS")}
               value={fmtInt(stats?.pendingListings)}
               unavailable={statsUnavailable}
               tone="orange"
@@ -540,7 +545,7 @@ function Overview() {
               onPress={() => router.push("/admin/signalements" as any)}
             />)}
             {adminPathAllowed("/admin/orders", role, can) && (<KpiTile
-              label="ORDERS"
+              label={tr("ORDERS")}
               value={fmtInt(stats?.totalOrders)}
               unavailable={statsUnavailable}
               tone="orange"
@@ -548,15 +553,15 @@ function Overview() {
               onPress={() => router.push("/admin/orders" as any)}
             />)}
             {adminPathAllowed("/admin/deliveries", role, can) && (<KpiTile
-              label="DELIVERIES"
-              value={fmtInt(deliveryCount)}
+              label={tr("RECENT DELIVERIES")}
+              value={deliveryCount ?? "—"}
               unavailable={deliveryCount == null}
               tone="blue"
               icon="truck"
               onPress={() => router.push("/admin/deliveries" as any)}
             />)}
             {adminPathAllowed("/admin/boosts", role, can) && (<KpiTile
-              label="BOOSTS"
+              label={tr("BOOSTS")}
               value={fmtInt(stats?.activeAdvertisements ?? stats?.boostedListings)}
               unavailable={statsUnavailable}
               tone="purple"
@@ -564,7 +569,7 @@ function Overview() {
               onPress={() => router.push("/admin/boosts" as any)}
             />)}
             {adminPathAllowed("/admin/promo-videos", role, can) && (<KpiTile
-              label="FEATURED"
+              label={tr("FEATURED")}
               value={fmtInt(stats?.featuredListings)}
               unavailable={statsUnavailable}
               tone="purple"
@@ -572,7 +577,7 @@ function Overview() {
               onPress={() => router.push("/admin/listings" as any)}
             />)}
             {adminPathAllowed("/admin/vip-subscriptions", role, can) && (<KpiTile
-              label="SUBSCRIPTIONS"
+              label={tr("SUBSCRIPTIONS")}
               value={fmtInt(stats?.activeSubscriptions)}
               unavailable={statsUnavailable}
               tone="green"
@@ -580,7 +585,7 @@ function Overview() {
               onPress={() => router.push("/admin/vip-subscriptions" as any)}
             />)}
             {adminPathAllowed("/admin/support", role, can) && (<KpiTile
-              label="SUPPORT"
+              label={tr("OPEN SUPPORT TICKETS")}
               value={fmtInt(supportCount)}
               unavailable={supportCount == null}
               tone="blue"
@@ -588,7 +593,7 @@ function Overview() {
               onPress={() => router.push("/admin/support" as any)}
             />)}
             {adminPathAllowed("/admin/appeals", role, can) && (<KpiTile
-              label="APPEALS"
+              label={tr("PENDING APPEALS")}
               value={fmtInt(appealCount)}
               unavailable={appealCount == null}
               tone="orange"
@@ -596,7 +601,7 @@ function Overview() {
               onPress={() => router.push("/admin/appeals" as any)}
             />)}
             {adminPathAllowed("/admin/flagged", role, can) && (<KpiTile
-              label="SECURITY"
+              label={tr("ACCOUNTS TO REVIEW")}
               value={fmtInt(stats?.criticalSecurityAlerts ?? stats?.flaggedUsers)}
               unavailable={statsUnavailable}
               tone="orange"
@@ -604,7 +609,7 @@ function Overview() {
               onPress={() => router.push("/admin/flagged" as any)}
             />)}
             {adminPathAllowed("/admin/analytics", role, can) && (<KpiTile
-              label="VISITORS"
+              label={tr("VISITORS")}
               value={fmtInt(visitors)}
               delta={period === "today" ? pctDelta(Number(visitors), Number(visitorsPrev)) : null}
               unavailable={trafficRestricted || (!traffic && !isModerator)}
@@ -622,10 +627,10 @@ function Overview() {
             />)}
           </View>
 
-          {!isModerator && trafficRestricted && <Text style={[styles.muted,{color:surface.muted}]}>Traffic statistics are not available for this country view.</Text>}
+          {!isModerator && trafficRestricted && <Text style={[styles.muted,{color:surface.muted}]}>{tr("Traffic statistics are not available for this country view.")}</Text>}
           {syncedAt ? (
             <Text style={[styles.muted,{color:surface.muted}]}>
-              Last sync · {new Date(syncedAt).toLocaleString()} · pull to refresh
+              {tr("Updated {0} · pull down to refresh", formatWhen(syncedAt))}
             </Text>
           ) : null}
 
@@ -633,14 +638,14 @@ function Overview() {
             <View style={[styles.card,panel]}>
               <View style={styles.cardHead}>
                 <View style={{ flex: 1 }}>
-                  <Text style={[styles.cardTitle,{color:ui.text}]}>Visitors Overview</Text>
+                  <Text style={[styles.cardTitle,{color:ui.text}]}>{tr("Visitors Overview")}</Text>
                   <Text style={[styles.muted,{color:surface.muted}]}>
-                    Unique visitors (guests + registered). Refreshes are not new uniques.
+                    {tr("Unique visitors (guests + registered). Refreshes are not new uniques.")}
                   </Text>
                 </View>
                 <View style={styles.miniPill}>
                   <Text style={styles.miniPillText}>
-                    {period === "today" ? "Today" : period}
+                    {ui.tr(period)}
                   </Text>
                 </View>
               </View>
@@ -653,7 +658,7 @@ function Overview() {
                   ["ONLINE USERS", summary?.onlineUsers],
                 ].map(([label, value]) => (
                   <View key={String(label)} style={styles.statPill}>
-                    <Text style={styles.statPillLabel}>{label}</Text>
+                    <Text style={styles.statPillLabel}>{tr(String(label))}</Text>
                     <Text style={styles.statPillValue}>{fmtInt(value as number)}</Text>
                   </View>
                 ))}
@@ -663,17 +668,17 @@ function Overview() {
 
           {!isModerator && !trafficRestricted ? (
             <View style={[styles.card,panel]}>
-              <Text style={[styles.cardTitle,{color:ui.text}]}>Traffic Breakdown</Text>
+              <Text style={[styles.cardTitle,{color:ui.text}]}>{tr("Traffic Breakdown")}</Text>
               {[
                 ["Guests", guests, guestPct, "#6EE7B7"],
                 ["Registered", registered, regPct, colors.flexaGreen],
               ].map(([label, count, pct, bar]) => (
                 <View key={String(label)} style={{ marginTop: 10 }}>
                   <View style={styles.breakRow}>
-                    <Text style={[styles.breakLabel,{color:ui.text}]}>{label as string}</Text>
+                    <Text style={[styles.breakLabel,{color:ui.text}]}>{tr(label as string)}</Text>
                     <Text style={[styles.muted,{color:surface.muted}]}>
                       {fmtInt(count as number)}{" "}
-                      <Text style={{ fontWeight: "800", color: "#0F172A" }}>({pct as number}%)</Text>
+                      <Text style={{ fontWeight: "800", color: ui.text }}>({pct as number}%)</Text>
                     </Text>
                   </View>
                   <View style={styles.breakTrack}>
@@ -694,10 +699,10 @@ function Overview() {
 
           {!isModerator && !trafficRestricted ? (
             <View style={[styles.card,panel]}>
-              <Text style={[styles.cardTitle,{color:ui.text}]}>Top Countries (Visitors)</Text>
+              <Text style={[styles.cardTitle,{color:ui.text}]}>{tr("Top Countries (Visitors)")}</Text>
               {countries.length === 0 ? (
                 <Text style={[styles.muted,{color:surface.muted}]}>
-                  Country distribution appears as visitor beacons collect geo signals.
+                  {tr("Country distribution appears as visitor beacons collect geo signals.")}
                 </Text>
               ) : (
                 countries.slice(0, 5).map((c: { country: string; visitors: number; iso?: string | null }) => {
@@ -730,8 +735,8 @@ function Overview() {
               <Feather name="send" size={18} color="#fff" />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={[styles.pushTitle,{color:ui.green}]}>Send Push Notification</Text>
-              <Text style={[styles.muted,{color:surface.muted}]}>Target by country, region or all users.</Text>
+              <Text style={[styles.pushTitle,{color:ui.green}]}>{tr("Send Push Notification")}</Text>
+              <Text style={[styles.muted,{color:surface.muted}]}>{tr("Target by country, region or all users.")}</Text>
             </View>
             <Feather name="chevron-right" size={18} color={colors.flexaGreen} />
           </Pressable>)}
@@ -746,13 +751,11 @@ function Overview() {
               <TileIcon name={m.icon}/>
               <View style={{ flex: 1 }}>
                 <Text style={[styles.moduleTitle, { color: surface.text }]}>{ui.tr(m.slug,m.title)}</Text>
-                <Text style={[styles.muted,{color:surface.muted}]}>{m.desc}</Text>
               </View>
               <Feather name="chevron-right" size={18} color="#94A3B8" />
             </Pressable>
           ))}
 
-          {traffic?.note ? <Text style={styles.note}>{traffic.note}</Text> : null}
         </>
       )}
     </ScrollView>

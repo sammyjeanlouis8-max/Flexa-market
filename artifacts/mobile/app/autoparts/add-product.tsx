@@ -37,6 +37,7 @@ import { smartScanBarcode, smartScanQr } from "@/lib/smartScanApi";
 import { autopartsTheme as T } from "@/lib/autopartsTheme";
 import { CurrencyPriceField } from "@/components/CurrencySelector";
 import { MarketplaceDynamicForm } from "@/components/marketplace/MarketplaceDynamicForm";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const DRAFT_KEY = "flexa_autoparts_add_product_draft_v1";
 const MAX_PHOTOS = 8;
@@ -90,6 +91,7 @@ const emptyForm = (): DraftForm => ({
 });
 
 export default function AutopartsAddProductScreen() {
+  const tr = useScreenText();
   const { t, lang } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
@@ -138,7 +140,7 @@ export default function AutopartsAddProductScreen() {
             currency: selected?.country && (!f.currency || f.currency === "USD") ? currencyForAutopartsCountry(selected.country) : f.currency };
         });
       })
-      .catch((e) => { if (live) setMetaError(e?.message || "Could not load stores"); })
+      .catch((e) => { if (live) setMetaError(e?.message || tr("Could not load stores")); })
       .finally(() => { if (live) setMetaLoading(false); });
     return () => { live = false; };
   }, [token, storeIdParam]);
@@ -164,7 +166,7 @@ export default function AutopartsAddProductScreen() {
           storeId: listing.storeId || f.storeId,
         }));
       })
-      .catch((e: any) => setError(e?.message || "Could not load product"));
+      .catch((e: any) => setError(e?.message || tr("Could not load product")));
   }, [editId, token]);
 
   useEffect(() => {
@@ -260,7 +262,7 @@ export default function AutopartsAddProductScreen() {
       }));
       setNotice(t("autoparts_catalogImported") || "Catalog fields imported. Review before publishing.");
     } catch (e: any) {
-      setError(e?.message || "Lookup failed");
+      setError(e?.message || tr("Lookup failed"));
     } finally {
       setLookupBusy(false);
       setScanner(null);
@@ -401,7 +403,7 @@ export default function AutopartsAddProductScreen() {
       await AsyncStorage.removeItem(DRAFT_KEY).catch(() => undefined);
       router.replace(`/autoparts/product/${listing.id}` as any);
     } catch (e: any) {
-      setError(e?.message || "Publish failed");
+      setError(e?.message || tr("Publish failed"));
     } finally {
       setBusy(false);
     }
@@ -476,7 +478,7 @@ export default function AutopartsAddProductScreen() {
           {form.photos.map((uri) => (
             <View key={uri} style={styles.thumbWrap}>
               <Image source={{ uri }} style={styles.thumb} contentFit="cover" />
-              <Pressable testID="auto-add-product-de4ee8b6"
+              <Pressable accessibilityRole="button" accessibilityLabel={tr("Close")} testID="auto-add-product-de4ee8b6"
                 style={styles.thumbRemove}
                 onPress={() => setForm((f) => ({ ...f, photos: f.photos.filter((p) => p !== uri) }))}
               >
@@ -503,7 +505,7 @@ export default function AutopartsAddProductScreen() {
             <Text style={styles.darkBtnText}>{aiBusy ? "…" : t("autoparts_aiIdentify") || "AI Identify"}</Text>
           </Pressable>
         </View>
-        {uploadPct != null ? <Text style={styles.progress}>Uploading {uploadPct}%</Text> : null}
+        {uploadPct != null ? <Text style={styles.progress}>{tr("Uploading")} {uploadPct}%</Text> : null}
 
         <Text style={styles.label}>{t("autoparts_scanLookup") || "Barcode / QR"}</Text>
         <View style={styles.row}>

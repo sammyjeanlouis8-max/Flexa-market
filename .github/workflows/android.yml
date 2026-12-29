@@ -25,7 +25,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
 
       - name: Enable corepack & install pnpm
         run: |
@@ -33,7 +33,7 @@ jobs:
           corepack prepare pnpm@10.26.1 --activate
 
       - name: Install dependencies
-        run: pnpm install --no-frozen-lockfile
+        run: pnpm install --frozen-lockfile
 
       # Builds on EAS cloud. preview → APK on preview channel.
       # production / preview-testflight → AAB for Play Console.

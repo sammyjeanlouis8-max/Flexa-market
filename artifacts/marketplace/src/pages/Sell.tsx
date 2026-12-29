@@ -108,8 +108,7 @@ function buildSellSchema(messages: SellValidationMessages) {
       },
       z
         .number({
-          required_error: messages.priceInvalid,
-          invalid_type_error: messages.priceInvalid,
+          error: messages.priceInvalid,
         })
         .positive(messages.pricePositive),
     ),

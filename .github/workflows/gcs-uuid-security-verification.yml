@@ -1,0 +1,72 @@
+name: Scoped GCS UUID dependency verification (QA only)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/gcs-uuid-security-verification.yml'
+      - 'artifacts/api-server/tests/gcsUuidCompatibility.test.mjs'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify committed candidate lock with frozen install
+        run: pnpm install --frozen-lockfile
+      - name: Test actual GCS transport consumers on loopback
+        run: node --test artifacts/api-server/tests/gcsUuidCompatibility.test.mjs
+      - name: Typecheck and build API
+        run: |
+          pnpm run typecheck:libs
+          pnpm --filter @workspace/api-server run typecheck
+          pnpm --filter @workspace/api-server run build
+      - name: Compare exact base audit
+        if: always()
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: audit-baseline
+          persist-credentials: false
+      - name: Baseline audit evidence
+        if: always()
+        working-directory: audit-baseline
+        shell: bash
+        run: |
+          set +e
+          pnpm audit --prod --json > "$RUNNER_TEMP/gcs-uuid-baseline.json"
+          status=$?
+          set -e
+          node -e 'const r=require(process.argv[1]); if(r.error||!r.metadata)process.exit(1); console.log("BASELINE TOTALS",JSON.stringify(r.metadata.vulnerabilities)); console.log("BASELINE UUID",JSON.stringify(Object.values(r.advisories||{}).filter(x=>x.module_name==="uuid").map(x=>({url:x.url,paths:(x.findings||[]).flatMap(f=>f.paths||[])}))))' "$RUNNER_TEMP/gcs-uuid-baseline.json"
+          echo "Baseline audit status: $status (evidence only)"
+      - name: Candidate audit (hard gate)
+        if: always()
+        shell: bash
+        run: |
+          set +e
+          pnpm audit --prod --json > "$RUNNER_TEMP/gcs-uuid-candidate.json"
+          status=$?
+          set -e
+          node -e 'const r=require(process.argv[1]); if(r.error||!r.metadata)process.exit(1); console.log("CANDIDATE TOTALS",JSON.stringify(r.metadata.vulnerabilities)); console.log("CANDIDATE UUID",JSON.stringify(Object.values(r.advisories||{}).filter(x=>x.module_name==="uuid").map(x=>({url:x.url,paths:(x.findings||[]).flatMap(f=>f.paths||[])}))))' "$RUNNER_TEMP/gcs-uuid-candidate.json"
+          exit "$status"
+      - name: Preserve audit evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gcs-uuid-security-audit
+          path: |
+            ${{ runner.temp }}/gcs-uuid-baseline.json
+            ${{ runner.temp }}/gcs-uuid-candidate.json
+          if-no-files-found: error
+          retention-days: 7

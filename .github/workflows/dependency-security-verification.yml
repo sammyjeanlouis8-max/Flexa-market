@@ -1,0 +1,126 @@
+name: Dependency security verification
+
+# Read-only QA for dependency changes. No production credentials or deployment.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'package.json'
+      - '**/package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - '.github/workflows/dependency-security-verification.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  api-full-and-audit:
+    name: Full API suite and production dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: flexa_qa
+          POSTGRES_PASSWORD: local-ci-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d flexa_qa"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      DATABASE_URL: postgresql://postgres:local-ci-only@127.0.0.1:5432/flexa_qa
+      SESSION_SECRET: qa-only-not-a-production-secret
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+      - name: Install locked workspace
+        run: pnpm install --frozen-lockfile
+      - name: Build workspace declarations
+        run: pnpm run typecheck:libs
+      - name: Verify local media tools
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+          ffmpeg -version
+          ffprobe -version
+      - name: API typecheck
+        run: pnpm --filter @workspace/api-server run typecheck
+      - name: Prepare isolated PostgreSQL schema
+        run: pnpm --filter @workspace/db exec drizzle-kit push
+      - name: Run startup migrations with workers disabled
+        id: qa_migrations
+        working-directory: artifacts/api-server
+        env:
+          FLEXA_DISPOSABLE_DB_SETUP: '1'
+        run: pnpm exec vitest run src/tests/disposableDbSetup.test.ts --testTimeout 180000
+      - name: Prepare second disposable database for Home and account-change guards
+        env:
+          PG_CONTAINER_ID: ${{ job.services.postgres.id }}
+        run: docker exec "$PG_CONTAINER_ID" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c 'CREATE DATABASE flexa_vitest TEMPLATE flexa_qa;'
+      - name: Home and account-change integration (flexa_vitest)
+        working-directory: artifacts/api-server
+        env:
+          DATABASE_URL: postgresql://postgres:local-ci-only@127.0.0.1:5432/flexa_vitest
+          FLEXA_HOME_DB_TEST: '1'
+        run: pnpm exec vitest run src/tests/homePage.integration.test.ts src/tests/accountChange.integration.test.ts --no-file-parallelism --hookTimeout 90000 --testTimeout 45000
+      - name: Full API Vitest suite (isolated; no production credentials)
+        if: always() && steps.qa_migrations.outcome == 'success'
+        working-directory: artifacts/api-server
+        env:
+          CATALOG_DB_TEST: '1'
+          FLEXA_DELIVERY_REVIEW_DB_TEST: '1'
+          FLEXA_LOCAL_PRIVACY_TEST: '1'
+          FLEXA_ACCOUNT_SHARING_DB_TEST: '1'
+          BOOST_TEST_DATABASE: local
+          RESTAURANT_DB_TEST: '1'
+        run: pnpm exec vitest run --no-file-parallelism --hookTimeout 90000 --testTimeout 45000
+      - name: Production dependency audit
+        if: always()
+        shell: bash
+        run: |
+          set +e
+          pnpm audit --prod --json > "$RUNNER_TEMP/flexa-production-audit.json"
+          audit_status=$?
+          set -e
+          node - "$RUNNER_TEMP/flexa-production-audit.json" <<'NODE'
+          const fs = require('node:fs');
+          const report = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+          if (report.error || !report.metadata) {
+            console.error('Audit registry response is incomplete or failed.');
+            process.exit(1);
+          }
+          console.log('Audit vulnerability totals:', JSON.stringify(report.metadata.vulnerabilities));
+          const advisories = Object.values(report.advisories || {});
+          for (const a of advisories) {
+            console.log(JSON.stringify({
+              module: a.module_name,
+              severity: a.severity,
+              vulnerable: a.vulnerable_versions,
+              patched: a.patched_versions,
+              advisory: a.url,
+              paths: (a.findings || []).flatMap(f => f.paths || []).slice(0, 4),
+            }));
+          }
+          NODE
+          exit "$audit_status"
+      - name: Preserve dependency audit evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: production-dependency-audit
+          path: ${{ runner.temp }}/flexa-production-audit.json
+          if-no-files-found: error
+          retention-days: 7

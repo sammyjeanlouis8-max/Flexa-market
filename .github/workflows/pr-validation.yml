@@ -69,6 +69,10 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Build workspace libs (declarations)
         run: pnpm run typecheck:libs
+      - name: Local WebSocket handshake and transport regression
+        run: node --test lib/db/tests/wsTransport.test.mjs
+      - name: Local parser, storage and JWT consumer compatibility
+        run: node --test artifacts/api-server/tests/transitiveParserCompatibility.test.mjs
       - name: Payment and push safety regressions (mock services/database)
         run: |
           node --test \
@@ -91,6 +95,7 @@ jobs:
             src/tests/translationTimeout.test.ts \
             src/tests/listingCountryIsolation.test.ts \
             src/tests/listingMedia.test.ts \
+            src/tests/verifiedListingPhotos.test.ts \
             src/tests/marketplaceCountryEligibility.test.ts \
             src/tests/beautyRoutes.smoke.test.ts \
             src/tests/autoparts.smoke.test.ts \

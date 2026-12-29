@@ -1487,7 +1487,7 @@ export default function PremiumListingDetail() {
                 <Text style={styles.proofDot}>|</Text>
                 <Feather name="message-circle" size={14} color="#64748B" />
                 <Text style={styles.proofMuted}>
-                  {Number((listing as any).commentCount ?? 0)} comments
+                  {tr("{0} comments", Number((listing as any).commentCount ?? 0))}
                 </Text>
               </View>
             </View>
@@ -1508,7 +1508,7 @@ export default function PremiumListingDetail() {
             <View style={styles.infoRows} testID="pdp-info-rows">
               {(
                 [
-                  ["settings", "Condition", conditionLabel(listing.condition) ?? "—", false],
+                  ["settings", "Condition", listing.condition ? tr(conditionLabel(listing.condition) ?? "—") : "—", false],
                   ["tag", "Category", listing.category ?? "—", false],
                   [
                     "map-pin",

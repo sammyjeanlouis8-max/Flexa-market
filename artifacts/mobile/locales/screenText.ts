@@ -2147,6 +2147,11 @@ export const SCREEN_TEXT: Record<string, readonly [string, string, string, strin
   "Code copied": ["Code copied", "Code copié", "Código copiado", "Kòd la kopye"],
   "Payout submitted": ["Payout submitted", "Demande envoyée", "Solicitud enviada", "Demann nan voye"],
   "Referral payouts are not available in the App Store / Play app. Invite and track earnings here; payouts stay on the website when available.": ["Referral payouts are not available in the App Store / Play app. Invite and track earnings here; payouts stay on the website when available.", "Les versements ne sont pas disponibles dans l’app. Invitez et suivez vos gains ici.", "Los pagos no están disponibles en la app. Invita y sigue tus ganancias aquí.", "Peman yo pa disponib nan app la. Envite moun epi swiv kòb ou isit la."],
+  "{0} comments": ["{0} comments", "{0} commentaires", "{0} comentarios", "{0} kòmantè"],
+  "Like new": ["Like new", "Comme neuf", "Como nuevo", "Prèske nèf"],
+  "Used": ["Used", "Occasion", "Usado", "Dezyèm men"],
+  "Refurbished": ["Refurbished", "Reconditionné", "Reacondicionado", "Remete a nèf"],
+  "Unknown": ["Unknown", "Non vérifié", "Sin verificar", "Poko verifye"],
 };
 
 const COLUMN: Record<string, 0 | 1 | 2 | 3> = { en: 0, fr: 1, es: 2, ht: 3 };

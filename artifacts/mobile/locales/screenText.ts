@@ -1599,7 +1599,7 @@ export const SCREEN_TEXT: Record<string, readonly [string, string, string, strin
   "Action completed.": ["Action completed.", "Action effectuée.", "Acción completada.", "Aksyon an fèt."],
   "Actions for all listings shown": ["Actions for all listings shown", "Actions pour toutes les annonces affichées", "Acciones para todos los anuncios mostrados", "Aksyon pou tout anons ki parèt yo"],
   "Activate": ["Activate", "Activer", "Activar", "Aktive"],
-  "Add content": ["Add content", "Ajouter du contenu", "Añadir contenido", "Ajoute kontni"],
+  "Import CMS": ["Import CMS", "Ajouter du contenu", "Añadir contenido", "Ajoute kontni"],
   "Add program": ["Add program", "Ajouter le programme", "Añadir programa", "Ajoute pwogram nan"],
   "Admin only": ["Admin only", "Réservé aux admins", "Solo administradores", "Pou admin sèlman"],
   "Admin or moderator role required.": ["Admin or moderator role required.", "Rôle admin ou modérateur requis.", "Se requiere rol de admin o moderador.", "Fòk ou admin oswa moderatè."],
@@ -2152,6 +2152,7 @@ export const SCREEN_TEXT: Record<string, readonly [string, string, string, strin
   "Used": ["Used", "Occasion", "Usado", "Dezyèm men"],
   "Refurbished": ["Refurbished", "Reconditionné", "Reacondicionado", "Remete a nèf"],
   "Unknown": ["Unknown", "Non vérifié", "Sin verificar", "Poko verifye"],
+  "Super Admin": ["Super Admin", "Super Admin", "Superadmin", "Super Admin"],
 };
 
 const COLUMN: Record<string, 0 | 1 | 2 | 3> = { en: 0, fr: 1, es: 2, ht: 3 };

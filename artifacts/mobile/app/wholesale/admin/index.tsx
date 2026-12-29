@@ -43,7 +43,7 @@ export default function AdminWholesaleHome() {
 
   return (
     <WholesaleGate>
-      <WholesaleShell title={t("wholesale_titleAdmin") || "Wholesale admin"} subtitle="Super Admin">
+      <WholesaleShell title={t("wholesale_titleAdmin") || "Wholesale admin"} subtitle={tr("Super Admin")}>
         {loading ? (
           <ActivityIndicator color={T.accent} />
         ) : error ? (

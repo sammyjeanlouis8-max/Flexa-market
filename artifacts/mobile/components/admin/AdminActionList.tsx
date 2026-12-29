@@ -1869,7 +1869,7 @@ function ScopedActionList({
             <>
               {(isAdmin || isSuperAdmin) ? (
                 <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-                  <Text style={[styles.rowTitle, { color: surface.text }]}>{tr("Add content")}</Text>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>{tr("Import CMS")}</Text>
                   <Input
                     value={importQ}
                     onChangeText={setImportQ}
@@ -2135,7 +2135,7 @@ function ScopedActionList({
               ) : null}
               {enabled && (isAdmin || isSuperAdmin) ? (
                 <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-                  <Text style={[styles.rowTitle, { color: surface.text }]}>{tr("Add content")}</Text>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>{tr("Import CMS")}</Text>
                   <Input
                     value={importQ}
                     onChangeText={setImportQ}

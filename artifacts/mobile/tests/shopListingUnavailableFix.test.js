@@ -32,6 +32,6 @@ test("PDP keeps country mismatch distinct from a removed listing", () => {
   assert.match(api, /listingCountry/);
   assert.match(pdp, /LISTING_COUNTRY_MISMATCH/);
   assert.match(pdp, /This product is unavailable or was removed/);
-  assert.match(pdp, /View in \{mismatchCountry\}/);
+  assert.match(pdp, /tr\("View in"\)\} \{mismatchCountry\}/);
   assert.match(pdp, /setReloadNonce/);
 });

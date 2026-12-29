@@ -18,6 +18,7 @@ import { AppHeader } from "@/components/shell/AppHeader";
 import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { controlLabel } from "@/lib/controlDesign";
 import {
   clearHomeServiceResume,
   loadHomeServiceResume,
@@ -50,7 +51,7 @@ function statusBorderColor(status?: string | null): string {
 export default function KycScreen() {
   const tr = useScreenText();
   const router = useRouter();
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const { token, refreshUser, isLoading: authLoading } = useAuth();
   const [status, setStatus] = useState<KycStatus | null>(null);
   const [docType, setDocType] = useState<(typeof DOC_TYPES)[number]["id"]>("national_id");
@@ -185,7 +186,7 @@ export default function KycScreen() {
                 status?.status === "rejected" && styles.statusRejected,
               ]}
             >
-              {status?.status || "unknown"}
+              {controlLabel(lang, status?.status || "not_submitted", String(status?.status || "").replace(/_/g, " "))}
             </Text>
             {status?.rejectionReason ? (
               <Text style={styles.reject}>{tr("Reason:")} {status.rejectionReason}</Text>

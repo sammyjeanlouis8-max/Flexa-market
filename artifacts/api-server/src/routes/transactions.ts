@@ -1,3 +1,4 @@
+import { returnWindowOpen } from "../lib/orderReturnWindow";
 import { orderPayoutView } from "../lib/orderPayoutView";
 import { recordSellerSettlement } from "../lib/sellerSettlementLedger";
 import { financialHoldCondition, hasSettlementHold, verifiedDeliveryWindow } from "../lib/settlementHold";
@@ -981,7 +982,7 @@ router.get("/orders/:id", requireAuth, async (req, res): Promise<void> => {
 
   // FM delivery: fetch linked delivery + driver info if it's an FM driver order
   const fmDelivery = await loadFmDelivery(orderId);
-  const [handoffRow]=(await db.execute(sql`select claim from market_handoffs where order_id=${orderId}`)).rows as { claim: string | null }[];
+  const [handoffRow]=(await db.execute(sql`select claim, final_at from market_handoffs where order_id=${orderId}`)).rows as { claim: string | null; final_at: Date | null }[];
   const hasHandoff=!!handoffRow;
 
   let payout;
@@ -1044,6 +1045,7 @@ router.get("/orders/:id", requireAuth, async (req, res): Promise<void> => {
     isSeller,
     isBuyer,
     isAdminView: isAdminReq,
+    returnWindowOpen: isBuyer && returnWindowOpen(tx, handoffRow?.final_at != null),
     listingCity: listing.city ?? null,
     listing: { id: listing.id, title: listing.title, images: listing.images, country: listing.country },
     merchant: {

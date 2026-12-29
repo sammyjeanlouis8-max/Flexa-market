@@ -775,49 +775,56 @@ router.patch("/admin/delivery/applications/:id/approve", requireAdmin, async (re
   const admin = req.user as any;
   const { adminNote, vehicleType } = req.body ?? {};
 
-  const [app] = await db
-    .select()
-    .from(driverApplicationsTable)
-    .where(eq(driverApplicationsTable.id, appId))
-    .limit(1);
-
-  if (!app) { res.status(404).json({ error: "Application not found" }); return; }
-  const scopeErr = assertDriverAppInScope(admin, app.country ?? null);
-  if (scopeErr) { res.status(403).json({ error: scopeErr }); return; }
-
-  await db
-    .update(driverApplicationsTable)
-    .set({ status: "approved", adminNote: adminNote ?? null, reviewedById: adminId, reviewedAt: new Date() })
-    .where(eq(driverApplicationsTable.id, appId));
-
-  // Create driver record (copy vehicle fields from application)
-  const existing = await db.select({ id: driversTable.id }).from(driversTable).where(eq(driversTable.userId, app.userId)).limit(1);
-  const vehicleFields = {
-    vehicleType: vehicleType ?? app.vehicleType ?? null,
-    vehicleBrand: (app as any).vehicleBrand ?? null,
-    vehicleModel: (app as any).vehicleModel ?? null,
-    vehicleYear: (app as any).vehicleYear ?? null,
-    vehicleColor: (app as any).vehicleColor ?? null,
-    licensePlateNumber: (app as any).licensePlateNumber ?? null,
-    photoFront: app.photoFront ?? null,
-    photoSide: app.photoSide ?? null,
-    facePhotoFront: (app as any).facePhotoFront ?? null,
-    facePhotoLeft: (app as any).facePhotoLeft ?? null,
-    facePhotoRight: (app as any).facePhotoRight ?? null,
-    facePhotoHoldingId: (app as any).facePhotoHoldingId ?? null,
-  };
-  if (existing.length === 0) {
-    await db.insert(driversTable).values({
-      userId: app.userId,
-      applicationId: appId,
-      status: "active",
-      country: app.country,
-      city: app.city,
-      ...vehicleFields,
-    });
-  } else {
-    await db.update(driversTable).set({ status: "active", ...vehicleFields }).where(eq(driversTable.userId, app.userId));
+  if (!Number.isSafeInteger(appId) || appId <= 0 || String(appId) !== req.params.id) {
+    res.status(400).json({ error: "Invalid application ID" }); return;
   }
+  const result = await db.transaction(async tx => {
+    const [app] = await tx.select().from(driverApplicationsTable)
+      .where(eq(driverApplicationsTable.id, appId)).for("update");
+    if (!app) return { status: 404, error: "Application not found" } as const;
+    const scopeErr = assertDriverAppInScope(admin, app.country);
+    if (scopeErr) return { status: 403, error: scopeErr } as const;
+    if (!["pending", "submitted", "under_review"].includes(app.status)) {
+      return { status: 409, error: "Application is not awaiting review" } as const;
+    }
+    await tx
+      .update(driverApplicationsTable)
+      .set({ status: "approved", adminNote: adminNote ?? null, reviewedById: adminId, reviewedAt: new Date() })
+      .where(eq(driverApplicationsTable.id, appId));
+
+    // Create driver record (copy vehicle fields from application)
+    const existing = await tx.select({ id: driversTable.id }).from(driversTable).where(eq(driversTable.userId, app.userId)).limit(1);
+    const vehicleFields = {
+      vehicleType: vehicleType ?? app.vehicleType ?? null,
+      vehicleBrand: (app as any).vehicleBrand ?? null,
+      vehicleModel: (app as any).vehicleModel ?? null,
+      vehicleYear: (app as any).vehicleYear ?? null,
+      vehicleColor: (app as any).vehicleColor ?? null,
+      licensePlateNumber: (app as any).licensePlateNumber ?? null,
+      photoFront: app.photoFront ?? null,
+      photoSide: app.photoSide ?? null,
+      facePhotoFront: (app as any).facePhotoFront ?? null,
+      facePhotoLeft: (app as any).facePhotoLeft ?? null,
+      facePhotoRight: (app as any).facePhotoRight ?? null,
+      facePhotoHoldingId: (app as any).facePhotoHoldingId ?? null,
+    };
+    if (existing.length === 0) {
+      await tx.insert(driversTable).values({
+        userId: app.userId,
+        applicationId: appId,
+        status: "active",
+        country: app.country,
+        city: app.city,
+        ...vehicleFields,
+      });
+    } else {
+      await tx.update(driversTable).set({ status: "active", ...vehicleFields }).where(eq(driversTable.userId, app.userId));
+    }
+
+    return { app };
+  });
+  if (result.status !== undefined) { res.status(result.status).json({ error: result.error }); return; }
+  const { app } = result;
 
   // Notify driver
   await safeNotify({
@@ -838,20 +845,32 @@ router.patch("/admin/delivery/applications/:id/reject", requireAdmin, async (req
   const { allowEdit } = req.body ?? {};
   const adminNote = req.body?.adminNote ?? req.body?.reason;
 
-  const [app] = await db.select().from(driverApplicationsTable).where(eq(driverApplicationsTable.id, appId)).limit(1);
-  if (!app) { res.status(404).json({ error: "Application not found" }); return; }
-  const scopeErr = assertDriverAppInScope(admin, app.country ?? null);
-  if (scopeErr) { res.status(403).json({ error: scopeErr }); return; }
-
-  await db
-    .update(driverApplicationsTable)
-    .set({ status: "rejected", adminNote: adminNote ?? null, reviewedById: adminId, reviewedAt: new Date(), allowEdit: allowEdit === true })
-    .where(eq(driverApplicationsTable.id, appId));
-
-  // Only suspend the driver record for hard rejections (not when edit is allowed)
-  if (!allowEdit) {
-    await db.update(driversTable).set({ status: "suspended" }).where(eq(driversTable.userId, app.userId)).catch(() => {});
+  if (!Number.isSafeInteger(appId) || appId <= 0 || String(appId) !== req.params.id) {
+    res.status(400).json({ error: "Invalid application ID" }); return;
   }
+  const result = await db.transaction(async tx => {
+    const [app] = await tx.select().from(driverApplicationsTable)
+      .where(eq(driverApplicationsTable.id, appId)).for("update");
+    if (!app) return { status: 404, error: "Application not found" } as const;
+    const scopeErr = assertDriverAppInScope(admin, app.country);
+    if (scopeErr) return { status: 403, error: scopeErr } as const;
+    if (!["pending", "submitted", "under_review"].includes(app.status)) {
+      return { status: 409, error: "Application is not awaiting review" } as const;
+    }
+    await tx
+      .update(driverApplicationsTable)
+      .set({ status: "rejected", adminNote: adminNote ?? null, reviewedById: adminId, reviewedAt: new Date(), allowEdit: allowEdit === true })
+      .where(eq(driverApplicationsTable.id, appId));
+
+    // Only suspend the driver record for hard rejections (not when edit is allowed)
+    if (allowEdit !== true) {
+      await tx.update(driversTable).set({ status: "suspended" }).where(eq(driversTable.userId, app.userId));
+    }
+
+    return { app };
+  });
+  if (result.status !== undefined) { res.status(result.status).json({ error: result.error }); return; }
+  const { app } = result;
 
   await safeNotify({
       actorId: adminId,

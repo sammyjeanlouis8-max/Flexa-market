@@ -83,7 +83,7 @@ jobs:
             artifacts/api-server/src/lib/restaurantReservationRefund.test.cjs
       - name: Seller payout view regressions (required)
         working-directory: artifacts/api-server
-        run: pnpm exec vitest run src/tests/orderPayoutView.test.ts
+        run: pnpm exec vitest run src/tests/orderPayoutView.test.ts src/tests/orderReturnWindow.test.ts
       - name: API vitest regressions + smokes
         working-directory: artifacts/api-server
         run: |

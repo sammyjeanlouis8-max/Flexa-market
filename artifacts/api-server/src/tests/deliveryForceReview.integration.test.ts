@@ -2,7 +2,7 @@ import { afterAll, expect, it, vi } from "vitest";
 import express from "express";
 import { once } from "node:events";
 import { randomUUID } from "node:crypto";
-import { db, pool, notificationsTable, usersTable, driversTable, deliveriesTable, promoWalletTable } from "@workspace/db";
+import { db, pool, driverApplicationsTable, notificationsTable, usersTable, driversTable, deliveriesTable, promoWalletTable } from "@workspace/db";
 import { generateToken } from "../lib/auth";
 import deliveryRouter from "../routes/delivery";
 import { reserveStaffAlert } from "../lib/staffSupportAlerts";
@@ -191,6 +191,63 @@ it.runIf(enabled)("two Super Admins cannot complete or credit one synthetic deli
     await pool.query("DELETE FROM wallet_transactions WHERE user_id=ANY($1::int[])", [rows]);
     await pool.query("DELETE FROM promo_wallets WHERE user_id=ANY($1::int[])", [rows]);
     await pool.query("DELETE FROM drivers WHERE user_id=ANY($1::int[])", [rows]);
+    await pool.query("DELETE FROM users WHERE id=ANY($1::int[])", [rows]);
+  }
+}, 45_000);
+
+it.runIf(enabled)("driver decisions enforce scope and serialize competing reviewers", async () => {
+  const url = new URL(process.env.DATABASE_URL ?? "");
+  if (url.hostname !== "127.0.0.1" || url.pathname !== "/flexa_qa") throw new Error("Disposable QA only");
+  const run = randomUUID();
+  const rows: number[] = [];
+  vi.spyOn(notify, "safeNotify").mockResolvedValue(true);
+  const noop = () => {};
+  const app = express().use(express.json()).use((req, _res, next) => {
+    req.log = { info: noop, warn: noop, error: noop, debug: noop };
+    next();
+  }).use(deliveryRouter);
+  const server = app.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("No local listener");
+  const base = "http://127.0.0.1:" + address.port;
+  const makeUser = async (label: string, role: string, extras: Partial<typeof usersTable.$inferInsert> = {}) => {
+    const [u] = await db.insert(usersTable).values({
+      name: "QA " + label, email: run + "-" + label + "@example.invalid",
+      passwordHash: "!deleted!qa-fixture", country: "Haiti", preferredLanguage: "ht",
+      role, isAdmin: role === "admin" || role === "superadmin", isSuperAdmin: role === "superadmin",
+      ...extras,
+    }).returning({ id: usersTable.id, name: usersTable.name });
+    rows.push(u.id);
+    return u;
+  };
+  try {
+    const driver = await makeUser("applicant", "user");
+    const outside = await makeUser("outside", "admin", { adminScopeCountry: "USA" });
+    const reviewer = await makeUser("reviewer", "superadmin");
+    const [application] = await db.insert(driverApplicationsTable).values({
+      userId: driver.id, firstName: "QA", lastName: "Applicant", country: "Haiti", city: "Delmas",
+      dateOfBirth: "1990-01-01", address: "QA", whatsappNumber: "000000000", callPhone: "000000000",
+    }).returning({ id: driverApplicationsTable.id });
+    const decide = (uid: number, action: string) => fetch(base + "/admin/delivery/applications/" + application.id + "/" + action, {
+      method: "PATCH",
+      headers: { Authorization: "Bearer " + generateToken(uid), "Content-Type": "application/json" },
+      body: JSON.stringify({ adminNote: "QA decision" }),
+    });
+    expect((await decide(driver.id, "approve")).status).toBe(403);
+    expect((await decide(outside.id, "approve")).status).toBe(403);
+    const [approved, rejected] = await Promise.all([decide(reviewer.id, "approve"), decide(reviewer.id, "reject")]);
+    expect([approved.status, rejected.status].sort()).toEqual([200, 409]);
+    expect((await decide(reviewer.id, "approve")).status).toBe(409);
+    const result = await pool.query("SELECT status FROM driver_applications WHERE id=$1", [application.id]);
+    expect(result.rows[0].status).toBe(approved.ok ? "approved" : "rejected");
+    const drivers = await pool.query("SELECT status FROM drivers WHERE user_id=$1", [driver.id]);
+    expect(drivers.rows).toEqual(approved.ok ? [{ status: "active" }] : []);
+  } finally {
+    await new Promise<void>(resolve => server.close(() => resolve()));
+    vi.restoreAllMocks();
+    await pool.query("DELETE FROM drivers WHERE user_id=ANY($1::int[])", [rows]);
+    await pool.query("DELETE FROM driver_applications WHERE user_id=ANY($1::int[])", [rows]);
     await pool.query("DELETE FROM users WHERE id=ANY($1::int[])", [rows]);
   }
 }, 45_000);

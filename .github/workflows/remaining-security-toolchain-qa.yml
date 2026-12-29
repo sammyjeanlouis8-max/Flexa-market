@@ -51,7 +51,7 @@ jobs:
           node --input-type=module <<'NODE'
           import {readFileSync,writeFileSync} from 'node:fs';
           const m=JSON.parse(readFileSync('package.json','utf8'));
-          Object.assign(m.pnpm.overrides,{'@bacons/apple-targets>glob':'14.0.8','@expo/cli>glob':'14.0.8','glob@14.0.8>minimatch':'11.0.8'});
+          Object.assign(m.pnpm.overrides,{'@bacons/apple-targets>glob':'14.0.8','@expo/cli>glob':'14.0.8','@expo/config>glob':'14.0.8','@expo/config-plugins>glob':'14.0.8','@expo/fingerprint>glob':'14.0.8','@expo/metro-config>glob':'14.0.8','expo-updates>glob':'14.0.8','glob@14.0.8>minimatch':'11.0.10','@expo/cli>minimatch':'11.0.10','@expo/fingerprint>minimatch':'11.0.10'});
           if(process.env.QA_TAR==='1')m.pnpm.overrides['@expo/cli>tar']='8.2.3';
           writeFileSync('package.json',JSON.stringify(m,null,2)+'\n');
           console.log('Node',process.version,'tar candidate',process.env.QA_TAR);
@@ -68,11 +68,19 @@ jobs:
         run: node scripts/security/cumulative-dependency-qa.mjs apply-source
       - name: Workspace declarations
         run: pnpm run typecheck:libs
-      - name: TypeScript and mobile preflight
+      - name: Use Node22 only for the existing TypeScript test harness
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: TypeScript and mobile preflight (Node22 test harness)
         working-directory: artifacts/mobile
         run: |
           pnpm run typecheck
           pnpm run release:check
+      - name: Restore intended Expo build Node version
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
       - name: Expo native config introspection and JavaScript exports
         working-directory: artifacts/mobile
         run: |

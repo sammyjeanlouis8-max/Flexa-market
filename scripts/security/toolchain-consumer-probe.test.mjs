@@ -13,12 +13,13 @@ const packageRequire=(req,name)=>{
 const expo=packageRequire(mobile,'expo');
 const cli=packageRequire(expo.require,'@expo/cli');
 const apple=packageRequire(mobile,'@bacons/apple-targets');
-for(const [label,consumer] of [['Expo CLI',cli],['Apple targets',apple]]){
+const config=packageRequire(expo.require,'@expo/config');
+for(const [label,consumer] of [['Expo CLI',cli],['Apple targets',apple],['Expo config',config]]){
  test(label+' resolves patched glob/minimatch and matches real paths',()=>{
   const glob=packageRequire(consumer.require,'glob');
   assert.equal(glob.meta.version,'14.0.8');
   const min=packageRequire(glob.require,'minimatch');
-  assert.equal(min.meta.version,'11.0.8');
+  assert.equal(min.meta.version,'11.0.10');
   const {globSync}=consumer.require('glob');const {Minimatch}=glob.require('minimatch');
   const dir=mkdtempSync(join(tmpdir(),'flexa-glob-'));
   try{
@@ -33,6 +34,13 @@ for(const [label,consumer] of [['Expo CLI',cli],['Apple targets',apple]]){
   }finally{rmSync(dir,{recursive:true,force:true});}
  });
 }
+test('Expo CLI directly resolves patched minimatch and preserves ordinary matching',()=>{
+ const min=packageRequire(cli.require,'minimatch');assert.equal(min.meta.version,'11.0.10');
+ const {Minimatch,minimatch}=cli.require('minimatch');
+ assert.equal(new Minimatch('assets/**/*.png').match('assets/a/x.png'),true);
+ assert.equal(minimatch('assets/a/x.jpg','assets/**/*.png'),false);
+ console.log('Expo CLI direct minimatch',min.meta.version);
+});
 if(process.env.QA_TAR==='1'){
  test('Expo CLI tar consumer creates and extracts an ordinary archive',async()=>{
   const candidate=packageRequire(cli.require,'tar');

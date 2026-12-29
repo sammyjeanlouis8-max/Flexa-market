@@ -45,7 +45,7 @@ jobs:
           const report = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
           if (report.error || !report.metadata) process.exit(1);
           console.log('AUDIT TOTALS', JSON.stringify(report.metadata.vulnerabilities));
-          console.log('TARGET ADVISORIES', JSON.stringify(Object.values(report.advisories || {}).filter(x => ['cross-spawn', 'shell-quote'].includes(x.module_name)).map(x => ({module:x.module_name,severity:x.severity,url:x.url}))));
+          console.log('TARGET ADVISORIES', JSON.stringify(Object.values(report.advisories || {}).filter(x => ['cross-spawn', 'shell-quote'].includes(x.module_name)).map(x => ({module:x.module_name,severity:x.severity,url:x.url,paths:(x.findings || []).flatMap(f=>f.paths || [])}))));
           NODE
           exit "$audit_status"
       - name: Preserve audit evidence

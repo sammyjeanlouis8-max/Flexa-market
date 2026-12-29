@@ -1,3 +1,4 @@
+import { purchaseShares } from "../lib/sellerTransferRecovery";
 import { Router } from "express";
 import { synchronizeCardCancellation } from "../lib/cardCancellation";
 import {
@@ -121,9 +122,9 @@ async function setAggregatePaymentStatus(transactionId: number, originalCents: n
     if (!locked) return;
     await tx.update(transactionsTable)
       .set({
-        paymentStatus: status,
+        paymentStatus: sql`CASE WHEN payment_status = 'disputed' THEN payment_status ELSE ${status} END`,
         ...(locked.settlementStatus === "paid" || locked.escrowReleased
-          ? { settlementError: "Post-payout refund recorded; seller recovery/debt workflow required" }
+          ? { settlementError: sql`COALESCE(settlement_error, 'Post-payout refund recorded; seller recovery/debt workflow required')` }
           : {}),
       })
       .where(eq(transactionsTable.id, transactionId));
@@ -144,17 +145,40 @@ export async function reconcileStripeRefund(refund: Stripe.Refund): Promise<void
   const result = await db.transaction(async tx => {
     // The transaction row is locked before settlementStatus is inspected.
     // Reservation/ledger mutation and the lock-time decision are one commit.
-    const [lockedTx] = paymentIntentId
+    const linked = paymentIntentId
       ? await tx.select().from(transactionsTable)
         .where(eq(transactionsTable.stripePaymentIntentId, paymentIntentId))
-        .for("update")
+        .orderBy(transactionsTable.id).for("update")
       : [];
+    // A provider event can beat the response to the admin API. Lock the
+    // original request too, so the same refund never occupies two ledger rows.
+    const request = refund.metadata?.adminRequestId;
     const existing = await tx.select().from(stripeRefundLedgerTable)
       .where(or(
+        request ? eq(stripeRefundLedgerTable.requestId, request) : undefined,
         eq(stripeRefundLedgerTable.stripeRefundId, refund.id),
         eq(stripeRefundLedgerTable.requestId, `stripe-webhook:${refund.id}`),
       )).for("update");
     const ledger = existing[0];
+    if (existing.length > 1 || (ledger && (
+      (ledger.stripeRefundId && ledger.stripeRefundId !== refund.id) ||
+      (request && ledger.requestId === request && (
+        ledger.mode !== "stripe" || ledger.amountCents !== refund.amount ||
+        ledger.currency.toUpperCase() !== refund.currency.toUpperCase() ||
+        !linked.some(row => row.id === ledger.transactionId)
+      ))
+    ))) throw new Error("Conflicting Stripe refund receipt");
+    const purchases = linked.filter(row => row.type === "purchase");
+    const scopedId = ledger && (ledger.actorId || ledger.requestId === request)
+      ? ledger.transactionId : Number(refund.metadata?.transactionId);
+    const scoped = purchases.find(row => row.id === scopedId);
+    if (purchases.length && scopedId && !scoped) throw new Error("Refund order mismatch");
+    const lockedTx = scoped ?? purchases[0] ?? linked[0];
+    if (ledger && lockedTx && ledger.transactionId !== lockedTx.id) {
+      throw new Error("Refund transaction changed");
+    }
+    const shared = !scoped && purchases.length > 1;
+    const shares = shared ? purchaseShares(purchases, refund.amount) : null;
     let transactionId = lockedTx?.id ?? ledger?.transactionId;
     let rowTx = lockedTx;
     if (!rowTx && transactionId) {
@@ -167,7 +191,7 @@ export async function reconcileStripeRefund(refund: Stripe.Refund): Promise<void
     const ledgerValues = {
       transactionId,
       mode: "stripe",
-      amountCents: refund.amount,
+      amountCents: shares?.get(transactionId) ?? refund.amount,
       currency: refund.currency.toUpperCase(),
       reason: "provider_webhook_reconciliation",
       requestId: `stripe-webhook:${refund.id}`,
@@ -176,7 +200,7 @@ export async function reconcileStripeRefund(refund: Stripe.Refund): Promise<void
       providerStatus: mergedStatus,
       failureCode: mergedStatus === status ? refund.failure_reason ?? null : ledger?.failureCode ?? null,
       failureMessage: mergedStatus === status ? refund.failure_reason ?? null : ledger?.failureMessage ?? null,
-      metadata: { source: "stripe_webhook", deferredDuringSettlement: rowTx.settlementStatus === "processing" },
+      metadata: { ...(ledger?.metadata ?? {}), source: "stripe_webhook", deferredDuringSettlement: rowTx.settlementStatus === "processing" },
     };
     let updatedLedger: RefundLedgerRow;
     if (ledger) {
@@ -194,14 +218,40 @@ export async function reconcileStripeRefund(refund: Stripe.Refund): Promise<void
       [updatedLedger] = await tx.insert(stripeRefundLedgerTable).values(ledgerValues)
         .onConflictDoNothing({ target: stripeRefundLedgerTable.requestId }).returning();
     }
+    if (shares) {
+      for (const sibling of purchases.slice(1)) {
+        const amountCents = shares.get(sibling.id)!;
+        const requestId = `stripe-webhook:${refund.id}:${sibling.id}`;
+        await tx.insert(stripeRefundLedgerTable).values({
+          ...ledgerValues, amountCents, transactionId: sibling.id, requestId,
+          idempotencyKey: requestId, stripeRefundId: null,
+          metadata: { source: "stripe_webhook", stripeRefundId: refund.id },
+        }).onConflictDoUpdate({ target: stripeRefundLedgerTable.requestId,
+          set: { providerStatus: mergedStatus, updatedAt: new Date() } });
+        if ((mergedStatus === "succeeded" && (sibling.escrowReleased || sibling.settlementStatus === "paid")) ||
+            shouldDeferSettlementMutation(sibling.settlementStatus)) {
+          await upsertSettlementRecoveryReservationInTransaction(tx, {
+            transactionId: sibling.id, kind: "refund", referenceId: refund.id,
+            reason: "Shared Stripe refund", payload: { amountCents, currency: refund.currency, providerStatus: mergedStatus },
+          });
+        }
+      }
+    }
     const deferred = shouldDeferSettlementMutation(rowTx.settlementStatus);
-    if (deferred) {
+    // A successful refund after seller settlement also needs durable recovery.
+    // Keep the existing payment-status and referral processing for that case;
+    // only an in-flight payout defers those mutations.
+    const paidPurchase = rowTx.type === "purchase" &&
+      (rowTx.escrowReleased || rowTx.settlementStatus === "paid");
+    if (deferred || (paidPurchase && mergedStatus === "succeeded")) {
       await upsertSettlementRecoveryReservationInTransaction(tx, {
         transactionId,
         kind: "refund",
         referenceId: refund.id,
-        reason: "Stripe refund webhook arrived while escrow settlement was processing",
-        payload: { amountCents: refund.amount, providerStatus: mergedStatus },
+        reason: deferred
+          ? "Stripe refund webhook arrived while escrow settlement was processing"
+          : "Confirmed post-payout refund requires seller recovery",
+        payload: { amountCents: ledgerValues.amountCents, currency: refund.currency, providerStatus: mergedStatus },
       });
     }
     return { ledger: updatedLedger, deferred };
@@ -936,12 +986,12 @@ router.post("/admin/stripe-transactions/:id/refunds", requireSuperAdmin, async (
 
     const [completed] = await db.update(stripeRefundLedgerTable).set({
       stripeRefundId: refund.id,
-      providerStatus: refund.status ?? "succeeded",
+      providerStatus: refund.status ?? "pending",
       metadata: { stripeChargeId: typeof refund.charge === "string" ? refund.charge : refund.charge?.id ?? null },
       updatedAt: new Date(),
     }).where(and(eq(stripeRefundLedgerTable.id, reserved.ledger.id), eq(stripeRefundLedgerTable.providerStatus, "pending"))).returning();
     if (completed?.providerStatus === "succeeded") {
-      await setAggregatePaymentStatus(transactionId, originalLocalCents(transaction));
+      await reconcileStripeRefund(refund);
     }
     await logAdminAction(req, {
       actionType: "stripe_refund_success",
@@ -1013,11 +1063,11 @@ router.post("/admin/stripe-transactions/:id/refunds/:refundId/approve", requireS
     }
     const [completed] = await db.update(stripeRefundLedgerTable).set({
       stripeRefundId: refund.id,
-      providerStatus: refund.status ?? "succeeded",
+      providerStatus: refund.status ?? "pending",
       updatedAt: new Date(),
     }).where(eq(stripeRefundLedgerTable.id, refundId)).returning();
     if (completed.providerStatus === "succeeded") {
-      await setAggregatePaymentStatus(transactionId, originalLocalCents(reserved.transaction));
+      await reconcileStripeRefund(refund);
     }
     await logAdminAction(req, {
       actionType: "stripe_refund_approved_and_processed",

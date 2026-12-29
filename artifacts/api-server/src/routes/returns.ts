@@ -46,48 +46,44 @@ router.post("/orders/:id/return", requireAuth, async (req, res): Promise<void> =
     res.status(400).json({ error: "Deskripsyon obligatwa (omwen 10 karaktè)" }); return;
   }
 
-  const [tx] = await db
-    .select()
-    .from(transactionsTable)
-    .where(eq(transactionsTable.id, orderId));
-  if (!tx) { res.status(404).json({ error: "Kòmand pa jwenn" }); return; }
-  if (tx.userId !== req.userId) { res.status(403).json({ error: "Sèlman achetè a ka mande retou" }); return; }
-  const final = await db.execute(sql`select 1 from market_handoffs where order_id=${orderId} and final_at is not null`);
-  if(final.rows.length){res.status(409).json({error:"Kòmann nan deja konfime.",code:"FINAL_HANDOFF"});return;}
-  if (tx.orderStatus !== "completed") {
-    res.status(409).json({ error: "Retou sèlman disponib pou kòmand ki konplète" }); return;
-  }
-
-  const isLocal = tx.listingCountry === "Haiti" || tx.listingCountry === "Dominican Republic";
-  if (isLocal) {
-    res.status(409).json({ error: "Retou pa disponib pou livrezon lokal (Ayiti / RD)" }); return;
-  }
-
-  const countryWindow = getReturnWindowDays(tx.listingCountry ?? "");
-  if (countryWindow === 0) {
-    res.status(409).json({ error: `Retou pa disponib pou peyi ${tx.listingCountry ?? "sa a"} — vant final` }); return;
-  }
-
-  const releaseDate = tx.escrowReleasedAt ?? tx.deliveredAt ?? tx.buyerConfirmedAt;
-  if (!releaseDate) { res.status(409).json({ error: "Kòmand pa livré toujou" }); return; }
-  const daysSince = (Date.now() - new Date(releaseDate).getTime()) / 86400000;
-  if (daysSince > countryWindow) {
-    res.status(409).json({ error: `Delè retou ekspire (limit ${countryWindow} jou apre livrezon pou ${tx.listingCountry ?? "peyi sa"})` }); return;
-  }
-
-  const existing = await queryRows(
-    sql`SELECT id FROM order_returns WHERE order_id = ${orderId} AND status NOT IN ('admin_rejected') LIMIT 1`,
-  );
-  if (existing.length > 0) {
-    res.status(409).json({ error: "Yon demann retou deja egziste pou kòmand sa a", returnId: existing[0].id }); return;
-  }
-
-  const inserted = await queryRows(
-    sql`INSERT INTO order_returns (order_id, buyer_id, seller_id, reason, description, status, refund_amount)
+  // Serialize eligibility and return creation with the settlement worker and
+  // other return requests. Never check for a duplicate outside this row lock.
+  const opened = await db.transaction(async q => {
+    const [tx] = await q.select().from(transactionsTable)
+      .where(eq(transactionsTable.id, orderId)).for("update");
+    if (!tx) return { ok: false as const, status: 404, body: { error: "Kòmand pa jwenn" } };
+    if (tx.userId !== req.userId) return { ok: false as const, status: 403, body: { error: "Sèlman achetè a ka mande retou" } };
+    const final = await q.execute(sql`SELECT 1 FROM market_handoffs WHERE order_id = ${orderId} AND final_at IS NOT NULL`);
+    if (final.rows.length) return { ok: false as const, status: 409, body: { error: "Kòmann nan deja konfime.", code: "FINAL_HANDOFF" } };
+    if (tx.orderStatus !== "completed") {
+      return { ok: false as const, status: 409, body: { error: "Retou sèlman disponib pou kòmand ki konplète" } };
+    }
+    if (tx.listingCountry === "Haiti" || tx.listingCountry === "Dominican Republic") {
+      return { ok: false as const, status: 409, body: { error: "Retou pa disponib pou livrezon lokal (Ayiti / RD)" } };
+    }
+    const countryWindow = getReturnWindowDays(tx.listingCountry ?? "");
+    if (countryWindow === 0) {
+      return { ok: false as const, status: 409, body: { error: `Retou pa disponib pou peyi ${tx.listingCountry ?? "sa a"} — vant final` } };
+    }
+    const releaseDate = tx.escrowReleasedAt ?? tx.deliveredAt ?? tx.buyerConfirmedAt;
+    if (!releaseDate) return { ok: false as const, status: 409, body: { error: "Kòmand pa livré toujou" } };
+    const daysSince = (Date.now() - new Date(releaseDate).getTime()) / 86400000;
+    if (!Number.isFinite(daysSince) || daysSince < 0 || daysSince > countryWindow) {
+      return { ok: false as const, status: 409, body: { error: `Delè retou pa valid (limit ${countryWindow} jou pou ${tx.listingCountry ?? "peyi sa"})` } };
+    }
+    const existing = await q.execute(sql`SELECT id FROM order_returns WHERE order_id = ${orderId} AND status NOT IN ('admin_rejected') LIMIT 1`);
+    if (existing.rows.length) {
+      return { ok: false as const, status: 409, body: { error: "Yon demann retou deja egziste pou kòmand sa a", returnId: existing.rows[0]?.id } };
+    }
+    const inserted = await q.execute(sql`INSERT INTO order_returns (order_id, buyer_id, seller_id, reason, description, status, refund_amount)
         VALUES (${orderId}, ${req.userId}, ${tx.sellerUserId ?? null}, ${reason}, ${desc}, 'requested', ${tx.amount})
-        RETURNING id`,
-  );
-  const returnId = Number(inserted[0]?.id);
+        RETURNING id`);
+    const returnId = Number(inserted.rows[0]?.id);
+    if (!Number.isSafeInteger(returnId) || returnId <= 0) throw new Error("Return insert did not produce a valid id");
+    return { ok: true as const, tx, returnId };
+  });
+  if (!opened.ok) { res.status(opened.status).json(opened.body); return; }
+  const { tx, returnId } = opened;
 
   if (tx.sellerUserId) {
     await db.insert(notificationsTable).values({
@@ -336,6 +332,7 @@ router.post("/admin/returns/:returnId/decide", requireAuth, requireAdmin, async 
 
   const noteVal = String(note ?? "").trim();
   let returnSettlementReserved = false;
+  let providerRefundAttempted = false;
   if (decision === "approve") {
     const [reserved] = await db.update(transactionsTable).set({
       // This state is not payout-claimable. It serializes the refund provider
@@ -365,9 +362,10 @@ router.post("/admin/returns/:returnId/decide", requireAuth, requireAdmin, async 
   try {
     if (decision === "approve") {
       const refundAmount  = parseFloat(String(ret.refund_amount ?? ret.tx_amount ?? 0));
-      const sellerId: number | null = ret.tx_seller_id ? Number(ret.tx_seller_id) : null;
       const buyerId       = Number(ret.buyer_id);
-      const isStripeOrder = ret.tx_payment_method === "stripe" && !!ret.tx_stripe_pi;
+      const isStripeOrder = ret.tx_payment_method === "stripe";
+      if (!Number.isFinite(refundAmount) || refundAmount <= 0) throw new Error("Invalid refund amount");
+      if (isStripeOrder && !ret.tx_stripe_pi) throw new Error("Missing Stripe PaymentIntent; manual reconciliation required");
 
       let stripeRefundId: string | null = null;
 
@@ -376,6 +374,7 @@ router.post("/admin/returns/:returnId/decide", requireAuth, requireAdmin, async 
         // Duplicate calls (same session) return the same refund object — no double charge.
         try {
           const stripe = await getStripeClient();
+          providerRefundAttempted = true;
           const stripeRefund = await stripe.refunds.create(
             {
               payment_intent: String(ret.tx_stripe_pi),
@@ -386,89 +385,79 @@ router.post("/admin/returns/:returnId/decide", requireAuth, requireAdmin, async 
             { idempotencyKey: `return-approve-${returnId}` },
           );
           stripeRefundId = stripeRefund.id;
-          logger.info({ returnId, stripeRefundId, refundAmount }, "Stripe refund created");
+          logger.info({ returnId, stripeRefundId, refundAmount, status: stripeRefund.status }, "Stripe refund received");
+          if (stripeRefund.status !== "succeeded") {
+            await db.execute(sql`UPDATE order_returns SET stripe_refund_id = ${stripeRefundId}, admin_note = ${noteVal} WHERE id = ${returnId} AND status = 'processing'`);
+            await db.update(transactionsTable).set({ settlementError: `Stripe refund ${stripeRefund.status ?? "unknown"}; reconciliation required` })
+              .where(eq(transactionsTable.id, Number(ret.order_id)));
+            res.status(202).json({ ok: false, status: "processing", stripeRefundId, providerStatus: stripeRefund.status });
+            return;
+          }
         } catch (stripeErr: any) {
           const code: string = stripeErr?.code ?? stripeErr?.raw?.code ?? "";
-          if (code === "charge_already_refunded") {
-            // Card was already fully refunded in a previous session — treat as success.
-            // Do NOT credit wallet. stripeRefundId stays null (no new refund created).
-            logger.info({ returnId, code }, "Stripe: charge already refunded — treating as success");
-          } else {
-            // Surface to outer catch → rolls back lock, returns 502 to admin for retry.
-            throw Object.assign(new Error(stripeErr?.message ?? "Stripe API error"), { isStripe: true, code });
-          }
+          // A provider conflict or transport timeout does not prove this return
+          // was refunded. Preserve the hold for reconciliation, not a fresh payout.
+          throw Object.assign(new Error(stripeErr?.message ?? "Stripe API error"), { isStripe: true, code });
         }
       }
 
       const refundMethod = isStripeOrder ? "stripe_card" : "wallet";
 
-      // ── Atomic idempotent seller debit ────────────────────────────────────
-      // Single CTE: ledger INSERT is the guard. The balance UPDATE runs only
-      // when the ledger row was newly inserted (EXISTS check on CTE output).
-      // On retry the INSERT conflicts → RETURNING produces no rows → balance
-      // UPDATE WHERE EXISTS(...) matches nothing → no double-debit, ever.
-      // Conflict target includes "WHERE payment_ref IS NOT NULL" to match the
-      // partial unique index wallet_transactions_payment_ref_unique_idx exactly.
-      if (sellerId) {
-        await db.execute(
-          sql`WITH ins AS (
-                INSERT INTO wallet_transactions (user_id, type, amount_usd, payment_ref, status, note)
-                VALUES (${sellerId}, 'return_debit', ${-refundAmount},
-                        ${"return-" + returnId}, 'completed',
-                        ${"Ranbousman retou kòmand #" + ret.order_id})
-                ON CONFLICT (payment_ref) WHERE payment_ref IS NOT NULL DO NOTHING
-                RETURNING id
-              )
-              UPDATE promo_wallets
-              SET balance_usd = GREATEST(balance_usd - ${refundAmount}, 0),
-                  updated_at  = NOW()
-              WHERE user_id = ${sellerId}
-                AND EXISTS (SELECT 1 FROM ins)`,
+      // Commit the wallet credit and both final states atomically. A failed write
+      // rolls back all local financial changes; provider calls stay outside the DB transaction.
+      await db.transaction(async q => {
+        // The reservation above permits only an unreleased settlement. No seller
+        // proceeds have been paid by this path; a wallet debit would take unrelated
+        // funds. Post-release returns remain blocked for explicit recovery.
+        if (!isStripeOrder) {
+          // ── Atomic idempotent buyer credit (non-Stripe orders only) ──────────
+          // Same CTE pattern: ledger INSERT guards the wallet upsert.
+          // The INSERT…SELECT…FROM ins means the wallet row is only created/
+          // incremented when the ledger row was newly written this call.
+          await q.execute(
+            sql`WITH ins AS (
+                  INSERT INTO wallet_transactions (user_id, type, amount_usd, payment_ref, status, note)
+                  VALUES (${buyerId}, 'return_refund', ${refundAmount},
+                          ${"return-refund-" + returnId}, 'completed',
+                          ${"Ranbousman retou kòmand #" + ret.order_id})
+                  ON CONFLICT (payment_ref) WHERE payment_ref IS NOT NULL DO NOTHING
+                  RETURNING id
+                )
+                INSERT INTO promo_wallets (user_id, balance_usd)
+                SELECT ${buyerId}, ${refundAmount} FROM ins
+                ON CONFLICT (user_id) DO UPDATE
+                  SET balance_usd = promo_wallets.balance_usd + EXCLUDED.balance_usd,
+                      updated_at  = NOW()`,
+          );
+        }
+
+        // ── Finalize: mark order + return as refunded ──────────────────────────
+        const [finalizedOrder] = await q.update(transactionsTable)
+          .set({
+            orderStatus: "return_refunded",
+            paymentStatus: "refunded",
+            settlementStatus: "refunded",
+            settlementError: null,
+          })
+          .where(and(
+            eq(transactionsTable.id, Number(ret.order_id)),
+            eq(transactionsTable.settlementStatus, "refund_processing"),
+            eq(transactionsTable.escrowReleased, false),
+          )).returning({ id: transactionsTable.id });
+        if (!finalizedOrder) throw new Error("Return settlement reservation lost; reconciliation required");
+
+        const finalizedReturn = await q.execute(
+          sql`UPDATE order_returns
+              SET status           = 'refunded',
+                  admin_note       = ${noteVal},
+                  admin_decided_at = NOW(),
+                  refunded_at      = NOW(),
+                  refund_method    = ${refundMethod},
+                  stripe_refund_id = ${stripeRefundId ?? null}
+              WHERE id = ${returnId} AND status = 'processing' RETURNING id`,
         );
-      }
-
-      if (!isStripeOrder) {
-        // ── Atomic idempotent buyer credit (non-Stripe orders only) ──────────
-        // Same CTE pattern: ledger INSERT guards the wallet upsert.
-        // The INSERT…SELECT…FROM ins means the wallet row is only created/
-        // incremented when the ledger row was newly written this call.
-        await db.execute(
-          sql`WITH ins AS (
-                INSERT INTO wallet_transactions (user_id, type, amount_usd, payment_ref, status, note)
-                VALUES (${buyerId}, 'return_refund', ${refundAmount},
-                        ${"return-refund-" + returnId}, 'completed',
-                        ${"Ranbousman retou kòmand #" + ret.order_id})
-                ON CONFLICT (payment_ref) WHERE payment_ref IS NOT NULL DO NOTHING
-                RETURNING id
-              )
-              INSERT INTO promo_wallets (user_id, balance_usd)
-              SELECT ${buyerId}, ${refundAmount} FROM ins
-              ON CONFLICT (user_id) DO UPDATE
-                SET balance_usd = promo_wallets.balance_usd + EXCLUDED.balance_usd,
-                    updated_at  = NOW()`,
-        );
-      }
-
-      // ── Finalize: mark order + return as refunded ──────────────────────────
-      await db.update(transactionsTable)
-        .set({
-          orderStatus: "return_refunded",
-          paymentStatus: "refunded",
-          settlementStatus: "refunded",
-          settlementError: null,
-        })
-        .where(eq(transactionsTable.id, Number(ret.order_id)));
-
-      await db.execute(
-        sql`UPDATE order_returns
-            SET status           = 'refunded',
-                admin_note       = ${noteVal},
-                admin_decided_at = NOW(),
-                refunded_at      = NOW(),
-                refund_method    = ${refundMethod},
-                stripe_refund_id = ${stripeRefundId ?? null}
-            WHERE id = ${returnId}`,
-      );
+        if (finalizedReturn.rows.length !== 1) throw new Error("Return reservation lost; reconciliation required");
+      });
 
       const pushBody = refundMethod === "stripe_card"
         ? `Ranbousman $${refundAmount.toFixed(2)} ap vini sou kat ou nan 5 jou ouvrab. Kòmand #${ret.order_id}.`
@@ -532,6 +521,13 @@ router.post("/admin/returns/:returnId/decide", requireAuth, requireAdmin, async 
     }
 
   } catch (err: any) {
+    if (returnSettlementReserved && providerRefundAttempted) {
+      await db.update(transactionsTable).set({ settlementError: "Stripe return refund requires provider reconciliation" })
+        .where(eq(transactionsTable.id, Number(ret.order_id))).catch(() => {});
+      logger.error({ returnId, code: err?.code }, "Return refund result uncertain; payment hold preserved");
+      res.status(502).json({ error: "Refund requires reconciliation; payout remains blocked" });
+      return;
+    }
     if (returnSettlementReserved) {
       await db.update(transactionsTable).set({
         settlementStatus: String(ret.tx_settlement_status ?? "pending"),

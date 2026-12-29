@@ -121,6 +121,13 @@ jobs:
           fi
           pnpm exec vitest run "${files[@]}" --passWithNoTests
 
+      - name: Marketplace payment safety regression (required files)
+        working-directory: artifacts/api-server
+        run: |
+          set -euo pipefail
+          for f in src/tests/sellerTransferRecovery.test.ts src/tests/handoffPolicy.test.ts src/tests/marketplacePaymentSafety.test.ts src/tests/usSellerPayoutPolicy.test.ts src/tests/sellerSettlement.test.ts; do test -f "$f"; done
+          pnpm exec vitest run src/tests/sellerTransferRecovery.test.ts src/tests/handoffPolicy.test.ts src/tests/marketplacePaymentSafety.test.ts src/tests/usSellerPayoutPolicy.test.ts src/tests/sellerSettlement.test.ts
+
   api-integration-readonly:
     name: API integration (read-only public)
     runs-on: ubuntu-latest
@@ -280,6 +287,7 @@ jobs:
       - name: API database integration and quote money tests
         working-directory: artifacts/api-server
         env:
+          FLEXA_RECOVERY_DB_TEST: "1"
           RESTAURANT_DB_TEST: "1"
           FLEXA_ACCOUNT_SHARING_DB_TEST: "1"
           FLEXA_DELIVERY_REVIEW_DB_TEST: "1"
@@ -290,6 +298,7 @@ jobs:
             src/tests/restaurantReservationFlow.test.ts \
             src/tests/quoteMoneyBugs.integration.test.ts \
             src/tests/sellerSalesReport.test.ts \
+            src/tests/sellerRecoveryDb.test.ts \
             src/tests/sellerSettlementDb.test.ts \
             src/tests/controlPayouts.test.ts \
             src/tests/wholesaleSellerSettingsEdit.test.ts \

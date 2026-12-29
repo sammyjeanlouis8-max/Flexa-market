@@ -243,7 +243,7 @@ it.skipIf(process.env.FLEXA_RECOVERY_SANDBOX !== "1")(
     expect(other.capabilities?.transfers).toBe("active");
     expect(other.payouts_enabled).toBe(true);
     const balance = async () => {
-      const snapshot = await stripe.balance.retrieve({ stripeAccount: second });
+      const snapshot = await stripe.balance.retrieve({}, { stripeAccount: second });
       expect(snapshot.livemode).toBe(false);
       return snapshot.available.find((b) => b.currency === "usd")?.amount ?? 0;
     };

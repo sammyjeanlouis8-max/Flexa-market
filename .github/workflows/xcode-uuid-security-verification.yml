@@ -1,0 +1,83 @@
+name: Scoped Xcode UUID dependency verification (QA only)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/xcode-uuid-security-verification.yml'
+      - 'scripts/security/xcode-uuid.test.mjs'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify committed candidate lock with frozen install
+        run: pnpm install --frozen-lockfile
+      - name: Test actual Xcode consumers
+        run: node --test scripts/security/xcode-uuid.test.mjs
+      - name: Verify Expo native config and JS bundles
+        working-directory: artifacts/mobile
+        env:
+          CI: '1'
+          EXPO_NO_TELEMETRY: '1'
+        run: |
+          pnpm exec expo config --type introspect --json > "$RUNNER_TEMP/flexa-introspect.json"
+          node -e 'const config=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8")); if(!config.ios?.bundleIdentifier || !config.android?.package) process.exit(1); console.log("Expo native config identifiers present")' "$RUNNER_TEMP/flexa-introspect.json"
+          pnpm exec expo export --platform ios --output-dir "$RUNNER_TEMP/flexa-ios-export"
+          pnpm exec expo export --platform android --output-dir "$RUNNER_TEMP/flexa-android-export"
+          pnpm run release:check
+      - name: Typecheck and build API
+        run: |
+          pnpm run typecheck:libs
+          pnpm --filter @workspace/api-server run typecheck
+          pnpm --filter @workspace/api-server run build
+      - name: Compare exact base audit
+        if: always()
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: audit-baseline
+          persist-credentials: false
+      - name: Baseline audit evidence
+        if: always()
+        working-directory: audit-baseline
+        shell: bash
+        run: |
+          set +e
+          pnpm audit --prod --json > "$RUNNER_TEMP/xcode-uuid-baseline.json"
+          status=$?
+          set -e
+          node -e 'const r=require(process.argv[1]); if(r.error||!r.metadata)process.exit(1); console.log("BASELINE TOTALS",JSON.stringify(r.metadata.vulnerabilities)); console.log("BASELINE UUID",JSON.stringify(Object.values(r.advisories||{}).filter(x=>x.module_name==="uuid").map(x=>({url:x.url,paths:(x.findings||[]).flatMap(f=>f.paths||[])}))))' "$RUNNER_TEMP/xcode-uuid-baseline.json"
+          echo "Baseline audit status: $status (evidence only)"
+      - name: Candidate audit (hard gate)
+        if: always()
+        shell: bash
+        run: |
+          set +e
+          pnpm audit --prod --json > "$RUNNER_TEMP/xcode-uuid-candidate.json"
+          status=$?
+          set -e
+          node -e 'const r=require(process.argv[1]); if(r.error||!r.metadata)process.exit(1); console.log("CANDIDATE TOTALS",JSON.stringify(r.metadata.vulnerabilities)); console.log("CANDIDATE UUID",JSON.stringify(Object.values(r.advisories||{}).filter(x=>x.module_name==="uuid").map(x=>({url:x.url,paths:(x.findings||[]).flatMap(f=>f.paths||[])}))))' "$RUNNER_TEMP/xcode-uuid-candidate.json"
+          exit "$status"
+      - name: Preserve audit evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcode-uuid-security-audit
+          path: |
+            ${{ runner.temp }}/xcode-uuid-baseline.json
+            ${{ runner.temp }}/xcode-uuid-candidate.json
+          if-no-files-found: error
+          retention-days: 7

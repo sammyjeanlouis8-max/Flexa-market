@@ -327,15 +327,15 @@ function ScopedActionList({
             const res = await apiRequest<any>(join("/admin/stats"), { token });
             extraData = res;
             next = [
-              { id: "users", label: "users", value: res?.totalUsers ?? 0, icon: "users", href: "/admin/users" },
-              { id: "listings", label: "listings", value: res?.totalListings ?? 0, icon: "package", href: "/admin/listings" },
-              { id: "pending", label: "moderation", value: res?.pendingListings ?? 0, icon: "clock", href: "/admin/moderation", pending: true },
-              { id: "orders", label: "orders", value: res?.totalOrders ?? 0, icon: "shopping-bag", href: "/admin/orders" },
-              { id: "boosted", label: "Boosted", value: res?.boostedListings ?? 0, icon: "zap", href: "/admin/boosts" },
-              { id: "featured", label: "Featured", value: res?.featuredListings ?? 0, icon: "star", href: "/admin/listings" },
-              { id: "reports", label: "Pending reports", value: res?.pendingReports ?? 0, icon: "flag", href: "/admin/reports", pending: true },
-              { id: "flagged", label: "Flagged users", value: res?.flaggedUsers ?? 0, icon: "alert-circle", href: "/admin/flagged", pending: true },
-            ];
+              { id: "users", label: "users", value: res?.totalUsers, icon: "users", href: "/admin/users" },
+              { id: "listings", label: "listings", value: res?.totalListings, icon: "package", href: "/admin/listings" },
+              { id: "pending", label: "moderation", value: res?.pendingListings, icon: "clock", href: "/admin/moderation", pending: true },
+              { id: "orders", label: "orders", value: res?.totalOrders, icon: "shopping-bag", href: "/admin/orders" },
+              { id: "boosted", label: "Boosted", value: res?.boostedListings, icon: "zap", href: "/admin/boosts" },
+              { id: "featured", label: "Featured", value: res?.featuredListings, icon: "star", href: "/admin/listings" },
+              { id: "reports", label: "Pending reports", value: res?.pendingReports, icon: "flag", href: "/admin/reports", pending: true },
+              { id: "flagged", label: "Flagged users", value: res?.flaggedUsers, icon: "alert-circle", href: "/admin/flagged", pending: true },
+            ].filter((row) => row.value != null);
             break;
           }
           case "team": {

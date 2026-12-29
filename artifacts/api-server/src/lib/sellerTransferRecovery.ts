@@ -16,6 +16,7 @@ export async function reverseSellerTransfer(
   stripe: Stripe,
   plan: {
     orderId: number;
+    paymentIntentId?: string | null;
     account: string;
     transferId: string;
     original: number;
@@ -35,13 +36,39 @@ export async function reverseSellerTransfer(
     transfer.id !== transferId ||
     transfer.amount !== original ||
     transfer.currency !== "usd" ||
-    transfer.transfer_group !== escrowTransferGroup(orderId) ||
     transfer.metadata.transactionId !== String(orderId) ||
     destination !== account ||
     amount <= 0 ||
     recovered + amount > original
   ) {
     throw new Error("Seller transfer mismatch");
+  }
+  // Stripe assigns the same transfer group to all transfers backed by
+  // one shared charge. Verify its binding to this purchase independently.
+  if (transfer.transfer_group !== escrowTransferGroup(orderId)) {
+    const source =
+      typeof transfer.source_transaction === "string"
+        ? transfer.source_transaction
+        : transfer.source_transaction?.id;
+    if (!source || !plan.paymentIntentId || !transfer.transfer_group) {
+      throw new Error("Unverified shared seller transfer");
+    }
+    const charge = await stripe.charges.retrieve(source);
+    const intent =
+      typeof charge.payment_intent === "string"
+        ? charge.payment_intent
+        : charge.payment_intent?.id;
+    if (
+      charge.id !== source ||
+      intent !== plan.paymentIntentId ||
+      charge.transfer_group !== transfer.transfer_group ||
+      charge.currency !== "usd" ||
+      charge.livemode !== transfer.livemode ||
+      !charge.captured ||
+      !charge.paid
+    ) {
+      throw new Error("Shared transfer source mismatch");
+    }
   }
   // A previous request may have committed at Stripe before the local commit.
   // Check provider history even after Stripe has expired its idempotency key.

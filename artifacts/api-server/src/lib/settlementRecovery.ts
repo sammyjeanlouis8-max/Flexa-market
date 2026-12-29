@@ -186,6 +186,7 @@ export async function applyDeferredRecoveryForSettlement(transactionId: number):
       if (pending) {
         const reversalId = await reverseSellerTransfer(await getStripeClient(), {
           orderId: transactionId, account: pending.accountId, transferId, original,
+          paymentIntentId: order.stripePaymentIntentId,
           recovered, amount: pending.amountCents,
           key: pending.insufficientCount ? `${pending.recoveryKey}-debt-${pending.insufficientCount}` : pending.recoveryKey,
         });

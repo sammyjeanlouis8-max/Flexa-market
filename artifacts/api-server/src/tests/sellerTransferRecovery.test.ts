@@ -50,3 +50,47 @@ it("refuses an unrelated destination and an unexplained prior debit", async () =
   );
   expect(createReversal).not.toHaveBeenCalled();
 });
+
+it("rejects a shared group from another payment before any debit", async () => {
+  const createReversal = vi.fn();
+  const stripe = {
+    transfers: {
+      retrieve: async () => ({
+        id: "tr",
+        amount: 900,
+        currency: "usd",
+        metadata: { transactionId: "10" },
+        destination: "acct",
+        transfer_group: "shared",
+        source_transaction: "ch_qa",
+        amount_reversed: 0,
+        livemode: false,
+      }),
+      createReversal,
+    },
+    charges: {
+      retrieve: async () => ({
+        id: "ch_qa",
+        payment_intent: "pi_other",
+        transfer_group: "shared",
+        currency: "usd",
+        paid: true,
+        captured: true,
+        livemode: false,
+      }),
+    },
+  } as unknown as Stripe;
+  await expect(
+    reverseSellerTransfer(stripe, {
+      orderId: 10,
+      paymentIntentId: "pi_target",
+      account: "acct",
+      transferId: "tr",
+      original: 900,
+      recovered: 0,
+      amount: 900,
+      key: "qa",
+    }),
+  ).rejects.toThrow("Shared transfer source mismatch");
+  expect(createReversal).not.toHaveBeenCalled();
+});

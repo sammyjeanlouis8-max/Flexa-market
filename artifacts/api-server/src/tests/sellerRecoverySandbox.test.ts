@@ -243,7 +243,10 @@ it.skipIf(process.env.FLEXA_RECOVERY_SANDBOX !== "1")(
     expect(other.capabilities?.transfers).toBe("active");
     expect(other.payouts_enabled).toBe(true);
     const balance = async () => {
-      const snapshot = await stripe.balance.retrieve({}, { stripeAccount: second });
+      const snapshot = await stripe.balance.retrieve(
+        {},
+        { stripeAccount: second },
+      );
       expect(snapshot.livemode).toBe(false);
       return snapshot.available.find((b) => b.currency === "usd")?.amount ?? 0;
     };
@@ -260,6 +263,7 @@ it.skipIf(process.env.FLEXA_RECOVERY_SANDBOX !== "1")(
     const shared = await stripe.paymentIntents.create(
       {
         amount: 3000,
+        transfer_group: qa + "-shared",
         currency: "usd",
         payment_method: "pm_card_bypassPending",
         payment_method_types: ["card"],
@@ -290,9 +294,14 @@ it.skipIf(process.env.FLEXA_RECOVERY_SANDBOX !== "1")(
         })
         .returning();
       const orderId = purchase!.id;
+      const { transfer_group: _orderGroup, ...params } = sellerTransferParams(
+        orderId,
+        destination,
+        total * 0.9,
+      );
       const payout = await stripe.transfers.create(
         {
-          ...sellerTransferParams(orderId, destination, total * 0.9),
+          ...params,
           source_transaction: shared.latest_charge as string,
         },
         { idempotencyKey: qa + "-shared-" + orderId },

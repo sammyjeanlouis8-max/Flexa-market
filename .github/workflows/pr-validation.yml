@@ -85,6 +85,7 @@ jobs:
             src/tests/accountSharingPolicy.test.ts \
             src/tests/accountModerationReviewOnly.test.ts \
             src/tests/authRegisterValidation.test.ts \
+            src/tests/legacyPasswordConstantTime.test.ts \
             src/tests/restrictionSupportAccess.test.ts \
             src/tests/walletMonitorSchema.test.ts \
             src/tests/walletMonitorAdminOnly.test.ts \

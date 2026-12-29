@@ -1,4 +1,4 @@
-name: tar7 and terser dependency verification (QA only)
+name: terser dependency verification (QA only)
 on:
   pull_request:
     branches: [main]
@@ -9,7 +9,7 @@ on:
 permissions:
   contents: read
 jobs:
-  generate:
+  verify:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:

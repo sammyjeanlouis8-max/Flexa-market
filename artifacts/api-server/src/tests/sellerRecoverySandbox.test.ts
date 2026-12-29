@@ -232,6 +232,163 @@ it.skipIf(process.env.FLEXA_RECOVERY_SANDBOX !== "1")(
         expect(entries).toHaveLength(outcome === "won" ? 0 : 1);
       }),
     );
+    // Use the tagged Custom account only for the empty-balance fixture. A
+    // simulated bank payout consumes precisely this run's transfer.
+    const second = process.env.QA_SECOND_SELLER!;
+    expect(second).toMatch(/^acct_[a-zA-Z0-9]+$/);
+    expect(second).not.toBe(account);
+    const other = await stripe.accounts.retrieve(second);
+    expect(other.metadata?.fixture).toBe("flexa-pr936-debt-qa");
+    expect(other.type).toBe("custom");
+    expect(other.capabilities?.transfers).toBe("active");
+    expect(other.payouts_enabled).toBe(true);
+    const balance = async () => {
+      const snapshot = await stripe.balance.retrieve({ stripeAccount: second });
+      expect(snapshot.livemode).toBe(false);
+      return snapshot.available.find((b) => b.currency === "usd")?.amount ?? 0;
+    };
+    expect(await balance()).toBe(0);
+    const [otherUser] = await db
+      .insert(usersTable)
+      .values({
+        name: "Second QA",
+        email: qa + "-second@example.invalid",
+        passwordHash: "disabled",
+        stripeAccountId: second,
+      })
+      .returning();
+    const shared = await stripe.paymentIntents.create(
+      {
+        amount: 3000,
+        currency: "usd",
+        payment_method: "pm_card_bypassPending",
+        payment_method_types: ["card"],
+        confirm: true,
+      },
+      { idempotencyKey: qa + "-shared" },
+    );
+    expect(shared.livemode).toBe(false);
+    expect(shared.status).toBe("succeeded");
+    const rows = [];
+    for (const [owner, destination, total] of [
+      [user!, account, 20],
+      [otherUser!, second, 10],
+    ] as const) {
+      const [purchase] = await db
+        .insert(transactionsTable)
+        .values({
+          userId: user!.id,
+          sellerUserId: owner.id,
+          type: "purchase",
+          amount: total,
+          buyerTotal: total,
+          sellerEarnings: total * 0.9,
+          currency: "USD",
+          paymentMethod: "stripe",
+          paymentStatus: "completed",
+          stripePaymentIntentId: shared.id,
+        })
+        .returning();
+      const orderId = purchase!.id;
+      const payout = await stripe.transfers.create(
+        {
+          ...sellerTransferParams(orderId, destination, total * 0.9),
+          source_transaction: shared.latest_charge as string,
+        },
+        { idempotencyKey: qa + "-shared-" + orderId },
+      );
+      expect(payout.livemode).toBe(false);
+      await db
+        .update(transactionsTable)
+        .set({
+          stripeTransferId: payout.id,
+          settlementStatus: "paid",
+          escrowReleased: true,
+        })
+        .where(eq(transactionsTable.id, orderId));
+      rows.push({ orderId, transferId: payout.id });
+    }
+    const firstSale = rows[0]!,
+      secondSale = rows[1]!;
+    for (let i = 0; i < 20 && (await balance()) !== 900; i++)
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+    expect(await balance()).toBe(900);
+    const bank = await stripe.payouts.create(
+      { amount: 900, currency: "usd" },
+      { stripeAccount: second, idempotencyKey: qa + "-bank" },
+    );
+    expect(bank.livemode).toBe(false);
+    expect(await balance()).toBe(0);
+    const full = await stripe.refunds.create(
+      { payment_intent: shared.id, amount: 3000 },
+      { idempotencyKey: qa + "-shared-refund" },
+    );
+    expect(full.status).toBe("succeeded");
+    await Promise.all([
+      reconcileStripeRefund(full),
+      reconcileStripeRefund(full),
+    ]);
+    const runBoth = () =>
+      Promise.all(
+        rows.flatMap((row) => [recover(row.orderId), recover(row.orderId)]),
+      );
+    await runBoth();
+    const lookup = () =>
+      db
+        .select()
+        .from(sellerTransferRecoveriesTable)
+        .where(
+          eq(sellerTransferRecoveriesTable.transactionId, secondSale.orderId),
+        );
+    const debt = await lookup();
+    expect(debt).toHaveLength(1);
+    expect(debt[0]).toMatchObject({
+      sellerId: otherUser!.id,
+      debtCents: 900,
+      recoveredCents: 0,
+      status: "seller_debt",
+    });
+    expect(
+      (await stripe.transfers.retrieve(firstSale.transferId)).amount_reversed,
+    ).toBe(1800);
+    expect(
+      (await stripe.transfers.retrieve(secondSale.transferId)).amount_reversed,
+    ).toBe(0);
+    const refill = await stripe.transfers.create(
+      {
+        amount: 900,
+        currency: "usd",
+        destination: second,
+        metadata: { fixture: "flexa-pr936-debt-qa" },
+      },
+      { idempotencyKey: qa + "-refill" },
+    );
+    expect(refill.livemode).toBe(false);
+    expect(await balance()).toBe(900);
+    // Move only the disposable database clock for the scheduled retry.
+    await db
+      .update(sellerTransferRecoveriesTable)
+      .set({ retryAt: new Date(0) })
+      .where(
+        eq(sellerTransferRecoveriesTable.recoveryKey, debt[0]!.recoveryKey),
+      );
+    await runBoth();
+    await reconcileStripeRefund(full);
+    await runBoth();
+    const collected = await lookup();
+    expect(collected).toHaveLength(1);
+    expect(collected[0]).toMatchObject({
+      debtCents: 0,
+      recoveredCents: 900,
+      status: "reversed",
+      insufficientCount: 1,
+    });
+    expect(await balance()).toBe(0);
+    for (const row of rows) {
+      const result = await stripe.transfers.retrieve(row.transferId);
+      expect(result.reversals.total_count).toBe(1);
+      expect(result.amount_reversed).toBe(result.amount);
+    }
   },
   540000,
 );

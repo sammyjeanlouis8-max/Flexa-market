@@ -235,78 +235,10 @@ jobs:
         env:
           FLEXA_DISPOSABLE_DB_SETUP: "1"
         run: pnpm exec vitest run src/tests/disposableDbSetup.test.ts --testTimeout 180000
-      - name: Provision or reuse the dedicated second sandbox seller
-        id: second
-        env:
-          STRIPE_TEST_SECRET_KEY: ${{ secrets.STRIPE_TEST_SECRET_KEY }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          import json, os, re, time, urllib.request, urllib.parse, urllib.error
-          key = os.environ["STRIPE_TEST_SECRET_KEY"]
-          if not key.startswith("sk_test_"):
-              raise SystemExit("Sandbox credential required")
-          def api(path, fields=None, idem=None):
-              headers = {"Authorization":"Bearer "+key,"Stripe-Version":"2024-06-20"}
-              if idem:
-                  headers["Idempotency-Key"] = idem
-              data = urllib.parse.urlencode(fields).encode() if fields else None
-              req = urllib.request.Request("https://api.stripe.com/v1/"+path, data=data, headers=headers)
-              try:
-                  with urllib.request.urlopen(req, timeout=30) as response:
-                      return json.load(response)
-              except urllib.error.HTTPError as exc:
-                  error = json.load(exc)["error"]
-                  raise SystemExit("Stripe QA: "+str(error.get("code"))+" "+str(error.get("param"))+" "+str(error.get("message","")).replace(key,"[redacted]")[:250])
-          if api("account")["id"] != "acct_1UryedBmGhz0vgbw" or api("balance")["livemode"] is not False:
-              raise SystemExit("Wrong QA account")
-          tag = "flexa-pr936-debt-qa"
-          matches = []
-          path = "accounts?limit=100"
-          while True:
-              page = api(path)
-              matches.extend(a for a in page["data"] if (a.get("metadata") or {}).get("fixture") == tag)
-              if not page["has_more"]:
-                  break
-              path = "accounts?limit=100&starting_after="+page["data"][-1]["id"]
-          if len(matches) > 1:
-              raise SystemExit("Ambiguous QA seller")
-          # Stripe test fixtures only. No real owner, bank or payout details.
-          seller = matches[0] if matches else api("accounts", {
-              "type":"custom","country":"US","business_type":"individual",
-              "metadata[fixture]":tag,"email":"flexa-pr936-qa@example.com",
-              "capabilities[transfers][requested]":"true","capabilities[card_payments][requested]":"true",
-              "business_profile[mcc]":"5734","business_profile[url]":"https://accessible.stripe.com",
-              "individual[first_name]":"Jenny","individual[last_name]":"Rosen",
-              "individual[email]":"flexa-pr936-qa@example.com","individual[phone]":"+12015550123",
-              "individual[dob][year]":1901,"individual[dob][month]":1,"individual[dob][day]":1,
-              "individual[address][line1]":"address_full_match","individual[address][city]":"San Francisco",
-              "individual[address][state]":"CA","individual[address][postal_code]":"94111",
-              "individual[id_number]":"000000000","individual[ssn_last_4]":"0000",
-              "external_account":"btok_us_verified","settings[payouts][schedule][interval]":"manual",
-              "tos_acceptance[date]":int(time.time()),"tos_acceptance[ip]":"127.0.0.1",
-          }, tag)
-          account = seller["id"]
-          if not re.fullmatch("acct_[A-Za-z0-9]+",account) or account=="acct_1UrzDlBmGhy1npmF":
-              raise SystemExit("Invalid test destination")
-          for attempt in range(24):
-              seller = api("accounts/"+account)
-              if seller["type"]!="custom" or seller["country"]!="US" or seller["metadata"].get("fixture")!=tag:
-                  raise SystemExit("Unexpected sandbox fixture")
-              if seller["capabilities"].get("transfers")=="active" and seller["payouts_enabled"]:
-                  break
-              time.sleep(5)
-          else:
-              raise SystemExit("QA seller needs "+str(seller["requirements"]["currently_due"]))
-          print("QA transfers active and test payouts enabled:",account)
-          with open(os.environ["GITHUB_OUTPUT"],"a") as out:
-              print("account="+account,file=out)
-          PY
-      - name: Check refunds, lost responses and terminal disputes in the QA account
+      - name: Check refunds, disputes and two-seller debt recovery in the QA account
         working-directory: artifacts/api-server
         env:
           FLEXA_RECOVERY_SANDBOX: "1"
-          QA_SECOND_SELLER: ${{ steps.second.outputs.account }}
+          QA_SECOND_SELLER: acct_1Us70bBpvq6OeMxb
           STRIPE_TEST_SECRET_KEY: ${{ secrets.STRIPE_TEST_SECRET_KEY }}
         run: pnpm exec vitest run src/tests/sellerRecoverySandbox.test.ts

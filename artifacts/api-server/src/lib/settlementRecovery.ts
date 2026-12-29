@@ -150,7 +150,7 @@ export async function applyDeferredRecoveryForSettlement(transactionId: number):
           : r.kind === "dispute" && p?.disputeStatus === "lost";
       });
       const ids = eligible.filter(r => r.status === "pending").map(r => r.id);
-      if (!ids.length) return false;
+      if (!eligible.length) return false;
       const total = Math.round((order.buyerTotal ?? (order.amount + (order.deliveryFeeUsd ?? 0) + (order.buyerFeeAmount ?? 0))) * 100);
       let refunds = 0;
       let disputes = 0;
@@ -163,7 +163,7 @@ export async function applyDeferredRecoveryForSettlement(transactionId: number):
         if (r.kind === "refund") refunds += amount;
         else disputes += amount;
       }
-      if (refunds && !disputes && order.paymentStatus !== "disputed") {
+      if (ids.length && refunds && !disputes && order.paymentStatus !== "disputed") {
         await recoveryTx.update(transactionsTable).set({
           paymentStatus: aggregateRefundPaymentStatus(total, refunds),
         }).where(eq(transactionsTable.id, transactionId));
@@ -171,22 +171,30 @@ export async function applyDeferredRecoveryForSettlement(transactionId: number):
       if (!order.stripeTransferId || !order.sellerUserId || order.type !== "purchase" ||
           order.currency.toUpperCase() !== "USD") return false;
       const ledger = await recoveryTx.select().from(sellerTransferRecoveriesTable)
-        .where(eq(sellerTransferRecoveriesTable.transactionId, transactionId)).for("update");
+        .where(eq(sellerTransferRecoveriesTable.transactionId, transactionId))
+        .orderBy(sellerTransferRecoveriesTable.targetCents).for("update");
       const original = Math.round(sellerSettlementUsd(order) * 100);
       const transferId = order.stripeTransferId;
       const recovered = ledger.reduce((n, row) => n + row.recoveredCents, 0);
       const booked = recovered + ledger.reduce((n, row) => n + row.debtCents, 0);
       if (ledger.some(row => row.transferId !== transferId || row.originalCents !== original ||
           row.sellerId !== order.sellerUserId)) throw new Error("Recovery ledger mismatch");
-      const pending = ledger.find(row => row.status === "pending");
+      // Only advance the Stripe key after a definitive insufficient balance.
+      // A timeout or failed SQL commit reuses the exact same key and amount.
+      const pending = ledger.find(row => row.status === "pending") ??
+        ledger.find(row => row.status === "seller_debt" && row.retryAt && row.retryAt <= new Date());
       if (pending) {
         const reversalId = await reverseSellerTransfer(await getStripeClient(), {
           orderId: transactionId, account: pending.accountId, transferId, original,
-          recovered, amount: pending.amountCents, key: pending.recoveryKey,
+          recovered, amount: pending.amountCents,
+          key: pending.insufficientCount ? `${pending.recoveryKey}-debt-${pending.insufficientCount}` : pending.recoveryKey,
         });
         await recoveryTx.update(sellerTransferRecoveriesTable).set({
           status: reversalId ? "reversed" : "seller_debt",
-          reversalId, completedAt: new Date(),
+          reversalId, completedAt: reversalId ? new Date() : null,
+          insufficientCount: pending.insufficientCount + (reversalId ? 0 : 1),
+          debtRecordedAt: pending.debtRecordedAt ?? (reversalId ? null : new Date()),
+          retryAt: reversalId ? null : new Date(Date.now() + 3600_000 * Math.min(24, 2 ** pending.insufficientCount)),
           recoveredCents: reversalId ? pending.amountCents : 0,
           debtCents: reversalId ? 0 : pending.amountCents,
         }).where(eq(sellerTransferRecoveriesTable.recoveryKey, pending.recoveryKey));
@@ -206,6 +214,7 @@ export async function applyDeferredRecoveryForSettlement(transactionId: number):
         });
         return true;
       }
+      if (!ids.length) return false;
       await recoveryTx.update(settlementRecoveryReservationsTable).set({
         status: "resolved", resolvedAt: new Date(),
       }).where(inArray(settlementRecoveryReservationsTable.id, ids));
@@ -364,7 +373,10 @@ export async function reconcileStaleSettlementClaims(): Promise<number> {
     .from(settlementRecoveryReservationsTable)
     .innerJoin(transactionsTable, eq(transactionsTable.id, settlementRecoveryReservationsTable.transactionId))
     .where(and(
-      eq(settlementRecoveryReservationsTable.status, "pending"),
+      or(eq(settlementRecoveryReservationsTable.status, "pending"),
+        sql`EXISTS (SELECT 1 FROM seller_transfer_recoveries debt
+          WHERE debt.transaction_id = ${transactionsTable.id}
+          AND debt.status = 'seller_debt' AND debt.retry_at <= NOW())`),
       or(eq(transactionsTable.escrowReleased, true), eq(transactionsTable.settlementStatus, "paid")),
       sql`${settlementRecoveryReservationsTable.transactionId} > ${recoveryCursor}`,
       sql`transactions.stripe_transfer_id IS NOT NULL AND (

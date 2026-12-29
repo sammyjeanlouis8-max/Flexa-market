@@ -11,6 +11,7 @@ import { eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import {
   applyDeferredRecoveryForSettlement as run,
+  reconcileStaleSettlementClaims,
   upsertSettlementRecoveryReservationInTransaction as reserve,
 } from "../lib/settlementRecovery";
 import { getStripeClient } from "../lib/stripeClient";
@@ -126,6 +127,34 @@ it.skipIf(process.env.FLEXA_RECOVERY_DB_TEST !== "1")(
     expect(ledger.reduce((n, r) => n + r.debtCents, 0)).toBe(4500);
     expect(ledger.reduce((n, r) => n + r.recoveredCents, 0)).toBe(4500);
     expect(createReversal).toHaveBeenCalledTimes(4);
+    const debt = ledger.find((r) => r.status === "seller_debt")!;
+    expect(debt.insufficientCount).toBe(1);
+    expect(debt.retryAt).toBeInstanceOf(Date);
+    await db
+      .update(sellerTransferRecoveriesTable)
+      .set({ retryAt: new Date(0) })
+      .where(eq(sellerTransferRecoveriesTable.recoveryKey, debt.recoveryKey));
+    fail = "response";
+    await expect(run(id)).rejects.toThrow("lost response");
+    fail = "";
+    await Promise.all([
+      reconcileStaleSettlementClaims(),
+      reconcileStaleSettlementClaims(),
+    ]);
+    expect(createReversal).toHaveBeenCalledTimes(5);
+    expect(transfer.amount_reversed).toBe(9000);
+    const [collected] = await db
+      .select()
+      .from(sellerTransferRecoveriesTable)
+      .where(eq(sellerTransferRecoveriesTable.recoveryKey, debt.recoveryKey));
+    expect(collected).toMatchObject({
+      status: "reversed",
+      debtCents: 0,
+      recoveredCents: 4500,
+      insufficientCount: 1,
+      retryAt: null,
+    });
+    expect(collected!.debtRecordedAt).toEqual(debt.debtRecordedAt);
     const reservations = await db
       .select()
       .from(settlementRecoveryReservationsTable)

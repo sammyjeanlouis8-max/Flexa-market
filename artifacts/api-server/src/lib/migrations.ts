@@ -2906,6 +2906,10 @@ export async function runStartupMigrations(): Promise<void> {
       status TEXT NOT NULL DEFAULT 'pending', sources JSONB NOT NULL,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), completed_at TIMESTAMPTZ
     );
+    ALTER TABLE seller_transfer_recoveries
+      ADD COLUMN IF NOT EXISTS insufficient_count INTEGER NOT NULL DEFAULT 0,
+      ADD COLUMN IF NOT EXISTS debt_recorded_at TIMESTAMPTZ,
+      ADD COLUMN IF NOT EXISTS retry_at TIMESTAMPTZ;
     CREATE UNIQUE INDEX IF NOT EXISTS seller_recovery_target_idx ON seller_transfer_recoveries(transfer_id, target_cents);
     CREATE INDEX IF NOT EXISTS seller_recovery_order_idx ON seller_transfer_recoveries(transaction_id);`,
   });

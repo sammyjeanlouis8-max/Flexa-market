@@ -1615,6 +1615,15 @@ async function handleDisputeClosed(dispute: Stripe.Dispute): Promise<void> {
         }).where(and(eq(transactionsTable.id, purchase.id), inArray(transactionsTable.paymentStatus, ["completed", "disputed"])));
         continue;
       }
+      // A won dispute has no seller recovery obligation. Clear only this
+      // dispute reservation, under the same purchase lock as the terminal event.
+      await tx.execute(sql`
+        UPDATE settlement_recovery_reservations
+        SET status = 'resolved', resolved_at = NOW(),
+            payload = COALESCE(payload, '{}'::jsonb) || jsonb_build_object('disputeStatus', 'won')
+        WHERE transaction_id = ${purchase.id} AND kind = 'dispute'
+          AND reference_id = ${dispute.id} AND status = 'pending'
+      `);
       // Never erase a refund, another dispute, an active claim, or a recovery
       // reservation. A payment being restored does not bypass delivery timing.
       if (purchase.escrowReleased || purchase.stripeTransferId ||

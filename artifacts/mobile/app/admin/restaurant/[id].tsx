@@ -1,3 +1,4 @@
+import { Alert } from "@/lib/actionAlert";
 import { useAdminDialogs } from "@/components/admin/AdminDialogs";
 import { useScreenText } from "@/hooks/useScreenText";
 import { Heading } from "@/components/admin/ControlUI";
@@ -16,7 +17,6 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Linking,
   Pressable,
   ScrollView,

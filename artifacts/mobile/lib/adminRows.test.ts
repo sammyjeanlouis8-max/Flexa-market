@@ -28,7 +28,9 @@ test("driver applications show the real name and each document once", () => {
   const app = { id: 3, firstName: "Jean", lastName: "Louis", photoNationalId: "/a", photoIdSelfie: "/b", photoLicenseFront: "/c", photoFront: "" };
   assert.equal(applicantName(app), "Jean Louis");
   assert.equal(applicantName({ id: 3 }), "#3");
-  assert.deepEqual(applicationDocuments(app).map((d) => d.url), ["/a", "/c"]);
+  assert.deepEqual(applicationDocuments(app).map((d) => d.url), ["/a", "/b", "/c"]);
+  const legacy = { ...app, photoIdSelfie: "/a", photoVehicleBack: "/d" };
+  assert.deepEqual(applicationDocuments(legacy).map((d) => d.url), ["/a", "/c", "/d"]);
 });
 test("a capped list is shown as at least the limit", () => {
   assert.equal(cappedCount(42, 100), "42");

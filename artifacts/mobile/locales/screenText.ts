@@ -1822,6 +1822,7 @@ export const SCREEN_TEXT: Record<string, readonly [string, string, string, strin
   "Vehicle registration": ["Vehicle registration", "Carte grise", "Matrícula del vehículo", "Papye veyikil la"],
   "Insurance": ["Insurance", "Assurance", "Seguro", "Asirans"],
   "Vehicle (front)": ["Vehicle (front)", "Véhicule (avant)", "Vehículo (frente)", "Veyikil (devan)"],
+  "Vehicle (back)": ["Vehicle (back)", "Véhicule (arrière)", "Vehículo (parte trasera)", "Machin (dèyè)"],
   "Vehicle (side)": ["Vehicle (side)", "Véhicule (côté)", "Vehículo (lado)", "Veyikil (kote)"],
   "Write to all users.": ["Write to all users.", "Écrire à tous les utilisateurs.", "Escribe a todos los usuarios.", "Ekri tout itilizatè yo."],
   "{0} recipients": ["{0} recipients", "{0} destinataires", "{0} destinatarios", "{0} moun ap resevwa l"],

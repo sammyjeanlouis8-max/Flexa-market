@@ -10,10 +10,11 @@ export const RETURN_REASONS = [
 
 /** The server also checks the return window. Haiti and Dominican local deliveries have no returns. */
 export function canRequestReturn(
-  order: { isBuyer: boolean; orderStatus: string; listingCountry: string | null },
+  order: { returnWindowOpen?: boolean; isBuyer: boolean; orderStatus: string; listingCountry: string | null },
   existing: { status: string } | null,
 ): boolean {
   return (
+    order.returnWindowOpen !== false &&
     order.isBuyer &&
     order.orderStatus === "completed" &&
     !["Haiti", "Dominican Republic"].includes(order.listingCountry ?? "") &&

@@ -1,3 +1,4 @@
+import { Alert } from "@/lib/actionAlert";
 import { useAdminDialogs } from "@/components/admin/AdminDialogs";
 import { useScreenText } from "@/hooks/useScreenText";
 import { boostStatus, canBeDecided } from "@/lib/adminRows";
@@ -17,7 +18,6 @@ import { useRouter, useLocalSearchParams } from "expo-router";
 import React, { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   RefreshControl,
   ScrollView,

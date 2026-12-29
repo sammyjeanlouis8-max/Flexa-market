@@ -36,8 +36,8 @@ export function applicationCanBeDecided(row: Row): boolean {
 }
 
 const DOCUMENTS: [string, string[]][] = [
-  ["National ID", ["photoNationalId", "photoIdSelfie"]],
-  ["Selfie with ID", ["facePhotoHoldingId"]],
+  ["National ID", ["photoNationalId"]],
+  ["Selfie with ID", ["facePhotoHoldingId", "photoIdSelfie"]],
   ["Face photo", ["facePhotoFront", "selfiePhotoUrl"]],
   ["Driver's licence (front)", ["photoLicenseFront"]],
   ["Driver's licence (back)", ["photoLicenseBack"]],
@@ -45,12 +45,18 @@ const DOCUMENTS: [string, string[]][] = [
   ["Insurance", ["photoVehicleInsurance"]],
   ["Licence plate", ["photoLicensePlate"]],
   ["Vehicle (front)", ["photoVehicleFront", "photoFront"]],
+  ["Vehicle (back)", ["photoVehicleBack"]],
   ["Vehicle (side)", ["photoVehicleSide", "photoSide"]],
 ];
 export function applicationDocuments(row: Row): { label: string; url: string }[] {
+  const seen = new Set<string>();
   return DOCUMENTS.flatMap(([label, keys]) => {
     const key = keys.find((k) => typeof row?.[k] === "string" && row[k].trim());
-    return key ? [{ label, url: row[key] }] : [];
+    if (!key) return [];
+    const url = row[key].trim();
+    if (seen.has(url)) return [];
+    seen.add(url);
+    return [{ label, url }];
   });
 }
 

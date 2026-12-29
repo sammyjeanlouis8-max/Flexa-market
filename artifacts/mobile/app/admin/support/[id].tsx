@@ -1,3 +1,4 @@
+import { Alert } from "@/lib/actionAlert";
 import { useControlUI } from "@/components/admin/ControlUI";
 import { Avatar } from "@/components/admin/ControlRecords";
 import { SupportCategory, SupportPriority, SupportStatus, supportSubject, supportWhen } from "@/components/admin/SupportInbox";
@@ -11,7 +12,6 @@ import { Redirect, useLocalSearchParams } from "expo-router";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   KeyboardAvoidingView,
   Platform,

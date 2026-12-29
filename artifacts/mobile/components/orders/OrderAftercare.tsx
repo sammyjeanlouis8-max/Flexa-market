@@ -1,3 +1,4 @@
+import { Alert } from "@/lib/actionAlert";
 /**
  * After-purchase actions for one order: seller payment status, card cancellation,
  * returns (buyer and seller), and a way to report a problem.
@@ -5,7 +6,7 @@
  */
 import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useScreenText } from "@/hooks/useScreenText";
 import {
   cancelCardOrder,
@@ -217,7 +218,7 @@ function PayoutCard({ order, tr, onSettings }: { order: OrderDetail; tr: Tr; onS
   return (
     <View style={styles.card} testID="order-seller-payout">
       <Text style={styles.title} accessibilityRole="header">{tr("Seller payment")}</Text>
-      {payout.amountUsd != null && payout.status !== "closed" ? (
+      {payout.amountUsd != null && payout.status !== "closed" && payout.status !== "hold" ? (
         <Text style={styles.strong}>{tr("You receive")}: {formatMoney(payout.amountUsd, "USD")}</Text>
       ) : null}
       <Text style={styles.text}>{tr(payoutText(payout.status))}</Text>

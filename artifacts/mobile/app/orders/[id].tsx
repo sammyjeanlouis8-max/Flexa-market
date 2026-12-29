@@ -1,3 +1,4 @@
+import { Alert } from "@/lib/actionAlert";
 import {Handoff} from "@/components/Handoff";
 import { OrderAftercare } from "@/components/orders/OrderAftercare";
 import { useScreenText } from "@/hooks/useScreenText";
@@ -11,10 +12,9 @@ import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -66,6 +66,12 @@ function isDominicanCompany(order: OrderDetail): boolean {
 
 export default function OrderDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const { user } = useAuth();
+  return <OrderContent key={JSON.stringify([user?.id, id])} id={id} />;
+}
+
+function OrderContent({ id }: { id: string }) {
+  const generation = useRef(0);
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { t } = useLanguage();
@@ -93,14 +99,17 @@ export default function OrderDetailScreen() {
   const load = useCallback(
     async (mode: "initial" | "refresh" = "initial") => {
       if (!token || !id) return;
+      const current = ++generation.current;
       if (mode === "refresh") setRefreshing(true);
       else setLoading(true);
       setError(null);
       try {
         const detail = await fetchOrderDetail(id, { token });
+        if (current !== generation.current) return;
         setOrder(detail);
         if (detail.trackingNumber && !detail.haitiPinConfirmation) {
           const tr = await fetchOrderTracking(id, { token });
+          if (current !== generation.current) return;
           setTracking(tr);
         } else {
           setTracking(null);
@@ -111,17 +120,21 @@ export default function OrderDetailScreen() {
           !isHaitiListing(detail)
         ) {
           const list = await fetchCarriers();
+          if (current !== generation.current) return;
           setCarriers(list.length ? list : ["UPS", "FedEx", "DHL", "USPS", "Other"]);
           if (isDominicanCompany(detail) && detail.deliveryMethod) {
             setCarrier(detail.deliveryMethod);
           }
         }
       } catch (e) {
+        if (current !== generation.current) return;
         setOrder(null);
         setError(e instanceof Error ? e.message : t("market_orderLoadFailed"));
       } finally {
-        setLoading(false);
-        setRefreshing(false);
+        if (current === generation.current) {
+          setLoading(false);
+          setRefreshing(false);
+        }
       }
     },
     [token, id, t],
@@ -133,6 +146,7 @@ export default function OrderDetailScreen() {
       return;
     }
     if (token) void load("initial");
+    return () => { generation.current++; };
   }, [authLoading, token, load, router]);
 
   const onConfirm = async () => {

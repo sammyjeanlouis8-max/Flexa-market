@@ -134,6 +134,7 @@ const libSmoke = [
   "lib/nativePath.test.ts",
   "lib/orderAftercare.test.ts",
   "lib/adminRows.test.ts",
+  "lib/actionAlert.test.ts",
   "lib/serviceChatDraft.test.ts",
   "lib/listingImages.test.ts",
   "lib/mediaUrl.test.ts",

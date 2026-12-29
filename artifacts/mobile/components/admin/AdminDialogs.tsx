@@ -1,5 +1,6 @@
+import { Alert } from "@/lib/actionAlert";
 import React, { useCallback, useState } from "react";
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useScreenText } from "@/hooks/useScreenText";
 import { REASON_MAX, reasonReady } from "@/lib/adminReason";
 import { ControlSheet, useControlUI } from "./ControlUI";

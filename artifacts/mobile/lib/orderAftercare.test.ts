@@ -4,6 +4,7 @@ import { installNetworkStatus, subscribeOffline } from "./networkStatus.ts";
 
 const order = { isBuyer: true, orderStatus: "completed", listingCountry: "United States" };
 assert.equal(canRequestReturn(order, null), true);
+assert.equal(canRequestReturn({ ...order, returnWindowOpen: false }, null), false);
 assert.equal(canRequestReturn({ ...order, isBuyer: false }, null), false);
 assert.equal(canRequestReturn({ ...order, orderStatus: "delivered" }, null), false);
 assert.equal(canRequestReturn({ ...order, listingCountry: "Haiti" }, null), false);

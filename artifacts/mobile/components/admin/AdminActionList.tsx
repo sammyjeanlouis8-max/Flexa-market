@@ -1,6 +1,8 @@
+import { Alert } from "@/lib/actionAlert";
 import { useScreenText } from "@/hooks/useScreenText";
 import { useAdminDialogs } from "./AdminDialogs";
-import { applicationCanBeDecided, boostStatus } from "@/lib/adminRows";
+import { DriverApplicationDetails } from "./DriverApplicationDetails";
+import { applicantName, applicationCanBeDecided, applicationDocuments, boostStatus } from "@/lib/adminRows";
 import {AdminHandoffs} from "@/components/Handoff";
 import { CatalogReviewButton } from "@/components/admin/CatalogReview";
 import { MediaReviewButton } from "@/components/admin/MediaReview";
@@ -18,7 +20,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   ActivityIndicator,
   Image,
-  Alert,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -40,7 +41,7 @@ import { ModuleMetric } from "./ModuleMetric";
 import { Avatar, Field, ListingRecord, MoneyRecord, Status } from "./ControlRecords";
 import { SupportFilters, SupportTicketCard } from "./SupportInbox";
 import { RoleBadge, UserProfileSheet, staffScope } from "./UserProfileSheet";
-import { BarList, Person, PreviewRow, PrivateThumb, Thumb, TrendChart, usePhrase } from "./AdminPreview";
+import { BarList, Person, PreviewRow, Thumb, TrendChart, usePhrase } from "./AdminPreview";
 import { adminPhrase, countryName, humanize } from "@/lib/adminPhrases";
 import { amountText } from "@/lib/controlDesign";
 import { MORE_MODULES, adminPathAllowed } from "@/lib/adminModules";
@@ -2146,14 +2147,9 @@ function ScopedActionList({
 
           {kind === "driver-applications"
             ? visibleItems.map((app) => {
-                const name = [app.firstName, app.lastName].filter(Boolean).join(" ") || app.userName || app.userEmail || `#${app.id}`;
+                const name = applicantName(app);
                 const vehicle = [humanize(app.vehicleType), app.vehicleBrand, app.vehicleModel, app.vehicleYear, app.licensePlateNumber].filter(Boolean).join(" · ");
-                const docs = ([
-                  ["Identity document", app.photoNationalId], ["Selfie", app.selfiePhotoUrl || app.facePhotoFront || app.photoFront],
-                  ["Selfie", app.facePhotoHoldingId || app.photoIdSelfie], ["License", app.photoLicenseFront], ["License", app.photoLicenseBack],
-                  ["Registration", app.photoVehicleRegistration], ["Insurance", app.photoVehicleInsurance],
-                  ["Vehicle", app.photoVehicleFront], ["Vehicle", app.photoVehicleSide], ["Vehicle", app.photoVehicleBack], ["Plate", app.photoLicensePlate],
-                ] as [string, string | null][]).filter(([, uri]) => !!uri);
+                const docs = applicationDocuments(app);
                 const open = selected === app.id;
                 const pending = isAdmin && applicationCanBeDecided(app);
                 return (
@@ -2168,12 +2164,8 @@ function ScopedActionList({
                     <Text style={{ flex: 1, color: ui.green, fontWeight: "700" }}>{ph("Documents")} · {docs.length}</Text>
                     <Feather name={open ? "chevron-up" : "chevron-down"} size={18} color={ui.green} />
                   </Pressable>}
-                  {open && <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
-                    {docs.map(([label, uri], i) => <View key={i} style={{ width: 84, gap: 4 }}>
-                      <PrivateThumb uri={uri!} size={84} />
-                      <Text style={[styles.meta, { fontSize: 11, lineHeight: 14 }]} numberOfLines={2}>{ph(label)}</Text>
-                    </View>)}
-                  </View>}
+                  {open && <DriverApplicationDetails application={app} />}
+                  {!docs.length && <Text style={styles.meta}>{tr("No document was sent with this application.")}</Text>}
                   {pending && (open || !docs.length) && <TextInput style={styles.input} value={rejectNotes[`drv-${app.id}`] ?? ""} maxLength={450}
                     onChangeText={(value) => setRejectNotes((prev) => ({ ...prev, [`drv-${app.id}`]: value }))}
                     placeholder={ph("Rejection reason")} placeholderTextColor={surface.muted} accessibilityLabel={ph("Rejection reason")} />}

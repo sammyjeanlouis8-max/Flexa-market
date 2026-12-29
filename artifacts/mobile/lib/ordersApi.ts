@@ -99,6 +99,7 @@ export type OrderDetail = {
   isSeller: boolean;
   isBuyer: boolean;
   isAdminView?: boolean;
+  returnWindowOpen?: boolean;
   listingCity?: string | null;
   listing: {
     id: number;

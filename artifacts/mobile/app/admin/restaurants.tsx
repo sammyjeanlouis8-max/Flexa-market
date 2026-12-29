@@ -1,3 +1,4 @@
+import { Alert } from "@/lib/actionAlert";
 import { RetryError } from "@/components/RetryError";
 import { useAdminDialogs } from "@/components/admin/AdminDialogs";
 import { useScreenText } from "@/hooks/useScreenText";
@@ -18,7 +19,6 @@ import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   Pressable,
   StyleSheet,

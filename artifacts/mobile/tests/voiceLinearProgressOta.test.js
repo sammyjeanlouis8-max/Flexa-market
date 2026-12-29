@@ -30,10 +30,19 @@ test("recording + preview overlays use linear progress", () => {
   assert.doesNotMatch(preview, /barSeg/);
 });
 
-test("native playback keeps finish at 100% and supports pause/resume", () => {
+test("hold-to-record composer keeps slide-to-cancel chrome", () => {
+  const composer = read("components/chat/ChatComposer.tsx");
+  assert.match(composer, /VoiceRecordingOverlay/);
+  assert.match(composer, /holdRecording/);
+  assert.match(composer, /chat_slideToCancel/);
+  assert.match(composer, /resolveVoiceDrag/);
+  assert.match(composer, /PanResponder/);
+});
+
+test("native playback resets on finish and supports pause/resume", () => {
   const chat = read("app/chat/[id].tsx");
-  assert.match(chat, /setPlaybackProgress\(1\)/);
-  assert.match(chat, /playbackFinished/);
+  assert.match(chat, /didJustFinish[\s\S]{0,160}setPlaybackProgress\(0\)/);
+  assert.match(chat, /pb\.finished/);
   assert.match(chat, /activeAudioId/);
   assert.match(chat, /pauseAsync/);
 });

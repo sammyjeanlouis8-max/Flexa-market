@@ -3,6 +3,7 @@ name: PR validation
 # Non-deploying checks for pull requests. Never triggers DigitalOcean deploy,
 # EAS builds, TestFlight, or production OTA publishes.
 on:
+  workflow_dispatch:
   pull_request:
     branches:
       - main

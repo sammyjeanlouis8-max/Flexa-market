@@ -35,6 +35,18 @@ describe("video upload chunk size contract (8 MiB)", () => {
     assert.match(src, /const CHUNK_BYTES = 8 \* 1024 \* 1024;/);
   });
 
+  it("mobile Boost and listing clients transmit optional advisory duration", () => {
+    const boost = read(mobile, "app/boost-video.tsx");
+    const listing = read(mobile, "lib/uploadListingProductVideo.ts");
+    const sell = read(mobile, "app/(tabs)/sell.tsx");
+    const editor = read(mobile, "components/seller/ListingEditor.tsx");
+    assert.match(boost, /pickedVideoDuration\.uri === videoUri/);
+    assert.match(boost, /durationSeconds: pickedVideoDuration\.seconds/);
+    assert.match(listing, /Number\.isFinite\(opts\.durationSeconds\)/);
+    assert.match(sell, /durationSeconds: durationSec/);
+    assert.match(editor, /durationSeconds,/);
+  });
+
   it("iOS background uploader uses the server chunk size", () => {
     const src = read(artifacts, "ios-native/Sources/BackgroundUploadManager.swift");
     assert.match(src, /chunkSize = 8_388_608/);

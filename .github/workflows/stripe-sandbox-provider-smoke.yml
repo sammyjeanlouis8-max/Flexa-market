@@ -40,7 +40,8 @@ jobs:
           run = "flexa-qa-" + os.environ["GITHUB_RUN_ID"] + "-" + os.environ["GITHUB_RUN_ATTEMPT"]
 
           def call(path, params=None, idem=None):
-              headers = {"Authorization": "Bearer " + key}
+              # Match artifacts/api-server/src/lib/stripeClient.ts exactly.
+              headers = {"Authorization": "Bearer " + key, "Stripe-Version": "2024-06-20"}
               if idem:
                   headers["Idempotency-Key"] = run + "-" + idem
               body = None if params is None else urllib.parse.urlencode(params).encode()

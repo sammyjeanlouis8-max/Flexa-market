@@ -1,0 +1,106 @@
+name: Remaining security toolchain QA (no release)
+on:
+  push:
+    branches:
+      - 'qa/security-toolchain-20261229'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: glob-node20
+            node: '20.19.4'
+            tar: '0'
+          - variant: glob-tar-node22
+            node: '22'
+            tar: '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      CI: '1'
+      EXPO_NO_TELEMETRY: '1'
+      QA_TAR: ${{ matrix.tar }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Verify exact main and candidate commits
+        run: node scripts/security/cumulative-dependency-qa.mjs check-main
+      - name: Download tested cumulative lock (exact prior run)
+        uses: actions/download-artifact@v4
+        with:
+          name: cumulative-security-audit
+          path: ${{ runner.temp }}/prior-audit
+          run-id: '52473718120'
+          github-token: ${{ github.token }}
+      - name: Materialize cumulative manifests and narrowly scoped probe
+        run: |
+          node scripts/security/cumulative-dependency-qa.mjs materialize
+          cp "$RUNNER_TEMP/prior-audit/cumulative-pnpm-lock.yaml" pnpm-lock.yaml
+          node --input-type=module <<'NODE'
+          import {readFileSync,writeFileSync} from 'node:fs';
+          const m=JSON.parse(readFileSync('package.json','utf8'));
+          Object.assign(m.pnpm.overrides,{'@bacons/apple-targets>glob':'14.0.8','@expo/cli>glob':'14.0.8','glob@14.0.8>minimatch':'11.0.8'});
+          if(process.env.QA_TAR==='1')m.pnpm.overrides['@expo/cli>tar']='8.2.3';
+          writeFileSync('package.json',JSON.stringify(m,null,2)+'\n');
+          console.log('Node',process.version,'tar candidate',process.env.QA_TAR);
+          NODE
+      - name: Generate candidate lock and frozen install
+        id: lock
+        run: |
+          pnpm install --lockfile-only --ignore-scripts --no-frozen-lockfile
+          cp pnpm-lock.yaml "$RUNNER_TEMP/toolchain-lock.yaml"
+          pnpm install --frozen-lockfile
+      - name: Actual scoped dependency consumers
+        run: node --test scripts/security/toolchain-consumer-probe.test.mjs
+      - name: Apply source and tests from exact security PRs
+        run: node scripts/security/cumulative-dependency-qa.mjs apply-source
+      - name: Workspace declarations
+        run: pnpm run typecheck:libs
+      - name: TypeScript and mobile preflight
+        working-directory: artifacts/mobile
+        run: |
+          pnpm run typecheck
+          pnpm run release:check
+      - name: Expo native config introspection and JavaScript exports
+        working-directory: artifacts/mobile
+        run: |
+          pnpm exec expo config --type introspect --json > "$RUNNER_TEMP/toolchain-introspect.json"
+          node -e 'const c=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8")); if(!c.ios?.bundleIdentifier||!c.android?.package)process.exit(1)' "$RUNNER_TEMP/toolchain-introspect.json"
+          pnpm exec expo export --platform ios --output-dir "$RUNNER_TEMP/toolchain-ios"
+          pnpm exec expo export --platform android --output-dir "$RUNNER_TEMP/toolchain-android"
+      - name: Actual candidate vulnerability audit (hard gate)
+        if: always() && steps.lock.outcome == 'success'
+        run: |
+          set +e
+          pnpm audit --prod --json > "$RUNNER_TEMP/toolchain-audit.json"
+          status=$?
+          set -e
+          node - "$RUNNER_TEMP/toolchain-audit.json" <<'NODE'
+          const r=require(process.argv[2]);if(r.error||!r.metadata)process.exit(1);
+          console.log('TOOLCHAIN AUDIT TOTALS',JSON.stringify(r.metadata.vulnerabilities));
+          console.log('TOOLCHAIN FAMILIES',JSON.stringify([...new Set(Object.values(r.advisories||{}).map(a=>a.module_name))].sort()));
+          for(const a of Object.values(r.advisories||{}))console.log(JSON.stringify({module:a.module_name,severity:a.severity,url:a.url,paths:(a.findings||[]).flatMap(f=>f.paths||[])}));
+          NODE
+          exit "$status"
+      - name: Preserve lock and audit only (no app configuration)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: toolchain-${{ matrix.variant }}
+          path: |
+            ${{ runner.temp }}/toolchain-lock.yaml
+            ${{ runner.temp }}/toolchain-audit.json
+          retention-days: 7
+          if-no-files-found: error

@@ -66,7 +66,7 @@ export async function hasSettlementHold(
       SELECT 1 FROM settlement_recovery_reservations WHERE transaction_id = ${id}
         AND status = 'pending' AND kind IN ('refund','dispute')
     ) OR EXISTS (
-      SELECT 1 FROM chargebacks WHERE stripe_payment_intent_id = ${purchase.stripePaymentIntentId}
+      SELECT 1 FROM chargebacks WHERE stripe_payment_intent_id = ${purchase.stripePaymentIntentId ?? null}
         AND status IN ('open','lost')
     ) OR EXISTS (
       SELECT 1 FROM order_returns WHERE order_id = ${id}

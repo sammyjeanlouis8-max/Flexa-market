@@ -13,7 +13,6 @@ import {
   validateProof,
 } from "../lib/handoffPolicy";
 import { flushHandoffs, openSellerAlert } from "../lib/handoffJobs";
-import { releaseEscrow } from "./transactions";
 
 const router = Router();
 type Query = Pick<typeof db, "execute">;
@@ -241,14 +240,14 @@ function read(admin: boolean) {
       arrived: h?.arrived_at,
       delivered: h?.delivered_at,
       release: h?.release_at,
-      rating: h?.rating,
-      decision: h?.decision,
+      rating: buyer || admin ? h?.rating : undefined,
+      decision: buyer || admin ? h?.decision : undefined,
       claim: h?.claim,
       complaint: h?.complaint,
       shared: h?.allow_reference,
-      review: h?.review_text,
+      review: buyer || admin ? h?.review_text : undefined,
       follow:
-        !!h &&
+        buyer && !!h &&
         !h.decision &&
         canFollowUp(h.rating, date(h.rated_at), new Date()),
       gps:
@@ -267,8 +266,7 @@ router.post(
     const b = req.body ?? {},
       action = safe(b.action, 32);
     let now = new Date();
-    let release = false,
-      invalidPin = false;
+    let invalidPin = false;
     const t0 = await access(db, id, uid);
     if (["accept", "depart"].includes(action)) {
       check(t0.owner === uid);
@@ -477,15 +475,11 @@ router.post(
             canFollowUp(h.rating, date(h.rated_at), now) &&
             ["yes", "no", "ignore"].includes(b.choice),
         );
-        release = b.choice === "yes";
-        check(!release || b.consent === true, "Konfime kondisyon yo.");
+        check(b.choice !== "yes" || b.consent === true, "Konfime kondisyon yo.");
         await q.execute(
-          sql`update market_handoffs set decision=${b.choice},final_at=${release ? now : null} where order_id=${id}`,
+          sql`update market_handoffs set decision=${b.choice},final_at=${now} where order_id=${id}`,
         );
-        if (release)
-          await q.execute(
-            sql`update transactions set buyer_confirmed_at=now(),auto_release_at=now() where id=${id}`,
-          );
+        // Satisfaction is private feedback, not a payout instruction.
       } else if (action === "report") {
         check(buyer && h.stage === "delivered" && safe(b.reason, 600));
         await q.execute(
@@ -512,7 +506,6 @@ router.post(
       return;
     }
     flushHandoffs();
-    if (release) await releaseEscrow(id, "buyer");
     res.json({ ok: true });
   }),
 );

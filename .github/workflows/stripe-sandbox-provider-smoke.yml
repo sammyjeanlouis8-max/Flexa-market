@@ -72,9 +72,11 @@ jobs:
           check(status == 200 and duplicate.get("id") == payment["id"], "provider payment idempotency")
 
           status, refund = call("refunds", {"payment_intent": payment["id"], "amount": 10300}, "refund")
-          print("Refund diagnostics:", status, "status", refund.get("status"), "error_code", refund.get("error", {}).get("code"), flush=True)
-          check(status == 200 and refund.get("livemode") is False and refund.get("amount") == 10300
+          print("Refund diagnostics:", status, "status", refund.get("status"), "amount", refund.get("amount"), "error_code", refund.get("error", {}).get("code"), flush=True)
+          check(status == 200 and refund.get("payment_intent") == payment["id"] and refund.get("amount") == 10300
                 and refund.get("status") == "succeeded", "provider accepted simulated full refund")
+          status, refunded_charge = call("charges/" + refund["charge"])
+          check(status == 200 and refunded_charge.get("livemode") is False and refunded_charge.get("amount_refunded") == 10300, "sandbox charge confirms full refund")
           status, duplicate = call("refunds", {"payment_intent": payment["id"], "amount": 10300}, "refund")
           check(status == 200 and duplicate.get("id") == refund["id"], "provider refund idempotency")
 

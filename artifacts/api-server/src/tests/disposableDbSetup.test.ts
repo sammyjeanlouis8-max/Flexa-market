@@ -13,7 +13,25 @@ it.skipIf(!enabled)("initializes only the disposable CI database", async () => {
   }
   // Exercise real PostgreSQL, not a mocked migration: spy calls through to the database.
   vi.stubEnv("FLEXA_MUSIC_ENABLED", "false");
-  const execute = vi.spyOn(db, "execute");
+  // Drizzle returns a lazy PgRaw thenable. Awaiting the spy results again
+  // would execute SQL twice. Observe the original execution instead.
+  let rejectedExecutions = 0;
+  const originalExecute = db.execute.bind(db);
+  const execute = vi.spyOn(db, "execute").mockImplementation((query) => {
+    const raw = originalExecute(query);
+    const run = raw.execute.bind(raw);
+    raw.execute = () => {
+      try {
+        const pending = run();
+        void pending.catch(() => { rejectedExecutions += 1; });
+        return pending;
+      } catch (error) {
+        rejectedExecutions += 1;
+        throw error;
+      }
+    };
+    return raw;
+  });
   const migrationInfo = vi.spyOn(logger, "info");
   try {
     await runStartupMigrations();
@@ -22,11 +40,8 @@ it.skipIf(!enabled)("initializes only the disposable CI database", async () => {
     const summary = summaries[0]?.[0];
     console.info("DISPOSABLE_POSTGRES_MIGRATION_SUMMARY", JSON.stringify(summary));
     expect(summary).toMatchObject({ failed: 0, applied: expect.any(Number) });
-    const results = await Promise.allSettled(execute.mock.results.map((entry) => {
-      if (entry.type === "throw") return Promise.reject(entry.value);
-      return Promise.resolve(entry.value);
-    }));
-    expect(results.filter((entry) => entry.status === "rejected")).toHaveLength(0);
+    expect(execute.mock.results.filter((entry) => entry.type === "throw")).toHaveLength(0);
+    expect(rejectedExecutions).toBe(0);
     const dialect = new PgDialect();
     const queries = execute.mock.calls.map(([query]) =>
       typeof query === "string" ? query : dialect.sqlToQuery(query.getSQL()).sql,

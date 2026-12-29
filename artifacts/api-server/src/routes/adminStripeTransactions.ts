@@ -195,12 +195,19 @@ export async function reconcileStripeRefund(refund: Stripe.Refund): Promise<void
         .onConflictDoNothing({ target: stripeRefundLedgerTable.requestId }).returning();
     }
     const deferred = shouldDeferSettlementMutation(rowTx.settlementStatus);
-    if (deferred) {
+    // A successful refund after seller settlement also needs durable recovery.
+    // Keep the existing payment-status and referral processing for that case;
+    // only an in-flight payout defers those mutations.
+    const paidPurchase = rowTx.type === "purchase" &&
+      (rowTx.escrowReleased || rowTx.settlementStatus === "paid");
+    if (deferred || (paidPurchase && mergedStatus === "succeeded")) {
       await upsertSettlementRecoveryReservationInTransaction(tx, {
         transactionId,
         kind: "refund",
         referenceId: refund.id,
-        reason: "Stripe refund webhook arrived while escrow settlement was processing",
+        reason: deferred
+          ? "Stripe refund webhook arrived while escrow settlement was processing"
+          : "Confirmed post-payout refund requires seller recovery",
         payload: { amountCents: refund.amount, providerStatus: mergedStatus },
       });
     }

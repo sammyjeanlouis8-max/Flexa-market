@@ -26,7 +26,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import os, json, urllib.request, urllib.parse, urllib.error
+          import os, json, re, urllib.request, urllib.parse, urllib.error
 
           key = os.environ.get("STRIPE_TEST_SECRET_KEY", "")
           if not key.startswith("sk_test_"):
@@ -60,6 +60,11 @@ jobs:
                     "payment_method_types[]": "card", "confirm": "true", "metadata[qa_run]": run}
           status, payment = call("payment_intents", params, "payment")
           print("Payment diagnostics:", status, "status", payment.get("status"), "error_code", payment.get("error", {}).get("code"), "error_type", payment.get("error", {}).get("type"), flush=True)
+          if status != 200:
+              error = payment.get("error", {})
+              message = str(error.get("message", "")).replace(key, "[redacted]")
+              message = re.sub(r"(?:sk|pk|rk|whsec)_[A-Za-z0-9_]+", "[redacted]", message)
+              print("Stripe diagnostic:", str(error.get("param", ""))[:100], message.replace("\n", " ")[:400], flush=True)
           check(status == 200 and payment.get("livemode") is False and payment.get("status") == "succeeded"
                 and payment.get("amount_received") == 10300, "provider accepted simulated USD 103 payment")
           status, duplicate = call("payment_intents", params, "payment")

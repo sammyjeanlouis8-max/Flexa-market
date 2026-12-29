@@ -39,16 +39,35 @@ export function getNewSaleStripeCountry(sellerCountry?: string | null, listingCo
   return isStripeOnlySellerCountry(sellerCountry) ? sellerCountry : listingCountry;
 }
 
-/** Mexico is outside Stripe's self-serve cross-border payout regions.
- * Do not assume an approved custom arrangement or reroute via an FM wallet.
- */
+// Standard Connect separate-charges-and-transfers regions, verified against
+// https://docs.stripe.com/connect/connect-cross-border-payouts (2026-12-29).
+// Global Payouts, stablecoin previews and custom arrangements are different rails.
+const STANDARD_CONNECT_REGIONS = new Set([
+  "AT","AU","BE","BG","CA","CH","CY","CZ","DE","DK","EE","ES","FI","FR","GB",
+  "GR","HR","HU","IE","IT","LI","LT","LU","LV","MT","NL","NO","PL","PT","RO",
+  "SE","SG","SI","SK","US",
+]);
+
+export function supportsStandardConnectRoute(platform: string, destination: string): boolean {
+  // Preserve the existing domestic-country path; cross-border requires both
+  // countries in Stripe's published self-serve list.
+  const origin = platform.trim().toUpperCase();
+  const target = destination.trim().toUpperCase();
+  if (!origin || !target || target === "HT") return false;
+  if (origin === target) return Object.values(STRIPE_COUNTRY_CODES).includes(target);
+  return STANDARD_CONNECT_REGIONS.has(origin) && STANDARD_CONNECT_REGIONS.has(target);
+}
+
+function platformCountryCode(): string {
+  return (process.env.STRIPE_PLATFORM_COUNTRY || "US").trim().toUpperCase();
+}
+
 export async function requireSupportedStripeSellerCountry(country?: string | null): Promise<void> {
   if (!isStripeOnlySellerCountry(country)) return;
   const code = getStripeOnlySellerCountryCode(country);
-  if (!code) throw new Error("STRIPE_COUNTRY_UNSUPPORTED");
-  if (code !== "MX") return;
-  const platformCountry = (process.env.STRIPE_PLATFORM_COUNTRY || "US").trim().toUpperCase();
-  if (platformCountry !== "MX") throw new Error("STRIPE_COUNTRY_UNSUPPORTED");
+  if (!code || !supportsStandardConnectRoute(platformCountryCode(), code)) {
+    throw new Error("STRIPE_COUNTRY_UNSUPPORTED");
+  }
 }
 
 /** Check provider readiness, not just the cached "connected" label. Fail closed. */
@@ -63,5 +82,11 @@ export async function requireActiveStripeDestination(stripeAccountId?: string | 
   const countryCode = getStripeOnlySellerCountryCode(sellerCountry);
   if (countryCode && account.country !== countryCode) throw new Error("STRIPE_ACCOUNT_COUNTRY_MISMATCH");
   if (deriveStripeConnectStatus(account) !== "active") throw new Error("STRIPE_SETUP_REQUIRED");
+  // Settlement retries without a profile country still verify the provider's
+  // actual destination country; a cached account ID is not sufficient.
+  if (!account.country || !supportsStandardConnectRoute(platformCountryCode(), account.country) ||
+      account.tos_acceptance?.service_agreement === "recipient") {
+    throw new Error("STRIPE_COUNTRY_UNSUPPORTED");
+  }
   if (sellerCountry !== undefined) await requireSupportedStripeSellerCountry(sellerCountry);
 }

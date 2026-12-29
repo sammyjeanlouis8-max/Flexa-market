@@ -44,3 +44,16 @@ test("provider portfolio management screen exists", () => {
   assert.match(src, /createDigitalPortfolioProject/);
   assert.match(src, /deleteDigitalPortfolioProject/);
 });
+
+test("owner cover camera uses a single cover-only request via native picker", () => {
+  const src = fs.readFileSync(path.join(root, "app/services/provider/[id].tsx"), "utf8");
+  assert.match(src, /provider-cover-edit/);
+  assert.match(src, /presentPhotoSourceMenu/);
+  assert.match(src, /uploadPickedPhoto/);
+  assert.match(src, /updateDigitalProviderCover\(uploaded\.url, \{ token \}\)/);
+  assert.match(src, /coverUploadLock\.current = true/);
+  assert.match(src, /coverUploadLock\.current = false/);
+  assert.doesNotMatch(src, /upsertDigitalProviderProfile/);
+  const edit = fs.readFileSync(path.join(root, "app/services/provider/edit.tsx"), "utf8");
+  assert.match(edit, /aspect=\{\[16,\s*9\]\}/);
+});

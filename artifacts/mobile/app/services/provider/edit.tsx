@@ -167,6 +167,9 @@ export default function EditDigitalProviderProfileScreen() {
             onChange={(urls) => setCoverPhotoUrl(urls[0] || null)}
             max={1}
             variant="wide"
+            allowsEditing
+            aspect={[16, 9]}
+            addLabel={t("nativePhoto_addCover") || "Add Cover Photo"}
             testID="provider-edit-cover"
           />
 

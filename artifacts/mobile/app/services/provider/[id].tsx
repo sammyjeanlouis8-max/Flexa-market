@@ -2,7 +2,7 @@ import { DigitalSafetyActions } from "@/components/DigitalSafetyActions";
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -29,12 +29,17 @@ import {
   formatDigitalStartingPrice,
   startDigitalServicesConversation,
   updateDigitalListing,
+  updateDigitalProviderCover,
   type DigitalListing,
   type DigitalPortfolioProject,
   type DigitalProviderProfile,
   type DigitalReview,
 } from "@/lib/digitalServicesApi";
 import { reportContent } from "@/lib/engagementApi";
+import {
+  presentPhotoSourceMenu,
+  uploadPickedPhoto,
+} from "@/lib/nativePhotoPicker";
 
 const C = {
   green: "#00583B",
@@ -86,6 +91,8 @@ export default function DigitalProviderProfileScreen() {
   const [messaging, setMessaging] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [coverPreview, setCoverPreview] = useState(false);
+  const [coverUploading, setCoverUploading] = useState(false);
+  const coverUploadLock = useRef(false);
   const [lightboxUri, setLightboxUri] = useState<string | null>(null);
 
   const providerId = Number(profile?.userId) || Number(routeKey) || 0;
@@ -176,6 +183,46 @@ export default function DigitalProviderProfileScreen() {
       Alert.alert(t("common_error") || "Error", e?.message || "Could not start chat");
     } finally {
       setMessaging(false);
+    }
+  }
+
+  async function onPickCover() {
+    if (!token) {
+      router.push("/auth/login" as any);
+      return;
+    }
+    if (!isOwner || !profile || coverUploadLock.current) return;
+    coverUploadLock.current = true;
+    setCoverUploading(true);
+    try {
+      const picked = await presentPhotoSourceMenu({
+        multiple: false,
+        selectionLimit: 1,
+        allowsEditing: true,
+        aspect: [16, 9],
+        copy: {
+          title: t("services_coverPhotoOnly") || "Cover photo",
+          gallery: t("nativePhoto_gallery") || "Choose from Photos",
+          camera: t("nativePhoto_camera") || "Take Photo",
+          cancel: t("nativePhoto_cancel") || "Cancel",
+          permPhotos: t("nativePhoto_permPhotos") || "Allow photo access to continue.",
+          permCamera: t("nativePhoto_permCamera") || "Camera access is required.",
+        },
+      });
+      if (!picked[0]) return;
+      const uploaded = await uploadPickedPhoto(picked[0], { token });
+      // A cover-only endpoint cannot erase a concurrent profile edit.
+      // An older backend rejects PATCH instead of silently replacing the profile.
+      await updateDigitalProviderCover(uploaded.url, { token });
+      await load();
+    } catch (e: any) {
+      Alert.alert(
+        t("common_error") || "Error",
+        e?.message || t("nativePhoto_uploadFailed") || "Could not update cover",
+      );
+    } finally {
+      coverUploadLock.current = false;
+      setCoverUploading(false);
     }
   }
 
@@ -332,10 +379,17 @@ export default function DigitalProviderProfileScreen() {
               <Pressable
                 hitSlop={6}
                 style={styles.coverCam}
-                onPress={() => router.push("/services/provider/edit" as any)}
+                onPress={() => void onPickCover()}
+                onLongPress={() => router.push("/services/provider/edit" as any)}
+                disabled={coverUploading}
                 testID="provider-cover-edit"
+                accessibilityLabel={t("services_coverPhotoOnly") || "Cover photo"}
               >
-                <Feather name="camera" size={14} color={C.white} />
+                {coverUploading ? (
+                  <ActivityIndicator color={C.white} size="small" />
+                ) : (
+                  <Feather name="camera" size={14} color={C.white} />
+                )}
               </Pressable>
             ) : null}
           </View>

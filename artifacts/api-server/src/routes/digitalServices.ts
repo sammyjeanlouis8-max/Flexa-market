@@ -529,34 +529,23 @@ router.get("/services/digital/profile/me", requireAuth, async (req, res): Promis
 
 router.put("/services/digital/profile", requireAuth, async (req, res): Promise<void> => {
   const userId = req.userId!;
-  const displayName = clampText(req.body?.displayName ?? req.user?.name, 120);
-  if (displayName.length < 2) {
-    res.status(400).json({ error: "displayName required" });
-    return;
-  }
-  const headline = clampText(req.body?.headline, 200) || null;
-  const bio = clampText(req.body?.bio, 4000);
-  const skills = clampStringArray(req.body?.skills, 24, 80);
-  const languages = clampStringArray(req.body?.languages, 12, 16);
-  const country = clampText(req.body?.country ?? req.user?.country, 80) || null;
-  const professionalCategory = clampText(req.body?.professionalCategory, 120) || null;
-  const locationPublic = clampText(req.body?.locationPublic, 160) || null;
-  const availability = clampText(req.body?.availability, 160) || null;
-  const experienceText = clampText(req.body?.experienceText, 400) || null;
-  const portfolioUrls = clampStringArray(req.body?.portfolioUrls, 12, 500);
-  const avatarProvided = Object.prototype.hasOwnProperty.call(req.body ?? {}, "avatarUrl");
-  const coverProvided = Object.prototype.hasOwnProperty.call(req.body ?? {}, "coverPhotoUrl");
-  const coverPositionRaw = Number(req.body?.coverPosition);
-  const coverPosition = Number.isFinite(coverPositionRaw)
-    ? Math.min(1, Math.max(0, coverPositionRaw))
-    : null;
-  const isPublic = req.body?.isPublic !== false;
-  const usernameProvided = Object.prototype.hasOwnProperty.call(req.body ?? {}, "username");
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const has = (key: string) => Object.prototype.hasOwnProperty.call(body, key);
+  const usernameProvided = has("username");
 
   try {
+    const existing = rowOne(await db.execute(sql`
+      SELECT *
+      FROM digital_freelancer_profiles WHERE user_id = ${userId} LIMIT 1
+    `));
+    const displayName = clampText(has("displayName") ? body.displayName : existing?.display_name ?? req.user?.name, 120);
+    if (displayName.length < 2) {
+      res.status(400).json({ error: "displayName required" });
+      return;
+    }
     if (usernameProvided) {
-      const next = normalizeUsername(String(req.body?.username ?? ""));
-      if (!next || !isValidUsernameCandidate(String(req.body?.username ?? ""))) {
+      const next = normalizeUsername(String(body.username ?? ""));
+      if (!next || !isValidUsernameCandidate(String(body.username ?? ""))) {
         res.status(400).json({ error: "Username must be 3–30 characters: a-z, 0-9, underscore" });
         return;
       }
@@ -574,22 +563,61 @@ router.put("/services/digital/profile", requireAuth, async (req, res): Promise<v
       `);
     }
 
-    const existing = rowOne(await db.execute(sql`
-      SELECT avatar_url, cover_photo_url, cover_position
-      FROM digital_freelancer_profiles WHERE user_id = ${userId} LIMIT 1
-    `));
-    const avatarUrl = avatarProvided
-      ? clampText(req.body?.avatarUrl, 500) || null
-      : (existing?.avatar_url as string | null) ?? null;
-    const coverPhotoUrl = coverProvided
-      ? clampText(req.body?.coverPhotoUrl, 500) || null
-      : (existing?.cover_photo_url as string | null) ?? null;
+    // Preserve unspecified fields so cover/avatar-only updates do not wipe bio/skills.
+    const headline = has("headline")
+      ? clampText(body.headline, 200) || null
+      : ((existing?.headline as string | null) ?? null);
+    const bio = has("bio")
+      ? clampText(body.bio, 4000)
+      : String(existing?.bio ?? "");
+    const skills = has("skills")
+      ? clampStringArray(body.skills, 24, 80)
+      : Array.isArray(existing?.skills)
+        ? (existing.skills as string[])
+        : [];
+    const languages = has("languages")
+      ? clampStringArray(body.languages, 12, 16)
+      : Array.isArray(existing?.languages)
+        ? (existing.languages as string[])
+        : [];
+    const country = has("country")
+      ? clampText(body.country, 80) || null
+      : ((existing?.country as string | null) ??
+        (clampText(req.user?.country, 80) || null));
+    const professionalCategory = has("professionalCategory")
+      ? clampText(body.professionalCategory, 120) || null
+      : ((existing?.professional_category as string | null) ?? null);
+    const locationPublic = has("locationPublic")
+      ? clampText(body.locationPublic, 160) || null
+      : ((existing?.location_public as string | null) ?? null);
+    const availability = has("availability")
+      ? clampText(body.availability, 160) || null
+      : ((existing?.availability as string | null) ?? null);
+    const experienceText = has("experienceText")
+      ? clampText(body.experienceText, 400) || null
+      : ((existing?.experience_text as string | null) ?? null);
+    const portfolioUrls = has("portfolioUrls")
+      ? clampStringArray(body.portfolioUrls, 12, 2000)
+      : Array.isArray(existing?.portfolio_urls)
+        ? (existing.portfolio_urls as string[])
+        : [];
+    const avatarUrl = has("avatarUrl")
+      ? clampText(body.avatarUrl, 2000) || null
+      : ((existing?.avatar_url as string | null) ?? null);
+    const coverPhotoUrl = has("coverPhotoUrl")
+      ? clampText(body.coverPhotoUrl, 2000) || null
+      : ((existing?.cover_photo_url as string | null) ?? null);
+    const coverPositionRaw = Number(body.coverPosition);
+    const coverPosition = Number.isFinite(coverPositionRaw)
+      ? Math.min(1, Math.max(0, coverPositionRaw))
+      : null;
     const nextCoverPos =
       coverPosition != null
         ? coverPosition
         : existing?.cover_position != null
           ? Number(existing.cover_position)
           : 0.5;
+    const isPublic = has("isPublic") ? body.isPublic !== false : existing?.is_public !== false;
     const skillsArr = pgTextArray(skills);
     const languagesArr = pgTextArray(languages);
     const portfolioArr = pgTextArray(portfolioUrls);
@@ -604,21 +632,21 @@ router.put("/services/digital/profile", requireAuth, async (req, res): Promise<v
          ${professionalCategory}, ${locationPublic}, ${availability}, ${experienceText},
          ${isPublic}, NOW())
       ON CONFLICT (user_id) DO UPDATE SET
-        display_name = EXCLUDED.display_name,
-        headline = EXCLUDED.headline,
-        bio = EXCLUDED.bio,
-        skills = EXCLUDED.skills,
-        languages = EXCLUDED.languages,
-        country = EXCLUDED.country,
-        portfolio_urls = EXCLUDED.portfolio_urls,
-        avatar_url = EXCLUDED.avatar_url,
-        cover_photo_url = EXCLUDED.cover_photo_url,
-        cover_position = EXCLUDED.cover_position,
-        professional_category = EXCLUDED.professional_category,
-        location_public = EXCLUDED.location_public,
-        availability = EXCLUDED.availability,
-        experience_text = EXCLUDED.experience_text,
-        is_public = EXCLUDED.is_public,
+        display_name = CASE WHEN ${has("displayName")} THEN EXCLUDED.display_name ELSE digital_freelancer_profiles.display_name END,
+        headline = CASE WHEN ${has("headline")} THEN EXCLUDED.headline ELSE digital_freelancer_profiles.headline END,
+        bio = CASE WHEN ${has("bio")} THEN EXCLUDED.bio ELSE digital_freelancer_profiles.bio END,
+        skills = CASE WHEN ${has("skills")} THEN EXCLUDED.skills ELSE digital_freelancer_profiles.skills END,
+        languages = CASE WHEN ${has("languages")} THEN EXCLUDED.languages ELSE digital_freelancer_profiles.languages END,
+        country = CASE WHEN ${has("country")} THEN EXCLUDED.country ELSE digital_freelancer_profiles.country END,
+        portfolio_urls = CASE WHEN ${has("portfolioUrls")} THEN EXCLUDED.portfolio_urls ELSE digital_freelancer_profiles.portfolio_urls END,
+        avatar_url = CASE WHEN ${has("avatarUrl")} THEN EXCLUDED.avatar_url ELSE digital_freelancer_profiles.avatar_url END,
+        cover_photo_url = CASE WHEN ${has("coverPhotoUrl")} THEN EXCLUDED.cover_photo_url ELSE digital_freelancer_profiles.cover_photo_url END,
+        cover_position = CASE WHEN ${coverPosition != null} THEN EXCLUDED.cover_position ELSE digital_freelancer_profiles.cover_position END,
+        professional_category = CASE WHEN ${has("professionalCategory")} THEN EXCLUDED.professional_category ELSE digital_freelancer_profiles.professional_category END,
+        location_public = CASE WHEN ${has("locationPublic")} THEN EXCLUDED.location_public ELSE digital_freelancer_profiles.location_public END,
+        availability = CASE WHEN ${has("availability")} THEN EXCLUDED.availability ELSE digital_freelancer_profiles.availability END,
+        experience_text = CASE WHEN ${has("experienceText")} THEN EXCLUDED.experience_text ELSE digital_freelancer_profiles.experience_text END,
+        is_public = CASE WHEN ${has("isPublic")} THEN EXCLUDED.is_public ELSE digital_freelancer_profiles.is_public END,
         updated_at = NOW()
     `);
     const profile = rowOne(await db.execute(sql`
@@ -632,6 +660,42 @@ router.put("/services/digital/profile", requireAuth, async (req, res): Promise<v
       error: "Could not save profile",
       detail: String((err as Error)?.message ?? "").slice(0, 200) || undefined,
     });
+  }
+});
+
+/** Cover-only save: do not mutate identity, visibility, skills, or other profile fields. */
+router.patch("/services/digital/profile/cover", requireAuth, async (req, res): Promise<void> => {
+  const raw = req.body?.coverPhotoUrl;
+  const coverPhotoUrl = typeof raw === "string" ? raw.trim() : "";
+  let valid = false;
+  if (coverPhotoUrl.length <= 2000 && coverPhotoUrl) {
+    try {
+      const parsed = new URL(coverPhotoUrl, "https://flexamarket.com");
+      valid = !parsed.username && !parsed.password && (
+        (/^https:\/\//i.test(coverPhotoUrl) && parsed.protocol === "https:" && !!parsed.hostname) ||
+        (coverPhotoUrl.startsWith("/api/storage/") && parsed.origin === "https://flexamarket.com" && parsed.pathname.startsWith("/api/storage/"))
+      );
+    } catch { /* invalid URL */ }
+  }
+  if (!valid) {
+    res.status(400).json({ error: "Invalid cover photo URL" });
+    return;
+  }
+  try {
+    const profile = rowOne(await db.execute(sql`
+      UPDATE digital_freelancer_profiles
+      SET cover_photo_url = ${coverPhotoUrl}, cover_position = 0.5, updated_at = NOW()
+      WHERE user_id = ${req.userId!}
+      RETURNING user_id, cover_photo_url, cover_position
+    `));
+    if (!profile) {
+      res.status(404).json({ error: "Provider profile not found" });
+      return;
+    }
+    res.json({ profile });
+  } catch (err) {
+    logger.warn({ err: (err as Error).message }, "digital profile cover update failed");
+    res.status(500).json({ error: "Could not update cover" });
   }
 });
 

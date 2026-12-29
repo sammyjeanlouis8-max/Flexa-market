@@ -271,6 +271,19 @@ export async function upsertDigitalProviderProfile(
   return parseJson(res, "Could not save profile");
 }
 
+export async function updateDigitalProviderCover(
+  coverPhotoUrl: string,
+  opts: AuthOpts,
+): Promise<{ profile?: Record<string, unknown> }> {
+  const res = await fetch(`${getApiBase()}/services/digital/profile/cover`, {
+    method: "PATCH",
+    headers: headers(opts.token),
+    body: JSON.stringify({ coverPhotoUrl }),
+    signal: opts.signal,
+  });
+  return parseJson(res, "Could not update cover");
+}
+
 export async function fetchDigitalProviderFavorites(
   opts: AuthOpts,
 ): Promise<number[]> {

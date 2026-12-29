@@ -5,6 +5,8 @@ on:
     paths:
       - '.github/workflows/metro-image-size-verification.yml'
       - 'scripts/security/metro-image-size.test.mjs'
+      - 'patches/metro@0.83.3.patch'
+      - 'patches/metro@0.83.7.patch'
       - 'package.json'
       - 'pnpm-lock.yaml'
 permissions:
@@ -29,34 +31,6 @@ jobs:
           git diff -- pnpm-lock.yaml
       - name: Verify candidate lock with frozen install
         run: pnpm install --frozen-lockfile
-      - name: Generate exact consumer patches (draft only)
-        shell: bash
-        run: |
-          for version in 0.83.3 0.83.7; do
-            dir="$RUNNER_TEMP/metro-$version"
-            pnpm patch "metro@$version" --edit-dir "$dir"
-            node - "$dir/src/Assets.js" <<'NODE'
-            const fs=require('node:fs');
-            const path=process.argv[2];
-            const source=fs.readFileSync(path,'utf8');
-            // Keep the original Buffer/zip parser; use the documented v2 async
-            // file parser for paths. Fail if the expected compiled consumer changed.
-            const re=/const dimensions = isImage\s*\?\s*(\(0,\s*[^\n]+?\.default\)\(isImageInput\)|[^\n?;]+?\(isImageInput\))\s*:\s*null;/g;
-            const matches=[...source.matchAll(re)];
-            if (matches.length!==1) throw new Error('Unexpected Metro Assets.js consumer shape');
-            const replacement='const dimensions = isImage ? (typeof isImageInput === "string" ? await require("image-size/fromFile").imageSizeFromFile(isImageInput) : '+matches[0][1]+') : null;';
-            fs.writeFileSync(path,source.replace(re,replacement));
-          NODE
-            pnpm patch-commit "$dir"
-          done
-          git diff -- package.json pnpm-workspace.yaml pnpm-lock.yaml
-          for patch in patches/metro@0.83.3.patch patches/metro@0.83.7.patch; do
-            test -f "$patch"
-            echo "BEGIN EXACT PATCH $patch"
-            cat "$patch"
-            echo "END EXACT PATCH $patch"
-          done
-          pnpm install --frozen-lockfile
       - name: Test real Metro consumers
         run: node --test scripts/security/metro-image-size.test.mjs
       - name: Verify Expo config, iOS and Android JS bundles locally

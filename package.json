@@ -27,7 +27,8 @@
   },
   "pnpm": {
     "overrides": {
-      "lru-cache@^11": "11.4.0"
+      "lru-cache@^11": "11.4.0",
+      "metro>image-size": "2.0.3"
     }
   }
 }

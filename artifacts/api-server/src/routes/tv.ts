@@ -2,16 +2,17 @@ import { Router, type Request, type Response, type NextFunction } from "express"
 import { db, tvSeriesTable, tvProgramsTable, platformSettingsTable, expoPushTokensTable } from "@workspace/db";
 import { eq, and, lte, gte, gt, desc, asc, sql, inArray } from "drizzle-orm";
 import { requireAdmin } from "../middlewares/auth";
-import multer from "multer";
+import { createTvUploadSpool, withTvSpoolFile } from "../lib/tvUploadSpool";
+import { logger } from "../lib/logger";
 import { randomUUID } from "crypto";
-import { uploadToStorage } from "../lib/storage";
+import { uploadFileToStorage } from "../lib/storage";
 import { sendExpoPushToUser } from "../lib/expo-push";
 import { routeParam } from "../lib/routeParams";
 import { FLEXA_TV_DISABLED_RESPONSE, isFlexaTvEnabled } from "../lib/flexaTvLaunch";
 
 const router = Router();
 
-const uploadMiddleware = multer({ storage: multer.memoryStorage(), limits: { fileSize: 4 * 1024 * 1024 * 1024 } });
+const uploadMiddleware = createTvUploadSpool();
 
 /**
  * Launch gate: Flexa TV is OFF by default for the initial production release.
@@ -253,7 +254,11 @@ router.post("/admin/tv/upload-video", requireAdmin, uploadMiddleware.single("vid
   try {
     const file = req.file;
     if (!file) return void res.status(400).json({ error: "No file uploaded" });
-    const { url: videoUrl } = await uploadToStorage(file.buffer, file.mimetype, "tv-videos");
+    const { url: videoUrl } = await withTvSpoolFile(
+      file.path,
+      () => uploadFileToStorage(file.path, file.size, file.mimetype, "tv-videos"),
+      () => logger.error("TV temporary file cleanup failed"),
+    );
     void import("../lib/mediaReviewService").then(({ enqueueMediaReview }) =>
       enqueueMediaReview({
         ownerId: req.userId!,

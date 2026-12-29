@@ -16,7 +16,7 @@ jobs:
   sandbox-provider:
     if: github.ref == 'refs/heads/fix/marketplace-payment-safety-20261229'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 12
     environment: stripe-sandbox-qa
     steps:
       - name: Verify sandbox identity and provider-only payment primitives
@@ -26,7 +26,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import os, json, re, urllib.request, urllib.parse, urllib.error
+          import os, json, re, time, urllib.request, urllib.parse, urllib.error
 
           key = os.environ.get("STRIPE_TEST_SECRET_KEY", "")
           if not key.startswith("sk_test_"):
@@ -84,5 +84,22 @@ jobs:
           status, decline = call("payment_intents", decline_params, "decline")
           check(status == 402 and decline.get("error", {}).get("code") == "card_declined",
                 "provider rejects simulated declined card")
+          # This test card simulates an initially successful refund which later fails.
+          # Poll the provider itself; do not treat the initial response as final.
+          failure_params = {**params, "payment_method": "pm_card_refundFail", "amount": 1000}
+          status, failed_refund_payment = call("payment_intents", failure_params, "refund-failure-payment")
+          check(status == 200 and failed_refund_payment.get("livemode") is False
+                and failed_refund_payment.get("status") == "succeeded", "provider accepted simulated refund-failure payment")
+          status, failure_refund = call("refunds", {"payment_intent": failed_refund_payment["id"], "amount": 1000}, "refund-failure")
+          check(status == 200 and failure_refund.get("payment_intent") == failed_refund_payment["id"], "provider created simulated refund-failure object")
+          deadline = time.monotonic() + 420
+          while failure_refund.get("status") != "failed" and time.monotonic() < deadline:
+              time.sleep(10)
+              status, failure_refund = call("refunds/" + failure_refund["id"])
+              check(status == 200, "refund-failure retrieval")
+          check(failure_refund.get("status") == "failed", "provider reports asynchronous refund failure")
+          # Connect preflight is read-only and must not be interpreted as a seller transfer test.
+          status, connected = call("accounts?limit=1")
+          print("Connect preflight:", status, "has_connected_test_account", bool(connected.get("data")), flush=True)
           print("PROVIDER ONLY. No Flexa order, seller ledger, delivery, webhook, Connect transfer, payout, or mobile E2E acceptance has been verified.")
           PY

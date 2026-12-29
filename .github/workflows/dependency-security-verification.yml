@@ -61,11 +61,23 @@ jobs:
       - name: Prepare isolated PostgreSQL schema
         run: pnpm --filter @workspace/db exec drizzle-kit push
       - name: Run startup migrations with workers disabled
+        id: qa_migrations
         working-directory: artifacts/api-server
         env:
           FLEXA_DISPOSABLE_DB_SETUP: '1'
         run: pnpm exec vitest run src/tests/disposableDbSetup.test.ts --testTimeout 180000
+      - name: Prepare second disposable database for Home and account-change guards
+        env:
+          PG_CONTAINER_ID: ${{ job.services.postgres.id }}
+        run: docker exec "$PG_CONTAINER_ID" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c 'CREATE DATABASE flexa_vitest TEMPLATE flexa_qa;'
+      - name: Home and account-change integration (flexa_vitest)
+        working-directory: artifacts/api-server
+        env:
+          DATABASE_URL: postgresql://postgres:local-ci-only@127.0.0.1:5432/flexa_vitest
+          FLEXA_HOME_DB_TEST: '1'
+        run: pnpm exec vitest run src/tests/homePage.integration.test.ts src/tests/accountChange.integration.test.ts --no-file-parallelism --hookTimeout 90000 --testTimeout 45000
       - name: Full API Vitest suite (isolated; no production credentials)
+        if: always() && steps.qa_migrations.outcome == 'success'
         working-directory: artifacts/api-server
         env:
           CATALOG_DB_TEST: '1'
@@ -74,7 +86,6 @@ jobs:
           FLEXA_ACCOUNT_SHARING_DB_TEST: '1'
           BOOST_TEST_DATABASE: local
           RESTAURANT_DB_TEST: '1'
-          FLEXA_HOME_DB_TEST: '1'
         run: pnpm exec vitest run --no-file-parallelism --hookTimeout 90000 --testTimeout 45000
       - name: Production dependency audit
         if: always()

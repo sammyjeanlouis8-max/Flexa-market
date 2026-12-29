@@ -303,6 +303,7 @@ export default function BoostPage() {
       setVideoUrl(await startVideoUpload(file, token, {
         ownerId: user.id,
         purpose: "boost",
+        durationSeconds: seconds,
         returnPath: typeof window !== "undefined" ? `${window.location.pathname}${window.location.search}` : undefined,
         onProgress: setVideoUploadPercent,
       }));
@@ -810,6 +811,7 @@ export default function BoostPage() {
         const uploadedUrl = await startVideoUpload(file, token, {
           ownerId: user.id,
           purpose: "boost",
+          durationSeconds: seconds,
           returnPath: typeof window !== "undefined" ? `${window.location.pathname}${window.location.search}` : undefined,
           onProgress: setAbvUploadPercent,
         });

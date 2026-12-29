@@ -67,6 +67,14 @@ jobs:
         run: pnpm exec vitest run src/tests/disposableDbSetup.test.ts --testTimeout 180000
       - name: Full API Vitest suite (isolated; no production credentials)
         working-directory: artifacts/api-server
+        env:
+          CATALOG_DB_TEST: '1'
+          FLEXA_DELIVERY_REVIEW_DB_TEST: '1'
+          FLEXA_LOCAL_PRIVACY_TEST: '1'
+          FLEXA_ACCOUNT_SHARING_DB_TEST: '1'
+          BOOST_TEST_DATABASE: local
+          RESTAURANT_DB_TEST: '1'
+          FLEXA_HOME_DB_TEST: '1'
         run: pnpm exec vitest run --no-file-parallelism --hookTimeout 90000 --testTimeout 45000
       - name: Production dependency audit
         if: always()

@@ -176,7 +176,7 @@ function Ticket(){
                   disabled={!staffOk || busy}
                   onPress={() => void runStaffAction(`/support/threads/${threadId}/close`, "Close")}>
                   <Feather name="check-circle" size={15} color={ui.green} />
-                  <Text style={styles.chipText}>{ph("Close")}</Text>
+                  <Text style={styles.chipText}>{ph("Close ticket")}</Text>
                 </Pressable>}
                 {closed && <Pressable testID="auto-id-4e25ff76" accessibilityRole="button"
                   style={[styles.chip, !staffOk && styles.chipDisabled]}

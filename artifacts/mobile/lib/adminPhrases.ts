@@ -203,7 +203,7 @@ const phrases: Record<string, [string, string, string]> = {
   "No restaurants match filters.": ["Pa gen restoran ki koresponn ak filtè yo.", "Aucun restaurant ne correspond.", "Ningún restaurante coincide."],
   "Seller delivery proofs": ["Prèv livrezon machann yo", "Preuves de livraison vendeurs", "Pruebas de entrega de vendedores"],
   Claim: ["Pran ka a", "Prendre en charge", "Tomar caso"],
-  Close: ["Fèmen", "Fermer", "Cerrar"],
+  "Close ticket": ["Fèmen tikè a", "Fermer le ticket", "Cerrar ticket"],
   Reopen: ["Relouvri", "Rouvrir", "Reabrir"],
   "No messages yet.": ["Poko gen mesaj.", "Aucun message.", "Aún no hay mensajes."],
   "Write a reply…": ["Ekri yon repons…", "Écrire une réponse…", "Escribe una respuesta…"],

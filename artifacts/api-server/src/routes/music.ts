@@ -1,4 +1,5 @@
 import { adminMusicGate, musicEnabled, publicMusicGate } from "../lib/musicFeature";
+import { jamendoClientId } from "../lib/jamendoConfig";
 /**
  * Flexa Music API
  *
@@ -2562,20 +2563,24 @@ router.get("/admin/music/pixabay/search", requireAdmin, async (req: any, res): P
 
 // GET /api/admin/music/jamendo/search?q=...&limit=20 — server-side Jamendo search proxy (avoids browser CORS)
 router.get("/admin/music/jamendo/search", requireAdmin, async (req, res): Promise<void> => {
+  const clientId = jamendoClientId();
+  if (!clientId) { res.status(503).json({ code: "JAMENDO_NOT_CONFIGURED", error: "Jamendo is not configured." }); return; }
   try {
     const q2   = String(req.query.q   ?? "music").trim() || "music";
     const lim  = Math.min(Number(req.query.limit ?? 20), 50);
-    const url  = `https://api.jamendo.com/v3.0/tracks/?client_id=b6747d04&limit=${lim}&offset=0&search=${encodeURIComponent(q2)}&audioformat=mp31&include=musicinfo&imagesize=200`;
+    const url  = `https://api.jamendo.com/v3.0/tracks/?client_id=${encodeURIComponent(clientId)}&limit=${lim}&offset=0&search=${encodeURIComponent(q2)}&audioformat=mp31&include=musicinfo&imagesize=200`;
     const resp = await fetch(url);
     if (!resp.ok) { res.status(502).json({ error: "Jamendo API error" }); return; }
     const data = (await resp.json()) as JamendoTracksResponse;
     res.json({ results: data.results ?? [] }); return;
-  } catch (err: any) { res.status(502).json({ error: err?.message ?? "Jamendo unreachable" }); return; }
+  } catch { res.status(502).json({ error: "Jamendo unreachable" }); return; }
 });
 
 // POST /api/admin/music/jamendo/bulk — server-side bulk import from Jamendo (fetch + insert, no browser CORS)
 // body: { count: number }
 router.post("/admin/music/jamendo/bulk", requireAdmin, async (req: any, res): Promise<void> => {
+  const clientId = jamendoClientId();
+  if (!clientId) { res.status(503).json({ code: "JAMENDO_NOT_CONFIGURED", error: "Jamendo is not configured." }); return; }
   const count   = Math.min(Number(req.body?.count ?? 100), 10000);
   const perPage = 20;
   const pages   = Math.ceil(count / perPage);
@@ -2583,7 +2588,7 @@ router.post("/admin/music/jamendo/bulk", requireAdmin, async (req: any, res): Pr
   let   skipped   = 0;
   try {
     for (let p = 0; p < pages; p++) {
-      const url  = `https://api.jamendo.com/v3.0/tracks/?client_id=b6747d04&limit=${perPage}&offset=${p * perPage}&orderby=popularity_total&audioformat=mp31&imagesize=200`;
+      const url  = `https://api.jamendo.com/v3.0/tracks/?client_id=${encodeURIComponent(clientId)}&limit=${perPage}&offset=${p * perPage}&orderby=popularity_total&audioformat=mp31&imagesize=200`;
       const resp = await fetch(url);
       if (!resp.ok) break;
       const data = (await resp.json()) as JamendoTracksResponse;
@@ -2615,7 +2620,7 @@ router.post("/admin/music/jamendo/bulk", requireAdmin, async (req: any, res): Pr
     }
     logger.info({ imported2, skipped }, "Jamendo bulk import complete");
     res.json({ imported: imported2, skipped }); return;
-  } catch (err: any) { res.status(500).json({ error: err?.message, imported: imported2 }); return; }
+  } catch { res.status(502).json({ error: "Jamendo import failed.", imported: imported2 }); return; }
 });
 
 // POST /api/admin/music/import — save track imported from a free music API

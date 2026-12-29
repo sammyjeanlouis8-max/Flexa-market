@@ -16,7 +16,7 @@ jobs:
   sandbox-provider:
     if: github.ref == 'refs/heads/fix/marketplace-payment-safety-20261229'
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 18
     environment: stripe-sandbox-qa
     steps:
       - name: Verify sandbox identity and provider-only payment primitives
@@ -139,5 +139,36 @@ jobs:
               status, failure_refund = call("refunds/" + failure_refund["id"])
               check(status == 200, "refund-failure retrieval")
           check(failure_refund.get("status") == "failed", "provider reports asynchronous refund failure")
+          # Provider dispute outcome fixtures, not Flexa's dispute handling.
+          disputes = []
+          for outcome in ("winning", "losing"):
+              dispute_params = {**params, "payment_method": "pm_card_createDisputeProductNotReceived", "amount": 1000}
+              status, disputed_sale = call("payment_intents", dispute_params, outcome + "-sale")
+              check(status == 200 and disputed_sale.get("livemode") is False
+                    and disputed_sale.get("status") == "succeeded", outcome + " simulated dispute payment")
+              deadline = time.monotonic() + 90
+              while True:
+                  status, results = call("disputes?" + urllib.parse.urlencode({"charge": disputed_sale["latest_charge"], "limit": 2}))
+                  check(status == 200, "retrieve " + outcome + " dispute")
+                  if results.get("data") or time.monotonic() >= deadline:
+                      break
+                  time.sleep(5)
+              check(len(results.get("data", [])) == 1, outcome + " unique provider dispute")
+              dispute = results["data"][0]
+              check(dispute.get("livemode") is False and dispute.get("reason") == "product_not_received",
+                    outcome + " simulated product-not-received dispute")
+              status, updated = call("disputes/" + dispute["id"],
+                  {"evidence[uncategorized_text]": outcome + "_evidence", "submit": "true"}, outcome + "-evidence")
+              check(status == 200 and updated.get("id") == dispute["id"], outcome + " evidence submitted")
+              disputes.append((dispute["id"], "won" if outcome == "winning" else "lost"))
+          deadline = time.monotonic() + 240
+          for dispute_id, expected in disputes:
+              while True:
+                  status, dispute = call("disputes/" + dispute_id)
+                  check(status == 200 and dispute.get("livemode") is False, "retrieve submitted dispute")
+                  if dispute.get("status") in ("won", "lost") or time.monotonic() >= deadline:
+                      break
+                  time.sleep(10)
+              check(dispute.get("status") == expected, "provider dispute outcome " + expected)
           print("PROVIDER ONLY. No Flexa order, seller ledger, delivery, webhook, payout, or mobile E2E acceptance has been verified.")
           PY

@@ -57,7 +57,7 @@ jobs:
           status, balance = call("balance")
           check(status == 200 and balance.get("livemode") is False, "Stripe reports non-live balance")
 
-          params = {"amount": 10300, "currency": "usd", "payment_method": "pm_card_visa",
+          params = {"amount": 10300, "currency": "usd", "payment_method": "pm_card_bypassPending",
                     "payment_method_types[]": "card", "confirm": "true", "metadata[qa_run]": run}
           status, payment = call("payment_intents", params, "payment")
           print("Payment diagnostics:", status, "status", payment.get("status"), "error_code", payment.get("error", {}).get("code"), "error_type", payment.get("error", {}).get("type"), flush=True)
@@ -72,6 +72,7 @@ jobs:
           check(status == 200 and duplicate.get("id") == payment["id"], "provider payment idempotency")
 
           status, refund = call("refunds", {"payment_intent": payment["id"], "amount": 10300}, "refund")
+          print("Refund diagnostics:", status, "status", refund.get("status"), "error_code", refund.get("error", {}).get("code"), flush=True)
           check(status == 200 and refund.get("livemode") is False and refund.get("amount") == 10300
                 and refund.get("status") == "succeeded", "provider accepted simulated full refund")
           status, duplicate = call("refunds", {"payment_intent": payment["id"], "amount": 10300}, "refund")

@@ -516,6 +516,7 @@ router.get("/wholesale/warehouses", requireWholesaleAccess, async (req, res): Pr
     .select({
       warehouse: wholesaleWarehousesTable,
       sellerName: usersTable.name,
+      sellerAvatar: usersTable.avatar,
     })
     .from(wholesaleWarehousesTable)
     .leftJoin(usersTable, eq(wholesaleWarehousesTable.sellerId, usersTable.id))
@@ -537,9 +538,10 @@ router.get("/wholesale/warehouses", requireWholesaleAccess, async (req, res): Pr
       );
 
   res.json({
-    warehouses: visible.map((r) =>
-      shapeWarehouse(r.warehouse, r.sellerName, { confidential: mine || (adminAll && !!req.user?.isSuperAdmin) }),
-    ),
+    warehouses: visible.map((r) => {
+      const shaped = shapeWarehouse(r.warehouse, r.sellerName, { confidential: mine || (adminAll && !!req.user?.isSuperAdmin) });
+      return adminAll ? { ...shaped, sellerAvatar: r.sellerAvatar ?? null } : shaped;
+    }),
     pagination: {
       limit,
       offset,

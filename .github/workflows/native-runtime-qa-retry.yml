@@ -1,0 +1,39 @@
+name: Retry native runtime QA without a runner
+on:
+  workflow_run:
+    workflows: ["Native runtime QA (no publishing)"]
+    types: [completed]
+permissions:
+  actions: write
+jobs:
+  retry:
+    if: >-
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.run_attempt < 4 &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Rerun jobs that never received a runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          WORKFLOW_ID: ${{ github.event.workflow_run.workflow_id }}
+        run: |
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$WORKFLOW_ID/runs?branch=$HEAD_BRANCH&per_page=1" --jq '.workflow_runs[0].id')
+          if [ "$latest" != "$RUN_ID" ]; then
+            echo "A newer run exists for $HEAD_BRANCH; skipping."
+            exit 0
+          fi
+          # Only retry when every unsuccessful job was cancelled before its first step.
+          retryable=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs" \
+            --jq '.jobs[] | select(.conclusion != "success" and .conclusion != "skipped") | if .conclusion == "cancelled" and (.steps | length) == 0 then "no-runner" else "failed" end')
+          if [ -z "$retryable" ] || printf '%s\n' "$retryable" | grep -q '^failed$'; then
+            echo "Run $RUN_ID has a real failure; not retrying."
+            exit 0
+          fi
+          echo "Retrying jobs that received no runner on $HEAD_SHA"
+          gh run rerun "$RUN_ID" --failed --repo "$GITHUB_REPOSITORY"

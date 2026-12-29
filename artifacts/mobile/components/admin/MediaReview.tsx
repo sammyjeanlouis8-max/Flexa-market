@@ -1,3 +1,4 @@
+import { Person } from "./AdminPreview";
 import { Feather } from "@expo/vector-icons";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
@@ -18,6 +19,7 @@ type Review = {
   formalReason?: string | null;
   title?: string | null;
   ownerName?: string | null;
+  ownerAvatar?: string | null;
   country?: string | null;
   previewUrl?: string | null;
   posterUrl?: string | null;
@@ -129,8 +131,9 @@ function MediaReviewList({ scope }: { scope?: string }) {
             <View key={row.id} style={[styles.record, { borderColor: ui.border, backgroundColor: ui.card }]} testID={`admin-media-review-${row.id}`}>
               <Text style={{ color: ui.text, fontSize: 16, fontWeight: "800" }}>{row.title || `#${row.id}`}</Text>
               <Text style={{ color: ui.muted }}>
-                {[row.ownerName, row.country, row.scope.replace(/_/g, " "), row.updatedAt ? formatWhen(row.updatedAt) : null].filter(Boolean).join(" · ")}
+                {[row.country, row.scope.replace(/_/g, " "), row.updatedAt ? formatWhen(row.updatedAt) : null].filter(Boolean).join(" · ")}
               </Text>
+              <Person name={row.ownerName} avatar={row.ownerAvatar} />
               {video ? (
                 <AdminPromoVideoThumbRow boostId={row.id} hasVideo videoUrl={row.previewUrl} posterUrl={row.posterUrl} onWatch={() => setWatching(row)} />
               ) : image ? (

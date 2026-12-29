@@ -1,4 +1,6 @@
-import { Heading } from "@/components/admin/ControlUI";
+import { Person, PreviewRow, Thumb } from "@/components/admin/AdminPreview";
+import { Status } from "@/components/admin/ControlRecords";
+import { humanize } from "@/lib/adminPhrases";
 import { Field } from "@/components/admin/ControlRecords";
 import { useControlUI } from "@/components/admin/ControlUI";
 import { useAdminControl } from "@/context/AdminControlContext";
@@ -22,7 +24,7 @@ import {
 import { FlexaControlShell } from "@/components/admin/FlexaControlShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
-import { getApiBase } from "@/lib/api";
+import { apiRequest } from "@/lib/request";
 import {
   decideRestaurantApplication,
   decideRestaurantIdentity,
@@ -77,23 +79,10 @@ export default function AdminRestaurantDetailScreen() {
 
   async function openPrivateDoc(path: string | null | undefined) {
     if (!path || !token) return;
-    const url = path.startsWith("http") ? path : `${getApiBase().replace(/\/api\/?$/, "")}${path.startsWith("/") ? path : `/${path}`}`;
-    // Prefer absolute API path through getApiBase host.
-    const apiUrl = path.startsWith("/api/")
-      ? `${getApiBase().replace(/\/api$/, "")}${path}`
-      : url;
     try {
-      // Fetch with auth — follow redirect to signed URL without caching.
-      const res = await fetch(apiUrl, {
-        headers: { Authorization: `Bearer ${token}`, Accept: "*/*" },
-        redirect: "follow",
-      });
-      if (!res.ok) {
-        Alert.alert("Document", `Access denied (${res.status})`);
-        return;
-      }
-      const finalUrl = res.url;
-      await Linking.openURL(finalUrl);
+      const res = await apiRequest<{ url?: string }>(`${path.replace(/^\/api/, "")}&format=json`, { token });
+      if (!res?.url) throw new Error("Could not open document");
+      await Linking.openURL(res.url);
     } catch (e: any) {
       Alert.alert("Document", e?.message || "Could not open document");
     }
@@ -121,10 +110,10 @@ export default function AdminRestaurantDetailScreen() {
           <Text style={styles.meta}>Restaurant not found</Text>
         ) : (
           <>
-            <Heading title={r.name} icon="shopping-bag"/>
-            <Text style={styles.meta}>
-              #{r.id} · {r.status} · ID {r.identityStatus} · {r.country}
-            </Text>
+            <PreviewRow media={<Thumb uri={r.logoUrl || r.coverUrl} size={72} icon="coffee" zoom />} title={r.name}
+              meta={`#${r.id} · ${r.country} · ID ${humanize(r.identityStatus)}`}>
+              {!!r.status && <Status value={r.status} />}
+            </PreviewRow>
             <View style={styles.actions}>
               <Btn
                 label={t("restaurant_previewAsCustomer") || "Preview (customer view)"}
@@ -146,7 +135,7 @@ export default function AdminRestaurantDetailScreen() {
             </Section>
 
             <Section title="2. Owner information">
-              <Line label="Name" value={owner?.name || "—"} />
+              {owner?.name ? <Person name={owner.name} avatar={owner.avatar} /> : <Line label="Name" value="—" />}
               <Line label="Email" value={owner?.email || "—"} />
               <Line label="Country" value={owner?.country || "—"} />
               <Line label="Market KYC" value={owner?.kycStatus || "—"} />
@@ -203,7 +192,7 @@ export default function AdminRestaurantDetailScreen() {
                 <Btn
                   label="Revoke approval"
                   danger
-                  disabled={busy}
+                  disabled={busy || r.identityStatus !== "verified"}
                   onPress={() =>
                     Alert.alert("Revoke identity?", undefined, [
                       { text: "Cancel", style: "cancel" },
@@ -262,14 +251,12 @@ export default function AdminRestaurantDetailScreen() {
             <Section title="5. Menu and products">
               {(data?.menu || []).slice(0, 40).map((m: any) => (
                 <View key={m.id} style={styles.menuRow}>
-                  <Text style={styles.rowTitle}>
-                    {m.name} · {m.price} {m.currency}
-                    {m.isDeleted ? " · removed" : m.available ? "" : " · hidden"}
-                  </Text>
+                  <PreviewRow media={<Thumb uri={m.photos?.[0]} size={52} icon="coffee" />} title={m.name}
+                    meta={`${m.price} ${m.currency}${m.isDeleted ? " · removed" : m.available ? "" : " · hidden"}`} />
                   <View style={styles.actions}>
                     <Btn
                       label="Hide"
-                      disabled={busy}
+                      disabled={busy || !m.available}
                       onPress={() =>
                         void run(() =>
                           moderateRestaurantMenuItem(
@@ -284,7 +271,7 @@ export default function AdminRestaurantDetailScreen() {
                     <Btn
                       label="Remove"
                       danger
-                      disabled={busy}
+                      disabled={busy || !!m.isDeleted}
                       onPress={() =>
                         Alert.alert("Remove menu item?", m.name, [
                           { text: "Cancel", style: "cancel" },
@@ -306,7 +293,7 @@ export default function AdminRestaurantDetailScreen() {
                     />
                     <Btn
                       label="Restore"
-                      disabled={busy}
+                      disabled={busy || !!m.available}
                       onPress={() =>
                         void run(() =>
                           moderateRestaurantMenuItem(
@@ -326,19 +313,23 @@ export default function AdminRestaurantDetailScreen() {
 
             <Section title="6. Reports">
               {(data?.reports || []).slice(0, 20).map((rep: any) => (
-                <Text key={rep.id} style={styles.meta}>
-                  #{rep.id} · {rep.reason} · {rep.status} · {rep.details?.slice?.(0, 80)}
-                </Text>
+                <View key={rep.id} style={{ gap: 4, paddingVertical: 6 }}>
+                  <Person name={rep.personName} avatar={rep.personAvatar} />
+                  <Text style={styles.meta}>#{rep.id} · {humanize(rep.reason)} · {humanize(rep.status)} · {rep.details?.slice?.(0, 80)}</Text>
+                </View>
               ))}
               {!data?.reports?.length ? <Text style={styles.meta}>No reports</Text> : null}
             </Section>
 
             <Section title="7. Moderation history">
               {(data?.moderationHistory || []).slice(0, 30).map((log: any) => (
-                <Text key={log.id} style={styles.meta}>
-                  {new Date(log.createdAt).toLocaleString()} · actor {log.actorId} · {log.action}
-                  {log.details ? ` — ${String(log.details).slice(0, 100)}` : ""}
-                </Text>
+                <View key={log.id} style={{ gap: 4, paddingVertical: 6 }}>
+                  <Person name={log.personName || `#${log.actorId}`} avatar={log.personAvatar} />
+                  <Text style={styles.meta}>
+                    {new Date(log.createdAt).toLocaleString()} · {humanize(log.action)}
+                    {log.details ? ` — ${String(log.details).slice(0, 100)}` : ""}
+                  </Text>
+                </View>
               ))}
             </Section>
 
@@ -346,7 +337,7 @@ export default function AdminRestaurantDetailScreen() {
               <View style={styles.actions}>
                 <Btn
                   label="Approve application"
-                  disabled={busy}
+                  disabled={busy || ["approved", "published"].includes(r.status)}
                   onPress={() =>
                     Alert.alert("Approve?", r.name, [
                       { text: "Cancel", style: "cancel" },
@@ -367,7 +358,7 @@ export default function AdminRestaurantDetailScreen() {
                 <Btn
                   label={t("restaurant_adminSuspend") || "Suspend"}
                   danger
-                  disabled={busy}
+                  disabled={busy || r.status === "suspended"}
                   onPress={() =>
                     Alert.alert("Suspend?", r.name, [
                       { text: "Cancel", style: "cancel" },
@@ -388,7 +379,7 @@ export default function AdminRestaurantDetailScreen() {
                 />
                 <Btn
                   label={t("restaurant_adminReactivate") || "Reactivate"}
-                  disabled={busy}
+                  disabled={busy || r.status !== "suspended"}
                   onPress={() =>
                     void run(() =>
                       setRestaurantVisibilityAdmin(
@@ -401,7 +392,7 @@ export default function AdminRestaurantDetailScreen() {
                 />
                 <Btn
                   label={t("restaurant_adminHide") || "Hide"}
-                  disabled={busy}
+                  disabled={busy || !!r.temporarilyClosed}
                   onPress={() =>
                     void run(() =>
                       setRestaurantVisibilityAdmin(
@@ -414,7 +405,7 @@ export default function AdminRestaurantDetailScreen() {
                 />
                 <Btn
                   label="Restore visibility"
-                  disabled={busy}
+                  disabled={busy || !r.temporarilyClosed && r.status !== "closed"}
                   onPress={() =>
                     void run(() =>
                       setRestaurantVisibilityAdmin(
@@ -428,7 +419,7 @@ export default function AdminRestaurantDetailScreen() {
                 <Btn
                   label={t("restaurant_adminRemove") || "Remove restaurant"}
                   danger
-                  disabled={busy}
+                  disabled={busy || r.status === "closed"}
                   onPress={() =>
                     Alert.alert(
                       "Soft-remove restaurant?",

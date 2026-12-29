@@ -141,7 +141,7 @@ async function reviewContexts(rows: Array<typeof mediaReviewsTable.$inferSelect>
       .from(listingsTable).where(inArray(listingsTable.id, listingIds))
     : [];
   const owners = ownerIds.length
-    ? await db.select({ id: usersTable.id, name: usersTable.name, country: usersTable.country, location: usersTable.location })
+    ? await db.select({ id: usersTable.id, name: usersTable.name, avatar: usersTable.avatar, country: usersTable.country, location: usersTable.location })
       .from(usersTable).where(inArray(usersTable.id, ownerIds))
     : [];
   const listingById = new Map(listings.map((l) => [l.id, l]));
@@ -152,6 +152,7 @@ async function reviewContexts(rows: Array<typeof mediaReviewsTable.$inferSelect>
     return [r.id, {
       title: listing?.title ?? null,
       ownerName: owner?.name ?? null,
+      ownerAvatar: owner?.avatar ?? null,
       country: listing?.country ?? owner?.country ?? null,
       city: listing?.city ?? null,
       location: listing?.location ?? owner?.location ?? null,
@@ -210,6 +211,7 @@ router.get("/admin/media-reviews", requireModerator, async (req, res): Promise<v
       ...serializeMediaReview(r, { includeEvidence: true }),
       title: context.title,
       ownerName: context.ownerName,
+      ownerAvatar: context.ownerAvatar,
       country: context.country,
       previewUrl: media?.videoUrl ?? r.assetUrl,
       posterUrl: media ? media.posterUrl : r.assetUrl,

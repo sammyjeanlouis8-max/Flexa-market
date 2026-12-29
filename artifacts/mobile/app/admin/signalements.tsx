@@ -1,4 +1,5 @@
 import { useControlUI } from "@/components/admin/ControlUI";
+import { Person } from "@/components/admin/AdminPreview";
 import { useAdminControl } from "@/context/AdminControlContext";
 import { useMusicEnabled } from "@/lib/musicFeature";
 /**
@@ -46,6 +47,8 @@ type SignalItem = {
   hasVideo?: boolean;
   createdAt?: string;
   country?: string | null;
+  personName?: string | null;
+  personAvatar?: string | null;
 };
 
 const GREEN = "#004d30";
@@ -112,6 +115,8 @@ function ReportInbox() {
         videoUrl: row.videoUrl ?? null,
         createdAt: row.createdAt,
         country: row.country ?? null,
+        personName: row.sellerName ?? null,
+        personAvatar: row.sellerAvatar ?? null,
       }));
 
       const reportsRaw = Array.isArray(reportsRes) ? reportsRes : reportsRes?.reports ?? [];
@@ -123,7 +128,7 @@ function ReportInbox() {
         id: Number(r.id),
         kind: "report" as const,
         title:
-          r.targetType === "listing"
+          r.targetName ? String(r.targetName) : r.targetType === "listing"
             ? `Report · listing #${r.targetId}`
             : r.targetType === "user"
               ? `Report · user #${r.targetId}`
@@ -132,6 +137,9 @@ function ReportInbox() {
         status: String(r.status || "pending"),
         targetType: String(r.targetType || ""),
         targetId: Number(r.targetId || 0),
+        thumbnail: r.targetImage ?? null,
+        personName: r.reporterName ?? null,
+        personAvatar: r.reporterAvatar ?? null,
         createdAt: r.createdAt,
       }));
 
@@ -144,7 +152,9 @@ function ReportInbox() {
         title: String(b.title || b.listingTitle || `Boost #${b.id}`),
         reason: String(b.rejectionReason || b.plan || "Boost pending review"),
         status: String(b.status || b.paymentStatus || "pending"),
-        thumbnail: b.posterUrl || b.thumbnail || null,
+        thumbnail: b.posterUrl || b.thumbnail || b.listingImage || null,
+        personName: b.sellerName ?? null,
+        personAvatar: b.sellerAvatar ?? null,
         videoUrl: b.boostVideoUrl ?? null,
         hasVideo: !!(b.hasVideo || b.boostVideoUrl || b.videoUrl),
         createdAt: b.createdAt,
@@ -163,6 +173,8 @@ function ReportInbox() {
           hasVideo: true,
           createdAt: m.createdAt,
           country: m.country ?? null,
+          personName: m.ownerName ?? null,
+          personAvatar: m.ownerAvatar ?? null,
         }));
       const merged = [...listings, ...reports, ...boosts, ...media];
       setItems(merged);
@@ -469,11 +481,15 @@ function ReportInbox() {
                         }}
                         style={[styles.chip, on && styles.chipOn]}
                       >
+                        {adminPromoMediaSource(item.thumbnail, token) ? (
+                          <Image source={adminPromoMediaSource(item.thumbnail, token)} style={{ width: 24, height: 24, borderRadius: 6 }} contentFit="cover" />
+                        ) : (
                         <Feather
                           name="flag"
                           size={12}
                           color={on ? "#fff" : AMBER}
                         />
+                        )}
                         <Text
                           numberOfLines={1}
                           style={[styles.chipText, on && styles.chipTextOn]}
@@ -507,6 +523,7 @@ function ReportInbox() {
                       </View>
                     )}
                     <Text style={styles.cardTitle}>{active.title}</Text>
+                    <Person name={active.personName} avatar={active.personAvatar} />
                     <View style={styles.warnRow}>
                       <Feather name="alert-triangle" size={16} color={AMBER} />
                       <Text style={styles.warnText}>{warning}</Text>
@@ -555,7 +572,7 @@ function ReportInbox() {
                         </Text>
                       </Pressable>
                     </View>
-                    <Pressable
+                    {(active.kind === "listing" || active.kind === "report") && <Pressable
                       testID="admin-signal-transfer"
                       style={[styles.btnTransfer, busy && { opacity: 0.6 }]}
                       disabled={busy}
@@ -564,7 +581,7 @@ function ReportInbox() {
                       <Text style={styles.btnTransferText}>
                         {tx(t, "admin_signal_transfer", "Transférer")}
                       </Text>
-                    </Pressable>
+                    </Pressable>}
                   </View>
                 ) : null}
               </>

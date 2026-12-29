@@ -85,6 +85,11 @@ export async function serveRestaurantIdentityDocument(req: Request, res: Respons
       return;
     }
     const signed = await getSignedStreamUrl(key, 60 * 15);
+    if (req.query.format === "json") {
+      res.setHeader("Cache-Control", "no-store");
+      res.json({ url: signed });
+      return;
+    }
     res.redirect(302, signed);
   } catch (err: any) {
     req.log?.error?.({ err }, "restaurant identity document serve failed");

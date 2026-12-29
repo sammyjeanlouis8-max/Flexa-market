@@ -1,3 +1,4 @@
+import { listingThumbnail } from "../lib/adminPreviews";
 import { getRole } from "../middlewares/auth";
 const musicReport = (type: string) => /^(music(_track|_comment)?|track)$/i.test(type);
 import { musicEnabled, musicUnavailable } from "../lib/musicFeature";
@@ -160,16 +161,22 @@ router.get("/admin/reports", requireRole("moderator"), async (req, res): Promise
   for (const r of rows) {
     if (musicReport(r.reports.targetType) && !["admin", "superadmin"].includes(getRole(req.user))) continue;
     let visible = false;
+    let targetName: string | null = null;
+    let targetImage: string | null = null;
     if (r.reports.targetType === "digital_listing") {
       const provider = await digitalSeller(r.reports.targetId);
       visible = !!req.user!.isSuperAdmin || (!!provider && userInAdminScope(req.user!, provider));
     } else if (r.reports.targetType === "user") {
       const [target] = await db.select().from(usersTable).where(eq(usersTable.id, r.reports.targetId));
       visible = !!target && userInAdminScope(req.user!, target);
+      targetName = target?.name ?? null;
+      targetImage = target?.avatar ?? null;
     } else if (r.reports.targetType === "listing") {
       const [target] = await db.select().from(listingsTable).where(eq(listingsTable.id, r.reports.targetId));
       // Fail closed when a listing target has no geography or was deleted.
       visible = !!target && (!!req.user!.isSuperAdmin || (!!target.country && userInAdminScope(req.user!, { ...req.user!, country: target.country, location: target.city })));
+      targetName = target?.title ?? null;
+      targetImage = target ? listingThumbnail(target) : null;
     } else if (r.reports.targetType === "music_track" || COMMENT_REPORT_TYPES.has(r.reports.targetType)) {
       // Music / comment reports: Super Admin sees all; others use reporter geography.
       visible = !!req.user!.isSuperAdmin || (!!r.users && userInAdminScope(req.user!, r.users));
@@ -180,6 +187,7 @@ router.get("/admin/reports", requireRole("moderator"), async (req, res): Promise
     if (!visible) continue;
     reports.push({
     id: r.reports.id, reporterId: r.reports.reporterId, reporterName: r.users?.name ?? "Unknown",
+    reporterAvatar: r.users?.avatar ?? null, targetName, targetImage,
     targetType: r.reports.targetType, targetId: r.reports.targetId, reason: r.reports.reason,
     status: r.reports.status, priority: r.reports.priority, assignedAdminId: r.reports.assignedAdminId, createdAt: r.reports.createdAt.toISOString(),
     });

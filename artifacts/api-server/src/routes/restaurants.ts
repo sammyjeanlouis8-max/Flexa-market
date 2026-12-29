@@ -4496,17 +4496,19 @@ router.get("/admin/restaurants/records/:kind", requireAuth, requireSuperAdmin, a
     res.json({rows:rows.slice(0,limit),hasMore:rows.length>limit}); return;
   }
   if (kind === "orders") {
-    const rows=await db.select({id:restaurantOrdersTable.id,restaurantId:restaurantsTable.id,restaurant:restaurantsTable.name,country:restaurantsTable.country,price:restaurantOrdersTable.total,currency:restaurantOrdersTable.currency,status:restaurantOrdersTable.status})
+    const rows=await db.select({id:restaurantOrdersTable.id,restaurantId:restaurantsTable.id,restaurant:restaurantsTable.name,country:restaurantsTable.country,price:restaurantOrdersTable.total,currency:restaurantOrdersTable.currency,status:restaurantOrdersTable.status,personId:restaurantOrdersTable.customerId,logo:restaurantsTable.logoUrl})
       .from(restaurantOrdersTable).innerJoin(restaurantsTable,eq(restaurantOrdersTable.restaurantId,restaurantsTable.id))
       .where(and(scope,search)).orderBy(desc(restaurantOrdersTable.id)).offset(offset).limit(limit+1);
-    res.json({rows:rows.slice(0,limit),hasMore:rows.length>limit}); return;
+    const { withPersonPreviews } = await import("../lib/adminPreviews");
+    res.json({rows:await withPersonPreviews(rows.slice(0,limit),"personId"),hasMore:rows.length>limit}); return;
   }
   if (kind === "reports") {
-    const rows=await db.select({id:restaurantReportsTable.id,restaurantId:restaurantsTable.id,restaurant:restaurantsTable.name,country:restaurantsTable.country,name:restaurantReportsTable.reason,status:restaurantReportsTable.status})
+    const rows=await db.select({id:restaurantReportsTable.id,restaurantId:restaurantsTable.id,restaurant:restaurantsTable.name,country:restaurantsTable.country,name:restaurantReportsTable.reason,status:restaurantReportsTable.status,personId:restaurantReportsTable.reporterId,logo:restaurantsTable.logoUrl})
       .from(restaurantReportsTable).leftJoin(restaurantsTable,eq(restaurantReportsTable.restaurantId,restaurantsTable.id))
       .where(and(scope,q?or(search,ilike(restaurantReportsTable.reason,'%'+q+'%')):undefined))
       .orderBy(desc(restaurantReportsTable.id)).offset(offset).limit(limit+1);
-    res.json({rows:rows.slice(0,limit),hasMore:rows.length>limit}); return;
+    const { withPersonPreviews } = await import("../lib/adminPreviews");
+    res.json({rows:await withPersonPreviews(rows.slice(0,limit),"personId"),hasMore:rows.length>limit}); return;
   }
   res.status(400).json({error:"Unknown record type"});
 });
@@ -4547,6 +4549,7 @@ router.get("/admin/restaurants", requireAuth, requireSuperAdmin, async (req, res
       name: usersTable.name,
       email: usersTable.email,
       country: usersTable.country,
+      avatar: usersTable.avatar,
     }).from(usersTable).where(inArray(usersTable.id, ownerIds))
     : [];
   const ownerById = Object.fromEntries(owners.map((o) => [o.id, o]));
@@ -4563,6 +4566,7 @@ router.get("/admin/restaurants", requireAuth, requireSuperAdmin, async (req, res
     restaurants: rows.map((r) => ({
       ...shapePublicRestaurant(r),
       ownerName: ownerById[r.ownerId]?.name ?? null,
+      ownerAvatar: ownerById[r.ownerId]?.avatar ?? null,
       ownerEmail: ownerById[r.ownerId]?.email ?? null,
       menuItemCount: menuById[r.id] ?? 0,
       registrationDate: r.createdAt.toISOString(),
@@ -4670,6 +4674,7 @@ router.get("/admin/restaurants/:id", requireAuth, requireSuperAdmin, async (req,
     email: usersTable.email,
     country: usersTable.country,
     phone: usersTable.phone,
+    avatar: usersTable.avatar,
     kycStatus: sql<string>`kyc_status`,
   }).from(usersTable).where(eq(usersTable.id, row.ownerId)).limit(1);
   const identity = await latestIdentityForRestaurant(id);
@@ -4685,6 +4690,7 @@ router.get("/admin/restaurants/:id", requireAuth, requireSuperAdmin, async (req,
     .where(eq(restaurantModerationLogsTable.restaurantId, id))
     .orderBy(desc(restaurantModerationLogsTable.createdAt))
     .limit(50);
+  const { withPersonPreviews } = await import("../lib/adminPreviews");
   res.json({
     restaurant: shapePublicRestaurant(row),
     owner: owner ?? null,
@@ -4712,8 +4718,8 @@ router.get("/admin/restaurants/:id", requireAuth, requireSuperAdmin, async (req,
       isDeleted: d.isDeleted,
       category: d.category,
     })),
-    reports,
-    moderationHistory: moderation,
+    reports: await withPersonPreviews(reports, "reporterId"),
+    moderationHistory: await withPersonPreviews(moderation, "actorId"),
   });
 });
 

@@ -62,7 +62,8 @@ export function verifyPassword(password: string, hash: string): boolean {
     return false;
   }
   if (isSha256Hash(hash)) {
-    return sha256Hash(password) === hash;
+    // The legacy hex format guarantees 64 ASCII bytes; preserve its exact case-sensitive semantics.
+    return crypto.timingSafeEqual(Buffer.from(sha256Hash(password), "utf8"), Buffer.from(hash, "utf8"));
   }
   return bcrypt.compareSync(password, hash);
 }

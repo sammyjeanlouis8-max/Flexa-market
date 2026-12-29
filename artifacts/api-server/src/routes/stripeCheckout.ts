@@ -1599,6 +1599,16 @@ async function handleDisputeClosed(dispute: Stripe.Dispute): Promise<void> {
     `);
     for (const purchase of purchases) {
       if (!won) {
+        if (purchase.escrowReleased || purchase.settlementStatus === "paid" ||
+            shouldDeferSettlementMutation(purchase.settlementStatus)) {
+          await upsertSettlementRecoveryReservationInTransaction(tx, {
+            transactionId: purchase.id,
+            kind: "dispute",
+            referenceId: dispute.id,
+            reason: "Lost Stripe dispute requires verified seller recovery",
+            payload: { amountUsd, disputeStatus: "lost" },
+          });
+        }
         await tx.update(transactionsTable).set({
           paymentStatus: "disputed",
           settlementError: "Stripe dispute lost; manual seller recovery required",

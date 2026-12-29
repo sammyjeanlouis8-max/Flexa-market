@@ -1422,37 +1422,47 @@ async function handleDisputeCreated(dispute: Stripe.Dispute): Promise<void> {
   const chargeId = typeof dispute.charge === "string"
     ? dispute.charge : (dispute.charge as any)?.id ?? null;
   const amountUsd = dispute.amount / 100;
-  // Find user via wallet transaction first, then fall back to regular transaction
+  // Classify the charge under the same transaction lock used for settlement.
+  // A purchase dispute is not a wallet recharge and must never debit the buyer.
   let userId: number | null = null;
-  if (paymentIntentId) {
-    const [walletTx] = await db.select().from(walletTransactionsTable)
-      .where(eq(walletTransactionsTable.paymentRef, paymentIntentId));
-    if (walletTx) userId = walletTx.userId;
-
-    if (!userId) {
-      const [tx] = await db.select({ userId: transactionsTable.userId })
-        .from(transactionsTable)
-        .where(eq(transactionsTable.stripePaymentIntentId, paymentIntentId));
-      if (tx?.userId) userId = tx.userId;
-    }
-  }
-
   await db.transaction(async (tx) => {
     // Lock the transaction before inspecting settlementStatus or mutating
     // chargeback/recovery state. This removes the processing-state TOCTOU.
-    const [linkedTransaction] = paymentIntentId
+    const linkedTransactions = paymentIntentId
       ? await tx.select({
         id: transactionsTable.id,
+        type: transactionsTable.type,
+        userId: transactionsTable.userId,
+        paymentStatus: transactionsTable.paymentStatus,
+        currency: transactionsTable.currency,
         settlementStatus: transactionsTable.settlementStatus,
         escrowReleased: transactionsTable.escrowReleased,
       }).from(transactionsTable)
         .where(eq(transactionsTable.stripePaymentIntentId, paymentIntentId))
-        .for("update")
+        .orderBy(transactionsTable.id).for("update")
       : [];
-    const deferSettlementMutation = shouldDeferSettlementMutation(linkedTransaction?.settlementStatus);
-    if (deferSettlementMutation && linkedTransaction) {
+    const purchases = linkedTransactions.filter(row => row.type === "purchase");
+    const linkedTransaction = linkedTransactions[0];
+    const walletRecharge = linkedTransactions.length === 1 && linkedTransaction?.type === "wallet_recharge" &&
+      linkedTransaction.paymentStatus === "completed" && linkedTransaction.currency.toUpperCase() === "USD";
+    // Legacy wallet records may use the PaymentIntent as their recharge reference.
+    const [legacyRecharge] = !linkedTransaction && paymentIntentId
+      ? await tx.select({ userId: walletTransactionsTable.userId })
+          .from(walletTransactionsTable).where(and(
+            eq(walletTransactionsTable.paymentRef, paymentIntentId),
+            eq(walletTransactionsTable.type, "recharge"),
+            eq(walletTransactionsTable.status, "completed"),
+          ))
+      : [];
+    userId = linkedTransaction?.userId ?? legacyRecharge?.userId ?? null;
+    const shouldDebitWallet = dispute.currency.toUpperCase() === "USD" && purchases.length === 0 && (walletRecharge || !!legacyRecharge);
+    // Do not reopen a terminal dispute when a delayed created event is retried.
+    const prior = await tx.execute(sql`SELECT status FROM chargebacks WHERE stripe_dispute_id = ${dispute.id} FOR UPDATE`);
+    if (["won", "lost"].includes(String((prior.rows[0] as any)?.status ?? ""))) return;
+    for (const purchase of purchases) {
+      if (!shouldDeferSettlementMutation(purchase.settlementStatus)) continue;
       await upsertSettlementRecoveryReservationInTransaction(tx, {
-        transactionId: linkedTransaction.id,
+        transactionId: purchase.id,
         kind: "dispute",
         referenceId: dispute.id,
         reason: "Stripe dispute webhook arrived while escrow settlement was processing",
@@ -1464,20 +1474,21 @@ async function handleDisputeCreated(dispute: Stripe.Dispute): Promise<void> {
       VALUES (${userId}, ${dispute.id}, ${chargeId}, ${paymentIntentId}, ${amountUsd}, 'open', false, false)
       ON CONFLICT (stripe_dispute_id) DO NOTHING
     `);
-    const claimed = userId ? await tx.execute(sql`
+    const claimed = userId && shouldDebitWallet ? await tx.execute(sql`
       UPDATE chargebacks
       SET wallet_deducted = true, user_id = COALESCE(user_id, ${userId})
       WHERE stripe_dispute_id = ${dispute.id}
-        AND wallet_deducted = false
+        AND wallet_deducted = false AND status = 'open'
       RETURNING id
     `) : { rows: [] };
-    if (linkedTransaction && !deferSettlementMutation) {
+    for (const purchase of purchases) {
+      if (shouldDeferSettlementMutation(purchase.settlementStatus)) continue;
       await tx.update(transactionsTable).set({
         paymentStatus: "disputed",
-        settlementError: linkedTransaction.settlementStatus === "paid" || linkedTransaction.escrowReleased
+        settlementError: purchase.settlementStatus === "paid" || purchase.escrowReleased
           ? "Post-payout dispute recorded; seller recovery/debt workflow required"
           : "Stripe dispute opened; payout blocked",
-      }).where(eq(transactionsTable.id, linkedTransaction.id));
+      }).where(and(eq(transactionsTable.id, purchase.id), inArray(transactionsTable.paymentStatus, ["completed", "disputed"])));
     }
     if (userId && claimed.rows.length) {
       const walletResult = await tx.execute(sql`
@@ -1531,8 +1542,27 @@ async function handleDisputeCreated(dispute: Stripe.Dispute): Promise<void> {
 
 async function handleDisputeClosed(dispute: Stripe.Dispute): Promise<void> {
   const amountUsd = dispute.amount / 100;
+  if (dispute.status !== "won" && dispute.status !== "lost") return;
   const won = dispute.status === "won";
   const handled = await db.transaction(async (tx) => {
+    const paymentIntentId = typeof dispute.payment_intent === "string"
+      ? dispute.payment_intent : dispute.payment_intent?.id ?? null;
+    const chargeId = typeof dispute.charge === "string" ? dispute.charge : dispute.charge?.id ?? null;
+    const purchases = paymentIntentId
+      ? await tx.select().from(transactionsTable).where(and(
+          eq(transactionsTable.stripePaymentIntentId, paymentIntentId),
+          eq(transactionsTable.type, "purchase"),
+        )).orderBy(transactionsTable.id).for("update")
+      : [];
+    // A close event can arrive before create. For purchases, persist the
+    // terminal state under the purchase lock instead of opening a new debit.
+    if (purchases.length) {
+      await tx.execute(sql`
+        INSERT INTO chargebacks (user_id, stripe_dispute_id, stripe_charge_id, stripe_payment_intent_id, amount_usd, status, wallet_deducted, user_restricted)
+        VALUES (${purchases[0]!.userId}, ${dispute.id}, ${chargeId}, ${paymentIntentId}, ${amountUsd}, 'open', false, false)
+        ON CONFLICT (stripe_dispute_id) DO NOTHING
+      `);
+    }
     const rows = await tx.execute(sql`
       SELECT * FROM chargebacks WHERE stripe_dispute_id = ${dispute.id} FOR UPDATE
     `);
@@ -1550,7 +1580,7 @@ async function handleDisputeClosed(dispute: Stripe.Dispute): Promise<void> {
           userId: cb.user_id,
           type: "chargeback_reversal",
           amountUsd: walletDebitedUsd,
-          paymentRef: dispute.id,
+          paymentRef: `${dispute.id}:reversal`,
           status: "completed",
           note: `Dispute ${dispute.id} genyen — $${walletDebitedUsd.toFixed(2)} retounen`,
         });
@@ -1567,6 +1597,40 @@ async function handleDisputeClosed(dispute: Stripe.Dispute): Promise<void> {
           outstanding_debt_usd = ${won ? 0 : Number(cb.outstanding_debt_usd ?? 0)}
       WHERE stripe_dispute_id = ${dispute.id}
     `);
+    for (const purchase of purchases) {
+      if (!won) {
+        await tx.update(transactionsTable).set({
+          paymentStatus: "disputed",
+          settlementError: "Stripe dispute lost; manual seller recovery required",
+        }).where(and(eq(transactionsTable.id, purchase.id), inArray(transactionsTable.paymentStatus, ["completed", "disputed"])));
+        continue;
+      }
+      // Never erase a refund, another dispute, an active claim, or a recovery
+      // reservation. A payment being restored does not bypass delivery timing.
+      if (purchase.escrowReleased || purchase.stripeTransferId ||
+          !["pending", "failed", "legacy_review"].includes(purchase.settlementStatus) ||
+          purchase.paymentStatus !== "disputed" ||
+          !["ready_to_ship", "shipped", "delivered"].includes(purchase.orderStatus) ||
+          !["succeeded", "paid"].includes(purchase.stripeVerifiedStatus ?? "") ||
+          purchase.stripeVerifiedAmountCents !== Math.round((purchase.buyerTotal ?? purchase.amount) * 100) ||
+          purchase.stripeVerifiedCurrency?.toUpperCase() !== purchase.currency.toUpperCase()) continue;
+      const holds = await tx.execute(sql`
+        SELECT 1 WHERE EXISTS (SELECT 1 FROM chargebacks
+          WHERE stripe_payment_intent_id = ${paymentIntentId} AND status IN ('open','lost'))
+        OR EXISTS (SELECT 1 FROM stripe_refund_ledger WHERE transaction_id = ${purchase.id}
+          AND provider_status IN ('succeeded','pending','processing','approval_required','reconciliation_required'))
+        OR EXISTS (SELECT 1 FROM settlement_recovery_reservations
+          WHERE transaction_id = ${purchase.id} AND status = 'pending')
+        OR EXISTS (SELECT 1 FROM order_returns WHERE order_id = ${purchase.id}
+          AND status IN ('requested','seller_accepted','seller_rejected','buyer_shipped','processing'))
+        OR EXISTS (SELECT 1 FROM market_handoffs WHERE order_id = ${purchase.id}
+          AND claim IS NOT NULL AND claim <> 'dismissed')
+      `);
+      if (holds.rows.length === 0) {
+        await tx.update(transactionsTable).set({ paymentStatus: "completed", settlementError: null })
+          .where(and(eq(transactionsTable.id, purchase.id), eq(transactionsTable.paymentStatus, "disputed")));
+      }
+    }
     if (cb.user_id) {
       const restrictionRelevantDisputes = await tx.execute(sql`
         SELECT 1 FROM chargebacks

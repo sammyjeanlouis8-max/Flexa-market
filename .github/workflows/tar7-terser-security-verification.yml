@@ -1,9 +1,11 @@
-name: Generate tar7 and terser lockfile (draft QA only)
+name: tar7 and terser dependency verification (QA only)
 on:
   pull_request:
     branches: [main]
     paths:
-      - '.github/workflows/tar7-terser-lockfile-qa.yml'
+      - '.github/workflows/tar7-terser-security-verification.yml'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
 permissions:
   contents: read
 jobs:
@@ -20,12 +22,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Generate candidate lock from registry
-        run: |
-          pnpm install --lockfile-only --ignore-scripts --no-frozen-lockfile
-          echo FLEXA_LOCK_DIFF_BEGIN
-          git diff --no-color -- pnpm-lock.yaml
-          echo FLEXA_LOCK_DIFF_END
       - name: Verify candidate lock with frozen install
         run: pnpm install --frozen-lockfile
       - name: Verify Expo config, iOS and Android JS bundles locally
@@ -43,6 +39,30 @@ jobs:
         run: |
           pnpm run typecheck:libs
           pnpm --filter @workspace/api-server run typecheck
+      - name: Checkout exact PR base for contemporaneous audit comparison
+        if: always()
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: audit-baseline
+          persist-credentials: false
+      - name: Read baseline audit evidence without installing or modifying dependencies
+        if: always()
+        working-directory: audit-baseline
+        shell: bash
+        run: |
+          set +e
+          pnpm audit --prod --json > "$RUNNER_TEMP/flexa-tar7-baseline-audit.json"
+          status=$?
+          set -e
+          node - "$RUNNER_TEMP/flexa-tar7-baseline-audit.json" <<'NODE'
+          const fs = require('node:fs');
+          const report = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+          if (report.error || !report.metadata) process.exit(1);
+          console.log('BASELINE TOTALS', JSON.stringify(report.metadata.vulnerabilities));
+          console.log('BASELINE TARGET ADVISORIES', JSON.stringify(Object.values(report.advisories || {}).filter(x => ['tar','terser'].includes(x.module_name)).map(x => ({module:x.module_name,severity:x.severity,url:x.url}))));
+          NODE
+          echo "Baseline audit status: $status (evidence only; final candidate audit below is a hard gate)"
       - name: Audit report
         if: always()
         shell: bash
@@ -64,6 +84,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: tar7-terser-security-audit
-          path: ${{ runner.temp }}/flexa-tar7-terser-audit.json
+          path: |
+            ${{ runner.temp }}/flexa-tar7-terser-audit.json
+            ${{ runner.temp }}/flexa-tar7-baseline-audit.json
           if-no-files-found: error
           retention-days: 7

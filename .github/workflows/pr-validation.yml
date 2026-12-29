@@ -115,6 +115,13 @@ jobs:
           fi
           pnpm exec vitest run "${files[@]}" --passWithNoTests
 
+      - name: Marketplace payment safety regression (required files)
+        working-directory: artifacts/api-server
+        run: |
+          set -euo pipefail
+          for f in src/tests/handoffPolicy.test.ts src/tests/marketplacePaymentSafety.test.ts src/tests/usSellerPayoutPolicy.test.ts; do test -f "$f"; done
+          pnpm exec vitest run src/tests/handoffPolicy.test.ts src/tests/marketplacePaymentSafety.test.ts src/tests/usSellerPayoutPolicy.test.ts
+
   api-integration-readonly:
     name: API integration (read-only public)
     runs-on: ubuntu-latest

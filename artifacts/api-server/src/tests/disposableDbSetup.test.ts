@@ -1,4 +1,5 @@
-import { afterAll, expect, it } from "vitest";
+import { afterAll, expect, it, vi } from "vitest";
+import { PgDialect } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { db, pool } from "@workspace/db";
 import { runStartupMigrations } from "../lib/migrations";
@@ -9,9 +10,26 @@ it.skipIf(!enabled)("initializes only the disposable CI database", async () => {
   if (url.hostname !== "127.0.0.1" || url.pathname !== "/flexa_qa") {
     throw new Error("Refusing to run setup migrations outside the disposable CI database");
   }
-  await runStartupMigrations();
+  // Exercise real PostgreSQL, not a mocked migration: spy calls through to the database.
+  vi.stubEnv("FLEXA_MUSIC_ENABLED", "false");
+  const execute = vi.spyOn(db, "execute");
+  try {
+    await runStartupMigrations();
+    const dialect = new PgDialect();
+    const queries = execute.mock.calls.map(([query]) =>
+      typeof query === "string" ? query : dialect.sqlToQuery(query.getSQL()).sql,
+    );
+    expect(queries.some((query) => /CREATE TABLE IF NOT EXISTS music_purchases/i.test(query))).toBe(true);
+    expect(queries.some((query) => /INSERT INTO music_earnings/i.test(query))).toBe(false);
+    expect(queries.some((query) => /UPDATE music_tracks SET is_active = TRUE WHERE is_active = FALSE/i.test(query))).toBe(false);
+  } finally {
+    execute.mockRestore();
+    vi.unstubAllEnvs();
+  }
   const result = await db.execute(sql`
     SELECT to_regclass('public.digital_service_settlements') IS NOT NULL AS settlements,
+      to_regclass('public.music_purchases') IS NOT NULL AS music_purchases,
+      to_regclass('public.music_earnings') IS NOT NULL AS music_earnings,
       to_regclass('public.digital_chat_checkout_sessions') IS NOT NULL AS payment_sessions,
       EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='public'
         AND table_name='restaurant_reservations' AND column_name='payment_status') AS reservation_payment,
@@ -20,6 +38,7 @@ it.skipIf(!enabled)("initializes only the disposable CI database", async () => {
   `);
   expect(result.rows[0]).toMatchObject({
     settlements: true, payment_sessions: true, reservation_payment: true, buyer_acceptance: true,
+    music_purchases: true, music_earnings: true,
   });
 }, 180_000);
 afterAll(async () => { if (enabled) await pool.end(); });

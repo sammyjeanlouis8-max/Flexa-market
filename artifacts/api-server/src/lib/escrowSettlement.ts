@@ -123,6 +123,7 @@ export function verifiedTransferSource(input: {
       input.amountReceived !== input.expectedPaymentCents || c.amount !== input.expectedPaymentCents ||
       !c.paid || !c.captured || c.disputed || c.amount_refunded !== 0 ||
       !Number.isSafeInteger(input.transfer.amount) || input.transfer.amount <= 0 ||
+      !Number.isSafeInteger(c.amount_captured) || c.amount_captured !== input.expectedPaymentCents ||
       c.amount_captured < input.transfer.amount) {
     throw new Error("Stripe seller transfer requires a matching captured, undisputed source charge");
   }

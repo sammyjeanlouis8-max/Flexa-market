@@ -58,7 +58,7 @@ describe("seller handoff", () => {
         "2026-03-09",
       ]).toISOString(),
     ).toBe("2026-03-16T17:00:00.000Z"));
-  it("blocks disputed payouts even after scheduled release", () => {
+  it("blocks early satisfaction releases and disputed payouts after scheduled release", () => {
     const h = {
       delivered_at: new Date(0),
       final_at: null,
@@ -67,7 +67,7 @@ describe("seller handoff", () => {
     };
     expect(payoutReady(h, new Date(1000))).toBe(false);
     expect(payoutReady({ ...h, final_at: new Date(900) }, new Date(1000))).toBe(
-      true,
+      false,
     );
     expect(payoutReady({ ...h, claim: "open" }, new Date(3000))).toBe(false);
     expect(payoutReady(h, new Date(2000))).toBe(true);

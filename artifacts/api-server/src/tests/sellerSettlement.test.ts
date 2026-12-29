@@ -71,7 +71,9 @@ describe("seller transfer source charge", () => {
   });
   it.each([
     { amount_refunded: 1 }, { disputed: true }, { paid: false }, { captured: false },
-    { amount_captured: 9000 }, { currency: "cad" }, { amount: 9000 },
+    { amount_captured: 9000 }, { amount_captured: 10000 },
+    { amount_captured: 10301 }, { amount_captured: NaN }, { amount_captured: 10300.5 },
+    { currency: "cad" }, { amount: 9000 },
   ])("holds an unsafe source charge: %j", (change) => {
     expect(() => verifiedTransferSource({ ...input, charge: { ...charge, ...change } })).toThrow();
   });

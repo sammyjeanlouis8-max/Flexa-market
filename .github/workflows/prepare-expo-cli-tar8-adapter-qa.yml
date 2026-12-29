@@ -1,0 +1,82 @@
+name: Prepare exact Expo tar8 adapter patches (QA only)
+on:
+  push:
+    branches:
+      - 'qa/expo-cli-tar8-adapter-20261229'
+permissions:
+  contents: read
+jobs:
+  adapter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      CI: '1'
+      EXPO_NO_TELEMETRY: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.24.0'
+      - name: Exact main and isolated lock
+        run: |
+          test "$(git rev-parse refs/remotes/origin/main)" = eff39c814bb2ab492c278b7a22459c8c3582fa32
+          pnpm install --frozen-lockfile
+      - name: Generate exact scoped package patches
+        run: node scripts/security/prepare-expo-cli-tar8-adapter.mjs
+      - name: Generate candidate lock
+        run: pnpm install --lockfile-only --ignore-scripts --no-frozen-lockfile
+      - name: Emit exact patch files and lock diff with Git blob hashes
+        run: |
+          for f in package.json patches/@expo__cli@54.0.23.patch patches/@expo__cli@54.0.27.patch; do
+            echo "FLEXA_FILE_START $f $(git hash-object "$f")"
+            cat "$f"
+            echo "FLEXA_FILE_END $f"
+          done
+          echo "FLEXA_LOCK_BLOB $(git hash-object pnpm-lock.yaml)"
+          echo FLEXA_LOCK_PATCH_START
+          git diff --no-color --unified=3 -- pnpm-lock.yaml
+          echo FLEXA_LOCK_PATCH_END
+      - name: Verify exact patched lock with frozen install
+        run: pnpm install --frozen-lockfile
+      - name: Test actual Expo npm extraction on both installed CLI versions
+        run: node --test scripts/security/expo-cli-tar8-extract.test.mjs
+      - name: Test existing scoped consumers and EAS profile configuration
+        run: node --test scripts/security/expo-toolchain-security.test.mjs
+      - name: Actual Android native project prebuild (no build or publishing)
+        working-directory: artifacts/mobile
+        run: pnpm exec expo prebuild --platform android --clean --no-install
+      - name: Verify generated Android project
+        working-directory: artifacts/mobile
+        run: test -f android/app/build.gradle && test -f android/app/src/main/AndroidManifest.xml
+      - name: Native template migration audit (hard gate)
+        if: always()
+        run: |
+          set +e
+          pnpm audit --prod --json > "$RUNNER_TEMP/tar8-adapter-audit.json"
+          status=$?
+          set -e
+          node - "$RUNNER_TEMP/tar8-adapter-audit.json" <<'NODE'
+          const r=require(process.argv[2]);if(r.error||!r.metadata)process.exit(1);
+          console.log('ADAPTER AUDIT TOTALS',JSON.stringify(r.metadata.vulnerabilities));
+          console.log('TOOLCHAIN ADVISORIES',JSON.stringify(Object.values(r.advisories||{}).filter(a=>['glob','minimatch','tar'].includes(a.module_name)).map(a=>({module:a.module_name,url:a.url}))));
+          NODE
+          exit "$status"
+      - name: Preserve exact lock and generated patches
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: expo-cli-tar8-adapter
+          path: |
+            package.json
+            pnpm-lock.yaml
+            patches/@expo__cli@54.0.23.patch
+            patches/@expo__cli@54.0.27.patch
+            ${{ runner.temp }}/tar8-adapter-audit.json
+          if-no-files-found: error
+          retention-days: 7

@@ -67,7 +67,7 @@ test("GCS teeny-request consumer resolves patched UUID and uploads real multipar
   const { teenyRequest } = storage("teeny-request");
   await withLoopback(url => new Promise((resolve, reject) => {
     teenyRequest({
-      uri: url, method: "POST", timeout: 5000,
+      uri: url, method: "POST", timeout: 5000, headers: {},
       multipart: [
         { "Content-Type": "application/json", body: '{"name":"qa-metadata"}' },
         { "Content-Type": "application/octet-stream", body: Readable.from(["qa-payload"]) }

@@ -11,11 +11,8 @@ permissions:
   contents: read
 jobs:
   verify:
-    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'security/gcs-uuid-compat'
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -26,15 +23,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Generate candidate lock only (draft preparation)
-        run: pnpm install --lockfile-only --ignore-scripts --no-frozen-lockfile
-      - name: Persist generated lock blob without modifying any ref
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          node -e 'const fs=require("node:fs"); fs.writeFileSync(process.argv[1],JSON.stringify({content:fs.readFileSync("pnpm-lock.yaml","utf8"),encoding:"utf-8"}))' "$RUNNER_TEMP/gcs-lock-blob.json"
-          gh api --method POST "repos/$GITHUB_REPOSITORY/git/blobs" --input "$RUNNER_TEMP/gcs-lock-blob.json" --jq '"GENERATED LOCK BLOB " + .sha'
-      - name: Verify generated candidate lock with frozen install
+      - name: Verify committed candidate lock with frozen install
         run: pnpm install --frozen-lockfile
       - name: Test actual GCS transport consumers on loopback
         run: node --test artifacts/api-server/tests/gcsUuidCompatibility.test.mjs

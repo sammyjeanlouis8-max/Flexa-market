@@ -91,6 +91,9 @@ jobs:
             src/tests/translationTimeout.test.ts \
             src/tests/listingCountryIsolation.test.ts \
             src/tests/listingMedia.test.ts \
+            src/tests/videoIngestion.test.ts \
+            src/tests/videoUploadQueue.test.ts \
+            src/tests/probeVideoDuration.test.ts \
             src/tests/marketplaceCountryEligibility.test.ts \
             src/tests/beautyRoutes.smoke.test.ts \
             src/tests/autoparts.smoke.test.ts \

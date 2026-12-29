@@ -200,7 +200,7 @@ describe("Boost video ingestion", () => {
       ],
       { maxBuffer: 10 * 1024 * 1024 },
     );
-    expect(generated.status, generated.stderr.toString()).toBe(0);
+    expect(generated.status, generated.error?.message ?? generated.stderr?.toString() ?? "").toBe(0);
     hevcMov = readFileSync(sourcePath);
     expect(inspectCodecs(hevcMov)).toEqual(expect.arrayContaining([
       expect.objectContaining({ codec_name: "hevc", codec_type: "video" }),
@@ -220,7 +220,7 @@ describe("Boost video ingestion", () => {
       ],
       { maxBuffer: 10 * 1024 * 1024 },
     );
-    expect(silentGenerated.status, silentGenerated.stderr.toString()).toBe(0);
+    expect(silentGenerated.status, silentGenerated.error?.message ?? silentGenerated.stderr?.toString() ?? "").toBe(0);
     expect(inspectCodecs(readFileSync(silentHevcPath))).toEqual([
       expect.objectContaining({ codec_name: "hevc", codec_type: "video" }),
     ]);
@@ -286,13 +286,13 @@ describe("Boost video ingestion", () => {
   }, 30_000);
 
   afterAll(async () => {
-    await new Promise<void>((resolve, reject) => {
+    if (server?.listening) await new Promise<void>((resolve, reject) => {
       server.close((error) => error ? reject(error) : resolve());
     });
-    await new Promise<void>((resolve, reject) => {
+    if (secondServer?.listening) await new Promise<void>((resolve, reject) => {
       secondServer.close((error) => error ? reject(error) : resolve());
     });
-    rmSync(tempDir, { recursive: true, force: true });
+    if (tempDir) rmSync(tempDir, { recursive: true, force: true });
   });
 
   it("rejects non-video MIME declarations at session initialization", async () => {

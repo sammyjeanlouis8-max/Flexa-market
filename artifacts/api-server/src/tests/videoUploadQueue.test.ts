@@ -212,6 +212,30 @@ describe("video upload queue persistence and resume", () => {
     );
   });
 
+  it.each([35, undefined, NaN, 0].map((durationSeconds) => ({ durationSeconds })))("sends only finite positive duration metadata ($durationSeconds)", async ({ durationSeconds }) => {
+    const queue = await queueModule();
+    setFetch((url) => {
+      if (url.endsWith("/chunk-init")) return jsonResponse({ uploadId: "session-duration" });
+      return jsonResponse({ status: "complete", url: "/api/storage/video/proof-duration" });
+    });
+    await queue.startVideoUpload(videoFile(), "token-a", {
+      ownerId: 7,
+      purpose: "boost",
+      durationSeconds,
+    });
+    const request = memory.fetchCalls.find(({ url }) => url.endsWith("/chunk-init"));
+    expect(request).toBeDefined();
+    const body = JSON.parse(request!.init.body);
+    const job = [...memory.jobs.values()][0];
+    if (durationSeconds === 35) {
+      expect(body.durationSeconds).toBe(35);
+      expect(job.durationSeconds).toBe(35);
+    } else {
+      expect(body).not.toHaveProperty("durationSeconds");
+      expect(job).not.toHaveProperty("durationSeconds");
+    }
+  });
+
   it("resumes a saved session without re-uploading received chunk indices", async () => {
     const queue = await queueModule();
     const file = videoFile(8 * 1024 * 1024 + 2);

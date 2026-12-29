@@ -93,6 +93,7 @@ export async function uploadNormalizedBoostVideo(
   file: File,
   authToken?: string | null,
   onProgress?: ProgressHandler,
+  durationSeconds?: number,
 ): Promise<string> {
   if (file.size < 1 || file.size > MAX_BOOST_VIDEO_BYTES) {
     throw new BoostVideoUploadError("UPLOAD_SIZE_INVALID", "Video size is invalid.");
@@ -112,6 +113,8 @@ export async function uploadNormalizedBoostVideo(
       totalBytes: file.size,
       contentType,
       purpose: "boost",
+      ...(typeof durationSeconds === "number" && Number.isFinite(durationSeconds) && durationSeconds > 0
+        ? { durationSeconds } : {}),
     }),
   });
   if (!initResponse.ok) {

@@ -76,6 +76,18 @@ jobs:
             artifacts/api-server/src/lib/expoPushDeliverySafety.test.cjs \
             artifacts/api-server/src/lib/wholesaleRefundRetry.test.cjs \
             artifacts/api-server/src/lib/restaurantReservationRefund.test.cjs
+      - name: Prepare FFmpeg fixtures for real video ingestion tests
+        run: |
+          set -euo pipefail
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          ffmpeg -hide_banner -version
+          ffmpeg -hide_banner -encoders | grep -F libx265
+          ffprobe -hide_banner -version
+          echo "FFMPEG_PATH=$(command -v ffmpeg)" >> "$GITHUB_ENV"
+          echo "FFPROBE_PATH=$(command -v ffprobe)" >> "$GITHUB_ENV"
       - name: API vitest regressions + smokes
         working-directory: artifacts/api-server
         run: |
@@ -91,6 +103,9 @@ jobs:
             src/tests/translationTimeout.test.ts \
             src/tests/listingCountryIsolation.test.ts \
             src/tests/listingMedia.test.ts \
+            src/tests/videoIngestion.test.ts \
+            src/tests/videoUploadQueue.test.ts \
+            src/tests/probeVideoDuration.test.ts \
             src/tests/marketplaceCountryEligibility.test.ts \
             src/tests/beautyRoutes.smoke.test.ts \
             src/tests/autoparts.smoke.test.ts \

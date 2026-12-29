@@ -40,6 +40,7 @@ export async function uploadListingProductVideo(
   localUri: string,
   opts: Auth & {
     contentType?: string;
+    durationSeconds?: number | null;
     onProgress?: (percent: number) => void;
     signal?: AbortSignal;
   },
@@ -68,6 +69,8 @@ export async function uploadListingProductVideo(
         ? "video/quicktime"
         : "video/mp4",
       purpose: "listing",
+      ...(typeof opts.durationSeconds === "number" && Number.isFinite(opts.durationSeconds) && opts.durationSeconds > 0
+        ? { durationSeconds: opts.durationSeconds } : {}),
     },
   });
 

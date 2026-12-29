@@ -78,6 +78,7 @@ export default function BoostVideoScreen({ productFirst = false }: { productFirs
   const [videoUri, setVideoUri] = useState<string | null>(
     resolveMediaUrl(params.videoUrl) || params.videoUrl || null,
   );
+  const [pickedVideoDuration, setPickedVideoDuration] = useState<{ uri: string; seconds: number } | null>(null);
   const [remoteVideoUrl, setRemoteVideoUrl] = useState<string | null>(
     params.videoUrl ? resolveMediaUrl(params.videoUrl) || params.videoUrl : null,
   );
@@ -228,6 +229,9 @@ export default function BoostVideoScreen({ productFirst = false }: { productFirs
         return;
       }
     }
+    setPickedVideoDuration(Number.isFinite(raw) && raw > 0
+      ? { uri: asset.uri, seconds: raw > 1000 ? raw / 1000 : raw }
+      : null);
     setVideoUri(asset.uri);
     setRemoteVideoUrl(null);
     if (!adTitle && mode === "video_only") setAdTitle(t("videoDraft_only"));
@@ -290,6 +294,7 @@ export default function BoostVideoScreen({ productFirst = false }: { productFirs
   };
 
   const clearVideo = () => {
+    setPickedVideoDuration(null);
     setVideoUri(null);
     setRemoteVideoUrl(null);
     setUploadPct(null);
@@ -318,7 +323,11 @@ export default function BoostVideoScreen({ productFirst = false }: { productFirs
     const init = await apiRequest<{ uploadId: string }>("/storage/uploads/chunk-init", {
       token,
       method: "POST",
-      body: { totalChunks, totalBytes, contentType, purpose: "boost" },
+      body: {
+        totalChunks, totalBytes, contentType, purpose: "boost",
+        ...(pickedVideoDuration && pickedVideoDuration.uri === videoUri
+          ? { durationSeconds: pickedVideoDuration.seconds } : {}),
+      },
     });
     const uploadId = init.uploadId;
     for (let index = 0; index < totalChunks; index += 1) {
@@ -786,6 +795,7 @@ export default function BoostVideoScreen({ productFirst = false }: { productFirs
                       if (m.id === mode) return;
                       setListingId(null);
                       setAdTitle("");
+                      setPickedVideoDuration(null);
                       setVideoUri(null);
                       setRemoteVideoUrl(null);
                       setMode(m.id);

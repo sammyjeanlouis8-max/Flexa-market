@@ -282,11 +282,12 @@ export function ListingEditor({
       return;
     }
     if (!asset?.uri) return;
-    // duration is seconds from the native picker on most platforms
+    let durationSeconds: number | null = null;
     {
       const { assetDurationSeconds, PRODUCT_VIDEO_MIN_SECONDS, PRODUCT_VIDEO_MAX_SECONDS } =
         await import("@/lib/mediaPicker");
       const sec = assetDurationSeconds(asset as any);
+      durationSeconds = sec;
       if (sec != null && sec < PRODUCT_VIDEO_MIN_SECONDS - 0.5) {
         Alert.alert(
           "Video too short",
@@ -308,6 +309,7 @@ export function ListingEditor({
       const url = await uploadListingProductVideo(asset.uri, {
         token,
         contentType: asset.mimeType || "video/mp4",
+        durationSeconds,
       });
       setVideoUrl(url);
     } catch (e) {

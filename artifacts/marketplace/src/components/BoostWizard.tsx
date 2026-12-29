@@ -238,13 +238,14 @@ export default function BoostWizard({ open, onClose }: Props) {
       v.src = url;
     });
 
-  const chunkedUpload = useCallback(async (file: File): Promise<string> => {
+  const chunkedUpload = useCallback(async (file: File, durationSeconds?: number): Promise<string> => {
     if (!user) {
       throw new BoostVideoUploadError("UPLOAD_AUTH_REQUIRED", "Sign in before uploading a video.");
     }
     return startVideoUpload(file, token, {
       ownerId: user.id,
       purpose: "boost",
+      durationSeconds,
       returnPath: typeof window !== "undefined" ? `${window.location.pathname}${window.location.search}` : undefined,
       onProgress: setUploadPercent,
     });
@@ -273,7 +274,7 @@ export default function BoostWizard({ open, onClose }: Props) {
       }
       // Every Boost video, regardless of file size or filename, goes through
       // server-side H.264/AAC normalization before the Wasabi URL is returned.
-      const objectPathResult = await chunkedUpload(file);
+      const objectPathResult = await chunkedUpload(file, secs);
       setVideoUrl(objectPathResult);
     } catch (err: any) {
       if (err?.message !== "abort") {

@@ -32,6 +32,7 @@ const PREFLIGHT_TESTS = [
   "phase3MigrationInventory.test.js",
   "phase3bWalletAddressesProfileStripe.test.js",
   "phase3cChatNotifications.test.js",
+  "beautyChatDeliveryRegression.test.js",
   "phase3aOrdersFavoritesNotifications.test.js",
   "phase3eKycSubscription.test.js",
   "seduireBeautyCategories.test.js",

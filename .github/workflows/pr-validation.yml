@@ -209,6 +209,36 @@ jobs:
           if [ "${{ steps.mkt_tsc.outcome }}" != "success" ]; then
             echo "::warning::Marketplace typecheck failed — baseline debt (duplicate i18n keys / lib dist). i18n key script remains."
           fi
+      - name: Nginx report-only CSP HTTP contract
+        run: |
+          set -euo pipefail
+          fixture="$(mktemp -d)"
+          name="flexa-csp-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          trap 'docker rm -f "$name" >/dev/null 2>&1 || true; rm -rf "$fixture"' EXIT
+          chmod 755 "$fixture"
+          printf '%s\n' '<!doctype html><title>Flexa CSP fixture</title>' > "$fixture/index.html"
+          mkdir -p "$fixture/assets" "$fixture/.well-known"
+          printf '%s\n' 'console.log("fixture");' > "$fixture/assets/app.js"
+          printf '%s\n' '{"applinks":{"apps":[],"details":[]}}' > "$fixture/.well-known/apple-app-site-association"
+          docker run --rm -d --name "$name" -p 127.0.0.1:18080:8080 \
+            -v "$PWD/artifacts/marketplace/nginx.seo.conf:/etc/nginx/conf.d/default.conf:ro" \
+            -v "$fixture:/usr/share/nginx/html:ro" nginx:1.27-alpine
+          docker exec "$name" nginx -t
+          base=http://127.0.0.1:18080
+          curl --retry 10 --retry-connrefused --retry-delay 1 -fsS "$base/" -o /dev/null
+          for route in / /listings/42 /categories/phones /restaurant/ /autoparts/ /beauty/ /services/ /wholesale/; do
+            headers="$(curl -fsS -D - -o /dev/null "$base$route" | tr -d '\r')"
+            test "$(printf '%s\n' "$headers" | grep -ic '^Content-Security-Policy-Report-Only:')" = 1
+            printf '%s\n' "$headers" | grep -i '^Content-Security-Policy-Report-Only:' | grep -F "object-src 'none'"
+            if printf '%s\n' "$headers" | grep -qi '^Content-Security-Policy:'; then exit 1; fi
+            printf '%s\n' "$headers" | grep -i '^Cache-Control:' | grep -F 'no-store'
+            echo "PASS $route: report-only CSP and existing HTML cache policy"
+          done
+          for route in /assets/app.js /.well-known/apple-app-site-association; do
+            headers="$(curl -fsS -D - -o /dev/null "$base$route" | tr -d '\r')"
+            if printf '%s\n' "$headers" | grep -qi '^Content-Security-Policy'; then exit 1; fi
+            echo "PASS $route: non-HTML response unchanged"
+          done
       - name: Admin i18n keys present
         run: |
           python3 <<'PY'

@@ -9,7 +9,7 @@ import { useMusicEnabled } from "@/lib/musicFeature";
  * Shared Flexa Control module list with real /api/admin/* reads & writes.
  */
 import { Feather } from "@expo/vector-icons";
-import { useRouter, useLocalSearchParams } from "expo-router";
+import { useRouter, useLocalSearchParams, useFocusEffect } from "expo-router";
 import { forceReviewCopy } from "@/lib/forceReviewCopy";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -35,6 +35,7 @@ import colors from "@/constants/colors";
 import { Blank, ControlSheet, Heading, SearchField, Segments, TileIcon, useControlUI } from "./ControlUI";
 import { ModuleMetric } from "./ModuleMetric";
 import { Avatar, Field, ListingRecord, MoneyRecord, Status } from "./ControlRecords";
+import { SupportFilters, SupportTicketCard } from "./SupportInbox";
 import { BarList, Person, PreviewRow, PrivateThumb, Thumb, TrendChart, usePhrase } from "./AdminPreview";
 import { adminPhrase, countryName, humanize } from "@/lib/adminPhrases";
 import { amountText } from "@/lib/controlDesign";
@@ -514,9 +515,7 @@ function ScopedActionList({
             break;
           }
           case "live-support": {
-            const res = await apiRequest<any>("/support/threads?all=1", { token }).catch(() =>
-              apiRequest<any>("/admin/chat/admins", { token }),
-            );
+            const res = await apiRequest<any>("/support/threads?all=1", { token });
             next = Array.isArray(res) ? res : res.threads ?? res.items ?? [];
             next = next.filter((thread: any) => !["closed", "resolved"].includes(String(thread.status || "").toLowerCase()));
             break;
@@ -835,6 +834,14 @@ function ScopedActionList({
     return () => { if(timer) clearInterval(timer); revision.current++; };
   }, [load, kind, slug]);
 
+  const supportList = kind === "support" || kind === "live-support";
+  const [supportFilter, setSupportFilter] = useState("all");
+  const focusedBefore = useRef(false);
+  useFocusEffect(useCallback(() => {
+    if (supportList && focusedBefore.current) void load("poll");
+    focusedBefore.current = true;
+  }, [supportList, load]));
+
   useEffect(() => {
     setImportHits([]);
     setImportNote(null);
@@ -856,11 +863,11 @@ function ScopedActionList({
     if (!listKinds.has(kind)) return items;
     if (focusId != null && kind !== "activity" && items.some((row) => Number(row.id) === focusId)) return items.filter((row) => Number(row.id) === focusId);
     const q = listQuery.trim().toLowerCase();
-    const matches=kind==="listings"&&filter!=="all"?items.filter(row=>row.moderationStatus===filter):
+    const matches=supportList&&supportFilter!=="all"?items.filter(row=>row.status===supportFilter):kind==="listings"&&filter!=="all"?items.filter(row=>row.moderationStatus===filter):
       (kind==="boosts"||kind==="promo-videos")&&filter!=="all"?items.filter(row=>String(row.status||row.reviewStatus)==filter):items;
     if(!q)return matches;
     return matches.filter((row) => JSON.stringify(row).toLowerCase().includes(q));
-  }, [items, kind, filter, listKinds, listQuery, focusId]);
+  }, [items, kind, filter, listKinds, listQuery, focusId, supportList, supportFilter]);
   const amounts=["orders","payments","stripe","refunds"].includes(kind);
   const pageSize = amounts?50:25;
   const visibleItems = useMemo(() => {
@@ -1151,6 +1158,7 @@ function ScopedActionList({
               </View>}
               {kind==="listings"&&<Segments choices={["all","pending","approved","rejected"]} value={filter} change={changeFilter}/>}
               {kind==="moderation"&&<Segments choices={["pending","approved","rejected"]} value={filter} change={changeFilter}/>}
+              {supportList && <SupportFilters rows={items} value={supportFilter} live={kind === "live-support"} change={(next) => { setSupportFilter(next); setListPage(1); }} />}
               {kind==="payments"&&<Segments choices={["all","pending","completed","refunded"]} value={filter} change={changeFilter}/>}
               <Text style={styles.meta}>
                 {filteredItems.length} · {ui.tr(moduleKey,title)}
@@ -1860,27 +1868,9 @@ function ScopedActionList({
               })
             : null}
 
-          {kind === "support" || kind === "live-support"
-            ? visibleItems.map((t) => (
-                <Pressable
-                  key={t.id}
-                  style={styles.row}
-                  onPress={() => router.push(`/admin/support/${t.id}` as any)}
-                >
-                  <Avatar name={t.userName || "?"} uri={t.userAvatar} />
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <Text style={[styles.rowTitle, { color: surface.text }]} numberOfLines={1}>{t.userName || `#${t.id}`}</Text>
-                    <Text style={{ color: surface.text, fontSize: 14, fontWeight: "600" }} numberOfLines={1}>{t.subject}</Text>
-                    {!!t.lastMessage && <Text style={styles.meta} numberOfLines={1}>{t.lastMessage}</Text>}
-                    <Text style={styles.meta}>{[t.ticketRef, t.lastMessageAt ? formatWhen(t.lastMessageAt) : null].filter(Boolean).join(" · ")}</Text>
-                  </View>
-                  <View style={{ alignItems: "flex-end", gap: 6 }}>
-                    {t.unreadByAdmin > 0 && <View style={styles.unread}><Text style={{ color: "#fff", fontSize: 11, fontWeight: "800" }}>{t.unreadByAdmin}</Text></View>}
-                    {!!t.status && <Status value={t.status} />}
-                  </View>
-                </Pressable>
-              ))
-            : null}
+          {supportList && visibleItems.map((thread) => (
+            <SupportTicketCard key={thread.id} row={thread} onPress={() => router.push(`/admin/support/${thread.id}` as any)} />
+          ))}
 
           {kind === "promo-videos"
             ? visibleItems.map((v, i) => {

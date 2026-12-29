@@ -208,6 +208,14 @@ const phrases: Record<string, [string, string, string]> = {
   "No messages yet.": ["Poko gen mesaj.", "Aucun message.", "Aún no hay mensajes."],
   "Write a reply…": ["Ekri yon repons…", "Écrire une réponse…", "Escribe una respuesta…"],
   Payments: ["Peman", "Paiements", "Pagos"],
+  Account: ["Kont", "Compte", "Cuenta"],
+  Subscription: ["Abònman", "Abonnement", "Suscripción"],
+  Abuse: ["Abi", "Abus", "Abuso"],
+  General: ["Jeneral", "Général", "General"],
+  Urgent: ["Ijan", "Urgent", "Urgente"],
+  "High priority": ["Priyorite wo", "Priorité haute", "Prioridad alta"],
+  Unassigned: ["Pa asiyen", "Non assigné", "Sin asignar"],
+  "Assigned to": ["Asiyen bay", "Assigné à", "Asignado a"],
   "Team member": ["Manm ekip", "Membre de l’équipe", "Miembro del equipo"],
 };
 

@@ -194,6 +194,8 @@ const labels: Record<string, [string, string, string, string]> = {
   degraded: ["Degraded", "Gen pwoblèm", "Dégradé", "Degradado"],
   overturned: ["Overturned", "Ranvèse", "Annulé", "Revocado"],
   upheld: ["Upheld", "Kenbe", "Maintenu", "Mantenido"],
+  in_progress: ["In progress", "An kou", "En cours", "En curso"],
+  waiting_customer: ["Awaiting customer", "Ap tann kliyan", "En attente du client", "Esperando al cliente"],
   grace_period: ["Grace period", "Peryòd gras", "Délai de grâce", "Periodo de gracia"],
 };
 export function controlLabel(lang: string, key: string, fallback = key) {

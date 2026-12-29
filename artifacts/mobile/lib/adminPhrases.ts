@@ -228,6 +228,8 @@ const phrases: Record<string, [string, string, string]> = {
   "Assigned area": ["Zòn asiyen", "Zone assignée", "Zona asignada"],
   "Sales total": ["Total vant", "Total des ventes", "Total de ventas"],
   "View activity": ["Wè aktivite", "Voir l’activité", "Ver actividad"],
+  "Identity verification": ["Verifikasyon idantite", "Vérification d’identité", "Verificación de identidad"],
+  Reason: ["Rezon", "Motif", "Motivo"],
   "Team member": ["Manm ekip", "Membre de l’équipe", "Miembro del equipo"],
 };
 

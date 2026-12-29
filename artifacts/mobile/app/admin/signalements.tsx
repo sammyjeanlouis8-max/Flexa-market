@@ -572,7 +572,7 @@ function ReportInbox() {
                         </Text>
                       </Pressable>
                     </View>
-                    <Pressable
+                    {(active.kind === "listing" || active.kind === "report") && <Pressable
                       testID="admin-signal-transfer"
                       style={[styles.btnTransfer, busy && { opacity: 0.6 }]}
                       disabled={busy}
@@ -581,7 +581,7 @@ function ReportInbox() {
                       <Text style={styles.btnTransferText}>
                         {tx(t, "admin_signal_transfer", "Transférer")}
                       </Text>
-                    </Pressable>
+                    </Pressable>}
                   </View>
                 ) : null}
               </>

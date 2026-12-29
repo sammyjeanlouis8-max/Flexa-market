@@ -692,6 +692,8 @@ router.get("/admin/delivery/applications", requireAdmin, async (req, res): Promi
 
   const conditions: any[] = [];
   if (status) conditions.push(eq(driverApplicationsTable.status, String(status)));
+  const country = typeof req.query.country === "string" ? req.query.country.trim() : "";
+  if (country && country !== "all") conditions.push(eq(driverApplicationsTable.country, country));
   conditions.push(...scopeConds);
 
   const apps = await db
@@ -4831,6 +4833,7 @@ router.get("/delivery/buyer/active", requireAuth, async (req, res): Promise<void
 // GET /api/admin/delivery/list — admin sees all deliveries
 router.get("/admin/delivery/list", requireAdmin, async (req, res): Promise<void> => {
   const reviewId = Number(req.query.reviewId);
+  const country = typeof req.query.country === "string" ? req.query.country.trim() : "";
   const deliveries = await db
     .select({
       id: deliveriesTable.id,
@@ -4852,7 +4855,7 @@ router.get("/admin/delivery/list", requireAdmin, async (req, res): Promise<void>
     })
     .from(deliveriesTable)
     .leftJoin(usersTable, eq(deliveriesTable.sellerId, usersTable.id))
-    .where(and(operationalScopeWhere(req.user, deliveriesTable.country, deliveriesTable.deliveryCity), Number.isSafeInteger(reviewId) && reviewId > 0 ? eq(deliveriesTable.id, reviewId) : undefined))
+    .where(and(operationalScopeWhere(req.user, deliveriesTable.country, deliveriesTable.deliveryCity), Number.isSafeInteger(reviewId) && reviewId > 0 ? eq(deliveriesTable.id, reviewId) : undefined, country && country !== "all" ? eq(deliveriesTable.country, country) : undefined))
     .orderBy(desc(deliveriesTable.createdAt))
     .limit(100);
 

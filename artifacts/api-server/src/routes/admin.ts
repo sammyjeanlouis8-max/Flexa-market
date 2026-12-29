@@ -1345,9 +1345,13 @@ router.get("/admin/users/:id", requireAdmin, async (req, res): Promise<void> => 
       ? (phoneFull || "Unavailable")
       : maskPhone(phoneFull);
 
+  const kycRow = await db.execute(sql`SELECT kyc_status, (kyc_document_url IS NOT NULL AND kyc_selfie_url IS NOT NULL) AS ready FROM users WHERE id = ${id}`);
+  const kyc = kycRow.rows[0] as { kyc_status?: string | null; ready?: boolean } | undefined;
   res.json({
     user: {
       ...formatControlUserListRow(user, { isOnline }),
+      kycStatus: kyc?.kyc_status ?? "not_submitted",
+      kycReady: kyc?.kyc_status === "pending" && !!kyc?.ready,
       displayId,
       email: emailFull,
       phone: phoneFull,
@@ -4934,7 +4938,9 @@ router.get("/admin/finance/export.csv", requireFinanceAdmin, async (req, res): P
 router.get("/admin/delivery/live", requireAdmin, async (req, res): Promise<void> => {
   const limit = Math.min(100, Math.max(1, parseInt(String(req.query.limit ?? "40"), 10) || 40));
   const activeStatuses = ["waiting", "driver_assigned", "accepted", "picked_up", "on_the_way", "in_transit", "arrived", "arriving", "buyer_absent"];
-  const scope = operationalScopeWhere(req.user, deliveriesTable.country, deliveriesTable.deliveryCity);
+  const liveCountry = typeof req.query.country === "string" ? req.query.country.trim() : "";
+  const assigned = operationalScopeWhere(req.user, deliveriesTable.country, deliveriesTable.deliveryCity);
+  const scope = liveCountry && liveCountry !== "all" ? and(assigned, eq(deliveriesTable.country, liveCountry)) : assigned;
   const rows = await db
     .select({
       id: deliveriesTable.id,

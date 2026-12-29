@@ -24,7 +24,7 @@ import {
 import { FlexaControlShell } from "@/components/admin/FlexaControlShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
-import { getApiBase } from "@/lib/api";
+import { apiRequest } from "@/lib/request";
 import {
   decideRestaurantApplication,
   decideRestaurantIdentity,
@@ -79,23 +79,10 @@ export default function AdminRestaurantDetailScreen() {
 
   async function openPrivateDoc(path: string | null | undefined) {
     if (!path || !token) return;
-    const url = path.startsWith("http") ? path : `${getApiBase().replace(/\/api\/?$/, "")}${path.startsWith("/") ? path : `/${path}`}`;
-    // Prefer absolute API path through getApiBase host.
-    const apiUrl = path.startsWith("/api/")
-      ? `${getApiBase().replace(/\/api$/, "")}${path}`
-      : url;
     try {
-      // Fetch with auth — follow redirect to signed URL without caching.
-      const res = await fetch(apiUrl, {
-        headers: { Authorization: `Bearer ${token}`, Accept: "*/*" },
-        redirect: "follow",
-      });
-      if (!res.ok) {
-        Alert.alert("Document", `Access denied (${res.status})`);
-        return;
-      }
-      const finalUrl = res.url;
-      await Linking.openURL(finalUrl);
+      const res = await apiRequest<{ url?: string }>(`${path.replace(/^\/api/, "")}&format=json`, { token });
+      if (!res?.url) throw new Error("Could not open document");
+      await Linking.openURL(res.url);
     } catch (e: any) {
       Alert.alert("Document", e?.message || "Could not open document");
     }
@@ -205,7 +192,7 @@ export default function AdminRestaurantDetailScreen() {
                 <Btn
                   label="Revoke approval"
                   danger
-                  disabled={busy}
+                  disabled={busy || r.identityStatus !== "verified"}
                   onPress={() =>
                     Alert.alert("Revoke identity?", undefined, [
                       { text: "Cancel", style: "cancel" },
@@ -269,7 +256,7 @@ export default function AdminRestaurantDetailScreen() {
                   <View style={styles.actions}>
                     <Btn
                       label="Hide"
-                      disabled={busy}
+                      disabled={busy || !m.available}
                       onPress={() =>
                         void run(() =>
                           moderateRestaurantMenuItem(
@@ -284,7 +271,7 @@ export default function AdminRestaurantDetailScreen() {
                     <Btn
                       label="Remove"
                       danger
-                      disabled={busy}
+                      disabled={busy || !!m.isDeleted}
                       onPress={() =>
                         Alert.alert("Remove menu item?", m.name, [
                           { text: "Cancel", style: "cancel" },
@@ -306,7 +293,7 @@ export default function AdminRestaurantDetailScreen() {
                     />
                     <Btn
                       label="Restore"
-                      disabled={busy}
+                      disabled={busy || !!m.available}
                       onPress={() =>
                         void run(() =>
                           moderateRestaurantMenuItem(
@@ -350,7 +337,7 @@ export default function AdminRestaurantDetailScreen() {
               <View style={styles.actions}>
                 <Btn
                   label="Approve application"
-                  disabled={busy}
+                  disabled={busy || ["approved", "published"].includes(r.status)}
                   onPress={() =>
                     Alert.alert("Approve?", r.name, [
                       { text: "Cancel", style: "cancel" },
@@ -371,7 +358,7 @@ export default function AdminRestaurantDetailScreen() {
                 <Btn
                   label={t("restaurant_adminSuspend") || "Suspend"}
                   danger
-                  disabled={busy}
+                  disabled={busy || r.status === "suspended"}
                   onPress={() =>
                     Alert.alert("Suspend?", r.name, [
                       { text: "Cancel", style: "cancel" },
@@ -392,7 +379,7 @@ export default function AdminRestaurantDetailScreen() {
                 />
                 <Btn
                   label={t("restaurant_adminReactivate") || "Reactivate"}
-                  disabled={busy}
+                  disabled={busy || r.status !== "suspended"}
                   onPress={() =>
                     void run(() =>
                       setRestaurantVisibilityAdmin(
@@ -405,7 +392,7 @@ export default function AdminRestaurantDetailScreen() {
                 />
                 <Btn
                   label={t("restaurant_adminHide") || "Hide"}
-                  disabled={busy}
+                  disabled={busy || !!r.temporarilyClosed}
                   onPress={() =>
                     void run(() =>
                       setRestaurantVisibilityAdmin(
@@ -418,7 +405,7 @@ export default function AdminRestaurantDetailScreen() {
                 />
                 <Btn
                   label="Restore visibility"
-                  disabled={busy}
+                  disabled={busy || !r.temporarilyClosed && r.status !== "closed"}
                   onPress={() =>
                     void run(() =>
                       setRestaurantVisibilityAdmin(
@@ -432,7 +419,7 @@ export default function AdminRestaurantDetailScreen() {
                 <Btn
                   label={t("restaurant_adminRemove") || "Remove restaurant"}
                   danger
-                  disabled={busy}
+                  disabled={busy || r.status === "closed"}
                   onPress={() =>
                     Alert.alert(
                       "Soft-remove restaurant?",

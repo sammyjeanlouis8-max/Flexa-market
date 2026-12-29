@@ -188,6 +188,7 @@ function ScopedActionList({
   const [userModeration, setUserModeration] = useState<{ id: number; name: string; action: "ban" | "restrict" } | null>(null);
   const [userModerationReason, setUserModerationReason] = useState("");
   const [userModerationDays, setUserModerationDays] = useState("7");
+  const canModerate = (u: any) => !u.isSuperAdmin && !u.isSystemAccount && u.id !== me?.id && (!u.isAdmin || isSuperAdmin);
   function openUserModeration(u: any, action: "ban" | "restrict") {
     setUserModerationReason("");
     setUserModerationDays("7");
@@ -323,7 +324,7 @@ function ScopedActionList({
             break;
           }
           case "operations": {
-            const res = await apiRequest<any>("/admin/stats", { token });
+            const res = await apiRequest<any>(join("/admin/stats"), { token });
             extraData = res;
             next = [
               { id: "users", label: "users", value: res?.totalUsers ?? 0, icon: "users", href: "/admin/users" },
@@ -799,7 +800,7 @@ function ScopedActionList({
             break;
           }
           case "delivery-live": {
-            const res = await apiRequest<any>("/admin/delivery/live?limit=50", { token });
+            const res = await apiRequest<any>(join("/admin/delivery/live?limit=50"), { token });
             extraData = res?.counts ?? null;
             next = Array.isArray(res?.deliveries) ? res.deliveries : [];
             break;
@@ -1460,9 +1461,13 @@ function ScopedActionList({
                     </View>
                   </PreviewRow>
                 </View>
-                {selected === u.id && <UserProfileSheet user={u} close={() => setSelected(null)}>
+                {selected === u.id && <UserProfileSheet user={u} close={() => setSelected(null)} canViewDocuments={isSuperAdmin}
+                  onVerification={isAdmin ? ({ action, reason }) => void runAction(`u-${u.id}`, `/admin/users/${u.id}/${action === "unverify" ? "unverify" : "verify"}`, {
+                    body: action === "reject" ? { decision: "reject", reason } : action === "unverify" ? { reason } : {},
+                    confirm: ask(action === "verify" ? "Verify" : action === "reject" ? "Reject" : "Unverify", u.name || u.email),
+                  }) : undefined}>
                   <AccountModerationStatus user={u} />
-                  <View style={styles.actions}>
+                  {canModerate(u) && <View style={styles.actions}>
                     {u.isBanned ? (
                       <ActionChip
                         label="Unban"
@@ -1482,22 +1487,12 @@ function ScopedActionList({
                         onPress={() => { setSelected(null); openUserModeration(u, "ban"); }}
                       />
                     )}
-                    <ActionChip
+                    {(!u.isBanned || u.isRestricted) && <ActionChip
                       label={u.isRestricted ? "Unrestrict" : "Restrict"}
                       disabled={busyId === `u-${u.id}`}
                       onPress={() => { if (u.isRestricted) { void runAction(`u-${u.id}`, `/admin/users/${u.id}/unrestrict`); return; } setSelected(null); openUserModeration(u, "restrict"); }}
-                    />
-                    <ActionChip
-                      label={u.isVerified ? "Unverify" : "Verify"}
-                      disabled={busyId === `u-${u.id}`}
-                      onPress={() =>
-                        void runAction(
-                          `u-${u.id}`,
-                          `/admin/users/${u.id}/${u.isVerified ? "unverify" : "verify"}`,
-                        )
-                      }
-                    />
-                  </View>
+                    />}
+                  </View>}
                   <ActionChip label="View activity" onPress={() => { setSelected(null); router.push(`/admin/activity?userId=${u.id}` as any); }} />
                 </UserProfileSheet>}
                 </React.Fragment>
@@ -1556,7 +1551,7 @@ function ScopedActionList({
                       }
                     />
                     </>}
-                    <ActionChip
+                    {l.status !== "removed" && <ActionChip
                       label={t("admin_listings_suspend") || "Suspend"}
                       tone="danger"
                       disabled={busyId === `l-sus-${l.id}`}
@@ -1567,8 +1562,8 @@ function ScopedActionList({
                           confirm: ask(t("admin_listings_suspend") || "Suspend", l.title || `#${l.id}`),
                         })
                       }
-                    />
-                    <ActionChip
+                    />}
+                    {l.status !== "removed" && <ActionChip
                       label={t("admin_listings_remove") || "Remove"}
                       tone="danger"
                       disabled={busyId === `l-${l.id}`}
@@ -1577,8 +1572,8 @@ function ScopedActionList({
                           confirm: ask(t("admin_listings_remove") || "Remove", l.title || `#${l.id}`),
                         })
                       }
-                    />
-                    {!l.isVideoOnly && <ActionChip
+                    />}
+                    {!l.isVideoOnly && l.status !== "removed" && l.status !== "hidden" && <ActionChip
                       label={t("admin_listings_open") || "Open"}
                       onPress={()=>{setSelected(null);router.push(`/listing/${l.id}`);}}
                     />}
@@ -3081,7 +3076,7 @@ function ScopedActionList({
               <PreviewRow media={<TileIcon name="message-square" />} title={ph("Compose SMS")} meta={extra?.total != null ? `${extra.total} ${ph("recipients")}` : null} />
               {extra?.twilioConfigured === false && <Text style={{ color: ui.amber, fontSize: 13 }}>{ph("SMS service is not configured.")}</Text>}
               <BroadcastSmsCompose
-                disabled={!isSuperAdmin}
+                disabled={!isSuperAdmin || extra?.twilioConfigured === false}
                 busy={busyId === "bsms"}
                 onSend={async (body) => {
                   setBusyId("bsms");
@@ -3387,8 +3382,8 @@ function RatesCompose({
   const value = Number(rate.replace(",", "."));
   return (
     <View style={{ gap: 8 }}>
-      <TextInput style={input} value={rate} onChangeText={setRate} placeholder="HTG → USD" placeholderTextColor={c.muted} keyboardType="decimal-pad" />
-      <ActionChip label={busy ? "Saving…" : "Save rate"} tone="ok" disabled={busy || !rate.trim() || !Number.isFinite(value) || value <= 0}
+      <TextInput style={input} value={rate} onChangeText={setRate} placeholder="HTG → USD (50–500)" placeholderTextColor={c.muted} keyboardType="decimal-pad" />
+      <ActionChip label={busy ? "Saving…" : "Save rate"} tone="ok" disabled={busy || !rate.trim() || !Number.isFinite(value) || value < 50 || value > 500}
         onPress={() => void onSave({ rateHtgToUsd: value })} />
     </View>
   );
@@ -3443,7 +3438,7 @@ function BroadcastSmsCompose({
   return (
     <View style={{ gap: 8 }}>
       <TextInput style={[input, { minHeight: 90, textAlignVertical: "top" }]} value={message} onChangeText={setMessage}
-        placeholder={ph("Message")} placeholderTextColor={c.muted} multiline editable={!disabled} />
+        placeholder={ph("Message")} placeholderTextColor={c.muted} multiline maxLength={1600} editable={!disabled} />
       <TextInput style={input} value={testPhone} onChangeText={setTestPhone} placeholder={ph("Test phone (optional)")} placeholderTextColor={c.muted}
         keyboardType="phone-pad" editable={!disabled} />
       <ActionChip

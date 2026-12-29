@@ -93,6 +93,7 @@ jobs:
             src/tests/listingMedia.test.ts \
             src/tests/marketplaceCountryEligibility.test.ts \
             src/tests/beautyRoutes.smoke.test.ts \
+            src/tests/businessTypeFallback.test.ts \
             src/tests/autoparts.smoke.test.ts \
             src/tests/adminSecurityP0.test.ts \
             src/tests/adminOperationalScope.test.ts \

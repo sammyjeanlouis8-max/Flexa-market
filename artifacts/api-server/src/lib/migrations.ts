@@ -2894,6 +2894,22 @@ export async function runStartupMigrations(): Promise<void> {
       WHERE type LIKE 'shipment_%' AND reference_id IS NOT NULL`,
   });
   migrations.push({
+    name: "seller_transfer_recoveries.create",
+    sql: `CREATE TABLE IF NOT EXISTS seller_transfer_recoveries (
+      recovery_key TEXT PRIMARY KEY,
+      transaction_id INTEGER NOT NULL REFERENCES transactions(id),
+      seller_id INTEGER NOT NULL REFERENCES users(id),
+      transfer_id TEXT NOT NULL, account_id TEXT NOT NULL,
+      original_cents INTEGER NOT NULL, target_cents INTEGER NOT NULL,
+      amount_cents INTEGER NOT NULL, recovered_cents INTEGER NOT NULL DEFAULT 0,
+      debt_cents INTEGER NOT NULL DEFAULT 0, reversal_id TEXT UNIQUE,
+      status TEXT NOT NULL DEFAULT 'pending', sources JSONB NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), completed_at TIMESTAMPTZ
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS seller_recovery_target_idx ON seller_transfer_recoveries(transfer_id, target_cents);
+    CREATE INDEX IF NOT EXISTS seller_recovery_order_idx ON seller_transfer_recoveries(transaction_id);`,
+  });
+  migrations.push({
     name: "settlement_recovery_reservations.create",
     sql: `CREATE TABLE IF NOT EXISTS settlement_recovery_reservations (
       id SERIAL PRIMARY KEY,

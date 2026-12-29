@@ -31,3 +31,26 @@ export const settlementRecoveryReservationsTable = pgTable("settlement_recovery_
 }));
 
 export type SettlementRecoveryReservation = typeof settlementRecoveryReservationsTable.$inferSelect;
+
+// One durable request per cumulative target. A pending request is resumed
+// before considering newer losses, including after a process crash.
+export const sellerTransferRecoveriesTable = pgTable("seller_transfer_recoveries", {
+  recoveryKey: text("recovery_key").primaryKey(),
+  transactionId: integer("transaction_id").notNull().references(() => transactionsTable.id),
+  sellerId: integer("seller_id").notNull().references(() => usersTable.id),
+  transferId: text("transfer_id").notNull(),
+  accountId: text("account_id").notNull(),
+  originalCents: integer("original_cents").notNull(),
+  targetCents: integer("target_cents").notNull(),
+  amountCents: integer("amount_cents").notNull(),
+  recoveredCents: integer("recovered_cents").notNull().default(0),
+  debtCents: integer("debt_cents").notNull().default(0),
+  reversalId: text("reversal_id").unique(),
+  status: text("status").notNull().default("pending"),
+  sources: jsonb("sources").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  completedAt: timestamp("completed_at", { withTimezone: true }),
+}, t => ({
+  target: uniqueIndex("seller_recovery_target_idx").on(t.transferId, t.targetCents),
+  order: index("seller_recovery_order_idx").on(t.transactionId),
+}));

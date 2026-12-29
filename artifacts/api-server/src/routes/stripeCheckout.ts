@@ -1,3 +1,4 @@
+import { purchaseShares } from "../lib/sellerTransferRecovery";
 import { checkDelivery, handoffFields } from "../lib/handoffPolicy";
 import { listingPaymentKey, resolveListingAttempt } from "../lib/listingPaymentKey";
 import { contactOnlyError, hasContactOnlyListing } from "../lib/contactOnlyCheckout";
@@ -1485,9 +1486,9 @@ async function handleDisputeCreated(dispute: Stripe.Dispute): Promise<void> {
       if (shouldDeferSettlementMutation(purchase.settlementStatus)) continue;
       await tx.update(transactionsTable).set({
         paymentStatus: "disputed",
-        settlementError: purchase.settlementStatus === "paid" || purchase.escrowReleased
+        settlementError: sql`COALESCE(settlement_error, ${purchase.settlementStatus === "paid" || purchase.escrowReleased
           ? "Post-payout dispute recorded; seller recovery/debt workflow required"
-          : "Stripe dispute opened; payout blocked",
+          : "Stripe dispute opened; payout blocked"})`,
       }).where(and(eq(transactionsTable.id, purchase.id), inArray(transactionsTable.paymentStatus, ["completed", "disputed"])));
     }
     if (userId && claimed.rows.length) {
@@ -1540,7 +1541,7 @@ async function handleDisputeCreated(dispute: Stripe.Dispute): Promise<void> {
   logger.warn({ disputeId: dispute.id, userId, amountUsd, chargeId }, "Stripe chargeback dispute created — financial recovery recorded, account review requested");
 }
 
-async function handleDisputeClosed(dispute: Stripe.Dispute): Promise<void> {
+export async function handleDisputeClosed(dispute: Stripe.Dispute): Promise<void> {
   const amountUsd = dispute.amount / 100;
   if (dispute.status !== "won" && dispute.status !== "lost") return;
   const won = dispute.status === "won";
@@ -1597,6 +1598,7 @@ async function handleDisputeClosed(dispute: Stripe.Dispute): Promise<void> {
           outstanding_debt_usd = ${won ? 0 : Number(cb.outstanding_debt_usd ?? 0)}
       WHERE stripe_dispute_id = ${dispute.id}
     `);
+    const losses = purchaseShares(purchases, dispute.amount);
     for (const purchase of purchases) {
       if (!won) {
         if (purchase.escrowReleased || purchase.settlementStatus === "paid" ||
@@ -1606,12 +1608,12 @@ async function handleDisputeClosed(dispute: Stripe.Dispute): Promise<void> {
             kind: "dispute",
             referenceId: dispute.id,
             reason: "Lost Stripe dispute requires verified seller recovery",
-            payload: { amountUsd, disputeStatus: "lost" },
+            payload: { amountCents: losses.get(purchase.id), currency: dispute.currency, disputeStatus: "lost" },
           });
         }
         await tx.update(transactionsTable).set({
           paymentStatus: "disputed",
-          settlementError: "Stripe dispute lost; manual seller recovery required",
+          settlementError: sql`CASE WHEN settlement_error IS NULL OR settlement_error = 'Stripe dispute opened; payout blocked' THEN 'Stripe dispute lost; seller recovery required' ELSE settlement_error END`,
         }).where(and(eq(transactionsTable.id, purchase.id), inArray(transactionsTable.paymentStatus, ["completed", "disputed"])));
         continue;
       }
@@ -1629,6 +1631,7 @@ async function handleDisputeClosed(dispute: Stripe.Dispute): Promise<void> {
       if (purchase.escrowReleased || purchase.stripeTransferId ||
           !["pending", "failed", "legacy_review"].includes(purchase.settlementStatus) ||
           purchase.paymentStatus !== "disputed" ||
+          (purchase.settlementError && purchase.settlementError !== "Stripe dispute opened; payout blocked") ||
           !["ready_to_ship", "shipped", "delivered"].includes(purchase.orderStatus) ||
           !["succeeded", "paid"].includes(purchase.stripeVerifiedStatus ?? "") ||
           purchase.stripeVerifiedAmountCents !== Math.round((purchase.buyerTotal ?? purchase.amount) * 100) ||

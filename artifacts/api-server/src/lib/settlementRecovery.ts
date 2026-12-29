@@ -1,8 +1,9 @@
+import { recoveryTarget, reverseSellerTransfer } from "./sellerTransferRecovery";
 import { and, asc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import {
   db,
   settlementRecoveryReservationsTable,
-  stripeRefundLedgerTable,
+  sellerTransferRecoveriesTable,
   transactionsTable,
   usersTable,
 } from "@workspace/db";
@@ -130,59 +131,85 @@ export async function recordSettlementRecoveryReservation(input: {
 }
 
 export async function applyDeferredRecoveryForSettlement(transactionId: number): Promise<void> {
-  await db.transaction(async recoveryTx => {
-    const [tx] = await recoveryTx.select().from(transactionsTable)
-      .where(eq(transactionsTable.id, transactionId)).for("update");
-    if (!tx?.escrowReleased) return;
-    const reservations = await recoveryTx.select().from(settlementRecoveryReservationsTable)
-      .where(and(
-        eq(settlementRecoveryReservationsTable.transactionId, transactionId),
-        eq(settlementRecoveryReservationsTable.status, "pending"),
-      ));
-    if (!reservations.length) return;
-
-    let paymentStatus: string | undefined;
-    let reason = "Post-payout recovery required";
-    const resolvedIds: number[] = [];
-    const successfulRefunds = await recoveryTx.select({ amountCents: stripeRefundLedgerTable.amountCents })
-      .from(stripeRefundLedgerTable)
-      .where(and(
-        eq(stripeRefundLedgerTable.transactionId, transactionId),
-        eq(stripeRefundLedgerTable.providerStatus, "succeeded"),
-      ));
-    const refundedCents = successfulRefunds.reduce((sum, refund) => sum + refund.amountCents, 0);
-    const totalCents = Math.round((tx.buyerTotal ?? tx.amount) * 100);
-    for (const reservation of reservations) {
-      if (reservation.kind === "dispute") {
-        paymentStatus = "disputed";
-        reason = "Post-payout dispute recorded; seller recovery/debt workflow required";
-        resolvedIds.push(reservation.id);
-        break;
+  // Commit the exact request before contacting Stripe. Hold the purchase
+  // lock again through execution so competing workers resume the same plan.
+  for (;;) {
+    const again = await db.transaction(async recoveryTx => {
+      const [order] = await recoveryTx.select().from(transactionsTable)
+        .where(eq(transactionsTable.id, transactionId)).for("update");
+      if (!order || (!order.escrowReleased && order.settlementStatus !== "paid")) return false;
+      const reservations = await recoveryTx.select().from(settlementRecoveryReservationsTable)
+        .where(eq(settlementRecoveryReservationsTable.transactionId, transactionId))
+        .orderBy(settlementRecoveryReservationsTable.id).for("update");
+      const eligible = reservations.filter(r => {
+        const p = r.payload as Record<string, unknown> | null;
+        return r.kind === "refund" ? p?.providerStatus === "succeeded"
+          : r.kind === "dispute" && p?.disputeStatus === "lost";
+      });
+      const ids = eligible.filter(r => r.status === "pending").map(r => r.id);
+      if (!ids.length) return false;
+      const total = Math.round((order.buyerTotal ?? (order.amount + (order.deliveryFeeUsd ?? 0) + (order.buyerFeeAmount ?? 0))) * 100);
+      let refunds = 0;
+      let disputes = 0;
+      for (const r of eligible) {
+        const p = r.payload as Record<string, unknown>;
+        const amount = Number(p.amountCents ?? Math.round(Number(p.amountUsd) * 100));
+        if (!Number.isSafeInteger(amount) || amount < 0 || String(p.currency ?? order.currency).toUpperCase() !== "USD") {
+          throw new Error("Invalid recovery source");
+        }
+        if (r.kind === "refund") refunds += amount;
+        else disputes += amount;
       }
-      if (reservation.kind === "refund") {
-        const payload = reservation.payload as Record<string, unknown> | null;
-        if (payload?.providerStatus !== "succeeded") continue;
-        paymentStatus = aggregateRefundPaymentStatus(totalCents, refundedCents);
-        reason = "Post-payout refund recorded; seller recovery/debt workflow required";
-        resolvedIds.push(reservation.id);
+      if (refunds && !disputes && order.paymentStatus !== "disputed") {
+        await recoveryTx.update(transactionsTable).set({
+          paymentStatus: aggregateRefundPaymentStatus(total, refunds),
+        }).where(eq(transactionsTable.id, transactionId));
       }
-    }
-    if (!resolvedIds.length) return;
-    await recoveryTx.update(transactionsTable).set({
-      ...(paymentStatus ? { paymentStatus } : {}),
-      settlementError: reason,
-    }).where(eq(transactionsTable.id, transactionId));
-    // Recording the payment status is not recovery of seller funds. Keep
-    // these reservations pending until the actual reversal or debt ledger
-    // has been reconciled. Otherwise the worker loses the outstanding claim.
-    await recoveryTx.update(settlementRecoveryReservationsTable).set({
-      status: "pending",
-      resolvedAt: null,
-    }).where(and(
-      inArray(settlementRecoveryReservationsTable.id, resolvedIds),
-      eq(settlementRecoveryReservationsTable.status, "pending"),
-    ));
-  });
+      if (!order.stripeTransferId || !order.sellerUserId || order.type !== "purchase" ||
+          order.currency.toUpperCase() !== "USD") return false;
+      const ledger = await recoveryTx.select().from(sellerTransferRecoveriesTable)
+        .where(eq(sellerTransferRecoveriesTable.transactionId, transactionId)).for("update");
+      const original = Math.round(sellerSettlementUsd(order) * 100);
+      const transferId = order.stripeTransferId;
+      const recovered = ledger.reduce((n, row) => n + row.recoveredCents, 0);
+      const booked = recovered + ledger.reduce((n, row) => n + row.debtCents, 0);
+      if (ledger.some(row => row.transferId !== transferId || row.originalCents !== original ||
+          row.sellerId !== order.sellerUserId)) throw new Error("Recovery ledger mismatch");
+      const pending = ledger.find(row => row.status === "pending");
+      if (pending) {
+        const reversalId = await reverseSellerTransfer(await getStripeClient(), {
+          orderId: transactionId, account: pending.accountId, transferId, original,
+          recovered, amount: pending.amountCents, key: pending.recoveryKey,
+        });
+        await recoveryTx.update(sellerTransferRecoveriesTable).set({
+          status: reversalId ? "reversed" : "seller_debt",
+          reversalId, completedAt: new Date(),
+          recoveredCents: reversalId ? pending.amountCents : 0,
+          debtCents: reversalId ? 0 : pending.amountCents,
+        }).where(eq(sellerTransferRecoveriesTable.recoveryKey, pending.recoveryKey));
+        return true;
+      }
+      const target = refunds + disputes ? recoveryTarget(original, refunds + disputes, total) : 0;
+      if (target < booked) throw new Error("Recovery source mismatch");
+      if (target > booked) {
+        const [seller] = await recoveryTx.select({ account: usersTable.stripeAccountId })
+          .from(usersTable).where(eq(usersTable.id, order.sellerUserId));
+        if (!seller?.account) throw new Error("Missing seller destination");
+        await recoveryTx.insert(sellerTransferRecoveriesTable).values({
+          recoveryKey: `seller-recovery-${transferId}-${target}`,
+          transactionId, sellerId: order.sellerUserId, transferId, accountId: seller.account,
+          originalCents: original, targetCents: target, amountCents: target - booked,
+          sources: eligible.map(r => ({ kind: r.kind, reference: r.referenceId, payload: r.payload })),
+        });
+        return true;
+      }
+      await recoveryTx.update(settlementRecoveryReservationsTable).set({
+        status: "resolved", resolvedAt: new Date(),
+      }).where(inArray(settlementRecoveryReservationsTable.id, ids));
+      return false;
+    });
+    if (!again) return;
+  }
 }
 
 async function reconcileOne(transactionId: number, staleBefore: Date): Promise<void> {
@@ -335,7 +362,10 @@ export async function reconcileStaleSettlementClaims(): Promise<number> {
     .innerJoin(transactionsTable, eq(transactionsTable.id, settlementRecoveryReservationsTable.transactionId))
     .where(and(
       eq(settlementRecoveryReservationsTable.status, "pending"),
-      eq(transactionsTable.escrowReleased, true),
+      or(eq(transactionsTable.escrowReleased, true), eq(transactionsTable.settlementStatus, "paid")),
+      sql`transactions.stripe_transfer_id IS NOT NULL AND (
+        (kind = 'refund' AND payload->>'providerStatus' = 'succeeded') OR
+        (kind = 'dispute' AND payload->>'disputeStatus' = 'lost'))`,
     ))
     .orderBy(asc(settlementRecoveryReservationsTable.transactionId))
     .limit(25);

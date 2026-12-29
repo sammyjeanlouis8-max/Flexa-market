@@ -1,4 +1,6 @@
-import { Heading } from "@/components/admin/ControlUI";
+import { Person, PreviewRow, Thumb } from "@/components/admin/AdminPreview";
+import { Status } from "@/components/admin/ControlRecords";
+import { humanize } from "@/lib/adminPhrases";
 import { Field } from "@/components/admin/ControlRecords";
 import { useControlUI } from "@/components/admin/ControlUI";
 import { useAdminControl } from "@/context/AdminControlContext";
@@ -121,10 +123,10 @@ export default function AdminRestaurantDetailScreen() {
           <Text style={styles.meta}>Restaurant not found</Text>
         ) : (
           <>
-            <Heading title={r.name} icon="shopping-bag"/>
-            <Text style={styles.meta}>
-              #{r.id} · {r.status} · ID {r.identityStatus} · {r.country}
-            </Text>
+            <PreviewRow media={<Thumb uri={r.logoUrl || r.coverUrl} size={72} icon="coffee" zoom />} title={r.name}
+              meta={`#${r.id} · ${r.country} · ID ${humanize(r.identityStatus)}`}>
+              {!!r.status && <Status value={r.status} />}
+            </PreviewRow>
             <View style={styles.actions}>
               <Btn
                 label={t("restaurant_previewAsCustomer") || "Preview (customer view)"}
@@ -146,7 +148,7 @@ export default function AdminRestaurantDetailScreen() {
             </Section>
 
             <Section title="2. Owner information">
-              <Line label="Name" value={owner?.name || "—"} />
+              {owner?.name ? <Person name={owner.name} avatar={owner.avatar} /> : <Line label="Name" value="—" />}
               <Line label="Email" value={owner?.email || "—"} />
               <Line label="Country" value={owner?.country || "—"} />
               <Line label="Market KYC" value={owner?.kycStatus || "—"} />
@@ -262,10 +264,8 @@ export default function AdminRestaurantDetailScreen() {
             <Section title="5. Menu and products">
               {(data?.menu || []).slice(0, 40).map((m: any) => (
                 <View key={m.id} style={styles.menuRow}>
-                  <Text style={styles.rowTitle}>
-                    {m.name} · {m.price} {m.currency}
-                    {m.isDeleted ? " · removed" : m.available ? "" : " · hidden"}
-                  </Text>
+                  <PreviewRow media={<Thumb uri={m.photos?.[0]} size={52} icon="coffee" />} title={m.name}
+                    meta={`${m.price} ${m.currency}${m.isDeleted ? " · removed" : m.available ? "" : " · hidden"}`} />
                   <View style={styles.actions}>
                     <Btn
                       label="Hide"
@@ -326,19 +326,23 @@ export default function AdminRestaurantDetailScreen() {
 
             <Section title="6. Reports">
               {(data?.reports || []).slice(0, 20).map((rep: any) => (
-                <Text key={rep.id} style={styles.meta}>
-                  #{rep.id} · {rep.reason} · {rep.status} · {rep.details?.slice?.(0, 80)}
-                </Text>
+                <View key={rep.id} style={{ gap: 4, paddingVertical: 6 }}>
+                  <Person name={rep.personName} avatar={rep.personAvatar} />
+                  <Text style={styles.meta}>#{rep.id} · {humanize(rep.reason)} · {humanize(rep.status)} · {rep.details?.slice?.(0, 80)}</Text>
+                </View>
               ))}
               {!data?.reports?.length ? <Text style={styles.meta}>No reports</Text> : null}
             </Section>
 
             <Section title="7. Moderation history">
               {(data?.moderationHistory || []).slice(0, 30).map((log: any) => (
-                <Text key={log.id} style={styles.meta}>
-                  {new Date(log.createdAt).toLocaleString()} · actor {log.actorId} · {log.action}
-                  {log.details ? ` — ${String(log.details).slice(0, 100)}` : ""}
-                </Text>
+                <View key={log.id} style={{ gap: 4, paddingVertical: 6 }}>
+                  <Person name={log.personName || `#${log.actorId}`} avatar={log.personAvatar} />
+                  <Text style={styles.meta}>
+                    {new Date(log.createdAt).toLocaleString()} · {humanize(log.action)}
+                    {log.details ? ` — ${String(log.details).slice(0, 100)}` : ""}
+                  </Text>
+                </View>
               ))}
             </Section>
 

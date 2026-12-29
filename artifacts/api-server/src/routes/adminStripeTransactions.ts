@@ -538,9 +538,9 @@ router.get("/admin/stripe-transactions", requireSuperAdmin, async (req, res): Pr
       .where(where);
     const rows = await db.select({
       tx: transactionsTable,
-      buyer: { id: usersTable.id, name: usersTable.name, email: usersTable.email },
-      seller: { id: sellerUsersTable.id, name: sellerUsersTable.name, email: sellerUsersTable.email },
-      listing: { id: listingsTable.id, title: listingsTable.title, status: listingsTable.status },
+      buyer: { id: usersTable.id, name: usersTable.name, email: usersTable.email, avatar: usersTable.avatar },
+      seller: { id: sellerUsersTable.id, name: sellerUsersTable.name, email: sellerUsersTable.email, avatar: sellerUsersTable.avatar },
+      listing: { id: listingsTable.id, title: listingsTable.title, status: listingsTable.status, image: sql<string | null>`${listingsTable.images}[1]` },
     })
       .from(transactionsTable)
       .leftJoin(usersTable, eq(transactionsTable.userId, usersTable.id))

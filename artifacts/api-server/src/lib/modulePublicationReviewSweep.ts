@@ -687,7 +687,7 @@ export async function listModuleCatalogItems(
       .limit(limit);
     for (const s of rows) {
       items.push({
-        module, entityKind: "item", entityTable: "beauty_services", entityId: s.id,
+        module, entityKind: "item", coverImage: s.imageUrl || s.imageUrls?.[0] || null, entityTable: "beauty_services", entityId: s.id,
         parentEntityId: s.businessId, ownerId: null, country: null, title: s.name,
         status: String((s as any).reviewStatus || s.status),
         reviewSubmittedAt: iso((s as any).reviewSubmittedAt),
@@ -707,7 +707,7 @@ export async function listModuleCatalogItems(
       .limit(limit);
     for (const s of rows) {
       items.push({
-        module, entityKind: "item", entityTable: "services_offerings", entityId: s.id,
+        module, entityKind: "item", coverImage: s.imageUrl || null, entityTable: "services_offerings", entityId: s.id,
         parentEntityId: s.businessId, ownerId: null, country: null, title: s.name,
         status: String((s as any).reviewStatus || s.status),
         reviewSubmittedAt: iso((s as any).reviewSubmittedAt),
@@ -728,7 +728,7 @@ export async function listModuleCatalogItems(
       .limit(limit);
     for (const d of dishes) {
       items.push({
-        module, entityKind: "item", entityTable: "restaurant_dish_models", entityId: d.id,
+        module, entityKind: "item", coverImage: d.photos?.[0] || null, entityTable: "restaurant_dish_models", entityId: d.id,
         parentEntityId: d.restaurantId, ownerId: null, country: null, title: d.name,
         status: String((d as any).reviewStatus || "unknown"),
         reviewSubmittedAt: iso((d as any).reviewSubmittedAt),
@@ -743,7 +743,7 @@ export async function listModuleCatalogItems(
       .limit(limit);
     for (const d of daily) {
       items.push({
-        module, entityKind: "item", entityTable: "restaurant_daily_menu_items", entityId: d.id,
+        module, entityKind: "item", coverImage: d.photos?.[0] || null, entityTable: "restaurant_daily_menu_items", entityId: d.id,
         parentEntityId: d.restaurantId, ownerId: null, country: null, title: d.name,
         status: String((d as any).reviewStatus || "unknown"),
         reviewSubmittedAt: iso((d as any).reviewSubmittedAt),
@@ -762,7 +762,7 @@ export async function listModuleCatalogItems(
       .limit(limit);
     for (const l of rows) {
       items.push({
-        module, entityKind: "item", entityTable: "autoparts_listings", entityId: l.id,
+        module, entityKind: "item", coverImage: l.photos?.[0] || null, entityTable: "autoparts_listings", entityId: l.id,
         parentEntityId: l.storeId, ownerId: null, country: l.country, title: l.title,
         status: String((l as any).reviewStatus || l.status),
         reviewSubmittedAt: iso((l as any).reviewSubmittedAt),
@@ -781,7 +781,7 @@ export async function listModuleCatalogItems(
       .limit(limit);
     for (const p of rows) {
       items.push({
-        module, entityKind: "item", entityTable: "wholesale_products", entityId: p.id,
+        module, entityKind: "item", coverImage: p.images?.[0] || null, entityTable: "wholesale_products", entityId: p.id,
         parentEntityId: p.warehouseId, ownerId: p.sellerId, country: p.country, title: p.title,
         status: String((p as any).reviewStatus || p.status),
         reviewSubmittedAt: iso((p as any).reviewSubmittedAt),

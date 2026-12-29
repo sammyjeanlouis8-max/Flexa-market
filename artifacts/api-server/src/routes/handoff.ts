@@ -141,19 +141,26 @@ router.get(
   run(async (req, res) => {
     const country = safe(req.query.country, 80);
     const list =
-      await db.execute(sql`select h.order_id,h.stage,h.claim,h.delivered_at,h.country,t.shipping_city from market_handoffs h join transactions t on t.id=h.order_id
+      await db.execute(sql`select h.order_id,h.stage,h.claim,h.delivered_at,h.country,t.shipping_city,t.listing_id,t.seller_user_id from market_handoffs h join transactions t on t.id=h.order_id
  where (${country}='' or country=${country}) and order_id<${Number(req.query.before) || 2147483647}
  order by order_id desc limit 50`);
-    res.json(
-      list.rows
-        .filter((r: Row) =>
-          listingInAdminScope(req.user!, {
-            country: String(r.country),
-            city: String(r.shipping_city ?? ""),
-          }),
-        )
-        .map(({ shipping_city, ...fields }: Row) => fields),
-    );
+    const visible = list.rows
+      .filter((r: Row) =>
+        listingInAdminScope(req.user!, {
+          country: String(r.country),
+          city: String(r.shipping_city ?? ""),
+        }),
+      );
+    const { listingPreviews, userPreviews } = await import("../lib/adminPreviews");
+    const listings = await listingPreviews(visible.map((r: Row) => Number(r.listing_id)));
+    const sellerOf = (r: Row) => Number(r.seller_user_id) || listings.get(Number(r.listing_id))?.sellerId;
+    const sellers = await userPreviews(visible.map(sellerOf));
+    res.json(visible.map(({ shipping_city, listing_id, seller_user_id, ...fields }: Row) => {
+      const listing = listings.get(Number(listing_id));
+      const seller = sellers.get(Number(seller_user_id) || listing?.sellerId || 0);
+      return { ...fields, listingTitle: listing?.title ?? null, listingImage: listing?.thumbnail ?? null,
+        sellerName: seller?.name ?? null, sellerAvatar: seller?.avatar ?? null };
+    }));
   }),
 );
 function read(admin: boolean) {

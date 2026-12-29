@@ -788,6 +788,8 @@ router.get("/services/admin/live-monitoring", requireAdminOrModerator, async (re
     .orderBy(desc(servicesSafetyAlertsTable.createdAt))
     .limit(100);
 
+  const { withCustomerPreviews } = await import("../lib/adminPreviews");
+  const withCustomers = await withCustomerPreviews(filtered);
   res.json({
     counts: {
       confirmed: counts?.confirmed ?? 0,
@@ -797,8 +799,10 @@ router.get("/services/admin/live-monitoring", requireAdminOrModerator, async (re
       disputed: counts?.disputed ?? 0,
       openAlerts: openAlerts?.c ?? 0,
     },
-    bookings: filtered.map((b) => ({
+    bookings: withCustomers.map((b) => ({
       id: b.id,
+      customerName: b.customerName,
+      customerAvatar: b.customerAvatar,
       bookingRef: b.bookingRef,
       status: b.status,
       serviceLocation: b.serviceLocation,

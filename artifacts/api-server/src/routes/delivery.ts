@@ -771,7 +771,7 @@ router.patch("/admin/delivery/applications/:id/approve", requireAdmin, async (re
   const appId = parseInt(String(req.params.id), 10);
   const adminId = req.userId!;
   const admin = req.user as any;
-  const { adminNote, vehicleType } = req.body;
+  const { adminNote, vehicleType } = req.body ?? {};
 
   const [app] = await db
     .select()
@@ -833,7 +833,8 @@ router.patch("/admin/delivery/applications/:id/reject", requireAdmin, async (req
   const appId = parseInt(String(req.params.id), 10);
   const adminId = req.userId!;
   const admin = req.user as any;
-  const { adminNote, allowEdit } = req.body;
+  const { allowEdit } = req.body ?? {};
+  const adminNote = req.body?.adminNote ?? req.body?.reason;
 
   const [app] = await db.select().from(driverApplicationsTable).where(eq(driverApplicationsTable.id, appId)).limit(1);
   if (!app) { res.status(404).json({ error: "Application not found" }); return; }
@@ -3676,6 +3677,11 @@ router.get("/admin/deliveries", requireAdmin, async (req, res): Promise<void> =>
       createdAt: deliveriesTable.createdAt,
       sellerName: sellerUsers.name,
       sellerAvatar: sellerUsers.avatar,
+      sellerId: deliveriesTable.sellerId,
+      buyerId: deliveriesTable.buyerId,
+      driverUserId: deliveriesTable.driverUserId,
+      listingId: deliveriesTable.listingId,
+      transactionId: deliveriesTable.transactionId,
       driverName: driverUsers.name,
       driverAvatar: driverUsers.avatar,
       pickupPhotoUrl: deliveriesTable.pickupPhotoUrl,
@@ -3688,7 +3694,8 @@ router.get("/admin/deliveries", requireAdmin, async (req, res): Promise<void> =>
     .orderBy(desc(deliveriesTable.createdAt))
     .limit(200);
 
-  res.json({ deliveries: await withForceReviewInfo(deliveries) });
+  const { withDeliveryPreviews } = await import("../lib/adminPreviews");
+  res.json({ deliveries: await withForceReviewInfo(await withDeliveryPreviews(deliveries)) });
 });
 
 // POST /api/admin/deliveries/:id/cancel — only Super Admin may force-cancel and refund
@@ -4835,6 +4842,11 @@ router.get("/admin/delivery/list", requireAdmin, async (req, res): Promise<void>
       currency: deliveriesTable.currency,
       createdAt: deliveriesTable.createdAt,
       sellerName: usersTable.name,
+      sellerId: deliveriesTable.sellerId,
+      buyerId: deliveriesTable.buyerId,
+      driverUserId: deliveriesTable.driverUserId,
+      listingId: deliveriesTable.listingId,
+      transactionId: deliveriesTable.transactionId,
       pickupPhotoUrl:  deliveriesTable.pickupPhotoUrl,
       dropoffPhotoUrl: deliveriesTable.dropoffPhotoUrl,
     })
@@ -4844,7 +4856,8 @@ router.get("/admin/delivery/list", requireAdmin, async (req, res): Promise<void>
     .orderBy(desc(deliveriesTable.createdAt))
     .limit(100);
 
-  res.json({ deliveries: await withForceReviewInfo(deliveries) });
+  const { withDeliveryPreviews } = await import("../lib/adminPreviews");
+  res.json({ deliveries: await withForceReviewInfo(await withDeliveryPreviews(deliveries)) });
 });
 
 // ─── Driver cancels an accepted delivery (before pickup) ───────────────────────

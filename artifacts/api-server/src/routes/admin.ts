@@ -77,6 +77,7 @@ import { isGeminiConfigured } from "../lib/geminiProvider";
 import { adminPermissions, adminSearchBuckets, ownActivityOnly, validSearchScope } from "../lib/adminAccessPolicy";
 import { aggregateCountryDistribution } from "../lib/adminCountryDistribution";
 import { adminVideoMedia } from "../lib/adminBoostVideo";
+import { listingPreviews, listingThumbnail, userPreviews, withDeliveryPreviews } from "../lib/adminPreviews";
 import { boostActivationLifecycle, isVideoOnlyBoostListing } from "../lib/boostCheckout";
 import { videoThumbnailPath } from "../lib/videoPoster";
 
@@ -1676,11 +1677,16 @@ router.get("/admin/users/:id/activity", requireAdmin, async (req, res): Promise<
     if (!seenDeliveries.has(d.id)) { seenDeliveries.add(d.id); activeDeliveries.push(d); }
   }
 
+  const previews = await listingPreviews([...listings.map((l) => l.id), ...purchases.map((t) => t.listingId), ...sales.map((t) => t.listingId)]);
+  const withListing = <T extends { listingId: number | null }>(t: T) => {
+    const listing = t.listingId ? previews.get(t.listingId) : undefined;
+    return { ...t, listingTitle: listing?.title ?? null, listingImage: listing?.thumbnail ?? null };
+  };
   res.json({
     user: formatUser(user),
-    listings,
-    purchases,
-    sales,
+    listings: listings.map((l) => ({ ...l, thumbnail: previews.get(l.id)?.thumbnail ?? null })),
+    purchases: purchases.map(withListing),
+    sales: sales.map(withListing),
     loginLogs: loginLogs.map(l => ({ ...l, ...parseUserAgent(l.userAgent) })),
     wallet: wallet[0] ?? null,
     activeDeliveries,
@@ -3066,6 +3072,7 @@ router.get("/admin/boosts", requireAdmin, async (req, res): Promise<void> => {
       isBoosted:     listingsTable.isBoosted,
       sellerId:      usersTable.id,
       sellerName:    usersTable.name,
+      sellerAvatar:  usersTable.avatar,
     })
     .from(boostsTable)
     .innerJoin(listingsTable, eq(boostsTable.listingId, listingsTable.id))
@@ -3804,7 +3811,10 @@ router.get("/admin/payments", requireRole("admin"), async (req, res): Promise<vo
       description: transactionsTable.description,
       createdAt: transactionsTable.createdAt,
       listingTitle: listingsTable.title,
+      listingImages: listingsTable.images,
+      sellerUserId: transactionsTable.sellerUserId,
       userName: usersTable.name,
+      userAvatar: usersTable.avatar,
       userEmail: usersTable.email,
       userIsBanned: usersTable.isBanned,
       userIsFlagged: usersTable.isFlagged,
@@ -3829,6 +3839,7 @@ router.get("/admin/payments", requireRole("admin"), async (req, res): Promise<vo
     .groupBy(transactionsTable.userId);
   const failuresMap = new Map(recentFailedByUser.map((r) => [r.userId, Number(r.n)]));
 
+  const sellers = await userPreviews(txs.map((t) => t.sellerUserId));
   const enriched = txs.map((t) => {
     const reasons: string[] = [];
     if (t.userIsBanned) reasons.push("User is banned");
@@ -3840,6 +3851,9 @@ router.get("/admin/payments", requireRole("admin"), async (req, res): Promise<vo
     // Normalized contract for frontend: nested user{} + status/isSuspicious aliases.
     return {
       ...t,
+      listingImages: undefined,
+      seller: t.sellerUserId ? sellers.get(t.sellerUserId) ?? null : null,
+      listingImage: t.listingImages ? listingThumbnail({ images: t.listingImages }) : null,
       stripeManaged: transactionLooksLikeStripe(t),
       stripePaymentIntentId: undefined,
       stripeCheckoutSessionId: undefined,
@@ -4353,12 +4367,12 @@ router.get("/admin/orders-overview", requireAdmin, async (req, res): Promise<voi
       t.driver_name, t.driver_phone, t.delivery_description, t.delivery_type,
       t.shipping_city, t.shipping_region, t.created_at, t.shipped_at,
       t.auto_release_at, t.escrow_released,
-      b.id   AS buyer_id,   b.name AS buyer_name,   b.phone AS buyer_phone,
-      s.id   AS seller_id,  s.name AS seller_name,
-      l.title AS listing_title,
+      b.id   AS buyer_id,   b.name AS buyer_name,   b.phone AS buyer_phone, b.avatar AS buyer_avatar,
+      s.id   AS seller_id,  s.name AS seller_name, s.avatar AS seller_avatar,
+      l.title AS listing_title, l.id AS listing_id, l.images[1] AS listing_image, t.currency,
       d.id   AS delivery_id, d.status AS delivery_status,
       d.verification_code,
-      du.name AS driver_user_name, du.phone AS driver_user_phone
+      du.name AS driver_user_name, du.phone AS driver_user_phone, du.avatar AS driver_user_avatar
     FROM transactions t
     LEFT JOIN users b  ON b.id  = t.user_id
     LEFT JOIN users s  ON s.id  = t.seller_user_id
@@ -4393,14 +4407,18 @@ router.get("/admin/orders-overview", requireAdmin, async (req, res): Promise<voi
     shippedAt: r.shipped_at,
     autoReleaseAt: r.auto_release_at,
     escrowReleased: r.escrow_released,
-    buyer:  r.buyer_id  ? { id: r.buyer_id,  name: r.buyer_name,  phone: r.buyer_phone }  : null,
-    seller: r.seller_id ? { id: r.seller_id, name: r.seller_name } : null,
+    buyer:  r.buyer_id  ? { id: r.buyer_id,  name: r.buyer_name,  phone: r.buyer_phone, avatar: r.buyer_avatar }  : null,
+    seller: r.seller_id ? { id: r.seller_id, name: r.seller_name, avatar: r.seller_avatar } : null,
     listingTitle: r.listing_title,
+    listingId: r.listing_id,
+    listingImage: r.listing_image ?? null,
+    currency: r.currency,
     delivery: r.delivery_id ? {
       id:               r.delivery_id,
       status:           r.delivery_status,
       verificationCode: getRole(admin) === "superadmin" ? r.verification_code : undefined,
       driverUserName:   r.driver_user_name,
+      driverUserAvatar: r.driver_user_avatar,
       driverUserPhone:  r.driver_user_phone,
     } : null,
   })));
@@ -4927,6 +4945,9 @@ router.get("/admin/delivery/live", requireAdmin, async (req, res): Promise<void>
       buyerId: deliveriesTable.buyerId,
       driverId: deliveriesTable.driverId,
       driverUserId: deliveriesTable.driverUserId,
+      sellerId: deliveriesTable.sellerId,
+      listingId: deliveriesTable.listingId,
+      transactionId: deliveriesTable.transactionId,
       totalAmount: deliveriesTable.totalAmount,
       currency: deliveriesTable.currency,
       acceptedAt: deliveriesTable.acceptedAt,
@@ -4959,7 +4980,7 @@ router.get("/admin/delivery/live", requireAdmin, async (req, res): Promise<void>
       inProgress: Number(inProgress?.count ?? 0),
       shown: rows.length,
     },
-    deliveries: await withForceReviewInfo(rows),
+    deliveries: await withForceReviewInfo(await withDeliveryPreviews(rows)),
   });
 });
 
@@ -5224,7 +5245,17 @@ router.get("/admin/global-search", requireRole("moderator"), async (req, res): P
     })),
   ].sort((a, b) => b.score - a.score);
 
-  res.json({ q, count: results.length, results, buckets });
+  const [people, products] = await Promise.all([
+    userPreviews(users.map((u) => u.id)),
+    listingPreviews([...listings.map((l) => l.id), ...orders.map((o) => o.listingId)]),
+  ]);
+  const withPreviews = results.map((hit) => ({
+    ...hit,
+    avatar: hit.bucket === "users" ? people.get(hit.id)?.avatar ?? null : null,
+    thumbnail: hit.bucket === "listings" ? products.get(hit.id)?.thumbnail ?? null
+      : hit.bucket === "orders" && hit.meta.listingId ? products.get(hit.meta.listingId)?.thumbnail ?? null : null,
+  }));
+  res.json({ q, count: results.length, results: withPreviews, buckets });
 });
 
 router.get("/admin/notifications/feed", requireRole("moderator"), async (req, res): Promise<void> => {

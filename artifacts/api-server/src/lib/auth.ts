@@ -6,7 +6,9 @@ if (!process.env.SESSION_SECRET) {
   throw new Error("SESSION_SECRET environment variable must be set — refusing to start without it.");
 }
 
-const JWT_SECRET = process.env.SESSION_SECRET;
+// Historical hashes must keep using the original SESSION_SECRET value.
+const LEGACY_PASSWORD_SECRET = process.env.SESSION_SECRET;
+const JWT_SECRET = process.env.FLEXA_JWT_SIGNING_SECRET || LEGACY_PASSWORD_SECRET;
 const BCRYPT_WORK_FACTOR = 12;
 
 /** Minimum length for new passwords (register, reset, change). Keep in sync with clients. */
@@ -50,7 +52,7 @@ function isSha256Hash(hash: string): boolean {
 }
 
 function sha256Hash(password: string): string {
-  return crypto.createHash("sha256").update(password + JWT_SECRET).digest("hex");
+  return crypto.createHash("sha256").update(password + LEGACY_PASSWORD_SECRET).digest("hex");
 }
 
 export function hashPassword(password: string): string {

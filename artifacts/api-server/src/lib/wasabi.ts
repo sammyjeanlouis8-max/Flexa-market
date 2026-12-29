@@ -248,6 +248,30 @@ export async function uploadMedia(
   return _upload(buffer, key, mime);
 }
 
+/** Stream a caller-spooled media file; do not allocate a full-file Buffer. */
+export async function uploadMediaStream(
+  stream: NodeJS.ReadableStream,
+  bytes: number,
+  rawMime: string,
+  keyPrefix?: string,
+): Promise<WasabiUploadResult> {
+  if (!Number.isSafeInteger(bytes) || bytes < 1) throw new Error("Invalid stream length");
+  if (!isConfigured()) throw new Error("Wasabi storage is not configured");
+  const mime = rawMime.split(";")[0].trim().toLowerCase();
+  const ext = AUDIO_MIME_MAP[mime] ?? IMAGE_MIME_MAP[mime] ?? mime.split("/")[1]?.replace(/[^a-z0-9]/g, "") ?? "bin";
+  const folder = keyPrefix ? keyPrefix.replace(/\/$/, "") : "uploads";
+  const key = `${folder}/${randomUUID()}.${ext}`;
+  await getClient().send(new PutObjectCommand({
+    Bucket: WASABI_BUCKET,
+    Key: key,
+    Body: stream as any,
+    ContentType: mime,
+    ContentLength: bytes,
+  }));
+  logger.info({ key, bytes }, "Wasabi streamed upload complete");
+  return { key, url: getPublicUrl(key) };
+}
+
 async function _upload(buffer: Buffer, key: string, contentType: string): Promise<WasabiUploadResult> {
   if (!isConfigured()) {
     throw new Error("Wasabi storage is not configured. Check WASABI_ACCESS_KEY, WASABI_SECRET_KEY, and WASABI_BUCKET_NAME.");

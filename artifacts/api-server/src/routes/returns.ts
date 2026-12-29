@@ -407,51 +407,61 @@ router.post("/admin/returns/:returnId/decide", requireAuth, requireAdmin, async 
 
       const refundMethod = isStripeOrder ? "stripe_card" : "wallet";
 
-      // The reservation above permits only an unreleased settlement. No seller
-      // proceeds have been paid by this path; a wallet debit would take unrelated
-      // funds. Post-release returns remain blocked for explicit recovery.
-      if (!isStripeOrder) {
-        // ── Atomic idempotent buyer credit (non-Stripe orders only) ──────────
-        // Same CTE pattern: ledger INSERT guards the wallet upsert.
-        // The INSERT…SELECT…FROM ins means the wallet row is only created/
-        // incremented when the ledger row was newly written this call.
-        await db.execute(
-          sql`WITH ins AS (
-                INSERT INTO wallet_transactions (user_id, type, amount_usd, payment_ref, status, note)
-                VALUES (${buyerId}, 'return_refund', ${refundAmount},
-                        ${"return-refund-" + returnId}, 'completed',
-                        ${"Ranbousman retou kòmand #" + ret.order_id})
-                ON CONFLICT (payment_ref) WHERE payment_ref IS NOT NULL DO NOTHING
-                RETURNING id
-              )
-              INSERT INTO promo_wallets (user_id, balance_usd)
-              SELECT ${buyerId}, ${refundAmount} FROM ins
-              ON CONFLICT (user_id) DO UPDATE
-                SET balance_usd = promo_wallets.balance_usd + EXCLUDED.balance_usd,
-                    updated_at  = NOW()`,
+      // Commit the wallet credit and both final states atomically. A failed write
+      // rolls back all local financial changes; provider calls stay outside the DB transaction.
+      await db.transaction(async q => {
+        // The reservation above permits only an unreleased settlement. No seller
+        // proceeds have been paid by this path; a wallet debit would take unrelated
+        // funds. Post-release returns remain blocked for explicit recovery.
+        if (!isStripeOrder) {
+          // ── Atomic idempotent buyer credit (non-Stripe orders only) ──────────
+          // Same CTE pattern: ledger INSERT guards the wallet upsert.
+          // The INSERT…SELECT…FROM ins means the wallet row is only created/
+          // incremented when the ledger row was newly written this call.
+          await q.execute(
+            sql`WITH ins AS (
+                  INSERT INTO wallet_transactions (user_id, type, amount_usd, payment_ref, status, note)
+                  VALUES (${buyerId}, 'return_refund', ${refundAmount},
+                          ${"return-refund-" + returnId}, 'completed',
+                          ${"Ranbousman retou kòmand #" + ret.order_id})
+                  ON CONFLICT (payment_ref) WHERE payment_ref IS NOT NULL DO NOTHING
+                  RETURNING id
+                )
+                INSERT INTO promo_wallets (user_id, balance_usd)
+                SELECT ${buyerId}, ${refundAmount} FROM ins
+                ON CONFLICT (user_id) DO UPDATE
+                  SET balance_usd = promo_wallets.balance_usd + EXCLUDED.balance_usd,
+                      updated_at  = NOW()`,
+          );
+        }
+
+        // ── Finalize: mark order + return as refunded ──────────────────────────
+        const [finalizedOrder] = await q.update(transactionsTable)
+          .set({
+            orderStatus: "return_refunded",
+            paymentStatus: "refunded",
+            settlementStatus: "refunded",
+            settlementError: null,
+          })
+          .where(and(
+            eq(transactionsTable.id, Number(ret.order_id)),
+            eq(transactionsTable.settlementStatus, "refund_processing"),
+            eq(transactionsTable.escrowReleased, false),
+          )).returning({ id: transactionsTable.id });
+        if (!finalizedOrder) throw new Error("Return settlement reservation lost; reconciliation required");
+
+        const finalizedReturn = await q.execute(
+          sql`UPDATE order_returns
+              SET status           = 'refunded',
+                  admin_note       = ${noteVal},
+                  admin_decided_at = NOW(),
+                  refunded_at      = NOW(),
+                  refund_method    = ${refundMethod},
+                  stripe_refund_id = ${stripeRefundId ?? null}
+              WHERE id = ${returnId} AND status = 'processing' RETURNING id`,
         );
-      }
-
-      // ── Finalize: mark order + return as refunded ──────────────────────────
-      await db.update(transactionsTable)
-        .set({
-          orderStatus: "return_refunded",
-          paymentStatus: "refunded",
-          settlementStatus: "refunded",
-          settlementError: null,
-        })
-        .where(eq(transactionsTable.id, Number(ret.order_id)));
-
-      await db.execute(
-        sql`UPDATE order_returns
-            SET status           = 'refunded',
-                admin_note       = ${noteVal},
-                admin_decided_at = NOW(),
-                refunded_at      = NOW(),
-                refund_method    = ${refundMethod},
-                stripe_refund_id = ${stripeRefundId ?? null}
-            WHERE id = ${returnId}`,
-      );
+        if (finalizedReturn.rows.length !== 1) throw new Error("Return reservation lost; reconciliation required");
+      });
 
       const pushBody = refundMethod === "stripe_card"
         ? `Ranbousman $${refundAmount.toFixed(2)} ap vini sou kat ou nan 5 jou ouvrab. Kòmand #${ret.order_id}.`

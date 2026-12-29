@@ -70,10 +70,32 @@ async function downloadImages(urls: string[]): Promise<GeminiImagePart[]> {
       if (!/^image\/(jpeg|png|webp|gif)$/i.test(mime)) {
         throw Object.assign(new Error(`unsupported image type ${mime}`), { code: "IMAGE_UNAVAILABLE" });
       }
-      const buf = Buffer.from(await res.arrayBuffer());
-      if (buf.length === 0 || buf.length > MAX_IMAGE_BYTES) {
-        throw Object.assign(new Error("image empty or too large"), { code: "IMAGE_UNAVAILABLE" });
+      const declaredLength = Number(res.headers.get("content-length"));
+      if (declaredLength > MAX_IMAGE_BYTES || !res.body) {
+        ctrl.abort();
+        throw Object.assign(new Error("image unavailable or too large"), { code: "IMAGE_UNAVAILABLE" });
       }
+      const reader = res.body.getReader();
+      const chunks: Buffer[] = [];
+      let total = 0;
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          total += value.byteLength;
+          if (total > MAX_IMAGE_BYTES) {
+            ctrl.abort();
+            throw Object.assign(new Error("image too large"), { code: "IMAGE_UNAVAILABLE" });
+          }
+          chunks.push(Buffer.from(value));
+        }
+      } finally {
+        reader.releaseLock();
+      }
+      if (total === 0) {
+        throw Object.assign(new Error("image empty"), { code: "IMAGE_UNAVAILABLE" });
+      }
+      const buf = Buffer.concat(chunks, total);
       out.push({ mimeType: mime, data: buf });
     } catch (err) {
       if ((err as { code?: string })?.code === "IMAGE_UNAVAILABLE") throw err;

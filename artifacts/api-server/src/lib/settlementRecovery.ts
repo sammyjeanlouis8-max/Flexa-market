@@ -176,10 +176,16 @@ export async function applyDeferredRecoveryForSettlement(transactionId: number):
       ...(paymentStatus ? { paymentStatus } : {}),
       settlementError: reason,
     }).where(eq(transactionsTable.id, transactionId));
+    // Recording the payment status is not recovery of seller funds. Keep
+    // these reservations pending until the actual reversal or debt ledger
+    // has been reconciled. Otherwise the worker loses the outstanding claim.
     await recoveryTx.update(settlementRecoveryReservationsTable).set({
-      status: "resolved",
-      resolvedAt: new Date(),
-    }).where(inArray(settlementRecoveryReservationsTable.id, resolvedIds));
+      status: "pending",
+      resolvedAt: null,
+    }).where(and(
+      inArray(settlementRecoveryReservationsTable.id, resolvedIds),
+      eq(settlementRecoveryReservationsTable.status, "pending"),
+    ));
   });
 }
 

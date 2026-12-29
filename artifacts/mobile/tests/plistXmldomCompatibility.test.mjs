@@ -20,7 +20,10 @@ for (const [prefix, name, expected] of versions) {
       const req = createRequire(join(modules, name, "package.json"));
       const pkg = JSON.parse(readFileSync(join(modules, "@xmldom/xmldom/package.json"), "utf8"));
       assert.equal(pkg.version, expected);
-      const consumer = req(name);
+      const module = req(name);
+      const consumer = name === "@expo/plist" ? module.default : module;
+      assert.equal(typeof consumer?.build, "function");
+      assert.equal(typeof consumer?.parse, "function");
       const fixture = { CFBundleIdentifier: "com.example.localqa", CFBundleVersion: "147", NSAppTransportSecurity: { NSAllowsArbitraryLoads: false }, UIBackgroundModes: ["remote-notification"] };
       assert.deepEqual(consumer.parse(consumer.build(fixture)), fixture);
     }

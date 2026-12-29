@@ -1,9 +1,11 @@
-name: Generate plist XML DOM lockfile (draft QA only)
+name: plist XML DOM dependency verification (QA only)
 on:
   pull_request:
     branches: [main]
     paths:
-      - '.github/workflows/plist-xmldom-lockfile-qa.yml'
+      - '.github/workflows/plist-xmldom-security-verification.yml'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
 permissions:
   contents: read
 jobs:
@@ -20,12 +22,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Generate candidate lock from registry
-        run: |
-          pnpm install --lockfile-only --ignore-scripts --no-frozen-lockfile
-          echo FLEXA_LOCK_DIFF_BEGIN
-          git diff --no-color -- pnpm-lock.yaml
-          echo FLEXA_LOCK_DIFF_END
       - name: Verify candidate lock with frozen install
         run: pnpm install --frozen-lockfile
       - name: Local round-trip through real plist consumers

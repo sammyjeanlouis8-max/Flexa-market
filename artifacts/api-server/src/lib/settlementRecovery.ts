@@ -130,47 +130,44 @@ export async function recordSettlementRecoveryReservation(input: {
 }
 
 export async function applyDeferredRecoveryForSettlement(transactionId: number): Promise<void> {
-  const reservations = await db.select().from(settlementRecoveryReservationsTable)
-    .where(and(
-      eq(settlementRecoveryReservationsTable.transactionId, transactionId),
-      eq(settlementRecoveryReservationsTable.status, "pending"),
-    ));
-  if (!reservations.length) return;
-  const [tx] = await db.select().from(transactionsTable).where(eq(transactionsTable.id, transactionId));
-  if (!tx || !tx.escrowReleased) return;
-
-  let paymentStatus: string | undefined;
-  let reason = "Post-payout recovery required";
-  const resolvedIds: number[] = [];
-  const successfulRefunds = await db.select({ amountCents: stripeRefundLedgerTable.amountCents })
-    .from(stripeRefundLedgerTable)
-    .where(and(
-      eq(stripeRefundLedgerTable.transactionId, transactionId),
-      eq(stripeRefundLedgerTable.providerStatus, "succeeded"),
-    ));
-  const refundedCents = successfulRefunds.reduce((sum, refund) => sum + refund.amountCents, 0);
-  const totalCents = Math.round((tx.buyerTotal ?? tx.amount) * 100);
-  for (const reservation of reservations) {
-    if (reservation.kind === "dispute") {
-      paymentStatus = "disputed";
-      reason = "Post-payout dispute recorded; seller recovery/debt workflow required";
-      resolvedIds.push(reservation.id);
-      break;
-    }
-    if (reservation.kind === "refund") {
-      const payload = reservation.payload as Record<string, unknown> | null;
-      if (payload?.providerStatus !== "succeeded") continue;
-      paymentStatus = aggregateRefundPaymentStatus(totalCents, refundedCents);
-      reason = "Post-payout refund recorded; seller recovery/debt workflow required";
-      resolvedIds.push(reservation.id);
-    }
-  }
-  if (!resolvedIds.length) return;
   await db.transaction(async recoveryTx => {
-    const [locked] = await recoveryTx.select().from(transactionsTable)
-      .where(eq(transactionsTable.id, transactionId))
-      .for("update");
-    if (!locked?.escrowReleased) return;
+    const [tx] = await recoveryTx.select().from(transactionsTable)
+      .where(eq(transactionsTable.id, transactionId)).for("update");
+    if (!tx?.escrowReleased) return;
+    const reservations = await recoveryTx.select().from(settlementRecoveryReservationsTable)
+      .where(and(
+        eq(settlementRecoveryReservationsTable.transactionId, transactionId),
+        eq(settlementRecoveryReservationsTable.status, "pending"),
+      ));
+    if (!reservations.length) return;
+
+    let paymentStatus: string | undefined;
+    let reason = "Post-payout recovery required";
+    const resolvedIds: number[] = [];
+    const successfulRefunds = await recoveryTx.select({ amountCents: stripeRefundLedgerTable.amountCents })
+      .from(stripeRefundLedgerTable)
+      .where(and(
+        eq(stripeRefundLedgerTable.transactionId, transactionId),
+        eq(stripeRefundLedgerTable.providerStatus, "succeeded"),
+      ));
+    const refundedCents = successfulRefunds.reduce((sum, refund) => sum + refund.amountCents, 0);
+    const totalCents = Math.round((tx.buyerTotal ?? tx.amount) * 100);
+    for (const reservation of reservations) {
+      if (reservation.kind === "dispute") {
+        paymentStatus = "disputed";
+        reason = "Post-payout dispute recorded; seller recovery/debt workflow required";
+        resolvedIds.push(reservation.id);
+        break;
+      }
+      if (reservation.kind === "refund") {
+        const payload = reservation.payload as Record<string, unknown> | null;
+        if (payload?.providerStatus !== "succeeded") continue;
+        paymentStatus = aggregateRefundPaymentStatus(totalCents, refundedCents);
+        reason = "Post-payout refund recorded; seller recovery/debt workflow required";
+        resolvedIds.push(reservation.id);
+      }
+    }
+    if (!resolvedIds.length) return;
     await recoveryTx.update(transactionsTable).set({
       ...(paymentStatus ? { paymentStatus } : {}),
       settlementError: reason,

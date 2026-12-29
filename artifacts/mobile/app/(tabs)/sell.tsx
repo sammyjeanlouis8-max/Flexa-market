@@ -346,6 +346,7 @@ export default function SellTab() {
       const url = await uploadListingProductVideo(asset.uri, {
         token,
         contentType: asset.mimeType || "video/mp4",
+        durationSeconds: durationSec,
         signal: abort.signal,
         onProgress: (p) => {
           if (mounted.current) setVideoProgress(p);

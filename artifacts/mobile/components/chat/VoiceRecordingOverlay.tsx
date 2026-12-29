@@ -1,134 +1,135 @@
-import { Feather } from "@expo/vector-icons";
-import React, { useEffect, useMemo, useRef } from "react";
-import { Animated, PanResponder, Pressable, StyleSheet, Text, View } from "react-native";
+import { Feather, Ionicons } from "@expo/vector-icons";
+import React, { useEffect, useRef } from "react";
+import { Animated, Easing, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { formatVoiceDuration } from "@/lib/voiceGesture";
 import { chatTheme as T } from "./chatTheme";
 
-/** Soft ceiling for recording progress UI when no hard max is enforced. */
-export const VOICE_RECORD_SOFT_MAX_MS = 120_000;
+export { VOICE_SLIDE_CANCEL_PX, VOICE_SLIDE_LOCK_PX } from "@/lib/voiceGesture";
+
+const nativeDriver = Platform.OS !== "web";
 
 type Props = {
   visible: boolean;
   durationMs: number;
   locked: boolean;
-  /** Live 0..1 levels from microphone metering (unused visually — kept for API compat). */
+  paused?: boolean;
+  /** Live 0..1 levels from microphone metering. */
   levels: number[];
   onCancel: () => void;
   onStop: () => void;
-  onLock: () => void;
-  onSlideCancelProgress?: (p: number) => void;
+  onSend?: () => void;
+  onLock?: () => void;
+  /** Horizontal finger travel while holding (0 or negative). */
+  dragX?: Animated.Value;
   bottomInset?: number;
+  slideLabel?: string;
 };
 
-function formatDuration(ms: number) {
-  const s = Math.max(0, Math.floor(ms / 1000));
-  const m = Math.floor(s / 60);
-  const r = s % 60;
-  return `${m}:${String(r).padStart(2, "0")}`;
+function Blink({ paused, children }: { paused?: boolean; children: React.ReactNode }) {
+  const opacity = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    if (paused) {
+      opacity.setValue(1);
+      return;
+    }
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(opacity, { toValue: 0.15, duration: 550, easing: Easing.inOut(Easing.ease), useNativeDriver: nativeDriver }),
+        Animated.timing(opacity, { toValue: 1, duration: 550, easing: Easing.inOut(Easing.ease), useNativeDriver: nativeDriver }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [opacity, paused]);
+  return <Animated.View style={{ opacity }}>{children}</Animated.View>;
 }
 
 /**
- * Recording chrome: trash | linear progress + timer | emerald stop
- * (no waveform bars).
+ * Hold: mic + timer + slide-to-cancel inside the composer row.
+ * Locked: live level on top; delete, pause/resume and send below.
  */
 export function VoiceRecordingOverlay({
   visible,
   durationMs,
   locked,
-  levels: _levels,
+  paused = false,
+  levels,
   onCancel,
   onStop,
-  onLock,
-  onSlideCancelProgress,
+  onSend,
+  dragX,
   bottomInset = 0,
+  slideLabel = "Slide to cancel",
 }: Props) {
-  const slideX = useRef(new Animated.Value(0)).current;
-  const frac = Math.max(0, Math.min(1, durationMs / VOICE_RECORD_SOFT_MAX_MS));
-
-  const pan = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => visible && !locked,
-        onMoveShouldSetPanResponder: (_, g) =>
-          visible && !locked && (Math.abs(g.dx) > 6 || Math.abs(g.dy) > 6),
-        onPanResponderMove: (_, g) => {
-          const dx = Math.min(0, g.dx);
-          slideX.setValue(dx);
-          onSlideCancelProgress?.(Math.min(1, Math.abs(dx) / 96));
-        },
-        onPanResponderRelease: (_, g) => {
-          if (g.dx < -90) {
-            onCancel();
-          } else if (g.dy < -70) {
-            onLock();
-          }
-          Animated.spring(slideX, { toValue: 0, useNativeDriver: true }).start();
-          onSlideCancelProgress?.(0);
-        },
-      }),
-    [visible, locked, onCancel, onLock, onSlideCancelProgress, slideX],
-  );
-
-  useEffect(() => {
-    if (!visible) slideX.setValue(0);
-  }, [visible, slideX]);
-
+  const fallbackX = useRef(new Animated.Value(0)).current;
+  const x = dragX ?? fallbackX;
   if (!visible) return null;
 
-  return (
-    <View
-      style={[styles.wrap, { paddingBottom: Math.max(bottomInset, 8) }]}
-      testID="chat-voice-recording"
-    >
-      <Animated.View style={[styles.pill, { transform: [{ translateX: slideX }] }]}>
-        <View style={styles.pillDot} />
-        <Text style={styles.pillText} numberOfLines={1}>
-          {locked ? "Recording… Locked" : "Recording… Slide to cancel ‹"}
+  if (!locked) {
+    const fade = x.interpolate({ inputRange: [-110, 0], outputRange: [0, 1], extrapolate: "clamp" });
+    return (
+      <View style={styles.holdWrap} testID="chat-voice-recording" pointerEvents="none">
+        <Blink>
+          <Ionicons name="mic" size={20} color={T.danger} />
+        </Blink>
+        <Text style={styles.holdTime} testID="chat-voice-duration">
+          {formatVoiceDuration(durationMs)}
         </Text>
-        {!locked ? (
-          <Pressable
-            testID="chat-voice-lock"
-            accessibilityRole="button"
-            accessibilityLabel="Lock recording for hands-free"
-            hitSlop={8}
-            onPress={onLock}
-            style={styles.lockBtn}
-          >
-            <Feather name="lock" size={14} color={T.emerald} />
-          </Pressable>
-        ) : (
-          <Feather name="lock" size={14} color={T.emerald} style={{ marginLeft: 4 }} />
-        )}
-      </Animated.View>
+        <View style={styles.holdClip}>
+          <Animated.View style={[styles.holdSlide, { opacity: fade, transform: [{ translateX: x }] }]}>
+            <Feather name="chevron-left" size={16} color={T.muted} />
+            <Text style={styles.holdSlideText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
+              {slideLabel}
+            </Text>
+          </Animated.View>
+        </View>
+      </View>
+    );
+  }
 
-      <View style={styles.bar} {...pan.panHandlers}>
+  const recent = levels.slice(-12);
+  const level = paused || !recent.length ? 0.06 : Math.max(0.08, recent[recent.length - 1]);
+
+  return (
+    <View style={[styles.wrap, { paddingBottom: Math.max(bottomInset, 8) }]} testID="chat-voice-recording">
+      <View style={styles.topRow}>
+        <Blink paused={paused}>
+          <Ionicons name="mic" size={18} color={paused ? T.muted : T.danger} />
+        </Blink>
+        <Text style={styles.holdTime} testID="chat-voice-duration">
+          {formatVoiceDuration(durationMs)}
+        </Text>
+        <View style={styles.progressTrack} testID="chat-voice-record-progress">
+          <View style={[styles.progressFill, { width: `${Math.round(level * 100)}%` }, paused && styles.progressPaused]} />
+        </View>
+      </View>
+      <View style={styles.bar}>
         <Pressable
-          hitSlop={3}
           testID="chat-voice-delete"
           accessibilityRole="button"
           accessibilityLabel="Delete recording"
-          style={styles.trashBtn}
+          style={styles.iconBtn}
           onPress={onCancel}
         >
-          <Feather name="trash-2" size={18} color={T.danger} />
+          <Feather name="trash-2" size={22} color={T.muted} />
         </Pressable>
-
-        <View style={styles.progressBlock}>
-          <View style={styles.progressTrack} testID="chat-voice-record-progress">
-            <View style={[styles.progressFill, { width: `${frac * 100}%` }]} />
-          </View>
-          <Text style={styles.time} testID="chat-voice-duration">
-            {formatDuration(durationMs)}
-          </Text>
-        </View>
-
         <Pressable
           testID="chat-voice-stop"
           accessibilityRole="button"
-          accessibilityLabel="Stop recording"
-          style={styles.stopBtn}
+          accessibilityLabel={paused ? "Resume recording" : "Pause recording"}
+          style={styles.iconBtn}
           onPress={onStop}
         >
-          <View style={styles.stopSquare} />
+          <Ionicons name={paused ? "mic" : "pause-circle-outline"} size={paused ? 24 : 30} color={T.danger} />
+        </Pressable>
+        <Pressable
+          testID="chat-voice-send"
+          accessibilityRole="button"
+          accessibilityLabel="Send voice message"
+          style={styles.sendBtn}
+          onPress={onSend ?? onStop}
+        >
+          <Ionicons name="send" size={19} color={T.white} style={styles.sendIcon} />
         </Pressable>
       </View>
     </View>
@@ -140,58 +141,37 @@ const styles = StyleSheet.create({
     backgroundColor: T.composerBg,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: T.line,
-    paddingHorizontal: 10,
-    paddingTop: 8,
-    gap: 8,
-  },
-  pill: {
-    alignSelf: "center",
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
     paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 18,
-    backgroundColor: T.emeraldSoft,
-    maxWidth: "92%",
+    paddingTop: 12,
+    gap: 10,
   },
-  pillDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: T.danger,
-  },
-  pillText: {
-    flexShrink: 1,
-    fontSize: 13,
-    fontWeight: "600",
-    color: T.ink,
-  },
-  lockBtn: { padding: 2 },
-  bar: {
+  holdWrap: {
+    flex: 1,
+    height: 54,
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
-    paddingBottom: 4,
+    gap: 8,
+    paddingLeft: 10,
+    overflow: "hidden",
   },
-  trashBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1.5,
-    borderColor: "#FECACA",
-    backgroundColor: "#FEF2F2",
+  holdTime: {
+    minWidth: 42,
+    fontVariant: ["tabular-nums"],
+    fontWeight: "500",
+    color: T.ink,
+    fontSize: 17,
   },
-  progressBlock: {
+  holdClip: { flex: 1, minWidth: 0, overflow: "hidden", marginRight: 12 },
+  holdSlide: {
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
-    minHeight: 42,
-    paddingHorizontal: 4,
+    justifyContent: "center",
+    gap: 2,
+    minWidth: 0,
   },
+  holdSlideText: { flexShrink: 1, fontSize: 15, color: T.muted },
+  topRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 6 },
   progressTrack: {
     flex: 1,
     height: 4,
@@ -199,30 +179,17 @@ const styles = StyleSheet.create({
     backgroundColor: T.emeraldTrack,
     overflow: "hidden",
   },
-  progressFill: {
-    height: "100%",
-    borderRadius: 2,
-    backgroundColor: T.emerald,
-  },
-  time: {
-    fontVariant: ["tabular-nums"],
-    fontWeight: "700",
-    color: T.emeraldDark,
-    minWidth: 36,
-    fontSize: 14,
-  },
-  stopBtn: {
+  progressFill: { height: "100%", borderRadius: 2, backgroundColor: T.emerald },
+  progressPaused: { opacity: 0.4 },
+  bar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  iconBtn: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center" },
+  sendBtn: {
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: T.emerald,
+    backgroundColor: T.orange,
     alignItems: "center",
     justifyContent: "center",
   },
-  stopSquare: {
-    width: 14,
-    height: 14,
-    borderRadius: 2,
-    backgroundColor: T.white,
-  },
+  sendIcon: { marginLeft: 2 },
 });

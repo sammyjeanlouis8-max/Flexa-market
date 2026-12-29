@@ -5,6 +5,7 @@ import {
   defaultCountryRow,
   isBusinessCategoryEnabled,
   isCountryPubliclyActive,
+  mergeCountryRow,
   normalizeRestaurantCountryCode,
 } from "../lib/restaurantCountryPolicy";
 
@@ -49,5 +50,15 @@ describe("restaurantCountryPolicy", () => {
     expect(assertCountryAllowsPublicOps(approved, { businessType: "traditional" }).ok).toBe(true);
     expect(assertCountryAllowsPublicOps(approved, { businessType: "food_truck" }).ok).toBe(false);
     expect(isBusinessCategoryEnabled(approved, "home_kitchen")).toBe(true);
+  });
+
+  it("limits home kitchens to Haiti without disabling restaurants in an approved country", () => {
+    const nonHaiti = {
+      ...defaultCountryRow("DO"), status: "approved" as const, enabled: true,
+      restaurantsEnabled: true, homeKitchensEnabled: true,
+    };
+    expect(isBusinessCategoryEnabled(nonHaiti, "traditional")).toBe(true);
+    expect(isBusinessCategoryEnabled(nonHaiti, "home_kitchen")).toBe(false);
+    expect(mergeCountryRow(nonHaiti).homeKitchensEnabled).toBe(false);
   });
 });

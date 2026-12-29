@@ -149,6 +149,10 @@ export async function sendMessage(
   return data as ChatMessage;
 }
 
+export async function markVoiceListened(conversationId: number, messageId: number, opts: AuthOpts): Promise<void> {
+  await authedFetch(`/conversations/${conversationId}/messages/${messageId}/listened`, { ...opts, method: "PATCH" });
+}
+
 export async function translateMessage(
   messageId: number,
   targetLanguage: string,

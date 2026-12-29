@@ -1,0 +1,76 @@
+name: Scoped remaining Expo toolchain security verification (QA only)
+on:
+  push:
+    branches:
+      - 'security/expo-toolchain-remaining-20261229'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      CI: '1'
+      EXPO_NO_TELEMETRY: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.24.0'
+      - name: Verify exact base
+        run: test "$(git rev-parse refs/remotes/origin/main)" = 'eff39c814bb2ab492c278b7a22459c8c3582fa32'
+      - name: Generate lock and record exact reviewable patch
+        id: lock
+        run: |
+          pnpm install --lockfile-only --ignore-scripts --no-frozen-lockfile
+          echo "FLEXA_LOCK_BLOB $(git hash-object pnpm-lock.yaml)"
+          echo FLEXA_LOCK_PATCH_START
+          git diff --no-color --unified=3 -- pnpm-lock.yaml
+          echo FLEXA_LOCK_PATCH_END
+      - name: Verify generated lock with frozen install
+        run: pnpm install --frozen-lockfile
+      - name: Actual glob, minimatch and tar consumers plus EAS profiles
+        run: node --test scripts/security/expo-toolchain-security.test.mjs
+      - name: Workspace declarations
+        run: pnpm run typecheck:libs
+      - name: Validate mobile TypeScript, preflight and exports
+        working-directory: artifacts/mobile
+        run: |
+          pnpm run typecheck
+          pnpm run release:check
+          pnpm exec expo config --type introspect --json > "$RUNNER_TEMP/toolchain-introspect.json"
+          node -e 'const c=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8"));if(!c.ios?.bundleIdentifier||!c.android?.package)process.exit(1)' "$RUNNER_TEMP/toolchain-introspect.json"
+          pnpm exec expo export --platform ios --output-dir "$RUNNER_TEMP/toolchain-ios"
+          pnpm exec expo export --platform android --output-dir "$RUNNER_TEMP/toolchain-android"
+      - name: Check that the generated lock is committed
+        if: always() && steps.lock.outcome == 'success'
+        run: git diff --exit-code -- pnpm-lock.yaml
+      - name: Full production dependency audit (hard gate)
+        if: always() && steps.lock.outcome == 'success'
+        run: |
+          set +e
+          pnpm audit --prod --json > "$RUNNER_TEMP/isolated-toolchain-audit.json"
+          status=$?
+          set -e
+          node - "$RUNNER_TEMP/isolated-toolchain-audit.json" <<'NODE'
+          const r=require(process.argv[2]);if(r.error||!r.metadata)process.exit(1);
+          console.log('ISOLATED TOTALS',JSON.stringify(r.metadata.vulnerabilities));
+          console.log('REMAINING TOOLCHAIN FAMILIES',JSON.stringify(Object.values(r.advisories||{}).filter(a=>['glob','minimatch','tar'].includes(a.module_name)).map(a=>({module:a.module_name,severity:a.severity,url:a.url,paths:(a.findings||[]).flatMap(f=>f.paths||[])}))));
+          NODE
+          exit "$status"
+      - name: Audit and lock evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: isolated-expo-toolchain
+          path: |
+            pnpm-lock.yaml
+            ${{ runner.temp }}/isolated-toolchain-audit.json
+          if-no-files-found: error
+          retention-days: 7

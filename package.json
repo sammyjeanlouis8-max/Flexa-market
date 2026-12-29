@@ -27,7 +27,18 @@
   },
   "pnpm": {
     "overrides": {
-      "lru-cache@^11": "11.4.0"
+      "lru-cache@^11": "11.4.0",
+      "@bacons/apple-targets>glob": "14.0.8",
+      "@expo/cli>glob": "14.0.8",
+      "@expo/config>glob": "14.0.8",
+      "@expo/config-plugins>glob": "14.0.8",
+      "@expo/fingerprint>glob": "14.0.8",
+      "@expo/metro-config>glob": "14.0.8",
+      "expo-updates>glob": "14.0.8",
+      "glob@14.0.8>minimatch": "11.0.10",
+      "@expo/cli>minimatch": "11.0.10",
+      "@expo/fingerprint>minimatch": "11.0.10",
+      "@expo/cli>tar": "8.2.3"
     }
   }
 }

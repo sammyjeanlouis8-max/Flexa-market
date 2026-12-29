@@ -1,0 +1,69 @@
+name: Generate Expo toolchain lockfile (draft QA only)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/expo-toolchain-lockfile-qa.yml'
+permissions:
+  contents: read
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Generate candidate lock from registry
+        run: |
+          pnpm install --lockfile-only --ignore-scripts --no-frozen-lockfile
+          echo FLEXA_LOCK_DIFF_BEGIN
+          git diff --no-color -- pnpm-lock.yaml
+          echo FLEXA_LOCK_DIFF_END
+      - name: Verify candidate lock with frozen install
+        run: pnpm install --frozen-lockfile
+      - name: Verify Expo config, iOS and Android JS bundles locally
+        working-directory: artifacts/mobile
+        env:
+          CI: '1'
+          EXPO_NO_TELEMETRY: '1'
+        run: |
+          pnpm exec expo config --type introspect --json > "$RUNNER_TEMP/flexa-introspect.json"
+          node -e 'const fs=require("node:fs"); const config=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); if(!config.ios?.bundleIdentifier || !config.android?.package) process.exit(1); console.log("Expo native config identifiers present")' "$RUNNER_TEMP/flexa-introspect.json"
+          pnpm exec expo export --platform ios --output-dir "$RUNNER_TEMP/flexa-ios-export"
+          pnpm exec expo export --platform android --output-dir "$RUNNER_TEMP/flexa-android-export"
+          pnpm run release:check
+      - name: Typecheck shared declarations and API
+        run: |
+          pnpm run typecheck:libs
+          pnpm --filter @workspace/api-server run typecheck
+      - name: Audit report
+        if: always()
+        shell: bash
+        run: |
+          set +e
+          pnpm audit --prod --json > "$RUNNER_TEMP/flexa-expo-toolchain-audit.json"
+          audit_status=$?
+          set -e
+          node - "$RUNNER_TEMP/flexa-expo-toolchain-audit.json" <<'NODE'
+          const fs = require('node:fs');
+          const report = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+          if (report.error || !report.metadata) process.exit(1);
+          console.log('AUDIT TOTALS', JSON.stringify(report.metadata.vulnerabilities));
+          console.log('TARGET ADVISORIES', JSON.stringify(Object.values(report.advisories || {}).filter(x => ["brace-expansion","node-forge","fast-uri","js-yaml","undici","postcss","nanoid","browserslist","baseline-browser-mapping","source-map-js"].includes(x.module_name)).map(x => ({module:x.module_name,severity:x.severity,url:x.url,paths:(x.findings || []).flatMap(f=>f.paths || [])}))));
+          NODE
+          exit "$audit_status"
+      - name: Preserve audit proof
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: expo-toolchain-security-audit
+          path: ${{ runner.temp }}/flexa-expo-toolchain-audit.json
+          if-no-files-found: error
+          retention-days: 7

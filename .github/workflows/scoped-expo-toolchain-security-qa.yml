@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
       CI: '1'
@@ -37,6 +37,8 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Actual glob, minimatch and tar consumers plus EAS profiles
         run: node --test scripts/security/expo-toolchain-security.test.mjs
+      - name: Actual Expo CLI tar8 npm extraction regression
+        run: node --test scripts/security/expo-cli-tar8-extract.test.mjs
       - name: Workspace declarations
         run: pnpm run typecheck:libs
       - name: Validate mobile TypeScript, preflight and exports

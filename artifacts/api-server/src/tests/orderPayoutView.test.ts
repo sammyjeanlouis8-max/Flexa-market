@@ -22,6 +22,14 @@ describe("order payout view for sellers", () => {
     expect(status({ orderStatus: "delivered" }, "dismissed")).toBe("protection");
     expect(status({ paymentStatus: "disputed", escrowReleased: true })).toBe("hold");
   });
+  it("suppresses stale dates and releases during financial review", () => {
+    for (const escrowReleased of [false, true]) {
+      const order = { ...base, orderStatus: "delivered", escrowReleased, settlementStatus: escrowReleased ? "paid" : "pending" };
+      expect(orderPayoutView(order, null, true)).toMatchObject({ status: "hold", estimatedReleaseAt: null });
+    }
+    expect(status({ escrowReleased: true, settlementStatus: "refund_processing" })).toBe("hold");
+    expect(status({ paymentStatus: "partially_refunded" })).toBe("hold");
+  });
   it("separates a Stripe balance from other releases", () => {
     expect(status({ escrowReleased: true, settlementMethod: "stripe_connect", settlementStatus: "paid" })).toBe("stripe_balance");
     expect(status({ escrowReleased: true, settlementMethod: "fm_wallet", settlementStatus: "paid" })).toBe("released");

@@ -685,7 +685,7 @@ export default function OrderDetailScreen() {
             </Pressable>
           ) : null}
 
-          {token ? <OrderAftercare order={order} token={token} onChanged={() => void load("refresh")} /> : null}
+          {token ? <OrderAftercare key={order.orderId} order={order} token={token} onChanged={() => void load("refresh")} /> : null}
 
           {canLeaveReview ? (
             <View style={styles.card} testID="order-leave-review">

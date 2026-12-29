@@ -1,6 +1,6 @@
 import { orderPayoutView } from "../lib/orderPayoutView";
 import { recordSellerSettlement } from "../lib/sellerSettlementLedger";
-import { hasSettlementHold, verifiedDeliveryWindow } from "../lib/settlementHold";
+import { financialHoldCondition, hasSettlementHold, verifiedDeliveryWindow } from "../lib/settlementHold";
 import { openSellerAlert } from "../lib/handoffJobs";
 import { contactOnlyError, hasContactOnlyListing } from "../lib/contactOnlyCheckout";
 import crypto from "node:crypto";
@@ -984,6 +984,12 @@ router.get("/orders/:id", requireAuth, async (req, res): Promise<void> => {
   const [handoffRow]=(await db.execute(sql`select claim from market_handoffs where order_id=${orderId}`)).rows as { claim: string | null }[];
   const hasHandoff=!!handoffRow;
 
+  let payout;
+  if (isSeller && tx.sellerUserId === req.userId && !isBuyer) {
+    const holds = await db.execute(sql`SELECT 1 WHERE ${financialHoldCondition(tx)}`);
+    payout = orderPayoutView(tx, handoffRow?.claim ?? null, holds.rows.length > 0);
+  }
+
   res.json({
     hasHandoff,
     orderId: tx.id,
@@ -1020,7 +1026,7 @@ router.get("/orders/:id", requireAuth, async (req, res): Promise<void> => {
     escrowReleasedAt: tx.escrowReleasedAt,
     autoReleaseAt: ["delivered", "completed"].includes(tx.orderStatus) ? tx.autoReleaseAt : null,
     // Seller only: status of the money, never a bank-deposit promise
-    payout: isSeller ? orderPayoutView(tx, handoffRow?.claim ?? null) : undefined,
+    payout,
     // Delivery type & buyer-proposed fee
     deliveryType: tx.deliveryType ?? "delivery",
     buyerProposedDeliveryFee: tx.buyerProposedDeliveryFee ?? null,

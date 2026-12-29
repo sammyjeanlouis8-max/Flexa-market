@@ -59,19 +59,7 @@ export async function hasSettlementHold(
   if (!window || window.releaseAt > new Date()) return true;
 
   const result = await q.execute(sql`
-    SELECT 1 WHERE EXISTS (
-      SELECT 1 FROM stripe_refund_ledger WHERE transaction_id = ${id}
-        AND provider_status IN ('succeeded','pending','processing','approval_required','reconciliation_required')
-    ) OR EXISTS (
-      SELECT 1 FROM settlement_recovery_reservations WHERE transaction_id = ${id}
-        AND status = 'pending' AND kind IN ('refund','dispute')
-    ) OR EXISTS (
-      SELECT 1 FROM chargebacks WHERE stripe_payment_intent_id = ${purchase.stripePaymentIntentId ?? null}
-        AND status IN ('open','lost')
-    ) OR EXISTS (
-      SELECT 1 FROM order_returns WHERE order_id = ${id}
-        AND status IN ('requested','seller_accepted','seller_rejected','buyer_shipped','processing')
-    ) OR (
+    SELECT 1 WHERE ${financialHoldCondition(purchase)} OR (
       (${deliveryMethod === "self_delivery"} OR EXISTS (
         SELECT 1 FROM market_handoffs WHERE order_id = ${id}
       )) AND NOT EXISTS (
@@ -83,4 +71,24 @@ export async function hasSettlementHold(
       )
     )`);
   return result.rows.length > 0;
+}
+
+
+// Share the financial blockers with the seller display without requiring that
+// the delivery protection period has already expired just to show an estimate.
+export function financialHoldCondition(purchase: Purchase) {
+  const { id } = purchase;
+  return sql`(EXISTS (
+      SELECT 1 FROM stripe_refund_ledger WHERE transaction_id = ${id}
+        AND provider_status IN ('succeeded','pending','processing','approval_required','reconciliation_required')
+    ) OR EXISTS (
+      SELECT 1 FROM settlement_recovery_reservations WHERE transaction_id = ${id}
+        AND status = 'pending' AND kind IN ('refund','dispute')
+    ) OR EXISTS (
+      SELECT 1 FROM chargebacks WHERE stripe_payment_intent_id = ${purchase.stripePaymentIntentId ?? null}
+        AND status IN ('open','lost')
+    ) OR EXISTS (
+      SELECT 1 FROM order_returns WHERE order_id = ${id}
+        AND status IN ('requested','seller_accepted','seller_rejected','buyer_shipped','processing')
+    ))`;
 }

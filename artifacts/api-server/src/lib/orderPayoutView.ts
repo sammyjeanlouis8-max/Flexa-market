@@ -26,7 +26,7 @@ const CLOSED = ["cancelled", "refunded", "returned", "return_refunded", "failed"
  * authorizes a release. A Stripe transfer is reported as a Stripe balance,
  * never as a bank deposit, and a date is only an estimate after delivery.
  */
-export function orderPayoutView(order: Order, handoffClaim: string | null) {
+export function orderPayoutView(order: Order, handoffClaim: string | null, financialHold = false) {
   let amountUsd: number | null = null;
   if (order.sellerEarnings != null && (order.currency ?? "").toUpperCase() === "USD") {
     try { amountUsd = sellerSettlementUsd(order); } catch { amountUsd = null; }
@@ -34,8 +34,9 @@ export function orderPayoutView(order: Order, handoffClaim: string | null) {
   const view = (status: OrderPayoutStatus, estimatedReleaseAt: Date | string | null = null) => ({ status, amountUsd, estimatedReleaseAt });
 
   if (CLOSED.includes(order.orderStatus ?? "") || CLOSED.includes(order.paymentStatus ?? "")) return view("closed");
-  if (isPayoutBlocked(order.orderStatus, order.paymentStatus) || (handoffClaim && handoffClaim !== "dismissed")) return view("hold");
+  if (financialHold || isPayoutBlocked(order.orderStatus, order.paymentStatus) || (handoffClaim && handoffClaim !== "dismissed")) return view("hold");
   if (order.paymentStatus !== "completed") return view("hold");
+  if (order.escrowReleased && order.settlementStatus !== "paid") return view("hold");
   if (order.escrowReleased) return view(order.settlementMethod === "stripe_connect" ? "stripe_balance" : "released");
   if (["processing", "manual_pending"].includes(order.settlementStatus ?? "")) return view("processing");
   if (order.settlementStatus === "failed" && order.settlementError?.startsWith("Stripe seller destination is not ready")) return view("setup_required");

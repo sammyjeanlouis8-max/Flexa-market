@@ -19,7 +19,10 @@ test("reports, appeals and applications are decided once", () => {
   assert.equal(canBeDecided({ status: "pending" }), true);
   for (const status of ["resolved", "dismissed", "reviewing", "decided"]) assert.equal(canBeDecided({ status }), false);
   assert.equal(applicationCanBeDecided({ status: "pending" }), true);
-  assert.equal(applicationCanBeDecided({ status: "approved" }), false);
+  for (const status of [undefined, "", "draft", "approved", "rejected", "unknown"]) {
+    assert.equal(applicationCanBeDecided({ status }), false);
+    assert.equal(canBeDecided({ status }), false);
+  }
 });
 test("driver applications show the real name and each document once", () => {
   const app = { id: 3, firstName: "Jean", lastName: "Louis", photoNationalId: "/a", photoIdSelfie: "/b", photoLicenseFront: "/c", photoFront: "" };

@@ -1,6 +1,6 @@
 import { useScreenText } from "@/hooks/useScreenText";
 import { useAdminDialogs } from "./AdminDialogs";
-import { boostStatus } from "@/lib/adminRows";
+import { applicationCanBeDecided, boostStatus } from "@/lib/adminRows";
 import {AdminHandoffs} from "@/components/Handoff";
 import { CatalogReviewButton } from "@/components/admin/CatalogReview";
 import { MediaReviewButton } from "@/components/admin/MediaReview";
@@ -2155,7 +2155,7 @@ function ScopedActionList({
                   ["Vehicle", app.photoVehicleFront], ["Vehicle", app.photoVehicleSide], ["Vehicle", app.photoVehicleBack], ["Plate", app.photoLicensePlate],
                 ] as [string, string | null][]).filter(([, uri]) => !!uri);
                 const open = selected === app.id;
-                const pending = isAdmin && ["submitted", "pending", "under_review"].includes(app.status);
+                const pending = isAdmin && applicationCanBeDecided(app);
                 return (
                 <View key={app.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
                   <PreviewRow media={<Avatar name={name} uri={app.userAvatar} size={48} />} title={name}

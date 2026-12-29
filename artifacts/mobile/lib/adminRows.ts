@@ -25,14 +25,14 @@ export function boostCanBeDecided(row: Row): boolean {
 
 /** Reports and appeals can only be decided once, while pending. */
 export function canBeDecided(row: Row): boolean {
-  return String(row?.status || "pending") === "pending";
+  return row?.status === "pending";
 }
 
 export function applicantName(row: Row): string {
   return [row?.firstName, row?.lastName].filter(Boolean).join(" ").trim() || row?.userName || row?.userEmail || `#${row?.id}`;
 }
 export function applicationCanBeDecided(row: Row): boolean {
-  return !["approved", "rejected"].includes(String(row?.status || ""));
+  return ["submitted", "pending", "under_review"].includes(row?.status);
 }
 
 const DOCUMENTS: [string, string[]][] = [

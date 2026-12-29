@@ -4,7 +4,7 @@
  * The server decides what is allowed. This screen never assumes a refund or a deposit happened.
  */
 import { useRouter } from "expo-router";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useScreenText } from "@/hooks/useScreenText";
 import {
@@ -42,8 +42,21 @@ export function OrderAftercare({ order, token, onChanged }: { order: OrderDetail
   const [busy, setBusy] = useState(false);
   const id = order.orderId;
 
+  const generation = useRef(0);
+  const running = useRef(false);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; generation.current++; };
+  }, []);
+
   const load = useCallback(async () => {
+    const current = ++generation.current;
+    setReady(false);
+    setCancellation(null);
+    setRet(null);
     const [c, r] = await Promise.allSettled([fetchCardCancellation(id, token), fetchOrderReturn(id, token)]);
+    if (!mounted.current || current !== generation.current) return;
     if (c.status === "fulfilled") setCancellation(c.value);
     if (r.status === "fulfilled") setRet(r.value);
     setReady(r.status === "fulfilled");
@@ -56,23 +69,27 @@ export function OrderAftercare({ order, token, onChanged }: { order: OrderDetail
   }, [load, order]);
 
   const run = async (work: () => Promise<unknown>, done?: string) => {
-    if (busy) return false;
+    if (running.current || !mounted.current) return false;
+    running.current = true;
     setBusy(true);
     try {
       await work();
+      if (!mounted.current) return false;
       await load();
+      if (!mounted.current) return false;
       onChanged();
       if (done) Alert.alert(done);
       return true;
     } catch (e) {
-      Alert.alert(tr("Error"), e instanceof Error ? e.message : tr("Try again"));
+      if (mounted.current) Alert.alert(tr("Error"), e instanceof Error ? e.message : tr("Try again"));
       return false;
     } finally {
-      setBusy(false);
+      running.current = false;
+      if (mounted.current) setBusy(false);
     }
   };
 
-  const showCancel = !!cancellation?.eligible && (cancellation.canRequest || !!cancellation.request);
+  const showCancel = !!cancellation?.eligible && ((order.isBuyer && cancellation.canRequest) || !!cancellation.request);
   const canReturn = ready && canRequestReturn(order, ret);
 
   return (

@@ -192,3 +192,23 @@ describe("BoostVideoOverlay in-frame controls contract", () => {
     expect(homeSrc.slice(featuredIdx)).not.toMatch(/VideoPromoSection/);
   });
 });
+
+
+describe("listing video reuse in web Boost flows", () => {
+  const here = dirname(fileURLToPath(import.meta.url));
+  for (const path of ["pages/Boost.tsx", "components/BoostWizard.tsx", "pages/booster/BoosterCreate.tsx"]) {
+    it("reuses the listing video with sound-capable preview: " + path, () => {
+      const src = readFileSync(join(here, "../../../marketplace/src", path), "utf8");
+      expect(src).toContain("listingVideoUrl");
+      expect(src).toContain("reuseListingVideo: true");
+      expect(src).toContain("autoPlay muted={false} controls");
+      expect(src).toContain("toPlayableProductVideoUrl");
+    });
+  }
+  it("sets the creative format along with the reused video", () => {
+    const route = readFileSync(join(here, "../routes/boost.ts"), "utf8");
+    expect(route).toContain('boostAdFormat: photo ? "image" : "video"');
+    expect(route).toContain("...creative");
+    expect(route).toContain("canonicalizeReusedListingBoostVideo(rawVideo, listing.listingVideoUrl)");
+  });
+});

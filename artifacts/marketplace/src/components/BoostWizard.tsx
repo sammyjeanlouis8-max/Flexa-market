@@ -462,6 +462,7 @@ export default function BoostWizard({ open, onClose }: Props) {
             paymentMethod: "wallet",
             videoUrl: campaignVideo,
             ...(existingListingVideo ? { reuseListingVideo: true } : {}),
+            ...(!campaignVideo && existingPhoto ? { reuseListingPhoto: true } : {}),
             audience: { country, state, audienceType: "advantage_plus", ageMin: 18, ageMax: 65, gender: "all", objective: "auto" },
             budget,
           }),

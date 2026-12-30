@@ -531,6 +531,7 @@ router.put("/users/:id", requireAuth, async (req, res): Promise<void> => {
 async function respondWithUserListings(req: any, res: any, id: number): Promise<void> {
   const isOwner = req.userId === id;
   const isAdmin = req.user?.isAdmin || req.user?.isSuperAdmin;
+  if (req.query?.includeListingVideo === "1") res.set("Cache-Control", "private, no-store");
   const conditions = [eq(listingsTable.sellerId, id)];
   conditions.push(listingHasUsableImageSql());
   if (req.userId && req.userId !== id) {

@@ -22,6 +22,11 @@ test("purchase step previews a product photo or a playable promotional video", (
   assert.match(src, /boost-configure-video/);
   assert.match(src, /boost-configure-photo/);
   assert.match(src, /listingThumb/);
+  assert.match(src, /includeListingVideo: true/);
+  assert.match(src, /listingVideo \|\| await uploadLocalVideo\(\)/);
+  assert.match(src, /reuseListingVideo: true/);
+  assert.match(src, /playPreview = previewFocused && appActive/);
+  assert.match(purchaseBlock, /shouldPlay=\{playPreview\}/);
 });
 
 test("purchase preview labels exist in every boost language", () => {

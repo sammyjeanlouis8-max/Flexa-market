@@ -429,6 +429,10 @@ router.post("/booster/campaigns", requireAuth, requireNotRestricted, requireCard
       if (!imageUrl) { res.status(409).json({ error: "An available product with an approved photo is required." }); return; }
     }
     if (reuseListingVideo) {
+      if (listing.country !== audience.country || listing.status !== "available" ||
+          listing.moderationStatus !== "approved" || listing.lifecycleStatus !== "published") {
+        res.status(409).json({ error: "Only approved, published products in your country can be boosted." }); return;
+      }
       videoUrl = canonicalizeReusedListingBoostVideo(videoUrlRaw, listing.listingVideoUrl);
       if (!videoUrl) {
         res.status(409).json({ error: "The existing product video is unavailable or has changed." }); return;

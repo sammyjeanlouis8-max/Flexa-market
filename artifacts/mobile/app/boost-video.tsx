@@ -14,6 +14,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   ActionSheetIOS,
   ActivityIndicator,
+  AppState,
   Alert,
   Platform,
   Pressable,
@@ -106,6 +107,17 @@ export default function BoostVideoScreen({ productFirst = false }: { productFirs
   const [configurePreviewSize, setConfigurePreviewSize] = useState({ width: 0, height: 0 });
   const [purchasePreviewSize, setPurchasePreviewSize] = useState({ width: 0, height: 0 });
   const scrollRef = useRef<ScrollView>(null);
+  const [previewFocused, setPreviewFocused] = useState(false);
+  const [appActive, setAppActive] = useState(AppState.currentState === "active");
+  useFocusEffect(useCallback(() => {
+    setPreviewFocused(true);
+    return () => setPreviewFocused(false);
+  }, []));
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", state => setAppActive(state === "active"));
+    return () => subscription.remove();
+  }, []);
+  const playPreview = previewFocused && appActive;
   useFocusEffect(useCallback(() => {
     let live = true;
     setPending(null);
@@ -588,7 +600,7 @@ export default function BoostVideoScreen({ productFirst = false }: { productFirs
                     videoStyle={purchasePreviewSize.width ? purchasePreviewSize : styles.reviewVideo}
                     source={{ uri: previewVideo }}
                     resizeMode={ResizeMode.COVER}
-                    shouldPlay={true}
+                    shouldPlay={playPreview}
                     isLooping
                     useNativeControls
                     usePoster={false}
@@ -705,7 +717,7 @@ export default function BoostVideoScreen({ productFirst = false }: { productFirs
                 posterStyle={configurePreviewSize.width ? configurePreviewSize : styles.previewVideo}
                 source={{ uri: previewVideo }}
                 resizeMode={ResizeMode.CONTAIN}
-                shouldPlay={true}
+                shouldPlay={playPreview}
                 isLooping
                 useNativeControls
                 posterSource={previewPhoto ? { uri: previewPhoto } : undefined}

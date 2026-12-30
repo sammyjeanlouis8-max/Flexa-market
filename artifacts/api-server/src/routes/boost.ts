@@ -439,6 +439,9 @@ router.post("/listings/:id/boost/initiate", requireAuth, requireNotRestricted, r
   const rawVideo = req.body?.videoUrl;
   let videoUrl: string | null = null;
   if (req.body?.reuseListingVideo === true) {
+    if (listing.isBoosted && listing.boostExpiresAt && listing.boostExpiresAt > new Date()) {
+      res.status(409).json({ error: "A campaign is already running for this product." }); return;
+    }
     videoUrl = typeof rawVideo === "string" ? canonicalizeReusedListingBoostVideo(rawVideo, listing.listingVideoUrl) : null;
     if (!videoUrl) { res.status(409).json({ error: "The existing product video is unavailable or has changed." }); return; }
   } else if (typeof rawVideo === "string") {
@@ -451,8 +454,15 @@ router.post("/listings/:id/boost/initiate", requireAuth, requireNotRestricted, r
       }
     }
   }
+  const reuseListingPhoto = req.body?.reuseListingPhoto === true;
+  const photo = reuseListingPhoto && !videoUrl && paymentMethod === "wallet"
+    ? productBoostPhoto(listing, req.userId!, audience.country) : null;
+  if (reuseListingPhoto && !photo) {
+    res.status(409).json({ error: "An available product with an approved photo is required." }); return;
+  }
+  const creative = { boostVideoUrl: videoUrl, boostImageUrl: photo, boostAdFormat: photo ? "image" : "video" };
   if (paymentMethod !== "wallet") await db.update(listingsTable)
-    .set({ boostVideoUrl: videoUrl })
+    .set(creative)
     .where(eq(listingsTable.id, listingId));
   await enqueueBoostVideo(req.userId!, listingId, videoUrl);
 
@@ -479,6 +489,7 @@ router.post("/listings/:id/boost/initiate", requireAuth, requireNotRestricted, r
     audienceGender: audience.gender ?? "all",
     objective: audience.objective ?? "auto",
     videoUrl,
+    adFormat: creative.boostAdFormat,
     paymentMethod,
     paymentStatus: "pending",
     expiresAt,
@@ -533,7 +544,7 @@ router.post("/listings/:id/boost/initiate", requireAuth, requireNotRestricted, r
         });
         await tx.update(listingsTable).set({
           isBoosted: true,
-          boostVideoUrl: videoUrl,
+          ...creative,
           boostStartAt: new Date(),
           boostExpiresAt: expiresAt,
           ...activatedAudience,

@@ -18,7 +18,7 @@ const TOKEN_TTL_MS = 15 * 60 * 1000;
 const consumedJtis = new Map<string, number>();
 
 function signingSecret(): string {
-  const secret = process.env.SESSION_SECRET;
+  const secret = process.env.FLEXA_UPLOAD_TOKEN_SECRET || process.env.SESSION_SECRET;
   if (!secret) {
     throw new Error("SESSION_SECRET is required for upload proxy tokens");
   }

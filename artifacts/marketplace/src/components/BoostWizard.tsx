@@ -1,3 +1,5 @@
+import { AdaptiveVideoPlayer } from "@/components/media/AdaptiveVideoPlayer";
+import { toPlayableProductVideoUrl } from "@/lib/boostedDealVideo";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation } from "wouter";
@@ -24,7 +26,7 @@ import {
 type Step = "type" | "select" | "newForm" | "videoOnly" | "audience" | "uploadVideo" | "confirm" | "success";
 type BoostType = "existing" | "new" | "video_only";
 
-interface UserListing { id: number; title: string; price: number; images: string[]; }
+interface UserListing { id: number; title: string; price: number; images: string[]; listingVideoUrl?: string | null; }
 interface Category { id: number; name: string; }
 interface Props { open: boolean; onClose: () => void; }
 
@@ -113,6 +115,11 @@ export default function BoostWizard({ open, onClose }: Props) {
     return null;
   });
   const [videoObjectUrl, setVideoObjectUrl] = useState<string | null>(null);
+  const existingListingVideo = boostType === "existing" ? selectedListing?.listingVideoUrl?.trim() || null : null;
+  const campaignVideo = existingListingVideo || videoUrl;
+  const existingVideoPreview = toPlayableProductVideoUrl(existingListingVideo);
+  const existingPhoto = boostType === "existing" ? selectedListing?.images?.[0] || null : null;
+  const hasCreative = Boolean(campaignVideo || existingPhoto);
   const [videoUploading, setVideoUploading] = useState(false);
   const [uploadPercent, setUploadPercent] = useState(0);
   const [videoUploadError, setVideoUploadError] = useState<string | null>(null);
@@ -202,7 +209,7 @@ export default function BoostWizard({ open, onClose }: Props) {
   useEffect(() => {
     if (step !== "select" || !user?.id || listings.length > 0) return;
     setListingsLoading(true);
-    fetch(`/api/users/${user.id}/listings`, {
+    fetch(`/api/users/${user.id}/listings?includeListingVideo=1`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     })
       .then(r => r.json())
@@ -405,7 +412,7 @@ export default function BoostWizard({ open, onClose }: Props) {
 
   // Confirm & Boost (wallet debit — same backend as iOS / mobile web)
   const handleConfirm = async () => {
-    if (!videoUrl) {
+    if (!hasCreative) {
       toast({ title: t("boostWizard.errorVideoRequired"), variant: "destructive" }); return;
     }
     const country = audienceCountry || user?.country || "Haiti";
@@ -453,7 +460,8 @@ export default function BoostWizard({ open, onClose }: Props) {
           body: JSON.stringify({
             plan: "7day",
             paymentMethod: "wallet",
-            videoUrl,
+            videoUrl: campaignVideo,
+            ...(existingListingVideo ? { reuseListingVideo: true } : {}),
             audience: { country, state, audienceType: "advantage_plus", ageMin: 18, ageMax: 65, gender: "all", objective: "auto" },
             budget,
           }),
@@ -778,7 +786,14 @@ export default function BoostWizard({ open, onClose }: Props) {
                     <button
                       key={l.id}
                       type="button"
-                      onClick={() => { setSelectedListing(l); setStep("uploadVideo"); }}
+                      onClick={() => {
+                        if (videoUploading) return;
+                        if (selectedListing?.id !== l.id) {
+                          if (videoObjectUrl) URL.revokeObjectURL(videoObjectUrl);
+                          setVideoObjectUrl(null); setVideoUrl(null); setVideoUploadError(null);
+                        }
+                        setSelectedListing(l); setStep("uploadVideo");
+                      }}
                       className={cn(
                         "rounded-xl border text-left overflow-hidden transition-all shadow-sm hover:shadow-md",
                         selectedListing?.id === l.id
@@ -1207,7 +1222,9 @@ export default function BoostWizard({ open, onClose }: Props) {
                 <p className="text-sm font-semibold text-foreground">{t("boostWizard.step3Title")}</p>
                 <p className="text-xs text-muted-foreground mt-0.5">{t("boostWizard.step3Help")}</p>
               </div>
-              {VideoUploadBlock}
+              {existingVideoPreview ? (
+                <AdaptiveVideoPlayer src={existingVideoPreview} poster={existingPhoto} autoPlay muted={false} controls maxHeight={420} />
+              ) : VideoUploadBlock}
               {/* Product preview chip */}
               {(selectedListing || createdListingId) && (
                 <div className="flex items-center gap-3 rounded-xl border border-border bg-muted/30 p-3">
@@ -1280,11 +1297,13 @@ export default function BoostWizard({ open, onClose }: Props) {
           {step === "confirm" && (
             <div className="p-5 space-y-4">
               <p className="text-sm font-semibold text-foreground">{t("boostWizard.confirmTitle")}</p>
-              {videoObjectUrl && (
+              {existingVideoPreview ? (
+                <AdaptiveVideoPlayer src={existingVideoPreview} poster={existingPhoto} autoPlay muted={false} controls maxHeight={420} />
+              ) : videoObjectUrl ? (
                 <div className="rounded-xl overflow-hidden bg-black aspect-video">
-                  <video src={videoObjectUrl} className="w-full h-full object-contain" controls muted playsInline />
+                  <video src={videoObjectUrl} className="w-full h-full object-contain" controls playsInline autoPlay />
                 </div>
-              )}
+              ) : existingPhoto ? <img src={toStorageUrl(existingPhoto)} alt="" className="w-full max-h-72 object-contain" /> : null}
 
               {/* Flexible budget presets */}
               <div className="rounded-xl border border-border bg-muted/30 px-4 py-3.5 space-y-3">
@@ -1447,13 +1466,13 @@ export default function BoostWizard({ open, onClose }: Props) {
               <Button
                 className="w-full h-11 font-bold"
                 onClick={() => {
-                  if (!videoUrl) {
+                  if (!hasCreative) {
                     toast({ title: t("boostWizard.errorVideoRequired"), variant: "destructive" });
                     return;
                   }
                   setStep(step === "videoOnly" ? "audience" : "confirm");
                 }}
-                disabled={videoUploading || !videoUrl}
+                disabled={videoUploading || !hasCreative}
               >
                 {videoUploading
                   ? <Loader2 className="h-4 w-4 animate-spin" />

@@ -497,7 +497,7 @@ export default function Sell() {
 
   const validateFile = (file: File): string | null => {
     if (!file.type.startsWith("image/")) return validationMessages.photoUnsupported;
-    if (file.size > 10 * 1024 * 1024) return "Each image must be under 10MB.";
+    if (file.size > 10 * 1024 * 1024) return t("messages.fileTooLarge", { size: 10 });
     return null;
   };
 
@@ -558,17 +558,17 @@ export default function Sell() {
 
   const handleFiles = async (files: FileList | File[]) => {
     setUploadErrorMessage(null);
-    const fileArray = Array.from(files);
     const currentCount = uploadedImages.length;
-    const remaining = MAX_IMAGES - currentCount;
-    const toUpload = fileArray.slice(0, remaining);
-    let uploadedAny = false;
+    let uploadedCount = 0;
 
-    for (let i = 0; i < toUpload.length; i++) {
-      const file = toUpload[i];
+    for (const file of Array.from(files)) {
+      const slotIndex = currentCount + uploadedCount;
+      if (slotIndex >= MAX_IMAGES) break;
       const err = validateFile(file);
-      if (err) { toast({ title: "Invalid file", description: err, variant: "destructive" }); continue; }
-      const slotIndex = currentCount + i;
+      if (err) {
+        toast({ title: t("sell.uploadFailedTitle"), description: err, variant: "destructive" });
+        continue;
+      }
       setUploadingSlot(slotIndex);
       setUploadingSource("gallery");
       try {
@@ -588,9 +588,9 @@ export default function Sell() {
         };
         setUploadedImages(prev => prev.length < MAX_IMAGES ? [...prev, newImage] : prev);
         setUploadErrorMessage(null);
-        uploadedAny = true;
+        uploadedCount += 1;
       } catch (error) {
-        const message = error instanceof Error ? error.message : "Could not upload the image.";
+        const message = error instanceof Error ? error.message : t("sell.uploadFailedDescription");
         setUploadErrorMessage(message);
         toast({ title: t("sell.uploadFailedTitle"), description: message, variant: "destructive" });
       } finally {
@@ -599,8 +599,8 @@ export default function Sell() {
       }
     }
     // Start assist analysis automatically after upload — seller can keep editing.
-    if (uploadedAny) {
-      void runProductAssist({ imageCount: Math.min(MAX_IMAGES, currentCount + toUpload.length) });
+    if (uploadedCount > 0) {
+      void runProductAssist({ imageCount: currentCount + uploadedCount });
     }
   };
 

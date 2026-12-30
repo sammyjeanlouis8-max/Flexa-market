@@ -23,6 +23,7 @@ import { fetchFavorites, removeFavorite } from "@/lib/favoritesApi";
 import { formatMoney } from "@/lib/orderUi";
 import { resolveMediaUrl } from "@/lib/mediaUrl";
 import { CATALOG_LIST_VIRTUALIZATION } from "@/lib/listVirtualization";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const FOREST = "#146C43";
 const MINT = "#ECFDF5";
@@ -34,6 +35,7 @@ function isUnavailable(item: Listing) {
 }
 
 export default function FavoritesScreen() {
+  const tr = useScreenText();
   const router = useRouter();
   const { token, isLoading: authLoading } = useAuth();
   const { t } = useLanguage();
@@ -52,7 +54,7 @@ export default function FavoritesScreen() {
         setItems(rows);
         setError(null);
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Could not load favorites");
+        setError(e instanceof Error ? e.message : tr("Could not load favorites"));
       } finally {
         setRefreshing(false);
       }
@@ -87,10 +89,10 @@ export default function FavoritesScreen() {
   }, [items]);
 
   const onRemove = (listing: Listing) => {
-    Alert.alert("Remove favorite?", listing.title, [
+    Alert.alert(tr("Remove favorite?"), listing.title, [
       { text: t("cancel"), style: "cancel" },
       {
-        text: "Remove",
+        text: tr("Remove"),
         style: "destructive",
         onPress: async () => {
           if (!token) return;
@@ -100,8 +102,8 @@ export default function FavoritesScreen() {
             setItems((prev) => (prev ?? []).filter((x) => x.id !== listing.id));
           } catch (e) {
             Alert.alert(
-              "Could not remove",
-              e instanceof Error ? e.message : "Try again",
+              tr("Could not remove"),
+              e instanceof Error ? e.message : tr("Try again"),
             );
           } finally {
             setRemovingId(null);
@@ -121,8 +123,8 @@ export default function FavoritesScreen() {
         onPress={() => {
           if (unavailable) {
             Alert.alert(
-              "Unavailable",
-              "This listing may be sold or removed. You can still remove it from favorites.",
+              tr("Unavailable"),
+              tr("This listing may be sold or removed. You can still remove it from favorites."),
             );
             return;
           }
@@ -153,7 +155,7 @@ export default function FavoritesScreen() {
           hitSlop={10}
           onPress={() => onRemove(item)}
           disabled={removingId === item.id}
-          accessibilityLabel="Remove favorite"
+          accessibilityLabel={tr("Remove favorite")}
         >
           {removingId === item.id ? (
             <ActivityIndicator color="#EF4444" />
@@ -166,9 +168,9 @@ export default function FavoritesScreen() {
   };
 
   const chips: { key: FilterKey; label: string }[] = [
-    { key: "all", label: `All (${counts.all})` },
-    { key: "available", label: `Available (${counts.available})` },
-    { key: "unavailable", label: `Unavailable (${counts.unavailable})` },
+    { key: "all", label: tr("All ({0})", counts.all) },
+    { key: "available", label: tr("Available ({0})", counts.available) },
+    { key: "unavailable", label: tr("Unavailable ({0})", counts.unavailable) },
   ];
 
   return (
@@ -181,7 +183,7 @@ export default function FavoritesScreen() {
         <View style={styles.empty}>
           <Text style={styles.error}>{error}</Text>
           <Pressable testID="auto-favorites-2bf141d1" style={styles.cta} onPress={() => load("initial")}>
-            <Text style={styles.ctaText}>Retry</Text>
+            <Text style={styles.ctaText}>{tr("Retry")}</Text>
           </Pressable>
         </View>
       ) : (
@@ -221,17 +223,16 @@ export default function FavoritesScreen() {
               <View style={styles.emptyIcon}>
                 <Feather name="heart" size={28} color={FOREST} />
               </View>
-              <Text style={styles.emptyTitle}>No favorites yet</Text>
+              <Text style={styles.emptyTitle}>{tr("No favorites yet")}</Text>
               <Text style={styles.emptySub}>
-                Save products from listing details. Favorites stay synced to your account and
-                marketplace country.
+                {tr("Save products from listing details. Favorites stay synced to your account and marketplace country.")}
               </Text>
               <Pressable
                 testID="auto-favorites-233a24cd"
                 style={styles.cta}
                 onPress={() => router.replace("/")}
               >
-                <Text style={styles.ctaText}>Browse marketplace</Text>
+                <Text style={styles.ctaText}>{tr("Browse marketplace")}</Text>
               </Pressable>
             </View>
           }

@@ -1,5 +1,7 @@
+import { returnWindowOpen } from "../lib/orderReturnWindow";
+import { orderPayoutView } from "../lib/orderPayoutView";
 import { recordSellerSettlement } from "../lib/sellerSettlementLedger";
-import { hasSettlementHold } from "../lib/settlementHold";
+import { financialHoldCondition, hasSettlementHold, verifiedDeliveryWindow } from "../lib/settlementHold";
 import { openSellerAlert } from "../lib/handoffJobs";
 import { contactOnlyError, hasContactOnlyListing } from "../lib/contactOnlyCheckout";
 import crypto from "node:crypto";
@@ -21,7 +23,7 @@ import { isDomesticHaitiPinDelivery } from "../lib/deliveryConfirmationPolicy";
 import { getStripeClient } from "../lib/stripeClient";
 import { requireActiveStripeDestination } from "../lib/usSellerPayoutPolicy";
 import { requireNewSalePayout, NEW_SALE_PAYOUT_ERROR } from "../lib/newSalePayoutPolicy";
-import { sellerSettlementUsd, sellerTransferParams, matchingSellerTransfer, escrowTransferIdempotencyKey, resolveSettlementRoute } from "../lib/escrowSettlement";
+import { sellerSettlementUsd, sellerTransferParams, matchingSellerTransfer, escrowTransferIdempotencyKey, resolveSettlementRoute, withVerifiedSellerTransferSource } from "../lib/escrowSettlement";
 import {
   getDefaultCommissionRate, setDefaultCommissionRate,
   getMoncashRate, setMoncashRate, getStripeRate, setStripeRate,
@@ -58,9 +60,6 @@ const CARRIERS = [
   "Amazon Logistics", "Other",
 ] as const;
 
-// Haiti: 3-day auto-release; Non-Haiti: 7-day auto-release
-const AUTO_RELEASE_DAYS_HAITI = 3;
-const AUTO_RELEASE_DAYS_OTHER = 7;
 // ─── Escrow release ────────────────────────────────────────────────────────────
 
 export async function releaseEscrow(
@@ -121,26 +120,29 @@ export async function releaseEscrow(
     }
   }
 
-  const [deliveredRecord] = await db
-    .select({ id: deliveriesTable.id })
-    .from(deliveriesTable)
-    .where(and(
-      eq(deliveriesTable.transactionId, txId),
-      eq(deliveriesTable.status, "delivered"),
-    ));
-  const deliveryIsAuthorized =
-    !!deliveredRecord ||
-    tx.orderStatus === "delivered" ||
-    tx.orderStatus === "completed" ||
-    (triggeredBy === "auto" &&
-      !!tx.autoReleaseAt &&
-      tx.autoReleaseAt.getTime() <= Date.now() &&
-      (tx.orderStatus === "shipped" || tx.orderStatus === "delivered")) ||
-    (triggeredBy === "carrier" && tx.trackingStatus === "delivered");
-  if (!deliveryIsAuthorized) {
-    logger.warn({ txId, orderStatus: tx.orderStatus, trackingStatus: tx.trackingStatus, triggeredBy }, "Escrow release blocked: delivery is not authorized");
-    return;
-  }
+  // Record the protection window from verified evidence, not shipment time.
+  // The settlement claim checks the same evidence again under the purchase lock.
+  const deliveryWindow = await db.transaction(async q => {
+    const [locked] = await q.select().from(transactionsTable)
+      .where(eq(transactionsTable.id, txId)).for("update");
+    if (!locked || locked.escrowReleased || locked.paymentStatus !== "completed" ||
+        isPayoutBlocked(locked.orderStatus, locked.paymentStatus)) return null;
+    const window = await verifiedDeliveryWindow(q, locked);
+    if (!window) {
+      await q.update(transactionsTable).set({
+        settlementError: "Verified delivery evidence missing; manual review required",
+        autoReleaseAt: null,
+      }).where(eq(transactionsTable.id, txId));
+      return null;
+    }
+    await q.update(transactionsTable).set({
+      autoReleaseAt: window.releaseAt,
+      deliveredAt: window.deliveredAt,
+      orderStatus: locked.orderStatus === "completed" ? "completed" : "delivered",
+    }).where(eq(transactionsTable.id, txId));
+    return window;
+  });
+  if (!deliveryWindow || deliveryWindow.releaseAt > new Date()) return;
 
   const sellerEarnings = sellerSettlementUsd(tx);
   const [sellerRecord] = await db
@@ -320,9 +322,18 @@ export async function releaseEscrow(
       const stripe = await getStripeClient();
       const params = sellerTransferParams(txId, sellerRecord!.stripeAccountId!, sellerEarnings);
       const existing = await stripe.transfers.list({ transfer_group: params.transfer_group, limit: 2 });
-      stripeTransferId = matchingSellerTransfer(existing.data, params) ?? (await stripe.transfers.create(
-        params, { idempotencyKey: escrowTransferIdempotencyKey(txId) },
-      )).id;
+      stripeTransferId = matchingSellerTransfer(existing.data, params);
+      if (!stripeTransferId) {
+        // Legacy verification may have repaired the saved PaymentIntent above.
+        const [source] = await db.select({ paymentIntentId: transactionsTable.stripePaymentIntentId })
+          .from(transactionsTable).where(eq(transactionsTable.id, txId));
+        const sourced = await withVerifiedSellerTransferSource(
+          stripe, params, source?.paymentIntentId, Math.round((tx.buyerTotal ?? tx.amount) * 100),
+        );
+        stripeTransferId = (await stripe.transfers.create(
+          sourced, { idempotencyKey: escrowTransferIdempotencyKey(txId) },
+        )).id;
+      }
     } catch (err: any) {
       await db.update(transactionsTable)
         .set({ settlementStatus: "failed", settlementError: String(err?.message ?? err).slice(0, 500) })
@@ -339,7 +350,7 @@ export async function releaseEscrow(
         escrowReleased: true,
         escrowReleasedAt: new Date(),
         orderStatus: "completed",
-        deliveredAt: tx.deliveredAt ?? new Date(),
+        deliveredAt: deliveryWindow.deliveredAt,
         settlementStatus: "paid",
         settlementMethod: isLegacyPrepaid ? "legacy_checkout" : route,
         settlementError: null,
@@ -355,6 +366,8 @@ export async function releaseEscrow(
 
     if (marked.length === 0) return false;
     await recordSellerSettlement(dbtx, tx, isLegacyPrepaid ? "legacy_checkout" : route, stripeTransferId);
+    await dbtx.update(deliveriesTable).set({ sellerPaymentReleased: true, sellerPaymentReleasedAt: new Date() })
+      .where(and(eq(deliveriesTable.transactionId, txId), eq(deliveriesTable.status, "delivered")));
     return true;
   });
 
@@ -420,7 +433,7 @@ export async function releaseEscrow(
 
 async function runAutoRelease(): Promise<void> {
   try {
-    // ── 1. Normal auto-release (timer expired on shipped/delivered orders) ──
+    // ── 1. Delivered orders: require verified proof and a matured protection window ──
     const overdueOrders = await db
       .select({ id: transactionsTable.id })
       .from(transactionsTable)
@@ -429,9 +442,8 @@ async function runAutoRelease(): Promise<void> {
           eq(transactionsTable.type, "purchase"),
           eq(transactionsTable.paymentStatus, "completed"),
           eq(transactionsTable.escrowReleased, false),
-          sql`${transactionsTable.autoReleaseAt} IS NOT NULL`,
-          sql`${transactionsTable.autoReleaseAt} <= NOW()`,
-          sql`${transactionsTable.orderStatus} IN ('shipped', 'delivered')`,
+          sql`(${transactionsTable.autoReleaseAt} IS NULL OR ${transactionsTable.autoReleaseAt} <= NOW())`,
+          sql`${transactionsTable.orderStatus} IN ('delivered', 'completed')`,
           // ── CRITICAL FIX: never auto-complete an order whose Flexa driver-pool
           // delivery has not actually been delivered. FM-pool deliveries
           // (delivery_method 'motorcycle' / 'car') must release escrow ONLY when a
@@ -970,7 +982,14 @@ router.get("/orders/:id", requireAuth, async (req, res): Promise<void> => {
 
   // FM delivery: fetch linked delivery + driver info if it's an FM driver order
   const fmDelivery = await loadFmDelivery(orderId);
-  const hasHandoff=!!(await db.execute(sql`select 1 from market_handoffs where order_id=${orderId}`)).rows.length;
+  const [handoffRow]=(await db.execute(sql`select claim, final_at from market_handoffs where order_id=${orderId}`)).rows as { claim: string | null; final_at: Date | null }[];
+  const hasHandoff=!!handoffRow;
+
+  let payout;
+  if (isSeller && tx.sellerUserId === req.userId && !isBuyer) {
+    const holds = await db.execute(sql`SELECT 1 WHERE ${financialHoldCondition(tx)}`);
+    payout = orderPayoutView(tx, handoffRow?.claim ?? null, holds.rows.length > 0);
+  }
 
   res.json({
     hasHandoff,
@@ -984,7 +1003,7 @@ router.get("/orders/:id", requireAuth, async (req, res): Promise<void> => {
     orderStatus: tx.orderStatus,
     shippedAt: tx.shippedAt,
     deliveredAt: tx.deliveredAt,
-    buyerConfirmedAt: tx.buyerConfirmedAt,
+    buyerConfirmedAt: isBuyer ? tx.buyerConfirmedAt : undefined,
     commissionRate: tx.commissionRate,
     commissionAmount: tx.commissionAmount,
     sellerEarnings: tx.sellerEarnings,
@@ -1006,7 +1025,9 @@ router.get("/orders/:id", requireAuth, async (req, res): Promise<void> => {
     // Escrow
     escrowReleased: tx.escrowReleased,
     escrowReleasedAt: tx.escrowReleasedAt,
-    autoReleaseAt: tx.autoReleaseAt,
+    autoReleaseAt: ["delivered", "completed"].includes(tx.orderStatus) ? tx.autoReleaseAt : null,
+    // Seller only: status of the money, never a bank-deposit promise
+    payout,
     // Delivery type & buyer-proposed fee
     deliveryType: tx.deliveryType ?? "delivery",
     buyerProposedDeliveryFee: tx.buyerProposedDeliveryFee ?? null,
@@ -1024,6 +1045,7 @@ router.get("/orders/:id", requireAuth, async (req, res): Promise<void> => {
     isSeller,
     isBuyer,
     isAdminView: isAdminReq,
+    returnWindowOpen: isBuyer && returnWindowOpen(tx, handoffRow?.final_at != null),
     listingCity: listing.city ?? null,
     listing: { id: listing.id, title: listing.title, images: listing.images, country: listing.country },
     merchant: {
@@ -1358,7 +1380,7 @@ router.post("/orders/:id/ship", requireAuth, async (req, res): Promise<void> => 
         driverPhone: driverPhone.trim(),
         driverName: driverName?.trim() ?? null,
         deliveryNote: noteToStore,
-        autoReleaseAt: new Date(now.getTime() + AUTO_RELEASE_DAYS_HAITI * 86400000),
+        autoReleaseAt: null,
       };
     } else if (useFmDriver) {
       // ── FM Driver Pool: broadcast to available FM drivers ──────────────────
@@ -1397,7 +1419,7 @@ router.post("/orders/:id/ship", requireAuth, async (req, res): Promise<void> => 
         driverPhone: null,
         driverName: "fm_driver",
         deliveryNote: deliveryNote?.trim() ?? null,
-        autoReleaseAt: new Date(now.getTime() + AUTO_RELEASE_DAYS_HAITI * 86400000),
+        autoReleaseAt: null,
       };
     } else {
       // ── Personal driver: seller provides driver contact ────────────────────
@@ -1469,7 +1491,7 @@ router.post("/orders/:id/ship", requireAuth, async (req, res): Promise<void> => 
         driverPhone: driverPhone.trim(),
         driverName: driverName?.trim() ?? null,
         deliveryNote: deliveryNote?.trim() ?? null,
-        autoReleaseAt: new Date(now.getTime() + AUTO_RELEASE_DAYS_HAITI * 86400000),
+        autoReleaseAt: null,
       };
     }
   } else {
@@ -1502,7 +1524,7 @@ router.post("/orders/:id/ship", requireAuth, async (req, res): Promise<void> => 
     }
     updateData = {
       ...updateData,
-      autoReleaseAt: new Date(now.getTime() + AUTO_RELEASE_DAYS_OTHER * 86400000),
+      autoReleaseAt: null,
     };
   }
 
@@ -1580,9 +1602,9 @@ router.post("/orders/:id/seller-confirm-bus-code", requireAuth, sellerDeliveryCo
       codeVerifiedAt: now,
       status: "delivered",
       deliveredAt: now,
-      paymentHeldUntil: now,
-      sellerPaymentReleased: true,
-      sellerPaymentReleasedAt: now,
+      paymentHeldUntil: null,
+      sellerPaymentReleased: false,
+      sellerPaymentReleasedAt: null,
       updatedAt: now,
     })
     .where(eq(deliveriesTable.id, delivery.id));
@@ -1677,7 +1699,7 @@ router.post("/orders/:id/confirm-delivery", requireAuth, async (req, res): Promi
   // Release escrow immediately
   await releaseEscrow(orderId, "buyer");
 
-  res.json({ ok: true, orderStatus: "completed" });
+  res.json({ ok: true, orderStatus: "delivered" });
 });
 
 // ─── POST /orders/:id/pickup-update ────────────────────────────────────────────
@@ -1733,7 +1755,7 @@ router.post("/orders/:id/pickup-update", requireAuth, async (req, res): Promise<
     const now = new Date();
     const [collected] = await db.update(transactionsTable).set({
       orderStatus: "delivered", deliveredAt: now, buyerConfirmedAt: now,
-      shippedAt: tx.shippedAt ?? now, autoReleaseAt: now,
+      shippedAt: tx.shippedAt ?? now, autoReleaseAt: null,
     }).where(and(eq(transactionsTable.id, orderId), eq(transactionsTable.orderStatus, "arrived"),
       payoutEligibilityPredicate())).returning({ id: transactionsTable.id });
     if (!collected) { res.status(409).json({ error: "Order is no longer available" }); return; }
@@ -1799,7 +1821,7 @@ router.post("/orders/:id/simulate-tracking", requireAuth, requireSuperAdmin, asy
     await releaseEscrow(orderId, "carrier");
   }
 
-  res.json({ ok: true, trackingStatus: status, orderStatus: status === "delivered" ? "completed" : tx.orderStatus });
+  res.json({ ok: true, trackingStatus: status, orderStatus: status === "delivered" ? "delivered" : tx.orderStatus });
 });
 
 // ─── Legacy: seller marks delivered (admin/override only) ─────────────────────
@@ -2905,7 +2927,6 @@ router.post("/cart/checkout", requireAuth, requireCardNotBlocked, async (req, re
     else if (itemCurrency === "DOP") itemPriceUsd = parseFloat((itemPriceUsd / cartDopRate).toFixed(2));
     const itemTotal = Math.round(itemPriceUsd * qty * 100) / 100;
     const listingCountry = listing.country ?? "Haiti";
-    const autoReleaseDays = listingCountry === "Haiti" ? AUTO_RELEASE_DAYS_HAITI : AUTO_RELEASE_DAYS_OTHER;
 
     // Mark listing sold (skip if already gone)
     const [updated] = await db.update(listingsTable)
@@ -2953,7 +2974,7 @@ router.post("/cart/checkout", requireAuth, requireCardNotBlocked, async (req, re
       listingPriceOriginal: listing.price,
       deliveryMethod,
       deliveryType: "delivery",
-      autoReleaseAt: new Date(now.getTime() + autoReleaseDays * 86400000),
+      autoReleaseAt: null,
       listingCountry,
     } as any).returning({ id: transactionsTable.id });
 

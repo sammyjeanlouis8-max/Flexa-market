@@ -47,8 +47,10 @@ import {
 import { pushRecentProduct } from "@/lib/wholesaleDraft";
 import { formatWholesaleMoney, wholesaleUnitLabel } from "@/lib/wholesaleHomeLayout";
 import { WHOLESALE_COLORS as C, wholesaleTheme as T } from "@/lib/wholesaleTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function WholesaleProductScreen() {
+  const tr = useScreenText();
   const { id } = useLocalSearchParams<{ id: string }>();
   const productId = Number(id);
   const { token, user, isLoading: authLoading } = useAuth();
@@ -363,7 +365,7 @@ export default function WholesaleProductScreen() {
         : await publishWholesaleProduct(product.id, { token });
       setProduct(updated);
     } catch (e: any) {
-      Alert.alert(tx("wholesale_editProduct", "Listing"), e?.message || "Could not update status");
+      Alert.alert(tx("wholesale_editProduct", "Listing"), e?.message || tr("Could not update status"));
     } finally {
       setManagingOwner(false);
     }
@@ -386,7 +388,7 @@ export default function WholesaleProductScreen() {
                 await patchWholesaleProduct(product.id, { status: "archived" }, { token });
                 router.back();
               } catch (e: any) {
-                Alert.alert(tx("wholesale_deleteListing", "Delete"), e?.message || "Could not delete listing");
+                Alert.alert(tx("wholesale_deleteListing", "Delete"), e?.message || tr("Could not delete listing"));
               } finally {
                 setManagingOwner(false);
               }
@@ -664,7 +666,7 @@ export default function WholesaleProductScreen() {
                   </View>
                 )}
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.sellerName}>{product.sellerName || "Seller"}</Text>
+                  <Text style={styles.sellerName}>{product.sellerName || tr("Seller")}</Text>
                   <Text style={styles.meta}>
                     {[product.city, product.country].filter(Boolean).join(", ")
                       || (t("wholesale_supplier") || "Wholesale supplier")}

@@ -13,6 +13,7 @@ const testsDir = path.join(mobileDir, "tests");
 
 const PREFLIGHT_TESTS = [
   "controlDesign.test.js",
+  "listingDecisions.test.js",
   "nativeModuleRefinement.test.ts",
   "searchCatalog.test.ts",
   "walletRemovalNative.test.js",
@@ -70,6 +71,8 @@ const PREFLIGHT_TESTS = [
   "shipmentTrackingNative.test.js",
   "homeProductVideoAutoplay.test.js",
   "uploadChunkSizeParity.test.js",
+  "i18nKeysDefined.test.js",
+  "screenText.test.js",
   "secureTokenStorage.test.js",
   "crashReporting.test.js",
   "chunkSource.test.js",
@@ -130,6 +133,9 @@ for (const name of queue) {
 
 const libSmoke = [
   "lib/nativePath.test.ts",
+  "lib/orderAftercare.test.ts",
+  "lib/adminRows.test.ts",
+  "lib/actionAlert.test.ts",
   "lib/serviceChatDraft.test.ts",
   "lib/listingImages.test.ts",
   "lib/mediaUrl.test.ts",

@@ -9,8 +9,11 @@ import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { fetchSellerMedia } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
+import { useScreenText } from "@/hooks/useScreenText";
+import { RetryError } from "@/components/RetryError";
 
 export default function MediaLibraryScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
@@ -28,7 +31,7 @@ export default function MediaLibraryScreen() {
       setPhotos(data.photos);
       setVideos(data.videos);
     } catch (e: any) {
-      setError(e?.message || "Failed to load media");
+      setError(e?.message || tr("Could not load. Try again."));
     } finally {
       setLoading(false);
     }
@@ -42,22 +45,22 @@ export default function MediaLibraryScreen() {
         {loading ? (
           <ActivityIndicator color={T.accent} />
         ) : error ? (
-          <Text style={styles.error}>{error}</Text>
+          <RetryError message={error} onRetry={() => load()} />
         ) : (
           <View style={styles.wrap}>
-            <Text style={styles.section}>Photos ({photos.length})</Text>
+            <Text style={styles.section}>{tr("Photos (")}{photos.length})</Text>
             <View style={styles.grid}>
               {photos.map((p, i) => (
-                <Pressable testID="auto-media-0f77873a" key={`${p.url}-${i}`} onPress={() => router.push(`/wholesale/seller/products/${p.productId}/edit`)}>
+                <Pressable accessibilityRole="button" accessibilityLabel={tr("Edit product")} testID="auto-media-0f77873a" key={`${p.url}-${i}`} onPress={() => router.push(`/wholesale/seller/products/${p.productId}/edit`)}>
                   <Image source={{ uri: p.url }} style={styles.thumb} contentFit="cover" />
                 </Pressable>
               ))}
             </View>
-            {photos.length === 0 ? <Text style={styles.empty}>No product photos yet.</Text> : null}
-            <Text style={[styles.section, { marginTop: 16 }]}>Videos ({videos.length})</Text>
+            {photos.length === 0 ? <Text style={styles.empty}>{tr("No product photos yet.")}</Text> : null}
+            <Text style={[styles.section, { marginTop: 16 }]}>{tr("Videos (")}{videos.length})</Text>
             <View style={styles.grid}>
               {videos.map((v, i) => (
-                <Pressable testID="auto-media-44fae902"
+                <Pressable accessibilityRole="button" accessibilityLabel={tr("Edit product")} testID="auto-media-44fae902"
                   key={`${v.url}-${i}`}
                   style={[styles.thumb, styles.video]}
                   onPress={() => router.push(`/wholesale/seller/products/${v.productId}/edit`)}
@@ -66,7 +69,7 @@ export default function MediaLibraryScreen() {
                 </Pressable>
               ))}
             </View>
-            {videos.length === 0 ? <Text style={styles.empty}>No product videos yet.</Text> : null}
+            {videos.length === 0 ? <Text style={styles.empty}>{tr("No product videos yet.")}</Text> : null}
           </View>
         )}
       </WholesaleShell>

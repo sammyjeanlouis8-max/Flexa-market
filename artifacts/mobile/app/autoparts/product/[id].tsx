@@ -39,6 +39,7 @@ import { captureAutopartsPageForChat } from "@/lib/autopartsNavContext";
 import { vehicleFitmentStatus } from "@/lib/autopartsFitmentMatch";
 import { autopartsTheme as T } from "@/lib/autopartsTheme";
 import { reportListing } from "@/lib/videosApi";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const GALLERY_W = Dimensions.get("window").width - 28;
 
@@ -79,6 +80,7 @@ function getFitmentPresentation(status?: string) {
 }
 
 export default function AutopartsProductScreen() {
+  const tr = useScreenText();
   const { id, vehicleMake, vehicleModel, vehicleYear, vehicleEngine: engine, vehicleTrim: trim } = useLocalSearchParams<{ id: string; vehicleMake?: string; vehicleModel?: string; vehicleYear?: string; vehicleEngine?: string; vehicleTrim?: string }>();
   const { t } = useLanguage();
   const { token, user } = useAuth();
@@ -120,7 +122,7 @@ export default function AutopartsProductScreen() {
       .catch((e) => {
         if (cancelled) return;
         setItem(null);
-        setError(e?.message || "Error");
+        setError(e?.message || tr("Error"));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -304,7 +306,7 @@ export default function AutopartsProductScreen() {
               .catch((e: unknown) =>
                 Alert.alert(
                   t("autoparts_reportFailed") || "Report failed",
-                  e instanceof Error ? e.message : "Try again",
+                  e instanceof Error ? e.message : tr("Try again"),
                 ),
               ),
         },
@@ -322,7 +324,7 @@ export default function AutopartsProductScreen() {
               .catch((e: unknown) =>
                 Alert.alert(
                   t("autoparts_reportFailed") || "Report failed",
-                  e instanceof Error ? e.message : "Try again",
+                  e instanceof Error ? e.message : tr("Try again"),
                 ),
               ),
         },
@@ -353,7 +355,7 @@ export default function AutopartsProductScreen() {
               .catch((e: unknown) =>
                 Alert.alert(
                   t("autoparts_blockFailed") || "Block failed",
-                  e instanceof Error ? e.message : "Try again",
+                  e instanceof Error ? e.message : tr("Try again"),
                 ),
               ),
         },
@@ -372,9 +374,9 @@ export default function AutopartsProductScreen() {
       {loading ? (
         <ActivityIndicator color={T.accent} />
       ) : error && !item ? (
-        <Text style={styles.err}>{error || "Not found"}</Text>
+        <Text style={styles.err}>{error || tr("Not found")}</Text>
       ) : !item ? (
-        <Text style={styles.err}>Not found</Text>
+        <Text style={styles.err}>{tr("Not found")}</Text>
       ) : (
         <View>
           {images.length > 0 ? (
@@ -463,7 +465,7 @@ export default function AutopartsProductScreen() {
                     <Text style={styles.fitmentRow}>{fitmentLabel(row)}</Text>
                     <View style={[styles.fitmentBadge, { backgroundColor: badge.background }]}>
                       <Text style={[styles.fitmentBadgeText, { color: badge.color }]}>
-                        {t(badge.labelKey) || badge.label}
+                        {t(badge.labelKey) || tr(badge.label)}
                       </Text>
                     </View>
                   </View>

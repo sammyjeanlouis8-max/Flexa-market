@@ -4,6 +4,7 @@ import { eq, and, or, desc, like, gte, lte, ilike, sql } from "drizzle-orm";
 import { requireAuth, requireAdmin, getRole } from "../middlewares/auth";
 
 import { ownActivityOnly } from "../lib/adminAccessPolicy";
+import { userPreviews } from "../lib/adminPreviews";
 
 const router = Router();
 const auditOwner = (req: import("express").Request) =>
@@ -62,7 +63,11 @@ router.get("/admin/audit-logs", requireAuth, requireAdmin, async (req, res): Pro
       .where(where),
   ]);
 
-  res.json({ logs, total: Number(countResult[0]?.count ?? 0), page, limit });
+  const actors = await userPreviews(logs.map((log) => log.actorId));
+  res.json({
+    logs: logs.map((log) => ({ ...log, actorAvatar: actors.get(log.actorId)?.avatar ?? null })),
+    total: Number(countResult[0]?.count ?? 0), page, limit,
+  });
 });
 
 // ── GET /api/admin/audit-logs/:auditId — single audit entry detail ───────────

@@ -8,15 +8,17 @@ import { useRouter } from "expo-router";
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function EsimDeferredScreen() {
+  const tr = useScreenText();
   const insets = useSafeAreaInsets();
   const router = useRouter();
 
   return (
     <View style={[styles.root, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 24 }]}>
       <View style={styles.topBar}>
-        <Pressable hitSlop={4} testID="auto-esim-c4076e92"
+        <Pressable accessibilityRole="button" accessibilityLabel={tr("Back")} hitSlop={4} testID="auto-esim-c4076e92"
           style={styles.back}
           onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
         >
@@ -28,19 +30,17 @@ export default function EsimDeferredScreen() {
 
       <View style={styles.card}>
         <View style={styles.badge}>
-          <Text style={styles.badgeText}>DEFERRED</Text>
+          <Text style={styles.badgeText}>{tr("DEFERRED")}</Text>
         </View>
-        <Text style={styles.heading}>eSIM purchases are not available yet</Text>
+        <Text style={styles.heading}>{tr("eSIM purchases are not available yet")}</Text>
         <Text style={styles.body}>
-          The mobile carrier / eSIM provider integration is not ready. Flexa Market
-          will not show fake plans, fake prices, or fake QR codes.
+          {tr("eSIM is not ready yet. Flexa Market will not show fake plans or prices.")}
         </Text>
         <Text style={styles.body}>
-          Existing eSIM-related backend code is preserved and left inactive. This
-          feature will be enabled in a later phase once the provider is approved.
+          {tr("This feature will open once a provider is approved.")}
         </Text>
         <Pressable testID="auto-esim-74e031e7" style={styles.btn} onPress={() => router.replace("/")}>
-          <Text style={styles.btnText}>Back to marketplace</Text>
+          <Text style={styles.btnText}>{tr("Back to marketplace")}</Text>
         </Pressable>
       </View>
     </View>

@@ -22,6 +22,7 @@ import { useAuth } from "@/context/AuthContext";
 import { fetchBoostAnalytics, type BoostAnalyticsSummary } from "@/lib/boostApi";
 import { formatMoney } from "@/lib/orderUi";
 import { resolveMediaUrl } from "@/lib/mediaUrl";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const FOREST = "#146C43";
 const FOREST_DARK = "#0F5434";
@@ -44,6 +45,7 @@ function statusStyle(status: string): { bg: string; fg: string } {
 }
 
 export default function BoostAnalyticsScreen() {
+  const tr = useScreenText();
   const router = useRouter();
   const { t } = useLanguage();
   const { boostId } = useLocalSearchParams<{ boostId?: string }>();
@@ -98,8 +100,8 @@ export default function BoostAnalyticsScreen() {
         end={{ x: 1, y: 1 }}
         style={styles.hero}
       >
-        <Text style={styles.heroEyebrow}>Boost performance</Text>
-        <Text style={styles.heroTitle}>Boost analytics</Text>
+        <Text style={styles.heroEyebrow}>{tr("Boost performance")}</Text>
+        <Text style={styles.heroTitle}>{tr("Boost analytics")}</Text>
         <Text style={styles.heroSub}>
           {t("promoStatsHint")}
         </Text>
@@ -122,16 +124,16 @@ export default function BoostAnalyticsScreen() {
       </View>
 
       <View style={styles.statsGrid}>
-        <Stat icon="eye" label="Impressions" value={String(totals.impressions ?? 0)} />
-        <Stat icon="mouse-pointer" label="Clicks" value={String(totals.clicks ?? 0)} />
-        <Stat icon="percent" label="CTR" value={totals.impressions ? ((totals.clicks ?? 0) * 100 / totals.impressions).toFixed(1) + "%" : "—"} />
+        <Stat icon="eye" label={tr("Impressions")} value={String(totals.impressions ?? 0)} />
+        <Stat icon="mouse-pointer" label={tr("Clicks")} value={String(totals.clicks ?? 0)} />
+        <Stat icon="percent" label={tr("CTR")} value={totals.impressions ? ((totals.clicks ?? 0) * 100 / totals.impressions).toFixed(1) + "%" : "—"} />
         <Stat icon="play-circle" label={t("promoVideoViews")} value={String(totals.videoViews ?? 0)} />
       </View>
 
       <View style={styles.sectionHead}>
         <Feather name="zap" size={16} color={FOREST_DARK} />
         <Text style={styles.sectionTitle}>
-          Campaigns {data ? `(${campaignCount})` : ""}
+          {tr("Campaigns")} {data ? `(${campaignCount})` : ""}
         </Text>
       </View>
     </View>
@@ -139,11 +141,11 @@ export default function BoostAnalyticsScreen() {
 
   return (
     <View style={styles.root}>
-      <AppHeader title="Boost analytics" showBrand={false} showBack showCart={false} />
+      <AppHeader title={tr("Boost analytics")} showBrand={false} showBack showCart={false} />
       {!data && !error ? (
         <View style={styles.center}>
           <ActivityIndicator color={FOREST} />
-          <Text style={styles.loadingHint}>Loading analytics…</Text>
+          <Text style={styles.loadingHint}>{tr("Loading analytics…")}</Text>
         </View>
       ) : (
         <FlatList
@@ -201,7 +203,7 @@ export default function BoostAnalyticsScreen() {
                       </Text>
                     </View>
                     <Text style={styles.stats}>
-                      {item.impressions} imps · {item.clicks} clicks
+                      {item.impressions} {tr("imps ·")} {item.clicks} clicks
                     </Text>
                     <Text style={styles.spendLine}>
                       {t("promoEstimated")} {formatMoney(item.spend)} / {formatMoney(item.budget)}

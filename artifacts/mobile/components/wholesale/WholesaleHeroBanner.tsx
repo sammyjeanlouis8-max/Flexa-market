@@ -6,9 +6,11 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useLanguage } from "@/context/LanguageContext";
 import { WHOLESALE_HERO_SLIDES } from "@/lib/wholesaleHomeCatalog";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 /** Compact warehouse hero — CTA + pills, swipe via indicators when multiple slides. */
 export function WholesaleHeroBanner() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const router = useRouter();
   const [idx, setIdx] = useState(0);
@@ -77,7 +79,7 @@ export function WholesaleHeroBanner() {
               style={styles.dotTarget}
               accessibilityRole="button"
               accessibilityState={{ selected: i === idx }}
-              accessibilityLabel={`Slide ${i + 1}`}
+              accessibilityLabel={tr("Slide {0}", i + 1)}
             >
               <View style={[styles.dot, i === idx && styles.dotOn]} />
             </Pressable>

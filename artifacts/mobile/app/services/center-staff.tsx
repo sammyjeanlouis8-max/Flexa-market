@@ -25,8 +25,10 @@ import {
   type ServicesProfessional,
 } from "@/lib/servicesApi";
 import { servicesTheme as T } from "@/lib/servicesTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function ServicesCenterStaffScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
@@ -198,9 +200,9 @@ export default function ServicesCenterStaffScreen() {
                     key: "delete",
                     onPress: () =>
                       Alert.alert(t("services_deleteStaff") || "Delete staff?", pro.fullName, [
-                        { text: "Cancel", style: "cancel" },
+                        { text: tr("Cancel"), style: "cancel" },
                         {
-                          text: "Delete",
+                          text: tr("Delete"),
                           style: "destructive",
                           onPress: () => {
                             void (async () => {

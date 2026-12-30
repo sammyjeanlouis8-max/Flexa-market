@@ -7,10 +7,13 @@ import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { fetchInventory, patchInventoryStock } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
+import { RetryError } from "@/components/RetryError";
+import { useScreenText } from "@/hooks/useScreenText";
 
 type Row = Awaited<ReturnType<typeof fetchInventory>>["inventory"][number];
 
 export default function StockAvailabilityScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token } = useAuth();
   const [rows, setRows] = useState<Row[]>([]);
@@ -29,7 +32,7 @@ export default function StockAvailabilityScreen() {
       for (const r of data.inventory) next[r.id] = String(r.stockQuantity);
       setEdits(next);
     } catch (e: any) {
-      setError(e?.message || "Failed to load stock");
+      setError(e?.message || tr("Could not load. Try again."));
     } finally {
       setLoading(false);
     }
@@ -50,9 +53,9 @@ export default function StockAvailabilityScreen() {
         {loading ? (
           <ActivityIndicator color={T.accent} />
         ) : error ? (
-          <Text style={styles.error}>{error}</Text>
+          <RetryError message={error} onRetry={() => load()} />
         ) : rows.length === 0 ? (
-          <Text style={styles.empty}>No inventory rows yet. Publish a product to a verified warehouse.</Text>
+          <Text style={styles.empty}>{tr("No inventory rows yet. Publish a product to a verified warehouse.")}</Text>
         ) : (
           <View style={styles.list}>
             {rows.map((r) => (
@@ -68,7 +71,7 @@ export default function StockAvailabilityScreen() {
                     placeholderTextColor={T.muted}
                   />
                   <Pressable testID="auto-availability-9d5974be" style={styles.btn} onPress={() => void save(r.id)}>
-                    <Text style={styles.btnText}>Update</Text>
+                    <Text style={styles.btnText}>{tr("Update")}</Text>
                   </Pressable>
                 </View>
               </View>

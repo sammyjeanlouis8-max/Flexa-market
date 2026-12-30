@@ -9,6 +9,7 @@ import {
   type DigitalListing,
 } from "@/lib/digitalServicesApi";
 import { servicesTheme as T } from "@/lib/servicesTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 type FilterKey = "all" | "published" | "draft" | "paused";
 
@@ -81,6 +82,7 @@ export function GigCard({
   onEdit?: () => void;
   onDelete?: () => void;
 }) {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const status = normalizeStatus(gig.status);
   const from = formatDigitalStartingPrice(gig);
@@ -133,7 +135,7 @@ export function GigCard({
           </Text>
         )}
         {onMenu && !onEdit && !onDelete ? (
-          <Pressable
+          <Pressable accessibilityRole="button" accessibilityLabel={tr("More options")}
             onPress={(e) => {
               e.stopPropagation?.();
               onMenu();

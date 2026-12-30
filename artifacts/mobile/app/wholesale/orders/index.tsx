@@ -7,8 +7,10 @@ import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { fetchWholesaleOrders, formatMoney } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 function OrderList({ role }: { role: "buyer" | "seller" }) {
+  const tr = useScreenText();
   const { token } = useAuth();
   const router = useRouter();
   const [orders, setOrders] = useState<any[]>([]);
@@ -37,7 +39,7 @@ function OrderList({ role }: { role: "buyer" | "seller" }) {
       setLoading(false);
     }).catch(e => {
       if (signal.aborted) return;
-      setError(e?.message || "Failed");
+      setError(e?.message || tr("Failed"));
       setLoading(false);
     });
     return () => controller.abort();
@@ -49,7 +51,7 @@ function OrderList({ role }: { role: "buyer" | "seller" }) {
       <Text style={styles.error}>{error} · {t("wholesale_retry")}</Text>
     </Pressable>
   );
-  if (!orders.length) return <Text style={styles.meta}>No orders yet.</Text>;
+  if (!orders.length) return <Text style={styles.meta}>{tr("No orders yet.")}</Text>;
 
   return (
     <View style={{ gap: 8 }}>
@@ -83,13 +85,14 @@ function OrderList({ role }: { role: "buyer" | "seller" }) {
 }
 
 export default function WholesaleOrdersScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   return (
     <WholesaleGate>
       <WholesaleShell title={t("wholesale_titleOrders") || "Wholesale orders"} subtitle={t("wholesale_subtitleOrders") || "Buyer and seller dashboards"}>
-        <Text style={styles.section}>Buyer</Text>
+        <Text style={styles.section}>{tr("Buyer")}</Text>
         <OrderList role="buyer" />
-        <Text style={[styles.section, { marginTop: 18 }]}>Seller</Text>
+        <Text style={[styles.section, { marginTop: 18 }]}>{tr("Seller")}</Text>
         <OrderList role="seller" />
       </WholesaleShell>
     </WholesaleGate>

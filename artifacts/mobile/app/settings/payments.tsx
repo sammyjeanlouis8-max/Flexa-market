@@ -25,11 +25,13 @@ import {
   fetchStripeConnectStatus,
   type StripeConnectStatus,
 } from "@/lib/stripeConnectApi";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const FOREST = "#146C43";
 const FOREST_DARK = "#0F5434";
 const MINT = "#ECFDF5";
 export default function SettingsPaymentsScreen() {
+  const tr = useScreenText();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { t } = useLanguage();
@@ -147,7 +149,7 @@ export default function SettingsPaymentsScreen() {
           end={{ x: 1, y: 1 }}
           style={[styles.hero, { paddingTop: insets.top + 10 }]}
         >
-          <Pressable hitSlop={4} style={styles.heroBack} onPress={goBack}>
+          <Pressable accessibilityRole="button" accessibilityLabel={tr("Back")} hitSlop={4} style={styles.heroBack} onPress={goBack}>
             <Feather name="arrow-left" size={22} color="#FFFFFF" />
           </Pressable>
           <Text style={styles.heroEyebrow}>{t("market_paymentsTitle")}</Text>

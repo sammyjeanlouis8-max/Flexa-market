@@ -17,6 +17,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@/context/AuthContext";
 import { LANGUAGES, useLanguage, type Lang } from "@/context/LanguageContext";
 import { patchPreferredLanguage } from "@/lib/profileApi";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const FOREST = "#146C43";
 const FOREST_DARK = "#0F5434";
@@ -24,6 +25,7 @@ const MINT = "#ECFDF5";
 const ORANGE = "#F97316";
 
 export default function LanguagePickerScreen() {
+  const tr = useScreenText();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { token, refreshUser } = useAuth();
@@ -52,7 +54,7 @@ export default function LanguagePickerScreen() {
   return (
     <View style={[styles.root, { paddingTop: insets.top + 8 }]}>
       <View style={styles.topBar}>
-        <Pressable hitSlop={4} testID="auto-language-picker-62ef9fd6"
+        <Pressable accessibilityRole="button" accessibilityLabel={tr("Back")} hitSlop={4} testID="auto-language-picker-62ef9fd6"
           style={styles.back}
           onPress={() => (router.canGoBack() ? router.back() : router.replace("/settings"))}
         >

@@ -1,3 +1,5 @@
+import type Stripe from "stripe";
+
 export type SettlementRoute = "stripe_connect" | "fm_wallet";
 
 export function resolveSettlementRoute(input: {
@@ -92,4 +94,67 @@ export function matchingSellerTransfer(
     throw new Error("Existing Stripe transfer needs manual reconciliation");
   }
   return t.id;
+}
+
+/** New transfers must be backed by the actual captured charge; never fall
+ * back to the platform balance. Existing transfers are reconciled separately
+ * so pre-migration transfers do not get reissued. */
+export function verifiedTransferSource(input: {
+  paymentStatus: string;
+  paymentCurrency: string;
+  amountReceived: number;
+  charge: {
+    id: string;
+    currency: string;
+    amount: number;
+    amount_captured: number;
+    amount_refunded: number;
+    paid: boolean;
+    captured: boolean;
+    disputed: boolean;
+  } | null;
+  expectedPaymentCents: number;
+  transfer: ReturnType<typeof sellerTransferParams>;
+}): string {
+  const c = input.charge;
+  if (!c || !c.id.startsWith("ch_") || input.paymentStatus !== "succeeded" ||
+      input.paymentCurrency !== input.transfer.currency || c.currency !== input.transfer.currency ||
+      !Number.isSafeInteger(input.expectedPaymentCents) || input.expectedPaymentCents <= 0 ||
+      input.amountReceived !== input.expectedPaymentCents || c.amount !== input.expectedPaymentCents ||
+      !c.paid || !c.captured || c.disputed || c.amount_refunded !== 0 ||
+      !Number.isSafeInteger(input.transfer.amount) || input.transfer.amount <= 0 ||
+      !Number.isSafeInteger(c.amount_captured) || c.amount_captured !== input.expectedPaymentCents ||
+      c.amount_captured < input.transfer.amount) {
+    throw new Error("Stripe seller transfer requires a matching captured, undisputed source charge");
+  }
+  return c.id;
+}
+
+export async function withVerifiedSellerTransferSource(
+  stripe: Stripe,
+  params: ReturnType<typeof sellerTransferParams>,
+  paymentIntentId: string | null | undefined,
+  expectedPaymentCents: number,
+) {
+  if (!paymentIntentId || !paymentIntentId.startsWith("pi_")) {
+    throw new Error("Stripe seller transfer missing source PaymentIntent; manual review required");
+  }
+  const payment = await stripe.paymentIntents.retrieve(paymentIntentId, { expand: ["latest_charge"] });
+  const charge = typeof payment.latest_charge === "string"
+    ? await stripe.charges.retrieve(payment.latest_charge)
+    : payment.latest_charge;
+  if (payment.id !== paymentIntentId || charge?.livemode !== payment.livemode) {
+    throw new Error("Stripe seller source payment mismatch");
+  }
+  return {
+    ...params,
+    source_transaction: verifiedTransferSource({
+      paymentStatus: payment.status,
+      paymentCurrency: payment.currency,
+      amountReceived: payment.amount_received,
+      charge,
+      expectedPaymentCents,
+      transfer: params,
+    }),
+  };
 }

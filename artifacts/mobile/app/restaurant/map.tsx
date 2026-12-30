@@ -20,11 +20,13 @@ import { useMarketplace } from "@/context/MarketplaceContext";
 import { fetchRestaurants, type Restaurant } from "@/lib/restaurantApi";
 import { resolveStaffBrowseCountry } from "@/lib/staffBrowseCountry";
 import { restaurantTheme as T } from "@/lib/restaurantTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const FOREST = "#146C43";
 const FOREST_DEEP = T.forest;
 
 export default function RestaurantMapScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token, user } = useAuth();
   const { country: marketCountry } = useMarketplace();
@@ -113,7 +115,7 @@ export default function RestaurantMapScreen() {
           </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.heroEyebrow}>
-              {lat != null && lng != null ? "Near you" : "Explore"}
+              {lat != null && lng != null ? tr("Near you") : tr("Explore")}
             </Text>
             <Text style={styles.heroTitle}>
               {t("restaurant_mapTitle") || "Restaurant map"}
@@ -129,7 +131,7 @@ export default function RestaurantMapScreen() {
         {loading ? (
           <View style={styles.stateCard}>
             <ActivityIndicator color={FOREST} />
-            <Text style={styles.stateText}>Loading nearby restaurants…</Text>
+            <Text style={styles.stateText}>{tr("Loading nearby restaurants…")}</Text>
           </View>
         ) : error ? (
           <View style={[styles.stateCard, styles.stateError]}>
@@ -142,7 +144,7 @@ export default function RestaurantMapScreen() {
             <Text style={styles.stateTitle}>
               {t("restaurant_emptyNearbyTitle") || "No restaurants nearby"}
             </Text>
-            <Text style={styles.stateText}>Try refresh or browse Discover for more options.</Text>
+            <Text style={styles.stateText}>{tr("Try refresh or browse Discover for more options.")}</Text>
           </View>
         ) : (
           rows.map((r) => {
@@ -191,7 +193,7 @@ export default function RestaurantMapScreen() {
                                 open ? styles.openPillTextOn : styles.openPillTextOff,
                               ]}
                             >
-                              {open ? "Open now" : "Closed"}
+                              {open ? tr("Open now") : tr("Closed")}
                             </Text>
                           </View>
                         ) : null}
@@ -236,7 +238,7 @@ export default function RestaurantMapScreen() {
                       style={[styles.mapsBtn, styles.mapsBtnMuted]}
                       onPress={() => router.push(`/restaurant/${r.id}` as any)}
                     >
-                      <Text style={styles.mapsTextMuted}>View restaurant</Text>
+                      <Text style={styles.mapsTextMuted}>{tr("View restaurant")}</Text>
                     </Pressable>
                   )}
                 </View>

@@ -1,6 +1,11 @@
+import cors from "cors";
+import type { RequestHandler } from "express";
+
 const FIRST_PARTY_ORIGINS = new Set([
   "https://flexamarket.com",
   "https://www.flexamarket.com",
+  // Exact production failover from mobile/lib/apiBase.ts; never allow *.ondigitalocean.app.
+  "https://lionfish-app-feohg.ondigitalocean.app",
 ]);
 
 interface CorsPolicyOptions {
@@ -41,5 +46,16 @@ export function createHttpCorsOriginPolicy(options: CorsPolicyOptions = {}) {
     } catch {
       return false;
     }
+  };
+}
+
+/** Vary on Origin even when CORS headers are suppressed, so shared caches
+ * do not reuse a no-Origin/denied response for an allowed browser request. */
+export function createHttpCorsMiddleware(options: CorsPolicyOptions = {}): RequestHandler {
+  const allowed = createHttpCorsOriginPolicy(options);
+  const middleware = cors({ origin: (origin, callback) => callback(null, allowed(origin)) });
+  return (req, res, next) => {
+    res.vary("Origin");
+    return middleware(req, res, next);
   };
 }

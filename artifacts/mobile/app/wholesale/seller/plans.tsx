@@ -7,6 +7,7 @@ import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { fetchSellerProfile, patchSellerProfile } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const PLANS = [
   { id: "free", title: "Free", meta: "Verified warehouse required · chat only", selectable: true },
@@ -25,6 +26,7 @@ const PLANS = [
 ] as const;
 
 export default function SellerPlansScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token } = useAuth();
   const [plan, setPlan] = useState("free");
@@ -39,7 +41,7 @@ export default function SellerPlansScreen() {
       const p = await fetchSellerProfile({ token });
       setPlan(p.plan || "free");
     } catch (e: any) {
-      setError(e?.message || "Failed to load plan");
+      setError(e?.message || tr("Could not load. Try again."));
     } finally {
       setLoading(false);
     }
@@ -51,8 +53,8 @@ export default function SellerPlansScreen() {
     if (!token) return;
     if (!selectable) {
       Alert.alert(
-        "Plan preview",
-        "Only the Free wholesale plan is currently selectable in this view.",
+        tr("Plan preview"),
+        tr("Only the Free wholesale plan is currently selectable in this view."),
       );
       return;
     }
@@ -62,7 +64,7 @@ export default function SellerPlansScreen() {
       await patchSellerProfile({ plan: next }, { token });
       setPlan(next);
     } catch (e: any) {
-      setError(e?.message || "Could not update plan");
+      setError(e?.message || tr("Could not update plan"));
     } finally {
       setSaving(false);
     }
@@ -87,10 +89,10 @@ export default function SellerPlansScreen() {
                 onPress={() => void select(p.id, p.selectable)}
                 disabled={saving}
               >
-                <Text style={styles.title}>{p.title}</Text>
-                <Text style={styles.meta}>{p.meta}</Text>
-                {plan === p.id ? <Text style={styles.current}>Current</Text> : null}
-                {!p.selectable ? <Text style={styles.blocked}>Purchase unavailable in app</Text> : null}
+                <Text style={styles.title}>{tr(p.title)}</Text>
+                <Text style={styles.meta}>{tr(p.meta)}</Text>
+                {plan === p.id ? <Text style={styles.current}>{tr("Current")}</Text> : null}
+                {!p.selectable ? <Text style={styles.blocked}>{tr("Purchase unavailable in app")}</Text> : null}
               </Pressable>
             ))}
           </View>

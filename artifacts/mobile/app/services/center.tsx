@@ -28,6 +28,7 @@ import {
 } from "@/lib/servicesApi";
 import { servicesTheme as T } from "@/lib/servicesTheme";
 import { ModuleReviewBanner } from "@/components/ModuleReviewBanner";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const FOREST = "#146C43";
 const FOREST_DARK = "#0F5434";
@@ -119,6 +120,7 @@ const LINKS: Array<{
 ];
 
 export default function ServicesCenterScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
@@ -387,7 +389,7 @@ export default function ServicesCenterScreen() {
                       <Text style={styles.badge}>{servicesStatusLabel(a.status)}</Text>
                     </View>
                     <Text style={styles.muted}>
-                      {a.serviceNameSnapshot || "Service"} · {new Date(a.startsAt).toLocaleString()}
+                      {a.serviceNameSnapshot || tr("Service")} · {new Date(a.startsAt).toLocaleString()}
                     </Text>
                     {a.status === "pending_confirmation" ? (
                       <View style={styles.actions}>

@@ -67,6 +67,8 @@ const WALLET_TYPES = new Set([
 /** Web SPA path for a notification. Never invents IDs. */
 export function getNotificationHref(n: NotificationNavInput): string {
   if (n.type === "admin_delivery_force_review") return n.referenceId ? `/admin/deliveries?reviewId=${n.referenceId}` : "/admin/deliveries";
+  if (n.type === "media_review") return "/admin/moderation?type=video";
+  if (n.type?.startsWith("media_")) return "/my-listings";
   const orderDestination = orderNotificationDestination(n);
   if (orderDestination) return orderDestination;
 

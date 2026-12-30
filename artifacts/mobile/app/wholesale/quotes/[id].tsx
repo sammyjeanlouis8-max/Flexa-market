@@ -12,8 +12,11 @@ import {
   sendWholesalePaymentRequest,
 } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
+import { RetryError } from "@/components/RetryError";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function QuoteDetailsScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { id } = useLocalSearchParams<{ id: string }>();
   const quoteId = Number(id);
@@ -32,7 +35,7 @@ export default function QuoteDetailsScreen() {
     try {
       setData(await fetchWholesaleQuotation(quoteId, { token }));
     } catch (e: any) {
-      setError(e?.message || "Failed to load quotation");
+      setError(e?.message || tr("Could not load. Try again."));
     } finally {
       setLoading(false);
     }
@@ -47,7 +50,7 @@ export default function QuoteDetailsScreen() {
   const onRespond = async (action: "accept" | "decline" | "request_changes") => {
     if (!token || !quote || busy) return;
     if (action === "accept" && !acceptTerms) {
-      Alert.alert("Terms required", "Accept Wholesale Terms before accepting.");
+      Alert.alert(tr("Terms required"), tr("Accept Wholesale Terms before accepting."));
       return;
     }
     setBusy(true);
@@ -63,7 +66,7 @@ export default function QuoteDetailsScreen() {
       );
       await load();
     } catch (e: any) {
-      Alert.alert("Quotation", e?.message || "Action failed");
+      Alert.alert(tr("Quotation"), e?.message || tr("Action failed"));
       await load();
     } finally {
       setBusy(false);
@@ -79,7 +82,7 @@ export default function QuoteDetailsScreen() {
       const payId = result?.paymentRequest?.id;
       if (payId) router.push(`/wholesale/payments/${payId}`);
     } catch (e: any) {
-      Alert.alert("Payment request", e?.message || "Failed");
+      Alert.alert(tr("Payment request"), e?.message || tr("Failed"));
     } finally {
       setBusy(false);
     }
@@ -91,29 +94,29 @@ export default function QuoteDetailsScreen() {
         {loading ? (
           <ActivityIndicator color={T.accent} />
         ) : error ? (
-          <Text style={styles.error}>{error}</Text>
+          <RetryError message={error} onRetry={() => load()} />
         ) : !quote ? (
-          <Text style={styles.empty}>Quotation not found.</Text>
+          <Text style={styles.empty}>{tr("Quotation not found.")}</Text>
         ) : (
           <View style={styles.card}>
             <Text style={styles.title}>{quote.publicRef}</Text>
-            <Text style={styles.meta}>Status: {quote.status} · v{quote.version}</Text>
+            <Text style={styles.meta}>{tr("Status:")} {quote.status} · v{quote.version}</Text>
             {(quote.items || []).map((it: any) => (
               <Text key={it.id} style={styles.meta}>
                 {it.quantity}× {it.title} · {formatMoney(it.lineSubtotal, quote.currency)}
               </Text>
             ))}
-            <Text style={styles.price}>Total: {formatMoney(quote.total, quote.currency)}</Text>
+            <Text style={styles.price}>{tr("Total:")} {formatMoney(quote.total, quote.currency)}</Text>
             <Text style={styles.meta}>
-              Native checkout is Stripe card only. Wallet and FM Card are unavailable in the app.
+              {tr("Native checkout is Stripe card only. Wallet and FM Card are unavailable in the app.")}
             </Text>
 
             {Array.isArray(data?.versions) && data.versions.length > 0 ? (
               <View style={{ marginTop: 8 }}>
-                <Text style={styles.section}>Version history</Text>
+                <Text style={styles.section}>{tr("Version history")}</Text>
                 {data.versions.slice(0, 5).map((v: any) => (
                   <Text key={v.id} style={styles.meta}>
-                    v{v.version} · {v.changeNote || "Snapshot"}
+                    v{v.version} · {v.changeNote || tr("Snapshot")}
                   </Text>
                 ))}
               </View>
@@ -124,7 +127,7 @@ export default function QuoteDetailsScreen() {
                 <View style={styles.termsRow}>
                   <Switch value={acceptTerms} onValueChange={setAcceptTerms} />
                   <Pressable onPress={() => router.push("/wholesale/terms")}>
-                    <Text style={styles.link}>Accept Wholesale Terms</Text>
+                    <Text style={styles.link}>{tr("Accept Wholesale Terms")}</Text>
                   </Pressable>
                 </View>
                 <Pressable
@@ -133,7 +136,7 @@ export default function QuoteDetailsScreen() {
                   disabled={busy}
                   onPress={() => void onRespond("accept")}
                 >
-                  <Text style={styles.ctaText}>Accept Quote</Text>
+                  <Text style={styles.ctaText}>{tr("Accept Quote")}</Text>
                 </Pressable>
                 <Pressable
                   testID="wholesale-request-changes"
@@ -141,7 +144,7 @@ export default function QuoteDetailsScreen() {
                   disabled={busy}
                   onPress={() => void onRespond("request_changes")}
                 >
-                  <Text style={styles.secondaryText}>Request Changes</Text>
+                  <Text style={styles.secondaryText}>{tr("Request Changes")}</Text>
                 </Pressable>
                 <Pressable
                   testID="wholesale-decline-quote"
@@ -149,7 +152,7 @@ export default function QuoteDetailsScreen() {
                   disabled={busy}
                   onPress={() => void onRespond("decline")}
                 >
-                  <Text style={styles.secondaryText}>Decline Quote</Text>
+                  <Text style={styles.secondaryText}>{tr("Decline Quote")}</Text>
                 </Pressable>
               </View>
             ) : null}
@@ -161,7 +164,7 @@ export default function QuoteDetailsScreen() {
                 disabled={busy}
                 onPress={() => void onPaymentRequest()}
               >
-                <Text style={styles.ctaText}>Send Payment Request</Text>
+                <Text style={styles.ctaText}>{tr("Send Payment Request")}</Text>
               </Pressable>
             ) : null}
 
@@ -171,7 +174,7 @@ export default function QuoteDetailsScreen() {
                 style={styles.linkWrap}
                 onPress={() => router.push(`/chat/${quote.conversationId}`)}
               >
-                <Text style={styles.link}>Open conversation</Text>
+                <Text style={styles.link}>{tr("Open conversation")}</Text>
               </Pressable>
             ) : null}
           </View>

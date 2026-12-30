@@ -10,6 +10,7 @@ import {
   fetchServicesBusinessReviews,
 } from "@/lib/servicesApi";
 import { servicesTheme as T } from "@/lib/servicesTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 type Review = {
   id: number;
@@ -19,6 +20,7 @@ type Review = {
 };
 
 export default function ServicesCenterReviewsScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
@@ -108,7 +110,7 @@ export default function ServicesCenterReviewsScreen() {
                               .catch((e: unknown) =>
                                 Alert.alert(
                                   t("services_reportFailed") || "Report failed",
-                                  e instanceof Error ? e.message : "Try again",
+                                  e instanceof Error ? e.message : tr("Try again"),
                                 ),
                               ),
                         },
@@ -123,7 +125,7 @@ export default function ServicesCenterReviewsScreen() {
               ) : null}
             </View>
             <Text style={styles.comment}>{r.comment || "—"}</Text>
-            {r.ownerReply ? <Text style={styles.reply}>Reply: {r.ownerReply}</Text> : null}
+            {r.ownerReply ? <Text style={styles.reply}>{tr("Reply:")} {r.ownerReply}</Text> : null}
           </View>
         ))
       )}

@@ -29,6 +29,7 @@ import { canAccessRestaurant } from "@/lib/restaurantAccess";
 import { canAccessServices } from "@/lib/servicesAccess";
 import { canAccessWholesale } from "@/lib/wholesaleAccess";
 import { isFlexaTvEnabled } from "@/lib/flexaTvLaunch";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const AUTOPARTS_COLLAGE = [
   photoForAutopartsCategory("braking"),
@@ -125,6 +126,7 @@ function goPath(router: ReturnType<typeof useRouter>, href: string) {
 }
 
 export function AppDrawer() {
+  const tr = useScreenText();
   const showMusic = useMusicEnabled();
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -530,7 +532,7 @@ export function AppDrawer() {
                         />
                       </View>
                       <Text style={[styles.rowLabel, active && styles.rowLabelActive]} numberOfLines={2}>
-                        {item.label}
+                        {tr(item.label)}
                       </Text>
                       {item.badge ? (
                         <View style={styles.badge}>

@@ -38,6 +38,7 @@ import {
 import { type NativePaidPlanId } from "@/lib/sellerPlanIds";
 import { fetchNativeEntitlement, waitForNativePurchaseSync } from "@/lib/subscriptionApi";
 import { defaultCurrencyForCountry } from "@/lib/flexaCurrency";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const DRAFT_KEY = "flexa_sell_draft_v2";
 const DRAFT_MAX_AGE_MS = 7 * 24 * 3_600_000;
@@ -47,6 +48,7 @@ const PURPLE_BOTTOM = "#1E0538";
 type DraftBlob = ListingEditorValues & { savedAt?: string };
 
 export default function SellScreen() {
+  const tr = useScreenText();
   const router = useRouter();
   const { t, lang } = useLanguage();
   const insets = useSafeAreaInsets();
@@ -215,7 +217,7 @@ export default function SellScreen() {
   const handleSaveDraft = useCallback(() => {
     void (async () => {
       await persistDraft();
-      Alert.alert("Draft saved", "You can leave and continue this listing later.");
+      Alert.alert(tr("Draft saved"), tr("You can leave and continue this listing later."));
     })();
   }, [persistDraft]);
 
@@ -233,18 +235,18 @@ export default function SellScreen() {
       const mod = String((listing as { moderationStatus?: string | null })?.moderationStatus || "")
         .toLowerCase();
       const title =
-        mod === "rejected" ? "Not published" : mod === "pending" ? "In review" : "Published";
+        mod === "rejected" ? tr("Not published") : mod === "pending" ? tr("In review") : tr("Published");
       const message =
         mod === "rejected"
-          ? "This listing was rejected by moderation. You can edit it from My listings."
+          ? tr("This listing was rejected by moderation. You can edit it from My listings.")
           : mod === "pending"
-            ? "Your listing was submitted for moderation. It will appear on Home after approval."
-            : "Your listing is live. It should appear on Home for buyers in your country.";
+            ? tr("Your listing was submitted for moderation. It will appear on Home after approval.")
+            : tr("Your listing is live. It should appear on Home for buyers in your country.");
       const review = reviewNotice(lang);
       Alert.alert(mod === "pending" ? review.title : title, mod === "pending" ? review.description : message, [
-        { text: "View listings", onPress: () => router.replace("/my-listings") },
+        { text: tr("View listings"), onPress: () => router.replace("/my-listings") },
         ...(mod !== "rejected"
-          ? [{ text: "Open listing", onPress: () => router.replace(`/listing/${listing.id}`) }]
+          ? [{ text: tr("Open listing"), onPress: () => router.replace(`/listing/${listing.id}`) }]
           : []),
       ]);
     } catch (e) {
@@ -277,7 +279,7 @@ export default function SellScreen() {
         }
         return;
       }
-      Alert.alert("Could not publish", e instanceof Error ? e.message : "Try again");
+      Alert.alert(tr("Could not publish"), e instanceof Error ? e.message : tr("Try again"));
     } finally {
       setBusy(false);
     }
@@ -302,16 +304,16 @@ export default function SellScreen() {
           <Text style={styles.brandText}>Flexa Market</Text>
         </View>
         <View style={styles.navRow}>
-          <Pressable testID="auto-sell-dcf64790" style={styles.backBtn} onPress={handleBack} hitSlop={10}>
+          <Pressable accessibilityRole="button" accessibilityLabel={tr("Back")} testID="auto-sell-dcf64790" style={styles.backBtn} onPress={handleBack} hitSlop={10}>
             <Feather name="arrow-left" size={22} color="#fff" />
           </Pressable>
           <View style={styles.titleBlock}>
-            <Text style={styles.title}>Create Listing</Text>
-            <Text style={styles.subtitle}>Sell your product on Flexa Market</Text>
+            <Text style={styles.title}>{tr("Create Listing")}</Text>
+            <Text style={styles.subtitle}>{tr("Sell your product on Flexa Market")}</Text>
           </View>
           <Pressable testID="auto-sell-a3898c0d" style={styles.saveDraftBtn} onPress={handleSaveDraft}>
             <Feather name="save" size={14} color="#fff" />
-            <Text style={styles.saveDraftText}>Save Draft</Text>
+            <Text style={styles.saveDraftText}>{tr("Save Draft")}</Text>
           </Pressable>
         </View>
       </LinearGradient>
@@ -324,7 +326,7 @@ export default function SellScreen() {
         <ListingEditor
           token={token}
           initial={initial}
-          submitLabel="Publish Product"
+          submitLabel={tr("Publish Product")}
           busy={busy}
           onSubmit={onSubmit}
           onSaveDraft={handleSaveDraft}
@@ -354,7 +356,7 @@ export default function SellScreen() {
             if (!token || !user?.id) return;
             const avail = purchasesAvailability();
             if (!avail.ok) {
-              Alert.alert("Purchase unavailable", avail.message);
+              Alert.alert(tr("Purchase unavailable"), avail.message);
               return;
             }
             setPayBusy(true);
@@ -376,9 +378,9 @@ export default function SellScreen() {
                 return;
               }
               setPaywall(false);
-              Alert.alert("Plan updated", "Your draft is still here. Tap Publish again.");
+              Alert.alert(tr("Plan updated"), tr("Your draft is still here. Tap Publish again."));
             } catch (err) {
-              Alert.alert("Purchase failed", err instanceof Error ? err.message : String(err));
+              Alert.alert(tr("Purchase failed"), err instanceof Error ? err.message : String(err));
             } finally {
               setPayBusy(false);
               setPayPending(false);

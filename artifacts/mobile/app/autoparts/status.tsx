@@ -16,6 +16,7 @@ import { useLanguage } from "@/context/LanguageContext";
 import { fetchMyAutopartsStores, type AutopartsStore } from "@/lib/autopartsApi";
 import { autopartsTheme as T } from "@/lib/autopartsTheme";
 import { ModuleReviewBanner } from "@/components/ModuleReviewBanner";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const STATUS_COPY: Record<string, { titleKey: string; bodyKey: string; fallbackTitle: string; fallbackBody: string }> = {
   draft: {
@@ -63,6 +64,7 @@ const STATUS_COPY: Record<string, { titleKey: string; bodyKey: string; fallbackT
 };
 
 export default function AutopartsStatusScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
@@ -82,7 +84,7 @@ export default function AutopartsStatusScreen() {
     void load()
       .catch((e) => {
         setRows([]);
-        setError(e?.message || "Error");
+        setError(e?.message || tr("Error"));
       })
       .finally(() => setLoading(false));
   }, [load]);

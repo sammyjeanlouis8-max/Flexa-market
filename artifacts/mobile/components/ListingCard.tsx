@@ -19,6 +19,7 @@ import {
 import { useLanguage } from "@/context/LanguageContext";
 import type { Listing } from "@/lib/api";
 import { resolveMediaUrl, toPlayableVideoUrl } from "@/lib/mediaUrl";
+import { useScreenText } from "@/hooks/useScreenText";
 
 interface ListingCardProps {
   item: Listing;
@@ -38,6 +39,7 @@ export function ListingCard({
   width,
   videoActive = false,
 }: ListingCardProps) {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { width: winW } = useWindowDimensions();
   // Match WebView: square media at the same useful width (169@390, 154@360).
@@ -172,7 +174,7 @@ export function ListingCard({
         {mountPlayer && isPlaying ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={userUnmuted ? "Mute video" : "Unmute video"}
+            accessibilityLabel={userUnmuted ? tr("Mute video") : tr("Unmute video")}
             hitSlop={8}
             onPress={(e) => {
               e?.stopPropagation?.();
@@ -204,7 +206,7 @@ export function ListingCard({
             style={styles.favBtn}
             hitSlop={8}
             accessibilityRole="button"
-            accessibilityLabel={isFavorited ? "Remove favorite" : "Add favorite"}
+            accessibilityLabel={isFavorited ? tr("Remove favorite") : tr("Add favorite")}
             onPress={(e) => {
               e.stopPropagation?.();
               onFavoriteToggle(item.id, !isFavorited);

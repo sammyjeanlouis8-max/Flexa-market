@@ -1,6 +1,7 @@
+import { PreviewRow, Thumb } from "./AdminPreview";
 import { Feather } from "@expo/vector-icons";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Image, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { apiRequest } from "@/lib/request";
@@ -153,9 +154,8 @@ function CatalogReviewList({ module, country }: { module: CatalogModule; country
       <View><Text accessibilityRole="alert" style={{ color: ui.danger }}>{error}</Text><Pressable onPress={() => void load()} accessibilityRole="button"><Text style={{ color: ui.green, paddingVertical: 12 }}>{copy.retry}</Text></Pressable></View>
     : visible.length === 0 ? <Blank message={copy.empty} /> : visible.map(row =>
       <View key={`${row.entityTable}-${row.entityId}`} style={[styles.record, { borderColor: ui.border, backgroundColor: ui.card }]}>
-        <Text style={{ color: ui.text, fontSize: 16, fontWeight: "800" }}>{row.title}</Text>
-        <Text style={{ color: ui.muted }}>#{row.entityId} · {row.entityTable === "digital_service_listings" ? `${copy.digital} · ` : ""}{row.status}{row.country ? ` · ${row.country}` : ""}</Text>
-        {row.entityTable === "digital_service_listings" && row.coverImage && <Image source={{uri:row.coverImage}} style={{width:"100%",height:160,borderRadius:12,backgroundColor:ui.chip}} resizeMode="cover"/>}
+        <PreviewRow media={<Thumb uri={row.coverImage} size={56} zoom />} title={row.title} status={row.status}
+          meta={`#${row.entityId}${row.entityTable === "digital_service_listings" ? ` · ${copy.digital}` : ""}${row.country ? ` · ${row.country}` : ""}`} />
         {row.entityTable === "digital_service_listings" && row.description && <Text style={{color:ui.text}}>{row.description}</Text>}
         {row.rejectionReason && <Text style={{ color: ui.danger }}>{row.rejectionReason}</Text>}
         <CatalogReviewActions module={module} entityTable={row.entityTable} entityId={row.entityId} status={row.status} country={country} onChanged={() => void load()} />

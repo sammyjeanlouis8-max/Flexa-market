@@ -30,6 +30,7 @@ import {
 } from "@/lib/boostApi";
 import { formatDuration } from "@/lib/videosApi";
 import { resolveMediaUrl } from "@/lib/mediaUrl";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const FOREST = "#146C43";
 const FOREST_DARK = "#0F5434";
@@ -58,6 +59,7 @@ const TAB_STATUS_STYLE: Record<MyVideosTab, { bg: string; fg: string }> = {
 };
 
 export default function MyVideosScreen() {
+  const tr = useScreenText();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { t } = useLanguage();
@@ -74,7 +76,7 @@ export default function MyVideosScreen() {
       setRows(data);
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not load videos");
+      setError(e instanceof Error ? e.message : tr("Could not load videos"));
       setRows((p) => p ?? []);
     } finally {
       setRefreshing(false);
@@ -118,7 +120,7 @@ export default function MyVideosScreen() {
   const openMenu = (item: BoosterCampaign) => {
     const actions: { label: string; onPress: () => void; destructive?: boolean }[] = [
       {
-        label: "Open video",
+        label: tr("Open video"),
         onPress: () =>
           router.push({
             pathname: "/videos/watch",
@@ -132,11 +134,11 @@ export default function MyVideosScreen() {
           } as any),
       },
       {
-        label: "View analytics",
+        label: tr("View analytics"),
         onPress: () => router.push("/boost-analytics" as any),
       },
       {
-        label: "Drafts",
+        label: tr("Drafts"),
         onPress: () => router.push("/my-drafts" as any),
       },
     ];
@@ -166,20 +168,20 @@ export default function MyVideosScreen() {
     }
     if (tab === "active") {
       actions.push({
-        label: "Cancel campaign",
+        label: tr("Cancel campaign"),
         destructive: true,
         onPress: () => {
-          Alert.alert("Cancel campaign?", "This stops delivery for this boost.", [
-            { text: "Keep", style: "cancel" },
+          Alert.alert(tr("Cancel campaign?"), tr("This stops delivery for this boost."), [
+            { text: tr("Keep"), style: "cancel" },
             {
-              text: "Cancel",
+              text: tr("Cancel"),
               style: "destructive",
               onPress: () => {
                 if (!token) return;
                 void cancelBoosterCampaign(item.boostId, { token })
                   .then(() => load())
                   .catch((e) =>
-                    Alert.alert("Cancel failed", e instanceof Error ? e.message : "Try again"),
+                    Alert.alert(tr("Cancel failed"), e instanceof Error ? e.message : tr("Try again")),
                   );
               },
             },
@@ -191,7 +193,7 @@ export default function MyVideosScreen() {
     if (Platform.OS === "ios") {
       ActionSheetIOS.showActionSheetWithOptions(
         {
-          options: [...actions.map((a) => a.label), "Close"],
+          options: [...actions.map((a) => a.label), tr("Close")],
           cancelButtonIndex: actions.length,
           destructiveButtonIndex: actions.findIndex((a) => a.destructive),
         },
@@ -209,7 +211,7 @@ export default function MyVideosScreen() {
             style: a.destructive ? ("destructive" as const) : ("default" as const),
             onPress: a.onPress,
           })),
-          { text: "Close", style: "cancel" },
+          { text: tr("Close"), style: "cancel" },
         ],
       );
     }
@@ -231,18 +233,18 @@ export default function MyVideosScreen() {
             testID="auto-my-videos-7a59fd7b"
             onPress={() => (router.canGoBack() ? router.back() : router.replace("/videos"))}
             style={styles.iconBtn}
-            accessibilityLabel="Go back"
+            accessibilityLabel={tr("Go back")}
           >
             <Feather name="arrow-left" size={20} color="#FFFFFF" />
           </Pressable>
           <View style={styles.brandRow}>
             <Feather name="video" size={16} color="#FFFFFF" />
-            <Text style={styles.brand}>My Videos</Text>
+            <Text style={styles.brand}>{tr("My Videos")}</Text>
           </View>
           <View style={{ width: 40 }} />
         </View>
-        <Text style={styles.heroEyebrow}>Boost campaigns</Text>
-        <Text style={styles.heroTitle}>Video storefront</Text>
+        <Text style={styles.heroEyebrow}>{tr("Boost campaigns")}</Text>
+        <Text style={styles.heroTitle}>{tr("Video storefront")}</Text>
         <Text style={styles.heroSub}>
           {t("promoTrack")}
         </Text>
@@ -252,7 +254,7 @@ export default function MyVideosScreen() {
         {TABS.map((t) => (
           <View key={t.id} style={styles.statTile}>
             <Text style={styles.statValue}>{rows ? tabCounts[t.id] : "—"}</Text>
-            <Text style={styles.statLabel}>{t.label}</Text>
+            <Text style={styles.statLabel}>{tr(t.label)}</Text>
           </View>
         ))}
       </View>
@@ -274,7 +276,7 @@ export default function MyVideosScreen() {
                 adjustsFontSizeToFit
                 minimumFontScale={0.75}
               >
-                {t.label}
+                {tr(t.label)}
               </Text>
             </Pressable>
           );
@@ -330,7 +332,7 @@ export default function MyVideosScreen() {
               <Text style={styles.cardTitle} numberOfLines={2}>
                 {item.title}
               </Text>
-              <Pressable
+              <Pressable accessibilityRole="button" accessibilityLabel={tr("More options")}
                 onPress={() => openMenu(item)}
                 hitSlop={12}
                 style={styles.moreBtn}
@@ -341,7 +343,7 @@ export default function MyVideosScreen() {
             </View>
             <View style={[styles.statusPill, { backgroundColor: statusChip.bg }]}>
               <Text style={[styles.statusText, { color: statusChip.fg }]}>
-                {STATUS_LABEL[tab]}
+                {tr(STATUS_LABEL[tab])}
               </Text>
             </View>
             {showRenew ? (
@@ -391,7 +393,7 @@ export default function MyVideosScreen() {
       {rows === null && !error ? (
         <View style={[styles.center, { paddingTop: insets.top }]}>
           <ActivityIndicator color={FOREST} />
-          <Text style={styles.loadingHint}>Loading campaigns…</Text>
+          <Text style={styles.loadingHint}>{tr("Loading campaigns…")}</Text>
         </View>
       ) : (
         <FlatList
@@ -416,10 +418,10 @@ export default function MyVideosScreen() {
                 <Feather name="video" size={26} color={FOREST} />
               </View>
               <Text style={styles.emptyTitle}>
-                {error ? "Could not load videos" : `No ${STATUS_LABEL[tab].toLowerCase()} campaigns`}
+                {error ? tr("Could not load videos") : tr("No campaigns here")}
               </Text>
               <Text style={styles.emptySub}>
-                {error || "Create a boost from a listing to promote it with video."}
+                {error || tr("Create a boost from a listing to promote it with video.")}
               </Text>
             </View>
           }
@@ -432,7 +434,7 @@ export default function MyVideosScreen() {
               <View style={styles.draftsIcon}>
                 <Feather name="file-text" size={16} color={FOREST} />
               </View>
-              <Text style={styles.draftsText}>Open saved drafts</Text>
+              <Text style={styles.draftsText}>{tr("Open saved drafts")}</Text>
               <Feather name="chevron-right" size={16} color={FOREST} />
             </Pressable>
           }

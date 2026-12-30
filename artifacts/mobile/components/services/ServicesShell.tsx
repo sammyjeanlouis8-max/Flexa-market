@@ -5,6 +5,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ServicesBottomNav } from "@/components/services/ServicesBottomNav";
 import { useLanguage } from "@/context/LanguageContext";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const C = {
   green: "#00A86B",
@@ -41,6 +42,7 @@ export function ServicesShell({
   showBack?: boolean;
   hideHeader?: boolean;
 }) {
+  const tr = useScreenText();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const pathname = usePathname();
@@ -65,7 +67,7 @@ export function ServicesShell({
       <View style={[styles.header, compactHeader && styles.headerCompact]}>
         <View style={styles.brandRow}>
           {withBack ? (
-            <Pressable
+            <Pressable accessibilityLabel={tr("Back")}
               onPress={() => router.back()}
               style={styles.backBtn}
               accessibilityRole="button"

@@ -25,6 +25,7 @@ import {
   type SmartScanMode,
   type SmartScanResult,
 } from "@/lib/smartScanApi";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const CODE_BARCODE_TYPES = [
   "qr",
@@ -76,6 +77,7 @@ function isSafeInternalHref(href: string | null | undefined): href is string {
 }
 
 export default function SmartScanScreen() {
+  const tr = useScreenText();
   const insets = useSafeAreaInsets();
   const { t, lang } = useLanguage();
   const { token } = useAuth();
@@ -115,7 +117,7 @@ export default function SmartScanScreen() {
     try {
       assets = await pickAutoPartsPhotos(false);
     } catch (e: any) {
-      setError(e?.message || "Photo selection failed");
+      setError(e?.message || tr("Photo selection failed"));
       return;
     }
     const picked = { canceled: assets.length === 0, assets };
@@ -132,7 +134,7 @@ export default function SmartScanScreen() {
       });
       await handleResult(scan);
     } catch (e: any) {
-      setError(e?.message || "Scan failed");
+      setError(e?.message || tr("Scan failed"));
     } finally {
       setBusy(false);
     }
@@ -144,7 +146,7 @@ export default function SmartScanScreen() {
     try {
       camAssets = await captureAutoPartsPhoto();
     } catch (e: any) {
-      setError(e?.message === "CAMERA_PERMISSION_DENIED" ? "Camera permission denied." : e?.message || "Camera failed");
+      setError(e?.message === "CAMERA_PERMISSION_DENIED" ? tr("Camera permission denied.") : e?.message || tr("Camera failed"));
       return;
     }
     const cam = { canceled: camAssets.length === 0, assets: camAssets };
@@ -161,7 +163,7 @@ export default function SmartScanScreen() {
       });
       await handleResult(scan);
     } catch (e: any) {
-      setError(e?.message || "Scan failed");
+      setError(e?.message || tr("Scan failed"));
     } finally {
       setBusy(false);
     }
@@ -176,7 +178,7 @@ export default function SmartScanScreen() {
       const scan = await lookupScannedCode(code, { token });
       await handleResult(scan);
     } catch (e: any) {
-      setError(e?.message || "Lookup failed");
+      setError(e?.message || tr("Lookup failed"));
     } finally {
       setBusy(false);
     }
@@ -190,7 +192,7 @@ export default function SmartScanScreen() {
       const scan = await smartScanManual(manual, { token });
       await handleResult(scan);
     } catch (e: any) {
-      setError(e?.message || "Lookup failed");
+      setError(e?.message || tr("Lookup failed"));
     } finally {
       setBusy(false);
     }
@@ -199,7 +201,7 @@ export default function SmartScanScreen() {
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
       <View style={styles.header}>
-        <Pressable hitSlop={7} testID="auto-smart-scan-e80b98a1" onPress={() => router.back()} style={styles.backBtn}>
+        <Pressable accessibilityRole="button" accessibilityLabel={tr("Back")} hitSlop={7} testID="auto-smart-scan-e80b98a1" onPress={() => router.back()} style={styles.backBtn}>
           <Feather name="arrow-left" size={18} color={T.white} />
         </Pressable>
         <View style={{ flex: 1 }}>
@@ -232,7 +234,7 @@ export default function SmartScanScreen() {
                   {t("autoparts_cameraDenied") || "Camera permission required for live scan."}
                 </Text>
                 <Pressable testID="auto-smart-scan-b0152ee3" style={styles.btn} onPress={() => void requestPermission()}>
-                  <Text style={styles.btnText}>Grant camera</Text>
+                  <Text style={styles.btnText}>{tr("Grant camera")}</Text>
                 </Pressable>
               </View>
             ) : (
@@ -260,7 +262,7 @@ export default function SmartScanScreen() {
                             });
                             await handleResult(scan);
                           } catch (e: any) {
-                            setError(e?.message || "Lookup failed");
+                            setError(e?.message || tr("Lookup failed"));
                             setScannedOnce(false);
                           } finally {
                             setBusy(false);
@@ -322,8 +324,8 @@ export default function SmartScanScreen() {
 
         {mode === "manual" && (
           <View style={styles.actions}>
-            <TextInput style={styles.input} value={manual.q} onChangeText={(v) => setManual((m) => ({ ...m, q: v }))} placeholder="Search…" placeholderTextColor={T.muted} />
-            <TextInput style={styles.input} value={manual.barcode} onChangeText={(v) => setManual((m) => ({ ...m, barcode: v }))} placeholder="Barcode" placeholderTextColor={T.muted} />
+            <TextInput style={styles.input} value={manual.q} onChangeText={(v) => setManual((m) => ({ ...m, q: v }))} placeholder={tr("Search…")} placeholderTextColor={T.muted} />
+            <TextInput style={styles.input} value={manual.barcode} onChangeText={(v) => setManual((m) => ({ ...m, barcode: v }))} placeholder={tr("Barcode")} placeholderTextColor={T.muted} />
             <TextInput style={styles.input} value={manual.oem} onChangeText={(v) => setManual((m) => ({ ...m, oem: v }))} placeholder="OEM" placeholderTextColor={T.muted} />
             <Pressable testID="auto-smart-scan-ad2015eb" style={styles.btn} disabled={busy} onPress={() => void runManual()}>
               <Text style={styles.btnText}>{t("autoparts_lookup") || "Rechercher"}</Text>
@@ -364,7 +366,7 @@ export default function SmartScanScreen() {
                     <Text style={styles.matchSub}>{m.subtitle || m.oemNumber}</Text>
                   ) : null}
                   {canOpen ? (
-                    <Text style={styles.matchSub}>Tap to open</Text>
+                    <Text style={styles.matchSub}>{tr("Tap to open")}</Text>
                   ) : null}
                 </Pressable>
               );

@@ -27,6 +27,7 @@ import {
   type OrderDetail,
   type PurchaseOrder,
 } from "@/lib/ordersApi";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const FOREST = "#146C43";
 const FOREST_DARK = "#0F5434";
@@ -64,6 +65,7 @@ function isFailedStatus(status: string | null | undefined): boolean {
 }
 
 export default function CheckoutSuccessScreen() {
+  const tr = useScreenText();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { token } = useAuth();
@@ -216,7 +218,7 @@ export default function CheckoutSuccessScreen() {
   const displayAmount = order?.amount ?? purchase?.amount ?? grandTotal;
   const displayCurrency = order?.currency || purchase?.currency || "USD";
   const displayTitle =
-    order?.listing?.title || purchase?.listingTitle || legacyOrders[0]?.title || "Order";
+    order?.listing?.title || purchase?.listingTitle || legacyOrders[0]?.title || tr("Order");
   const displayQty = quantityHint > 0 ? quantityHint : 1;
   const paymentStatusLabel =
     order?.paymentStatus || purchase?.paymentStatus || (viewState === "confirmed" ? "paid" : viewState);

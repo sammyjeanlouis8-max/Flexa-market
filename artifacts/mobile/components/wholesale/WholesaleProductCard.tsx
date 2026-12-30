@@ -21,6 +21,7 @@ import {
   wholesaleStockState,
 } from "@/lib/wholesaleHomeLayout";
 import { WHOLESALE_COLORS, wholesaleTheme as T } from "@/lib/wholesaleTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 function reachableTierPrices(product: WholesaleProduct): number[] {
   const moq = Math.max(1, Number(product.minOrderQty) || 1);
@@ -55,6 +56,7 @@ export function WholesaleProductCard({
   favoritedInitially?: boolean;
   isStoreOwner?: boolean;
 }) {
+  const tr = useScreenText();
   const { t, lang } = useLanguage();
   const copy = catalogText(lang);
   const { token, user } = useAuth();
@@ -157,7 +159,7 @@ export function WholesaleProductCard({
       );
       router.push(`/chat/${conv.id}` as any);
     } catch (e: any) {
-      Alert.alert("Error", e?.message || "Could not start chat");
+      Alert.alert(tr("Error"), e?.message || tr("Could not start chat"));
     } finally {
       setBusy(false);
     }

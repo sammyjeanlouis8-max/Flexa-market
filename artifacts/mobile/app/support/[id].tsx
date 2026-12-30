@@ -20,6 +20,9 @@ import { AppHeader } from "@/components/shell/AppHeader";
 import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
 import { apiRequest, formatWhen } from "@/lib/request";
+import { useScreenText } from "@/hooks/useScreenText";
+import { controlLabel } from "@/lib/controlDesign";
+import { useLanguage } from "@/context/LanguageContext";
 
 type Message = {
   id: number;
@@ -39,6 +42,8 @@ type Thread = {
 };
 
 export default function SupportThreadScreen() {
+  const tr = useScreenText();
+  const { lang } = useLanguage();
   const { id } = useLocalSearchParams<{ id: string }>();
   const threadId = Number(id);
   const insets = useSafeAreaInsets();
@@ -57,7 +62,7 @@ export default function SupportThreadScreen() {
       setThread(data);
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not load ticket");
+      setError(e instanceof Error ? e.message : tr("Could not load ticket"));
     }
   }, [token, threadId]);
 
@@ -82,7 +87,7 @@ export default function SupportThreadScreen() {
       await load();
       setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 100);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Send failed");
+      setError(e instanceof Error ? e.message : tr("Send failed"));
     } finally {
       setSending(false);
     }
@@ -94,14 +99,14 @@ export default function SupportThreadScreen() {
       await apiRequest(`/support/threads/${threadId}/reopen`, { token, method: "POST", body: {} });
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not reopen");
+      setError(e instanceof Error ? e.message : tr("Could not reopen"));
     }
   };
 
   if (!thread && !error) {
     return (
       <View style={styles.root}>
-        <AppHeader title="Ticket" showBack showCart={false} />
+        <AppHeader title={tr("Ticket")} showBack showCart={false} />
         <View style={styles.center}>
           <ActivityIndicator color={colors.flexaGreen} />
         </View>
@@ -112,7 +117,7 @@ export default function SupportThreadScreen() {
   return (
     <View style={styles.root}>
       <AppHeader
-        title={thread ? `#${thread.ticketRef || thread.id}` : "Ticket"}
+        title={thread ? `#${thread.ticketRef || thread.id}` : tr("Ticket")}
         showBack
         showCart={false}
       />
@@ -121,14 +126,14 @@ export default function SupportThreadScreen() {
           <Text style={styles.subject} numberOfLines={2}>
             {thread.subject}
           </Text>
-          <Text style={styles.status}>{thread.status.replace(/_/g, " ")}</Text>
+          <Text style={styles.status}>{controlLabel(lang, thread.status, thread.status.replace(/_/g, " "))}</Text>
         </View>
       ) : null}
       {error ? (
         <View style={styles.banner}>
           <Text style={styles.bannerText}>{error}</Text>
           <Pressable testID="auto-id-62ac4682" onPress={() => void load()}>
-            <Text style={styles.retry}>Retry</Text>
+            <Text style={styles.retry}>{tr("Retry")}</Text>
           </Pressable>
         </View>
       ) : null}
@@ -143,7 +148,7 @@ export default function SupportThreadScreen() {
           contentContainerStyle={{ padding: 16, gap: 10, paddingBottom: 12 }}
           onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: false })}
           ListEmptyComponent={
-            <Text style={styles.empty}>No messages in this ticket yet.</Text>
+            <Text style={styles.empty}>{tr("No messages in this ticket yet.")}</Text>
           }
           renderItem={({ item }) => {
             const mine = !item.isAdminReply && item.senderRole !== "bot";
@@ -151,7 +156,7 @@ export default function SupportThreadScreen() {
               <View style={[styles.bubble, mine ? styles.mine : styles.theirs]}>
                 {!mine ? (
                   <Text style={styles.sender}>
-                    {item.senderRole === "bot" ? "FlexaBot" : item.senderName || "Support"}
+                    {item.senderRole === "bot" ? "FlexaBot" : item.senderName || tr("Support")}
                   </Text>
                 ) : null}
                 <Text style={[styles.body, mine && { color: "#fff" }]}>{item.content}</Text>
@@ -164,9 +169,9 @@ export default function SupportThreadScreen() {
         />
         {thread?.status === "closed" ? (
           <View style={[styles.closedBar, { paddingBottom: Math.max(insets.bottom, 12) }]}>
-            <Text style={styles.closedText}>This ticket is closed.</Text>
+            <Text style={styles.closedText}>{tr("This ticket is closed.")}</Text>
             <Pressable testID="auto-id-06ea669b" style={styles.reopen} onPress={() => void reopen()}>
-              <Text style={styles.reopenText}>Reopen</Text>
+              <Text style={styles.reopenText}>{tr("Reopen")}</Text>
             </Pressable>
           </View>
         ) : (
@@ -175,12 +180,12 @@ export default function SupportThreadScreen() {
               style={styles.input}
               value={draft}
               onChangeText={setDraft}
-              placeholder="Reply…"
+              placeholder={tr("Reply…")}
               placeholderTextColor="#94A3B8"
               multiline
               maxLength={4000}
             />
-            <Pressable hitSlop={3} testID="auto-id-c87bfc56"
+            <Pressable accessibilityRole="button" accessibilityLabel={tr("Send")} hitSlop={3} testID="auto-id-c87bfc56"
               style={[styles.send, (!draft.trim() || sending) && { opacity: 0.5 }]}
               onPress={() => void send()}
               disabled={!draft.trim() || sending}

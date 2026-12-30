@@ -13,7 +13,6 @@ import {
   validateProof,
 } from "../lib/handoffPolicy";
 import { flushHandoffs, openSellerAlert } from "../lib/handoffJobs";
-import { releaseEscrow } from "./transactions";
 
 const router = Router();
 type Query = Pick<typeof db, "execute">;
@@ -141,19 +140,26 @@ router.get(
   run(async (req, res) => {
     const country = safe(req.query.country, 80);
     const list =
-      await db.execute(sql`select h.order_id,h.stage,h.claim,h.delivered_at,h.country,t.shipping_city from market_handoffs h join transactions t on t.id=h.order_id
+      await db.execute(sql`select h.order_id,h.stage,h.claim,h.delivered_at,h.country,t.shipping_city,t.listing_id,t.seller_user_id from market_handoffs h join transactions t on t.id=h.order_id
  where (${country}='' or country=${country}) and order_id<${Number(req.query.before) || 2147483647}
  order by order_id desc limit 50`);
-    res.json(
-      list.rows
-        .filter((r: Row) =>
-          listingInAdminScope(req.user!, {
-            country: String(r.country),
-            city: String(r.shipping_city ?? ""),
-          }),
-        )
-        .map(({ shipping_city, ...fields }: Row) => fields),
-    );
+    const visible = list.rows
+      .filter((r: Row) =>
+        listingInAdminScope(req.user!, {
+          country: String(r.country),
+          city: String(r.shipping_city ?? ""),
+        }),
+      );
+    const { listingPreviews, userPreviews } = await import("../lib/adminPreviews");
+    const listings = await listingPreviews(visible.map((r: Row) => Number(r.listing_id)));
+    const sellerOf = (r: Row) => Number(r.seller_user_id) || listings.get(Number(r.listing_id))?.sellerId;
+    const sellers = await userPreviews(visible.map(sellerOf));
+    res.json(visible.map(({ shipping_city, listing_id, seller_user_id, ...fields }: Row) => {
+      const listing = listings.get(Number(listing_id));
+      const seller = sellers.get(Number(seller_user_id) || listing?.sellerId || 0);
+      return { ...fields, listingTitle: listing?.title ?? null, listingImage: listing?.thumbnail ?? null,
+        sellerName: seller?.name ?? null, sellerAvatar: seller?.avatar ?? null };
+    }));
   }),
 );
 function read(admin: boolean) {
@@ -241,14 +247,14 @@ function read(admin: boolean) {
       arrived: h?.arrived_at,
       delivered: h?.delivered_at,
       release: h?.release_at,
-      rating: h?.rating,
-      decision: h?.decision,
+      rating: buyer || admin ? h?.rating : undefined,
+      decision: buyer || admin ? h?.decision : undefined,
       claim: h?.claim,
       complaint: h?.complaint,
       shared: h?.allow_reference,
-      review: h?.review_text,
+      review: buyer || admin ? h?.review_text : undefined,
       follow:
-        !!h &&
+        buyer && !!h &&
         !h.decision &&
         canFollowUp(h.rating, date(h.rated_at), new Date()),
       gps:
@@ -267,8 +273,7 @@ router.post(
     const b = req.body ?? {},
       action = safe(b.action, 32);
     let now = new Date();
-    let release = false,
-      invalidPin = false;
+    let invalidPin = false;
     const t0 = await access(db, id, uid);
     if (["accept", "depart"].includes(action)) {
       check(t0.owner === uid);
@@ -477,15 +482,11 @@ router.post(
             canFollowUp(h.rating, date(h.rated_at), now) &&
             ["yes", "no", "ignore"].includes(b.choice),
         );
-        release = b.choice === "yes";
-        check(!release || b.consent === true, "Konfime kondisyon yo.");
+        check(b.choice !== "yes" || b.consent === true, "Konfime kondisyon yo.");
         await q.execute(
-          sql`update market_handoffs set decision=${b.choice},final_at=${release ? now : null} where order_id=${id}`,
+          sql`update market_handoffs set decision=${b.choice},final_at=${now} where order_id=${id}`,
         );
-        if (release)
-          await q.execute(
-            sql`update transactions set buyer_confirmed_at=now(),auto_release_at=now() where id=${id}`,
-          );
+        // Satisfaction is private feedback, not a payout instruction.
       } else if (action === "report") {
         check(buyer && h.stage === "delivered" && safe(b.reason, 600));
         await q.execute(
@@ -512,7 +513,6 @@ router.post(
       return;
     }
     flushHandoffs();
-    if (release) await releaseEscrow(id, "buyer");
     res.json({ ok: true });
   }),
 );

@@ -25,10 +25,12 @@ import {
   trackBoosterEvent,
   trackVideoImpression,
 } from "@/lib/videosApi";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const SKIP_AFTER_SEC = 10;
 
 export default function VideoWatchScreen() {
+  const tr = useScreenText();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
@@ -211,12 +213,12 @@ export default function VideoWatchScreen() {
         <Pressable hitSlop={4} testID="auto-watch-0878ee35"
           onPress={() => void stopAndClose()}
           style={styles.iconBtn}
-          accessibilityLabel="Go back"
+          accessibilityLabel={tr("Go back")}
         >
           <Feather name="arrow-left" size={20} color="#FFFFFF" />
         </Pressable>
         <Text style={styles.brand}>Flexa Market</Text>
-        <Pressable hitSlop={4} testID="auto-watch-5906887c" style={styles.iconBtn} onPress={() => router.push("/")}>
+        <Pressable accessibilityRole="button" accessibilityLabel={tr("Home")} hitSlop={4} testID="auto-watch-5906887c" style={styles.iconBtn} onPress={() => router.push("/")}>
           <Feather name="home" size={18} color="#FFFFFF" />
         </Pressable>
       </View>
@@ -228,7 +230,7 @@ export default function VideoWatchScreen() {
               style={StyleSheet.absoluteFill}
               onPress={togglePlay}
               accessibilityRole="button"
-              accessibilityLabel={playing ? "Pause video" : "Play video"}
+              accessibilityLabel={playing ? tr("Pause video") : tr("Play video")}
               testID="promo-play-toggle"
             >
               <Video
@@ -259,11 +261,11 @@ export default function VideoWatchScreen() {
             </Pressable>
           ) : (
             <View style={styles.missing}>
-              <Text style={styles.missingText}>Video unavailable</Text>
+              <Text style={styles.missingText}>{tr("Video unavailable")}</Text>
             </View>
           )}
           <View style={styles.sponsored}>
-            <Text style={styles.sponsoredText}>Sponsored</Text>
+            <Text style={styles.sponsoredText}>{tr("Sponsored")}</Text>
           </View>
           <Pressable
             style={styles.soundBtn}
@@ -271,7 +273,7 @@ export default function VideoWatchScreen() {
             testID="promo-sound-toggle"
           >
             <Feather name={muted ? "volume-x" : "volume-2"} size={14} color="#fff" />
-            <Text style={styles.soundText}>{muted ? "Sound off" : "Sound on"}</Text>
+            <Text style={styles.soundText}>{muted ? tr("Sound off") : tr("Sound on")}</Text>
           </Pressable>
           {duration > 0 && (
             <View style={styles.progressRow}>
@@ -305,7 +307,7 @@ export default function VideoWatchScreen() {
             testID="promo-view-product"
           >
             <Feather name="shopping-bag" size={14} color="#fff" />
-            <Text style={styles.viewProductText}>View Product</Text>
+            <Text style={styles.viewProductText}>{tr("View Product")}</Text>
           </Pressable>
         ) : null}
       </View>
@@ -332,7 +334,7 @@ export default function VideoWatchScreen() {
           testID="promo-message"
         >
           <Feather name="message-circle" size={16} color="#fff" />
-          <Text style={styles.messageText}>Message</Text>
+          <Text style={styles.messageText}>{tr("Message")}</Text>
         </Pressable>
         <Pressable
           style={[styles.skipBtn, !skipReady && styles.skipDisabled]}
@@ -341,7 +343,7 @@ export default function VideoWatchScreen() {
           testID="promo-skip"
         >
           <Text style={styles.skipText}>
-            {skipReady ? "Skip" : `Skip in ${countdown}s`}
+            {skipReady ? tr("Skip") : tr("Skip in {0}s", countdown)}
           </Text>
         </Pressable>
       </View>

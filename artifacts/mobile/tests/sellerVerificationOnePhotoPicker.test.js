@@ -27,5 +27,5 @@ test("seller verification uses one photo picker for ID and commercial docs", () 
     "commercial docs must not show separate Take Photo",
   );
   // Selfie stays camera-only.
-  assert.match(src, /cameraOnly:\s*true,\s*title:\s*"Live selfie"/);
+  assert.match(src, /cameraOnly:\s*true,\s*title:\s*tr\("Live selfie"\)/);
 });

@@ -1,7 +1,6 @@
 import { musicEnabled, publicMusicGate } from "./lib/musicFeature";
 import express, { type Express, type Request, type Response, type NextFunction } from "express";
-import cors from "cors";
-import { createHttpCorsOriginPolicy } from "./lib/httpCorsOriginPolicy";
+import { createHttpCorsMiddleware } from "./lib/httpCorsOriginPolicy";
 import compression from "compression";
 import path from "path";
 import fs from "fs";
@@ -47,12 +46,9 @@ app.post(
 );
 
 // ─── Standard middleware (applied AFTER webhook route) ────────────────────────
-const httpCorsOriginAllowed = createHttpCorsOriginPolicy({
+app.use(createHttpCorsMiddleware({
   nodeEnv: process.env.NODE_ENV,
   additionalOrigins: process.env.FLEXA_CORS_ALLOWED_ORIGINS,
-});
-app.use(cors({
-  origin: (origin, callback) => callback(null, httpCorsOriginAllowed(origin)),
 }));
 app.get("/api/features/music", (_req, res) => {
   res.set("Cache-Control", "no-store").json({ FLEXA_MUSIC_ENABLED: musicEnabled() });

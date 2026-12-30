@@ -8,6 +8,7 @@ import { limitModuleWrites } from "../lib/moduleWriteRateLimit";
 import { logAdminAction } from "../lib/auditLogger";
 import { validateMarketplaceCategoryForm, isOfficialMarketplaceCategory } from "../lib/marketplaceFormSchemas";
 import { and, asc, desc, eq, gte, ilike, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { businessTypeFallback } from "../lib/businessTypeFallback";
 import {
   db,
   usersTable,
@@ -1106,10 +1107,9 @@ router.get("/beauty/businesses", optionalAuth, requireBeautyAccess, async (req, 
           sql`lower(${beautyBusinessesTable.serviceLocationMode}) IN ('at_customer', 'both')`,
         )!);
       } else if (typeFallbacks.length) {
-        const inList = typeFallbacks.map((t) => `'${t.replace(/'/g, "")}'`).join(", ");
         conds.push(or(
           linkMatch,
-          sql`lower(replace(${beautyBusinessesTable.businessType}, '-', '_')) IN (${sql.raw(inList)})`,
+          businessTypeFallback(beautyBusinessesTable.businessType, typeFallbacks),
         )!);
       } else {
         conds.push(linkMatch);
@@ -4249,9 +4249,10 @@ router.get("/beauty/admin/appointments", requireAuth, requireSuperAdmin, async (
     where id = beauty_appointments.business_id and ${catalogFilter("beauty_businesses", countries)})` : undefined;
   const appointments = await db.select({ id: beautyAppointmentsTable.id,
     businessId: beautyAppointmentsTable.businessId, name: beautyAppointmentsTable.serviceNameSnapshot,
-    status: beautyAppointmentsTable.status, createdAt: beautyAppointmentsTable.startsAt })
+    status: beautyAppointmentsTable.status, createdAt: beautyAppointmentsTable.startsAt, customerId: beautyAppointmentsTable.customerId })
     .from(beautyAppointmentsTable).where(scope).orderBy(desc(beautyAppointmentsTable.startsAt)).limit(200);
-  res.json({ appointments });
+  const { withCustomerPreviews } = await import("../lib/adminPreviews");
+  res.json({ appointments: await withCustomerPreviews(appointments) });
 });
 
 router.get("/beauty/admin/businesses", requireAuth, requireModerator, async (req, res): Promise<void> => {
@@ -4267,7 +4268,8 @@ router.get("/beauty/admin/businesses", requireAuth, requireModerator, async (req
     .where(and(catalogFilter("beauty_businesses", catalogCountries(req.user!)), ...conds))
     .orderBy(desc(beautyBusinessesTable.updatedAt))
     .limit(200);
-  res.json({ businesses: rows.map(shapeOwnerBusiness) });
+  const { withOwnerPreviews } = await import("../lib/adminPreviews");
+  res.json({ businesses: await withOwnerPreviews(rows.map((row) => ({ ...shapeOwnerBusiness(row), ownerId: row.ownerId }))) });
 });
 
 router.post("/beauty/admin/businesses/:id/decide", requireAuth, requireAdmin, async (req, res): Promise<void> => {
@@ -4681,7 +4683,8 @@ router.get("/beauty/admin/reports", requireAuth, requireModerator, async (req, r
     .where(and(beautyReportFilter(selectedCatalogCountries(req.user!, req.query.country)), ...conds))
     .orderBy(desc(beautyReportsTable.createdAt))
     .limit(200);
-  res.json({ reports: rows });
+  const { withPersonPreviews } = await import("../lib/adminPreviews");
+  res.json({ reports: await withPersonPreviews(rows, "reporterId") });
 });
 
 router.patch("/beauty/admin/reports/:id/decide", requireAuth, requireModerator, async (req, res): Promise<void> => {

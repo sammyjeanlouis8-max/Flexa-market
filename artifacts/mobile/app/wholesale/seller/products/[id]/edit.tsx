@@ -30,8 +30,10 @@ import {
 } from "@/lib/wholesaleApi";
 import { WHOLESALE_CATEGORIES, findWholesaleCategory } from "@/lib/wholesaleTaxonomy";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function EditProductScreen() {
+  const tr = useScreenText();
   const { t, lang } = useLanguage();
   const copy = catalogText(lang);
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -97,7 +99,7 @@ export default function EditProductScreen() {
       setOffersWarehousePickup(product.offersWarehousePickup !== false);
       setWarehouses(wh);
     } catch (e: any) {
-      setError(e?.message || "Failed to load product");
+      setError(e?.message || tr("Could not load. Try again."));
     } finally {
       setLoading(false);
     }
@@ -110,7 +112,7 @@ export default function EditProductScreen() {
     const picked = await presentVideoSourceMenu({
       videoMaxDuration: 60,
       copy: {
-        title: "Add video",
+        title: tr("Add video"),
         gallery: "Choose Video",
         camera: "Record Video",
         cancel: "Cancel",
@@ -129,7 +131,7 @@ export default function EditProductScreen() {
     if (!token) return;
     const publishStatus = nextStatus || status;
     if (publishStatus === "active" && images.length < 1) {
-      setError("At least one valid product photo is required to publish (videos do not count).");
+      setError(tr("At least one valid product photo is required to publish (videos do not count)."));
       return;
     }
     setSaving(true);
@@ -166,12 +168,12 @@ export default function EditProductScreen() {
       if (Number(e?.status) === 409 && publishStatus === "archived") {
         setError(
           e.message ||
-            "This product could not be fully deleted (linked orders). It may already be hidden from the catalog.",
+            tr("This product could not be fully deleted (linked orders). It may already be hidden from the catalog."),
         );
         await load();
         return;
       }
-      setError(e?.message || "Save failed");
+      setError(e?.message || tr("Save failed"));
     } finally {
       setSaving(false);
     }
@@ -212,7 +214,7 @@ export default function EditProductScreen() {
                   <Feather name="video" size={18} color={T.white} />
                 </View>
               ))}
-              <Pressable testID="auto-edit-639a3aa2" style={styles.add} onPress={() => void pickVideo()}>
+              <Pressable accessibilityRole="button" accessibilityLabel={tr("Add video")} testID="auto-edit-639a3aa2" style={styles.add} onPress={() => void pickVideo()}>
                 <Feather name="video" size={18} color={T.forest} />
               </Pressable>
             </View>

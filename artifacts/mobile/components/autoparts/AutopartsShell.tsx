@@ -5,6 +5,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLanguage } from "@/context/LanguageContext";
 import { autopartsTheme as T } from "@/lib/autopartsTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const TABS = [
   { key: "home", labelKey: "autoparts_tabHome", href: "/autoparts", icon: "home" as const },
@@ -34,6 +35,7 @@ export function AutopartsShell({
   hideCartActions?: boolean;
   progress?: { step: number; total: number } | null;
 }) {
+  const tr = useScreenText();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const pathname = usePathname();
@@ -60,7 +62,7 @@ export function AutopartsShell({
             onPress={() => (atHome ? router.replace("/" as any) : router.back())}
             style={styles.backBtn}
             accessibilityRole="button"
-            accessibilityLabel="Back"
+            accessibilityLabel={tr("Back")}
             hitSlop={8}
           >
             <Feather name="arrow-left" size={20} color={T.white} />

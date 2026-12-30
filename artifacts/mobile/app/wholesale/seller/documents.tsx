@@ -5,9 +5,11 @@ import { useLanguage } from "@/context/LanguageContext";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { SellerNativeVerification } from "@/components/seller/SellerNativeVerification";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 /** Documents = Seller Identity KYC (shared with web WholesaleVerification). */
 export default function SellerDocumentsScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   return (
     <WholesaleGate>
@@ -16,7 +18,7 @@ export default function SellerDocumentsScreen() {
         subtitle={t("wholesale_subtitleDocuments") || "Upload identity / business docs for wholesale KYC"}
       >
         <Text style={styles.note}>
-          Same verification flow as Web · iOS · Android. Depot verification is separate under Admin.
+          {tr("Same verification flow as Web · iOS · Android. Depot verification is separate under Admin.")}
         </Text>
         <View testID="wholesale-documents-kyc">
           <SellerNativeVerification module="wholesale" />

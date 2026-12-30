@@ -1,4 +1,7 @@
+import { Alert } from "@/lib/actionAlert";
 import {Handoff} from "@/components/Handoff";
+import { OrderAftercare } from "@/components/orders/OrderAftercare";
+import { useScreenText } from "@/hooks/useScreenText";
 /**
  * Native Order Details — GET /api/orders/:id
  * Haiti domestic = Livrezon / FM driver (PIN).
@@ -9,10 +12,9 @@ import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -64,9 +66,16 @@ function isDominicanCompany(order: OrderDetail): boolean {
 
 export default function OrderDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const { user } = useAuth();
+  return <OrderContent key={JSON.stringify([user?.id, id])} id={id} />;
+}
+
+function OrderContent({ id }: { id: string }) {
+  const generation = useRef(0);
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { t } = useLanguage();
+  const tr = useScreenText();
   const { token, isLoading: authLoading } = useAuth();
   const [order, setOrder] = useState<OrderDetail | null>(null);
   const [tracking, setTracking] = useState<CarrierTracking | null>(null);
@@ -90,14 +99,17 @@ export default function OrderDetailScreen() {
   const load = useCallback(
     async (mode: "initial" | "refresh" = "initial") => {
       if (!token || !id) return;
+      const current = ++generation.current;
       if (mode === "refresh") setRefreshing(true);
       else setLoading(true);
       setError(null);
       try {
         const detail = await fetchOrderDetail(id, { token });
+        if (current !== generation.current) return;
         setOrder(detail);
         if (detail.trackingNumber && !detail.haitiPinConfirmation) {
           const tr = await fetchOrderTracking(id, { token });
+          if (current !== generation.current) return;
           setTracking(tr);
         } else {
           setTracking(null);
@@ -108,17 +120,21 @@ export default function OrderDetailScreen() {
           !isHaitiListing(detail)
         ) {
           const list = await fetchCarriers();
+          if (current !== generation.current) return;
           setCarriers(list.length ? list : ["UPS", "FedEx", "DHL", "USPS", "Other"]);
           if (isDominicanCompany(detail) && detail.deliveryMethod) {
             setCarrier(detail.deliveryMethod);
           }
         }
       } catch (e) {
+        if (current !== generation.current) return;
         setOrder(null);
         setError(e instanceof Error ? e.message : t("market_orderLoadFailed"));
       } finally {
-        setLoading(false);
-        setRefreshing(false);
+        if (current === generation.current) {
+          setLoading(false);
+          setRefreshing(false);
+        }
       }
     },
     [token, id, t],
@@ -130,6 +146,7 @@ export default function OrderDetailScreen() {
       return;
     }
     if (token) void load("initial");
+    return () => { generation.current++; };
   }, [authLoading, token, load, router]);
 
   const onConfirm = async () => {
@@ -321,6 +338,8 @@ export default function OrderDetailScreen() {
           hitSlop={4}
           testID="order-back"
           style={styles.iconBtn}
+          accessibilityRole="button"
+          accessibilityLabel={tr("Back")}
           onPress={() =>
             router.canGoBack() ? router.back() : router.replace("/orders")
           }
@@ -383,7 +402,7 @@ export default function OrderDetailScreen() {
             {status ? (
               <View style={styles.heroPill}>
                 <Feather name="activity" size={13} color={FOREST_DARK} />
-                <Text style={styles.heroPillText}>{status.label}</Text>
+                <Text style={styles.heroPillText}>{tr(status.label)}</Text>
               </View>
             ) : null}
             <Pressable testID="order-view-product" style={styles.heroLink} onPress={() => router.push(`/listing/${order.listing.id}`)}>
@@ -395,7 +414,7 @@ export default function OrderDetailScreen() {
           <View style={styles.card}>
             <Text style={styles.section}>{t("market_payment")}</Text>
             <Text style={styles.line}>
-              {t("market_method")}: {order.paymentMethod === "wallet" ? "Card / Stripe" : order.paymentMethod ?? "—"}
+              {t("market_method")}: {order.paymentMethod === "wallet" ? tr("Card / Stripe") : order.paymentMethod ?? "—"}
             </Text>
             <Text style={styles.line}>
               {t("market_status")}: {order.paymentStatus ?? "—"}
@@ -679,6 +698,8 @@ export default function OrderDetailScreen() {
               )}
             </Pressable>
           ) : null}
+
+          {token ? <OrderAftercare key={order.orderId} order={order} token={token} onChanged={() => void load("refresh")} /> : null}
 
           {canLeaveReview ? (
             <View style={styles.card} testID="order-leave-review">

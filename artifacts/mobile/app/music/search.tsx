@@ -18,10 +18,12 @@ import { useLanguage } from "@/context/LanguageContext";
 import { fetchMusicCatalog, type MusicTrack } from "@/lib/musicApi";
 import { playTrack } from "@/lib/musicPlayer";
 import { musicTheme } from "@/lib/musicTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const RECENT_SEARCH_KEY = "flexa_music_recent_searches";
 
 export default function MusicSearchScreen() {
+  const tr = useScreenText();
   const router = useRouter();
   const { token } = useAuth();
   const { t } = useLanguage();
@@ -100,7 +102,7 @@ export default function MusicSearchScreen() {
           autoCorrect={false}
         />
         {query.length > 0 ? (
-          <Pressable testID="auto-search-c29ff6e5" onPress={() => setQuery("")} hitSlop={8}>
+          <Pressable accessibilityRole="button" accessibilityLabel={tr("Close")} testID="auto-search-c29ff6e5" onPress={() => setQuery("")} hitSlop={8}>
             <Feather name="x" size={18} color={musicTheme.muted} />
           </Pressable>
         ) : null}

@@ -235,13 +235,14 @@ router.get("/push/manual-recipients", requireRole("superadmin"), async (req, res
     .select({
       userId: expoPushTokensTable.userId,
       userName: usersTable.name,
+      avatar: usersTable.avatar,
       country: usersTable.country,
       notifyPush: usersTable.notifyPush,
     })
     .from(expoPushTokensTable)
     .leftJoin(usersTable, eq(usersTable.id, expoPushTokensTable.userId));
 
-  const recipients = new Map<number, { id: number; name: string; deviceCount: number }>();
+  const recipients = new Map<number, { id: number; name: string; avatar: string | null; deviceCount: number }>();
   for (const row of rows) {
     if (row.notifyPush === false) continue;
     if (countryFilters.length > 0 && !countryFilters.includes(row.country ?? "")) continue;
@@ -252,6 +253,7 @@ router.get("/push/manual-recipients", requireRole("superadmin"), async (req, res
       recipients.set(row.userId, {
         id: row.userId,
         name: row.userName?.trim() || `Itilizatè #${row.userId}`,
+        avatar: row.avatar ?? null,
         deviceCount: 1,
       });
     }

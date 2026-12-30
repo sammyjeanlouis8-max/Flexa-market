@@ -13,6 +13,7 @@ import { useLanguage } from "@/context/LanguageContext";
 import { fetchMyServicesBookings, type ServicesBooking } from "@/lib/servicesApi";
 import { reportServicesIncident } from "@/lib/servicesSafetyApi";
 import { servicesTheme as T } from "@/lib/servicesTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const TYPES = [
   { id: "safety", label: "Safety concern" },
@@ -22,6 +23,7 @@ const TYPES = [
 ] as const;
 
 export default function ServicesIncidentScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
@@ -95,7 +97,7 @@ export default function ServicesIncidentScreen() {
           ))}
         </View>
 
-        <Text style={styles.label}>Type</Text>
+        <Text style={styles.label}>{tr("Type")}</Text>
         <View style={styles.wrap}>
           {TYPES.map((item) => (
             <Pressable testID="auto-incident-06d8b426"
@@ -104,7 +106,7 @@ export default function ServicesIncidentScreen() {
               onPress={() => setType(item.id)}
             >
               <Text style={[styles.chipText, type === item.id && styles.chipTextActive]}>
-                {item.label}
+                {tr(item.label)}
               </Text>
             </Pressable>
           ))}

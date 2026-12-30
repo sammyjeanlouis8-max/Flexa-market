@@ -20,6 +20,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppHeader } from "@/components/shell/AppHeader";
 import { useAuth } from "@/context/AuthContext";
 import { apiRequest, formatWhen, money } from "@/lib/request";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const FOREST = "#146C43";
 const FOREST_DARK = "#0F5434";
@@ -50,6 +51,7 @@ type Data = {
 };
 
 export default function CommissionPromoScreen() {
+  const tr = useScreenText();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { token, isLoading: authLoading } = useAuth();
@@ -66,7 +68,7 @@ export default function CommissionPromoScreen() {
         setData(await apiRequest<Data>("/promo-purchase-commissions/my", { token }));
         setError(null);
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Could not load commissions");
+        setError(e instanceof Error ? e.message : tr("Could not load commissions"));
       } finally {
         setRefreshing(false);
       }
@@ -86,8 +88,8 @@ export default function CommissionPromoScreen() {
 
   const onWithdrawBlocked = () => {
     Alert.alert(
-      "Withdraw unavailable in app",
-      "Commission withdrawals are not available in the App Store / Play app (digital goods / payouts policy).",
+      tr("Withdraw unavailable in app"),
+      tr("Commission withdrawals are not available in the App Store / Play app (digital goods / payouts policy)."),
     );
   };
 
@@ -100,10 +102,10 @@ export default function CommissionPromoScreen() {
         method: "POST",
         body: {},
       });
-      Alert.alert("New code", res.referralCode || "Code updated");
+      Alert.alert(tr("New code"), res.referralCode || tr("Code updated"));
       await load();
     } catch (e) {
-      Alert.alert("Error", e instanceof Error ? e.message : "Try again");
+      Alert.alert(tr("Error"), e instanceof Error ? e.message : tr("Try again"));
     } finally {
       setBusy(false);
     }
@@ -113,7 +115,7 @@ export default function CommissionPromoScreen() {
 
   return (
     <View style={styles.root}>
-      <AppHeader title="Commission promo" showBack showBrand={false} showCart={false} />
+      <AppHeader title={tr("Commission promo")} showBack showBrand={false} showCart={false} />
       {!data && !error ? (
         <View style={styles.center}>
           <ActivityIndicator color={FOREST} />
@@ -131,10 +133,10 @@ export default function CommissionPromoScreen() {
             end={{ x: 1, y: 1 }}
             style={styles.heroGrad}
           >
-            <Text style={styles.heroEyebrow}>Referral earnings</Text>
-            <Text style={styles.heroTitle}>Commission promo</Text>
+            <Text style={styles.heroEyebrow}>{tr("Referral earnings")}</Text>
+            <Text style={styles.heroTitle}>{tr("Commission promo")}</Text>
             <Text style={styles.heroSub}>
-              Share your code. Pending commissions unlock the following month.
+              {tr("Share your code. Pending commissions unlock the following month.")}
             </Text>
           </LinearGradient>
 
@@ -147,7 +149,7 @@ export default function CommissionPromoScreen() {
                 <View style={{ flex: 1 }}>
                   <Text style={styles.bannerText}>{error}</Text>
                   <Pressable testID="auto-commission-promo-8229828e" onPress={() => void load()}>
-                    <Text style={styles.retry}>Retry</Text>
+                    <Text style={styles.retry}>{tr("Retry")}</Text>
                   </Pressable>
                 </View>
               </View>
@@ -159,32 +161,32 @@ export default function CommissionPromoScreen() {
                   <Feather name="clock" size={16} color="#B45309" />
                 </View>
                 <Text style={styles.statValue}>{money(data?.pendingAmount)}</Text>
-                <Text style={styles.statLabel}>Pending ({monthLabel})</Text>
-                <Text style={styles.statMeta}>{data?.pendingCount ?? 0} sales</Text>
+                <Text style={styles.statLabel}>{tr("Pending")} ({monthLabel})</Text>
+                <Text style={styles.statMeta}>{tr("{0} sales", data?.pendingCount ?? 0)}</Text>
               </View>
               <View style={styles.statTile}>
                 <View style={[styles.iconTile, { backgroundColor: MINT }]}>
                   <Feather name="check-circle" size={16} color={FOREST_DARK} />
                 </View>
                 <Text style={[styles.statValue, { color: FOREST }]}>{money(data?.availableAmount)}</Text>
-                <Text style={styles.statLabel}>Available</Text>
-                <Text style={styles.statMeta}>{data?.availableCount ?? 0} ready</Text>
+                <Text style={styles.statLabel}>{tr("Available")}</Text>
+                <Text style={styles.statMeta}>{tr("{0} ready", data?.availableCount ?? 0)}</Text>
               </View>
               <View style={styles.statTile}>
                 <View style={[styles.iconTile, { backgroundColor: "#EFF6FF" }]}>
                   <Feather name="users" size={16} color="#1D4ED8" />
                 </View>
                 <Text style={styles.statValue}>{data?.totalReferrals ?? 0}</Text>
-                <Text style={styles.statLabel}>Signups</Text>
-                <Text style={styles.statMeta}>via your link</Text>
+                <Text style={styles.statLabel}>{tr("Signups")}</Text>
+                <Text style={styles.statMeta}>{tr("via your link")}</Text>
               </View>
               <View style={styles.statTile}>
                 <View style={[styles.iconTile, { backgroundColor: "#FFF7ED" }]}>
                   <Feather name="shopping-cart" size={16} color={ORANGE} />
                 </View>
                 <Text style={styles.statValue}>{data?.buyersWhoSpent ?? 0}</Text>
-                <Text style={styles.statLabel}>Buyers</Text>
-                <Text style={styles.statMeta}>who spent</Text>
+                <Text style={styles.statLabel}>{tr("Buyers")}</Text>
+                <Text style={styles.statMeta}>{tr("who spent")}</Text>
               </View>
             </View>
 
@@ -195,12 +197,12 @@ export default function CommissionPromoScreen() {
                   <Feather name="link-2" size={18} color={FOREST_DARK} />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.cardEyebrow}>Your referral code</Text>
+                  <Text style={styles.cardEyebrow}>{tr("Your referral code")}</Text>
                   <Text style={styles.code}>{data?.referralCode || "—"}</Text>
                 </View>
               </View>
               <Text style={styles.meta}>
-                {data?.totalReferrals ?? 0} signups · {data?.buyersWhoSpent ?? 0} buyers who purchased
+                {tr("{0} signups · {1} buyers", data?.totalReferrals ?? 0, data?.buyersWhoSpent ?? 0)}
               </Text>
               <View style={styles.actions}>
                 <Pressable
@@ -215,7 +217,7 @@ export default function CommissionPromoScreen() {
                   }
                 >
                   <Feather name="share-2" size={16} color="#fff" />
-                  <Text style={styles.btnText}>Share</Text>
+                  <Text style={styles.btnText}>{tr("Share")}</Text>
                 </Pressable>
                 <Pressable
                   testID="auto-commission-promo-70682641"
@@ -224,7 +226,7 @@ export default function CommissionPromoScreen() {
                   disabled={busy}
                 >
                   <Feather name="refresh-cw" size={15} color={FOREST_DARK} />
-                  <Text style={styles.btnGhostText}>New code</Text>
+                  <Text style={styles.btnGhostText}>{tr("New code")}</Text>
                 </Pressable>
               </View>
               <Pressable
@@ -234,24 +236,23 @@ export default function CommissionPromoScreen() {
               >
                 <Feather name="lock" size={14} color="#64748B" />
                 <Text style={styles.btnTextBlocked}>
-                  Withdraw unavailable in app
+                  {tr("Withdraw unavailable in app")}
                   {data?.availableAmount ? ` · ${money(data.availableAmount)}` : ""}
                 </Text>
               </Pressable>
               <Text style={styles.withdrawHint}>
-                Wallet payouts are not offered in store binaries. Share and track commissions here;
-                withdrawals stay on the website when available.
+                {tr("Share and track your commissions here. Withdrawals are not available in the app.")}
               </Text>
             </View>
 
             <View style={styles.sectionHead}>
               <Feather name="list" size={16} color={FOREST_DARK} />
-              <Text style={styles.section}>History</Text>
+              <Text style={styles.section}>{tr("History")}</Text>
             </View>
             {(data?.history ?? []).length === 0 ? (
               <View style={styles.emptyCard}>
                 <Feather name="inbox" size={24} color="#94A3B8" />
-                <Text style={styles.empty}>No commission history yet.</Text>
+                <Text style={styles.empty}>{tr("No commission history yet.")}</Text>
               </View>
             ) : (
               (data?.history ?? []).map((h) => (
@@ -263,14 +264,14 @@ export default function CommissionPromoScreen() {
                     <View style={{ flex: 1 }}>
                       <Text style={styles.rowTitle}>{money(h.commissionAmount)}</Text>
                       <Text style={styles.rowMeta}>
-                        Purchase {money(h.purchaseAmount)} · {h.cycleMonth} · {h.status}
+                        {tr("Purchase")} {money(h.purchaseAmount)} · {h.cycleMonth} · {h.status}
                       </Text>
                       <Text style={styles.rowWhen}>{formatWhen(h.createdAt)}</Text>
                     </View>
                   </View>
                   {h.isAvailable ? (
                     <View style={styles.readyPill}>
-                      <Text style={styles.ready}>Ready</Text>
+                      <Text style={styles.ready}>{tr("Ready")}</Text>
                     </View>
                   ) : null}
                 </View>

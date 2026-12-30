@@ -12,8 +12,10 @@ import {
   type AutopartsPartRequest,
 } from "@/lib/autopartsApi";
 import { autopartsTheme as T } from "@/lib/autopartsTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function AutopartsSellerRequestsScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token } = useAuth();
   const [rows, setRows] = useState<AutopartsPartRequest[]>([]);
@@ -40,7 +42,7 @@ export default function AutopartsSellerRequestsScreen() {
       if (store?.currency) setCurrency(store.currency);
     } catch (e: any) {
       setRows([]);
-      setError(e?.message || "Error");
+      setError(e?.message || tr("Error"));
     }
   }, [token]);
 
@@ -76,7 +78,7 @@ export default function AutopartsSellerRequestsScreen() {
       setMessage("");
       setListingId("");
     } catch (e: any) {
-      setError(e?.message || "Could not send offer");
+      setError(e?.message || tr("Could not send offer"));
     } finally {
       setBusy(false);
     }

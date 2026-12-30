@@ -16,7 +16,7 @@ jobs:
     if: github.repository == 'sammyjeanlouis8-max/Flexa-market' && github.ref == 'refs/heads/qa/boost-948-stripe-web-20261230' && github.event.forced == false
     name: Actual Stripe hosted test checkout and Boost backend activation
     environment: stripe-sandbox-qa
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     services:
       postgres:

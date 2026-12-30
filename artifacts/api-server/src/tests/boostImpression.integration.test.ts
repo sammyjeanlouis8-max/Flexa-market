@@ -23,6 +23,7 @@ it.runIf(process.env.FLEXA_BOOST_DB_TEST === "1")(
     const [listing] = await db.insert(listingsTable).values({
       sellerId: seller.id, categoryId: category.id, title: "Boost integration fixture", description: "Disposable database only",
       price: 5, location: "Port-au-Prince", country: "Haiti", status: "available",
+      images: ["https://example.invalid/fixture.jpg"],
       moderationStatus: "approved", isBoosted: true, boostExpiresAt: expiresAt,
       boostVideoUrl: "https://example.invalid/fixture.mp4", boostAudienceCountry: "Haiti",
     }).returning();

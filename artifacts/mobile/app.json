@@ -72,6 +72,7 @@
     },
     "android": {
       "package": "com.flexamarket.app",
+      "softwareKeyboardLayoutMode": "resize",
       "googleServicesFile": "./google-services.json",
       "versionCode": 83,
       "adaptiveIcon": {

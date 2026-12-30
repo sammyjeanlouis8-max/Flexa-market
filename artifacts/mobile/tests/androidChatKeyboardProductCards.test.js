@@ -179,3 +179,9 @@ test("measured outer frame corrects a Samsung window resize that still covers th
   assert.equal(androidKeyboardLift({ ...base, frameBottom: 480 }), 0);
   assert.equal(androidKeyboardLift({ ...base, frameBottom: 530, keyboardOpen: false }), 0);
 });
+
+test("next signed Android build requests IME resize instead of pan", () => {
+  const config = JSON.parse(read("app.json")).expo;
+  assert.equal(config.android.softwareKeyboardLayoutMode, "resize");
+  assert.equal(config.android.package, "com.flexamarket.app");
+});

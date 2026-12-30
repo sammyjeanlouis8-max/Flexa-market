@@ -5,6 +5,7 @@ import { getRole, requireAdmin, requireAuth } from "../middlewares/auth";
 import { deductWallet } from "./wallet";
 import { logger } from "../lib/logger";
 import { loanAccessPolicy } from "../lib/loanPolicy";
+import { operationalScope, operationalScopeWhere } from "../lib/adminOperationalScope";
 
 const router = Router();
 
@@ -272,15 +273,14 @@ export async function runLoanRepaymentJob() {
 }
 
 // ── Admin scope helper ─────────────────────────────────────────────────────────
-function resolveAdminCountries(actor: any): string[] | null {
-  if (getRole(actor) === "superadmin") return null;
-  let allowed: string[] | null = null;
-  if (actor.adminScopeCountries) {
-    try { allowed = JSON.parse(actor.adminScopeCountries) as string[]; } catch { /* ignore */ }
-  }
-  if (!allowed && actor.adminScopeCountry) allowed = [actor.adminScopeCountry];
-  if (!allowed && actor.country) allowed = [actor.country];
-  return allowed;
+// Scope follows the saved application geography, not the staff profile country.
+async function loanInAdminScope(actor: any, loanId: number): Promise<boolean> {
+  const scoped = operationalScopeWhere(actor, sql`la.country`, sql`la.city`);
+  const rows = rowsOf(await db.execute(sql`
+    SELECT la.id FROM loan_applications la
+    WHERE la.id = ${loanId} AND ${scoped}
+  `));
+  return rows.length > 0;
 }
 
 // ── GET /api/loans/eligibility ─────────────────────────────────────────────────
@@ -590,10 +590,10 @@ router.get("/admin/loans", requireAdmin, async (req, res) => {
   try {
     const actor = (req as any).user;
 
-    const allowedCountries = resolveAdminCountries(actor);
-    const countryClause = allowedCountries && allowedCountries.length > 0
-      ? sql`AND u.country IN (${sql.join(allowedCountries.map((c) => sql`${c}`), sql`, `)})`
-      : sql``;
+    const scope = operationalScope(actor);
+    const allowedCountries = scope.kind === "global" ? ["All"] :
+      scope.kind === "zones" ? scope.zones.map(zone => zone.country) : [];
+    const countryClause = sql`AND ${operationalScopeWhere(actor, sql`la.country`, sql`la.city`)}`;
 
     const { status, limit: rawLimitStr = "50", offset: rawOffsetStr = "0" } = req.query as Record<string, string>;
     const parsedLimit = Number.parseInt(String(rawLimitStr), 10);
@@ -636,7 +636,7 @@ router.get("/admin/loans", requireAdmin, async (req, res) => {
     res.json({
       applications: appsRes.rows,
       total: parseInt((countRes.rows[0] as any)?.cnt ?? "0", 10),
-      scopeCountries: allowedCountries ?? ["All"],
+      scopeCountries: allowedCountries,
     });
   } catch (err) {
     req.log.error({ err }, "GET /api/admin/loans error");
@@ -651,6 +651,10 @@ router.get("/admin/loans/:id/installments", requireAdmin, async (req, res) => {
     if (!Number.isInteger(loanId) || loanId <= 0) {
       res.status(400).json({ error: "Invalid loan id" });
       return;
+    }
+
+    if (!await loanInAdminScope(req.user, loanId)) {
+      res.status(404).json({ error: "Loan not found" }); return;
     }
 
     const rows = await db.execute(sql`
@@ -679,6 +683,10 @@ router.post("/admin/loans/:id/installments/:instId/retry", requireAdmin, async (
     if (!Number.isInteger(loanId) || loanId <= 0 || !Number.isInteger(instId) || instId <= 0) {
       res.status(400).json({ error: "Invalid loan or installment id" });
       return;
+    }
+
+    if (!await loanInAdminScope(req.user, loanId)) {
+      res.status(404).json({ error: "Loan not found" }); return;
     }
 
     const instRows = rowsOf(await db.execute(sql`
@@ -714,20 +722,8 @@ router.patch("/admin/loans/:id", requireAdmin, async (req, res) => {
       return;
     }
 
-    if (getRole(actor) !== "superadmin") {
-      const allowedCountries = resolveAdminCountries(actor);
-      if (allowedCountries && allowedCountries.length > 0) {
-        const appRes = await db.execute(sql`
-          SELECT u.country FROM loan_applications la
-          JOIN users u ON u.id = la.user_id
-          WHERE la.id = ${loanId}
-        `);
-        const appCountry = (appRes.rows[0] as any)?.country;
-        if (appCountry && !allowedCountries.includes(appCountry)) {
-          res.status(403).json({ error: `Aksè refize: zòn "${appCountry}" pa nan pèmisyon ou (${allowedCountries.join(", ")})` });
-          return;
-        }
-      }
+    if (!await loanInAdminScope(actor, loanId)) {
+      res.status(404).json({ error: "Loan not found" }); return;
     }
 
     const { status, reviewerNote } = req.body as { status: string; reviewerNote?: string };

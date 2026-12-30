@@ -80,9 +80,10 @@ async function readJson(res: Response): Promise<any> {
 
 export async function fetchSellerListings(
   userId: number,
-  opts: AuthOpts,
+  opts: AuthOpts & { includeListingVideo?: boolean },
 ): Promise<SellerListing[]> {
-  const res = await authed(`/users/${userId}/listings`, opts);
+  const query = opts.includeListingVideo ? "?includeListingVideo=1" : "";
+  const res = await authed(`/users/${userId}/listings${query}`, opts);
   const data = await readJson(res);
   if (!res.ok) throw new Error(data.error || `My listings failed (${res.status})`);
   return Array.isArray(data) ? data : [];

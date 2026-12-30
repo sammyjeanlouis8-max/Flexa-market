@@ -40,11 +40,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
       - name: Verify candidate ancestry and QA-only changes
         shell: bash
         run: |
           set -euo pipefail
-          git fetch --depth=1 origin 9e5e0d059dd4d8ee1e95e341b805eb82364d7e45
+          git merge-base --is-ancestor 9e5e0d059dd4d8ee1e95e341b805eb82364d7e45 HEAD
           git diff --name-only 9e5e0d059dd4d8ee1e95e341b805eb82364d7e45 HEAD | sort > /tmp/qa-changed-files
           printf '%s\n' '.github/workflows/boost-948-stripe-sandbox-qa.yml' 'artifacts/api-server/src/tests/boostStripeSandbox.qa.test.ts' 'scripts/qa/boost-stripe-checkout.py' | sort > /tmp/qa-allowed-files
           diff -u /tmp/qa-allowed-files /tmp/qa-changed-files

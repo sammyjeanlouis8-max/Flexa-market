@@ -4,7 +4,7 @@
  */
 import { Feather } from "@expo/vector-icons";
 import { Audio, ResizeMode, Video, AVPlaybackStatus } from "expo-av";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   AppState,
@@ -67,6 +67,12 @@ export default function VideoWatchScreen() {
   const [duration, setDuration] = useState(0);
   const skipReady = countdown <= 0;
   const skipHandled = useRef(false);
+  const impressionRecorded = useRef<number | null>(null);
+  const screenFocused = useRef(false);
+  useFocusEffect(useCallback(() => {
+    screenFocused.current = true;
+    return () => { screenFocused.current = false; };
+  }, []));
 
   useEffect(() => {
     if (videoUrl || !listingId) return;
@@ -134,14 +140,6 @@ export default function VideoWatchScreen() {
   }, []);
 
   useEffect(() => {
-    if (listingId) {
-      void trackVideoImpression(listingId, { token });
-      void trackBoosterEvent(listingId, "view", { token });
-      void trackBoosterEvent(listingId, "video_view", { token });
-    }
-  }, [listingId, token]);
-
-  useEffect(() => {
     if (!autoplay) return;
     const id = setInterval(() => {
       setCountdown((c) => (c > 0 ? c - 1 : 0));
@@ -195,6 +193,13 @@ export default function VideoWatchScreen() {
 
   const onStatus = (status: AVPlaybackStatus) => {
     if (!status.isLoaded) return;
+    // Count only actual foreground playback; the impression route also records
+    // the video view and applies server-side dedupe/frequency limits.
+    if (listingId > 0 && impressionRecorded.current !== listingId && screenFocused.current &&
+        AppState.currentState === "active" && status.isPlaying && status.positionMillis >= 1000) {
+      impressionRecorded.current = listingId;
+      void trackVideoImpression(listingId, { token, country, played: true });
+    }
     setPosition(status.positionMillis / 1000);
     if (status.durationMillis) setDuration(status.durationMillis / 1000);
     if (status.didJustFinish) void stopAndClose();

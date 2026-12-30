@@ -26,6 +26,7 @@ import {
 import {
   clearBoostAdCooldown,
   getBoostViewerScopeKey,
+  getOrCreateBoostGuestId,
   markBoostAdShown,
   recordBoostPlaybackExposure,
   shouldShowBoostAd,
@@ -140,7 +141,17 @@ export default function BoostVideoOverlay({
     const scopeKey = getBoostViewerScopeKey(viewerUserId, browsingCountry);
     // Persist rotation before any navigation / force-close can wipe in-memory state.
     recordBoostPlaybackExposure(scopeKey, listing.id);
-    trackBoostEvent(listing.id, isImageAd ? "view" : "video_view");
+    if (isImageAd) {
+      trackBoostEvent(listing.id, "view");
+    } else {
+      const tk = localStorage.getItem("flexamarket_token");
+      void fetch(`/api/videos/${listing.id}/impression`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...(tk ? { Authorization: `Bearer ${tk}` } : {}) },
+        body: JSON.stringify({ source: "homepage", played: "true", country: browsingCountry, ...(tk ? {} : { viewerKey: getOrCreateBoostGuestId() }) }),
+        keepalive: true,
+      }).catch(() => {});
+    }
   }, [viewerUserId, browsingCountry, listing.id, isImageAd]);
   const recordOnScreenExposureRef = useRef(recordOnScreenExposure);
   recordOnScreenExposureRef.current = recordOnScreenExposure;
@@ -155,6 +166,13 @@ export default function BoostVideoOverlay({
     const vid = videoRef.current;
     if (!vid) return;
     const onTime = () => {
+      const rect = vid.getBoundingClientRect();
+      const visibleWidth = Math.max(0, Math.min(rect.right, window.innerWidth) - Math.max(rect.left, 0));
+      const visibleHeight = Math.max(0, Math.min(rect.bottom, window.innerHeight) - Math.max(rect.top, 0));
+      const visibility = rect.width > 0 && rect.height > 0 ? visibleWidth * visibleHeight / (rect.width * rect.height) : 0;
+      if (!document.hidden && !vid.paused && !vid.seeking && vid.currentTime >= 1 && visibility >= 0.6) {
+        recordOnScreenExposureRef.current();
+      }
       if (vid.duration && isFinite(vid.duration) && vid.duration > 0) {
         setVideoPct((vid.currentTime / vid.duration) * 100);
       }
@@ -214,8 +232,7 @@ export default function BoostVideoOverlay({
       try {
         await vid.play();
         if (cancelled) return;
-        // Playback actually started on screen — persist rotation + frequency.
-        recordOnScreenExposureRef.current();
+        // Actual visible playback is counted by timeupdate after one second.
         if (withSound) {
           setSoundLocked(false);
           setAudioUnlocked(true);

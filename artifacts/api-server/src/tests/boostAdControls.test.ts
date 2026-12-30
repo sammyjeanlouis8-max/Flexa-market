@@ -212,3 +212,15 @@ describe("listing video reuse in web Boost flows", () => {
     expect(route).toContain("canonicalizeReusedListingBoostVideo(rawVideo, listing.listingVideoUrl)");
   });
 });
+
+
+describe("video interstitial impression accounting", () => {
+  it("uses actual visible playback and the capped video impression endpoint", () => {
+    const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../../../marketplace/src/components/BoostVideoOverlay.tsx"), "utf8");
+    expect(src).toContain("vid.currentTime >= 1 && visibility >= 0.6");
+    expect(src).toContain("!document.hidden && !vid.paused && !vid.seeking");
+    expect(src).toContain("/api/videos/${listing.id}/impression");
+    expect(src).toContain('played: "true"');
+    expect(src).not.toContain('trackBoostEvent(listing.id, isImageAd ? "view" : "video_view")');
+  });
+});

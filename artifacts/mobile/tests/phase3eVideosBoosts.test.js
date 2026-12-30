@@ -97,3 +97,12 @@ test("inventory marks Phase 3E promo videos + boost management native", () => {
   assert.equal(byId["boost-paid"].status, "BLOCKED");
   assert.ok(data.summaryCounts.FULLY_NATIVE >= 32);
 });
+
+
+test("sponsored watch counts only foreground playback through the capped impression endpoint", () => {
+  const src = read("app/videos/watch.tsx");
+  assert.match(src, /screenFocused\.current[\s\S]*AppState\.currentState === "active" && status\.isPlaying && status\.positionMillis >= 1000/);
+  assert.match(src, /impressionRecorded\.current = listingId/);
+  assert.match(src, /trackVideoImpression\(listingId, \{ token, country, played: true \}\)/);
+  assert.doesNotMatch(src, /trackBoosterEvent\(listingId, "(view|video_view)"/);
+});

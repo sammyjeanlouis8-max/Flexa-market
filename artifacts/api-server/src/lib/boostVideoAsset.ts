@@ -114,6 +114,14 @@ export function canonicalizeListingVideoUrl(
     : null;
 }
 
+/** Only reuse an exact normalized asset from an already ownership-checked listing. */
+export function canonicalizeReusedListingBoostVideo(raw: string, ownedListingVideoUrl: string | null | undefined): string | null {
+  const key = normalizedVideoStorageKey(raw);
+  return key && key === normalizedVideoStorageKey(ownedListingVideoUrl)
+    ? `/api/storage/wasabi-image?key=${encodeURIComponent(key)}`
+    : null;
+}
+
 // Backward-compatible Boost names used by existing boost/admin callers.
 export const createBoostVideoAssetProof = createVideoAssetProof;
 export const verifyAndCanonicalizeBoostVideoUrl = verifyAndCanonicalizeVideoUrl;

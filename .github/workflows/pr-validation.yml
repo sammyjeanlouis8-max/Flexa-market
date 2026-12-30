@@ -44,6 +44,8 @@ jobs:
           else
             echo "API typecheck clean"
           fi
+      - name: DigitalOcean deployment error regression (mock only)
+        run: python3 scripts/qa/test-do-deploy-gate.py
       - name: Structural lint (forbidden regressions)
         run: |
           set -euo pipefail

@@ -48,6 +48,20 @@ with sync_playwright() as p:
                 log("Hosted Checkout text:",body[:1500])
             except Exception:
                 pass
+    def stop_if_verification():
+        # Human verification must be completed manually, never solved or bypassed by CI.
+        for frame in page.frames:
+            host = urlparse(frame.url).hostname or ""
+            try:
+                if frame != page.main_frame and not frame.frame_element().is_visible():
+                    continue
+                visible = frame.locator("body").inner_text(timeout=2000)
+                if ((host.endswith(".hcaptcha.com") or host.endswith(".recaptcha.net")) and re.search(r"Please try again|\bVerify\b|Select all|verification", visible, re.I)) or re.search(r"verify (that )?you are human|access denied|unusual traffic", visible, re.I):
+                    raise RuntimeError("Checkout requires provider verification; manual sandbox checkout required")
+            except RuntimeError:
+                raise
+            except Exception:
+                continue
     def fill(selector, value, required=False, label=None):
         for _ in range(30 if required else 3):
             loc = find(selector,label)
@@ -76,15 +90,16 @@ with sync_playwright() as p:
                 choice.click(timeout=5000)
                 break
         page.wait_for_timeout(1000)
+    stop_if_verification()
     # Stripe's documented synthetic test card only.
     fill(number_selector,"4242424242424242",True,r"^card number$")
     fill("input#cardExpiry, input[name='cardExpiry'], input[name='exp-date'], input[autocomplete='cc-exp']","1234",True,r"expir|mm / yy")
     fill("input#cardCvc, input[name='cardCvc'], input[name='cvc'], input[autocomplete='cc-csc']","123",True,r"cvc|security code")
     fill("input#billingName, input[name='billingName'], input[autocomplete='cc-name'], input[autocomplete='name']","Flexa Sandbox QA",label=r"cardholder name|name on card|full name")
-    country=find("select#billingCountry, select[autocomplete='country']")
+    country=find("select#billingCountry, select[autocomplete='country'], select[autocomplete='billing country'], select[name='country']")
     if country is not None:
         country.select_option("US")
-    fill("input#billingPostalCode, input[autocomplete='postal-code']","33401",label=r"zip|postal code")
+    fill("input#billingPostalCode, input[autocomplete='postal-code'], input[autocomplete='billing postal-code'], input[name='postalCode']","33401",label=r"zip|postal code")
     fill("input#email, input[autocomplete='email']","qa-boost@example.com")
     fill("input#billingAddressLine1, input[name='billingAddressLine1'], input[autocomplete='address-line1']", "100 Test Street",label=r"^address line 1$|^street address$")
     fill("input#billingLocality, input[name='billingLocality'], input[autocomplete='address-level2']", "West Palm Beach",label=r"^city$")
@@ -94,16 +109,24 @@ with sync_playwright() as p:
             state.select_option("FL")
         except Exception:
             pass
-    # Checkout can host its form and submit action in a frame.
+    # Only select the actual card form submit, never Link or another wallet.
     pay=None
     for _ in range(20):
+        stop_if_verification()
         for frame in page.frames:
-            pay=first_visible(frame.get_by_role("button",name=re.compile(r"^(Pay|Payer|Peye)(?:\s|$)|^Confirm payment$|^Complete payment$",re.I)))
-            if pay is None:
-                pay=first_visible(frame.locator("button[type='submit'], input[type='submit'], button[data-testid='hosted-payment-submit-button'], button.SubmitButton"))
-            if pay is not None and pay.is_enabled():
+            if first_visible(frame.locator(number_selector)) is None:
+                continue
+            for candidate in frame.locator("button[type='submit'], input[type='submit']").all():
+                if not candidate.is_visible() or not candidate.is_enabled():
+                    continue
+                label = candidate.get_attribute("aria-label") or candidate.inner_text() or candidate.get_attribute("value") or ""
+                if re.fullmatch(r"\s*(?:Pay(?:\s+(?:US\$|\$)\s*[\d,.]+)?|Payer|Peye|Confirm payment|Complete payment)\s*", label, re.I):
+                    if (candidate.get_attribute("name") or "") == "pay_with_link_arrow":
+                        continue
+                    pay=candidate
+                    break
+            if pay is not None:
                 break
-            pay=None
         if pay is not None:
             break
         page.wait_for_timeout(1000)
@@ -113,8 +136,15 @@ with sync_playwright() as p:
     try:
         log("Selected actual payment control", pay.evaluate("(n)=>({tag:n.tagName,id:n.id,name:n.getAttribute('name'),text:n.innerText,label:n.getAttribute('aria-label'),type:n.getAttribute('type')})"))
         diagnostics()
+        stop_if_verification()
         pay.click(timeout=15000)
-        page.wait_for_url(target+"/boost/**",timeout=60000)
+        for _ in range(60):
+            if page.url.startswith(target+"/boost/"):
+                break
+            stop_if_verification()
+            page.wait_for_timeout(1000)
+        else:
+            raise RuntimeError("Checkout did not return to the sandbox app")
     except Exception:
         diagnostics()
         raise

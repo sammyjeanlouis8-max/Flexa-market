@@ -578,6 +578,9 @@ async function respondWithUserListings(req: any, res: any, id: number): Promise<
     return isOwner || isAdmin
       ? {
           ...formatted,
+          ...(isOwner && req.query?.includeListingVideo === "1"
+            ? { listingVideoUrl: r.listings.listingVideoUrl ?? null }
+            : {}),
           moderationStatus: r.listings.moderationStatus,
           moderationReason: r.listings.moderationReason ?? null,
           moderationSource: r.listings.moderationSource ?? null,

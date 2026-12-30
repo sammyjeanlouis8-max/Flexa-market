@@ -527,7 +527,7 @@ function BookBody({ businessId }: { businessId: number }) {
                 <p>
                   <span className="text-muted-foreground">
                     {selectedService.imageUrl
-                      ? t("beauty.models", { defaultValue: "Model" })
+                      ? t("beauty.model", { defaultValue: "Model" })
                       : t("beauty.services")}
                     :
                   </span>{" "}

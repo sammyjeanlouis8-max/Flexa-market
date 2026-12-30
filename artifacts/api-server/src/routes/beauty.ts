@@ -8,6 +8,7 @@ import { limitModuleWrites } from "../lib/moduleWriteRateLimit";
 import { logAdminAction } from "../lib/auditLogger";
 import { validateMarketplaceCategoryForm, isOfficialMarketplaceCategory } from "../lib/marketplaceFormSchemas";
 import { and, asc, desc, eq, gte, ilike, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { businessTypeFallback } from "../lib/businessTypeFallback";
 import {
   db,
   usersTable,
@@ -1106,10 +1107,9 @@ router.get("/beauty/businesses", optionalAuth, requireBeautyAccess, async (req, 
           sql`lower(${beautyBusinessesTable.serviceLocationMode}) IN ('at_customer', 'both')`,
         )!);
       } else if (typeFallbacks.length) {
-        const inList = typeFallbacks.map((t) => `'${t.replace(/'/g, "")}'`).join(", ");
         conds.push(or(
           linkMatch,
-          sql`lower(replace(${beautyBusinessesTable.businessType}, '-', '_')) IN (${sql.raw(inList)})`,
+          businessTypeFallback(beautyBusinessesTable.businessType, typeFallbacks),
         )!);
       } else {
         conds.push(linkMatch);

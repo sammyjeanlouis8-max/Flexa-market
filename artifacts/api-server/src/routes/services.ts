@@ -9,6 +9,7 @@ import { catalogFilter, selectedCatalogCountries, serviceBookingFilter, serviceR
 import { listingCountryMatchesViewer } from "../lib/marketplaceCountryEligibility";
 import { logAdminAction } from "../lib/auditLogger";
 import { and, asc, desc, eq, gte, ilike, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { businessTypeFallback } from "../lib/businessTypeFallback";
 import {
   db,
   usersTable,
@@ -1060,10 +1061,9 @@ router.get("/services/businesses", optionalAuth, requireServicesAccess, async (r
           sql`lower(${servicesBusinessesTable.serviceLocationMode}) IN ('at_customer', 'both')`,
         )!);
       } else if (typeFallbacks.length) {
-        const inList = typeFallbacks.map((t) => `'${t.replace(/'/g, "")}'`).join(", ");
         conds.push(or(
           linkMatch,
-          sql`lower(replace(${servicesBusinessesTable.businessType}, '-', '_')) IN (${sql.raw(inList)})`,
+          businessTypeFallback(servicesBusinessesTable.businessType, typeFallbacks),
         )!);
       } else {
         conds.push(linkMatch);

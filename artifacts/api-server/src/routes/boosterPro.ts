@@ -355,7 +355,11 @@ router.post("/booster/campaigns", requireAuth, requireNotRestricted, requireCard
       return;
     }
   }
-  const imageUrl = imageUrlRaw || null;
+  const reuseListingPhoto = req.body?.reuseListingPhoto === true;
+  if (reuseListingPhoto && (adFormat !== "image" || videoUrlRaw || !listingIdIn || !Number.isSafeInteger(listingIdIn) || listingIdIn <= 0)) {
+    res.status(400).json({ error: "Select a product with a photo." }); return;
+  }
+  let imageUrl = imageUrlRaw || null;
 
   const pricingChannel = String(req.body?.pricingChannel ?? "").trim().toLowerCase();
   const isNativeVideoPricing = pricingChannel === "native_video";
@@ -419,6 +423,10 @@ router.post("/booster/campaigns", requireAuth, requireNotRestricted, requireCard
     const [listing] = await db.select().from(listingsTable).where(eq(listingsTable.id, listingId));
     if (!listing || listing.sellerId !== userId) {
       res.status(403).json({ error: "Listing not found" }); return;
+    }
+    if (reuseListingPhoto) {
+      imageUrl = productBoostPhoto(listing, userId, audience.country);
+      if (!imageUrl) { res.status(409).json({ error: "An available product with an approved photo is required." }); return; }
     }
     if (reuseListingVideo) {
       videoUrl = canonicalizeReusedListingBoostVideo(videoUrlRaw, listing.listingVideoUrl);

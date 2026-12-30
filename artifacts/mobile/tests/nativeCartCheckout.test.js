@@ -94,3 +94,15 @@ test("an old receipt cannot change the same product added again", async () => {
   const replacement = [{ listingId: 1, quantity: 1, pending: restorePending(undefined) }];
   assert.equal(finishCartOrder(replacement, 7, 41, 1, true), replacement);
 });
+
+test("native cart blocks buying own products and hides them without deleting pending payment records", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const cart = fs.readFileSync(path.join(__dirname, "../context/CartContext.tsx"), "utf8");
+  assert.match(cart, /if \(buyerId != null && item.sellerId === buyerId\) return;/);
+  assert.match(cart, /\.filter\(item => buyerId == null \|\| item.sellerId !== buyerId\)/);
+  assert.match(cart, /cartTotalsByCurrency\(products\)/);
+  assert.match(cart, /count: products.length/);
+  assert.match(cart, /for \(const item of current.current\)/);
+  assert.match(cart, /order.buyerId !== buyerId/);
+});

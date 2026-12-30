@@ -1,3 +1,4 @@
+import { useAuth } from "@/contexts/auth";
 import { createContext, useContext, useState, useEffect, ReactNode, useCallback, useMemo } from "react";
 
 export interface CartItem {
@@ -79,7 +80,13 @@ export function mergeCartItems(existing: CartItem[], incoming: CartItem[]): Cart
   return [...byId.values()];
 }
 
+export function cartItemsForBuyer<T extends { sellerId: number }>(items: T[], buyerId?: number): T[] {
+  return buyerId == null ? items : items.filter(item => item.sellerId !== buyerId);
+}
+
 export function CartProvider({ children }: { children: ReactNode }) {
+  const { user } = useAuth();
+  const buyerId = user?.id;
   const [items, setItems] = useState<CartItem[]>(() =>
     readStorage().map(i => ({ ...i, quantity: normalizeQty(i.quantity) }))
   );
@@ -91,6 +98,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, [items]);
 
   const addItem = useCallback((item: CartItem) => {
+    if (buyerId != null && item.sellerId === buyerId) return;
     setItems(prev => {
       const qty = normalizeQty(item.quantity);
       const idx = prev.findIndex(i => i.listingId === item.listingId);
@@ -106,7 +114,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       }
       return [...prev, { ...item, quantity: qty }];
     });
-  }, []);
+  }, [buyerId]);
 
   const removeItem = useCallback((listingId: number) => {
     setItems(prev => prev.filter(i => i.listingId !== listingId));
@@ -127,9 +135,12 @@ export function CartProvider({ children }: { children: ReactNode }) {
     setItems([]);
   }, []);
 
+  // Hide self-owned products without deleting the shared device cart or
+  // disturbing a payment record belonging to a different signed-in account.
+  const visibleItems = useMemo(() => cartItemsForBuyer(items, buyerId), [items, buyerId]);
   const isInCart = useCallback(
-    (listingId: number) => items.some(i => i.listingId === listingId),
-    [items]
+    (listingId: number) => visibleItems.some(i => i.listingId === listingId),
+    [visibleItems]
   );
 
   const updateQuantity = useCallback((listingId: number, qty: number) => {
@@ -138,12 +149,12 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const count = useMemo(
-    () => items.reduce((sum, i) => sum + normalizeQty(i.quantity), 0),
-    [items],
+    () => visibleItems.reduce((sum, i) => sum + normalizeQty(i.quantity), 0),
+    [visibleItems],
   );
 
   return (
-    <CartContext.Provider value={{ items, addItem, removeItem, consumePaid, clearCart, isInCart, updateQuantity, count, lineCount: items.length }}>
+    <CartContext.Provider value={{ items: visibleItems, addItem, removeItem, consumePaid, clearCart, isInCart, updateQuantity, count, lineCount: visibleItems.length }}>
       {children}
     </CartContext.Provider>
   );

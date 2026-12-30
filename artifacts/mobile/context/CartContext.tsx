@@ -157,6 +157,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
   const addItem = useCallback(
     (item: Omit<CartItem, "quantity"> & { quantity?: number }) => {
+      if (buyerId != null && item.sellerId === buyerId) return;
       // Match website cart: adding an existing listing is a no-op (qty via updateQuantity).
       setItems((prev) => {
         if (prev.some((i) => i.listingId === item.listingId)) return prev;
@@ -179,7 +180,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         ];
       });
     },
-    [setItems],
+    [setItems, buyerId],
   );
 
   const trackCheckout = useCallback(async (orderId: number, listingId: number, quantity: number) => {
@@ -247,8 +248,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const clearCart = useCallback(() => { void setItems(() => []); }, [setItems]);
 
   const isInCart = useCallback(
-    (listingId: number) => items.some((i) => i.listingId === listingId),
-    [items],
+    (listingId: number) => items.some((i) => i.listingId === listingId && (buyerId == null || i.sellerId !== buyerId)),
+    [items, buyerId],
   );
 
   const updateQuantity = useCallback((listingId: number, qty: number) => {
@@ -265,7 +266,9 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   }, [setItems]);
 
   // Expose products only, never other accounts' pending order IDs.
-  const products = useMemo<CartItem[]>(() => items.map(({ pending: _pending, [identity]: _key, ...item }) => item), [items]);
+  const products = useMemo<CartItem[]>(() => items
+    .filter(item => buyerId == null || item.sellerId !== buyerId)
+    .map(({ pending: _pending, [identity]: _key, ...item }) => item), [items, buyerId]);
   const itemsForCountry = useCallback(
     (country: string) =>
       products.filter(
@@ -275,9 +278,9 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   );
 
   const value = useMemo<CartContextType>(() => {
-    const totalsByCurrency = cartTotalsByCurrency(items);
-    const subtotal = items.reduce((s, i) => s + i.price * i.quantity, 0);
-    const totalUnits = items.reduce((s, i) => s + i.quantity, 0);
+    const totalsByCurrency = cartTotalsByCurrency(products);
+    const subtotal = products.reduce((s, i) => s + i.price * i.quantity, 0);
+    const totalUnits = products.reduce((s, i) => s + i.quantity, 0);
     return {
       items: products,
       ready,
@@ -289,7 +292,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       clearCart,
       isInCart,
       updateQuantity,
-      count: items.length,
+      count: products.length,
       totalUnits,
       subtotal: Math.round(subtotal * 100) / 100,
       totalsByCurrency,

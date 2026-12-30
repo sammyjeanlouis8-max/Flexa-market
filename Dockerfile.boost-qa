@@ -1,0 +1,19 @@
+# Isolated Boost QA only. No secret build arguments or production DB.
+FROM node:22-alpine
+RUN apk add --no-cache ffmpeg postgresql17 postgresql17-contrib && npm install -g pnpm@10.26.1
+WORKDIR /app
+COPY package.json pnpm-workspace.yaml pnpm-lock.yaml tsconfig.base.json tsconfig.json ./
+COPY patches/ ./patches/
+COPY lib/ ./lib/
+COPY artifacts/api-server/ ./artifacts/api-server/
+COPY artifacts/marketplace/ ./artifacts/marketplace/
+COPY scripts/qa/boost-sandbox-preflight.mjs scripts/qa/boost-sandbox-preflight.test.mjs scripts/qa/start-boost-qa.sh /app/scripts/qa/
+RUN node scripts/qa/boost-sandbox-preflight.test.mjs
+RUN pnpm install --filter "@workspace/api-server..." --filter "@workspace/marketplace..." --frozen-lockfile
+RUN BASE_PATH=/ VITE_FLEXA_TV_ENABLED=false VITE_FLEXA_MUSIC_ENABLED=false pnpm --filter @workspace/marketplace run build
+RUN FLEXA_BOOST_QA_BUILD=1 pnpm --filter @workspace/api-server run build
+RUN mkdir -p /app/qa-fixtures && ffmpeg -loglevel error -f lavfi -i testsrc2=size=320x480:rate=24 -t 8 -c:v libx264 -pix_fmt yuv420p -movflags +faststart /app/qa-fixtures/clip.mp4 && ffmpeg -loglevel error -i /app/qa-fixtures/clip.mp4 -frames:v 1 /app/qa-fixtures/cover.png
+ENV NODE_ENV=production
+EXPOSE 8080
+WORKDIR /app/artifacts/api-server
+CMD ["/bin/sh", "/app/scripts/qa/start-boost-qa.sh"]

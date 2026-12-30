@@ -588,7 +588,7 @@ export default function BoostVideoScreen({ productFirst = false }: { productFirs
                     videoStyle={purchasePreviewSize.width ? purchasePreviewSize : styles.reviewVideo}
                     source={{ uri: previewVideo }}
                     resizeMode={ResizeMode.COVER}
-                    shouldPlay={false}
+                    shouldPlay={true}
                     isLooping
                     useNativeControls
                     usePoster={false}
@@ -705,7 +705,7 @@ export default function BoostVideoScreen({ productFirst = false }: { productFirs
                 posterStyle={configurePreviewSize.width ? configurePreviewSize : styles.previewVideo}
                 source={{ uri: previewVideo }}
                 resizeMode={ResizeMode.CONTAIN}
-                shouldPlay={false}
+                shouldPlay={true}
                 isLooping
                 useNativeControls
                 posterSource={previewPhoto ? { uri: previewPhoto } : undefined}

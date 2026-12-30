@@ -45,7 +45,7 @@ import {
 import type { VideoBoostPlanId } from "@/lib/videoBoostStoreProducts";
 import { getApiBase } from "@/lib/api";
 import { openChunkSource } from "@/lib/chunkSource";
-import { resolveMediaUrl } from "@/lib/mediaUrl";
+import { resolveMediaUrl, toPlayableVideoUrl } from "@/lib/mediaUrl";
 import { apiRequest } from "@/lib/request";
 import { fetchSellerListings } from "@/lib/sellerListingsApi";
 import { BoostAudienceTargeting } from "@/components/boost/BoostAudienceTargeting";
@@ -55,7 +55,7 @@ import { useScreenText } from "@/hooks/useScreenText";
 type Mode = "existing" | "new" | "video_only";
 const MAX_VIDEO_MS = 120_000;
 
-type ListingOption = { id: number; title: string; thumbnail?: string | null };
+type ListingOption = { id: number; title: string; thumbnail?: string | null; listingVideoUrl?: string | null };
 
 export default function BoostVideoScreen({ productFirst = false }: { productFirst?: boolean } = {}) {
   const tr = useScreenText();
@@ -137,13 +137,14 @@ export default function BoostVideoScreen({ productFirst = false }: { productFirs
           setListings([]);
           setListingLoading(true);
           setListingError(false);
-          const rows = await fetchSellerListings(user.id, { token });
+          const rows = await fetchSellerListings(user.id, { token, includeListingVideo: true });
           if (!cancelled) {
             setListings(
               rows.map((r) => ({
                 id: Number(r.id),
                 title: r.title || `${t("videoDraft_product")} #${r.id}`,
                 thumbnail: resolveMediaUrl(r.images?.[0]) || r.images?.[0] || null,
+                listingVideoUrl: r.listingVideoUrl?.trim() || null,
               })),
             );
           }
@@ -201,7 +202,8 @@ export default function BoostVideoScreen({ productFirst = false }: { productFirs
     [listingId, listings],
   );
   const hasListing = listingId !== null && Number.isSafeInteger(listingId) && listingId > 0;
-  const previewVideo = videoUri || remoteVideoUrl;
+  const listingVideo = mode === "existing" ? selectedListing?.listingVideoUrl || null : null;
+  const previewVideo = toPlayableVideoUrl(listingVideo) || toPlayableVideoUrl(videoUri || remoteVideoUrl);
   const previewPhoto = selectedListing?.thumbnail || null;
   const photoOnly = mode === "existing" && !previewVideo;
   const videoLabel = t(mode === "existing" ? "boost_optionalVideo" : "videoDraft_video");
@@ -380,7 +382,7 @@ export default function BoostVideoScreen({ productFirst = false }: { productFirs
   }, [accountCountry, nationwide, places, radiusKm]);
 
   const prepareDraft = async (authToken: string) => {
-    const url = photoOnly ? null : await uploadLocalVideo();
+    const url = photoOnly ? null : listingVideo || await uploadLocalVideo();
     if (photoOnly ? !previewPhoto || !listingId : !url) {
       throw new Error(t(photoOnly ? "boost_needPhoto" : "videoDraft_uploadError"));
     }
@@ -390,6 +392,7 @@ export default function BoostVideoScreen({ productFirst = false }: { productFirs
       adFormat: photoOnly ? "image" : "video",
       adTitle: previewTitle,
       videoUrl: url,
+      ...(listingVideo ? { reuseListingVideo: true } : {}),
       listingId: mode === "existing" ? listingId : null,
       audience: audiencePayload,
       pricingChannel: "native_video",
@@ -679,7 +682,7 @@ export default function BoostVideoScreen({ productFirst = false }: { productFirs
           <>
         <Text style={styles.title}>{mode === "existing" ? t("boost_pickFormat") : t("promoDraftTitle")}</Text>
         <Text style={styles.sub}>
-          {t(mode === "existing" ? "boost_photoHint" : "boost_videoHint")}
+          {t(mode === "existing" && !listingVideo ? "boost_photoHint" : "boost_videoHint")}
         </Text>
 
         <View
@@ -735,19 +738,21 @@ export default function BoostVideoScreen({ productFirst = false }: { productFirs
             <View style={styles.previewEmpty}>
               <Feather name="video" size={22} color="#94A3B8" />
               <Text style={styles.previewEmptyText}>{t("videoDraft_limit")}</Text>
-              <Pressable
-                style={styles.addVideoBtn}
-                onPress={openAddVideoPicker}
-                testID="boost-add-video"
-                accessibilityLabel={videoLabel}
-              >
-                <Feather name="plus" size={16} color="#FFFFFF" />
-                <Text style={styles.addVideoBtnText}>{videoLabel}</Text>
-              </Pressable>
+              {!(mode === "existing" && hasListing && listingLoading) && (
+                <Pressable
+                  style={styles.addVideoBtn}
+                  onPress={openAddVideoPicker}
+                  testID="boost-add-video"
+                  accessibilityLabel={videoLabel}
+                >
+                  <Feather name="plus" size={16} color="#FFFFFF" />
+                  <Text style={styles.addVideoBtnText}>{videoLabel}</Text>
+                </Pressable>
+              )}
             </View>
           )}
         </View>
-        {previewVideo ? (
+        {previewVideo && !listingVideo ? (
           <View style={styles.previewActionsBelow}>
             <Pressable
               testID="boost-replace-video"

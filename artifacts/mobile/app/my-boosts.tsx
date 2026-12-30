@@ -26,6 +26,7 @@ import {
   type ActiveBoost,
 } from "@/lib/boostApi";
 import { formatMoney } from "@/lib/orderUi";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const FOREST = "#146C43";
 const FOREST_DARK = "#0F5434";
@@ -70,6 +71,7 @@ function progressPct(item: ActiveBoost): number {
 }
 
 export default function MyBoostsScreen() {
+  const tr = useScreenText();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { t } = useLanguage();
@@ -116,7 +118,7 @@ export default function MyBoostsScreen() {
         }
         setError(null);
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Could not load boosts");
+        setError(e instanceof Error ? e.message : tr("Could not load boosts"));
         setRows((p) => p ?? []);
       } finally {
         setRefreshing(false);
@@ -178,7 +180,7 @@ export default function MyBoostsScreen() {
             } catch (e) {
               Alert.alert(
                 tx("boost_cancelFailed", "Impossible d’annuler"),
-                e instanceof Error ? e.message : "Try again",
+                e instanceof Error ? e.message : tr("Try again"),
               );
             }
           },
@@ -190,7 +192,7 @@ export default function MyBoostsScreen() {
   const listHeader = (
     <View style={styles.headerBlock}>
       <View style={styles.topBar}>
-        <Pressable
+        <Pressable accessibilityLabel={tr("Back")}
           onPress={() => router.back()}
           hitSlop={10}
           style={styles.backBtn}
@@ -200,7 +202,7 @@ export default function MyBoostsScreen() {
           <Feather name="arrow-left" size={20} color={INK} />
         </Pressable>
         <Text style={styles.topTitle}>{tx("boost_flexaBoost", "Flexa Boost")}</Text>
-        <Pressable
+        <Pressable accessibilityLabel={tr("Settings")}
           onPress={() => router.push("/settings" as any)}
           hitSlop={10}
           style={styles.settingsBtn}
@@ -252,7 +254,7 @@ export default function MyBoostsScreen() {
           <Text style={styles.perfValue}>{formatCount(performances.impressions)}</Text>
         </View>
         <View style={styles.perfCell}>
-          <Text style={styles.perfLabel}>CTR</Text>
+          <Text style={styles.perfLabel}>{tr("CTR")}</Text>
           <Text style={styles.perfValue}>{performances.ctr}</Text>
         </View>
         <View style={styles.perfCell}>

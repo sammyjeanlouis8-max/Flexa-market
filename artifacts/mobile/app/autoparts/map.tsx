@@ -8,8 +8,10 @@ import { useLanguage } from "@/context/LanguageContext";
 import { networkErrorLabel } from "@/lib/i18nLabel";
 import { fetchAutopartsStores, type AutopartsStore } from "@/lib/autopartsApi";
 import { autopartsTheme as T } from "@/lib/autopartsTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function AutopartsMapScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token, user } = useAuth();
   const { country } = useMarketplace();
@@ -27,7 +29,7 @@ export default function AutopartsMapScreen() {
       })
       .catch((e) => {
         setRows([]);
-        setError(e?.message || "Error");
+        setError(e?.message || tr("Error"));
       })
       .finally(() => setLoading(false));
   }, [token, user?.country, country]);

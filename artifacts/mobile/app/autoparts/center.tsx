@@ -7,6 +7,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { fetchMyAutopartsStores, type AutopartsStore } from "@/lib/autopartsApi";
 import { autopartsTheme as T } from "@/lib/autopartsTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 type Tile = {
   key: string;
@@ -18,6 +19,7 @@ type Tile = {
 };
 
 export default function AutopartsCenterScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
@@ -33,7 +35,7 @@ export default function AutopartsCenterScreen() {
     if (token) {
       fetchMyAutopartsStores({ token })
         .then((rows) => { if (live) setStore(rows.find((s) => s.status === "approved") || rows[0] || null); })
-        .catch((e) => { if (live) setError(e?.message || "Error"); })
+        .catch((e) => { if (live) setError(e?.message || tr("Error")); })
         .finally(() => { if (live) setLoading(false); });
     }
     return () => { live = false; };

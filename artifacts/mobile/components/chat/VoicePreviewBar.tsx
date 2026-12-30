@@ -9,6 +9,7 @@ import {
   pauseForInterruption,
   resumeAfterInterruption,
 } from "@/lib/musicPlayer";
+import { useScreenText } from "@/hooks/useScreenText";
 
 type Props = {
   uri: string;
@@ -31,6 +32,7 @@ export function VoicePreviewBar({
   onSend,
   bottomInset = 0,
 }: Props) {
+  const tr = useScreenText();
   const soundRef = useRef<Audio.Sound | null>(null);
   const [playing, setPlaying] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -114,7 +116,7 @@ export function VoicePreviewBar({
           hitSlop={8}
           testID="chat-voice-preview-play"
           accessibilityRole="button"
-          accessibilityLabel={playing ? "Pause preview" : "Play preview"}
+          accessibilityLabel={playing ? tr("Pause preview") : tr("Play preview")}
           style={styles.playBtn}
           onPress={() => void togglePreview()}
           disabled={sending}
@@ -131,7 +133,7 @@ export function VoicePreviewBar({
         <Pressable
           testID="chat-voice-preview-delete"
           accessibilityRole="button"
-          accessibilityLabel="Delete recording"
+          accessibilityLabel={tr("Delete recording")}
           style={styles.trashBtn}
           onPress={() => {
             void (async () => {
@@ -152,7 +154,7 @@ export function VoicePreviewBar({
         <Pressable
           testID="chat-voice-preview-send"
           accessibilityRole="button"
-          accessibilityLabel="Send voice message"
+          accessibilityLabel={tr("Send voice message")}
           style={[styles.sendBtn, sending && styles.sendDisabled]}
           onPress={onSend}
           disabled={sending}

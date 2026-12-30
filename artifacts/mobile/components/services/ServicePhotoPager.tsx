@@ -10,6 +10,7 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { clampGalleryIndex } from "@/lib/galleryNav";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export function ServicePhotoPager({
   photos,
@@ -18,6 +19,7 @@ export function ServicePhotoPager({
   photos: string[];
   testID?: string;
 }) {
+  const tr = useScreenText();
   const { width: winW } = useWindowDimensions();
   const [index, setIndex] = useState(0);
   const [pagerWidth, setPagerWidth] = useState(0);
@@ -85,7 +87,7 @@ export function ServicePhotoPager({
       {photos.length > 1 ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.thumbs}>
           {photos.map((uri, idx) => (
-            <Pressable
+            <Pressable accessibilityRole="button" accessibilityLabel={tr("Open photo")}
               key={`${uri}-${idx}`}
               onPress={() => showPhoto(idx)}
               style={[styles.thumb, idx === index && styles.thumbOn]}

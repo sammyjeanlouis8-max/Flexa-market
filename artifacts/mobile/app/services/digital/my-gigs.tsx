@@ -24,6 +24,7 @@ import {
   type DigitalListing,
 } from "@/lib/digitalServicesApi";
 import { servicesTheme as T } from "@/lib/servicesTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 type FilterKey = "all" | "published" | "draft" | "paused";
 
@@ -35,6 +36,7 @@ function normalizeStatus(raw?: string | null): FilterKey {
 }
 
 export default function MyDigitalGigsScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
@@ -102,7 +104,7 @@ export default function MyDigitalGigsScreen() {
       await updateDigitalListing(gig.id, { status }, { token });
       setRows((prev) => prev.map((r) => (r.id === gig.id ? { ...r, status } : r)));
     } catch (e: any) {
-      Alert.alert(t("common_error") || "Error", e?.message || "Update failed");
+      Alert.alert(t("common_error") || "Error", e?.message || tr("Update failed"));
     } finally {
       setBusyId(null);
     }
@@ -124,7 +126,7 @@ export default function MyDigitalGigsScreen() {
             void deleteDigitalListing(gig.id, { token })
               .then(() => setRows((prev) => prev.filter((r) => r.id !== gig.id)))
               .catch((e: any) =>
-                Alert.alert(t("common_error") || "Error", e?.message || "Delete failed"),
+                Alert.alert(t("common_error") || "Error", e?.message || tr("Delete failed")),
               )
               .finally(() => setBusyId(null));
           },

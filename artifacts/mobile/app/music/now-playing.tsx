@@ -66,6 +66,7 @@ import {
   type PlayerState,
 } from "@/lib/musicPlayer";
 import { musicTheme } from "@/lib/musicTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const LIKED_KEY = "flexa_music_liked_ids";
 
@@ -78,6 +79,7 @@ function fmt(ms: number) {
 }
 
 export default function NowPlayingScreen() {
+  const tr = useScreenText();
   const insets = useSafeAreaInsets();
   const { width: windowW, height: windowH } = useWindowDimensions();
   const router = useRouter();
@@ -302,7 +304,7 @@ export default function NowPlayingScreen() {
   if (!track) {
     return (
       <View style={[styles.root, styles.content, { paddingTop: insets.top + 24 }]}>
-        <Pressable testID="auto-now-playing-52318e71" onPress={minimize} hitSlop={12}>
+        <Pressable accessibilityRole="button" accessibilityLabel={tr("Minimize player")} testID="auto-now-playing-52318e71" onPress={minimize} hitSlop={12}>
           <Feather name="chevron-down" size={28} color={musicTheme.text} />
         </Pressable>
         <Text style={styles.empty}>{t("music_nothingPlaying")}</Text>
@@ -345,7 +347,7 @@ export default function NowPlayingScreen() {
             <View style={[styles.bar, { backgroundColor: musicTheme.orange, height: 12 }]} />
           </View>
           <Text style={styles.brand}>
-            Flexa <Text style={{ color: musicTheme.orange }}>Music</Text>
+            Flexa <Text style={{ color: musicTheme.orange }}>{tr("Music")}</Text>
           </Text>
         </View>
         <Pressable testID="auto-now-playing-94cbfa10" onPress={() => setShowMore(true)} hitSlop={12} accessibilityLabel={t("music_more") || "More"}>
@@ -434,17 +436,17 @@ export default function NowPlayingScreen() {
 
       <View style={styles.engRow} testID="music-engagement-stats">
         <Text style={styles.engText}>
-          {formatCompactCount(eng?.playCount ?? (track as any)?.play_count ?? 0)} Plays
+          {formatCompactCount(eng?.playCount ?? (track as any)?.play_count ?? 0)} {tr("Plays")}
         </Text>
         <Text style={styles.engDot}>·</Text>
-        <Text style={styles.engText}>{formatCompactCount(eng?.likeCount ?? 0)} Likes</Text>
+        <Text style={styles.engText}>{formatCompactCount(eng?.likeCount ?? 0)} {tr("Likes")}</Text>
         <Text style={styles.engDot}>·</Text>
         <Pressable onPress={() => void onDislike()} hitSlop={6}>
-          <Text style={styles.engText}>{formatCompactCount(eng?.dislikeCount ?? 0)} Dislikes</Text>
+          <Text style={styles.engText}>{formatCompactCount(eng?.dislikeCount ?? 0)} {tr("Dislikes")}</Text>
         </Pressable>
         <Text style={styles.engDot}>·</Text>
         <Pressable onPress={() => void openComments()} hitSlop={6} testID="music-comments-open">
-          <Text style={styles.engText}>{formatCompactCount(eng?.commentCount ?? 0)} Comments</Text>
+          <Text style={styles.engText}>{formatCompactCount(eng?.commentCount ?? 0)} {tr("Comments")}</Text>
         </Pressable>
       </View>
 
@@ -458,7 +460,7 @@ export default function NowPlayingScreen() {
             style={[styles.followBtn, eng.following ? styles.followBtnActive : null]}
             testID="music-follow-btn"
           >
-            <Text style={styles.followBtnText}>{eng.following ? "Following" : "Follow Artist"}</Text>
+            <Text style={styles.followBtnText}>{eng.following ? tr("Following") : tr("Follow Artist")}</Text>
           </Pressable>
         </View>
       ) : null}
@@ -559,7 +561,7 @@ export default function NowPlayingScreen() {
           <View style={styles.sheetCard}>
             <View style={styles.sheetHead}>
               <Text style={styles.sheetTitle}>{t("music_queue") || "Queue"}</Text>
-              <Pressable testID="auto-now-playing-da27ab6c" onPress={() => setShowQueue(false)}>
+              <Pressable accessibilityRole="button" accessibilityLabel={tr("Close")} testID="auto-now-playing-da27ab6c" onPress={() => setShowQueue(false)}>
                 <Feather name="x" size={22} color={musicTheme.text} />
               </Pressable>
             </View>
@@ -590,7 +592,7 @@ export default function NowPlayingScreen() {
           <View style={styles.sheetCard}>
             <View style={styles.sheetHead}>
               <Text style={styles.sheetTitle}>{t("music_lyrics") || "Lyrics"}</Text>
-              <Pressable testID="auto-now-playing-44f8d457" onPress={() => setShowLyrics(false)}>
+              <Pressable accessibilityRole="button" accessibilityLabel={tr("Close")} testID="auto-now-playing-44f8d457" onPress={() => setShowLyrics(false)}>
                 <Feather name="x" size={22} color={musicTheme.text} />
               </Pressable>
             </View>
@@ -639,7 +641,7 @@ export default function NowPlayingScreen() {
                 Alert.alert(
                   t("music_sleepTimer") || "Sleep timer",
                   ends
-                    ? `Ends in ~${Math.max(1, Math.round((ends - Date.now()) / 60000))} min`
+                    ? tr("Ends in ~{0} min", Math.max(1, Math.round((ends - Date.now()) / 60000)))
                     : undefined,
                   [
                     {
@@ -758,7 +760,7 @@ export default function NowPlayingScreen() {
                               .catch((e: unknown) =>
                                 Alert.alert(
                                   t("music_blockFailed") || "Block failed",
-                                  e instanceof Error ? e.message : "Try again",
+                                  e instanceof Error ? e.message : tr("Try again"),
                                 ),
                               ),
                         },
@@ -787,7 +789,7 @@ export default function NowPlayingScreen() {
           <View style={styles.sheetCard}>
             <View style={styles.sheetHead}>
               <Text style={styles.sheetTitle}>{t("music_addToPlaylist") || "Add to playlist"}</Text>
-              <Pressable onPress={() => setShowAddPlaylist(false)} hitSlop={8}>
+              <Pressable accessibilityRole="button" accessibilityLabel={tr("Close")} onPress={() => setShowAddPlaylist(false)} hitSlop={8}>
                 <Feather name="x" size={22} color={musicTheme.text} />
               </Pressable>
             </View>
@@ -814,8 +816,8 @@ export default function NowPlayingScreen() {
                         })
                         .catch((e) =>
                           Alert.alert(
-                            "Playlist",
-                            e instanceof Error ? e.message : "Failed",
+                            tr("Playlist"),
+                            e instanceof Error ? e.message : tr("Failed"),
                           ),
                         );
                     }}
@@ -839,7 +841,7 @@ export default function NowPlayingScreen() {
           <View style={[styles.sheetCard, { paddingBottom: Math.max(insets.bottom, 12) }]}>
             <View style={styles.sheetHead}>
               <Text style={styles.sheetTitle}>{t("music_comments")}</Text>
-              <Pressable onPress={() => setShowComments(false)} hitSlop={8}>
+              <Pressable accessibilityRole="button" accessibilityLabel={tr("Close")} onPress={() => setShowComments(false)} hitSlop={8}>
                 <Feather name="x" size={22} color={musicTheme.text} />
               </Pressable>
             </View>
@@ -919,7 +921,7 @@ export default function NowPlayingScreen() {
                                       .catch((e: unknown) =>
                                         Alert.alert(
                                           t("music_blockFailed") || "Block failed",
-                                          e instanceof Error ? e.message : "Try again",
+                                          e instanceof Error ? e.message : tr("Try again"),
                                         ),
                                       ),
                                 },
@@ -958,7 +960,7 @@ export default function NowPlayingScreen() {
                 value={commentDraft}
                 onChangeText={setCommentDraft}
               />
-              <Pressable
+              <Pressable accessibilityRole="button" accessibilityLabel={tr("Send")}
                 onPress={() => void sendMusicComment()}
                 style={{
                   backgroundColor: musicTheme.emerald,

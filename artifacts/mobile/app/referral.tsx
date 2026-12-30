@@ -21,6 +21,7 @@ import ReferralScreen, {
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { getApiBase } from "@/lib/api";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const FALLBACK: Record<string, string> = {
   "referral.earnings": "Referral earnings",
@@ -49,6 +50,7 @@ const FALLBACK: Record<string, string> = {
 };
 
 export default function ReferralRoute() {
+  const tr = useScreenText();
   const router = useRouter();
   const { token, isLoading: authLoading } = useAuth();
   const { t: tLang } = useLanguage();
@@ -56,9 +58,9 @@ export default function ReferralRoute() {
     (key: string) => {
       const v = tLang(key);
       if (v && v !== key) return v;
-      return FALLBACK[key] || key;
+      return tr(FALLBACK[key] || key);
     },
-    [tLang],
+    [tLang, tr],
   );
 
   const [data, setData] = useState<ReferralData | null>(null);
@@ -129,7 +131,7 @@ export default function ReferralRoute() {
     // Dashboard + invite/history remain; payout CTA is informational only in the store binary.
     if (!data) return;
     Alert.alert(t("referral.payoutOnWeb"), t("referral.payoutWebHint"), [
-      { text: "OK", style: "cancel" },
+      { text: tr("OK"), style: "cancel" },
     ]);
   };
 

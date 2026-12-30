@@ -1,4 +1,11 @@
+import { Alert } from "@/lib/actionAlert";
+import { useAdminDialogs } from "@/components/admin/AdminDialogs";
+import { useScreenText } from "@/hooks/useScreenText";
+import { boostStatus, canBeDecided } from "@/lib/adminRows";
+import { reasonReady } from "@/lib/adminReason";
+import { controlLabel } from "@/lib/controlDesign";
 import { useControlUI } from "@/components/admin/ControlUI";
+import { Person } from "@/components/admin/AdminPreview";
 import { useAdminControl } from "@/context/AdminControlContext";
 import { useMusicEnabled } from "@/lib/musicFeature";
 /**
@@ -11,7 +18,6 @@ import { useRouter, useLocalSearchParams } from "expo-router";
 import React, { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -27,12 +33,15 @@ import { FlexaControlShell } from "@/components/admin/FlexaControlShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { apiRequest } from "@/lib/request";
+import { adminPromoMediaSource } from "@/lib/mediaUrl";
+import { AdminPromoVideoPlayer, AdminPromoVideoThumbRow } from "@/components/admin/AdminPromoVideoPlayer";
 
 type TabKey = "annonces" | "videos" | "avis";
 
 type SignalItem = {
   id: number;
-  kind: "listing" | "report" | "boost";
+  kind: "listing" | "report" | "boost" | "media";
+  videoUrl?: string | null;
   title: string;
   reason?: string;
   status?: string;
@@ -43,6 +52,8 @@ type SignalItem = {
   hasVideo?: boolean;
   createdAt?: string;
   country?: string | null;
+  personName?: string | null;
+  personAvatar?: string | null;
 };
 
 const GREEN = "#004d30";
@@ -61,7 +72,10 @@ export default function AdminSignalementsScreen(){
 }
 function ReportInbox() {
   const styles=useStyles();
-  const { t } = useLanguage();
+  const palette=useControlUI();
+  const { t, lang } = useLanguage();
+  const { confirm } = useAdminDialogs();
+  const tr = useScreenText();
   const { token } = useAuth();
   const router = useRouter();
   const [query,setQuery]=useState("");
@@ -77,18 +91,20 @@ function ReportInbox() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [refuseNote, setRefuseNote] = useState("");
+  const [watching, setWatching] = useState<SignalItem | null>(null);
 
   const load = useCallback(async () => {
     if (!token || !allowed || phase !== "allowed" || (!isAdmin && !isModerator)) return;
     setError(null);
     try {
       const country=effectiveCountry?"&country="+encodeURIComponent(effectiveCountry):"";
-      const [modRes, reportsRes, boostsRes] = await Promise.all([
+      const [modRes, reportsRes, boostsRes, mediaRes] = await Promise.all([
         apiRequest<any>("/admin/moderation?status=pending&limit=40"+country, { token }).catch(() =>
           country?Promise.reject(new Error("Queue unavailable")):apiRequest<any>("/admin/moderation", { token }),
         ),
         apiRequest<any>("/admin/reports", { token }),
-        isAdmin ? apiRequest<any>("/admin/boosts?status=pending&limit=40"+country, { token }) : null,
+        isAdmin ? apiRequest<any>("/admin/boosts?status=pending_review&limit=40"+country, { token }) : null,
+        apiRequest<any>("/admin/media-reviews?queue=needs_review&scope=boost_video", { token }).catch(() => null),
       ]);
 
       const listingsRaw = Array.isArray(modRes) ? modRes : modRes?.items ?? [];
@@ -104,28 +120,32 @@ function ReportInbox() {
         thumbnail: row.thumbnail || row.images?.[0] || null,
         images: Array.isArray(row.images) ? row.images : [],
         hasVideo: !!row.hasVideo,
+        videoUrl: row.videoUrl ?? null,
         createdAt: row.createdAt,
         country: row.country ?? null,
+        personName: row.sellerName ?? null,
+        personAvatar: row.sellerAvatar ?? null,
       }));
 
       const reportsRaw = Array.isArray(reportsRes) ? reportsRes : reportsRes?.reports ?? [];
       const openReports = reportsRaw.filter((r: any) => {
-        const s = String(r.status || "pending").toLowerCase();
-        return s === "pending" || s === "open" || s === "reviewing";
+        // The server only accepts a decision on a pending report.
+        return canBeDecided(r);
       });
       const reports: SignalItem[] = openReports.map((r: any) => ({
         id: Number(r.id),
         kind: "report" as const,
         title:
-          r.targetType === "listing"
-            ? `Report · listing #${r.targetId}`
-            : r.targetType === "user"
-              ? `Report · user #${r.targetId}`
-              : `Report · ${r.targetType || "item"} #${r.targetId}`,
+          r.targetName ? String(r.targetName) : r.targetType === "listing"
+            ? `${controlLabel(lang, "target_listing")} #${r.targetId}`
+            : `${controlLabel(lang, "target_" + r.targetType, r.targetType || "—")} #${r.targetId}`,
         reason: String(r.reason || ""),
         status: String(r.status || "pending"),
         targetType: String(r.targetType || ""),
         targetId: Number(r.targetId || 0),
+        thumbnail: r.targetImage ?? null,
+        personName: r.reporterName ?? null,
+        personAvatar: r.reporterAvatar ?? null,
         createdAt: r.createdAt,
       }));
 
@@ -136,14 +156,33 @@ function ReportInbox() {
         id: Number(b.id),
         kind: "boost" as const,
         title: String(b.title || b.listingTitle || `Boost #${b.id}`),
-        reason: String(b.rejectionReason || b.plan || "Boost pending review"),
-        status: String(b.status || b.paymentStatus || "pending"),
-        thumbnail: b.posterUrl || b.thumbnail || null,
+        reason: String(b.rejectionReason || controlLabel(lang, "pending_review")),
+        status: boostStatus(b),
+        thumbnail: b.posterUrl || b.thumbnail || b.listingImage || null,
+        personName: b.sellerName ?? null,
+        personAvatar: b.sellerAvatar ?? null,
+        videoUrl: b.boostVideoUrl ?? null,
         hasVideo: !!(b.hasVideo || b.boostVideoUrl || b.videoUrl),
         createdAt: b.createdAt,
       }));
 
-      const merged = [...listings, ...reports, ...boosts];
+      const media: SignalItem[] = (Array.isArray(mediaRes?.reviews) ? mediaRes.reviews : [])
+        .filter((m: any) => !effectiveCountry || m.country === effectiveCountry)
+        .map((m: any) => ({
+          id: Number(m.id),
+          kind: "media" as const,
+          title: String(m.title || `Video #${m.id}`),
+          reason: String(m.formalReason || ""),
+          status: String(m.status || "pending"),
+          thumbnail: m.posterUrl ?? null,
+          videoUrl: m.previewUrl ?? null,
+          hasVideo: true,
+          createdAt: m.createdAt,
+          country: m.country ?? null,
+          personName: m.ownerName ?? null,
+          personAvatar: m.ownerAvatar ?? null,
+        }));
+      const merged = [...listings, ...reports, ...boosts, ...media];
       setItems(merged);
       setSelected((prev) => {
         if (!prev) return merged[0] ?? null;
@@ -154,7 +193,7 @@ function ReportInbox() {
       setItems([]);
       setSelected(null);
     }
-  }, [token,t,isAdmin,isModerator,phase,allowed,effectiveCountry]);
+  }, [token,t,lang,isAdmin,isModerator,phase,allowed,effectiveCountry]);
 
   useFocusEffect(
     useCallback(() => {
@@ -176,6 +215,7 @@ function ReportInbox() {
         (i) =>
           (i.kind === "listing" && i.hasVideo) ||
           i.kind === "boost" ||
+          i.kind === "media" ||
           (musicOn && i.kind === "report" && i.targetType === "music_track"),
       );
     }
@@ -202,13 +242,9 @@ function ReportInbox() {
       if (active.kind === "listing") {
         await apiRequest(`/admin/moderation/${active.id}/approve`, { token, method: "POST" });
       } else if (active.kind === "boost") {
-        await apiRequest(`/admin/boosts/${active.id}/approve`, { token, method: "POST" }).catch(() =>
-          apiRequest(`/admin/boosts/${active.id}`, {
-            token,
-            method: "PATCH",
-            body: { status: "active" },
-          }),
-        );
+        await apiRequest(`/admin/boosts/${active.id}/approve`, { token, method: "POST" });
+      } else if (active.kind === "media") {
+        await apiRequest(`/admin/media-reviews/${active.id}/decide`, { token, method: "POST", body: { decision: "approved" } });
       } else {
         await apiRequest(`/admin/reports/${active.id}/decision`, {
           token,
@@ -222,7 +258,7 @@ function ReportInbox() {
       }
       await load();
     } catch (e: any) {
-      Alert.alert(tx(t, "common_error", "Error"), e?.message || "Failed");
+      Alert.alert(tx(t, "common_error", "Error"), e?.message || tr("Action failed"));
     } finally {
       setBusy(false);
     }
@@ -230,9 +266,8 @@ function ReportInbox() {
 
   async function runRefuse() {
     if (!token || !active) return;
-    const note =
-      refuseNote.trim() ||
-      tx(t, "admin_signal_refuseDefault", "Refused by moderator after review");
+    const note = refuseNote.trim();
+    if (!reasonReady(note)) return;
     setBusy(true);
     try {
       if (active.kind === "listing") {
@@ -241,6 +276,8 @@ function ReportInbox() {
           method: "POST",
           body: { reason: note },
         });
+      } else if (active.kind === "media") {
+        await apiRequest(`/admin/media-reviews/${active.id}/decide`, { token, method: "POST", body: { decision: "rejected", reason: note } });
       } else if (active.kind === "boost") {
         await apiRequest(`/admin/boosts/${active.id}/reject`, {
           token,
@@ -257,7 +294,7 @@ function ReportInbox() {
       setRefuseNote("");
       await load();
     } catch (e: any) {
-      Alert.alert(tx(t, "common_error", "Error"), e?.message || "Failed");
+      Alert.alert(tx(t, "common_error", "Error"), e?.message || tr("Action failed"));
     } finally {
       setBusy(false);
     }
@@ -280,7 +317,7 @@ function ReportInbox() {
             void (async () => {
               setBusy(true);
               try {
-                if (active.kind === "boost") {
+                if (active.kind === "boost" || active.kind === "media") {
                   Alert.alert(
                     tx(t, "common_error", "Error"),
                     tx(
@@ -316,7 +353,7 @@ function ReportInbox() {
                 );
                 await load();
               } catch (e: any) {
-                Alert.alert(tx(t, "common_error", "Error"), e?.message || "Failed");
+                Alert.alert(tx(t, "common_error", "Error"), e?.message || tr("Action failed"));
               } finally {
                 setBusy(false);
               }
@@ -334,6 +371,7 @@ function ReportInbox() {
   ];
 
   const heroUri = active?.thumbnail || active?.images?.[0] || null;
+  const hero = adminPromoMediaSource(heroUri, token);
   const warning =
     active?.reason?.trim() ||
     tx(t, "admin_signal_defaultWarning", "Signalement en attente de revue");
@@ -342,8 +380,8 @@ function ReportInbox() {
     return (
       <FlexaControlShell activeTab="more">
         <View style={{ padding: 20, gap: 8 }}>
-          <Text style={{ fontSize: 20, fontWeight: "900", color: "#0F172A" }}>Access denied</Text>
-          <Text style={{ color: "#475569", lineHeight: 20 }}>Signalements are available to moderators and admins.</Text>
+          <Text style={{ fontSize: 20, fontWeight: "900", color: "#0F172A" }}>{tr("Access denied")}</Text>
+          <Text style={{ color: "#475569", lineHeight: 20 }}>{tr("Admin or moderator role required.")}</Text>
         </View>
       </FlexaControlShell>
     );
@@ -361,7 +399,7 @@ function ReportInbox() {
           </View>
         </View>
 
-        <View style={{paddingHorizontal:16}}><SearchField value={query} onChange={v=>{setQuery(v);setRefuseNote("");}} placeholder={tx(t,"common_search","Search")}/></View>
+        <View style={{paddingHorizontal:16}}><SearchField value={query} onChange={v=>{setQuery(v);setRefuseNote("");}} placeholder={tr("Search")}/></View>
         <View style={styles.tabs}>
           {tabs.map((tabDef) => {
             const on = tab === tabDef.id;
@@ -376,6 +414,7 @@ function ReportInbox() {
                 return (
                   (i.kind === "listing" && i.hasVideo) ||
                   i.kind === "boost" ||
+                  i.kind === "media" ||
                   (musicOn && i.kind === "report" && i.targetType === "music_track")
                 );
               return (
@@ -447,11 +486,15 @@ function ReportInbox() {
                         }}
                         style={[styles.chip, on && styles.chipOn]}
                       >
+                        {adminPromoMediaSource(item.thumbnail, token) ? (
+                          <Image source={adminPromoMediaSource(item.thumbnail, token)} style={{ width: 24, height: 24, borderRadius: 6 }} contentFit="cover" />
+                        ) : (
                         <Feather
                           name="flag"
                           size={12}
                           color={on ? "#fff" : AMBER}
                         />
+                        )}
                         <Text
                           numberOfLines={1}
                           style={[styles.chipText, on && styles.chipTextOn]}
@@ -465,9 +508,17 @@ function ReportInbox() {
 
                 {active ? (
                   <View style={styles.card} testID="admin-signal-detail">
-                    {heroUri ? (
+                    {adminPromoMediaSource(active.videoUrl, token, "video") ? (
+                      <AdminPromoVideoThumbRow
+                        boostId={active.id}
+                        hasVideo
+                        videoUrl={active.videoUrl}
+                        posterUrl={heroUri}
+                        onWatch={() => setWatching(active)}
+                      />
+                    ) : hero && heroUri ? (
                       <Image
-                        source={{ uri: heroUri }}
+                        source={hero}
                         style={styles.hero}
                         contentFit="cover"
                       />
@@ -477,6 +528,7 @@ function ReportInbox() {
                       </View>
                     )}
                     <Text style={styles.cardTitle}>{active.title}</Text>
+                    <Person name={active.personName} avatar={active.personAvatar} />
                     <View style={styles.warnRow}>
                       <Feather name="alert-triangle" size={16} color={AMBER} />
                       <Text style={styles.warnText}>{warning}</Text>
@@ -488,11 +540,7 @@ function ReportInbox() {
                     <TextInput
                       value={refuseNote}
                       onChangeText={setRefuseNote}
-                      placeholder={tx(
-                        t,
-                        "admin_signal_refusePlaceholder",
-                        "Note de refus (optionnel)",
-                      )}
+                      placeholder={tr("Reason, required to refuse")}
                       placeholderTextColor="#94A3B8"
                       style={styles.note}
                       multiline
@@ -504,7 +552,7 @@ function ReportInbox() {
                         testID="admin-signal-approve"
                         style={[styles.btn, styles.btnApprove, busy && { opacity: 0.6 }]}
                         disabled={busy}
-                        onPress={() => void runApprove()}
+                        onPress={() => confirm(tr("{0} · {1}?", tx(t, "admin_signal_approve", "Approve"), active.title), () => void runApprove())}
                       >
                         {busy ? (
                           <ActivityIndicator color="#fff" />
@@ -516,16 +564,16 @@ function ReportInbox() {
                       </Pressable>
                       <Pressable
                         testID="admin-signal-refuse"
-                        style={[styles.btn, styles.btnRefuse, busy && { opacity: 0.6 }]}
-                        disabled={busy}
-                        onPress={() => void runRefuse()}
+                        style={[styles.btn, styles.btnRefuse, (busy || !reasonReady(refuseNote)) && { opacity: 0.5 }]}
+                        disabled={busy || !reasonReady(refuseNote)}
+                        onPress={() => confirm(tr("{0} · {1}?", tx(t, "admin_signal_refuse", "Refuse"), active.title), () => void runRefuse())}
                       >
-                        <Text style={[styles.btnText,{color:DANGER}]}>
+                        <Text style={[styles.btnText,{color:palette.danger}]}>
                           {tx(t, "admin_signal_refuse", "Refuser")}
                         </Text>
                       </Pressable>
                     </View>
-                    <Pressable
+                    {(active.kind === "listing" || active.kind === "report") && <Pressable
                       testID="admin-signal-transfer"
                       style={[styles.btnTransfer, busy && { opacity: 0.6 }]}
                       disabled={busy}
@@ -534,7 +582,7 @@ function ReportInbox() {
                       <Text style={styles.btnTransferText}>
                         {tx(t, "admin_signal_transfer", "Transférer")}
                       </Text>
-                    </Pressable>
+                    </Pressable>}
                   </View>
                 ) : null}
               </>
@@ -543,6 +591,17 @@ function ReportInbox() {
           </ScrollView>
         )}
       </View>
+      {watching && (
+        <AdminPromoVideoPlayer
+          boostId={watching.id}
+          direct={watching.kind !== "boost"}
+          visible
+          title={watching.title}
+          initialPlayUrl={watching.videoUrl}
+          posterUrl={watching.thumbnail}
+          onClose={() => setWatching(null)}
+        />
+      )}
     </FlexaControlShell>
   );
 }

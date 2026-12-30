@@ -4036,7 +4036,8 @@ export default function Admin() {
                           {l.isBoosted && <span className="text-[9px] bg-amber-100 text-amber-700 px-1 rounded font-bold">⚡ Boosted</span>}
                           {l.isFeatured && <span className="text-[9px] bg-yellow-100 text-yellow-700 px-1 rounded font-bold">★ Featured</span>}
                         </div>
-                        <AdminListingPhotoGallery listingId={l.id} images={l.images} />
+                        {(l.images?.length || !l.videoUrl) && <AdminListingPhotoGallery listingId={l.id} images={l.images} />}
+                        {l.videoUrl && <div className="mt-1"><AdminPromoVideoWatch boostId={l.id} direct hasVideo playUrl={l.videoUrl} posterUrl={l.videoPosterUrl} title={l.title} /></div>}
                       </div>
                     </td>
                     <td className="px-4 py-2.5 text-xs text-muted-foreground">{l.sellerName}</td>
@@ -4257,8 +4258,8 @@ export default function Admin() {
                 return (
                   <div key={item.id} className="bg-card border border-border rounded-xl p-3 sm:p-4">
                     <div className="flex gap-3">
-                      {item.images?.[0] ? (
-                        <img src={item.images[0]} alt="" className="w-20 h-20 rounded-lg object-cover flex-shrink-0 border border-border" />
+                      {item.images?.[0] || item.videoPosterUrl ? (
+                        <img src={item.images?.[0] || item.videoPosterUrl} alt="" className="w-20 h-20 rounded-lg object-cover flex-shrink-0 border border-border" />
                       ) : (
                         <div className="w-20 h-20 rounded-lg bg-muted flex-shrink-0" />
                       )}
@@ -4276,6 +4277,7 @@ export default function Admin() {
                           </div>
                         </div>
 
+                        {item.videoUrl && <div className="mt-2"><AdminPromoVideoWatch boostId={item.id} direct hasVideo playUrl={item.videoUrl} posterUrl={item.videoPosterUrl} title={item.title} /></div>}
                         <div className="mt-2 flex items-center gap-2 flex-wrap">
                           {(item.moderationFlags ?? []).map((f: string) => (
                             <span key={f} className="text-[10px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-secondary text-secondary-foreground">{f.replace(/_/g, " ")}</span>
@@ -4409,9 +4411,11 @@ export default function Admin() {
                         <tr key={r.id} className="border-t border-border hover:bg-accent/30" data-testid={`admin-boost-record-${r.id}`}>
                           <td className="px-4 py-2.5">
                             <div className="flex items-center gap-2">
-                              {r.listingImage && <img src={r.listingImage} className="h-8 w-8 rounded object-cover flex-shrink-0" alt="" />}
+                              {(r.listingImage || r.posterUrl) && <img src={r.listingImage || r.posterUrl} className="h-8 w-8 rounded object-cover flex-shrink-0" alt="" />}
                               <div className="min-w-0">
-                                <Link href={`/listings/${r.listingId}`}><p className="font-medium hover:text-primary truncate max-w-[140px]">{r.listingTitle}</p></Link>
+                                {r.isVideoOnly
+                                  ? <p className="font-medium truncate max-w-[140px]">{r.listingTitle}</p>
+                                  : <Link href={`/listings/${r.listingId}`}><p className="font-medium hover:text-primary truncate max-w-[140px]">{r.listingTitle}</p></Link>}
                                 <p className="text-[10px] text-muted-foreground">{r.listingCountry} · ${r.listingPrice} · #{r.id}</p>
                                 <div className="mt-1">
                                   <AdminPromoVideoWatch
@@ -4493,6 +4497,26 @@ export default function Admin() {
                                     ✕ Reject
                                   </Button>
                                 </>
+                              )}
+                              {r.paymentStatus !== "pending_review" && r.hasVideo && r.listingModerationStatus !== "rejected" && (
+                                <Button
+                                  size="sm" variant="ghost"
+                                  className="h-6 text-[10px] text-destructive hover:text-destructive px-2"
+                                  onClick={async () => {
+                                    const reason = window.prompt(t("modCenter.rejectVideoReason", { defaultValue: "Reason for rejecting this video" }), "")?.trim();
+                                    if (!reason) return;
+                                    try {
+                                      await adminFetch(`/api/admin/videos/${r.listingId}/reject`, "POST", { reason });
+                                      toast({ title: t("modCenter.rejected", { defaultValue: "Rejected" }) });
+                                      await loadBoostRecords();
+                                    } catch (e: any) {
+                                      toast({ title: "Reject failed", description: e?.message ?? "Request failed", variant: "destructive" });
+                                    }
+                                  }}
+                                  data-testid={`button-reject-boost-video-${r.id}`}
+                                >
+                                  ✕ {t("modCenter.rejectVideo", { defaultValue: "Reject video" })}
+                                </Button>
                               )}
                               {r.isBoosted && (
                                 <Button

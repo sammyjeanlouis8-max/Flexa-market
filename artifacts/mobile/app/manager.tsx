@@ -25,8 +25,10 @@ import {
   type ManagerMe,
   type ManagerOrder,
 } from "@/lib/managerApi";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function ManagerScreen() {
+  const tr = useScreenText();
   const router = useRouter();
   const { token, isLoading: authLoading } = useAuth();
   const [me, setMe] = useState<ManagerMe | null>(null);
@@ -48,7 +50,7 @@ export default function ManagerScreen() {
         setOrders(list.orders);
         setError(null);
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Manager dashboard unavailable");
+        setError(e instanceof Error ? e.message : tr("Manager dashboard unavailable"));
         setOrders((p) => p ?? []);
       } finally {
         setRefreshing(false);
@@ -68,10 +70,10 @@ export default function ManagerScreen() {
   );
 
   const onReady = (order: ManagerOrder) => {
-    Alert.alert("Mark package ready?", `Order #${order.id}`, [
-      { text: "Cancel", style: "cancel" },
+    Alert.alert(tr("Mark package ready?"), tr("Order #{0}", order.id), [
+      { text: tr("Cancel"), style: "cancel" },
       {
-        text: "Ready",
+        text: tr("Ready"),
         onPress: async () => {
           if (!token) return;
           setBusyId(order.id);
@@ -79,7 +81,7 @@ export default function ManagerScreen() {
             await markManagerOrderReady(order.id, { token });
             await load("refresh");
           } catch (e) {
-            Alert.alert("Failed", e instanceof Error ? e.message : "Try again");
+            Alert.alert(tr("Failed"), e instanceof Error ? e.message : tr("Try again"));
           } finally {
             setBusyId(null);
           }
@@ -90,7 +92,7 @@ export default function ManagerScreen() {
 
   return (
     <View style={styles.root}>
-      <AppHeader title="Store manager" showBrand={false} showBack showCart={false} />
+      <AppHeader title={tr("Store manager")} showBrand={false} showBack showCart={false} />
       {orders === null && !error ? (
         <View style={styles.center}>
           <ActivityIndicator color={colors.flexaGreen} />
@@ -111,7 +113,7 @@ export default function ManagerScreen() {
               {error ? <Text style={styles.error}>{error}</Text> : null}
               {me?.seller ? (
                 <>
-                  <Text style={styles.sellerLabel}>Managing store</Text>
+                  <Text style={styles.sellerLabel}>{tr("Managing store")}</Text>
                   <Text style={styles.sellerName}>{me.seller.name}</Text>
                   <Text style={styles.sellerMeta}>
                     {me.seller.location || "—"}
@@ -119,23 +121,23 @@ export default function ManagerScreen() {
                   </Text>
                 </>
               ) : !error ? (
-                <Text style={styles.empty}>You are not linked as a store manager.</Text>
+                <Text style={styles.empty}>{tr("You are not linked as a store manager.")}</Text>
               ) : null}
-              <Text style={styles.section}>Orders</Text>
+              <Text style={styles.section}>{tr("Orders")}</Text>
             </View>
           }
           contentContainerStyle={styles.list}
           ListEmptyComponent={
-            !error ? <Text style={styles.empty}>No manager orders yet.</Text> : null
+            !error ? <Text style={styles.empty}>{tr("No manager orders yet.")}</Text> : null
           }
           renderItem={({ item }) => (
             <View style={styles.card}>
               <Pressable testID="auto-manager-1475a1c8" onPress={() => router.push(`/orders/${item.id}`)}>
                 <Text style={styles.title}>
-                  {item.listing?.title || `Order #${item.id}`}
+                  {item.listing?.title || tr("Order #{0}", item.id)}
                 </Text>
                 <Text style={styles.sub}>
-                  {item.buyer?.name || item.shippingName || "Buyer"} · {item.orderStatus}
+                  {item.buyer?.name || item.shippingName || tr("Buyer")} · {item.orderStatus}
                 </Text>
                 <Text style={styles.amount}>{formatMoney(item.amount)}</Text>
               </Pressable>
@@ -150,12 +152,12 @@ export default function ManagerScreen() {
                   ) : (
                     <>
                       <Feather name="check-circle" size={16} color="#fff" />
-                      <Text style={styles.readyText}>Mark ready</Text>
+                      <Text style={styles.readyText}>{tr("Mark ready")}</Text>
                     </>
                   )}
                 </Pressable>
               ) : (
-                <Text style={styles.readyDone}>Package ready</Text>
+                <Text style={styles.readyDone}>{tr("Package ready")}</Text>
               )}
             </View>
           )}

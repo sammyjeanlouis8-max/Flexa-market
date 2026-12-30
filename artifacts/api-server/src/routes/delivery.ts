@@ -692,6 +692,8 @@ router.get("/admin/delivery/applications", requireAdmin, async (req, res): Promi
 
   const conditions: any[] = [];
   if (status) conditions.push(eq(driverApplicationsTable.status, String(status)));
+  const country = typeof req.query.country === "string" ? req.query.country.trim() : "";
+  if (country && country !== "all") conditions.push(eq(driverApplicationsTable.country, country));
   conditions.push(...scopeConds);
 
   const apps = await db
@@ -771,51 +773,58 @@ router.patch("/admin/delivery/applications/:id/approve", requireAdmin, async (re
   const appId = parseInt(String(req.params.id), 10);
   const adminId = req.userId!;
   const admin = req.user as any;
-  const { adminNote, vehicleType } = req.body;
+  const { adminNote, vehicleType } = req.body ?? {};
 
-  const [app] = await db
-    .select()
-    .from(driverApplicationsTable)
-    .where(eq(driverApplicationsTable.id, appId))
-    .limit(1);
-
-  if (!app) { res.status(404).json({ error: "Application not found" }); return; }
-  const scopeErr = assertDriverAppInScope(admin, app.country ?? null);
-  if (scopeErr) { res.status(403).json({ error: scopeErr }); return; }
-
-  await db
-    .update(driverApplicationsTable)
-    .set({ status: "approved", adminNote: adminNote ?? null, reviewedById: adminId, reviewedAt: new Date() })
-    .where(eq(driverApplicationsTable.id, appId));
-
-  // Create driver record (copy vehicle fields from application)
-  const existing = await db.select({ id: driversTable.id }).from(driversTable).where(eq(driversTable.userId, app.userId)).limit(1);
-  const vehicleFields = {
-    vehicleType: vehicleType ?? app.vehicleType ?? null,
-    vehicleBrand: (app as any).vehicleBrand ?? null,
-    vehicleModel: (app as any).vehicleModel ?? null,
-    vehicleYear: (app as any).vehicleYear ?? null,
-    vehicleColor: (app as any).vehicleColor ?? null,
-    licensePlateNumber: (app as any).licensePlateNumber ?? null,
-    photoFront: app.photoFront ?? null,
-    photoSide: app.photoSide ?? null,
-    facePhotoFront: (app as any).facePhotoFront ?? null,
-    facePhotoLeft: (app as any).facePhotoLeft ?? null,
-    facePhotoRight: (app as any).facePhotoRight ?? null,
-    facePhotoHoldingId: (app as any).facePhotoHoldingId ?? null,
-  };
-  if (existing.length === 0) {
-    await db.insert(driversTable).values({
-      userId: app.userId,
-      applicationId: appId,
-      status: "active",
-      country: app.country,
-      city: app.city,
-      ...vehicleFields,
-    });
-  } else {
-    await db.update(driversTable).set({ status: "active", ...vehicleFields }).where(eq(driversTable.userId, app.userId));
+  if (!Number.isSafeInteger(appId) || appId <= 0 || String(appId) !== req.params.id) {
+    res.status(400).json({ error: "Invalid application ID" }); return;
   }
+  const result = await db.transaction(async tx => {
+    const [app] = await tx.select().from(driverApplicationsTable)
+      .where(eq(driverApplicationsTable.id, appId)).for("update");
+    if (!app) return { status: 404, error: "Application not found" } as const;
+    const scopeErr = assertDriverAppInScope(admin, app.country);
+    if (scopeErr) return { status: 403, error: scopeErr } as const;
+    if (!["pending", "submitted", "under_review"].includes(app.status)) {
+      return { status: 409, error: "Application is not awaiting review" } as const;
+    }
+    await tx
+      .update(driverApplicationsTable)
+      .set({ status: "approved", adminNote: adminNote ?? null, reviewedById: adminId, reviewedAt: new Date() })
+      .where(eq(driverApplicationsTable.id, appId));
+
+    // Create driver record (copy vehicle fields from application)
+    const existing = await tx.select({ id: driversTable.id }).from(driversTable).where(eq(driversTable.userId, app.userId)).limit(1);
+    const vehicleFields = {
+      vehicleType: vehicleType ?? app.vehicleType ?? null,
+      vehicleBrand: (app as any).vehicleBrand ?? null,
+      vehicleModel: (app as any).vehicleModel ?? null,
+      vehicleYear: (app as any).vehicleYear ?? null,
+      vehicleColor: (app as any).vehicleColor ?? null,
+      licensePlateNumber: (app as any).licensePlateNumber ?? null,
+      photoFront: app.photoFront ?? null,
+      photoSide: app.photoSide ?? null,
+      facePhotoFront: (app as any).facePhotoFront ?? null,
+      facePhotoLeft: (app as any).facePhotoLeft ?? null,
+      facePhotoRight: (app as any).facePhotoRight ?? null,
+      facePhotoHoldingId: (app as any).facePhotoHoldingId ?? null,
+    };
+    if (existing.length === 0) {
+      await tx.insert(driversTable).values({
+        userId: app.userId,
+        applicationId: appId,
+        status: "active",
+        country: app.country,
+        city: app.city,
+        ...vehicleFields,
+      });
+    } else {
+      await tx.update(driversTable).set({ status: "active", ...vehicleFields }).where(eq(driversTable.userId, app.userId));
+    }
+
+    return { app };
+  });
+  if (result.status !== undefined) { res.status(result.status).json({ error: result.error }); return; }
+  const { app } = result;
 
   // Notify driver
   await safeNotify({
@@ -833,22 +842,35 @@ router.patch("/admin/delivery/applications/:id/reject", requireAdmin, async (req
   const appId = parseInt(String(req.params.id), 10);
   const adminId = req.userId!;
   const admin = req.user as any;
-  const { adminNote, allowEdit } = req.body;
+  const { allowEdit } = req.body ?? {};
+  const adminNote = req.body?.adminNote ?? req.body?.reason;
 
-  const [app] = await db.select().from(driverApplicationsTable).where(eq(driverApplicationsTable.id, appId)).limit(1);
-  if (!app) { res.status(404).json({ error: "Application not found" }); return; }
-  const scopeErr = assertDriverAppInScope(admin, app.country ?? null);
-  if (scopeErr) { res.status(403).json({ error: scopeErr }); return; }
-
-  await db
-    .update(driverApplicationsTable)
-    .set({ status: "rejected", adminNote: adminNote ?? null, reviewedById: adminId, reviewedAt: new Date(), allowEdit: allowEdit === true })
-    .where(eq(driverApplicationsTable.id, appId));
-
-  // Only suspend the driver record for hard rejections (not when edit is allowed)
-  if (!allowEdit) {
-    await db.update(driversTable).set({ status: "suspended" }).where(eq(driversTable.userId, app.userId)).catch(() => {});
+  if (!Number.isSafeInteger(appId) || appId <= 0 || String(appId) !== req.params.id) {
+    res.status(400).json({ error: "Invalid application ID" }); return;
   }
+  const result = await db.transaction(async tx => {
+    const [app] = await tx.select().from(driverApplicationsTable)
+      .where(eq(driverApplicationsTable.id, appId)).for("update");
+    if (!app) return { status: 404, error: "Application not found" } as const;
+    const scopeErr = assertDriverAppInScope(admin, app.country);
+    if (scopeErr) return { status: 403, error: scopeErr } as const;
+    if (!["pending", "submitted", "under_review"].includes(app.status)) {
+      return { status: 409, error: "Application is not awaiting review" } as const;
+    }
+    await tx
+      .update(driverApplicationsTable)
+      .set({ status: "rejected", adminNote: adminNote ?? null, reviewedById: adminId, reviewedAt: new Date(), allowEdit: allowEdit === true })
+      .where(eq(driverApplicationsTable.id, appId));
+
+    // Only suspend the driver record for hard rejections (not when edit is allowed)
+    if (allowEdit !== true) {
+      await tx.update(driversTable).set({ status: "suspended" }).where(eq(driversTable.userId, app.userId));
+    }
+
+    return { app };
+  });
+  if (result.status !== undefined) { res.status(result.status).json({ error: result.error }); return; }
+  const { app } = result;
 
   await safeNotify({
       actorId: adminId,
@@ -2458,9 +2480,9 @@ router.post("/delivery/:id/verify-code", requireAuth, async (req, res): Promise<
         codeVerifiedAt: now,
         status: "delivered",
         deliveredAt: now,
-        paymentHeldUntil: now,
-        sellerPaymentReleased: true,
-        sellerPaymentReleasedAt: now,
+        paymentHeldUntil: delivery.transactionId ? dueForCountry(now, delivery.country) : now,
+        sellerPaymentReleased: !delivery.transactionId,
+        sellerPaymentReleasedAt: delivery.transactionId ? null : now,
         verificationCode: null,
         pinAttemptCount: 0,
         pinLockedUntil: null,
@@ -3676,6 +3698,11 @@ router.get("/admin/deliveries", requireAdmin, async (req, res): Promise<void> =>
       createdAt: deliveriesTable.createdAt,
       sellerName: sellerUsers.name,
       sellerAvatar: sellerUsers.avatar,
+      sellerId: deliveriesTable.sellerId,
+      buyerId: deliveriesTable.buyerId,
+      driverUserId: deliveriesTable.driverUserId,
+      listingId: deliveriesTable.listingId,
+      transactionId: deliveriesTable.transactionId,
       driverName: driverUsers.name,
       driverAvatar: driverUsers.avatar,
       pickupPhotoUrl: deliveriesTable.pickupPhotoUrl,
@@ -3688,7 +3715,8 @@ router.get("/admin/deliveries", requireAdmin, async (req, res): Promise<void> =>
     .orderBy(desc(deliveriesTable.createdAt))
     .limit(200);
 
-  res.json({ deliveries: await withForceReviewInfo(deliveries) });
+  const { withDeliveryPreviews } = await import("../lib/adminPreviews");
+  res.json({ deliveries: await withForceReviewInfo(await withDeliveryPreviews(deliveries)) });
 });
 
 // POST /api/admin/deliveries/:id/cancel — only Super Admin may force-cancel and refund
@@ -3806,9 +3834,10 @@ router.post("/admin/deliveries/:id/cancel", requireSuperAdmin, async (req, res):
     }, req.log);
   }
 
+  const cancelReason = typeof req.body?.reason === "string" ? req.body.reason.trim().slice(0, 600) : "";
   await logAdminAction(req, {
     actionType: "delivery_force_cancel", actionCategory: "delivery", riskLevel: "high",
-    description: `Super Admin force-cancelled delivery #${deliveryId}`,
+    description: `Super Admin force-cancelled delivery #${deliveryId}${cancelReason ? `: ${cancelReason}` : ""}`,
     targetType: "delivery", targetId: deliveryId,
     afterState: { status: "cancelled", refundedAmount: cancellation.refundedAmount },
   });
@@ -3877,9 +3906,9 @@ router.post("/admin/deliveries/:id/force-complete", requireSuperAdmin, async (re
       status: "delivered",
       deliveredAt: now,
       codeVerifiedAt: now,
-      paymentHeldUntil: now,
-      sellerPaymentReleased: true,
-      sellerPaymentReleasedAt: now,
+      paymentHeldUntil: delivery.transactionId ? dueForCountry(now, delivery.country) : now,
+      sellerPaymentReleased: !delivery.transactionId,
+      sellerPaymentReleasedAt: delivery.transactionId ? null : now,
       updatedAt: now,
     }).where(and(
       eq(deliveriesTable.id, deliveryId),
@@ -4824,6 +4853,7 @@ router.get("/delivery/buyer/active", requireAuth, async (req, res): Promise<void
 // GET /api/admin/delivery/list — admin sees all deliveries
 router.get("/admin/delivery/list", requireAdmin, async (req, res): Promise<void> => {
   const reviewId = Number(req.query.reviewId);
+  const country = typeof req.query.country === "string" ? req.query.country.trim() : "";
   const deliveries = await db
     .select({
       id: deliveriesTable.id,
@@ -4835,16 +4865,22 @@ router.get("/admin/delivery/list", requireAdmin, async (req, res): Promise<void>
       currency: deliveriesTable.currency,
       createdAt: deliveriesTable.createdAt,
       sellerName: usersTable.name,
+      sellerId: deliveriesTable.sellerId,
+      buyerId: deliveriesTable.buyerId,
+      driverUserId: deliveriesTable.driverUserId,
+      listingId: deliveriesTable.listingId,
+      transactionId: deliveriesTable.transactionId,
       pickupPhotoUrl:  deliveriesTable.pickupPhotoUrl,
       dropoffPhotoUrl: deliveriesTable.dropoffPhotoUrl,
     })
     .from(deliveriesTable)
     .leftJoin(usersTable, eq(deliveriesTable.sellerId, usersTable.id))
-    .where(and(operationalScopeWhere(req.user, deliveriesTable.country, deliveriesTable.deliveryCity), Number.isSafeInteger(reviewId) && reviewId > 0 ? eq(deliveriesTable.id, reviewId) : undefined))
+    .where(and(operationalScopeWhere(req.user, deliveriesTable.country, deliveriesTable.deliveryCity), Number.isSafeInteger(reviewId) && reviewId > 0 ? eq(deliveriesTable.id, reviewId) : undefined, country && country !== "all" ? eq(deliveriesTable.country, country) : undefined))
     .orderBy(desc(deliveriesTable.createdAt))
     .limit(100);
 
-  res.json({ deliveries: await withForceReviewInfo(deliveries) });
+  const { withDeliveryPreviews } = await import("../lib/adminPreviews");
+  res.json({ deliveries: await withForceReviewInfo(await withDeliveryPreviews(deliveries)) });
 });
 
 // ─── Driver cancels an accepted delivery (before pickup) ───────────────────────

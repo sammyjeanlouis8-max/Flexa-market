@@ -6,6 +6,7 @@ import { Feather } from "@expo/vector-icons";
 import React, { useMemo } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import colors from "@/constants/colors";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export type EmeraldBenefit = {
   key: string;
@@ -68,6 +69,7 @@ export function EmeraldBenefitsStrip({
   hasSecureCheckout = true,
   extra,
 }: Props) {
+  const tr = useScreenText();
   const benefits = useMemo(() => {
     const base = buildDefaultPdpBenefits({
       hasLocalShipping,
@@ -86,7 +88,7 @@ export function EmeraldBenefitsStrip({
           <Feather name={b.icon} size={14} color="#FFFFFF" />
           <View style={styles.textCol}>
             <Text style={styles.title} numberOfLines={1}>
-              {b.title}
+              {tr(b.title)}
             </Text>
             {b.subtitle ? (
               <Text style={styles.sub} numberOfLines={1}>

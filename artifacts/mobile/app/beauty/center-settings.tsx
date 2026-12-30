@@ -32,6 +32,7 @@ import {
   createStripeConnectOnboardLink,
   fetchStripeConnectStatus,
 } from "@/lib/stripeConnectApi";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const FOREST = "#146C43";
 const FOREST_DARK = "#0F5434";
@@ -39,6 +40,7 @@ const MINT = "#ECFDF5";
 const ORANGE = "#F97316";
 
 export default function BeautyCenterSettingsScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
@@ -294,7 +296,7 @@ export default function BeautyCenterSettingsScreen() {
                         showInRecents: true,
                       });
                     } catch (e: unknown) {
-                      setMessage(e instanceof Error ? e.message : "Stripe Connect unavailable");
+                      setMessage(e instanceof Error ? e.message : tr("Stripe Connect unavailable"));
                     }
                   })();
                 }}

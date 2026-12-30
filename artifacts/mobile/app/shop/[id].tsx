@@ -33,12 +33,14 @@ import {
   type PublicShop,
 } from "@/lib/shopApi";
 import { CATALOG_LIST_VIRTUALIZATION } from "@/lib/listVirtualization";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const FOREST = "#146C43";
 const FOREST_DARK = "#0F5434";
 const MINT = "#ECFDF5";
 
 export default function ShopScreen() {
+  const tr = useScreenText();
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -66,7 +68,7 @@ export default function ShopScreen() {
         setListings(rows);
         setError(null);
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Could not load shop");
+        setError(e instanceof Error ? e.message : tr("Could not load shop"));
       } finally {
         setLoading(false);
         setRefreshing(false);
@@ -92,7 +94,7 @@ export default function ShopScreen() {
       else await followShop(shop.id, { token });
       await load("refresh");
     } catch (e) {
-      Alert.alert("Follow failed", e instanceof Error ? e.message : "Try again");
+      Alert.alert(tr("Follow failed"), e instanceof Error ? e.message : tr("Try again"));
     } finally {
       setFollowBusy(false);
     }
@@ -104,31 +106,31 @@ export default function ShopScreen() {
       router.push("/auth/login");
       return;
     }
-    Alert.alert("Report seller", "Report this seller to Flexa moderation?", [
-      { text: "Cancel", style: "cancel" },
+    Alert.alert(tr("Report seller"), tr("Report this seller to Flexa moderation?"), [
+      { text: tr("Cancel"), style: "cancel" },
       {
-        text: "Inappropriate",
+        text: tr("Inappropriate"),
         onPress: () =>
           void reportContent(
             { targetType: "user", targetId: shop.id, reason: "Inappropriate shop" },
             token,
           )
-            .then(() => Alert.alert("Reported", "Thanks — our team will review this seller."))
+            .then(() => Alert.alert(tr("Reported"), tr("Thanks — our team will review this seller.")))
             .catch((e: unknown) =>
-              Alert.alert("Report failed", e instanceof Error ? e.message : "Try again"),
+              Alert.alert(tr("Report failed"), e instanceof Error ? e.message : tr("Try again")),
             ),
       },
       {
-        text: "Scam / fraud",
+        text: tr("Scam / fraud"),
         style: "destructive",
         onPress: () =>
           void reportContent(
             { targetType: "user", targetId: shop.id, reason: "Suspected shop scam" },
             token,
           )
-            .then(() => Alert.alert("Reported", "Thanks — our team will review this seller."))
+            .then(() => Alert.alert(tr("Reported"), tr("Thanks — our team will review this seller.")))
             .catch((e: unknown) =>
-              Alert.alert("Report failed", e instanceof Error ? e.message : "Try again"),
+              Alert.alert(tr("Report failed"), e instanceof Error ? e.message : tr("Try again")),
             ),
       },
     ]);
@@ -140,16 +142,16 @@ export default function ShopScreen() {
       router.push("/auth/login");
       return;
     }
-    Alert.alert("Block seller", "You will no longer see this seller’s listings or messages. Continue?", [
-      { text: "Cancel", style: "cancel" },
+    Alert.alert(tr("Block seller"), tr("You will no longer see this seller’s listings or messages. Continue?"), [
+      { text: tr("Cancel"), style: "cancel" },
       {
-        text: "Block",
+        text: tr("Block"),
         style: "destructive",
         onPress: () =>
           void blockUser(shop.id, token)
-            .then(() => Alert.alert("Blocked", "Seller blocked."))
+            .then(() => Alert.alert(tr("Blocked"), tr("Seller blocked.")))
             .catch((e: unknown) =>
-              Alert.alert("Block failed", e instanceof Error ? e.message : "Try again"),
+              Alert.alert(tr("Block failed"), e instanceof Error ? e.message : tr("Try again")),
             ),
       },
     ]);
@@ -187,7 +189,7 @@ export default function ShopScreen() {
           ) : null}
         </View>
         <Text style={styles.heroName} numberOfLines={1}>
-          {shop?.name || "Seller"}
+          {shop?.name || tr("Seller")}
         </Text>
         {shop?.bio ? (
           <Text style={styles.heroBio} numberOfLines={3}>
@@ -212,16 +214,16 @@ export default function ShopScreen() {
               size={14}
               color="#fff"
             />
-            <Text style={styles.followText}>{shop?.isFollowing ? "Following" : "Follow"}</Text>
+            <Text style={styles.followText}>{shop?.isFollowing ? tr("Following") : tr("Follow")}</Text>
           </Pressable>
         ) : null}
         {user?.id !== shop?.id && shop ? (
           <View style={styles.safetyRow}>
             <Pressable testID="shop-report-seller" style={styles.safetyBtn} onPress={onReportSeller}>
-              <Text style={styles.safetyText}>Report</Text>
+              <Text style={styles.safetyText}>{tr("Report")}</Text>
             </Pressable>
             <Pressable testID="shop-block-seller" style={styles.safetyBtn} onPress={onBlockSeller}>
-              <Text style={styles.safetyText}>Block</Text>
+              <Text style={styles.safetyText}>{tr("Block")}</Text>
             </Pressable>
           </View>
         ) : null}
@@ -237,17 +239,17 @@ export default function ShopScreen() {
         <View style={styles.statTile}>
           <Feather name="package" size={14} color={FOREST} style={styles.statIcon} />
           <Text style={styles.statValue}>{listingCount}</Text>
-          <Text style={styles.statLabel}>Listings</Text>
+          <Text style={styles.statLabel}>{tr("Listings")}</Text>
         </View>
         <View style={styles.statTile}>
           <Feather name="shopping-bag" size={14} color={FOREST} style={styles.statIcon} />
           <Text style={styles.statValue}>{shop?.totalSales ?? 0}</Text>
-          <Text style={styles.statLabel}>Sales</Text>
+          <Text style={styles.statLabel}>{tr("Sales")}</Text>
         </View>
         <View style={styles.statTile}>
           <Feather name="users" size={14} color={FOREST} style={styles.statIcon} />
           <Text style={styles.statValue}>{shop?.followerCount ?? 0}</Text>
-          <Text style={styles.statLabel}>Followers</Text>
+          <Text style={styles.statLabel}>{tr("Followers")}</Text>
         </View>
       </View>
 
@@ -255,18 +257,18 @@ export default function ShopScreen() {
         <View style={styles.sectionIcon}>
           <Feather name="grid" size={16} color={FOREST} />
         </View>
-        <Text style={styles.section}>Listings</Text>
+        <Text style={styles.section}>{tr("Listings")}</Text>
       </View>
     </View>
   );
 
   return (
     <View style={styles.root}>
-      <AppHeader title="Shop" showBrand={false} showBack />
+      <AppHeader title={tr("Shop")} showBrand={false} showBack />
       {loading && !shop ? (
         <View style={styles.center}>
           <ActivityIndicator color={FOREST} />
-          <Text style={styles.loadingHint}>Loading storefront…</Text>
+          <Text style={styles.loadingHint}>{tr("Loading storefront…")}</Text>
         </View>
       ) : (
         <FlatList
@@ -289,8 +291,8 @@ export default function ShopScreen() {
               <View style={styles.emptyIconWrap}>
                 <Feather name="package" size={26} color={FOREST} />
               </View>
-              <Text style={styles.emptyTitle}>No public listings</Text>
-              <Text style={styles.emptySub}>This seller has not published items yet.</Text>
+              <Text style={styles.emptyTitle}>{tr("No public listings")}</Text>
+              <Text style={styles.emptySub}>{tr("This seller has not published items yet.")}</Text>
             </View>
           }
           renderItem={({ item }) => (

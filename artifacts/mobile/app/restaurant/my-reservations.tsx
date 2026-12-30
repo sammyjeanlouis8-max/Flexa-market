@@ -6,8 +6,10 @@ import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { cancelMyReservation, fetchMyReservations, statusLabel } from "@/lib/restaurantApi";
 import { restaurantTheme as T } from "@/lib/restaurantTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function MyReservationsScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
@@ -108,7 +110,7 @@ export default function MyReservationsScreen() {
                     r.paymentStatus === "refunded" ? "restaurant_reservationPaymentRefunded" : "restaurant_reservationPaymentCanceled")}
                 </Text>
               )}
-              <Text style={styles.muted}>{r.restaurantName || `Restaurant #${r.restaurantId}`}</Text>
+              <Text style={styles.muted}>{r.restaurantName || tr("Restaurant #{0}", r.restaurantId)}</Text>
               <Text style={styles.title}>
                 {r.quantity} × {r.dishName}
               </Text>

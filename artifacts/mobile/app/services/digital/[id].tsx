@@ -46,6 +46,7 @@ import {
 import { reportContent } from "@/lib/engagementApi";
 import { clampGalleryIndex } from "@/lib/galleryNav";
 import { servicesTheme as T } from "@/lib/servicesTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const TIER_ORDER = ["basic", "standard", "premium"];
 const TIER_LABEL: Record<string, string> = {
@@ -55,6 +56,7 @@ const TIER_LABEL: Record<string, string> = {
 };
 
 export default function DigitalServiceDetailScreen() {
+  const tr = useScreenText();
   const { t, lang } = useLanguage();
   const { token, user } = useAuth();
   const router = useRouter();
@@ -93,7 +95,7 @@ export default function DigitalServiceDetailScreen() {
 
   const load = useCallback(async () => {
     if (!Number.isInteger(id) || id < 1) {
-      setError("Not found");
+      setError(tr("Not found"));
       setListing(null);
       return;
     }
@@ -123,7 +125,7 @@ export default function DigitalServiceDetailScreen() {
         setPortfolio([]);
       }
     } catch (e: any) {
-      const detail = e?.message || "Not found";
+      const detail = e?.message || tr("Not found");
       setError(
         user?.isSuperAdmin
           ? detail
@@ -253,7 +255,7 @@ export default function DigitalServiceDetailScreen() {
       if (user?.id) stageServiceDraft(Number(user.id), Number(convo.id), requirements.trim());
       router.push(`/chat/${convo.id}` as any);
     } catch (e: any) {
-      Alert.alert(t("common_error") || "Error", e?.message || "Could not start chat");
+      Alert.alert(t("common_error") || "Error", e?.message || tr("Could not start chat"));
     } finally {
       setMessaging(false);
     }
@@ -286,7 +288,7 @@ export default function DigitalServiceDetailScreen() {
       <ChatKeyboardFrame top={0} bottom={insets.bottom} reserveBottomOnIOS backgroundColor="#fff">
       <View style={{ flex: 1, backgroundColor: "#fff" }} testID="digital-service-detail">
         <View style={[styles.detailTop, { paddingTop: insets.top + 6, backgroundColor: "#008F5B" }]}>
-          <Pressable onPress={() => router.back()} style={styles.detailIcon} accessibilityRole="button">
+          <Pressable accessibilityLabel={tr("Back")} onPress={() => router.back()} style={styles.detailIcon} accessibilityRole="button">
             <Feather name="arrow-left" size={22} color="#fff" />
           </Pressable>
           <View style={{ flex: 1 }}>
@@ -299,10 +301,10 @@ export default function DigitalServiceDetailScreen() {
               </Text>
             ) : null}
           </View>
-          <Pressable onPress={() => toggleFavorite(id)} style={styles.detailIcon} testID="digital-detail-fav">
+          <Pressable accessibilityRole="button" accessibilityLabel={tr("Save to favorites")} onPress={() => toggleFavorite(id)} style={styles.detailIcon} testID="digital-detail-fav">
             <Feather name="heart" size={20} color="#fff" />
           </Pressable>
-          <Pressable onPress={() => void onShare()} style={styles.detailIcon}>
+          <Pressable accessibilityRole="button" accessibilityLabel={tr("Share")} onPress={() => void onShare()} style={styles.detailIcon}>
             <Feather name="share-2" size={20} color="#fff" />
           </Pressable>
         </View>
@@ -311,7 +313,7 @@ export default function DigitalServiceDetailScreen() {
           {loading ? (
             <ActivityIndicator color={T.accent} style={{ marginTop: 24 }} />
           ) : error || !listing ? (
-            <Text style={styles.error}>{error || "Not found"}</Text>
+            <Text style={styles.error}>{error || tr("Not found")}</Text>
           ) : (
             <>
               {isOwner && listing.status === "rejected" && <View style={{backgroundColor:"#FEF2F2",borderRadius:12,padding:12,gap:4, marginHorizontal: 16}}><Text style={{color:"#991B1B",fontWeight:"800"}}>{t("rejected") || "Rejected"}</Text>{listing.rejectionReason && <Text style={{color:"#991B1B"}}>{listing.rejectionReason}</Text>}</View>}
@@ -367,7 +369,7 @@ export default function DigitalServiceDetailScreen() {
                       contentContainerStyle={styles.thumbsPad}
                     >
                       {gallery.map((uri, idx) => (
-                        <Pressable
+                        <Pressable accessibilityRole="button" accessibilityLabel={tr("Open photo")}
                           key={`${uri}-${idx}`}
                           onPress={() => showGalleryPhoto(idx)}
                           style={[styles.thumb, idx === galleryIndex && styles.thumbOn]}
@@ -624,7 +626,7 @@ export default function DigitalServiceDetailScreen() {
                       </Text>
                       <Text style={styles.reviewStars}>★ {r.rating.toFixed(1)}</Text>
                       {token ? (
-                        <Pressable
+                        <Pressable accessibilityRole="button" accessibilityLabel={tr("Report")}
                           testID={`digital-review-report-${r.id}`}
                           hitSlop={8}
                           onPress={() =>
@@ -656,7 +658,7 @@ export default function DigitalServiceDetailScreen() {
                                       .catch((e: unknown) =>
                                         Alert.alert(
                                           t("services_reportFailed") || "Report failed",
-                                          e instanceof Error ? e.message : "Try again",
+                                          e instanceof Error ? e.message : tr("Try again"),
                                         ),
                                       ),
                                 },
@@ -690,7 +692,7 @@ export default function DigitalServiceDetailScreen() {
                       await updateDigitalListing(id, { status: "published" }, { token });
                       await load();
                     } catch (e: any) {
-                      setError(e?.message || "Could not publish");
+                      setError(e?.message || tr("Could not publish"));
                     } finally {
                       setPublishing(false);
                     }

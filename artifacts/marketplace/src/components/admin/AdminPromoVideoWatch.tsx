@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 
 type Props = {
   boostId: number;
+  direct?: boolean;
   hasVideo?: boolean;
   playUrl?: string | null;
   posterUrl?: string | null;
@@ -17,6 +18,7 @@ type Props = {
  */
 export default function AdminPromoVideoWatch({
   boostId,
+  direct = false,
   hasVideo,
   playUrl: initialPlayUrl,
   posterUrl,
@@ -34,7 +36,7 @@ export default function AdminPromoVideoWatch({
     setLoading(true);
     setError(null);
     try {
-      if (!force && initialPlayUrl) {
+      if ((!force || direct) && initialPlayUrl) {
         setPlayUrl(initialPlayUrl);
         setLoading(false);
         return;
@@ -63,7 +65,7 @@ export default function AdminPromoVideoWatch({
     } finally {
       setLoading(false);
     }
-  }, [boostId, initialPlayUrl, t]);
+  }, [boostId, direct, initialPlayUrl, t]);
 
   useEffect(() => {
     if (!open) {

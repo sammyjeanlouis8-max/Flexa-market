@@ -31,6 +31,7 @@ import { smartScanBarcode } from "@/lib/smartScanApi";
 import { uploadListingImage } from "@/lib/uploadMedia";
 import { resolveMediaUrl } from "@/lib/mediaUrl";
 import { CurrencyPriceField } from "@/components/CurrencySelector";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const ORANGE = "#FF7A00";
 const ORANGE_DEEP = "#F97316";
@@ -110,6 +111,7 @@ export function ListingEditor({
   onSaveDraft,
   hideChrome,
 }: Props) {
+  const tr = useScreenText();
   const insets = useSafeAreaInsets();
   const { t } = useLanguage();
   const showDelivery = isLocalDeliveryCountry(initial.country);
@@ -229,17 +231,17 @@ export function ListingEditor({
     });
   }, [categories]);
 
-  const locationLabel = [city, stateName, country].filter(Boolean).join(", ") || "Select location";
+  const locationLabel = [city, stateName, country].filter(Boolean).join(", ") || tr("Select location");
 
   const pickImages = async () => {
     const remaining = PHOTO_MAX - images.length;
     if (remaining <= 0) {
-      Alert.alert("Photo limit", `You can add up to ${PHOTO_MAX} photos.`);
+      Alert.alert(tr("Photo limit"), tr("You can add up to {0} photos.", PHOTO_MAX));
       return;
     }
     const { pickImagesWithSource } = await import("@/lib/mediaPicker");
     const assets = await pickImagesWithSource({
-      title: "Product photos",
+      title: tr("Product photos"),
       allowsMultipleSelection: true,
       selectionLimit: remaining,
       quality: 0.85,
@@ -259,7 +261,7 @@ export function ListingEditor({
       }
       setImages((prev) => [...prev, ...uploaded].slice(0, PHOTO_MAX));
     } catch (e) {
-      Alert.alert("Upload failed", e instanceof Error ? e.message : "Could not upload photos");
+      Alert.alert(tr("Upload failed"), e instanceof Error ? e.message : tr("Could not upload photos"));
     } finally {
       setUploading(false);
     }
@@ -271,13 +273,13 @@ export function ListingEditor({
       const { pickOrRecordProductVideo } = await import("@/lib/mediaPicker");
       const assets = await pickOrRecordProductVideo({
         videoMaxDuration: 120,
-        title: "Product Video (Optional)",
+        title: tr("Product Video (Optional)"),
       });
       asset = assets[0];
     } catch (e) {
       Alert.alert(
-        "Could not add video",
-        e instanceof Error ? e.message : "Please try again.",
+        tr("Could not add video"),
+        e instanceof Error ? e.message : tr("Please try again."),
       );
       return;
     }
@@ -289,15 +291,15 @@ export function ListingEditor({
       const sec = assetDurationSeconds(asset as any);
       if (sec != null && sec < PRODUCT_VIDEO_MIN_SECONDS - 0.5) {
         Alert.alert(
-          "Video too short",
-          `Minimum video duration is ${PRODUCT_VIDEO_MIN_SECONDS} seconds.`,
+          tr("Video too short"),
+          tr("Minimum video duration is {0} seconds.", PRODUCT_VIDEO_MIN_SECONDS),
         );
         return;
       }
       if (sec != null && sec > PRODUCT_VIDEO_MAX_SECONDS + 0.5) {
         Alert.alert(
-          "Video too long",
-          `Maximum video duration is ${PRODUCT_VIDEO_MAX_SECONDS} seconds.`,
+          tr("Video too long"),
+          tr("Maximum video duration is {0} seconds.", PRODUCT_VIDEO_MAX_SECONDS),
         );
         return;
       }
@@ -311,7 +313,7 @@ export function ListingEditor({
       });
       setVideoUrl(url);
     } catch (e) {
-      Alert.alert("Upload failed", e instanceof Error ? e.message : "Could not upload video");
+      Alert.alert(tr("Upload failed"), e instanceof Error ? e.message : tr("Could not upload video"));
     } finally {
       setUploading(false);
     }
@@ -346,18 +348,18 @@ export function ListingEditor({
     const top = matches[0];
     if (!top) {
       Alert.alert(
-        "No match",
-        `Barcode ${code} was scanned, but no product details were found. Enter details manually.`,
+        tr("No match"),
+        tr("Barcode {0} was scanned, but no product details were found. Enter details manually.", code),
       );
       return;
     }
     Alert.alert(
-      "Product found",
+      tr("Product found"),
       [top.title, top.brand || top.subtitle].filter(Boolean).join("\n"),
       [
-        { text: "Discard", style: "cancel" },
+        { text: tr("Discard"), style: "cancel" },
         {
-          text: "Use details",
+          text: tr("Use details"),
           onPress: () => {
             if (top.title) setTitle(top.title);
             const bits = [top.brand, top.subtitle].filter(Boolean).join(" · ");
@@ -374,7 +376,7 @@ export function ListingEditor({
     if (!permission?.granted) {
       const res = await requestPermission();
       if (!res.granted) {
-        Alert.alert("Camera needed", "Allow camera access to scan barcodes.");
+        Alert.alert(tr("Camera needed"), tr("Allow camera access to scan barcodes."));
         return;
       }
     }
@@ -385,32 +387,32 @@ export function ListingEditor({
   const handleSubmit = async () => {
     if (submittingRef.current || busy || uploading) return;
     if (!title.trim() || title.trim().length < 3) {
-      Alert.alert("Title required", "Enter a product title (at least 3 characters).");
+      Alert.alert(tr("Title required"), tr("Enter a product title (at least 3 characters)."));
       return;
     }
     if (!description.trim() || description.trim().length < 10) {
-      Alert.alert("Description required", "Add a description (at least 10 characters).");
+      Alert.alert(tr("Description required"), tr("Add a description (at least 10 characters)."));
       return;
     }
     if (description.trim().length > DESC_MAX) {
-      Alert.alert("Description too long", `Maximum ${DESC_MAX} characters.`);
+      Alert.alert(tr("Description too long"), tr("Maximum {0} characters.", DESC_MAX));
       return;
     }
     const priceNum = Number(price);
     if (!Number.isFinite(priceNum) || priceNum <= 0) {
-      Alert.alert("Price required", "Enter a valid price greater than 0.");
+      Alert.alert(tr("Price required"), tr("Enter a valid price greater than 0."));
       return;
     }
     if (!categoryId) {
-      Alert.alert("Category required", "Choose a category.");
+      Alert.alert(tr("Category required"), tr("Choose a category."));
       return;
     }
     if (!city.trim()) {
-      Alert.alert("Location required", "Choose a city.");
+      Alert.alert(tr("Location required"), tr("Choose a city."));
       return;
     }
     if (images.length < 1) {
-      Alert.alert("Photo required", "Add at least one product photo before publishing.");
+      Alert.alert(tr("Photo required"), tr("Add at least one product photo before publishing."));
       return;
     }
     submittingRef.current = true;
@@ -455,17 +457,17 @@ export function ListingEditor({
                 />
                 {idx === 0 ? (
                   <View style={styles.mainBadge}>
-                    <Text style={styles.mainBadgeText}>Main</Text>
+                    <Text style={styles.mainBadgeText}>{tr("Main")}</Text>
                   </View>
                 ) : (
                   <Pressable
                     style={styles.coverPickBadge}
                     onPress={() => moveImageEarlier(idx)}
-                    accessibilityLabel={`Move photo ${idx + 1} earlier`}
+                    accessibilityLabel={tr("Move photo {0} earlier", idx + 1)}
                     hitSlop={6}
                   >
                     <Feather name="arrow-left" size={10} color="#fff" />
-                    <Text style={styles.mainBadgeText}>Cover</Text>
+                    <Text style={styles.mainBadgeText}>{tr("Cover")}</Text>
                   </Pressable>
                 )}
                 <Pressable
@@ -484,8 +486,8 @@ export function ListingEditor({
                 ) : (
                   <>
                     <Feather name="camera" size={22} color="#3B82F6" />
-                    <Text style={styles.addMediaTitle}>Add Photos</Text>
-                    <Text style={styles.addMediaSub}>Camera or Gallery</Text>
+                    <Text style={styles.addMediaTitle}>{tr("Add Photos")}</Text>
+                    <Text style={styles.addMediaSub}>{tr("Camera or Gallery")}</Text>
                   </>
                 )}
               </Pressable>
@@ -497,9 +499,9 @@ export function ListingEditor({
               testID="listing-editor-add-video"
             >
               <Feather name="play-circle" size={22} color="#3B82F6" />
-              <Text style={styles.addMediaTitle}>{videoUrl ? "Video added" : "Add Video"}</Text>
+              <Text style={styles.addMediaTitle}>{videoUrl ? tr("Video added") : tr("Add Video")}</Text>
               <Text style={styles.addMediaSub}>
-                {videoUrl ? "Replace or remove below" : "Product Video (Optional)"}
+                {videoUrl ? tr("Replace or remove below") : tr("Product Video (Optional)")}
               </Text>
             </Pressable>
           </ScrollView>
@@ -507,9 +509,9 @@ export function ListingEditor({
             <View style={styles.videoRow}>
               <Feather name="video" size={14} color="#64748B" />
               <Text style={styles.videoHint} numberOfLines={1}>
-                Product video ready
+                {tr("Product video ready")}
               </Text>
-              <Pressable
+              <Pressable accessibilityRole="button" accessibilityLabel={tr("Refresh")}
                 testID="listing-editor-replace-video"
                 onPress={() => void pickVideo()}
                 hitSlop={8}
@@ -517,7 +519,7 @@ export function ListingEditor({
               >
                 <Feather name="refresh-cw" size={15} color="#0F766E" />
               </Pressable>
-              <Pressable testID="listing-editor-remove-video" onPress={() => setVideoUrl(null)} hitSlop={8}>
+              <Pressable accessibilityRole="button" accessibilityLabel={tr("Delete")} testID="listing-editor-remove-video" onPress={() => setVideoUrl(null)} hitSlop={8}>
                 <Feather name="trash-2" size={16} color="#B91C1C" />
               </Pressable>
             </View>
@@ -525,28 +527,28 @@ export function ListingEditor({
           <View style={styles.mediaFooter}>
             <Feather name="image" size={12} color="#94A3B8" />
             <Text style={styles.mediaFooterText}>
-              Up to {PHOTO_MAX} photos + 1 optional product video (9–120s · 100 MB · MP4/MOV). Not a Boost promo.
+              {tr("Up to")} {PHOTO_MAX} {tr("photos + 1 optional product video (9–120s · 100 MB · MP4/MOV). Not a Boost promo.")}
             </Text>
           </View>
         </View>
 
         {/* Title */}
-        <LabelRow icon="edit-3" label="Product Title" required />
+        <LabelRow icon="edit-3" label={tr("Product Title")} required />
         <TextInput
           style={styles.input}
           value={title}
           onChangeText={setTitle}
-          placeholder="Enter product title (e.g. Bluetooth Headphones)"
+          placeholder={tr("Enter product title (e.g. Bluetooth Headphones)")}
           placeholderTextColor="#94A3B8"
         />
 
         {/* Category */}
-        <LabelRow icon="grid" label="Category" required />
+        <LabelRow icon="grid" label={tr("Category")} required />
         <Pressable style={styles.select} onPress={() => setCatOpen(true)}>
           <Text style={styles.selectText}>
             {loadingCats
-              ? "Loading…"
-              : selectedCategory?.name || "Select Category"}
+              ? tr("Loading…")
+              : selectedCategory?.name || tr("Select Category")}
           </Text>
           <Feather name="chevron-right" size={18} color="#64748B" />
         </Pressable>
@@ -564,19 +566,19 @@ export function ListingEditor({
               >
                 <Feather name={q.icon} size={18} color={selected ? ORANGE : "#64748B"} />
                 <Text style={[styles.quickLabel, selected && styles.quickLabelOn]} numberOfLines={1}>
-                  {q.label}
+                  {tr(q.label)}
                 </Text>
               </Pressable>
             );
           })}
           <Pressable style={styles.quickCard} onPress={() => setCatOpen(true)}>
             <Feather name="more-horizontal" size={18} color="#64748B" />
-            <Text style={styles.quickLabel}>More</Text>
+            <Text style={styles.quickLabel}>{tr("More")}</Text>
           </Pressable>
         </ScrollView>
 
         {/* Condition */}
-        <LabelRow icon="shield" label="Condition" required />
+        <LabelRow icon="shield" label={tr("Condition")} required />
         <View style={styles.condRow}>
           {CONDITIONS.map((c) => {
             const on = condition === c.id;
@@ -587,7 +589,7 @@ export function ListingEditor({
                 onPress={() => setCondition(c.id)}
               >
                 {on ? <Feather name="check" size={12} color="#fff" /> : null}
-                <Text style={[styles.condText, on && styles.condTextOn]}>{c.label}</Text>
+                <Text style={[styles.condText, on && styles.condTextOn]}>{tr(c.label)}</Text>
               </Pressable>
             );
           })}
@@ -596,7 +598,7 @@ export function ListingEditor({
         {/* Price + Stock */}
         <View style={styles.priceStockRow}>
           <View style={{ flex: 1, minWidth: 154 }}>
-            <LabelRow icon="dollar-sign" label={`Price (${currency})`} required />
+            <LabelRow icon="dollar-sign" label={tr("Price ({0})", currency)} required />
             <CurrencyPriceField
               country={country}
               currency={currency}
@@ -608,7 +610,7 @@ export function ListingEditor({
             />
           </View>
           <View style={{ flex: 1, minWidth: 162 }}>
-            <LabelRow icon="package" label="Stock Quantity" />
+            <LabelRow icon="package" label={tr("Stock Quantity")} />
             <View style={styles.stepper}>
               <Pressable
                 accessibilityRole="button" accessibilityLabel={t("uiMinus")} style={styles.stepBtn}
@@ -628,13 +630,13 @@ export function ListingEditor({
         </View>
 
         {/* Description */}
-        <LabelRow icon="file-text" label="Description" required />
+        <LabelRow icon="file-text" label={tr("Description")} required />
         <View style={styles.descWrap}>
           <TextInput
             style={[styles.input, styles.textarea]}
             value={description}
             onChangeText={(v) => setDescription(v.slice(0, DESC_MAX))}
-            placeholder="Describe your product (brand, model, features, etc.)"
+            placeholder={tr("Describe your product (brand, model, features, etc.)")}
             placeholderTextColor="#94A3B8"
             multiline
             textAlignVertical="top"
@@ -646,7 +648,7 @@ export function ListingEditor({
         </View>
 
         {/* Location */}
-        <LabelRow icon="map-pin" label="Product Location" required />
+        <LabelRow icon="map-pin" label={tr("Product Location")} required />
         <View style={styles.locRow}>
           <Pressable style={[styles.select, { flex: 1 }]} onPress={() => setCityOpen(true)}>
             <Feather name="crosshair" size={16} color={ORANGE} />
@@ -664,7 +666,7 @@ export function ListingEditor({
             }}
           >
             <Feather name="navigation" size={14} color={ORANGE} />
-            <Text style={styles.useLocText}>Use My Location</Text>
+            <Text style={styles.useLocText}>{tr("Use My Location")}</Text>
           </Pressable>
         </View>
 
@@ -673,21 +675,21 @@ export function ListingEditor({
           <View style={{ flex: 1, flexDirection: "row", gap: 10, alignItems: "center" }}>
             <Feather name="maximize" size={22} color={ORANGE} />
             <View style={{ flex: 1 }}>
-              <Text style={styles.barcodeTitle}>Scan Barcode</Text>
-              <Text style={styles.barcodeSub}>Auto fill brand, model and details</Text>
+              <Text style={styles.barcodeTitle}>{tr("Scan Barcode")}</Text>
+              <Text style={styles.barcodeSub}>{tr("Auto fill brand, model and details")}</Text>
             </View>
           </View>
           <Pressable style={styles.scanBtn} onPress={() => void openScanner()}>
             <Feather name="camera" size={14} color="#fff" />
-            <Text style={styles.scanBtnText}>Scan</Text>
+            <Text style={styles.scanBtnText}>{tr("Scan")}</Text>
           </Pressable>
         </View>
 
         {initial.country ? (
           <>
-            <LabelRow icon="truck" label="Delivery method" />
+            <LabelRow icon="truck" label={tr("Delivery method")} />
             <View style={styles.condRow}>
-              {!showDelivery && <Pressable style={[styles.condPill,!deliveryMethod && styles.condPillOn]} onPress={()=>setDeliveryMethod(null)}><Text style={[styles.condText,!deliveryMethod && styles.condTextOn]}>Konpayi transpò</Text></Pressable>}
+              {!showDelivery && <Pressable style={[styles.condPill,!deliveryMethod && styles.condPillOn]} onPress={()=>setDeliveryMethod(null)}><Text style={[styles.condText,!deliveryMethod && styles.condTextOn]}>{tr("Konpayi transpò")}</Text></Pressable>}
               {DELIVERY_METHODS.filter(m=>showDelivery||m.id==="self_delivery").map((m) => {
                 const on = deliveryMethod === m.id;
                 return (
@@ -696,7 +698,7 @@ export function ListingEditor({
                     style={[styles.condPill, on && styles.condPillOn]}
                     onPress={() => setDeliveryMethod(m.id)}
                   >
-                    <Text style={[styles.condText, on && styles.condTextOn]}>{m.label}</Text>
+                    <Text style={[styles.condText, on && styles.condTextOn]}>{tr(m.label)}</Text>
                   </Pressable>
                 );
               })}
@@ -721,7 +723,7 @@ export function ListingEditor({
             ) : (
               <>
                 <Feather name="send" size={18} color="#fff" />
-                <Text style={styles.publishText}>{submitLabel || "Publish Product"}</Text>
+                <Text style={styles.publishText}>{submitLabel || tr("Publish Product")}</Text>
               </>
             )}
           </LinearGradient>
@@ -730,14 +732,14 @@ export function ListingEditor({
         {!hideChrome && onSaveDraft ? (
           <Pressable style={styles.draftLink} onPress={onSaveDraft}>
             <Feather name="save" size={14} color={PURPLE} />
-            <Text style={styles.draftLinkText}>Save Draft</Text>
+            <Text style={styles.draftLinkText}>{tr("Save Draft")}</Text>
           </Pressable>
         ) : null}
       </ScrollView>
 
       <PickerModal
         visible={catOpen}
-        title="Category"
+        title={tr("Category")}
         options={categories.map((c) => ({ id: String(c.id), label: c.name }))}
         onClose={() => setCatOpen(false)}
         onSelect={(id) => {
@@ -748,7 +750,7 @@ export function ListingEditor({
       />
       <PickerModal
         visible={cityOpen}
-        title="City"
+        title={tr("City")}
         options={cities.map((c) => ({ id: c, label: c }))}
         onClose={() => setCityOpen(false)}
         onSelect={(id) => {
@@ -761,10 +763,10 @@ export function ListingEditor({
       <Modal visible={scanOpen} animationType="slide" onRequestClose={() => setScanOpen(false)}>
         <View style={[styles.scanModal, { paddingTop: insets.top + 8 }]}>
           <View style={styles.scanHeader}>
-            <Pressable onPress={() => setScanOpen(false)}>
+            <Pressable accessibilityRole="button" accessibilityLabel={tr("Close")} onPress={() => setScanOpen(false)}>
               <Feather name="x" size={22} color="#fff" />
             </Pressable>
-            <Text style={styles.scanHeaderTitle}>Scan barcode</Text>
+            <Text style={styles.scanHeaderTitle}>{tr("Scan barcode")}</Text>
             <View style={{ width: 22 }} />
           </View>
           <View style={styles.scanCamera}>
@@ -787,8 +789,8 @@ export function ListingEditor({
                             applyBarcodeResult(data, result.matches);
                           } catch (e) {
                             Alert.alert(
-                              "Scan failed",
-                              e instanceof Error ? e.message : "Could not identify product",
+                              tr("Scan failed"),
+                              e instanceof Error ? e.message : tr("Could not identify product"),
                             );
                             setScannedOnce(false);
                           } finally {
@@ -800,11 +802,11 @@ export function ListingEditor({
                 }
               />
             ) : (
-              <Text style={{ color: "#fff", textAlign: "center" }}>Camera permission required</Text>
+              <Text style={{ color: "#fff", textAlign: "center" }}>{tr("Camera permission required")}</Text>
             )}
           </View>
           {scanBusy ? <ActivityIndicator color={ORANGE} style={{ marginTop: 16 }} /> : null}
-          <Text style={styles.scanHint}>Point at a barcode. Identification is optional.</Text>
+          <Text style={styles.scanHint}>{tr("Point at a barcode. Identification is optional.")}</Text>
         </View>
       </Modal>
     </View>
@@ -844,13 +846,14 @@ function PickerModal({
   onSelect: (id: string) => void;
   search?: boolean;
 }) {
+  const tr = useScreenText();
   const [q, setQ] = useState("");
   const filtered = search
     ? options.filter((o) => o.label.toLowerCase().includes(q.trim().toLowerCase()))
     : options;
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <Pressable style={styles.modalBackdrop} onPress={onClose} />
+      <Pressable accessibilityRole="button" accessibilityLabel={tr("Close")} style={styles.modalBackdrop} onPress={onClose} />
       <View style={styles.modalSheet}>
         <Text style={styles.modalTitle}>{title}</Text>
         {search ? (
@@ -858,7 +861,7 @@ function PickerModal({
             style={[styles.input, { marginBottom: 8 }]}
             value={q}
             onChangeText={setQ}
-            placeholder="Search…"
+            placeholder={tr("Search…")}
             placeholderTextColor="#94A3B8"
             autoFocus
           />
@@ -870,7 +873,7 @@ function PickerModal({
             </Pressable>
           ))}
           {filtered.length === 0 ? (
-            <Text style={styles.empty}>No options available</Text>
+            <Text style={styles.empty}>{tr("No options available")}</Text>
           ) : null}
         </ScrollView>
       </View>

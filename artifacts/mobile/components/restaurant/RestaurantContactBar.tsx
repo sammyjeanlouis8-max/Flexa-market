@@ -13,6 +13,7 @@ import {
 import type { Restaurant } from "@/lib/restaurantApi";
 import { toggleFavorite } from "@/lib/restaurantFavorites";
 import { restaurantTheme as T } from "@/lib/restaurantTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 type Props = {
   restaurant: Restaurant;
@@ -29,6 +30,7 @@ export function RestaurantContactBar({
   onReserve,
   onViewMenu,
 }: Props) {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token, user } = useAuth();
   const router = useRouter();
@@ -71,11 +73,11 @@ export function RestaurantContactBar({
       return;
     }
     if (!restaurant.ownerId) {
-      setError("Messaging unavailable");
+      setError(tr("Messaging unavailable"));
       return;
     }
     if (Number(user?.id) === Number(restaurant.ownerId)) {
-      setError("You cannot message your own business.");
+      setError(tr("You cannot message your own business."));
       return;
     }
     setBusy(true);
@@ -94,7 +96,7 @@ export function RestaurantContactBar({
       if (!res.ok) throw new Error(data.error || "Could not start chat");
       router.push(`/chat/${data.id}` as any);
     } catch (e: any) {
-      setError(e?.message || "Could not start chat");
+      setError(e?.message || tr("Could not start chat"));
     } finally {
       setBusy(false);
     }
@@ -136,7 +138,7 @@ export function RestaurantContactBar({
         <Text style={[styles.statusText, open ? styles.openText : styles.closedText]}>
           {open ? t("restaurant_openNow") || "Open" : t("restaurant_closed") || "Closed"}
         </Text>
-        <Text style={styles.hint}> · Contact available</Text>
+        <Text style={styles.hint}> {tr("· Contact available")}</Text>
       </View>
 
       <View style={styles.row}>

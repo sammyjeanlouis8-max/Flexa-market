@@ -14,8 +14,10 @@ import {
 } from "@/lib/wholesaleApi";
 import { loadRecentProductIds } from "@/lib/wholesaleDraft";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function WholesaleRecentScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token, user } = useAuth();
   const { country } = useMarketplace();
@@ -55,7 +57,7 @@ export default function WholesaleRecentScreen() {
         {loading ? (
           <ActivityIndicator color={T.accent} />
         ) : rows.length === 0 ? (
-          <Text style={styles.empty}>No recently viewed wholesale products.</Text>
+          <Text style={styles.empty}>{tr("No recently viewed wholesale products.")}</Text>
         ) : (
           <View style={styles.list}>
             {rows.map((p) => (

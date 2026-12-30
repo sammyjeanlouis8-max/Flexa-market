@@ -33,6 +33,11 @@ const flexaMusicNowPlaying = path.resolve(
   "modules/flexa-music-now-playing/src/index.ts",
 );
 config.resolver.resolveRequest = (context, moduleName, platform) => {
+  // PaymentSheet relies on native codegen. Web presenters already handle an
+  // unavailable native SDK and require server verification of hosted checkout.
+  if (platform === "web" && moduleName === "@stripe/stripe-react-native") {
+    return { type: "empty" };
+  }
   const importer = context.originModulePath || "";
   if (
     moduleName === "assert" &&

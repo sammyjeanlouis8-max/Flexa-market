@@ -22,8 +22,10 @@ import {
 } from "@/lib/stripeConnectApi";
 import { fetchSellerSettings, putSellerSettings } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function SellerSettingsScreen() {
+  const tr = useScreenText();
   const { token } = useAuth();
   const { t } = useLanguage();
   const [company, setCompany] = useState("");
@@ -46,7 +48,7 @@ export default function SellerSettingsScreen() {
       setLogoUrl(s.logoUrl ?? null);
       setCoverUrl(s.coverUrl ?? null);
     } catch (e: any) {
-      setError(e?.message || "Failed to load settings");
+      setError(e?.message || tr("Could not load. Try again."));
     } finally {
       setLoading(false);
     }
@@ -76,7 +78,7 @@ export default function SellerSettingsScreen() {
       );
       setOk(true);
     } catch (e: any) {
-      setError(e?.message || "Save failed");
+      setError(e?.message || tr("Save failed"));
     } finally {
       setSaving(false);
     }
@@ -95,12 +97,12 @@ export default function SellerSettingsScreen() {
         ) : (
           <View style={styles.form} testID="wholesale-seller-settings">
             {error ? <Text style={styles.error}>{error}</Text> : null}
-            {ok ? <Text style={styles.ok}>Saved.</Text> : null}
-            <Text style={styles.fieldLabel}>Company / store name</Text>
+            {ok ? <Text style={styles.ok}>{tr("Saved.")}</Text> : null}
+            <Text style={styles.fieldLabel}>{tr("Company / store name")}</Text>
             <TextInput
               value={company}
               onChangeText={setCompany}
-              placeholder="Official store name"
+              placeholder={tr("Official store name")}
               placeholderTextColor={T.muted}
               style={styles.input}
               testID="wholesale-settings-company"
@@ -112,7 +114,7 @@ export default function SellerSettingsScreen() {
               max={1}
               variant="wide"
               aspect={[16, 9]}
-              label="Company cover photo"
+              label={tr("Company cover photo")}
               addLabel="Photo Picker"
               testID="wholesale-settings-cover"
             />
@@ -123,14 +125,14 @@ export default function SellerSettingsScreen() {
               max={1}
               variant="circle"
               aspect={[1, 1]}
-              label="Company logo"
+              label={tr("Company logo")}
               addLabel="Photo Picker"
               testID="wholesale-settings-logo"
             />
-            <Row label="Show stock publicly" value={showStock} onChange={setShowStock} />
-            <Row label="Auto-reply (unavailable)" value={false} onChange={() => {}} disabled />
+            <Row label={tr("Show stock publicly")} value={showStock} onChange={setShowStock} />
+            <Row label={tr("Auto-reply (unavailable)")} value={false} onChange={() => {}} disabled />
             <Text style={styles.hint}>
-              Auto-reply stays off — negotiate MOQ and packaging in chat. Quote payments settle via Stripe.
+              {tr("Auto-reply stays off — negotiate MOQ and packaging in chat. Quote payments settle via Stripe.")}
             </Text>
             <Text style={styles.fieldLabel}>{t("wholesale_connectPayouts") || "Connect payouts"}</Text>
             <Pressable
@@ -169,7 +171,7 @@ export default function SellerSettingsScreen() {
               onPress={() => void save()}
               disabled={saving}
             >
-              <Text style={styles.btnText}>{saving ? "Saving…" : "Save settings"}</Text>
+              <Text style={styles.btnText}>{saving ? tr("Saving…") : tr("Save settings")}</Text>
             </Pressable>
           </View>
         )}

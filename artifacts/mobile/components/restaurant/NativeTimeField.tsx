@@ -13,6 +13,7 @@ import {
   View,
 } from "react-native";
 import { restaurantTheme as T } from "@/lib/restaurantTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const HOURS = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, "0"));
 const MINUTES = ["00", "05", "10", "15", "20", "25", "30", "35", "40", "45", "50", "55"];
@@ -49,6 +50,7 @@ export function NativeTimeField({
   cancelLabel = "Cancel",
   confirmLabel = "OK",
 }: Props) {
+  const tr = useScreenText();
   const [open, setOpen] = useState(false);
   const initial = useMemo(() => parseHm(value || placeholder), [value, placeholder]);
   const [hour, setHour] = useState(initial.h);
@@ -72,7 +74,7 @@ export function NativeTimeField({
       {label ? <Text style={styles.label}>{label}</Text> : null}
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={label || "Time"}
+        accessibilityLabel={label || tr("Time")}
         disabled={disabled}
         onPress={openPicker}
         style={[styles.field, disabled && styles.fieldDisabled]}

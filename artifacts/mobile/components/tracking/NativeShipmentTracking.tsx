@@ -28,6 +28,7 @@ import {
   type TrackingStatus,
 } from "@/lib/shipmentTrackingModel";
 import { useShipmentTracking } from "@/lib/useShipmentTracking";
+import { useScreenText } from "@/hooks/useScreenText";
 
 type Props = {
   lookup: TrackingLookup;
@@ -229,6 +230,7 @@ function ShipmentResultCard({
   copied: boolean;
   setCopied: (v: boolean) => void;
 }) {
+  const tr = useScreenText();
   const { t } = useLanguage();
   return (
     <View style={s.card} testID="track-result">
@@ -291,8 +293,8 @@ function ShipmentResultCard({
             <Text style={s.secondaryText}>
               {formatTrackingDate(shipment.estimatedDelivery) ??
                 (shipment.estimatedMinutes != null
-                  ? `About ${shipment.estimatedMinutes} min`
-                  : "Not available yet")}
+                  ? tr("About {0} min", shipment.estimatedMinutes)
+                  : tr("Not available yet"))}
             </Text>
           </View>
         </View>

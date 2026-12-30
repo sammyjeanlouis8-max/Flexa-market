@@ -8,8 +8,10 @@ import { useLanguage } from "@/context/LanguageContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { createAutopartsRequest } from "@/lib/autopartsApi";
 import { autopartsTheme as T } from "@/lib/autopartsTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function AutopartsRequestScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token, user } = useAuth();
   const { country: marketCountry } = useMarketplace();
@@ -52,7 +54,7 @@ export default function AutopartsRequestScreen() {
       );
       router.push("/autoparts/offers" as any);
     } catch (e: any) {
-      setError(e?.message || "Error");
+      setError(e?.message || tr("Error"));
     } finally {
       setBusy(false);
     }

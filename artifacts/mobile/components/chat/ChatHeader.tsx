@@ -9,6 +9,7 @@ import {
   View,
 } from "react-native";
 import { chatTheme as T } from "./chatTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 type Props = {
   title: string;
@@ -37,6 +38,7 @@ export function ChatHeader({
   backTestID,
   productTestID,
 }: Props) {
+  const tr = useScreenText();
   const source = avatarSource ?? (avatarUrl ? { uri: avatarUrl } : null);
 
   return (
@@ -44,7 +46,7 @@ export function ChatHeader({
       <Pressable
         testID={backTestID || `${testIDPrefix}-back`}
         accessibilityRole="button"
-        accessibilityLabel="Back"
+        accessibilityLabel={tr("Back")}
         style={styles.iconBtn}
         onPress={onBack}
         hitSlop={8}
@@ -78,7 +80,7 @@ export function ChatHeader({
           <Pressable
             testID={productTestID || `${testIDPrefix}-product`}
             accessibilityRole="button"
-            accessibilityLabel="Open product"
+            accessibilityLabel={tr("Open product")}
             style={styles.iconBtn}
             onPress={onOpenProduct}
             hitSlop={8}
@@ -90,7 +92,7 @@ export function ChatHeader({
           <Pressable
             testID="chat-more"
             accessibilityRole="button"
-            accessibilityLabel="More options"
+            accessibilityLabel={tr("More options")}
             style={styles.iconBtn}
             onPress={onMore}
             hitSlop={8}

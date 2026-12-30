@@ -1,6 +1,6 @@
 import { activeAudienceLimit, IMAGE_DRAFT_METHOD, IMPRESSIONS_PER_USD, isProductPhotoDraft, productBoostPhoto } from "../lib/nativeProductBoost";
 import { musicEnabled, musicUnavailable } from "../lib/musicFeature";
-import { webBoostCheckout, CampaignConflict, lockBoostListing } from "../lib/boostCheckout";
+import { webBoostCheckout, CampaignConflict, lockBoostListing, boostActivationLifecycle } from "../lib/boostCheckout";
 import { Router } from "express";
 import { db, listingsTable, boostsTable, transactionsTable, notificationsTable, usersTable, platformSettingsTable, promoWalletTable, walletTransactionsTable } from "@workspace/db";
 import { eq, and, desc, sql, isNotNull, isNull, ne, gt, lte, or } from "drizzle-orm";
@@ -21,6 +21,7 @@ import { getStripeClient } from "../lib/stripeClient";
 import { handleCheckoutCompleted } from "./stripeCheckout";
 import { logger } from "../lib/logger";
 import { extractWasabiKey } from "../lib/s3";
+import { videoThumbnailPath } from "../lib/videoPoster";
 import { verifyAndCanonicalizeBoostVideoUrl } from "../lib/boostVideoAsset";
 import {
   buildBoostGpsFix,
@@ -57,7 +58,7 @@ async function resolveBoostVideoUrl(
 
 async function enqueueBoostVideo(ownerId: number, listingId: number, videoUrl: string | null) {
   if (!videoUrl) return;
-  void enqueueMediaReview({
+  await enqueueMediaReview({
     ownerId,
     scope: "boost_video",
     entityId: listingId,
@@ -229,6 +230,7 @@ router.post("/boost/native-video/activate", requireAuth, requireNotRestricted, a
             boostWhatsappNumber: null, boostCtaText: null } : {}),
           ...audienceFields,
           boostDurationDays: NATIVE_VIDEO_BOOST_PLANS[planId].days,
+          ...boostActivationLifecycle(listing),
         })
         .where(eq(listingsTable.id, boost.listingId));
     }
@@ -801,6 +803,11 @@ router.get("/boost/random-video", optionalAuth, async (req, res): Promise<void> 
       )`,
       eq(listingsTable.moderationStatus, "approved"),
       sql`coalesce(${listingsTable.lifecycleStatus}, 'published') NOT IN ('draft', 'suspended', 'archived', 'rejected')`,
+      sql`NOT EXISTS (
+        SELECT 1 FROM media_reviews mr
+        WHERE mr.asset_url = ${listingsTable.boostVideoUrl}
+          AND (mr.status = 'rejected' OR (mr.scope = 'boost_video' AND mr.status <> 'approved'))
+      )`,
       ...(requireAudio
         ? [
             isNotNull(listingsTable.boostVideoUrl) as any,
@@ -1030,7 +1037,7 @@ router.get("/boost/random-video", optionalAuth, async (req, res): Promise<void> 
         id: row.id,
         title: row.title,
         price: row.price,
-        thumbnail: row.boostImageUrl || row.images?.[0] || null,
+        thumbnail: row.boostImageUrl || row.images?.[0] || videoThumbnailPath(resolvedBoostVideoUrl),
         boostVideoUrl: resolvedBoostVideoUrl,
         boostImageUrl: row.boostImageUrl ?? null,
         adFormat,
@@ -1350,6 +1357,7 @@ router.get("/boost/my-active", requireAuth, async (req, res): Promise<void> => {
       price: listingsTable.price,
       images: listingsTable.images,
       boostVideoUrl: listingsTable.boostVideoUrl,
+      boostImageUrl: listingsTable.boostImageUrl,
       boostStartAt: listingsTable.boostStartAt,
       boostExpiresAt: listingsTable.boostExpiresAt,
       viewCount: listingsTable.viewCount,
@@ -1400,7 +1408,7 @@ router.get("/boost/my-active", requireAuth, async (req, res): Promise<void> => {
       listingId: r.listingId,
       title: r.title,
       price: r.price,
-      thumbnail: r.images?.[0] ?? null,
+      thumbnail: r.boostImageUrl || r.images?.[0] || videoThumbnailPath(r.boostVideoUrl),
       boostVideoUrl: boostVideoUrls[i],
       boostStartAt: r.boostStartAt?.toISOString() ?? null,
       boostExpiresAt: r.boostExpiresAt?.toISOString() ?? null,
@@ -1452,10 +1460,19 @@ router.patch("/boost/:boostId/video", requireAuth, async (req, res): Promise<voi
     }
   }
 
-  await db.update(listingsTable)
-    .set({ boostVideoUrl: videoUrl })
-    .where(eq(listingsTable.id, boost.listingId));
+  if (boost.expiresAt <= new Date()) {
+    res.status(400).json({ error: "Can only update video on a paid active boost" });
+    return;
+  }
   await enqueueBoostVideo(userId, boost.listingId, videoUrl);
+  await db.transaction(async (tx) => {
+    await tx.update(listingsTable)
+      .set({ boostVideoUrl: videoUrl })
+      .where(eq(listingsTable.id, boost.listingId));
+    await tx.update(boostsTable)
+      .set({ videoUrl })
+      .where(eq(boostsTable.id, boost.id));
+  });
 
   // Public clients only receive the URL once the exact version is approved.
   const publicUrl = videoUrl && (await isMediaPubliclyAllowed(videoUrl))
@@ -1504,7 +1521,7 @@ router.post("/boost/:boostId/cancel", requireAuth, async (req, res): Promise<voi
     // Atomic guard: only cancel if still 'paid' — prevents double-refund from
     // two concurrent cancel requests that both passed the outer status check.
     const [claimed] = await tx.update(boostsTable)
-      .set({ paymentStatus: "cancelled" })
+      .set({ paymentStatus: "cancelled", videoUrl: boost.videoUrl || listing.boostVideoUrl || null })
       .where(and(eq(boostsTable.id, boostId), eq(boostsTable.paymentStatus, "paid")))
       .returning({ id: boostsTable.id });
 
@@ -1591,7 +1608,11 @@ export async function runBoostExpiryJob(): Promise<void> {
     const expiring = await db
       .select({ id: listingsTable.id, sellerId: listingsTable.sellerId, title: listingsTable.title })
       .from(listingsTable)
-      .where(and(eq(listingsTable.isBoosted, true), sql`${listingsTable.boostExpiresAt} < NOW()`));
+      .where(and(eq(listingsTable.isBoosted, true), sql`${listingsTable.boostExpiresAt} < NOW()`, sql`NOT EXISTS (
+        SELECT 1 FROM media_reviews mr
+        WHERE mr.asset_url = ${listingsTable.boostVideoUrl} AND mr.scope = 'boost_video'
+          AND mr.status IN ('pending', 'analyzing', 'verifying')
+      )`));
 
     if (expiring.length === 0) return;
 
@@ -1620,7 +1641,11 @@ export async function runBoostExpiryJob(): Promise<void> {
         boostWhatsappNumber: null,
         boostCtaText: null,
       })
-      .where(and(eq(listingsTable.isBoosted, true), sql`${listingsTable.boostExpiresAt} < NOW()`));
+      .where(and(eq(listingsTable.isBoosted, true), sql`${listingsTable.boostExpiresAt} < NOW()`, sql`NOT EXISTS (
+        SELECT 1 FROM media_reviews mr
+        WHERE mr.asset_url = ${listingsTable.boostVideoUrl} AND mr.scope = 'boost_video'
+          AND mr.status IN ('pending', 'analyzing', 'verifying')
+      )`));
 
     // Step 3: notify each seller that their boost expired
     if (expiring.length > 0) {

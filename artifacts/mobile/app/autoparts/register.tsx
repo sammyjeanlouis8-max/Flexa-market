@@ -42,6 +42,7 @@ import {
 import { autopartsTheme as T } from "@/lib/autopartsTheme";
 import { COUNTRY_TO_ISO, getPhoneCountry, PHONE_COUNTRIES } from "@/lib/phoneCountries";
 import { fetchSellerVerificationStatus } from "@/lib/sellerVerificationApi";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export const DRAFT_KEY = "flexa_autoparts_store_registration_draft_v2";
 const TOTAL_STEPS = 5;
@@ -132,6 +133,7 @@ function emailOk(v: string) {
 }
 
 export default function AutopartsRegisterScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token, user } = useAuth();
   const router = useRouter();
@@ -631,7 +633,7 @@ export default function AutopartsRegisterScreen() {
                 value={draft.phoneLocal}
                 onChangeText={(phoneLocal) => patch({ phoneLocal })}
                 keyboardType="phone-pad"
-                placeholder={getPhoneCountry(draft.phoneDialIso)?.example || "Phone"}
+                placeholder={getPhoneCountry(draft.phoneDialIso)?.example || tr("Phone")}
                 placeholderTextColor={T.muted}
                 testID="autoparts-register-phone"
               />
@@ -771,7 +773,7 @@ export default function AutopartsRegisterScreen() {
                   style={[styles.input, { flex: 1 }]}
                   value={draft.latitude}
                   onChangeText={(latitude) => patch({ latitude })}
-                  placeholder="Latitude"
+                  placeholder={tr("Latitude")}
                   placeholderTextColor={T.muted}
                   keyboardType="decimal-pad"
                 />
@@ -779,7 +781,7 @@ export default function AutopartsRegisterScreen() {
                   style={[styles.input, { flex: 1 }]}
                   value={draft.longitude}
                   onChangeText={(longitude) => patch({ longitude })}
-                  placeholder="Longitude"
+                  placeholder={tr("Longitude")}
                   placeholderTextColor={T.muted}
                   keyboardType="decimal-pad"
                 />

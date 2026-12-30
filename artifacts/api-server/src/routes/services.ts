@@ -4346,7 +4346,7 @@ router.get("/services/admin/offerings", requireAuth, requireSuperAdmin, async (r
   const countries = selectedCatalogCountries(req.user!, req.query.country);
   const offerings = await db.select({ id: servicesOfferingsTable.id, name: servicesOfferingsTable.name,
     status: servicesOfferingsTable.status, serviceLocation: servicesOfferingsTable.serviceLocation,
-    businessId: servicesOfferingsTable.businessId })
+    businessId: servicesOfferingsTable.businessId, imageUrl: servicesOfferingsTable.imageUrl })
     .from(servicesOfferingsTable).where(catalogFilter("services_offerings", countries))
     .orderBy(desc(servicesOfferingsTable.id)).limit(200);
   res.json({ offerings });
@@ -4354,10 +4354,11 @@ router.get("/services/admin/offerings", requireAuth, requireSuperAdmin, async (r
 
 router.get("/services/admin/bookings", requireAuth, requireSuperAdmin, async (req, res) => {
   const bookings = await db.select({ id: servicesBookingsTable.id, name: servicesBookingsTable.serviceNameSnapshot,
-    status: servicesBookingsTable.status, createdAt: servicesBookingsTable.startsAt, businessId: servicesBookingsTable.businessId })
+    status: servicesBookingsTable.status, createdAt: servicesBookingsTable.startsAt, businessId: servicesBookingsTable.businessId, customerId: servicesBookingsTable.customerId })
     .from(servicesBookingsTable).where(serviceBookingFilter(selectedCatalogCountries(req.user!, req.query.country)))
     .orderBy(desc(servicesBookingsTable.startsAt)).limit(200);
-  res.json({ bookings });
+  const { withCustomerPreviews } = await import("../lib/adminPreviews");
+  res.json({ bookings: await withCustomerPreviews(bookings) });
 });
 
 router.get("/services/admin/businesses", requireAuth, requireSuperAdmin, async (req, res): Promise<void> => {
@@ -4369,7 +4370,8 @@ router.get("/services/admin/businesses", requireAuth, requireSuperAdmin, async (
     .where(and(catalogFilter("services_businesses", selectedCatalogCountries(req.user!, req.query.country)), ...conds))
     .orderBy(desc(servicesBusinessesTable.updatedAt))
     .limit(200);
-  res.json({ businesses: rows.map(shapeOwnerBusiness) });
+  const { withOwnerPreviews } = await import("../lib/adminPreviews");
+  res.json({ businesses: await withOwnerPreviews(rows.map((row) => ({ ...shapeOwnerBusiness(row), ownerId: row.ownerId }))) });
 });
 
 router.post("/services/admin/businesses/:id/decide", requireAuth, requireSuperAdmin, async (req, res): Promise<void> => {
@@ -4567,7 +4569,8 @@ router.get("/services/admin/reports", requireAuth, requireSuperAdmin, async (req
     .where(and(serviceReportFilter(selectedCatalogCountries(req.user!, req.query.country)), ...conds))
     .orderBy(desc(servicesReportsTable.createdAt))
     .limit(200);
-  res.json({ reports: rows });
+  const { withPersonPreviews } = await import("../lib/adminPreviews");
+  res.json({ reports: await withPersonPreviews(rows, "reporterId") });
 });
 
 router.patch("/services/admin/reports/:id/decide", requireAuth, requireSuperAdmin, async (req, res): Promise<void> => {

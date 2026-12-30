@@ -1,3 +1,4 @@
+import { videoThumbnailPath } from "../lib/videoPoster";
 import { Router } from "express";
 import {
   db,
@@ -45,14 +46,7 @@ function resolveVideoUrl(raw: string | null | undefined): string | null {
 
 function thumbnailFor(listing: typeof listingsTable.$inferSelect): string | null {
   const images = cleanListingImages(listing.images);
-  if (images[0]) return images[0];
-  const boost = listing.boostVideoUrl;
-  if (boost?.includes("res.cloudinary.com") && boost.includes("/video/upload/")) {
-    return boost
-      .replace("/video/upload/", "/video/upload/so_0,w_360,h_640,c_fill,q_70/")
-      .replace(/\.(mp4|webm|mov|avi|mkv)(\?.*)?$/i, ".jpg");
-  }
-  return null;
+  return listing.boostImageUrl || images[0] || videoThumbnailPath(listing.boostVideoUrl);
 }
 
 /**
@@ -66,6 +60,8 @@ router.get("/video-saves", requireAuth, async (req, res): Promise<void> => {
     eq(promoVideoSavesTable.userId, req.userId!),
     sql`${listingsTable.boostVideoUrl} IS NOT NULL`,
     sql`TRIM(${listingsTable.boostVideoUrl}) <> ''`,
+    sql`NOT EXISTS (SELECT 1 FROM media_reviews mr WHERE mr.asset_url = ${listingsTable.boostVideoUrl}
+      AND (mr.status = 'rejected' OR (mr.scope = 'boost_video' AND mr.status <> 'approved')))`,
   ];
   if (userCountry) {
     conditions.push(eq(listingsTable.country!, userCountry));

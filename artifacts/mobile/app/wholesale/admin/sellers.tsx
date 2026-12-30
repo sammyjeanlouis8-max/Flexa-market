@@ -8,8 +8,10 @@ import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { fetchAdminSellers } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function AdminSellersScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
@@ -27,14 +29,14 @@ export default function AdminSellersScreen() {
             <Text style={styles.error}>{error} · {t("wholesale_retry")}</Text>
           </Pressable>
         ) : rows.length === 0 ? (
-          <Text style={styles.empty}>No sellers with warehouses.</Text>
+          <Text style={styles.empty}>{tr("No sellers with warehouses.")}</Text>
         ) : (
           <View style={styles.list}>
             {rows.map((r) => (
               <Pressable testID="auto-sellers-469d95ff" key={r.sellerId} style={styles.row} onPress={() => router.push(`/wholesale/stores/${r.sellerId}`)}>
-                <Text style={styles.title}>{r.sellerName || `Seller #${r.sellerId}`}</Text>
+                <Text style={styles.title}>{r.sellerName || `${tr("Seller")} #${r.sellerId}`}</Text>
                 <Text style={styles.meta}>
-                  {r.verified}/{r.warehouses} verified · {r.plan} · {r.verificationStatus}
+                  {tr("{0} of {1} depots verified", r.verified, r.warehouses)}
                 </Text>
               </Pressable>
             ))}

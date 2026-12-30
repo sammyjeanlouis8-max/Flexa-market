@@ -48,6 +48,7 @@ import {
 } from "@/lib/restaurantApi";
 import { isValidBusinessPhone as phoneOk } from "@/lib/restaurantContact";
 import { C } from "@/lib/restaurantTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const OWNER_LINKS = [
   { path: "orders", title: "Orders", icon: "receipt-outline" as const, body: "Incoming & active orders" },
@@ -93,6 +94,7 @@ function publishChecklist(r: Restaurant) {
 }
 
 export default function RestaurantOwnerScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token, user } = useAuth();
   const router = useRouter();
@@ -181,7 +183,7 @@ export default function RestaurantOwnerScreen() {
     if (missing.length) {
       Alert.alert(
         t("restaurant_publishBlocked") || "Cannot submit yet",
-        missing.map((m) => `• ${m.label}`).join("\n"),
+        missing.map((m) => `• ${tr(m.label)}`).join("\n"),
       );
       return;
     }
@@ -203,7 +205,7 @@ export default function RestaurantOwnerScreen() {
           "Submitted for review. Public publish happens after Super Admin approval.",
       );
     } catch (e: any) {
-      const message = e?.message || "Submit failed";
+      const message = e?.message || tr("Submit failed");
       setMsg(message);
       Alert.alert(t("restaurant_publishFailed") || "Publication failed", message);
     } finally {
@@ -221,7 +223,7 @@ export default function RestaurantOwnerScreen() {
       );
       setMine((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
     } catch (e: any) {
-      Alert.alert(t("common_error") || "Error", e?.message || "Could not update open status");
+      Alert.alert(t("common_error") || "Error", e?.message || tr("Could not update open status"));
     }
   }
 
@@ -242,7 +244,7 @@ export default function RestaurantOwnerScreen() {
                 await deleteDishModel(active.id, dish.id, { token });
                 setDishes((prev) => prev.filter((d) => d.id !== dish.id));
               } catch (e: any) {
-                Alert.alert(t("common_error") || "Error", e?.message || "Delete failed");
+                Alert.alert(t("common_error") || "Error", e?.message || tr("Delete failed"));
               } finally {
                 setBusyDishId(null);
               }
@@ -301,7 +303,7 @@ export default function RestaurantOwnerScreen() {
           : t("restaurant_locationUpdated") || "Operating location published",
       );
     } catch (e: any) {
-      setMsg(e?.message || "Location update failed");
+      setMsg(e?.message || tr("Location update failed"));
     }
   }
 
@@ -420,7 +422,7 @@ export default function RestaurantOwnerScreen() {
                   .slice(0, 3)
                   .map((c) => (
                     <Text key={c.key} style={styles.nextStepsItem}>
-                      • {c.label}
+                      • {tr(c.label)}
                     </Text>
                   ))}
                 <Pressable
@@ -714,8 +716,8 @@ export default function RestaurantOwnerScreen() {
                 >
                   <Ionicons name={tile.icon} size={20} color={C.primary} />
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.settingTitle}>{tile.title}</Text>
-                    <Text style={styles.muted}>{tile.body}</Text>
+                    <Text style={styles.settingTitle}>{tr(tile.title)}</Text>
+                    <Text style={styles.muted}>{tr(tile.body)}</Text>
                   </View>
                   <Ionicons name="chevron-forward" size={16} color={C.muted} />
                 </Pressable>
@@ -740,10 +742,10 @@ export default function RestaurantOwnerScreen() {
                     />
                     <Text style={[styles.checkText, !c.ok && { color: C.muted }]}>
                       {c.key === "identity" && c.pending
-                        ? t("restaurant_identityUnderReview") || c.label
+                        ? t("restaurant_identityUnderReview") || tr(c.label)
                         : c.key === "identity" && !c.ok && String(active.identityStatus).toLowerCase() === "rejected"
-                          ? t("restaurant_identityRejectedResubmit") || c.label
-                          : c.label}
+                          ? t("restaurant_identityRejectedResubmit") || tr(c.label)
+                          : tr(c.label)}
                     </Text>
                     {!c.ok && (c.key === "identity" || c.key === "safety") ? (
                       <Pressable
@@ -799,7 +801,7 @@ export default function RestaurantOwnerScreen() {
                         t("restaurant_publishBlocked") || "Cannot submit yet",
                         checklist
                           .filter((c) => !c.ok)
-                          .map((m) => `• ${m.label}`)
+                          .map((m) => `• ${tr(m.label)}`)
                           .join("\n"),
                       );
                       return;
@@ -858,8 +860,8 @@ export default function RestaurantOwnerScreen() {
                   <Ionicons name={l.icon} size={20} color={C.primary} />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.title}>{l.title}</Text>
-                  <Text style={styles.muted}>{l.body}</Text>
+                  <Text style={styles.title}>{tr(l.title)}</Text>
+                  <Text style={styles.muted}>{tr(l.body)}</Text>
                 </View>
                 <Ionicons name="chevron-forward" size={18} color={C.muted} />
               </Pressable>

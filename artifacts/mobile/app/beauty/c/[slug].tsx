@@ -30,8 +30,10 @@ import {
 } from "@/lib/beautyApi";
 import { resolveBeautyBrowseCountry } from "@/lib/beautyBrowseCountry";
 import { beautyTheme as T } from "@/lib/beautyTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function BeautyCategorySlugScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const tx = (key: string, fallback: string) => {
     const value = t(key);
@@ -305,7 +307,7 @@ export default function BeautyCategorySlugScreen() {
                         {open ? tx("beauty_openBadge", "Ouvert") : tx("beauty_closed", "Fermé")}
                       </Text>
                     </View>
-                    <Pressable
+                    <Pressable accessibilityRole="button" accessibilityLabel={tr("Save to favorites")}
                       style={styles.heart}
                       onPress={() => void toggleFavorite(r.id)}
                       testID={`beauty-card-favorite-${r.id}`}

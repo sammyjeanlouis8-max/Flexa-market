@@ -2356,7 +2356,8 @@ router.get("/autoparts/admin/stores", requireAdminOrModerator, async (req, res):
     .orderBy(desc(autopartsStoresTable.updatedAt))
     .limit(200);
 
-  res.json({ stores: rows });
+  const { withOwnerPreviews } = await import("../lib/adminPreviews");
+  res.json({ stores: await withOwnerPreviews(rows) });
 });
 
 router.post("/autoparts/admin/stores/:id/review", requireAuth, requireSuperAdmin, async (req, res): Promise<void> => {
@@ -3772,7 +3773,8 @@ router.get("/autoparts/admin/audit", requireAuth, requireSuperAdmin, async (req,
     .where(conds.length ? and(...conds) : sql`true`)
     .orderBy(desc(autopartsAdminAuditLogsTable.createdAt))
     .limit(200);
-  res.json({ logs: rows });
+  const { withPersonPreviews } = await import("../lib/adminPreviews");
+  res.json({ logs: await withPersonPreviews(rows, "actorId") });
 });
 
 router.get("/autoparts/admin/reports", requireAuth, requireSuperAdmin, async (req, res) => {
@@ -3782,7 +3784,8 @@ router.get("/autoparts/admin/reports", requireAuth, requireSuperAdmin, async (re
     .where(conds.length ? and(...conds) : sql`true`)
     .orderBy(desc(autopartsReportsTable.createdAt))
     .limit(200);
-  res.json({ reports: rows });
+  const { withPersonPreviews } = await import("../lib/adminPreviews");
+  res.json({ reports: await withPersonPreviews(rows, "reporterId") });
 });
 
 router.patch("/autoparts/admin/reports/:id/decide", requireAuth, requireSuperAdmin, async (req, res): Promise<void> => {

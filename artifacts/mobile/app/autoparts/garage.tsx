@@ -27,10 +27,12 @@ import {
   modelsForMake,
 } from "@/lib/autopartsVehicleCatalog";
 import { autopartsTheme as T } from "@/lib/autopartsTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 type PickerKind = "make" | "model" | "year" | null;
 
 export default function AutopartsGarageScreen() {
+  const tr = useScreenText();
   const router = useRouter();
   const { t } = useLanguage();
   const { token } = useAuth();
@@ -59,7 +61,7 @@ export default function AutopartsGarageScreen() {
       setError(null);
     } catch (e: any) {
       setRows([]);
-      setError(e?.message || "Error");
+      setError(e?.message || tr("Error"));
     } finally {
       setLoading(false);
     }
@@ -120,7 +122,7 @@ export default function AutopartsGarageScreen() {
       setForm({ make: "", model: "", year: "", trim: "", engine: "", nickname: "", vin: "" });
       await load();
     } catch (e: any) {
-      setError(e?.message || "Error");
+      setError(e?.message || tr("Error"));
     } finally {
       setBusy(false);
     }
@@ -138,7 +140,7 @@ export default function AutopartsGarageScreen() {
           onPress: () =>
             void deleteAutopartsGarageVehicle(id, { token })
               .then(() => load())
-              .catch((e: any) => setError(e?.message || "Error")),
+              .catch((e: any) => setError(e?.message || tr("Error"))),
         },
       ],
     );

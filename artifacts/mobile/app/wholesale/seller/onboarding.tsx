@@ -7,8 +7,10 @@ import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { fetchSellerProfile, fetchWarehouses, patchSellerProfile } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function SellerOnboardingScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
@@ -33,7 +35,7 @@ export default function SellerOnboardingScreen() {
       setPhone(profile.phone || "");
       setWarehouseCount(wh.length);
     } catch (e: any) {
-      setError(e?.message || "Failed to load onboarding");
+      setError(e?.message || tr("Could not load. Try again."));
     } finally {
       setLoading(false);
     }
@@ -44,11 +46,11 @@ export default function SellerOnboardingScreen() {
   const complete = async () => {
     if (!token) return;
     if (!businessName.trim()) {
-      setError("Business name is required");
+      setError(tr("Business name is required"));
       return;
     }
     if (warehouseCount < 1) {
-      setError("Add at least one warehouse before finishing onboarding");
+      setError(tr("Add at least one warehouse before finishing onboarding"));
       return;
     }
     setSaving(true);
@@ -60,7 +62,7 @@ export default function SellerOnboardingScreen() {
       );
       router.replace("/wholesale/seller");
     } catch (e: any) {
-      setError(e?.message || "Could not complete onboarding");
+      setError(e?.message || tr("Could not complete onboarding"));
     } finally {
       setSaving(false);
     }
@@ -74,18 +76,18 @@ export default function SellerOnboardingScreen() {
         ) : (
           <View style={styles.form}>
             {error ? <Text style={styles.error}>{error}</Text> : null}
-            <Text style={styles.label}>Business name</Text>
+            <Text style={styles.label}>{tr("Business name")}</Text>
             <TextInput style={styles.input} value={businessName} onChangeText={setBusinessName} placeholderTextColor={T.muted} />
-            <Text style={styles.label}>Bio</Text>
+            <Text style={styles.label}>{tr("Bio")}</Text>
             <TextInput style={[styles.input, { minHeight: 80 }]} value={bio} onChangeText={setBio} multiline placeholderTextColor={T.muted} />
-            <Text style={styles.label}>Phone</Text>
+            <Text style={styles.label}>{tr("Phone")}</Text>
             <TextInput style={styles.input} value={phone} onChangeText={setPhone} placeholderTextColor={T.muted} />
-            <Text style={styles.meta}>Warehouses registered: {warehouseCount}</Text>
+            <Text style={styles.meta}>{tr("Warehouses registered:")} {warehouseCount}</Text>
             <Pressable testID="auto-onboarding-bc1428b9" style={styles.linkBtn} onPress={() => router.push("/wholesale/seller/warehouse")}>
-              <Text style={styles.link}>Add / manage warehouse</Text>
+              <Text style={styles.link}>{tr("Add / manage warehouse")}</Text>
             </Pressable>
             <Pressable testID="auto-onboarding-1c1eeed8" style={styles.btn} onPress={() => void complete()} disabled={saving}>
-              <Text style={styles.btnText}>{saving ? "Saving…" : "Finish onboarding"}</Text>
+              <Text style={styles.btnText}>{saving ? tr("Saving…") : tr("Finish onboarding")}</Text>
             </Pressable>
           </View>
         )}

@@ -17,6 +17,7 @@ import {
 } from "@/lib/autopartsApi";
 import { presentAutopartsPayment } from "@/lib/autopartsStripePay";
 import { autopartsTheme as T } from "@/lib/autopartsTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 function vehicleLine(r: AutopartsPartRequest): string {
   const make = r.make || r.vehicleMake;
@@ -31,6 +32,7 @@ function offerPrice(o: AutopartsPartOffer): string {
 }
 
 export default function AutopartsOffersScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token, user } = useAuth();
   const router = useRouter();
@@ -50,7 +52,7 @@ export default function AutopartsOffersScreen() {
       })
       .catch((e) => {
         setRows([]);
-        setError(e?.message || "Error");
+        setError(e?.message || tr("Error"));
       })
       .finally(() => setLoading(false));
   }, [token]);
@@ -67,7 +69,7 @@ export default function AutopartsOffersScreen() {
       const { offers } = await fetchAutopartsRequestOffers(requestId, { token });
       setOffersById((prev) => ({ ...prev, [requestId]: offers }));
     } catch (e: any) {
-      setError(e?.message || "Error");
+      setError(e?.message || tr("Error"));
     } finally {
       setOffersLoading(null);
     }
@@ -93,7 +95,7 @@ export default function AutopartsOffersScreen() {
       }
       router.push(`/autoparts/order/${res.order.id}` as any);
     } catch (e: any) {
-      setError(e?.message || "Accept failed");
+      setError(e?.message || tr("Accept failed"));
     } finally {
       setBusy(null);
     }
@@ -111,7 +113,7 @@ export default function AutopartsOffersScreen() {
         ),
       }));
     } catch (e: any) {
-      setError(e?.message || "Decline failed");
+      setError(e?.message || tr("Decline failed"));
     } finally {
       setBusy(null);
     }

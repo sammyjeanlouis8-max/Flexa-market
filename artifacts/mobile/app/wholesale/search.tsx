@@ -23,8 +23,10 @@ import {
 } from "@/lib/wholesaleApi";
 import { WHOLESALE_CATEGORIES } from "@/lib/wholesaleTaxonomy";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function WholesaleSearchScreen() {
+  const tr = useScreenText();
   const { token, user } = useAuth();
   const { t, lang } = useLanguage();
   const copy = catalogText(lang);
@@ -121,7 +123,7 @@ export default function WholesaleSearchScreen() {
         }
       } catch (err: unknown) {
         if (!controller.signal.aborted) {
-          setError(err instanceof Error ? err.message : "Search failed");
+          setError(err instanceof Error ? err.message : tr("Search failed"));
         }
       } finally {
         if (active.current === controller) {
@@ -183,7 +185,7 @@ export default function WholesaleSearchScreen() {
     <WholesaleGate>
       <WholesaleShell title={undefined} subtitle={undefined}>
         <Text style={styles.pageTitle}>{copy("search")}</Text>
-        <Text style={styles.pageSub}>{country || "Your country"}</Text>
+        <Text style={styles.pageSub}>{country || tr("Your country")}</Text>
         <View style={styles.searchRow}>
           <TextInput
             value={q}
@@ -195,7 +197,7 @@ export default function WholesaleSearchScreen() {
             onSubmitEditing={submit}
             testID="wholesale-native-search"
           />
-          <Pressable
+          <Pressable accessibilityRole="button" accessibilityLabel={tr("Search")}
             hitSlop={{ top: 0, bottom: 0, left: 1, right: 1 }}
             testID="wholesale-native-search-go"
             style={styles.searchBtn}
@@ -268,7 +270,7 @@ export default function WholesaleSearchScreen() {
         </View>
 
         {!searched && !loading ? (
-          <Text style={styles.empty}>Find wholesale products near you in {country || "your country"}.</Text>
+          <Text style={styles.empty}>{tr("Find wholesale products near you in")} {country || tr("your country")}.</Text>
         ) : (
           <WholesaleProductList
             products={products}
@@ -285,7 +287,7 @@ export default function WholesaleSearchScreen() {
           />
         )}
         <Pressable style={styles.link} onPress={() => router.push("/wholesale/categories")}>
-          <Text style={styles.linkText}>Browse categories</Text>
+          <Text style={styles.linkText}>{tr("Browse categories")}</Text>
         </Pressable>
       </WholesaleShell>
     </WholesaleGate>

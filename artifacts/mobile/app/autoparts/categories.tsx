@@ -34,6 +34,7 @@ import {
 } from "@/lib/autopartsCategoriesCatalog";
 import { resolveStaffBrowseCountry } from "@/lib/staffBrowseCountry";
 import { autopartsTheme as T } from "@/lib/autopartsTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const PAGE_SIZE = 20;
 type PickerKind = "make" | "model" | "year" | null;
@@ -43,6 +44,7 @@ function localizedName(cat: AutopartsCategory | undefined, slug: string, lang: s
 }
 
 export default function AutopartsCategoriesScreen() {
+  const tr = useScreenText();
   const { t, lang } = useLanguage();
   const { token, user } = useAuth();
   const { country: marketCountry, isReady } = useMarketplace();
@@ -180,7 +182,7 @@ export default function AutopartsCategoriesScreen() {
         setCategories(cats);
       } catch (cause: any) {
         if (version !== requestVersion.current) return;
-        setCategoryError(cause?.message || "Categories unavailable");
+        setCategoryError(cause?.message || tr("Categories unavailable"));
       }
       if (!hasQuery) {
         setProducts([]);
@@ -193,7 +195,7 @@ export default function AutopartsCategoriesScreen() {
       setHasMore(search.pagination.hasMore);
     } catch (e: any) {
       if (version !== requestVersion.current) return;
-      setError(e?.message || "Error");
+      setError(e?.message || tr("Error"));
       setProducts([]);
     } finally {
       if (version === requestVersion.current) setLoading(false);

@@ -1,6 +1,7 @@
 import { Feather } from "@expo/vector-icons";
 import React from "react";
 import { StyleSheet, TextInput, TouchableOpacity, View } from "react-native";
+import { useScreenText } from "@/hooks/useScreenText";
 
 interface SearchBarProps {
   value: string;
@@ -20,6 +21,7 @@ export function SearchBar({
   autoFocus,
   onCameraPress,
 }: SearchBarProps) {
+  const tr = useScreenText();
   return (
     <View style={styles.container}>
       <Feather name="search" size={18} color="#94a3b8" style={styles.icon} />
@@ -36,14 +38,14 @@ export function SearchBar({
         autoCapitalize="none"
       />
       {value.length > 0 && (
-        <TouchableOpacity onPress={() => onChangeText("")} accessibilityLabel="Clear search">
+        <TouchableOpacity onPress={() => onChangeText("")} accessibilityLabel={tr("Clear search")}>
           <Feather name="x" size={16} color="#94a3b8" />
         </TouchableOpacity>
       )}
       {onCameraPress ? (
         <TouchableOpacity
           onPress={onCameraPress}
-          accessibilityLabel="Open Smart Scan camera"
+          accessibilityLabel={tr("Open Smart Scan camera")}
           testID="search-smart-scan-camera"
         >
           <Feather name="camera" size={18} color="#64748B" />

@@ -22,8 +22,10 @@ import {
   submitWholesaleOrderReview,
 } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function WholesaleOrderDetailScreen() {
+  const tr = useScreenText();
   const { id } = useLocalSearchParams<{ id: string }>();
   const orderId = Number(id);
   const { token, user } = useAuth();
@@ -45,7 +47,7 @@ export default function WholesaleOrderDetailScreen() {
       setData(await fetchWholesaleOrder(orderId, { token }));
       setError(null);
     } catch (e: any) {
-      setError(e?.message || "Not found");
+      setError(e?.message || tr("Not found"));
     } finally {
       setLoading(false);
     }
@@ -72,7 +74,7 @@ export default function WholesaleOrderDetailScreen() {
         await shipWholesaleOrder(order.id, { carrier: c, trackingNumber: tn }, { token });
         await load();
       } catch (e: any) {
-        setError(e?.message || "Ship failed");
+        setError(e?.message || tr("Ship failed"));
       } finally {
         setBusy(false);
       }
@@ -83,7 +85,7 @@ export default function WholesaleOrderDetailScreen() {
       await shipWholesaleOrder(order.id, {}, { token });
       await load();
     } catch (e: any) {
-      setError(e?.message || "Ship failed");
+      setError(e?.message || tr("Ship failed"));
     } finally {
       setBusy(false);
     }
@@ -96,7 +98,7 @@ export default function WholesaleOrderDetailScreen() {
       await confirmWholesaleOrderDelivered(order.id, { token });
       await load();
     } catch (e: any) {
-      setError(e?.message || "Confirm failed");
+      setError(e?.message || tr("Confirm failed"));
     } finally {
       setBusy(false);
     }
@@ -106,17 +108,17 @@ export default function WholesaleOrderDetailScreen() {
     if (!token || !order || busy) return;
     const reason = disputeReason.trim();
     if (reason.length < 4) {
-      setError("Describe the dispute");
+      setError(tr("Describe the dispute"));
       return;
     }
     setBusy(true);
     try {
       await createDispute({ orderId: order.id, reason }, { token });
       setDisputeReason("");
-      Alert.alert("Dispute opened", "The other party was notified.");
+      Alert.alert(tr("Dispute opened"), tr("The other party was notified."));
       await load();
     } catch (e: any) {
-      setError(e?.message || "Could not open dispute");
+      setError(e?.message || tr("Could not open dispute"));
     } finally {
       setBusy(false);
     }
@@ -134,7 +136,7 @@ export default function WholesaleOrderDetailScreen() {
       Alert.alert(t("wholesale_reviewSubmitted") || "Thanks for your review");
       await load();
     } catch (e: any) {
-      setError(e?.message || "Review failed");
+      setError(e?.message || tr("Review failed"));
     } finally {
       setBusy(false);
     }
@@ -142,13 +144,13 @@ export default function WholesaleOrderDetailScreen() {
 
   return (
     <WholesaleGate>
-      <WholesaleShell title={order?.publicRef || "Order"} subtitle={t("wholesale_subtitleOrder") || "Fulfillment · Livrezon / carrier · reviews"}>
+      <WholesaleShell title={order?.publicRef || tr("Order")} subtitle={t("wholesale_subtitleOrder") || "Fulfillment · Livrezon / carrier · reviews"}>
         {loading ? (
           <ActivityIndicator color={T.accent} />
         ) : error && !order ? (
           <Text style={styles.error}>{error}</Text>
         ) : !order ? (
-          <Text style={styles.meta}>Not found</Text>
+          <Text style={styles.meta}>{tr("Not found")}</Text>
         ) : (
           <View style={styles.wrap}>
             <View style={styles.card}>
@@ -258,13 +260,13 @@ export default function WholesaleOrderDetailScreen() {
 
             {(isBuyer || isSeller) && actions?.dispute ? (
               <View style={styles.card}>
-                <Text style={styles.title}>Open a dispute</Text>
+                <Text style={styles.title}>{tr("Open a dispute")}</Text>
                 <TextInput
                   value={disputeReason}
                   onChangeText={setDisputeReason}
                   style={[styles.input, { minHeight: 72 }]}
                   multiline
-                  placeholder="What went wrong with this order?"
+                  placeholder={tr("What went wrong with this order?")}
                   placeholderTextColor={T.muted}
                   testID="wholesale-dispute-reason"
                 />
@@ -274,14 +276,14 @@ export default function WholesaleOrderDetailScreen() {
                   onPress={() => void onDispute()}
                   testID="wholesale-dispute-submit"
                 >
-                  <Text style={styles.secondaryText}>Submit dispute</Text>
+                  <Text style={styles.secondaryText}>{tr("Submit dispute")}</Text>
                 </Pressable>
               </View>
             ) : null}
 
             {data?.review ? (
               <Text style={styles.meta}>
-                Review: {data.review.overallRating}/5 — {data.review.comment || "—"}
+                {tr("Review:")} {data.review.overallRating}/5 — {data.review.comment || "—"}
               </Text>
             ) : null}
           </View>

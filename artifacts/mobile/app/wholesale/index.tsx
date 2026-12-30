@@ -39,6 +39,7 @@ import {
 } from "@/lib/wholesaleApi";
 import { WHOLESALE_CATEGORIES } from "@/lib/wholesaleTaxonomy";
 import { WHOLESALE_COLORS, wholesaleTheme as T } from "@/lib/wholesaleTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const categoryIcons: Record<string, React.ComponentProps<typeof Feather>["name"]> = {
   all: "grid",
@@ -63,6 +64,7 @@ const PAGE_SIZE = 20;
 let wholesaleHomeScrollOffset = 0;
 
 export default function WholesaleCatalogScreen() {
+  const tr = useScreenText();
   const { token, user } = useAuth();
   const { country, isReady, setCountry } = useMarketplace();
   const browse = resolveStaffBrowseCountry({ user, marketCountry: country });
@@ -235,7 +237,7 @@ export default function WholesaleCatalogScreen() {
       const keywords = result.keywords.trim();
       if (keywords) setQ(keywords);
     } catch (e: any) {
-      Alert.alert(t("wholesale.home.searchPlaceholder") || "Search", e?.message || "Image search failed");
+      Alert.alert(t("wholesale.home.searchPlaceholder") || "Search", e?.message || tr("Image search failed"));
     } finally {
       if (alive.current) setImageBusy(false);
     }

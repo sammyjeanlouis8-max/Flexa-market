@@ -18,6 +18,7 @@ import { AppHeader } from "@/components/shell/AppHeader";
 import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { controlLabel } from "@/lib/controlDesign";
 import {
   clearHomeServiceResume,
   loadHomeServiceResume,
@@ -25,6 +26,8 @@ import {
 import { fetchKycStatus, submitKyc, type KycStatus } from "@/lib/kycApi";
 import { startBeautyConversation } from "@/lib/beautyApi";
 import { startServicesConversation } from "@/lib/servicesApi";
+import { RetryError } from "@/components/RetryError";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const DOC_TYPES = [
   { id: "national_id" as const, label: "National ID" },
@@ -46,8 +49,9 @@ function statusBorderColor(status?: string | null): string {
 }
 
 export default function KycScreen() {
+  const tr = useScreenText();
   const router = useRouter();
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const { token, refreshUser, isLoading: authLoading } = useAuth();
   const [status, setStatus] = useState<KycStatus | null>(null);
   const [docType, setDocType] = useState<(typeof DOC_TYPES)[number]["id"]>("national_id");
@@ -99,7 +103,7 @@ export default function KycScreen() {
         }
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not load KYC status");
+      setError(e instanceof Error ? e.message : tr("Could not load KYC status"));
     } finally {
       setLoading(false);
     }
@@ -120,7 +124,7 @@ export default function KycScreen() {
     const [photo] = await presentPhotoSourceMenu({
       cameraOnly: kind === "selfie",
       frontCamera: kind === "selfie",
-      copy: { title: kind === "selfie" ? "Selfie" : "ID document" },
+      copy: { title: kind === "selfie" ? tr("Selfie") : tr("ID document") },
       quality: 0.85,
     });
     if (!photo) return;
@@ -131,7 +135,7 @@ export default function KycScreen() {
   const onSubmit = async () => {
     if (!token) return;
     if (!documentUri || !selfieUri) {
-      Alert.alert("Photos required", "Upload both ID document and selfie.");
+      Alert.alert(tr("Photos required"), tr("Upload both ID document and selfie."));
       return;
     }
     setBusy(true);
@@ -142,9 +146,9 @@ export default function KycScreen() {
       );
       await refreshUser();
       await load();
-      Alert.alert("Submitted", "Your documents are pending review.");
+      Alert.alert(tr("Submitted"), tr("Your documents are pending review."));
     } catch (e) {
-      Alert.alert("Submit failed", e instanceof Error ? e.message : "Try again");
+      Alert.alert(tr("Submit failed"), e instanceof Error ? e.message : tr("Try again"));
     } finally {
       setBusy(false);
     }
@@ -159,14 +163,14 @@ export default function KycScreen() {
 
   return (
     <View style={styles.root}>
-      <AppHeader title={t("kycTitle") || "Identity verification"} showBrand={false} showBack showCart={false} />
+      <AppHeader title={t("kycTitle") || tr("Identity verification")} showBrand={false} showBack showCart={false} />
       {loading ? (
         <View style={styles.center}>
           <ActivityIndicator color={colors.flexaGreen} />
         </View>
       ) : (
         <ScrollView contentContainerStyle={styles.pad}>
-          {error ? <Text style={styles.error}>{error}</Text> : null}
+          {error ? <RetryError message={error} onRetry={() => load()} /> : null}
 
           <View
             style={[
@@ -174,7 +178,7 @@ export default function KycScreen() {
               { borderLeftColor: statusBorderColor(status?.status) },
             ]}
           >
-            <Text style={styles.statusLabel}>Status</Text>
+            <Text style={styles.statusLabel}>{tr("Status")}</Text>
             <Text
               style={[
                 styles.statusValue,
@@ -182,13 +186,13 @@ export default function KycScreen() {
                 status?.status === "rejected" && styles.statusRejected,
               ]}
             >
-              {status?.status || "unknown"}
+              {controlLabel(lang, status?.status || "not_submitted", String(status?.status || "").replace(/_/g, " "))}
             </Text>
             {status?.rejectionReason ? (
-              <Text style={styles.reject}>Reason: {status.rejectionReason}</Text>
+              <Text style={styles.reject}>{tr("Reason:")} {status.rejectionReason}</Text>
             ) : null}
             {status?.submittedAt ? (
-              <Text style={styles.meta}>Submitted {new Date(status.submittedAt).toLocaleString()}</Text>
+              <Text style={styles.meta}>{tr("Submitted")} {new Date(status.submittedAt).toLocaleString()}</Text>
             ) : null}
           </View>
 
@@ -222,7 +226,7 @@ export default function KycScreen() {
                           style={[styles.stepLabel, (done || active) && styles.stepLabelOn]}
                           numberOfLines={1}
                         >
-                          {label}
+                          {tr(label)}
                         </Text>
                       </View>
                     </React.Fragment>
@@ -230,7 +234,7 @@ export default function KycScreen() {
                 })}
               </View>
 
-              <Text style={styles.label}>Document type</Text>
+              <Text style={styles.label}>{tr("Document type")}</Text>
               <View style={styles.chipRow}>
                 {DOC_TYPES.map((d) => (
                   <Pressable testID="auto-kyc-bd5eb352"
@@ -239,13 +243,13 @@ export default function KycScreen() {
                     onPress={() => setDocType(d.id)}
                   >
                     <Text style={[styles.chipText, docType === d.id && styles.chipTextOn]}>
-                      {d.label}
+                      {tr(d.label)}
                     </Text>
                   </Pressable>
                 ))}
               </View>
 
-              <Text style={styles.label}>ID document</Text>
+              <Text style={styles.label}>{tr("ID document")}</Text>
               <Pressable testID="auto-kyc-8b18fd9c" style={styles.upload} onPress={() => void pick("document")}>
                 {documentUri ? (
                   <Image source={{ uri: documentUri }} style={styles.preview} contentFit="cover" />
@@ -254,13 +258,13 @@ export default function KycScreen() {
                     <View style={styles.uploadIconBox}>
                       <Feather name="file-text" size={22} color={colors.flexaGreen} />
                     </View>
-                    <Text style={styles.uploadText}>Choose document photo</Text>
-                    <Text style={styles.uploadSub}>Clear photo of the front of your ID</Text>
+                    <Text style={styles.uploadText}>{tr("Choose document photo")}</Text>
+                    <Text style={styles.uploadSub}>{tr("Clear photo of the front of your ID")}</Text>
                   </View>
                 )}
               </Pressable>
 
-              <Text style={styles.label}>Selfie</Text>
+              <Text style={styles.label}>{tr("Selfie")}</Text>
               <Pressable testID="auto-kyc-faa55a34" style={styles.upload} onPress={() => void pick("selfie")}>
                 {selfieUri ? (
                   <Image source={{ uri: selfieUri }} style={styles.preview} contentFit="cover" />
@@ -270,7 +274,7 @@ export default function KycScreen() {
                       <Feather name="camera" size={22} color={colors.flexaGreen} />
                     </View>
                     <Text style={styles.uploadText}>{t("uiSelfie")}</Text>
-                    <Text style={styles.uploadSub}>Face clearly visible, good lighting</Text>
+                    <Text style={styles.uploadSub}>{tr("Face clearly visible, good lighting")}</Text>
                   </View>
                 )}
               </Pressable>
@@ -283,15 +287,15 @@ export default function KycScreen() {
                 {busy ? (
                   <ActivityIndicator color="#fff" />
                 ) : (
-                  <Text style={styles.submitText}>Submit for review</Text>
+                  <Text style={styles.submitText}>{tr("Submit for review")}</Text>
                 )}
               </Pressable>
             </>
           ) : (
             <Text style={styles.hint}>
               {status?.status === "approved"
-                ? "Your identity is verified."
-                : "Your submission is pending review. You cannot resubmit until a decision is made."}
+                ? tr("Your identity is verified.")
+                : tr("Your submission is pending review. You cannot resubmit until a decision is made.")}
             </Text>
           )}
         </ScrollView>

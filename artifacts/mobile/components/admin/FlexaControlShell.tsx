@@ -12,6 +12,7 @@ import { isGlobalCountryAdmin } from "@/lib/adminCountryAccess";
 import { COUNTRY_FLAGS } from "@/lib/countries";
 import { ControlSheet, useControlUI } from "./ControlUI";
 import colors from "@/constants/colors";
+import { useScreenText } from "@/hooks/useScreenText";
 
 function GateState({
   title,
@@ -47,6 +48,7 @@ export function FlexaControlShell({
   children: ReactNode;
   activeTab?: (typeof BOTTOM_TABS)[number]["id"];
 }) {
+  const tr = useScreenText();
   const router = useRouter();
   const { t } = useLanguage();
   const pathname = usePathname();
@@ -89,12 +91,12 @@ export function FlexaControlShell({
         <View style={styles.header}>
           <Text style={styles.headerTitle}>Flexa Control</Text>
           <Text numberOfLines={1} style={styles.headerSub}>
-            Restoring session…
+            {tr("Restoring session…")}
           </Text>
         </View>
         <View style={styles.gate}>
           <ActivityIndicator size="large" color={colors.flexaGreen} />
-          <Text style={styles.gateSub}>Loading permissions…</Text>
+          <Text style={styles.gateSub}>{tr("Loading permissions…")}</Text>
         </View>
       </View>
     );
@@ -104,7 +106,7 @@ export function FlexaControlShell({
     return (
       <View style={[styles.root, { paddingTop: insets.top }]}>
         <View style={styles.header}>
-          <Pressable onPress={() => router.back()} hitSlop={2} style={styles.iconBtn}>
+          <Pressable accessibilityRole="button" accessibilityLabel={tr("Back")} onPress={() => router.back()} hitSlop={2} style={styles.iconBtn}>
             <Feather name="arrow-left" size={22} color="#fff" />
           </Pressable>
           <View style={{ flex: 1 }}>
@@ -126,7 +128,7 @@ export function FlexaControlShell({
     return (
       <View style={[styles.root, { paddingTop: insets.top }]}>
         <View style={styles.header}>
-          <Pressable onPress={() => router.back()} hitSlop={2} style={styles.iconBtn}>
+          <Pressable accessibilityRole="button" accessibilityLabel={tr("Back")} onPress={() => router.back()} hitSlop={2} style={styles.iconBtn}>
             <Feather name="arrow-left" size={22} color="#fff" />
           </Pressable>
           <View style={{ flex: 1 }}>
@@ -134,9 +136,9 @@ export function FlexaControlShell({
           </View>
         </View>
         <GateState
-          title="Couldn't load permissions"
-          subtitle={errorMessage || "Check your connection and try again."}
-          actionLabel="Retry"
+          title={tr("Couldn't load permissions")}
+          subtitle={errorMessage || tr("Check your connection and try again.")}
+          actionLabel={tr("Retry")}
           onAction={() => void refreshAccess()}
           icon="wifi"
         />
@@ -148,7 +150,7 @@ export function FlexaControlShell({
     return (
       <View style={[styles.root, { paddingTop: insets.top }]}>
         <View style={styles.header}>
-          <Pressable onPress={() => router.back()} hitSlop={2} style={styles.iconBtn}>
+          <Pressable accessibilityRole="button" accessibilityLabel={tr("Back")} onPress={() => router.back()} hitSlop={2} style={styles.iconBtn}>
             <Feather name="arrow-left" size={22} color="#fff" />
           </Pressable>
           <View style={{ flex: 1 }}>
@@ -156,9 +158,9 @@ export function FlexaControlShell({
           </View>
         </View>
         <GateState
-          title="Access denied"
-          subtitle={errorMessage || "Admin or support role required."}
-          actionLabel="Go home"
+          title={tr("Access denied")}
+          subtitle={errorMessage || tr("Admin or support role required.")}
+          actionLabel={tr("Go home")}
           onAction={() => router.replace("/")}
           icon="shield-off"
         />
@@ -219,7 +221,7 @@ export function FlexaControlShell({
             style={styles.iconBtn}
             accessibilityRole="button"
             onPress={() => router.push("/notifications")}
-            accessibilityLabel="Notifications"
+            accessibilityLabel={tr("Notifications")}
           >
             <Feather name="bell" size={22} color={c.text} />
           </Pressable>
@@ -286,9 +288,9 @@ export function FlexaControlShell({
         !adminPathAllowed("/admin/" + activeTab, role, can) ? (
           <GateState
             icon="lock"
-            title="Access denied"
-            subtitle="This section is restricted."
-            actionLabel="Dashboard"
+            title={tr("Access denied")}
+            subtitle={tr("This section is restricted.")}
+            actionLabel={tr("Dashboard")}
             onAction={() => router.replace("/admin")}
           />
         ) : (

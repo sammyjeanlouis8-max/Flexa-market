@@ -9,6 +9,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
 import { useNavigationChrome } from "@/context/NavigationContext";
 import { resolveAndroidHeaderTopInset } from "@/lib/androidHeaderInset";
+import { useScreenText } from "@/hooks/useScreenText";
 
 type Props = {
   title?: string;
@@ -50,6 +51,7 @@ export function AppHeader({
   showProfile = false,
   rightExtra,
 }: Props) {
+  const tr = useScreenText();
   const topInset = useHeaderTopInset();
   const iconColor = light ? colors.flexaGreen : "#FFFFFF";
   const router = useRouter();
@@ -79,7 +81,7 @@ export function AppHeader({
             <Pressable
               onPress={handleBack}
               style={styles.iconBtn}
-              accessibilityLabel="Go back"
+              accessibilityLabel={tr("Go back")}
               testID="app-header-back"
             >
               <Feather name={light ? "chevron-left" : "arrow-left"} size={light ? 25 : 22} color={light ? "#10131A" : "#FFFFFF"} />
@@ -90,7 +92,7 @@ export function AppHeader({
               style={styles.iconBtn}
               hitSlop={12}
               accessibilityRole="button"
-              accessibilityLabel="Open menu"
+              accessibilityLabel={tr("Open menu")}
               testID="nav-hamburger"
             >
               <Feather name="menu" size={22} color={iconColor} />
@@ -125,7 +127,7 @@ export function AppHeader({
             <Pressable testID="auto-appheader-7cb0f74f"
               onPress={() => router.push(token ? "/profile" : "/auth/login")}
               style={styles.iconBtn}
-              accessibilityLabel="Account"
+              accessibilityLabel={tr("Account")}
             >
               <Feather name="user" size={20} color={iconColor} />
             </Pressable>
@@ -134,7 +136,7 @@ export function AppHeader({
             <Pressable
               onPress={() => router.push(token ? "/notifications" : "/auth/login")}
               style={styles.iconBtn}
-              accessibilityLabel="Notifications"
+              accessibilityLabel={tr("Notifications")}
               testID="nav-bell"
             >
               <Feather name="bell" size={20} color={iconColor} />
@@ -144,7 +146,7 @@ export function AppHeader({
             <Pressable
               onPress={() => router.push("/cart")}
               style={styles.iconBtn}
-              accessibilityLabel="Cart"
+              accessibilityLabel={tr("Cart")}
               testID="nav-cart"
             >
               <Feather name="shopping-cart" size={20} color={iconColor} />

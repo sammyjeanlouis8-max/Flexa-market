@@ -1,3 +1,5 @@
+import { Alert } from "@/lib/actionAlert";
+import { Avatar } from "./ControlRecords";
 import { useControlUI } from "@/components/admin/ControlUI";
 /**
  * Native Flexa Control → Push Notifications — parity with web AdminPushNotificationsPage.
@@ -7,7 +9,6 @@ import { Feather } from "@expo/vector-icons";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Modal,
   Pressable,
   RefreshControl,
@@ -27,7 +28,7 @@ import colors from "@/constants/colors";
 
 type Audience = "all" | "countries" | "country" | "user";
 type TokenCounts = { total: number; apns: number; expo: number; android?: number; ios?: number };
-type ManualRecipient = { id: number; name: string; deviceCount: number };
+type ManualRecipient = { id: number; name: string; avatar?: string | null; deviceCount: number };
 type ManualPushResult = {
   ok: boolean;
   targetedUsers: number;
@@ -475,6 +476,7 @@ export function AdminPushNotificationsPanel() {
                 <Text style={styles.label}>{t("push_chooseUser")}</Text>
                 {selectedRecipient ? (
                   <View style={styles.selectedUser}>
+                    <Avatar name={selectedRecipient.name} uri={selectedRecipient.avatar} size={36} />
                     <View style={{ flex: 1 }}>
                       <Text style={styles.rowTitle}>{selectedRecipient.name}</Text>
                       <Text style={styles.meta}>
@@ -511,7 +513,10 @@ export function AdminPushNotificationsPanel() {
                             style={styles.recipientRow}
                             onPress={() => setSelectedRecipient(r)}
                           >
-                            <Text style={styles.rowTitle}>{r.name}</Text>
+                            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                              <Avatar name={r.name} uri={r.avatar} size={28} />
+                              <Text style={[styles.rowTitle, { flexShrink: 1 }]}>{r.name}</Text>
+                            </View>
                             <Text style={styles.meta}>
                               {tr(t, "push_userDeviceCount", {
                                 id: r.id,

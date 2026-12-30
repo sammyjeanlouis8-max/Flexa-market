@@ -15,6 +15,7 @@ import {
   View,
 } from "react-native";
 import { AppHeader } from "@/components/shell/AppHeader";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const FOREST = "#146C43";
 const FOREST_DARK = "#0F5434";
@@ -122,6 +123,7 @@ function helpContent(t: (key: string) => string) {
 }
 
 export default function HelpCenterScreen() {
+  const tr = useScreenText();
   const router = useRouter();
   const { t } = useLanguage();
   const { CATEGORIES, FAQ, QUICK } = useMemo(() => helpContent(t), [t]);
@@ -160,7 +162,7 @@ export default function HelpCenterScreen() {
               placeholderTextColor="#94A3B8"
             />
             {query.length > 0 ? (
-              <Pressable onPress={() => setQuery("")} hitSlop={8}>
+              <Pressable accessibilityRole="button" accessibilityLabel={tr("Close")} onPress={() => setQuery("")} hitSlop={8}>
                 <Feather name="x" size={18} color="#64748B" />
               </Pressable>
             ) : null}

@@ -17,8 +17,10 @@ import { SUPPORTED_COUNTRIES } from "@/lib/countries";
 import { fetchKycStatus } from "@/lib/kycApi";
 import { fetchRestaurants } from "@/lib/restaurantApi";
 import { restaurantTheme as T } from "@/lib/restaurantTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function OwnerIdentityScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token, user } = useAuth();
   const router = useRouter();
@@ -353,7 +355,7 @@ export default function OwnerIdentityScreen() {
                     style={styles.reuseBtn}
                     onPress={() => {
                       void submitReuse().catch((e) =>
-                        setShellErr(e instanceof Error ? e.message : "Reuse failed"),
+                        setShellErr(e instanceof Error ? e.message : tr("Reuse failed")),
                       );
                     }}
                   >

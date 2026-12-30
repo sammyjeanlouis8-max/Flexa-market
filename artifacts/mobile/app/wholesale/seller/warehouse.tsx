@@ -30,6 +30,7 @@ import {
   type WholesaleWarehouse,
 } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const ORANGE = "#FF7900";
 
@@ -87,6 +88,7 @@ function warehouseToForm(w: WholesaleWarehouse): WarehouseFormData {
 }
 
 export default function WholesaleSellerWarehousesScreen() {
+  const tr = useScreenText();
   const { token, user } = useAuth();
   const { t } = useLanguage();
   const router = useRouter();
@@ -112,7 +114,7 @@ export default function WholesaleSellerWarehousesScreen() {
       setRows(list);
       setStats(nextStats);
     } catch (e: any) {
-      setError(e?.message || "Failed to load warehouses");
+      setError(e?.message || tr("Could not load. Try again."));
       // Do not fake zero stats on API errors.
       setStats(null);
     } finally {
@@ -150,7 +152,7 @@ export default function WholesaleSellerWarehousesScreen() {
           setMode("edit");
         })
         .catch((e: unknown) => {
-          setError(e instanceof Error ? e.message : "Warehouse not found");
+          setError(e instanceof Error ? e.message : tr("Warehouse not found"));
         });
     }
   }, [params.new, params.editId, rows, user?.country]);
@@ -254,7 +256,7 @@ export default function WholesaleSellerWarehousesScreen() {
     return s;
   };
 
-  const homeCountry = String(user?.country || "").trim() || "your profile";
+  const homeCountry = String(user?.country || "").trim() || tr("your profile");
   const noteText = /haiti/i.test(homeCountry)
     ? t("wholesale_sellCountryHintHt") ||
       `Your home address (${homeCountry}) is not a sellable depot. Add a verified warehouse in Haiti (or another country) to publish products there.`

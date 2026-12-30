@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { resolveMediaUrl, adminPromoMediaSource, adminPromoVideoPosterUrl } from "./mediaUrl.ts";
+import { resolveMediaUrl, adminPromoMediaSource, adminPromoVideoPosterUrl, adminAvatarSource } from "./mediaUrl.ts";
 
 // Smoke checks — run via: npx tsx artifacts/mobile/lib/mediaUrl.test.ts
 assert.equal(resolveMediaUrl(null), undefined);
@@ -39,4 +39,10 @@ assert.equal(adminPromoVideoPosterUrl("https://external.example" + privatePath),
 assert.equal(adminPromoMediaSource("/api/storage/video-stream", "staff-token", "video"), undefined);
 assert.equal(adminPromoMediaSource("file:///tmp/video.mp4", "staff-token", "video"), undefined);
 assert.equal(adminPromoMediaSource("/api/admin/users", "staff-token")?.headers, undefined);
+assert.equal(adminAvatarSource(""), undefined);
+assert.equal(adminAvatarSource("  "), undefined);
+assert.match(adminAvatarSource("https://res.cloudinary.com/demo/image/upload/v1/a.png")?.uri || "", /c_fill,w_240/);
+assert.equal(adminAvatarSource("https://s3.us-east-1.wasabisys.com/bucket/uploads/a.jpg", "t")?.headers?.Authorization, "Bearer t");
+assert.equal(adminAvatarSource("https://www.flexamarket.com/api/storage/wasabi-image?key=uploads%2Fa.jpg", "t")?.headers?.Authorization, "Bearer t");
+assert.equal(adminAvatarSource("https://external.example/a.jpg", "t")?.headers, undefined);
 console.log("mediaUrl.test.ts OK");

@@ -33,6 +33,7 @@ import { saveBeautyNavContext } from "@/lib/beautyNavContext";
 import { presentBeautyPayment } from "@/lib/beautyStripePay";
 import { estimateBeautyPayment } from "@/lib/beautyPaymentPolicy";
 import { beautyTheme as T } from "@/lib/beautyTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const FOREST = "#146C43";
 const FOREST_DARK = "#0F5434";
@@ -71,6 +72,7 @@ function isPaidStatus(status?: string | null): boolean {
 }
 
 export default function BeautyBookScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token, user } = useAuth();
   const router = useRouter();
@@ -608,7 +610,7 @@ export default function BeautyBookScreen() {
                 <Text style={styles.label}>{t("beauty_date")}</Text>
               </View>
             <View style={styles.calHeader}>
-              <Pressable testID="auto-book-f8420f01"
+              <Pressable accessibilityRole="button" accessibilityLabel={tr("Back")} testID="auto-book-f8420f01"
                 style={styles.calNav}
                 onPress={() => {
                   setCalendarMonth((prev) => {
@@ -620,7 +622,7 @@ export default function BeautyBookScreen() {
                 <Feather name="chevron-left" size={20} color={FOREST_DARK} />
               </Pressable>
               <Text style={styles.calMonth}>{monthLabel}</Text>
-              <Pressable testID="auto-book-d6d20513"
+              <Pressable accessibilityRole="button" accessibilityLabel={tr("Next")} testID="auto-book-d6d20513"
                 style={styles.calNav}
                 onPress={() => {
                   setCalendarMonth((prev) => {

@@ -29,6 +29,7 @@ import { KeyboardAwareScrollViewCompat } from "../KeyboardAwareScrollViewCompat"
 import { LANGUAGES, useLanguage } from "../../context/LanguageContext";
 import { prefetchFlagAtlas } from "../../lib/globeAssetCache";
 import AuthGlobe from "./AuthGlobe";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export const AUTH = {
   fg: "#0f1b33",
@@ -61,6 +62,7 @@ export default function AuthShell({
   brandSubtitle,
   globeActive = true,
 }: AuthShellProps) {
+  const tr = useScreenText();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { lang, t } = useLanguage();
@@ -215,7 +217,7 @@ export default function AuthShell({
                   <Pressable
                     testID="auth-language"
                     accessibilityRole="button"
-                    accessibilityLabel="Language"
+                    accessibilityLabel={tr("Language")}
                     onPress={() => router.push("/language-picker")}
                     style={styles.langChip}
                     hitSlop={8}

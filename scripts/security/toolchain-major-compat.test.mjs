@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
+import { Readable } from 'node:stream';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
@@ -35,6 +36,27 @@ for (const pkg of cliRoots) {
       assert.equal(readFileSync(join(dest, '.gitignore'), 'utf8'), 'node_modules\n');
       assert.equal(readFileSync(join(dest, 'android', 'flexaqa.txt'), 'utf8'), 'template');
       assert.equal(existsSync(join(dest, 'excluded.txt')), false);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  test('Expo CLI ' + cliVersion + ': interrupted archive stream rejects without accepting partial input', async () => {
+    const { extractNpmTarballAsync } = cli('./build/src/utils/npm.js');
+    assert.equal(typeof extractNpmTarballAsync, 'function');
+    const dir = mkdtempSync(join(tmpdir(), 'flexa-tar8-interrupted-'));
+    const marker = new Error('fixture stream interrupted');
+    try {
+      const dest = join(dir, 'out');
+      mkdirSync(dest);
+      const broken = Readable.from((async function* () {
+        yield Buffer.from([0x1f, 0x8b]);
+        throw marker;
+      })());
+      await assert.rejects(
+        extractNpmTarballAsync(broken, { cwd: dest, name: 'FlexaQA', checksumAlgorithm: 'sha256' }),
+        /fixture stream interrupted/
+      );
+      assert.deepEqual(readdirSync(dest), [], 'early interruption must not leave extracted files');
+      assert.equal(broken.destroyed, true, 'failed input must be closed');
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 }

@@ -1,6 +1,7 @@
 """Drive a hosted Stripe test-mode Checkout only, never a live payment."""
 import os
 import re
+import sys
 from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright
 
@@ -29,24 +30,24 @@ with sync_playwright() as p:
                 if loc is not None:
                     return loc
         return None
+    def safe_text(value):
+        return re.sub(r"https?://\S+|\S+@\S+|(?:cs|pi|sk|pk)_test_\w+|(?:\d[ -]?){10,}", "[redacted]",str(value))
+    def log(*parts):
+        print(*[safe_text(x) for x in parts], file=sys.stderr, flush=True)
     def diagnostics():
-        # Do not print the Checkout URL, customer email, field values or secrets.
-        print("Hosted Checkout title:", page.title())
-        print("Hosted Checkout host:", urlparse(page.url).hostname)
+        # No field values, full checkout URL, customer email or secrets.
+        log("Hosted Checkout title:", page.title())
+        log("Hosted Checkout host:", urlparse(page.url).hostname)
         for frame in page.frames:
             try:
                 fields = frame.locator("input:visible, select:visible, button:visible, [role=radio]:visible").evaluate_all(
-                    "(nodes) => nodes.slice(0,40).map(n=>({tag:n.tagName,type:n.getAttribute('type'),id:n.id,name:n.getAttribute('name'),autocomplete:n.getAttribute('autocomplete'),label:n.getAttribute('aria-label')}))"
+                    "(nodes) => nodes.slice(0,45).map(n=>({tag:n.tagName,type:n.getAttribute('type'),id:n.id,name:n.getAttribute('name'),autocomplete:n.getAttribute('autocomplete'),label:n.getAttribute('aria-label'),text:n.tagName==='BUTTON'?(n.innerText||'').slice(0,90):undefined,disabled:n.disabled||n.getAttribute('aria-disabled')==='true',invalid:n.getAttribute('aria-invalid'),validation:n.validationMessage||undefined}))"
                 )
-                print("Visible checkout controls:",fields)
+                log("Visible checkout controls, frame host",urlparse(frame.url).hostname,fields)
+                body=frame.locator("body").inner_text(timeout=2000)
+                log("Hosted Checkout text:",body[:1500])
             except Exception:
                 pass
-        try:
-            body=page.locator("body").inner_text(timeout=2000)
-            body=re.sub(r"https?://\S+|\S+@\S+|cs_test_\w+", "[redacted]",body)
-            print("Hosted Checkout text:",body[:900])
-        except Exception:
-            pass
     def fill(selector, value, required=False, label=None):
         for _ in range(30 if required else 3):
             loc = find(selector,label)
@@ -79,12 +80,20 @@ with sync_playwright() as p:
     fill(number_selector,"4242424242424242",True,r"^card number$")
     fill("input#cardExpiry, input[name='cardExpiry'], input[name='exp-date'], input[autocomplete='cc-exp']","1234",True,r"expir|mm / yy")
     fill("input#cardCvc, input[name='cardCvc'], input[name='cvc'], input[autocomplete='cc-csc']","123",True,r"cvc|security code")
-    fill("input#billingName, input[autocomplete='cc-name']","Flexa Sandbox QA",label=r"cardholder name|name on card")
+    fill("input#billingName, input[name='billingName'], input[autocomplete='cc-name'], input[autocomplete='name']","Flexa Sandbox QA",label=r"cardholder name|name on card|full name")
     country=find("select#billingCountry, select[autocomplete='country']")
     if country is not None:
         country.select_option("US")
     fill("input#billingPostalCode, input[autocomplete='postal-code']","33401",label=r"zip|postal code")
-    fill("input#email, input[autocomplete='email']","qa-boost@example.invalid")
+    fill("input#email, input[autocomplete='email']","qa-boost@example.com")
+    fill("input#billingAddressLine1, input[name='billingAddressLine1'], input[autocomplete='address-line1']", "100 Test Street",label=r"^address line 1$|^street address$")
+    fill("input#billingLocality, input[name='billingLocality'], input[autocomplete='address-level2']", "West Palm Beach",label=r"^city$")
+    state=find("select#billingAdministrativeArea, select[autocomplete='address-level1']")
+    if state is not None:
+        try:
+            state.select_option("FL")
+        except Exception:
+            pass
     # Checkout can host its form and submit action in a frame.
     pay=None
     for _ in range(20):
@@ -102,8 +111,10 @@ with sync_playwright() as p:
         diagnostics()
         raise RuntimeError("No enabled hosted Checkout payment submit control")
     try:
+        log("Selected actual payment control", pay.evaluate("(n)=>({tag:n.tagName,id:n.id,name:n.getAttribute('name'),text:n.innerText,label:n.getAttribute('aria-label'),type:n.getAttribute('type')})"))
+        diagnostics()
         pay.click(timeout=15000)
-        page.wait_for_url(target+"/boost/**",timeout=120000)
+        page.wait_for_url(target+"/boost/**",timeout=60000)
     except Exception:
         diagnostics()
         raise

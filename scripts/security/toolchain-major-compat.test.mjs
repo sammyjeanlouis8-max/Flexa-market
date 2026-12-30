@@ -98,3 +98,20 @@ for (const pkg of new Set(parents)) {
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 }
+
+test('UAParser same-major security versions are installed and parse standard browser agents', () => {
+  const store = join(root, 'node_modules/.pnpm');
+  const versions = new Set();
+  for (const entry of readdirSync(store).filter(name => /^ua-parser-js@/.test(name))) {
+    const pkg = join(store, entry, 'node_modules/ua-parser-js/package.json');
+    if (!existsSync(pkg)) continue;
+    const metadata = JSON.parse(readFileSync(pkg, 'utf8'));
+    assert.ok(['0.7.42', '1.0.42'].includes(metadata.version), 'unexpected UAParser version ' + metadata.version);
+    versions.add(metadata.version);
+    const Parser = createRequire(pkg)('ua-parser-js');
+    const result = new Parser('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36').getResult();
+    assert.equal(result.browser.name, 'Chrome');
+    assert.equal(result.os.name, 'Windows');
+  }
+  assert.deepEqual([...versions].sort(), ['0.7.42', '1.0.42']);
+});

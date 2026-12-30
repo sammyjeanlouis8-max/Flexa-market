@@ -56,6 +56,14 @@ outer.get(["/api/storage/wasabi-image","/api/storage/video-stream"],(req,res)=>{
 });
 const readable=/^\/api\/(?:auth\/me|features\/music|version|health|categories(?:\/\d+)?|countries|stats\/home|listings(?:\/\d+(?:\/boosts)?)?|users\/\d+(?:\/listings)?|boost\/(?:methods|random-video|my-active)|booster\/(?:meta|audiences|campaigns|analytics)|videos\/feed|boost-analytics(?:\/[^/]+)?|notifications(?:\/unread-count)?)\/?$/;
 const writable=/^\/api\/(?:auth\/(?:login|logout)|listings\/\d+\/boost\/(?:initiate|stripe-checkout)|boost\/(?:estimate|native-video\/(?:quote|activate)|verify-stripe-payment)|booster\/(?:campaigns|events)|boost-analytics\/events|videos\/\d+\/impression)\/?$/;
+outer.post("/api/listings/:id/boost/initiate", express.json(), (req,res,next)=>{
+  if(req.body?.paymentMethod !== "card"){res.status(403).json({error:"Stripe test card only"});return;}
+  next();
+});
+outer.post("/api/booster/campaigns", express.json(), (req,res,next)=>{
+  if(req.body?.mode !== "draft"){res.status(403).json({error:"Native sandbox drafts only"});return;}
+  next();
+});
 outer.use((req,res,next)=>{
   if(req.path.startsWith("/api") && !(req.method==="OPTIONS" || ((req.method==="GET"||req.method==="HEAD")?readable.test(req.path):req.method==="POST"&&writable.test(req.path)))){
     res.status(403).json({error:"Endpoint disabled in Boost QA"});return;

@@ -7,8 +7,10 @@ import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { fetchWholesaleProductsPage, type WholesaleProduct } from "@/lib/wholesaleApi";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function FeaturedProductsScreen() {
+  const tr = useScreenText();
   const { token, user } = useAuth();
   const { t } = useLanguage();
   const { country: marketCountry } = useMarketplace();
@@ -23,7 +25,7 @@ export default function FeaturedProductsScreen() {
 
   const load = useCallback(async (nextOffset = 0, append = false) => {
     if (!country) {
-      setError("Your account country is required.");
+      setError(tr("Your account country is required."));
       setProducts([]);
       setLoading(false);
       return;
@@ -40,7 +42,7 @@ export default function FeaturedProductsScreen() {
       setHasMore(page.pagination.hasMore);
       setOffset(nextOffset + page.products.length);
     } catch (e: any) {
-      setError(e?.message || "Failed to load featured products");
+      setError(e?.message || tr("Could not load. Try again."));
       if (!append) setProducts([]);
     } finally {
       setLoading(false);

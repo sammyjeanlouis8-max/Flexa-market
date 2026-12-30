@@ -17,8 +17,10 @@ import {
   signLicensingAgreement,
 } from "@/lib/musicApi";
 import { musicTheme } from "@/lib/musicTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function MusicLicensingAgreementScreen() {
+  const tr = useScreenText();
   const router = useRouter();
   const { token, user } = useAuth();
   const [loading, setLoading] = useState(true);
@@ -43,7 +45,7 @@ export default function MusicLicensingAgreementScreen() {
 
   const load = useCallback(async () => {
     if (!token) {
-      setError("Sign in required");
+      setError(tr("Sign in required"));
       setLoading(false);
       return;
     }
@@ -67,7 +69,7 @@ export default function MusicLicensingAgreementScreen() {
         });
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not load agreement");
+      setError(e instanceof Error ? e.message : tr("Could not load agreement"));
     } finally {
       setLoading(false);
     }
@@ -80,11 +82,11 @@ export default function MusicLicensingAgreementScreen() {
   const onSign = async () => {
     if (!token) return;
     if (!cAge || !cRead || !cAuth || !cRoyalties || !cAudd) {
-      setError("Confirm all required declarations before signing.");
+      setError(tr("Confirm all required declarations before signing."));
       return;
     }
     if (signature.trim().length < 2) {
-      setError("Electronic signature required.");
+      setError(tr("Electronic signature required."));
       return;
     }
     setSigning(true);
@@ -112,7 +114,7 @@ export default function MusicLicensingAgreementScreen() {
         verificationId: result.verificationId,
       });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Sign failed");
+      setError(e instanceof Error ? e.message : tr("Sign failed"));
     } finally {
       setSigning(false);
     }
@@ -121,36 +123,36 @@ export default function MusicLicensingAgreementScreen() {
   return (
     <MusicShell showNav>
       <ScrollView contentContainerStyle={styles.scroll}>
-        <Text style={styles.title}>Artist licensing agreement</Text>
-        <Text style={styles.sub}>Contract version {version}</Text>
+        <Text style={styles.title}>{tr("Artist licensing agreement")}</Text>
+        <Text style={styles.sub}>{tr("Contract version")} {version}</Text>
 
         {loading ? (
           <ActivityIndicator color={musicTheme.orange} style={{ marginTop: 24 }} />
         ) : done ? (
           <View style={styles.success}>
             <Feather name="check-circle" size={36} color={musicTheme.orange} />
-            <Text style={styles.successTitle}>Agreement signed</Text>
+            <Text style={styles.successTitle}>{tr("Agreement signed")}</Text>
             <Text style={styles.meta}>ID: {done.agreementId}</Text>
-            <Text style={styles.meta}>Verification: {done.verificationId}</Text>
+            <Text style={styles.meta}>{tr("Verification")}: {done.verificationId}</Text>
             <Pressable
               testID="music-licensing-continue-upload"
               style={styles.btn}
               onPress={() => router.replace("/music/upload")}
             >
-              <Text style={styles.btnText}>Continue to upload</Text>
+              <Text style={styles.btnText}>{tr("Continue to upload")}</Text>
             </Pressable>
           </View>
         ) : (
           <>
             <View style={styles.bodyBox}>
-              <Text style={styles.bodyText}>{body || "Agreement text unavailable."}</Text>
+              <Text style={styles.bodyText}>{body || tr("Agreement text unavailable.")}</Text>
             </View>
 
-            <Text style={styles.label}>Legal name *</Text>
+            <Text style={styles.label}>{tr("Legal name *")}</Text>
             <TextInput style={styles.input} value={legalName} onChangeText={setLegalName} />
-            <Text style={styles.label}>Artist name *</Text>
+            <Text style={styles.label}>{tr("Artist name *")}</Text>
             <TextInput style={styles.input} value={artistName} onChangeText={setArtistName} />
-            <Text style={styles.label}>Email *</Text>
+            <Text style={styles.label}>{tr("Email *")}</Text>
             <TextInput
               style={styles.input}
               value={email}
@@ -158,23 +160,23 @@ export default function MusicLicensingAgreementScreen() {
               autoCapitalize="none"
               keyboardType="email-address"
             />
-            <Text style={styles.label}>Country *</Text>
+            <Text style={styles.label}>{tr("Country *")}</Text>
             <TextInput style={styles.input} value={country} onChangeText={setCountry} />
-            <Text style={styles.label}>Address</Text>
+            <Text style={styles.label}>{tr("Address")}</Text>
             <TextInput style={styles.input} value={address} onChangeText={setAddress} />
-            <Text style={styles.label}>Existing deals disclosure (§7)</Text>
+            <Text style={styles.label}>{tr("Existing deals disclosure (§7)")}</Text>
             <TextInput
               style={[styles.input, { minHeight: 72, textAlignVertical: "top" }]}
               value={disclose}
               onChangeText={setDisclose}
               multiline
             />
-            <Text style={styles.label}>Electronic signature *</Text>
+            <Text style={styles.label}>{tr("Electronic signature *")}</Text>
             <TextInput
               style={styles.input}
               value={signature}
               onChangeText={setSignature}
-              placeholder="Type your full legal name"
+              placeholder={tr("Type your full legal name")}
               placeholderTextColor={musicTheme.muted}
             />
 
@@ -215,7 +217,7 @@ export default function MusicLicensingAgreementScreen() {
               {signing ? (
                 <ActivityIndicator color={musicTheme.white} />
               ) : (
-                <Text style={styles.btnText}>Sign agreement electronically</Text>
+                <Text style={styles.btnText}>{tr("Sign agreement electronically")}</Text>
               )}
             </Pressable>
           </>

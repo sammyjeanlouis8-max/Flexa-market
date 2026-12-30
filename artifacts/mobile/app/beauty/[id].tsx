@@ -48,6 +48,7 @@ import {
   saveHomeServiceResume,
 } from "@/lib/customerHomeServiceAccess";
 import { blockUser, reportContent } from "@/lib/engagementApi";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const GREEN = "#087A36";
 const DARK_GREEN = "#00552D";
@@ -67,6 +68,7 @@ function isValidPublicPhone(phone?: string | null): boolean {
 }
 
 export default function BeautyBusinessProfileScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token, user } = useAuth();
   const router = useRouter();
@@ -141,7 +143,7 @@ export default function BeautyBusinessProfileScreen() {
       .slice()
       .sort((a, b) => a.weekday - b.weekday)
       .map((h) => {
-        const day = WEEKDAYS[h.weekday] || String(h.weekday);
+        const day = tr(WEEKDAYS[h.weekday] || String(h.weekday));
         if (h.isClosed) return `${day}: ${t("beauty_closed")}`;
         return `${day}: ${h.openTime}–${h.closeTime}`;
       });
@@ -244,7 +246,7 @@ export default function BeautyBusinessProfileScreen() {
         setFavorited(true);
       }
     } catch (e: unknown) {
-      Alert.alert(t("common_error") || "Error", e instanceof Error ? e.message : "Failed");
+      Alert.alert(t("common_error") || "Error", e instanceof Error ? e.message : tr("Failed"));
     } finally {
       setBusy(null);
     }
@@ -277,7 +279,7 @@ export default function BeautyBusinessProfileScreen() {
               .catch((e: unknown) =>
                 Alert.alert(
                   t("beauty_reportFailed") || "Report failed",
-                  e instanceof Error ? e.message : "Try again",
+                  e instanceof Error ? e.message : tr("Try again"),
                 ),
               ),
         },
@@ -310,7 +312,7 @@ export default function BeautyBusinessProfileScreen() {
               .catch((e: unknown) =>
                 Alert.alert(
                   t("beauty_blockFailed") || "Block failed",
-                  e instanceof Error ? e.message : "Try again",
+                  e instanceof Error ? e.message : tr("Try again"),
                 ),
               ),
         },
@@ -445,7 +447,7 @@ export default function BeautyBusinessProfileScreen() {
                 ) : null}
                 {coverUrls.length > 1 ? (
                   <View style={styles.coverNav}>
-                    <Pressable
+                    <Pressable accessibilityRole="button" accessibilityLabel={tr("Back")}
                       hitSlop={6}
                       style={styles.coverNavBtn}
                       onPress={() =>
@@ -454,7 +456,7 @@ export default function BeautyBusinessProfileScreen() {
                     >
                       <Ionicons name="chevron-back" size={18} color="#fff" />
                     </Pressable>
-                    <Pressable
+                    <Pressable accessibilityRole="button" accessibilityLabel={tr("Next")}
                       hitSlop={6}
                       style={styles.coverNavBtn}
                       onPress={() => setCoverIndex((i) => (i + 1) % coverUrls.length)}
@@ -795,7 +797,7 @@ export default function BeautyBusinessProfileScreen() {
                             <Text style={styles.svcName}>★ {rev.overallRating.toFixed(1)}</Text>
                             {token ? (
                               <View style={{ flexDirection: "row", gap: 10 }}>
-                                <Pressable
+                                <Pressable accessibilityRole="button" accessibilityLabel={tr("Report")}
                                   testID={`beauty-review-report-${rev.id}`}
                                   hitSlop={8}
                                   onPress={() =>
@@ -826,7 +828,7 @@ export default function BeautyBusinessProfileScreen() {
                                               .catch((e: unknown) =>
                                                 Alert.alert(
                                                   t("beauty_reportFailed") || "Report failed",
-                                                  e instanceof Error ? e.message : "Try again",
+                                                  e instanceof Error ? e.message : tr("Try again"),
                                                 ),
                                               ),
                                         },
@@ -861,7 +863,7 @@ export default function BeautyBusinessProfileScreen() {
                                                 .catch((e: unknown) =>
                                                   Alert.alert(
                                                     t("beauty_blockFailed") || "Block failed",
-                                                    e instanceof Error ? e.message : "Try again",
+                                                    e instanceof Error ? e.message : tr("Try again"),
                                                   ),
                                                 ),
                                           },
@@ -917,7 +919,7 @@ export default function BeautyBusinessProfileScreen() {
       </View>
 
       <Modal visible={!!galleryUrl} transparent animationType="fade" onRequestClose={() => setGalleryUrl(null)}>
-        <Pressable style={styles.galleryBackdrop} onPress={() => setGalleryUrl(null)}>
+        <Pressable accessibilityRole="button" accessibilityLabel={tr("Close")} style={styles.galleryBackdrop} onPress={() => setGalleryUrl(null)}>
           {galleryUrl ? (
             <Image source={{ uri: galleryUrl }} style={styles.galleryImg} resizeMode="contain" />
           ) : null}

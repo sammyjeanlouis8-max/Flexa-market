@@ -8,8 +8,10 @@ import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { fetchWholesaleProductsPage, type WholesaleProduct } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function CountryProductsScreen() {
+  const tr = useScreenText();
   const { t, lang } = useLanguage();
   const router = useRouter();
   const { code } = useLocalSearchParams<{ code: string }>();
@@ -33,12 +35,12 @@ export default function CountryProductsScreen() {
       return;
     }
     if (!accountCountry) {
-      setError("Your account country is required.");
+      setError(tr("Your account country is required."));
       setLoading(false);
       return;
     }
     if (requested && requested.toLowerCase() !== accountCountry.toLowerCase() && !user?.isSuperAdmin) {
-      setError(`Catalog is locked to your account country (${accountCountry}).`);
+      setError(tr("Catalog is locked to your account country ({0}).", accountCountry));
       setProducts([]);
       setLoading(false);
       return;
@@ -55,7 +57,7 @@ export default function CountryProductsScreen() {
       setHasMore(page.pagination.hasMore);
       setOffset(nextOffset + page.products.length);
     } catch (e: any) {
-      setError(e?.message || "Failed to load country products");
+      setError(e?.message || tr("Could not load. Try again."));
       if (!append) setProducts([]);
     } finally {
       setLoading(false);
@@ -89,7 +91,7 @@ export default function CountryProductsScreen() {
 
   return (
     <WholesaleGate>
-      <WholesaleShell title={accountCountry || "Country products"} subtitle={t("wholesale_subtitleCountryProducts") || "Verified warehouse stock in your marketplace country"}>
+      <WholesaleShell title={accountCountry || tr("Country products")} subtitle={t("wholesale_subtitleCountryProducts") || "Verified warehouse stock in your marketplace country"}>
         {requested && requested.toLowerCase() !== accountCountry.toLowerCase() ? (
           <Text style={styles.note}>Requested “{requested}” — showing {accountCountry} only.</Text>
         ) : null}

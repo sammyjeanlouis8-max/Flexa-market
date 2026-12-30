@@ -19,10 +19,12 @@ import {
   verifyServicesStartPin,
 } from "@/lib/servicesSafetyApi";
 import { servicesTheme as T } from "@/lib/servicesTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 type Mode = "start" | "end";
 
 export default function ServicesPinsScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
@@ -142,7 +144,7 @@ export default function ServicesPinsScreen() {
   return (
     <ServicesShell
       title={t("services_safetyPinsTitle") || "Start / End PIN"}
-      subtitle={valid ? `Booking #${bookingId}` : undefined}
+      subtitle={valid ? tr("Booking #{0}", bookingId) : undefined}
     >
       {!valid ? (
         <Text style={styles.err}>{t("services_loadError") || "Invalid booking"}</Text>

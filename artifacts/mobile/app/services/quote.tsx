@@ -18,9 +18,11 @@ import { createServicesQuote } from "@/lib/servicesApi";
 import { SERVICES_PRIMARY_CATEGORIES } from "@/lib/servicesCategoriesCatalog";
 import { isHttpsImageUrl } from "@/lib/nativePhotoPicker";
 import { servicesTheme as T } from "@/lib/servicesTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 /** Request a quote from a services pro (API: POST /services/quotes). */
 export default function ServicesQuoteScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
@@ -87,7 +89,7 @@ export default function ServicesQuoteScreen() {
       Alert.alert(
         t("services_quoteSentTitle") || "Quote requested",
         t("services_quoteSentBody") || "The pro will reply with a quote soon.",
-        [{ text: "OK", onPress: () => router.replace("/services/my-quotes" as any) }],
+        [{ text: tr("OK"), onPress: () => router.replace("/services/my-quotes" as any) }],
       );
     } catch (e: any) {
       // Keep form text so the user can retry after network failure.

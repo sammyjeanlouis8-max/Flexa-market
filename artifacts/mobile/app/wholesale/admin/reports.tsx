@@ -1,3 +1,4 @@
+import { useControlUI } from "@/components/admin/ControlUI";
 import { useLocalSearchParams, useFocusEffect } from "expo-router";
 import React, { useCallback, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
@@ -16,6 +17,7 @@ function reportPages(data: Awaited<ReturnType<typeof fetchAdminReports>>) {
 
 export default function AdminReportsScreen() {
   const { t } = useLanguage();
+  const ui = useControlUI();
   const { token } = useAuth();
   const { country } = useLocalSearchParams<{ country?: string }>();
   const [data, setData] = useState<Awaited<ReturnType<typeof fetchAdminReports>> | null>(null);
@@ -75,7 +77,7 @@ export default function AdminReportsScreen() {
               <Text style={styles.title}>{t("wholesale_titleAdminReports")}</Text>
               {data.reports.map(r => (
                 <View key={r.id} style={styles.row}>
-                  <Text style={styles.title}>#{r.id} · {r.status}</Text>
+                  <Text style={styles.title}>#{r.id} · {ui.tr(String(r.status), String(r.status).replace(/_/g, " "))}</Text>
                   <Text style={styles.meta}>{r.reason}</Text>
                   {!!r.details && <Text style={styles.meta}>{r.details}</Text>}
                   <Text style={styles.meta}>{[
@@ -92,7 +94,7 @@ export default function AdminReportsScreen() {
               <Text style={styles.title}>{t("wholesale_disputeList")}</Text>
               {data.disputes.map(d => (
                 <View key={d.id} style={styles.row}>
-                  <Text style={styles.title}>#{d.id} · {d.status}</Text>
+                  <Text style={styles.title}>#{d.id} · {ui.tr(String(d.status), String(d.status).replace(/_/g, " "))}</Text>
                   <Text style={styles.meta}>{t("wholesale_targetOrder")} #{d.orderId} · {d.reason}</Text>
                 </View>
               ))}

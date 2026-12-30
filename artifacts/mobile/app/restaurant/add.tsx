@@ -27,6 +27,7 @@ import {
 import { isRestaurantCountryHardDisabled, restaurantRegistrationCountries } from "@/lib/restaurantCountryPolicy";
 import { restaurantTheme as T } from "@/lib/restaurantTheme";
 import { browseCategoryLabel, fallbackBrowseCategories } from "@/lib/restaurantCountryCuisines";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const TYPES = [
   { id: "traditional", label: "Restaurant" },
@@ -104,6 +105,7 @@ function defaultHours(): DayHours[] {
 }
 
 export default function RestaurantAddScreen() {
+  const tr = useScreenText();
   const { t, lang } = useLanguage();
   const { token, user } = useAuth();
   const router = useRouter();
@@ -213,7 +215,7 @@ export default function RestaurantAddScreen() {
   async function useCurrentLocation() {
     const perm = await Location.requestForegroundPermissionsAsync();
     if (!perm.granted) {
-      setError("Location permission required");
+      setError(tr("Location permission required"));
       return;
     }
     const pos = await Location.getCurrentPositionAsync({});
@@ -305,7 +307,7 @@ export default function RestaurantAddScreen() {
         const id = await ensureDraft(token);
         await persistHours(id, token);
       } catch (e: any) {
-        setError(e?.message || "Could not save draft");
+        setError(e?.message || tr("Could not save draft"));
         setSaving(false);
         return;
       } finally {
@@ -358,7 +360,7 @@ export default function RestaurantAddScreen() {
         params: { rid: String(id), next: "food-safety" },
       } as any);
     } catch (e: any) {
-      setError(e?.message || "Failed");
+      setError(e?.message || tr("Failed"));
     } finally {
       setSaving(false);
     }
@@ -370,7 +372,7 @@ export default function RestaurantAddScreen() {
     <RestaurantShell title={t("restaurant_addRestaurantTitle")} subtitle={t("restaurant_addRestaurantSubtitle")}>
       <Text style={styles.note}>{t("restaurant_deliveryManagedByBusiness")}</Text>
       <Text style={styles.stepLabel}>
-        {t("restaurant_stepOf") || `Step ${step + 1} of ${STEPS.length}`} · {STEPS[step]}
+        {t("restaurant_stepOf") || `Step ${step + 1} of ${STEPS.length}`} · {tr(STEPS[step])}
       </Text>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.steps}>
@@ -381,7 +383,7 @@ export default function RestaurantAddScreen() {
             onPress={() => { if (i <= step) setStep(i); }}
           >
             <Text style={[styles.stepChipText, step === i && styles.stepChipTextOn]} numberOfLines={1}>
-              {i + 1}. {label}
+              {i + 1}. {tr(label)}
             </Text>
           </Pressable>
         ))}
@@ -389,7 +391,7 @@ export default function RestaurantAddScreen() {
 
       {step === 0 && (
         <View style={styles.block} testID="restaurant-basics-form">
-          <Text style={styles.label}>Business category *</Text>
+          <Text style={styles.label}>{tr("Business category *")}</Text>
           <View style={styles.row}>
             {TYPES.map((ty) => (
               <Pressable testID="auto-add-87c87b1d"
@@ -397,12 +399,12 @@ export default function RestaurantAddScreen() {
                 style={[styles.chip, form.businessType === ty.id && styles.chipOn]}
                 onPress={() => setForm((f) => ({ ...f, businessType: ty.id }))}
               >
-                <Text style={[styles.chipText, form.businessType === ty.id && styles.chipTextOn]}>{ty.label}</Text>
+                <Text style={[styles.chipText, form.businessType === ty.id && styles.chipTextOn]}>{tr(ty.label)}</Text>
               </Pressable>
             ))}
           </View>
-          <Input label="Business name *" value={form.name} onChange={(v) => setForm((f) => ({ ...f, name: v }))} error={showErr && form.name.trim().length < 2} />
-          <Input label="Cuisine type *" value={form.cuisineTags} onChange={(v) => setForm((f) => ({ ...f, cuisineTags: v }))} error={showErr && !form.cuisineTags.trim()} />
+          <Input label={tr("Business name *")} value={form.name} onChange={(v) => setForm((f) => ({ ...f, name: v }))} error={showErr && form.name.trim().length < 2} />
+          <Input label={tr("Cuisine type *")} value={form.cuisineTags} onChange={(v) => setForm((f) => ({ ...f, cuisineTags: v }))} error={showErr && !form.cuisineTags.trim()} />
           <View style={styles.row}>
             {fallbackBrowseCategories(form.country)
               .filter((c) => c.slug !== "all")
@@ -428,9 +430,9 @@ export default function RestaurantAddScreen() {
                 );
               })}
           </View>
-          <Input label="Description *" value={form.description} onChange={(v) => setForm((f) => ({ ...f, description: v }))} multiline error={showErr && !form.description.trim()} />
-          <Input label="Business phone *" value={form.phone} onChange={(v) => setForm((f) => ({ ...f, phone: v }))} error={showErr && !form.phone.trim()} />
-          <Input label="Business email (optional)" value={form.email} onChange={(v) => setForm((f) => ({ ...f, email: v }))} />
+          <Input label={tr("Description *")} value={form.description} onChange={(v) => setForm((f) => ({ ...f, description: v }))} multiline error={showErr && !form.description.trim()} />
+          <Input label={tr("Business phone *")} value={form.phone} onChange={(v) => setForm((f) => ({ ...f, phone: v }))} error={showErr && !form.phone.trim()} />
+          <Input label={tr("Business email (optional)")} value={form.email} onChange={(v) => setForm((f) => ({ ...f, email: v }))} />
 
           <NativePhotoField
             token={token}
@@ -476,7 +478,7 @@ export default function RestaurantAddScreen() {
 
       {step === 1 && (
         <View style={styles.block}>
-          <Text style={styles.label}>Country * (US/CA unavailable)</Text>
+          <Text style={styles.label}>{tr("Country * (US/CA unavailable)")}</Text>
           <View style={styles.row}>
             {COUNTRIES.map((c) => (
               <Pressable testID="auto-add-66ba910f" key={c} style={[styles.chip, form.country === c && styles.chipOn]} onPress={() => setForm((f) => ({ ...f, country: c }))}>
@@ -484,23 +486,23 @@ export default function RestaurantAddScreen() {
               </Pressable>
             ))}
           </View>
-          <Input label="Department / state *" value={form.region} onChange={(v) => setForm((f) => ({ ...f, region: v }))} error={showErr && !form.region.trim()} />
-          <Input label="City / commune *" value={form.city} onChange={(v) => setForm((f) => ({ ...f, city: v }))} error={showErr && !form.city.trim()} />
+          <Input label={tr("Department / state *")} value={form.region} onChange={(v) => setForm((f) => ({ ...f, region: v }))} error={showErr && !form.region.trim()} />
+          <Input label={tr("City / commune *")} value={form.city} onChange={(v) => setForm((f) => ({ ...f, city: v }))} error={showErr && !form.city.trim()} />
           <Input
-            label={form.businessType === "home_kitchen" ? "Private home address * (never public)" : "Business address *"}
+            label={form.businessType === "home_kitchen" ? tr("Private home address * (never public)") : tr("Business address *")}
             value={form.streetAddress}
             onChange={(v) => setForm((f) => ({ ...f, streetAddress: v }))}
             error={showErr && !form.streetAddress.trim()}
           />
           <Input
-            label={form.businessType === "home_kitchen" ? "Pickup / meeting point (optional)" : "Pickup address *"}
+            label={form.businessType === "home_kitchen" ? tr("Pickup / meeting point (optional)") : tr("Pickup address *")}
             value={form.publicPickupAddress}
             onChange={(v) => setForm((f) => ({ ...f, publicPickupAddress: v }))}
             error={showErr && form.businessType !== "home_kitchen" && !form.publicPickupAddress.trim()}
           />
-          <Input label="WhatsApp (optional)" value={form.whatsapp} onChange={(v) => setForm((f) => ({ ...f, whatsapp: v }))} />
+          <Input label={tr("WhatsApp (optional)")} value={form.whatsapp} onChange={(v) => setForm((f) => ({ ...f, whatsapp: v }))} />
           <Pressable testID="auto-add-39d9288f" style={styles.chip} onPress={() => void useCurrentLocation()}>
-            <Text style={styles.chipText}>Use current location</Text>
+            <Text style={styles.chipText}>{tr("Use current location")}</Text>
           </Pressable>
           {(form.latitude || form.longitude) ? (
             <Text style={styles.muted}>{form.latitude}, {form.longitude}</Text>
@@ -514,7 +516,7 @@ export default function RestaurantAddScreen() {
       {step === 2 && (
         <View style={styles.block}>
           <Text style={styles.note}>{t("restaurant_driverPolicyNote")}</Text>
-          <Text style={styles.label}>Fulfillment *</Text>
+          <Text style={styles.label}>{tr("Fulfillment *")}</Text>
           <View style={styles.row}>
             {(["pickup", "delivery", "both"] as const).map((f) => (
               <Pressable testID="auto-add-a4c57deb" key={f} style={[styles.chip, form.fulfillment === f && styles.chipOn]} onPress={() => setForm((x) => ({ ...x, fulfillment: f }))}>
@@ -527,7 +529,7 @@ export default function RestaurantAddScreen() {
             return (
               <View key={wd.id} style={styles.dayCard}>
                 <View style={styles.row}>
-                  <Text style={[styles.label, { marginBottom: 0, flex: 1 }]}>{wd.label}</Text>
+                  <Text style={[styles.label, { marginBottom: 0, flex: 1 }]}>{tr(wd.label)}</Text>
                   <Pressable testID="auto-add-7c024aab"
                     onPress={() =>
                       setForm((f) => ({
@@ -538,14 +540,14 @@ export default function RestaurantAddScreen() {
                       }))
                     }
                   >
-                    <Text style={styles.chipText}>{day.isClosed ? "Closed" : "Open"}</Text>
+                    <Text style={styles.chipText}>{day.isClosed ? tr("Closed") : tr("Open")}</Text>
                   </Pressable>
                 </View>
                 {!day.isClosed ? (
                   <View style={styles.timeRow}>
                     <View style={{ flex: 1 }}>
                       <Input
-                        label="Opens"
+                        label={tr("Opens")}
                         value={day.openTime}
                         onChange={(v) =>
                           setForm((f) => ({
@@ -559,7 +561,7 @@ export default function RestaurantAddScreen() {
                     </View>
                     <View style={{ flex: 1 }}>
                       <Input
-                        label="Closes"
+                        label={tr("Closes")}
                         value={day.closeTime}
                         onChange={(v) =>
                           setForm((f) => ({
@@ -579,12 +581,12 @@ export default function RestaurantAddScreen() {
           {(form.fulfillment === "delivery" || form.fulfillment === "both") ? (
             <>
               <Input
-                label="Delivery zones *"
+                label={tr("Delivery zones *")}
                 value={form.deliveryZones}
                 onChange={(v) => setForm((f) => ({ ...f, deliveryZones: v }))}
                 error={showErr && !form.deliveryZones.trim()}
               />
-              <Input label="Delivery fee" value={form.deliveryFee} onChange={(v) => setForm((f) => ({ ...f, deliveryFee: v }))} />
+              <Input label={tr("Delivery fee")} value={form.deliveryFee} onChange={(v) => setForm((f) => ({ ...f, deliveryFee: v }))} />
             </>
           ) : null}
         </View>
@@ -593,11 +595,11 @@ export default function RestaurantAddScreen() {
       {step === 3 && (
         <View style={styles.block}>
           <Text style={styles.p}>{t("restaurant_identityPrivacyBody")}</Text>
-          <Input label="Owner’s legal name *" value={form.legalName} onChange={(v) => setForm((f) => ({ ...f, legalName: v }))} error={showErr && form.legalName.trim().length < 2} />
+          <Input label={tr("Owner’s legal name *")} value={form.legalName} onChange={(v) => setForm((f) => ({ ...f, legalName: v }))} error={showErr && form.legalName.trim().length < 2} />
           <Pressable testID="auto-add-69e8f97f" style={styles.row} onPress={() => setForm((f) => ({ ...f, identityAck: !f.identityAck }))}>
             <Text style={{ fontSize: 18 }}>{form.identityAck ? "☑" : "☐"}</Text>
             <Text style={[styles.p, { flex: 1, marginBottom: 0 }]}>
-              I understand identity documents stay private and publishing requires verification.
+              {tr("I understand identity documents stay private and publishing requires verification.")}
             </Text>
           </Pressable>
         </View>
@@ -606,7 +608,7 @@ export default function RestaurantAddScreen() {
       {step === 4 && (
         <View style={styles.block}>
           <Text style={styles.note}>
-            Licensing depends on country and business type. Identity verification is not food safety certification.
+            {tr("Licensing depends on country and business type. Identity verification is not food safety certification.")}
           </Text>
           <Pressable testID="auto-add-4a37549b" style={styles.row} onPress={() => setForm((f) => ({ ...f, foodAck: !f.foodAck }))}>
             <Text style={{ fontSize: 18 }}>{form.foodAck ? "☑" : "☐"}</Text>
@@ -614,7 +616,7 @@ export default function RestaurantAddScreen() {
           </Pressable>
           <Pressable testID="auto-add-66e77f1d" style={styles.row} onPress={() => setForm((f) => ({ ...f, termsAck: !f.termsAck }))}>
             <Text style={{ fontSize: 18 }}>{form.termsAck ? "☑" : "☐"}</Text>
-            <Text style={[styles.p, { flex: 1, marginBottom: 0 }]}>I accept the food safety terms</Text>
+            <Text style={[styles.p, { flex: 1, marginBottom: 0 }]}>{tr("I accept the food safety terms")}</Text>
           </Pressable>
         </View>
       )}

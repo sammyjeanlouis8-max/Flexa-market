@@ -16,8 +16,10 @@ import { useLanguage } from "@/context/LanguageContext";
 import { reportContent } from "@/lib/engagementApi";
 import { fetchWholesaleSellerReviews, replyWholesaleReview } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function SellerReviewsScreen() {
+  const tr = useScreenText();
   const { token } = useAuth();
   const { t } = useLanguage();
   const [reviews, setReviews] = useState<any[]>([]);
@@ -33,7 +35,7 @@ export default function SellerReviewsScreen() {
     try {
       setReviews(await fetchWholesaleSellerReviews({ token }));
     } catch (e: any) {
-      setError(e?.message || "Failed to load reviews");
+      setError(e?.message || tr("Could not load. Try again."));
     } finally {
       setLoading(false);
     }
@@ -50,7 +52,7 @@ export default function SellerReviewsScreen() {
       await replyWholesaleReview(id, reply, { token });
       await load();
     } catch (e: any) {
-      setError(e?.message || "Reply failed");
+      setError(e?.message || tr("Reply failed"));
     } finally {
       setBusyId(null);
     }
@@ -105,7 +107,7 @@ export default function SellerReviewsScreen() {
                                   .catch((e: unknown) =>
                                     Alert.alert(
                                       t("wholesale_reportFailed") || "Report failed",
-                                      e instanceof Error ? e.message : "Try again",
+                                      e instanceof Error ? e.message : tr("Try again"),
                                     ),
                                   ),
                             },

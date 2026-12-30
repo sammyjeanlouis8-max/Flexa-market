@@ -3,10 +3,14 @@
  */
 import { Router } from "express";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
-import { db, mediaReviewsTable } from "@workspace/db";
-import { hasRole, requireAuth, requireModerator } from "../middlewares/auth";
+import { db, listingsTable, mediaReviewsTable, notificationsTable, usersTable } from "@workspace/db";
+import { getRole, hasRole, requireAuth, requireModerator } from "../middlewares/auth";
+import { listingInAdminScope } from "../lib/adminScope";
+import { adminVideoMedia } from "../lib/adminBoostVideo";
+import { logAdminAction } from "../lib/auditLogger";
 import {
   moderatorDecideAppeal,
+  restoreBoostTimeAfterReview,
   requestMediaAppeal,
   serializeMediaReview,
   sweepMediaReviews,
@@ -127,15 +131,51 @@ router.post("/media-reviews/:id/replace", requireAuth, async (req, res): Promise
   });
 });
 
+const LISTING_SCOPES = new Set(["listing_image", "listing_video", "boost_video"]);
+
+async function reviewContexts(rows: Array<typeof mediaReviewsTable.$inferSelect>) {
+  const listingIds = [...new Set(rows.filter((r) => LISTING_SCOPES.has(r.scope) && r.entityId).map((r) => r.entityId!))];
+  const ownerIds = [...new Set(rows.map((r) => r.ownerId))];
+  const listings = listingIds.length
+    ? await db.select({ id: listingsTable.id, title: listingsTable.title, country: listingsTable.country, city: listingsTable.city, location: listingsTable.location })
+      .from(listingsTable).where(inArray(listingsTable.id, listingIds))
+    : [];
+  const owners = ownerIds.length
+    ? await db.select({ id: usersTable.id, name: usersTable.name, avatar: usersTable.avatar, country: usersTable.country, location: usersTable.location })
+      .from(usersTable).where(inArray(usersTable.id, ownerIds))
+    : [];
+  const listingById = new Map(listings.map((l) => [l.id, l]));
+  const ownerById = new Map(owners.map((o) => [o.id, o]));
+  return new Map(rows.map((r) => {
+    const listing = LISTING_SCOPES.has(r.scope) && r.entityId ? listingById.get(r.entityId) : undefined;
+    const owner = ownerById.get(r.ownerId);
+    return [r.id, {
+      title: listing?.title ?? null,
+      ownerName: owner?.name ?? null,
+      ownerAvatar: owner?.avatar ?? null,
+      country: listing?.country ?? owner?.country ?? null,
+      city: listing?.city ?? null,
+      location: listing?.location ?? owner?.location ?? null,
+    }];
+  }));
+}
+
+async function reviewInScope(admin: any, row: typeof mediaReviewsTable.$inferSelect) {
+  if (getRole(admin) === "superadmin") return true;
+  const context = (await reviewContexts([row])).get(row.id)!;
+  return listingInAdminScope(admin, context);
+}
+
 /** Moderator queue: pending human review + open appeals. */
 router.get("/admin/media-reviews", requireModerator, async (req, res): Promise<void> => {
   const queue = typeof req.query.queue === "string" ? req.query.queue : "needs_review";
+  const scope = typeof req.query.scope === "string" && req.query.scope ? eq(mediaReviewsTable.scope, req.query.scope) : undefined;
   let rows;
   if (queue === "appeals") {
     rows = await db
       .select()
       .from(mediaReviewsTable)
-      .where(eq(mediaReviewsTable.appealStatus, "open"))
+      .where(and(eq(mediaReviewsTable.appealStatus, "open"), scope))
       .orderBy(desc(mediaReviewsTable.appealAt))
       .limit(200);
   } else if (queue === "rejected") {
@@ -145,6 +185,7 @@ router.get("/admin/media-reviews", requireModerator, async (req, res): Promise<v
       .where(and(
         eq(mediaReviewsTable.status, "rejected"),
         sql`${mediaReviewsTable.appealStatus} IN ('open', 'none')`,
+        scope,
       ))
       .orderBy(desc(mediaReviewsTable.updatedAt))
       .limit(200);
@@ -152,19 +193,34 @@ router.get("/admin/media-reviews", requireModerator, async (req, res): Promise<v
     rows = await db
       .select()
       .from(mediaReviewsTable)
-      .where(inArray(mediaReviewsTable.status, ["pending", "verifying"]))
+      .where(and(inArray(mediaReviewsTable.status, ["pending", "analyzing", "verifying"]), scope))
       .orderBy(desc(mediaReviewsTable.updatedAt))
       .limit(200);
   }
 
+  const contexts = await reviewContexts(rows);
+  const visible = getRole(req.user) === "superadmin"
+    ? rows
+    : rows.filter((r) => listingInAdminScope(req.user as any, contexts.get(r.id)!));
+
   res.json({
-    reviews: rows.map((r: typeof mediaReviewsTable.$inferSelect) => ({
+    reviews: visible.map((r: typeof mediaReviewsTable.$inferSelect) => {
+      const context = contexts.get(r.id)!;
+      const media = r.mediaType === "video" ? adminVideoMedia(r.assetUrl, req.userId!) : null;
+      return {
       ...serializeMediaReview(r, { includeEvidence: true }),
+      title: context.title,
+      ownerName: context.ownerName,
+      ownerAvatar: context.ownerAvatar,
+      country: context.country,
+      previewUrl: media?.videoUrl ?? r.assetUrl,
+      posterUrl: media ? media.posterUrl : r.assetUrl,
       appealNote: r.appealNote,
       appealAnalysis: r.appealAnalysisJson,
       analysis: r.analysisJson,
       ownerId: r.ownerId,
-    })),
+      };
+    }),
   });
 });
 
@@ -182,6 +238,10 @@ router.post("/admin/media-reviews/:id/decide", requireModerator, async (req, res
     res.status(404).json({ error: "Not found" });
     return;
   }
+  if (!(await reviewInScope(req.user, row))) {
+    res.status(403).json({ error: "This media is outside your administrative scope" });
+    return;
+  }
   if (row.appealStatus === "open") {
     res.status(400).json({ error: "Use the appeal decision endpoint for open appeals" });
     return;
@@ -196,6 +256,27 @@ router.post("/admin/media-reviews/:id/decide", requireModerator, async (req, res
     progressLabel: "verification",
   }).where(eq(mediaReviewsTable.id, id));
 
+  if (decision === "approved" && row.scope === "boost_video" && row.status !== "approved") {
+    await restoreBoostTimeAfterReview(row);
+  }
+  await db.insert(notificationsTable).values({
+    userId: row.ownerId,
+    actorId: req.userId!,
+    type: decision === "approved" ? "media_approved" : "media_rejected",
+    referenceId: row.id,
+    message: (reason || (decision === "approved" ? "Your media was approved." : "Your media was rejected.")).slice(0, 280),
+  }).catch(() => {});
+  await logAdminAction(req, {
+    actionType: `media_review_${decision}`,
+    actionCategory: "moderation",
+    description: `${decision === "approved" ? "Approved" : "Rejected"} ${row.scope} media review #${row.id}`,
+    targetType: "media_review",
+    targetId: row.id,
+    targetName: row.scope,
+    riskLevel: "medium",
+    metadata: { reason: reason || null, previous: row.status },
+  }).catch(() => undefined);
+
   res.json({ ok: true });
 });
 
@@ -206,6 +287,11 @@ router.post("/admin/media-reviews/:id/appeal-decision", requireModerator, async 
   const reason = typeof req.body?.reason === "string" ? req.body.reason : "";
   if (!Number.isInteger(id) || id <= 0) {
     res.status(400).json({ error: "Invalid id" });
+    return;
+  }
+  const [row] = await db.select().from(mediaReviewsTable).where(eq(mediaReviewsTable.id, id)).limit(1);
+  if (row && !(await reviewInScope(req.user, row))) {
+    res.status(403).json({ error: "This media is outside your administrative scope" });
     return;
   }
   const result = await moderatorDecideAppeal({

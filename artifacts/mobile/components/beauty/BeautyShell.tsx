@@ -5,6 +5,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLanguage } from "@/context/LanguageContext";
 import { beautyTheme as T } from "@/lib/beautyTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 /** Five mobile destinations — Accueil · Explorer · Rendez-vous · Messages · Profil */
 const TABS = [
@@ -32,6 +33,7 @@ export function BeautyShell({
   /** Hide bottom tab bar (e.g. multi-step onboarding wizard). */
   hideTabs?: boolean;
 }) {
+  const tr = useScreenText();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const pathname = usePathname();
@@ -60,7 +62,7 @@ export function BeautyShell({
       <View style={[styles.header, compactHeader && styles.headerCompact]}>
         <View style={styles.brandRow}>
           {!atHome ? (
-            <Pressable
+            <Pressable accessibilityLabel={tr("Back")}
               onPress={() => router.push("/beauty" as any)}
               style={styles.backBtn}
               accessibilityRole="button"

@@ -12,6 +12,7 @@ import {
 import { AppHeader } from "@/components/shell/AppHeader";
 import { useAuth } from "@/context/AuthContext";
 import { getApiBase } from "@/lib/api";
+import { useScreenText } from "@/hooks/useScreenText";
 
 type CommissionRow = {
   id: number;
@@ -29,6 +30,7 @@ type SignupRow = {
 };
 
 export default function ReferralHistoryScreen() {
+  const tr = useScreenText();
   const router = useRouter();
   const { token, isLoading: authLoading } = useAuth();
   const [commissions, setCommissions] = useState<CommissionRow[]>([]);
@@ -52,7 +54,7 @@ export default function ReferralHistoryScreen() {
         setSignups(Array.isArray(body.signups) ? body.signups : []);
         setError(null);
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Failed to load");
+        setError(e instanceof Error ? e.message : tr("Failed to load"));
       } finally {
         setLoading(false);
         setRefreshing(false);
@@ -73,14 +75,14 @@ export default function ReferralHistoryScreen() {
 
   return (
     <View style={styles.root}>
-      <AppHeader title="Referral history" showBack showBrand={false} showCart={false} />
+      <AppHeader title={tr("Referral history")} showBack showBrand={false} showCart={false} />
       {loading ? (
         <ActivityIndicator color="#146744" style={{ marginTop: 40 }} />
       ) : error ? (
         <View style={styles.center}>
           <Text style={styles.err}>{error}</Text>
           <Pressable onPress={() => void load()} style={styles.retry}>
-            <Text style={styles.retryText}>Retry</Text>
+            <Text style={styles.retryText}>{tr("Retry")}</Text>
           </Pressable>
         </View>
       ) : (
@@ -95,9 +97,9 @@ export default function ReferralHistoryScreen() {
           }
           testID="referral-history"
         >
-          <Text style={styles.h}>Commissions</Text>
+          <Text style={styles.h}>{tr("Commissions")}</Text>
           {commissions.length === 0 ? (
-            <Text style={styles.muted}>No commissions yet</Text>
+            <Text style={styles.muted}>{tr("No commissions yet")}</Text>
           ) : (
             commissions.map((c) => (
               <View key={c.id} style={styles.card}>
@@ -110,9 +112,9 @@ export default function ReferralHistoryScreen() {
               </View>
             ))
           )}
-          <Text style={[styles.h, { marginTop: 12 }]}>Signups</Text>
+          <Text style={[styles.h, { marginTop: 12 }]}>{tr("Signups")}</Text>
           {signups.length === 0 ? (
-            <Text style={styles.muted}>No referrals yet</Text>
+            <Text style={styles.muted}>{tr("No referrals yet")}</Text>
           ) : (
             signups.map((s) => (
               <View key={s.id} style={styles.card}>

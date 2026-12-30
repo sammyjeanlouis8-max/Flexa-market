@@ -7,8 +7,10 @@ import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { fetchWholesaleProductsPage, type WholesaleProduct } from "@/lib/wholesaleApi";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function CityProductsScreen() {
+  const tr = useScreenText();
   const { city } = useLocalSearchParams<{ city: string }>();
   const cityName = decodeURIComponent(String(city || ""));
   const { token, user } = useAuth();
@@ -25,7 +27,7 @@ export default function CityProductsScreen() {
 
   const load = useCallback(async (nextOffset = 0, append = false) => {
     if (!country) {
-      setError("Your account country is required.");
+      setError(tr("Your account country is required."));
       setLoading(false);
       return;
     }
@@ -41,7 +43,7 @@ export default function CityProductsScreen() {
       setHasMore(page.pagination.hasMore);
       setOffset(nextOffset + page.products.length);
     } catch (e: any) {
-      setError(e?.message || "Failed to load city products");
+      setError(e?.message || tr("Could not load. Try again."));
       if (!append) setProducts([]);
     } finally {
       setLoading(false);

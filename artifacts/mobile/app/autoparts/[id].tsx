@@ -26,8 +26,10 @@ import {
 } from "@/lib/autopartsApi";
 import { autopartsTheme as T } from "@/lib/autopartsTheme";
 import { blockUser, reportContent } from "@/lib/engagementApi";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function AutopartsStoreDetailScreen() {
+  const tr = useScreenText();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { t } = useLanguage();
   const { token, user } = useAuth();
@@ -55,7 +57,7 @@ export default function AutopartsStoreDetailScreen() {
       })
       .catch((e) => {
         if (cancelled) return;
-        setError(e?.message || "Error");
+        setError(e?.message || tr("Error"));
         setStore(null);
       })
       .finally(() => { if (!cancelled) setLoading(false); });
@@ -147,7 +149,7 @@ export default function AutopartsStoreDetailScreen() {
                     .catch((e: unknown) =>
                       Alert.alert(
                         t("autoparts_chatFailed") || "Could not start chat",
-                        e instanceof Error ? e.message : "Try again",
+                        e instanceof Error ? e.message : tr("Try again"),
                       ),
                     );
                 }}
@@ -212,7 +214,7 @@ export default function AutopartsStoreDetailScreen() {
                             .catch((e: unknown) =>
                               Alert.alert(
                                 t("autoparts_reportFailed") || "Report failed",
-                                e instanceof Error ? e.message : "Try again",
+                                e instanceof Error ? e.message : tr("Try again"),
                               ),
                             ),
                       },
@@ -250,7 +252,7 @@ export default function AutopartsStoreDetailScreen() {
                             .catch((e: unknown) =>
                               Alert.alert(
                                 t("autoparts_blockFailed") || "Block failed",
-                                e instanceof Error ? e.message : "Try again",
+                                e instanceof Error ? e.message : tr("Try again"),
                               ),
                             ),
                       },

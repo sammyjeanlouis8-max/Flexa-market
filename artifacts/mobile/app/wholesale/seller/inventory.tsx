@@ -20,8 +20,11 @@ import {
   type WholesaleWarehouse,
 } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
+import { RetryError } from "@/components/RetryError";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function WholesaleInventoryScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token } = useAuth();
   const [rows, setRows] = useState<WholesaleInventoryRow[]>([]);
@@ -46,7 +49,7 @@ export default function WholesaleInventoryScreen() {
       for (const r of data.inventory) next[r.id] = String(r.stockQuantity);
       setEdits(next);
     } catch (e: any) {
-      setError(e?.message || "Failed to load inventory");
+      setError(e?.message || tr("Could not load. Try again."));
     } finally {
       setLoading(false);
     }
@@ -63,10 +66,10 @@ export default function WholesaleInventoryScreen() {
     const qty = Math.max(0, Math.floor(Number(edits[row.id]) || 0));
     try {
       await patchInventoryStock(row.id, qty, { token });
-      Alert.alert("Saved", `Stock updated to ${qty}`);
+      Alert.alert(tr("Saved"), tr("Stock updated to {0}", qty));
       await load();
     } catch (e: any) {
-      Alert.alert("Error", e?.message || "Could not update stock");
+      Alert.alert(tr("Error"), e?.message || tr("Could not update stock"));
     }
   };
 
@@ -79,7 +82,7 @@ export default function WholesaleInventoryScreen() {
               style={[styles.chip, filterWh == null && styles.chipOn]}
               onPress={() => setFilterWh(null)}
             >
-              <Text style={[styles.chipText, filterWh == null && styles.chipTextOn]}>All</Text>
+              <Text style={[styles.chipText, filterWh == null && styles.chipTextOn]}>{tr("All")}</Text>
             </Pressable>
             {warehouses.map((w) => (
               <Pressable testID="auto-inventory-cb0014be"
@@ -98,9 +101,9 @@ export default function WholesaleInventoryScreen() {
         {loading ? (
           <ActivityIndicator color={T.accent} />
         ) : error ? (
-          <Text style={styles.error}>{error}</Text>
+          <RetryError message={error} onRetry={() => load()} />
         ) : rows.length === 0 ? (
-          <Text style={styles.empty}>No inventory yet — publish a product to a verified warehouse.</Text>
+          <Text style={styles.empty}>{tr("No inventory yet — publish a product to a verified warehouse.")}</Text>
         ) : (
           <View style={styles.list}>
             {rows.map((r) => (
@@ -117,7 +120,7 @@ export default function WholesaleInventoryScreen() {
                     style={styles.input}
                   />
                   <Pressable testID="auto-inventory-c29ee686" style={styles.save} onPress={() => void save(r)}>
-                    <Text style={styles.saveText}>Update</Text>
+                    <Text style={styles.saveText}>{tr("Update")}</Text>
                   </Pressable>
                 </View>
               </View>

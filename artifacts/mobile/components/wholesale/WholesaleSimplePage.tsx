@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 import { WholesaleGate } from "./WholesaleGate";
 import { WholesaleShell } from "./WholesaleShell";
+import { useScreenText } from "@/hooks/useScreenText";
 
 type Item = { title: string; meta: string; href?: string; badge?: string };
 
@@ -22,6 +23,7 @@ export function WholesaleSimplePage({
   stats?: { label: string; value: string | number }[];
   empty?: string;
 }) {
+  const tr = useScreenText();
   const router = useRouter();
   return (
     <WholesaleGate>
@@ -39,9 +41,9 @@ export function WholesaleSimplePage({
         {items.length === 0 ? (
           <View style={styles.empty}>
             <Feather name="home" size={28} color={T.accent} />
-            <Text style={styles.emptyTitle}>{empty || "Nothing here yet"}</Text>
+            <Text style={styles.emptyTitle}>{empty || tr("Nothing here yet")}</Text>
             <Text style={styles.emptyBody}>
-              Flexa Wholesale is chat-only — negotiate depot pickup with sellers. No Buy Now or cart.
+              {tr("Flexa Wholesale is chat-only — negotiate depot pickup with sellers. No Buy Now or cart.")}
             </Text>
           </View>
         ) : (

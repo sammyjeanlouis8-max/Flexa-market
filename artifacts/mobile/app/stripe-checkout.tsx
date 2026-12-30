@@ -36,10 +36,12 @@ import {
   fetchMarketCheckoutQuote,
   type MarketCheckoutQuote,
 } from "@/lib/stripeCheckoutApi";
+import { useScreenText } from "@/hooks/useScreenText";
 
 type DeliveryStatus = "idle" | "loading" | "ready" | "error";
 
 export default function StripeCheckoutScreen() {
+  const tr = useScreenText();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const {
@@ -127,11 +129,11 @@ export default function StripeCheckoutScreen() {
     setListing(null);
     setConfirmedQuote(null);
     if (offerId !== undefined && (!Number.isSafeInteger(offerId) || offerId <= 0 || quantity !== 1)) {
-      setLoadError("Invalid offer");
+      setLoadError(tr("Invalid offer"));
       return;
     }
     if (!listingId || !Number.isFinite(listingId)) {
-      setLoadError("Missing listing");
+      setLoadError(tr("Missing listing"));
       return;
     }
     if (!validQuantity) {
@@ -161,7 +163,7 @@ export default function StripeCheckoutScreen() {
         setLoadError(null);
       } catch (e) {
         if (!cancelled) {
-          setLoadError(e instanceof Error ? e.message : "Listing not found");
+          setLoadError(e instanceof Error ? e.message : tr("Listing not found"));
         }
       }
     })();
@@ -457,7 +459,7 @@ export default function StripeCheckoutScreen() {
         <ActivityIndicator color={colors.flexaGreen} style={{ marginTop: 40 }} />
       ) : loadError || !listing ? (
         <View style={styles.centered}>
-          <Text style={styles.error}>{loadError ?? "Listing not found"}</Text>
+          <Text style={styles.error}>{loadError ?? tr("Listing not found")}</Text>
         </View>
       ) : (
         <ScrollView
@@ -572,10 +574,10 @@ export default function StripeCheckoutScreen() {
           <View style={styles.sectionCard}>
             <SectionHeader icon="navigation" title={tx("market_deliveryMethod", "Delivery method")} />
             {deliveryMethod==="self_delivery" && <>
-              <Field label="Nimewo pòt oswa apatman" value={unit} onChangeText={v=>setUnit(v.slice(0,40))}/>
-              <Field label="Etaj, aksè oswa enstriksyon" value={instructions} onChangeText={v=>setInstructions(v.slice(0,320))}/>
-              <Pressable accessibilityRole="checkbox" accessibilityState={{checked:doorstep}} onPress={()=>setDoorstep(v=>!v)} style={{paddingVertical:14}}><Text style={{color:"#126848",fontWeight:"700"}}>{doorstep?"✓ ":"○ "}Mwen otorize depo devan pòt mwen.</Text></Pressable>
-              {!doorstep&&<Text>Resevwa pakè a an men avèk kòd ou.</Text>}
+              <Field label={tr("Nimewo pòt oswa apatman")} value={unit} onChangeText={v=>setUnit(v.slice(0,40))}/>
+              <Field label={tr("Etaj, aksè oswa enstriksyon")} value={instructions} onChangeText={v=>setInstructions(v.slice(0,320))}/>
+              <Pressable accessibilityRole="checkbox" accessibilityState={{checked:doorstep}} onPress={()=>setDoorstep(v=>!v)} style={{paddingVertical:14}}><Text style={{color:"#126848",fontWeight:"700"}}>{doorstep?"✓ ":"○ "}{tr("Mwen otorize depo devan pòt mwen.")}</Text></Pressable>
+              {!doorstep&&<Text>{tr("Resevwa pakè a an men avèk kòd ou.")}</Text>}
             </>}
             <View style={styles.methods}>
               {([...optionsFor(listing),["pickup",tx("market_pickup","Pickup")]] as [string,string][]).map(([key, label]) => (

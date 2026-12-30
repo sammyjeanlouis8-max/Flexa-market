@@ -27,6 +27,7 @@ import {
 } from "@/lib/checkoutApi";
 import { cartTotalsByCurrency, formatCompactAmount } from "@/lib/flexaCurrency";
 import { fillI18n } from "@/lib/i18nLabel";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const QTY_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 20, 25, 30];
 const FOREST = "#146C43";
@@ -52,6 +53,7 @@ function formatMoney(amount: number, currency: string | null) {
 }
 
 export default function CartScreen() {
+  const tr = useScreenText();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { user, token, isLoading: authLoading } = useAuth();
@@ -165,7 +167,7 @@ export default function CartScreen() {
     const dominican = isDominicanListingCountry(item.country);
     return (
       <View style={[styles.row, dominican && styles.rowWarn]}>
-        <Pressable testID="auto-cart-3d6ee53d"
+        <Pressable accessibilityLabel={tr("Select")} testID="auto-cart-3d6ee53d"
           onPress={() => toggleSelect(item.listingId)}
           style={styles.check}
           accessibilityRole="checkbox"
@@ -177,7 +179,7 @@ export default function CartScreen() {
             color={checked ? FOREST : "#94A3B8"}
           />
         </Pressable>
-        <Pressable testID="auto-cart-409fc972"
+        <Pressable accessibilityRole="button" accessibilityLabel={tr("Add photo")} testID="auto-cart-409fc972"
           style={styles.thumbWrap}
           onPress={() => router.push(`/listing/${item.listingId}`)}
         >
@@ -362,7 +364,7 @@ export default function CartScreen() {
 
       {qtyPickerFor != null ? (
         <View style={styles.sheetBackdrop}>
-          <Pressable testID="auto-cart-9342b66a"
+          <Pressable accessibilityRole="button" accessibilityLabel={tr("Close")} testID="auto-cart-9342b66a"
             style={StyleSheet.absoluteFill}
             onPress={() => setQtyPickerFor(null)}
           />

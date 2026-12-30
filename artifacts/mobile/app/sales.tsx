@@ -20,6 +20,7 @@ import { AppHeader } from "@/components/shell/AppHeader";
 import { useAuth } from "@/context/AuthContext";
 import { formatMoney } from "@/lib/orderUi";
 import { fetchSalesDashboard, type SalesDashboard } from "@/lib/salesApi";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const FOREST = "#146C43";
 const FOREST_DARK = "#0F5434";
@@ -36,6 +37,7 @@ const PERIOD_LABELS: Record<Period, string> = {
 };
 
 export default function SalesScreen() {
+  const tr = useScreenText();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { token, isLoading: authLoading } = useAuth();
@@ -56,7 +58,7 @@ export default function SalesScreen() {
         setData(dash);
         setError(null);
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Could not load sales");
+        setError(e instanceof Error ? e.message : tr("Could not load sales"));
       } finally {
         setRefreshing(false);
       }
@@ -81,7 +83,7 @@ export default function SalesScreen() {
 
   return (
     <View style={styles.root}>
-      <AppHeader title="Sales" showBrand={false} showBack showCart={false} />
+      <AppHeader title={tr("Sales")} showBrand={false} showBack showCart={false} />
       {!data && !error ? (
         <View style={styles.center}>
           <ActivityIndicator color={FOREST} />
@@ -103,10 +105,10 @@ export default function SalesScreen() {
             end={{ x: 1, y: 1 }}
             style={styles.heroGrad}
           >
-            <Text style={styles.heroEyebrow}>Seller revenue</Text>
+            <Text style={styles.heroEyebrow}>{tr("Seller revenue")}</Text>
             <Text style={styles.heroAmount}>{formatMoney(heroTotal, currency)}</Text>
             <Text style={styles.heroSub}>
-              {heroOrders} orders · {PERIOD_LABELS[period]} view
+              {tr("{0} orders · {1}", heroOrders, tr(PERIOD_LABELS[period]))}
             </Text>
           </LinearGradient>
 
@@ -120,7 +122,7 @@ export default function SalesScreen() {
                   onPress={() => setPeriod(p)}
                 >
                   <Text style={[styles.tabText, period === p && styles.tabTextOn]}>
-                    {PERIOD_LABELS[p]}
+                    {tr(PERIOD_LABELS[p])}
                   </Text>
                 </Pressable>
               ))}
@@ -135,28 +137,28 @@ export default function SalesScreen() {
 
             <View style={styles.grid}>
               <MoneyCard
-                title="Total"
+                title={tr("Total")}
                 icon="dollar-sign"
                 card={cards?.total}
                 currency={currency}
                 accent={FOREST}
               />
               <MoneyCard
-                title="Today"
+                title={tr("Today")}
                 icon="sun"
                 card={cards?.today}
                 currency={currency}
                 accent="#1D4ED8"
               />
               <MoneyCard
-                title="Week"
+                title={tr("Week")}
                 icon="calendar"
                 card={cards?.week}
                 currency={currency}
                 accent="#6D28D9"
               />
               <MoneyCard
-                title="Month"
+                title={tr("Month")}
                 icon="trending-up"
                 card={cards?.month}
                 currency={currency}
@@ -166,11 +168,11 @@ export default function SalesScreen() {
 
             <View style={styles.sectionHead}>
               <Feather name="award" size={16} color={FOREST_DARK} />
-              <Text style={styles.section}>Top products</Text>
+              <Text style={styles.section}>{tr("Top products")}</Text>
             </View>
             {(data?.topProducts || []).length === 0 ? (
               <View style={styles.emptyCard}>
-                <Text style={styles.empty}>No product sales in this period.</Text>
+                <Text style={styles.empty}>{tr("No product sales in this period.")}</Text>
               </View>
             ) : (
               (data?.topProducts || []).map((p) => (
@@ -192,7 +194,7 @@ export default function SalesScreen() {
                       {p.title}
                     </Text>
                     <Text style={styles.rowSub}>
-                      {p.units} sold · {formatMoney(p.revenue, currency)}
+                      {p.units} {tr("sold ·")} {formatMoney(p.revenue, currency)}
                     </Text>
                   </View>
                   <Feather name="chevron-right" size={18} color="#94A3B8" />
@@ -202,11 +204,11 @@ export default function SalesScreen() {
 
             <View style={styles.sectionHead}>
               <Feather name="shopping-bag" size={16} color={FOREST_DARK} />
-              <Text style={styles.section}>Recent sales</Text>
+              <Text style={styles.section}>{tr("Recent sales")}</Text>
             </View>
             {(data?.recentSales || []).length === 0 ? (
               <View style={styles.emptyCard}>
-                <Text style={styles.empty}>No recent sales.</Text>
+                <Text style={styles.empty}>{tr("No recent sales.")}</Text>
               </View>
             ) : (
               (data?.recentSales || []).slice(0, 20).map((s) => (
@@ -225,10 +227,10 @@ export default function SalesScreen() {
                   )}
                   <View style={{ flex: 1 }}>
                     <Text style={styles.rowTitle} numberOfLines={1}>
-                      {s.title || `Order #${s.id}`}
+                      {s.title || tr("Order #{0}", s.id)}
                     </Text>
                     <Text style={styles.rowSub}>
-                      {s.buyerName || "Buyer"} · {s.orderStatus} ·{" "}
+                      {s.buyerName || tr("Buyer")} · {s.orderStatus} ·{" "}
                       {formatMoney(s.amount, s.currency || currency)}
                     </Text>
                   </View>

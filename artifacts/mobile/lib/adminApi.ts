@@ -1,4 +1,5 @@
 /** Admin Control Center — stats + moderation/reports for native hub. */
+import { resolveMediaUrl } from "./mediaUrl";
 import { getApiBase } from "./api";
 
 type AuthOpts = { token: string; signal?: AbortSignal };
@@ -221,7 +222,7 @@ export async function fetchModerationQueue(
     title: String(r.title ?? ""),
     description: r.description ?? null,
     price: r.price != null ? Number(r.price) : null,
-    thumbnail: Array.isArray(r.images) && r.images[0] ? String(r.images[0]) : r.thumbnail ?? null,
+    thumbnail: resolveMediaUrl(Array.isArray(r.images) && r.images[0] ? String(r.images[0]) : r.thumbnail) ?? null,
     moderationStatus: String(r.moderationStatus ?? "pending"),
     moderationReason: r.moderationReason ?? null,
     moderationRiskLevel: r.moderationRiskLevel ?? null,

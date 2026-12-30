@@ -33,6 +33,8 @@ For any authorized rollout, restrict anonymous origin reads only for verified Mu
 
 ## Reactivation and rollback
 
+While suspended, startup does not execute the legacy historical purchase-to-earnings backfill or activate pending tracks. Schema creation and existing authorized Stripe settlements remain unchanged. Before any future Music reactivation, separately reconcile historical earnings and review the legacy `music_earnings.milestone` integer schema versus the purchase marker; do not run a financial backfill or change stored amounts as part of a non-Music release.
+
 For reactivation, verify rights, monetization switches and outstanding artist balances first. Restore any separately restricted Music-only delivery rules as appropriate. Set `FLEXA_MUSIC_ENABLED=true` on all API and worker processes and restart them. Verify stream, upload, playback controls and moderation before announcing availability. Other commerce switches remain independent.
 
 To cancel a reactivation, set the flag to false and restart workers. To roll back the code itself, revert the suspension commit in a separate reviewed PR. Previous versions ignore the flag and may reopen Music. Maintain a separate Music-only access restriction if rollback must preserve suspension. No data migration or recovery is required.

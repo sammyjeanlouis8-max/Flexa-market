@@ -25,8 +25,10 @@ import {
 } from "@/lib/autopartsApi";
 import { presentAutopartsPayment } from "@/lib/autopartsStripePay";
 import { autopartsTheme as T } from "@/lib/autopartsTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function AutopartsOrderDetailScreen() {
+  const tr = useScreenText();
   const { id, pay, from } = useLocalSearchParams<{ id: string; pay?: string; from?: string }>();
   const { t } = useLanguage();
   const { token, user } = useAuth();
@@ -73,14 +75,14 @@ export default function AutopartsOrderDetailScreen() {
               }
             }
           } catch (e: any) {
-            if (!cancelled) setError(e?.message || "Pay failed");
+            if (!cancelled) setError(e?.message || tr("Pay failed"));
           }
         }
       })
       .catch((e: any) => {
         if (!cancelled) {
           setOrder(null);
-          setError(e?.message || "Error");
+          setError(e?.message || tr("Error"));
         }
       })
       .finally(() => {
@@ -114,7 +116,7 @@ export default function AutopartsOrderDetailScreen() {
         setError(result.message);
       }
     } catch (e: any) {
-      setError(e?.message || "Pay failed");
+      setError(e?.message || tr("Pay failed"));
     } finally {
       setBusy(false);
     }
@@ -137,7 +139,7 @@ export default function AutopartsOrderDetailScreen() {
         await shipAutopartsOrder(order.id, { carrier: c, trackingNumber: tn }, { token });
         await reload();
       } catch (e: any) {
-        setError(e?.message || "Ship failed");
+        setError(e?.message || tr("Ship failed"));
       } finally {
         setBusy(false);
       }
@@ -148,7 +150,7 @@ export default function AutopartsOrderDetailScreen() {
       await shipAutopartsOrder(order.id, {}, { token });
       await reload();
     } catch (e: any) {
-      setError(e?.message || "Ship failed");
+      setError(e?.message || tr("Ship failed"));
     } finally {
       setBusy(false);
     }
@@ -161,7 +163,7 @@ export default function AutopartsOrderDetailScreen() {
       await confirmAutopartsOrderDelivered(order.id, { token });
       await reload();
     } catch (e: any) {
-      setError(e?.message || "Confirm failed");
+      setError(e?.message || tr("Confirm failed"));
     } finally {
       setBusy(false);
     }
@@ -179,7 +181,7 @@ export default function AutopartsOrderDetailScreen() {
       Alert.alert(t("autoparts_reviewSubmitted") || "Thanks for your review");
       await reload();
     } catch (e: any) {
-      setError(e?.message || "Review failed");
+      setError(e?.message || tr("Review failed"));
     } finally {
       setBusy(false);
     }
@@ -217,7 +219,7 @@ export default function AutopartsOrderDetailScreen() {
             {order.carrier}: {order.trackingNumber}
           </Text>
         ) : null}
-        {order.deliveryId ? <Text style={styles.meta}>Livrezon #{order.deliveryId}</Text> : null}
+        {order.deliveryId ? <Text style={styles.meta}>{tr("Livrezon #")}{order.deliveryId}</Text> : null}
       </View>
       {error ? <Text style={styles.err}>{error}</Text> : null}
 

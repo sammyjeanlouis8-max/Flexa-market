@@ -18,6 +18,7 @@ import { ServicesFeedCard } from "@/components/services/ServicesFeedCard";
 import { ServicesShell } from "@/components/services/ServicesShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { useScreenText } from "@/hooks/useScreenText";
 import { networkErrorLabel } from "@/lib/i18nLabel";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import {
@@ -55,6 +56,7 @@ type FeedItem =
 
 export default function ServicesHubScreen() {
   const { t } = useLanguage();
+  const tr = useScreenText();
   const { token, user } = useAuth();
   const { country: shoppingCountry } = useMarketplace();
   const router = useRouter();
@@ -259,6 +261,18 @@ export default function ServicesHubScreen() {
           <Text style={styles.ctaExploreText}>{t("services_discover") || "Explorer"}</Text>
         </Pressable>
       </View>
+      {mode === "local" ? (
+        <View style={styles.ctaRow}>
+          <Pressable accessibilityRole="button" style={styles.ctaCreate} onPress={() => router.push("/services/favorites" as any)} testID="services-home-favorites">
+            <Feather name="heart" size={16} color={C.green} />
+            <Text style={styles.ctaCreateText}>{tr("Favorites")}</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" style={styles.ctaCreate} onPress={() => router.push("/services/categories" as any)} testID="services-home-categories">
+            <Feather name="grid" size={16} color={C.green} />
+            <Text style={styles.ctaCreateText}>{tr("Categories")}</Text>
+          </Pressable>
+        </View>
+      ) : null}
 
       <View style={styles.searchRow}>
         <Feather name="search" size={18} color={C.muted} style={{ marginLeft: 12 }} />

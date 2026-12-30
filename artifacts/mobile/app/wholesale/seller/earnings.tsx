@@ -7,9 +7,11 @@ import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { fetchSellerEarnings, formatMoney } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 /** Paid-order revenue only — never invent chat GMV. */
 export default function SellerEarningsScreen() {
+  const tr = useScreenText();
   const router = useRouter();
   const { token } = useAuth();
   const { t } = useLanguage();
@@ -24,7 +26,7 @@ export default function SellerEarningsScreen() {
       setData(await fetchSellerEarnings({ token }));
       setError(null);
     } catch (e: any) {
-      setError(e?.message || "Failed");
+      setError(e?.message || tr("Failed"));
     } finally {
       setLoading(false);
     }
@@ -53,7 +55,7 @@ export default function SellerEarningsScreen() {
               style={styles.row}
               onPress={() => router.push("/wholesale/orders")}
             >
-              <Text style={styles.title}>Open orders</Text>
+              <Text style={styles.title}>{tr("Open orders")}</Text>
             </Pressable>
           </View>
         ) : (

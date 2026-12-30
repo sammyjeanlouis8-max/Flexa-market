@@ -1,11 +1,13 @@
 import { Link, Redirect, Stack, usePathname } from "expo-router";
 import { StyleSheet, Text, View } from "react-native";
+import { useScreenText } from "@/hooks/useScreenText";
 
 /**
  * Unknown routes. Legacy Wallet / FM Card / BNPL deep links never render wallet UI —
  * they bounce to Orders. Wallet route files were removed from the native app.
  */
 export default function NotFoundScreen() {
+  const tr = useScreenText();
   const pathname = usePathname() || "";
   const path = pathname.split("?")[0] || "";
   if (
@@ -32,11 +34,11 @@ export default function NotFoundScreen() {
 
   return (
     <>
-      <Stack.Screen options={{ title: "Oops!" }} />
+      <Stack.Screen options={{ title: tr("Oops!") }} />
       <View style={styles.container}>
-        <Text style={styles.title}>This screen doesn&apos;t exist.</Text>
+        <Text style={styles.title}>{tr("This screen doesn’t exist.")}</Text>
         <Link href="/" style={styles.link}>
-          <Text style={styles.linkText}>Go to home screen!</Text>
+          <Text style={styles.linkText}>{tr("Go to home screen!")}</Text>
         </Link>
       </View>
     </>

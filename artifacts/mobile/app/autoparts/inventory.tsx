@@ -26,8 +26,10 @@ import {
   type AutopartsListing,
 } from "@/lib/autopartsApi";
 import { autopartsTheme as T } from "@/lib/autopartsTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function AutopartsInventoryScreen() {
+  const tr = useScreenText();
   const { t, tx } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
@@ -57,7 +59,7 @@ export default function AutopartsInventoryScreen() {
       void load()
         .catch((e: Error) => {
           setRows([]);
-          setError(e?.message || "Error");
+          setError(e?.message || tr("Error"));
         })
         .finally(() => setLoading(false));
     }, [load]),
@@ -80,7 +82,7 @@ export default function AutopartsInventoryScreen() {
         );
       }
     } catch (e: any) {
-      setError(e?.message || "Action failed");
+      setError(e?.message || tr("Action failed"));
     } finally {
       setBusyId(null);
     }
@@ -169,7 +171,7 @@ export default function AutopartsInventoryScreen() {
                       style={styles.input}
                       value={editPrice}
                       onChangeText={setEditPrice}
-                      placeholder="Price"
+                      placeholder={tr("Price")}
                       placeholderTextColor={T.muted}
                       keyboardType="decimal-pad"
                     />
@@ -177,7 +179,7 @@ export default function AutopartsInventoryScreen() {
                       style={styles.input}
                       value={editStock}
                       onChangeText={setEditStock}
-                      placeholder="Stock qty"
+                      placeholder={tr("Stock qty")}
                       placeholderTextColor={T.muted}
                       keyboardType="number-pad"
                     />
@@ -185,15 +187,15 @@ export default function AutopartsInventoryScreen() {
                       style={styles.input}
                       value={editFitment}
                       onChangeText={setEditFitment}
-                      placeholder="Vehicle compatibility (make/model/year)"
+                      placeholder={tr("Vehicle compatibility (make/model/year)")}
                       placeholderTextColor={T.muted}
                     />
                     <OwnerManageBar
                       busy={busyId === item.id}
                       accent={T.accent}
                       actions={[
-                        { key: "edit", label: "Save", onPress: () => void saveEdit(item) },
-                        { key: "unpublish", label: "Cancel", onPress: () => setEditingId(null) },
+                        { key: "edit", label: tr("Save"), onPress: () => void saveEdit(item) },
+                        { key: "unpublish", label: tr("Cancel"), onPress: () => setEditingId(null) },
                       ]}
                     />
                   </View>

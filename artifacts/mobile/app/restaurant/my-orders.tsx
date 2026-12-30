@@ -25,6 +25,7 @@ import {
   type Order,
 } from "@/lib/restaurantApi";
 import { restaurantTheme as T } from "@/lib/restaurantTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const FOREST = "#146C43";
 const FOREST_DARK = "#0F5434";
@@ -43,6 +44,7 @@ const ACTIVE = new Set([
 ]);
 
 export default function RestaurantMyOrdersScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
@@ -85,7 +87,7 @@ export default function RestaurantMyOrdersScreen() {
       const updated = await patchOrderStatus(orderId, "canceled", { token: token! });
       setOrders((prev) => prev.map((o) => (o.id === orderId ? updated : o)));
     } catch (e: any) {
-      setError(e?.message || "Cancel failed");
+      setError(e?.message || tr("Cancel failed"));
     }
   }
 
@@ -97,7 +99,7 @@ export default function RestaurantMyOrdersScreen() {
       await rateRestaurant(order.restaurantId, { orderId: order.id, stars }, { token });
       setRatedIds((prev) => ({ ...prev, [order.id]: stars }));
     } catch (e: any) {
-      setError(e?.message || "Rating failed");
+      setError(e?.message || tr("Rating failed"));
     } finally {
       setRatingBusy(null);
     }

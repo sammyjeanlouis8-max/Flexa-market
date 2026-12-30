@@ -30,6 +30,7 @@ import {
 } from "@/lib/beautyApi";
 import { isHttpsImageUrl } from "@/lib/nativePhotoPicker";
 import { beautyTheme as T } from "@/lib/beautyTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const FOREST = "#146C43";
 const FOREST_DARK = "#0F5434";
@@ -37,6 +38,7 @@ const MINT = "#ECFDF5";
 const ORANGE = "#F97316";
 
 export default function BeautyCenterServicesScreen() {
+  const tr = useScreenText();
   const { t, tx } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
@@ -373,7 +375,7 @@ export default function BeautyCenterServicesScreen() {
                   <View style={{ flex: 1 }}>
                     <Text style={styles.title}>{svc.name}</Text>
                     <Text style={styles.muted}>
-                      {formatBeautyMoney(svc.price, svc.currency)} · {svc.durationMinutes} min · {svc.status}
+                      {formatBeautyMoney(svc.price, svc.currency)} · {svc.durationMinutes} {tr("min ·")} {svc.status}
                       {!svc.imageUrl ? ` · ${t("restaurant_missingImage") || "missing image"}` : ""}
                     </Text>
                   </View>
@@ -392,7 +394,7 @@ export default function BeautyCenterServicesScreen() {
                     style={styles.input}
                     value={editDescription}
                     onChangeText={setEditDescription}
-                    placeholder="Description"
+                    placeholder={tr("Description")}
                     placeholderTextColor={T.muted}
                     multiline
                   />

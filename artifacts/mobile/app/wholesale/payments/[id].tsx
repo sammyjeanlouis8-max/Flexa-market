@@ -12,8 +12,11 @@ import {
 } from "@/lib/wholesaleApi";
 import { presentWholesalePayment } from "@/lib/wholesaleStripePay";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
+import { RetryError } from "@/components/RetryError";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function WholesalePaymentScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { id } = useLocalSearchParams<{ id: string }>();
   const paymentId = Number(id);
@@ -32,7 +35,7 @@ export default function WholesalePaymentScreen() {
       setPayment(await fetchWholesalePaymentRequest(paymentId, { token }));
       setError(null);
     } catch (e: any) {
-      setError(e?.message || "Failed to load");
+      setError(e?.message || tr("Failed to load"));
     } finally {
       setLoading(false);
     }
@@ -43,7 +46,7 @@ export default function WholesalePaymentScreen() {
   const onPay = async () => {
     if (!token || !payment || busy) return;
     if (!acceptTerms) {
-      Alert.alert("Terms required", "Accept Wholesale Terms before paying.");
+      Alert.alert(tr("Terms required"), tr("Accept Wholesale Terms before paying."));
       return;
     }
     setBusy(true);
@@ -55,7 +58,7 @@ export default function WholesalePaymentScreen() {
         { token },
       );
       if (!data.clientSecret) {
-        Alert.alert("Stripe unavailable", data.error || "No client secret returned");
+        Alert.alert(tr("Stripe unavailable"), data.error || tr("No client secret returned"));
         return;
       }
       const result = await presentWholesalePayment({
@@ -65,18 +68,18 @@ export default function WholesalePaymentScreen() {
         country: user?.country,
       });
       if (result.status === "completed" || result.status === "pending_verification") {
-        Alert.alert("Payment", result.status === "completed"
-          ? "Card confirmed. Waiting for webhook to mark order paid."
+        Alert.alert(tr("Payment"), result.status === "completed"
+          ? tr("Card confirmed. Waiting for webhook to mark order paid.")
           : result.message);
         await load();
         if (payment.orderId) router.push(`/wholesale/orders/${payment.orderId}`);
       } else if (result.status === "canceled") {
-        Alert.alert("Canceled", "Payment canceled");
+        Alert.alert(tr("Canceled"), tr("Payment canceled"));
       } else {
-        Alert.alert("Payment", result.message || "Payment failed");
+        Alert.alert(tr("Payment"), result.message || tr("Payment failed"));
       }
     } catch (e: any) {
-      Alert.alert("Payment", e?.message || "Checkout failed");
+      Alert.alert(tr("Payment"), e?.message || tr("Checkout failed"));
     } finally {
       setBusy(false);
     }
@@ -88,22 +91,22 @@ export default function WholesalePaymentScreen() {
         {loading ? (
           <ActivityIndicator color={T.accent} />
         ) : error ? (
-          <Text style={styles.error}>{error}</Text>
+          <RetryError message={error} onRetry={() => load()} />
         ) : !payment ? (
-          <Text style={styles.meta}>Not found</Text>
+          <Text style={styles.meta}>{tr("Not found")}</Text>
         ) : (
           <View style={styles.card}>
             <Text style={styles.title}>{payment.publicRef}</Text>
-            <Text style={styles.meta}>Quote {payment.quotationRef}</Text>
+            <Text style={styles.meta}>{tr("Quote")} {payment.quotationRef}</Text>
             <Text style={styles.price}>{formatMoney(payment.amount, payment.currency)}</Text>
-            <Text style={styles.meta}>Status: {payment.status}</Text>
-            <Text style={styles.meta}>FM Card and Wallet are unavailable in the app.</Text>
+            <Text style={styles.meta}>{tr("Status:")} {payment.status}</Text>
+            <Text style={styles.meta}>{tr("FM Card and Wallet are unavailable in the app.")}</Text>
             {payment.status === "pending" ? (
               <>
                 <View style={styles.termsRow}>
                   <Switch value={acceptTerms} onValueChange={setAcceptTerms} />
                   <Pressable onPress={() => router.push("/wholesale/terms")}>
-                    <Text style={styles.link}>Accept Wholesale Terms</Text>
+                    <Text style={styles.link}>{tr("Accept Wholesale Terms")}</Text>
                   </Pressable>
                 </View>
                 <Pressable
@@ -112,13 +115,13 @@ export default function WholesalePaymentScreen() {
                   disabled={busy}
                   onPress={() => void onPay()}
                 >
-                  {busy ? <ActivityIndicator color={T.white} /> : <Text style={styles.ctaText}>Pay Now (Stripe)</Text>}
+                  {busy ? <ActivityIndicator color={T.white} /> : <Text style={styles.ctaText}>{tr("Pay Now (Stripe)")}</Text>}
                 </Pressable>
               </>
             ) : null}
             {payment.orderId ? (
               <Pressable onPress={() => router.push(`/wholesale/orders/${payment.orderId}`)}>
-                <Text style={styles.link}>Open order</Text>
+                <Text style={styles.link}>{tr("Open order")}</Text>
               </Pressable>
             ) : null}
           </View>

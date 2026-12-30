@@ -29,8 +29,10 @@ import {
   type ServicesOffering,
 } from "@/lib/servicesApi";
 import { servicesTheme as T } from "@/lib/servicesTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 export default function ServicesBusinessProfileScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token, user } = useAuth();
   const router = useRouter();
@@ -127,7 +129,7 @@ export default function ServicesBusinessProfileScreen() {
               .catch((e: unknown) =>
                 Alert.alert(
                   t("services_reportFailed") || "Report failed",
-                  e instanceof Error ? e.message : "Try again",
+                  e instanceof Error ? e.message : tr("Try again"),
                 ),
               ),
         },
@@ -161,7 +163,7 @@ export default function ServicesBusinessProfileScreen() {
               .catch((e: unknown) =>
                 Alert.alert(
                   t("services_blockFailed") || "Block failed",
-                  e instanceof Error ? e.message : "Try again",
+                  e instanceof Error ? e.message : tr("Try again"),
                 ),
               ),
         },
@@ -196,7 +198,7 @@ export default function ServicesBusinessProfileScreen() {
         setShowIdvGate(true);
         return;
       }
-      Alert.alert("Message", e?.message || "Could not start conversation");
+      Alert.alert(tr("Message"), e?.message || tr("Could not start conversation"));
     } finally {
       setMessaging(false);
     }

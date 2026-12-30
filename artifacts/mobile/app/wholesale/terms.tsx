@@ -4,9 +4,11 @@ import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { useLanguage } from "@/context/LanguageContext";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 /** LEGAL REVIEW REQUIRED — draft operational terms, not counsel-approved escrow/Trade Assurance. */
 export default function WholesaleTermsScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   return (
     <WholesaleGate>
@@ -16,7 +18,7 @@ export default function WholesaleTermsScreen() {
       >
         <View style={styles.banner}>
           <Text style={styles.bannerText}>
-            Flagged for legal review. Flexa does not advertise escrow, guaranteed refunds, or Alibaba-style Trade Assurance unless that infrastructure is live.
+            {tr("Flagged for legal review. Flexa does not advertise escrow, guaranteed refunds, or Alibaba-style Trade Assurance unless that infrastructure is live.")}
           </Text>
         </View>
         {[

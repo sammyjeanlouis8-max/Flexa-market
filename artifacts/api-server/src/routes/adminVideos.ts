@@ -5,10 +5,11 @@
 
 import { Router } from "express";
 import { routeParam } from "../lib/routeParams";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNotNull, sql } from "drizzle-orm";
 import {
   db,
   listingsTable,
+  boostsTable,
   notificationsTable,
   categoriesTable,
   usersTable,
@@ -38,7 +39,11 @@ function assertVideoListingInScope(
 async function loadVideoListing(id: number) {
   const [listing] = await db.select().from(listingsTable).where(eq(listingsTable.id, id)).limit(1);
   if (!listing) return null;
-  if (!listing.boostVideoUrl) return null;
+  if (!listing.boostVideoUrl) {
+    const [campaign] = await db.select({ id: boostsTable.id }).from(boostsTable)
+      .where(and(eq(boostsTable.listingId, id), isNotNull(boostsTable.videoUrl))).limit(1);
+    if (!campaign) return null;
+  }
   return listing;
 }
 

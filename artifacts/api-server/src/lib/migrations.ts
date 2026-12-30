@@ -5,6 +5,7 @@ import { ensureTranslationIndex } from "./translationIndex";
 import { db } from "@workspace/db";
 import { sql } from "drizzle-orm";
 import { logger } from "./logger";
+import { musicEnabled } from "./musicFeature";
 import { CARD_CANCELLATION_MIGRATIONS } from "./cardCancellation";
 
 const REQUIRED_BOOST_VIDEO_MIGRATIONS: Array<{ name: string; sql: string }> = [
@@ -2504,35 +2505,6 @@ export async function runStartupMigrations(): Promise<void> {
   migrations.push({ name: "music_earnings.is_paid_out", sql: "ALTER TABLE music_earnings ADD COLUMN IF NOT EXISTS is_paid_out BOOLEAN NOT NULL DEFAULT FALSE" });
   migrations.push({ name: "music_earnings.paid_out_at", sql: "ALTER TABLE music_earnings ADD COLUMN IF NOT EXISTS paid_out_at TIMESTAMPTZ" });
 
-  // ── Backfill: every music_purchase that has no matching music_earnings row ──
-  // The original INSERT was crashing (is_paid_out column missing) so all early
-  // purchases have earnings entries missing.  We recreate them once, idempotent
-  // via the NOT EXISTS guard.
-  migrations.push({
-    name: "music_earnings.backfill_from_purchases",
-    sql: `
-      INSERT INTO music_earnings
-        (artist_id, track_id, amount_usd, impressions_credited, milestone, description, created_at)
-      SELECT
-        t.artist_user_id,
-        mp.track_id,
-        mp.artist_amount_usd,
-        0,
-        'purchase',
-        'Vann chante — 80% komisyon (rekiperasyon)',
-        mp.created_at
-      FROM music_purchases mp
-      JOIN music_tracks t ON t.id = mp.track_id
-      WHERE t.artist_user_id IS NOT NULL
-        AND NOT EXISTS (
-          SELECT 1 FROM music_earnings me
-          WHERE me.artist_id  = t.artist_user_id
-            AND me.track_id   = mp.track_id
-            AND me.milestone  = 'purchase'
-            AND ABS(EXTRACT(EPOCH FROM (me.created_at - mp.created_at))) < 600
-        )
-    `,
-  });
 
   // ── Clear sample/seed music tracks (one-time, guarded by a flag table) ──────
   migrations.push({
@@ -2650,6 +2622,37 @@ export async function runStartupMigrations(): Promise<void> {
   });
   migrations.push({ name: "music_purchases.user_idx",  sql: "CREATE INDEX IF NOT EXISTS music_purchases_user_idx  ON music_purchases(user_id)" });
   migrations.push({ name: "music_purchases.track_idx", sql: "CREATE INDEX IF NOT EXISTS music_purchases_track_idx ON music_purchases(track_id)" });
+
+  // Historical Music earnings repair must not write balances while Music is suspended.
+  // Keep the legacy query for separately reviewed future reactivation, after its tables exist.
+  if (musicEnabled()) {
+    migrations.push({
+      name: "music_earnings.backfill_from_purchases",
+      sql: `
+        INSERT INTO music_earnings
+          (artist_id, track_id, amount_usd, impressions_credited, milestone, description, created_at)
+        SELECT
+          t.artist_user_id,
+          mp.track_id,
+          mp.artist_amount_usd,
+          0,
+          'purchase',
+          'Vann chante — 80% komisyon (rekiperasyon)',
+          mp.created_at
+        FROM music_purchases mp
+        JOIN music_tracks t ON t.id = mp.track_id
+        WHERE t.artist_user_id IS NOT NULL
+          AND NOT EXISTS (
+            SELECT 1 FROM music_earnings me
+            WHERE me.artist_id  = t.artist_user_id
+              AND me.track_id   = mp.track_id
+              AND me.milestone  = 'purchase'
+              AND ABS(EXTRACT(EPOCH FROM (me.created_at - mp.created_at))) < 600
+          )
+      `,
+    });
+  }
+
   migrations.push({ name: "reviews.is_verified_purchase", sql: "ALTER TABLE reviews ADD COLUMN IF NOT EXISTS is_verified_purchase BOOLEAN NOT NULL DEFAULT FALSE" });
   migrations.push({ name: "deliveries.tracking_number", sql: "ALTER TABLE deliveries ADD COLUMN IF NOT EXISTS tracking_number TEXT" });
   // Seller pickup schedule — JSON array of {day:0-6, openTime:"HH:MM", closeTime:"HH:MM"}
@@ -2739,6 +2742,7 @@ export async function runStartupMigrations(): Promise<void> {
         ELSE 'allowed'
       END,
       lifecycle_status = CASE
+        WHEN lifecycle_status = 'draft' AND status = 'hidden' AND moderation_status = 'approved' THEN 'draft'
         WHEN status = 'sold' THEN 'sold'
         WHEN moderation_status = 'rejected' THEN 'rejected'
         WHEN moderation_status = 'pending' THEN 'pending_review'
@@ -2892,6 +2896,26 @@ export async function runStartupMigrations(): Promise<void> {
     sql: `CREATE UNIQUE INDEX IF NOT EXISTS notifications_shipment_dedupe_idx
       ON notifications(user_id, type, reference_id)
       WHERE type LIKE 'shipment_%' AND reference_id IS NOT NULL`,
+  });
+  migrations.push({
+    name: "seller_transfer_recoveries.create",
+    sql: `CREATE TABLE IF NOT EXISTS seller_transfer_recoveries (
+      recovery_key TEXT PRIMARY KEY,
+      transaction_id INTEGER NOT NULL REFERENCES transactions(id),
+      seller_id INTEGER NOT NULL REFERENCES users(id),
+      transfer_id TEXT NOT NULL, account_id TEXT NOT NULL,
+      original_cents INTEGER NOT NULL, target_cents INTEGER NOT NULL,
+      amount_cents INTEGER NOT NULL, recovered_cents INTEGER NOT NULL DEFAULT 0,
+      debt_cents INTEGER NOT NULL DEFAULT 0, reversal_id TEXT UNIQUE,
+      status TEXT NOT NULL DEFAULT 'pending', sources JSONB NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), completed_at TIMESTAMPTZ
+    );
+    ALTER TABLE seller_transfer_recoveries
+      ADD COLUMN IF NOT EXISTS insufficient_count INTEGER NOT NULL DEFAULT 0,
+      ADD COLUMN IF NOT EXISTS debt_recorded_at TIMESTAMPTZ,
+      ADD COLUMN IF NOT EXISTS retry_at TIMESTAMPTZ;
+    CREATE UNIQUE INDEX IF NOT EXISTS seller_recovery_target_idx ON seller_transfer_recoveries(transfer_id, target_cents);
+    CREATE INDEX IF NOT EXISTS seller_recovery_order_idx ON seller_transfer_recoveries(transaction_id);`,
   });
   migrations.push({
     name: "settlement_recovery_reservations.create",
@@ -3208,6 +3232,23 @@ export async function runStartupMigrations(): Promise<void> {
   migrations.push({
     name: "boosts.campaign_status_backfill_paid",
     sql: `UPDATE boosts SET campaign_status = 'active' WHERE payment_status = 'paid' AND (campaign_status IS NULL OR campaign_status = 'pending') AND expires_at > now()`,
+  });
+
+  // Video-only boost listings stay drafts until a campaign is actually paid.
+  migrations.push({
+    name: "listings.boost_draft_lifecycle_repair",
+    sql: `
+      UPDATE listings l SET lifecycle_status = 'published'
+      WHERE l.status = 'hidden' AND l.price = 0 AND l.moderation_status = 'approved'
+        AND l.lifecycle_status = 'draft'
+        AND EXISTS (SELECT 1 FROM boosts b WHERE b.listing_id = l.id AND b.payment_status IN ('paid', 'cancelled'));
+      UPDATE listings l SET lifecycle_status = 'draft'
+      WHERE l.status = 'hidden' AND l.price = 0 AND l.moderation_status = 'approved'
+        AND l.lifecycle_status = 'published' AND COALESCE(l.is_boosted, false) = false
+        AND l.boost_start_at IS NULL
+        AND EXISTS (SELECT 1 FROM boosts b WHERE b.listing_id = l.id)
+        AND NOT EXISTS (SELECT 1 FROM boosts b WHERE b.listing_id = l.id AND b.payment_status NOT IN ('draft', 'sandbox'));
+    `,
   });
 
   // ── Boost Analytics: granular events + daily impressions table ──
@@ -6426,11 +6467,13 @@ ALTER TABLE music_tracks
     }
   }
 
-  // One-time: activate all tracks that were uploaded before auto-approve was enabled
-  try {
-    await db.execute(sql.raw("UPDATE music_tracks SET is_active = TRUE WHERE is_active = FALSE"));
-    logger.info("Migration: activated all pending music tracks");
-  } catch { /* non-fatal */ }
+  // Legacy activation must respect the public Music suspension.
+  if (musicEnabled()) {
+    try {
+      await db.execute(sql.raw("UPDATE music_tracks SET is_active = TRUE WHERE is_active = FALSE"));
+      logger.info("Migration: activated all pending music tracks");
+    } catch { /* non-fatal */ }
+  }
 
   // Ongoing: backfill name-based referral codes (proper-case + 2 digits, e.g. "Samuel37").
   // Converts two old formats:

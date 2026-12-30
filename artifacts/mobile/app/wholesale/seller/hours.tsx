@@ -7,10 +7,12 @@ import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { fetchSellerProfile, patchSellerProfile } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
 
 export default function WarehouseHoursScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token } = useAuth();
   const [hours, setHours] = useState<Record<string, string>>({});
@@ -29,7 +31,7 @@ export default function WarehouseHoursScreen() {
       for (const d of DAYS) next[d] = h[d] || "09:00-17:00";
       setHours(next);
     } catch (e: any) {
-      setError(e?.message || "Failed to load hours");
+      setError(e?.message || tr("Could not load. Try again."));
     } finally {
       setLoading(false);
     }
@@ -46,7 +48,7 @@ export default function WarehouseHoursScreen() {
       await patchSellerProfile({ hours }, { token });
       setOk(true);
     } catch (e: any) {
-      setError(e?.message || "Save failed");
+      setError(e?.message || tr("Save failed"));
     } finally {
       setSaving(false);
     }
@@ -60,7 +62,7 @@ export default function WarehouseHoursScreen() {
         ) : (
           <View style={styles.form}>
             {error ? <Text style={styles.error}>{error}</Text> : null}
-            {ok ? <Text style={styles.ok}>Saved.</Text> : null}
+            {ok ? <Text style={styles.ok}>{tr("Saved.")}</Text> : null}
             {DAYS.map((d) => (
               <View key={d} style={styles.row}>
                 <Text style={styles.day}>{d.toUpperCase()}</Text>
@@ -74,7 +76,7 @@ export default function WarehouseHoursScreen() {
               </View>
             ))}
             <Pressable testID="auto-hours-48d12d0d" style={styles.btn} onPress={() => void save()} disabled={saving}>
-              <Text style={styles.btnText}>{saving ? "Saving…" : "Save hours"}</Text>
+              <Text style={styles.btnText}>{saving ? tr("Saving…") : tr("Save hours")}</Text>
             </Pressable>
           </View>
         )}

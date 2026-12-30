@@ -29,6 +29,7 @@ import {
 } from "@/lib/restaurantApi";
 import { restaurantTheme as T } from "@/lib/restaurantTheme";
 import { WEEKDAY_CHOICES } from "@/lib/restaurantAvailability";
+import { useScreenText } from "@/hooks/useScreenText";
 
 function parsePrice(raw: string): number | null {
   const amount = Number(String(raw || "").trim().replace(",", "."));
@@ -37,6 +38,7 @@ function parsePrice(raw: string): number | null {
 }
 
 export default function OwnerMenuCreateScreen() {
+  const tr = useScreenText();
   const { t, lang } = useLanguage();
   const tx = (key: string, fallback: string) => {
     const value = t(key);
@@ -173,7 +175,7 @@ export default function OwnerMenuCreateScreen() {
       Alert.alert(
         tx("restaurant_publishSuccess", "Published to today's menu"),
         undefined,
-        [{ text: "OK", onPress: () => router.back() }],
+        [{ text: tr("OK"), onPress: () => router.back() }],
       );
     } catch (e: any) {
       if (e?.code === "DUPLICATE_DAILY_MENU_ITEM") {

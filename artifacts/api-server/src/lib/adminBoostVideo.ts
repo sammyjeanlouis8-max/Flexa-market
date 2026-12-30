@@ -30,6 +30,24 @@ function toStreamUrl(key: string, assetProof?: string | null): string {
   return assetProof ? `${base}&asset=${encodeURIComponent(assetProof)}` : base;
 }
 
+function toPosterUrl(key: string, assetProof?: string | null): string {
+  const base = `/api/storage/video-poster?key=${encodeURIComponent(key)}`;
+  return assetProof ? `${base}&asset=${encodeURIComponent(assetProof)}` : base;
+}
+
+/** Staff-viewable stream and still for a stored video. */
+export function adminVideoMedia(raw: string | null | undefined, adminUserId: number) {
+  const key = raw?.trim() ? extractWasabiKey(raw.trim()) : null;
+  if (!key) return { videoUrl: null, posterUrl: null };
+  let assetProof: string | null = null;
+  try {
+    assetProof = createVideoAssetProof(key, adminUserId);
+  } catch {
+    assetProof = null;
+  }
+  return { videoUrl: toStreamUrl(key, assetProof), posterUrl: toPosterUrl(key, assetProof) };
+}
+
 export async function resolveAdminBoostVideo(opts: {
   boostId: number;
   adminUserId: number;
@@ -93,8 +111,7 @@ export async function resolveAdminBoostVideo(opts: {
     review = undefined;
   }
 
-  const images = Array.isArray(row.listingImage) ? (row.listingImage as string[]) : [];
-  const posterUrl = images.find((u) => typeof u === "string" && /^https?:\/\//i.test(u)) ?? null;
+  const posterUrl = toPosterUrl(key, assetProof);
 
   return {
     ok: true,
@@ -138,12 +155,7 @@ export async function resolveAdminBoostVideoListFields(input: {
   } catch {
     assetProof = null;
   }
-  const images = Array.isArray(input.listingImage)
-    ? input.listingImage
-    : typeof input.listingImage === "string"
-      ? [input.listingImage]
-      : [];
-  const posterUrl = images.find((u) => typeof u === "string" && /^https?:\/\//i.test(u)) ?? null;
+  const posterUrl = toPosterUrl(key, assetProof);
   const videoSource: "boost" | "listing" =
     typeof input.boostVideoUrl === "string" && input.boostVideoUrl.trim() ? "boost" : "listing";
   return {

@@ -14,6 +14,7 @@ import {
 import { Image } from "expo-image";
 import { Feather } from "@expo/vector-icons";
 import { presentPhotoSourceMenu } from "@/lib/nativePhotoPicker";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const C = {
   green: "#087D32",
@@ -504,6 +505,7 @@ function PhotoCard({
   onRemove: () => void;
   testID: string;
 }) {
+  const tr = useScreenText();
   return (
     <View style={styles.photoColumn}>
       <Text style={styles.label}>
@@ -527,7 +529,7 @@ function PhotoCard({
             hitSlop={2}
             disabled={disabled}
             onPress={onRemove}
-            accessibilityLabel="Remove photo"
+            accessibilityLabel={tr("Remove photo")}
             style={styles.remove}
             testID={`${testID}-clear`}
           >

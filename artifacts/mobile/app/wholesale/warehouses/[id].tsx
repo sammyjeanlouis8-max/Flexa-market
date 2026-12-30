@@ -16,10 +16,12 @@ import {
   type WholesaleProduct,
   type WholesaleWarehouse,
 } from "@/lib/wholesaleApi";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const ORANGE = "#FF7900";
 
 export default function WarehousePublicStorefrontScreen() {
+  const tr = useScreenText();
   const { id } = useLocalSearchParams<{ id: string }>();
   const warehouseId = Number(id);
   const { token, user } = useAuth();
@@ -63,7 +65,7 @@ export default function WarehousePublicStorefrontScreen() {
         setHasMore(page.pagination?.hasMore ?? false);
         setOffset(nextOffset + page.products.length);
       } catch (e: any) {
-        setError(e?.message || "Failed to load warehouse");
+        setError(e?.message || tr("Could not load. Try again."));
         if (!append) setProducts([]);
       } finally {
         setLoading(false);
@@ -137,7 +139,7 @@ export default function WarehousePublicStorefrontScreen() {
               )
                 .then((conv) => router.push(`/chat/${conv.id}` as any))
                 .catch((e: unknown) =>
-                  Alert.alert("Chat", e instanceof Error ? e.message : "Could not open chat"),
+                  Alert.alert(tr("Chat"), e instanceof Error ? e.message : tr("Could not open chat")),
                 );
             }}
             loading={loading}

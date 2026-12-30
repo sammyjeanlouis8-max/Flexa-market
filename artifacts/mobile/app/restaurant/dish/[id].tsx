@@ -48,6 +48,7 @@ import { localizeDishCategory } from "@/lib/restaurantCountryCuisines";
 import { getApiBase } from "@/lib/api";
 import { presentRestaurantPayment } from "@/lib/restaurantStripePay";
 import { C } from "@/lib/restaurantTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 function clockLabel(value?: string | null): string {
   const raw = String(value || "").trim();
@@ -86,6 +87,7 @@ function relativeCommentTime(iso: string, lang: string): string {
 }
 
 export default function RestaurantDishScreen() {
+  const tr = useScreenText();
   const { t, lang } = useLanguage();
   const tx = (key: string, fallback: string) => {
     const value = t(key);
@@ -379,7 +381,7 @@ export default function RestaurantDishScreen() {
       if (!res.ok) throw new Error(data.error || "Could not start chat");
       router.push(`/chat/${data.id}` as any);
     } catch (err) {
-      Alert.alert(tx("common_error", "Error"), err instanceof Error ? err.message : "Could not start chat");
+      Alert.alert(tx("common_error", "Error"), err instanceof Error ? err.message : tr("Could not start chat"));
     } finally {
       setChatBusy(false);
     }
@@ -535,11 +537,11 @@ export default function RestaurantDishScreen() {
               <Text style={styles.phoneText}>{displayPhone(restaurant.phone)}</Text>
             </Pressable>
           ) : <View style={{ flex: 1 }} />}
-          <Pressable onPress={() => void onChat()} disabled={chatBusy} style={styles.chatBtn} accessibilityRole="button" accessibilityLabel="Chat">
+          <Pressable onPress={() => void onChat()} disabled={chatBusy} style={styles.chatBtn} accessibilityRole="button" accessibilityLabel={tr("Chat")}>
             {chatBusy ? <ActivityIndicator color={C.white} /> : (
               <>
                 <Ionicons name="chatbubble-ellipses" size={16} color={C.white} />
-                <Text style={styles.chatText}>Chat</Text>
+                <Text style={styles.chatText}>{tr("Chat")}</Text>
               </>
             )}
           </Pressable>

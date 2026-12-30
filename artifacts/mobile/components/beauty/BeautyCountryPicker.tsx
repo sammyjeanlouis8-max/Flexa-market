@@ -12,6 +12,7 @@ import {
   beautySelectableCountries,
   canBrowseAllBeautyCountries,
 } from "@/lib/beautyBrowseCountry";
+import { useScreenText } from "@/hooks/useScreenText";
 
 /**
  * Country chips for Séduire Beauty.
@@ -25,6 +26,7 @@ export function BeautyCountryPicker({
   value?: string;
   onChange: (country: string) => void;
 }) {
+  const tr = useScreenText();
   const { user } = useAuth();
   const { setCountry } = useMarketplace();
   if (!canBrowseAllBeautyCountries(user)) return null;
@@ -48,7 +50,7 @@ export function BeautyCountryPicker({
           void setCountry(MARKETPLACE_ALL_COUNTRIES);
         }}
       >
-        <Text style={[styles.chipText, allOn && styles.chipTextOn]}>🌍 All</Text>
+        <Text style={[styles.chipText, allOn && styles.chipTextOn]}>{tr("🌍 All")}</Text>
       </Pressable>
       {countries.map((country) => {
         const stored = country === "United States" ? "USA" : country;
@@ -68,7 +70,7 @@ export function BeautyCountryPicker({
           >
             <Text style={[styles.chipText, on && styles.chipTextOn]}>
               {COUNTRY_FLAGS[country] || COUNTRY_FLAGS[stored] ? `${COUNTRY_FLAGS[country] || COUNTRY_FLAGS[stored]} ` : ""}
-              {country === "Dominican Republic" ? "DR" : country === "USA" ? "United States" : country}
+              {country === "Dominican Republic" ? "DR" : country === "USA" ? tr("United States") : country}
             </Text>
           </Pressable>
         );

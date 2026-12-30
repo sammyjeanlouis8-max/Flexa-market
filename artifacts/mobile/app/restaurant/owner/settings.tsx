@@ -14,11 +14,13 @@ import {
   type Restaurant,
 } from "@/lib/restaurantApi";
 import { restaurantTheme as T } from "@/lib/restaurantTheme";
+import { useScreenText } from "@/hooks/useScreenText";
 
 const WEEKDAYS = [0, 1, 2, 3, 4, 5, 6];
 const DAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 export default function OwnerSettingsScreen() {
+  const tr = useScreenText();
   const { t } = useLanguage();
   const { token } = useAuth();
   const { rid } = useLocalSearchParams<{ rid?: string }>();
@@ -96,15 +98,15 @@ export default function OwnerSettingsScreen() {
   async function save() {
     if (!restaurantId || !token) return;
     if (!isValidBusinessPhone(phone)) {
-      setMsg("Enter a valid public business phone with country code.");
+      setMsg(tr("Enter a valid public business phone with country code."));
       return;
     }
     if (enableWhatsapp && whatsapp.trim() && !isValidBusinessPhone(whatsapp)) {
-      setMsg("Invalid WhatsApp number.");
+      setMsg(tr("Invalid WhatsApp number."));
       return;
     }
     if (!pickupEnabled && !merchantDeliveryEnabled) {
-      setMsg("Enable Customer Pickup, Merchant Delivery, or both.");
+      setMsg(tr("Enable Customer Pickup, Merchant Delivery, or both."));
       return;
     }
     setSaving(true);
@@ -154,7 +156,7 @@ export default function OwnerSettingsScreen() {
       );
       setMsg(t("restaurant_saved") || "Saved");
     } catch (e: any) {
-      setMsg(e?.message || "Save failed");
+      setMsg(e?.message || tr("Save failed"));
     } finally {
       setSaving(false);
     }
@@ -209,30 +211,30 @@ export default function OwnerSettingsScreen() {
 
           <Text style={styles.label}>{t("restaurant_publicContact") || "Public contact"}</Text>
           <Text style={styles.policy}>
-            Shown for Call / WhatsApp. Never uses private identity-verification phones.
+            {tr("Shown for Call / WhatsApp. Never uses private identity-verification phones.")}
           </Text>
-          <Field label="Business phone *" value={phone} onChange={setPhone} />
+          <Field label={tr("Business phone *")} value={phone} onChange={setPhone} />
           <Pressable testID="auto-settings-e4855538" style={styles.row} onPress={() => setEnableWhatsapp((v) => !v)}>
             <Text style={{ fontSize: 18 }}>{enableWhatsapp ? "☑" : "☐"}</Text>
-            <Text style={styles.p}>Show WhatsApp on public profile</Text>
+            <Text style={styles.p}>{tr("Show WhatsApp on public profile")}</Text>
           </Pressable>
-          {enableWhatsapp ? <Field label="WhatsApp number" value={whatsapp} onChange={setWhatsapp} /> : null}
+          {enableWhatsapp ? <Field label={tr("WhatsApp number")} value={whatsapp} onChange={setWhatsapp} /> : null}
 
-          <Text style={styles.label}>Delivery methods</Text>
+          <Text style={styles.label}>{tr("Delivery methods")}</Text>
           <Pressable testID="auto-settings-08901fd1" style={styles.row} onPress={() => setPickupEnabled((v) => !v)}>
             <Text style={{ fontSize: 18 }}>{pickupEnabled ? "☑" : "☐"}</Text>
-            <Text style={styles.p}>Customer Pickup</Text>
+            <Text style={styles.p}>{tr("Customer Pickup")}</Text>
           </Pressable>
           <Pressable testID="auto-settings-28c61b09" style={styles.row} onPress={() => setMerchantDeliveryEnabled((v) => !v)}>
             <Text style={{ fontSize: 18 }}>{merchantDeliveryEnabled ? "☑" : "☐"}</Text>
-            <Text style={styles.p}>Merchant Delivery (restaurant personnel)</Text>
+            <Text style={styles.p}>{tr("Merchant Delivery (restaurant personnel)")}</Text>
           </Pressable>
           <Pressable testID="auto-settings-91009e7e" style={styles.row} onPress={() => setDeliverySuspended((v) => !v)}>
             <Text style={{ fontSize: 18 }}>{deliverySuspended ? "☑" : "☐"}</Text>
             <Text style={styles.p}>{t("restaurant_suspendDelivery") || "Temporarily suspend delivery"}</Text>
           </Pressable>
 
-          <Text style={styles.label}>Fee model</Text>
+          <Text style={styles.label}>{tr("Fee model")}</Text>
           <View style={styles.row}>
             {(["fixed", "distance"] as const).map((m) => (
               <Pressable testID="auto-settings-3d7722bb" key={m} style={[styles.chip, feeMode === m && styles.chipOn]} onPress={() => setFeeMode(m)}>
@@ -241,15 +243,15 @@ export default function OwnerSettingsScreen() {
             ))}
           </View>
 
-          <Field label="Base delivery fee" value={deliveryFee} onChange={setDeliveryFee} />
+          <Field label={tr("Base delivery fee")} value={deliveryFee} onChange={setDeliveryFee} />
           <Field label={t("restaurant_reservationFee") || "Reservation fee"} value={reservationFee} onChange={setReservationFee} />
-          {feeMode === "distance" ? <Field label="Fee per km" value={feePerKm} onChange={setFeePerKm} /> : null}
-          <Field label="Minimum order" value={minOrder} onChange={setMinOrder} />
-          <Field label="Free delivery from (optional)" value={freeDeliveryMin} onChange={setFreeDeliveryMin} />
-          <Field label="Prep minutes" value={prep} onChange={setPrep} />
-          <Field label="Delivery ETA (min)" value={eta} onChange={setEta} />
-          <Field label="Delivery radius (km)" value={radiusKm} onChange={setRadiusKm} />
-          <Field label="Delivery zones (comma-separated)" value={zones} onChange={setZones} />
+          {feeMode === "distance" ? <Field label={tr("Fee per km")} value={feePerKm} onChange={setFeePerKm} /> : null}
+          <Field label={tr("Minimum order")} value={minOrder} onChange={setMinOrder} />
+          <Field label={tr("Free delivery from (optional)")} value={freeDeliveryMin} onChange={setFreeDeliveryMin} />
+          <Field label={tr("Prep minutes")} value={prep} onChange={setPrep} />
+          <Field label={tr("Delivery ETA (min)")} value={eta} onChange={setEta} />
+          <Field label={tr("Delivery radius (km)")} value={radiusKm} onChange={setRadiusKm} />
+          <Field label={tr("Delivery zones (comma-separated)")} value={zones} onChange={setZones} />
 
           <Text style={styles.label}>{t("restaurant_businessHours") || "Business hours"}</Text>
           {hours.map((h, i) => (
@@ -274,7 +276,7 @@ export default function OwnerSettingsScreen() {
                   />
                 </>
               ) : (
-                <Text style={styles.muted}>Closed</Text>
+                <Text style={styles.muted}>{tr("Closed")}</Text>
               )}
             </View>
           ))}

@@ -85,10 +85,27 @@ with sync_playwright() as p:
         country.select_option("US")
     fill("input#billingPostalCode, input[autocomplete='postal-code']","33401",label=r"zip|postal code")
     fill("input#email, input[autocomplete='email']","qa-boost@example.invalid")
-    pay=page.get_by_role("button",name=re.compile(r"^(Pay|Payer|Peye)(?:\s|$)",re.I))
-    if pay.count()==0:
-        pay=page.locator("button[type='submit']")
-    pay.first.click(timeout=15000)
-    page.wait_for_url(target+"/boost/**",timeout=120000)
+    # Checkout can host its form and submit action in a frame.
+    pay=None
+    for _ in range(20):
+        for frame in page.frames:
+            pay=first_visible(frame.get_by_role("button",name=re.compile(r"^(Pay|Payer|Peye)(?:\s|$)|^Confirm payment$|^Complete payment$",re.I)))
+            if pay is None:
+                pay=first_visible(frame.locator("button[type='submit'], input[type='submit'], button[data-testid='hosted-payment-submit-button'], button.SubmitButton"))
+            if pay is not None and pay.is_enabled():
+                break
+            pay=None
+        if pay is not None:
+            break
+        page.wait_for_timeout(1000)
+    if pay is None:
+        diagnostics()
+        raise RuntimeError("No enabled hosted Checkout payment submit control")
+    try:
+        pay.click(timeout=15000)
+        page.wait_for_url(target+"/boost/**",timeout=120000)
+    except Exception:
+        diagnostics()
+        raise
     assert page.url.startswith(target+"/boost/")
     browser.close()

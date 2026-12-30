@@ -1079,7 +1079,7 @@ export default function ChatThreadScreen() {
 
   return (
     <ChatKeyboardFrame top={insets.top} bottom={insets.bottom} backgroundColor={T.cream}>
-      <StatusBar barStyle="dark-content" backgroundColor={T.cream} translucent={Platform.OS === "android"} />
+      <StatusBar barStyle="dark-content" />
       <ChatHeader
         title={title}
         subtitle={subtitle}

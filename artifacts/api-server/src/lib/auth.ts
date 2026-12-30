@@ -64,7 +64,10 @@ export function verifyPassword(password: string, hash: string): boolean {
     return false;
   }
   if (isSha256Hash(hash)) {
-    return sha256Hash(password) === hash;
+    // Preserve the exact case-sensitive legacy hash comparison.
+    const expected = Buffer.from(sha256Hash(password), "utf8");
+    const supplied = Buffer.from(hash, "utf8");
+    return expected.length === supplied.length && crypto.timingSafeEqual(expected, supplied);
   }
   return bcrypt.compareSync(password, hash);
 }

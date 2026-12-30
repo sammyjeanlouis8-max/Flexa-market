@@ -127,6 +127,12 @@ jobs:
           fi
           pnpm exec vitest run "${files[@]}" --passWithNoTests
 
+      - name: Revoked sessions regression (required)
+        working-directory: artifacts/api-server
+        run: |
+          test -f src/tests/moderationRevokedSessions.test.ts
+          pnpm exec vitest run src/tests/moderationRevokedSessions.test.ts
+
       - name: Marketplace payment safety regression (required files)
         working-directory: artifacts/api-server
         run: |

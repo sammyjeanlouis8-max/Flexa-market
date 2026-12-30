@@ -32,6 +32,8 @@ import { extractVideoPoster } from "@/lib/videoPoster";
 import { VideoUploadChooser } from "@/components/VideoUploadCenter";
 import { BoostProductCard } from "@/components/boost/BoostProductCard";
 import { BoostAdPreview } from "@/components/boost/BoostAdPreview";
+import { AdaptiveVideoPlayer } from "@/components/media/AdaptiveVideoPlayer";
+import { toPlayableProductVideoUrl } from "@/lib/boostedDealVideo";
 import { BoostPromoVideoPanel } from "@/components/boost/BoostPromoVideoPanel";
 import { BoostAudiencePanel, type BoostAudiencePanelHandle } from "@/components/boost/BoostAudiencePanel";
 import { scrollToInvalidField } from "@/lib/formValidation";
@@ -429,6 +431,10 @@ export default function BoostPage() {
     query: { enabled: !!listingId, queryKey: getGetListingQueryKey(listingId) },
   });
 
+  const existingListingVideo = !(isAdmin && adminMode === "free") ? (listing as { listingVideoUrl?: string | null } | undefined)?.listingVideoUrl?.trim() || null : null;
+  const campaignVideo = existingListingVideo || videoUrl;
+  const existingVideoPreview = toPlayableProductVideoUrl(existingListingVideo);
+
   // Detect an existing paid active boost for this listing so we can short-circuit
   // the wizard and offer video-management only (no second charge).
   const listingIsBoosted =
@@ -607,7 +613,8 @@ export default function BoostPage() {
         paymentMethod: payMethod,
         audience,
         budget,
-        videoUrl,
+        videoUrl: campaignVideo,
+        ...(existingListingVideo ? { reuseListingVideo: true } : {}),
       });
       setBoostId(data.boostId);
       setEstimatedReach(data.estimatedReach);
@@ -1449,7 +1456,9 @@ export default function BoostPage() {
                 </select>
               </div>
 
-              <BoostPromoVideoPanel
+              {existingVideoPreview ? (
+                <AdaptiveVideoPlayer src={existingVideoPreview} poster={(listing as any)?.images?.[0]} autoPlay muted={false} controls maxHeight={420} />
+              ) : <BoostPromoVideoPanel
                 videoUrl={videoUrl}
                 previewUrl={videoPreviewUrl}
                 posterUrl={videoPosterUrl}
@@ -1473,7 +1482,7 @@ export default function BoostPage() {
                   });
                 }}
                 maxPreviewHeight={420}
-              />
+              />}
             </div>
 
             <div className="hidden lg:block lg:sticky lg:top-4 space-y-3">
@@ -1487,7 +1496,7 @@ export default function BoostPage() {
                     country={(listing as any).country}
                     description={(listing as any).description}
                     images={(listing as any).images}
-                    videoUrl={videoUrl}
+                    videoUrl={campaignVideo}
                     sellerName={user?.name ?? null}
                   />
                 </div>
@@ -1532,7 +1541,7 @@ export default function BoostPage() {
                   country={(listing as any).country}
                   description={(listing as any).description}
                   images={(listing as any).images}
-                  videoUrl={videoUrl}
+                  videoUrl={campaignVideo}
                   sellerName={user?.name ?? null}
                 />
               </div>

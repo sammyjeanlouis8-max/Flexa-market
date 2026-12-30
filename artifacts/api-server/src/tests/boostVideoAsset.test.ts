@@ -3,6 +3,7 @@ import {
   createBoostVideoAssetProof,
   createVideoAssetProof,
   canonicalizeListingVideoUrl,
+  canonicalizeReusedListingBoostVideo,
   verifyAndCanonicalizeBoostVideoUrl,
   verifyAndCanonicalizeVideoUrl,
 } from "../lib/boostVideoAsset";
@@ -42,6 +43,15 @@ describe("Boost video upload proofs", () => {
       "/api/storage/wasabi-image?key=uploads%2Fvideos%2Flisting-normalized.mp4",
     );
     expect(verifyAndCanonicalizeVideoUrl(url, 7)).toBeNull();
+  });
+
+  it("reuses only the normalized video already attached to the owned listing", () => {
+    const existing = "/api/storage/wasabi-image?key=uploads%2Fvideos%2Fexisting.mp4";
+    const different = "/api/storage/wasabi-image?key=uploads%2Fvideos%2Fother.mp4";
+    expect(canonicalizeReusedListingBoostVideo(existing, existing)).toBe(existing);
+    expect(canonicalizeReusedListingBoostVideo(different, existing)).toBeNull();
+    expect(canonicalizeReusedListingBoostVideo(existing, null)).toBeNull();
+    expect(canonicalizeReusedListingBoostVideo("https://example.com/legacy.mp4", "https://example.com/legacy.mp4")).toBeNull();
   });
 
   it("requires proof for injected normalized listing keys but allows an unchanged owned listing asset", () => {

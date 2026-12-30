@@ -1,4 +1,4 @@
-"""Drive the real Stripe hosted test-mode Checkout on the isolated CI runner."""
+"""Drive a hosted Stripe test-mode Checkout only, never a live payment."""
 import os
 import re
 from urllib.parse import urlparse
@@ -14,37 +14,81 @@ with sync_playwright() as p:
     browser = p.chromium.launch(headless=True)
     page = browser.new_page()
     page.goto(url, wait_until="domcontentloaded", timeout=60_000)
-    def find(selector):
-        for frame in page.frames:
-            loc = frame.locator(selector)
-            if loc.count() and loc.first.is_visible():
-                return loc.first
+    def first_visible(loc):
+        for candidate in loc.all():
+            if candidate.is_visible():
+                return candidate
         return None
-    def fill(selector, value, required=False):
-        for _ in range(30 if required else 3):
-            loc = find(selector)
+    def find(selector, label=None):
+        for frame in page.frames:
+            loc = first_visible(frame.locator(selector))
             if loc is not None:
+                return loc
+            if label:
+                loc = first_visible(frame.get_by_label(re.compile(label, re.I)))
+                if loc is not None:
+                    return loc
+        return None
+    def diagnostics():
+        # Do not print the Checkout URL, customer email, field values or secrets.
+        print("Hosted Checkout title:", page.title())
+        print("Hosted Checkout host:", urlparse(page.url).hostname)
+        for frame in page.frames:
+            try:
+                fields = frame.locator("input:visible, select:visible, button:visible, [role=radio]:visible").evaluate_all(
+                    "(nodes) => nodes.slice(0,40).map(n=>({tag:n.tagName,type:n.getAttribute('type'),id:n.id,name:n.getAttribute('name'),autocomplete:n.getAttribute('autocomplete'),label:n.getAttribute('aria-label')}))"
+                )
+                print("Visible checkout controls:",fields)
+            except Exception:
+                pass
+        try:
+            body=page.locator("body").inner_text(timeout=2000)
+            body=re.sub(r"https?://\S+|\S+@\S+|cs_test_\w+", "[redacted]",body)
+            print("Hosted Checkout text:",body[:900])
+        except Exception:
+            pass
+    def fill(selector, value, required=False, label=None):
+        for _ in range(30 if required else 3):
+            loc = find(selector,label)
+            if loc is not None and loc.is_editable():
                 loc.fill(value, timeout=5000)
                 return True
             page.wait_for_timeout(1000)
         if required:
+            diagnostics()
             raise RuntimeError("Expected a hosted test checkout field, but it did not appear")
         return False
-    # Stripe test card only. No real customer/payment data.
-    fill("input#cardNumber, input[autocomplete='cc-number']", "4242424242424242", True)
-    fill("input#cardExpiry, input[autocomplete='cc-exp']", "1234", True)
-    fill("input#cardCvc, input[autocomplete='cc-csc']", "123", True)
-    fill("input#billingName, input[autocomplete='cc-name']", "Flexa Sandbox QA")
-    country = find("select#billingCountry, select[autocomplete='country']")
+    number_selector="input#cardNumber, input[name='cardNumber'], input[name='cardnumber'], input[autocomplete='cc-number']"
+    # Some Checkout layouts collapse Card behind a payment-method selector.
+    # Select a visible, exact Card radio/button if present, not a challenge or hidden control.
+    for _ in range(10):
+        if find(number_selector,r"^card number$") is not None:
+            break
+        if re.search(r"verify (that )?you are human|captcha|access denied|unusual traffic", page.locator("body").inner_text(timeout=3000), re.I):
+            diagnostics()
+            raise RuntimeError("Stripe Checkout presented a verification or access restriction; stop automated payment")
+        for frame in page.frames:
+            choice=first_visible(frame.get_by_role("radio",name=re.compile(r"^card(?: payment)?$",re.I)))
+            if choice is None:
+                choice=first_visible(frame.get_by_role("button",name=re.compile(r"^card(?: payment)?$",re.I)))
+            if choice is not None:
+                choice.click(timeout=5000)
+                break
+        page.wait_for_timeout(1000)
+    # Stripe's documented synthetic test card only.
+    fill(number_selector,"4242424242424242",True,r"^card number$")
+    fill("input#cardExpiry, input[name='cardExpiry'], input[name='exp-date'], input[autocomplete='cc-exp']","1234",True,r"expir|mm / yy")
+    fill("input#cardCvc, input[name='cardCvc'], input[name='cvc'], input[autocomplete='cc-csc']","123",True,r"cvc|security code")
+    fill("input#billingName, input[autocomplete='cc-name']","Flexa Sandbox QA",label=r"cardholder name|name on card")
+    country=find("select#billingCountry, select[autocomplete='country']")
     if country is not None:
         country.select_option("US")
-    fill("input#billingPostalCode, input[autocomplete='postal-code']", "33401")
-    fill("input#email, input[autocomplete='email']", "qa-boost@example.invalid")
-    pay = page.get_by_role("button", name=re.compile(r"^(Pay|Payer|Peye)(?:\s|$)",re.I))
-    if pay.count() == 0:
-        pay = page.locator("button[type='submit']")
+    fill("input#billingPostalCode, input[autocomplete='postal-code']","33401",label=r"zip|postal code")
+    fill("input#email, input[autocomplete='email']","qa-boost@example.invalid")
+    pay=page.get_by_role("button",name=re.compile(r"^(Pay|Payer|Peye)(?:\s|$)",re.I))
+    if pay.count()==0:
+        pay=page.locator("button[type='submit']")
     pay.first.click(timeout=15000)
-    # Return to the isolated runner only; provider state is checked separately.
-    page.wait_for_url(target + "/boost/**", timeout=120000)
-    assert page.url.startswith(target + "/boost/")
+    page.wait_for_url(target+"/boost/**",timeout=120000)
+    assert page.url.startswith(target+"/boost/")
     browser.close()

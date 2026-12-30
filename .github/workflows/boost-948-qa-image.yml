@@ -1,0 +1,34 @@
+name: Boost 948 staging image validation (no publishing)
+on:
+  push:
+    branches:
+      - qa/boost-948-sandbox-20261230
+    paths:
+      - Dockerfile.boost-qa
+      - scripts/qa/** 
+      - artifacts/api-server/**
+      - .github/workflows/boost-948-qa-image.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.ref == 'refs/heads/qa/boost-948-sandbox-20261230'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Safety guard tests (mocked provider)
+        run: node scripts/qa/boost-sandbox-preflight.test.mjs
+      - name: Build isolated application image
+        run: docker build -f Dockerfile.boost-qa -t flexa-boost-qa:948 .
+      - name: Refuse startup without isolated credentials
+        run: |
+          if docker run --rm flexa-boost-qa:948 >qa-refusal.log 2>&1; then
+            echo "ERROR: Unconfigured image started"; exit 1
+          fi
+          grep -F "QA preflight refused startup: Explicit Boost QA candidate required" qa-refusal.log
+      - name: Scope note
+        run: echo 'Image build and fail-closed guard only. No purchase, device playback, webhook, deployment, merge or OTA was performed.'

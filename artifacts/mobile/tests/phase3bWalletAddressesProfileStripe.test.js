@@ -121,3 +121,16 @@ test("root layout registers Phase 3B routes and LanguageProvider", () => {
   assert.equal(layout.includes('name="wallet"'), false);
   assert.equal(layout.includes('name="wallet-transfer"'), false);
 });
+
+test("account settings Add Product opens the seller route with accessible controls on web and native", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const read = (relative) => fs.readFileSync(path.join(__dirname, "../..", relative), "utf8");
+  const settings = read("marketplace/src/pages/Settings.tsx");
+  const native = read("mobile/app/(tabs)/profile.tsx");
+  assert.match(settings, /href="\/sell"[\s\S]*?focus-visible:ring-2[\s\S]*?aria-label=\{t\("settings.addProduct"\)\}[\s\S]*?button-settings-add-product/);
+  assert.match(read("marketplace/src/App.tsx"), /<Route path="\/sell" component=\{Sell\}/);
+  assert.match(native, /label: t\("tabSell"\)[^\n]*href: "\/sell"/);
+  assert.match(native, /accessibilityRole="button"\s+accessibilityLabel=\{qa.label\}\s+onPress=\{\(\) => openLink\(qa.href\)\}/);
+  assert.ok(fs.existsSync(path.join(__dirname, "../app/(tabs)/sell.tsx")));
+});

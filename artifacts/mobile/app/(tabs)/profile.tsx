@@ -207,6 +207,8 @@ export default function ProfileTab() {
                   key={qa.href}
                   testID={`profile-quick-${qa.href.replace(/\//g, "-")}`}
                   style={[styles.quickTile, qa.filled && styles.quickTileFilled]}
+                  accessibilityRole="button"
+                  accessibilityLabel={qa.label}
                   onPress={() => openLink(qa.href)}
                 >
                   <Feather

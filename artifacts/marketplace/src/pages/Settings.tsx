@@ -245,7 +245,8 @@ export default function Settings() {
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
         <Link
           href="/sell"
-          className="min-h-[76px] rounded-2xl bg-[hsl(152,65%,18%)] text-white flex flex-col items-center justify-center gap-1.5 px-2 py-3 text-center shadow-sm"
+          className="min-h-[76px] rounded-2xl bg-[hsl(152,65%,18%)] text-white flex flex-col items-center justify-center gap-1.5 px-2 py-3 text-center shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+          aria-label={t("settings.addProduct")}
           data-testid="button-settings-add-product"
         >
           <Plus className="h-5 w-5" aria-hidden />

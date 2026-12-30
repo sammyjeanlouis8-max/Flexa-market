@@ -10,7 +10,9 @@ const qaDatabaseName = database.pathname.slice(1);
 if (process.env.FLEXA_DEVICE_QA !== "1" || !["flexa_qa_device", "flexa-qa-device"].includes(qaDatabaseName) ||
     !Number.isFinite(deadline) || deadline <= Date.now() || deadline > Date.now() + 48 * 3600_000 ||
     !process.env.SESSION_SECRET || process.env.SESSION_SECRET.length < 32 ||
-    !process.env.QA_PASSWORD || process.env.QA_PASSWORD.length < 16) {
+    !process.env.QA_PASSWORD || process.env.QA_PASSWORD.length < 16 ||
+    !process.env.QA_BUYER_PASSWORD || process.env.QA_BUYER_PASSWORD.length < 16 ||
+    process.env.QA_BUYER_PASSWORD === process.env.QA_PASSWORD) {
   throw new Error("Refusing to boot outside an explicitly time-limited device QA database");
 }
 for (const key of Object.keys(process.env)) {
@@ -33,6 +35,7 @@ if (!result.rows[0].has_users) {
   if (pushed.status !== 0) throw new Error("QA database initialization failed");
 }
 const hash = hashPassword(process.env.QA_PASSWORD);
+const buyerHash = hashPassword(process.env.QA_BUYER_PASSWORD);
 const fixtures = [
   { label: "web", name: "QA Admin Web", role: "admin" },
   { label: "iphone", name: "QA Super Admin iPhone", role: "superadmin" },
@@ -64,7 +67,7 @@ await db.transaction(async tx => {
   for (const fixture of fixtures) {
     const email = `qa-${fixture.label}@example.invalid`;
     const [user] = await tx.insert(usersTable).values({
-      email, name: fixture.name, role: fixture.role, passwordHash: fixture.role === "user" ? "!deleted!qa-fixture" : hash,
+      email, name: fixture.name, role: fixture.role, passwordHash: fixture.label === "buyer" ? buyerHash : fixture.role === "user" ? "!deleted!qa-fixture" : hash,
       country: "Haiti", preferredLanguage: "ht", isVerified: true, isPhoneVerified: true,
       isAdmin: fixture.role !== "user", isSuperAdmin: fixture.role === "superadmin",
       adminScopeCountry: fixture.role === "admin" ? "Haiti" : null,

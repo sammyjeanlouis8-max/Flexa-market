@@ -361,6 +361,12 @@ test("native Boost shares a single store selection for photo and video and links
   assert.match(page, /priceString/);
   assert.match(page, /boost-configure-photo/);
   assert.match(page, /boost_optionalVideo/);
+  assert.match(page, /includeListingVideo: true/);
+  assert.match(page, /selectedListing\?\.listingVideoUrl/);
+  assert.match(page, /toPlayableVideoUrl\(listingVideo\)/);
+  assert.match(page, /listingVideo \|\| await uploadLocalVideo\(\)/);
+  assert.match(page, /reuseListingVideo: true/);
+  assert.match(page, /previewVideo && !listingVideo/);
   const menu = read("components/listing/PremiumListingDetail.tsx");
   for (const lang of ["En", "Ht", "Fr", "Es"]) {
     const source = read("locales/boost" + lang + ".ts") + read("i18n/nativeScreens.ts");

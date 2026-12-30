@@ -22,7 +22,7 @@ import { handleCheckoutCompleted } from "./stripeCheckout";
 import { logger } from "../lib/logger";
 import { extractWasabiKey } from "../lib/s3";
 import { videoThumbnailPath } from "../lib/videoPoster";
-import { verifyAndCanonicalizeBoostVideoUrl } from "../lib/boostVideoAsset";
+import { canonicalizeReusedListingBoostVideo, verifyAndCanonicalizeBoostVideoUrl } from "../lib/boostVideoAsset";
 import {
   buildBoostGpsFix,
   isInterstitialEligibleForGeoPlaces,
@@ -438,7 +438,10 @@ router.post("/listings/:id/boost/initiate", requireAuth, requireNotRestricted, r
   // running.
   const rawVideo = req.body?.videoUrl;
   let videoUrl: string | null = null;
-  if (typeof rawVideo === "string") {
+  if (req.body?.reuseListingVideo === true) {
+    videoUrl = typeof rawVideo === "string" ? canonicalizeReusedListingBoostVideo(rawVideo, listing.listingVideoUrl) : null;
+    if (!videoUrl) { res.status(409).json({ error: "The existing product video is unavailable or has changed." }); return; }
+  } else if (typeof rawVideo === "string") {
     const v = rawVideo.trim();
     if (v.length > 0) {
       videoUrl = verifyAndCanonicalizeBoostVideoUrl(v, req.userId!);

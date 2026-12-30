@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
+import { Readable } from 'node:stream';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
@@ -35,6 +36,27 @@ for (const pkg of cliRoots) {
       assert.equal(readFileSync(join(dest, '.gitignore'), 'utf8'), 'node_modules\n');
       assert.equal(readFileSync(join(dest, 'android', 'flexaqa.txt'), 'utf8'), 'template');
       assert.equal(existsSync(join(dest, 'excluded.txt')), false);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  test('Expo CLI ' + cliVersion + ': interrupted archive stream rejects without accepting partial input', async () => {
+    const { extractNpmTarballAsync } = cli('./build/src/utils/npm.js');
+    assert.equal(typeof extractNpmTarballAsync, 'function');
+    const dir = mkdtempSync(join(tmpdir(), 'flexa-tar8-interrupted-'));
+    const marker = new Error('fixture stream interrupted');
+    try {
+      const dest = join(dir, 'out');
+      mkdirSync(dest);
+      const broken = Readable.from((async function* () {
+        yield Buffer.from([0x1f, 0x8b]);
+        throw marker;
+      })());
+      await assert.rejects(
+        extractNpmTarballAsync(broken, { cwd: dest, name: 'FlexaQA', checksumAlgorithm: 'sha256' }),
+        /fixture stream interrupted/
+      );
+      assert.deepEqual(readdirSync(dest), [], 'early interruption must not leave extracted files');
+      assert.equal(broken.destroyed, true, 'failed input must be closed');
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 }
@@ -76,3 +98,20 @@ for (const pkg of new Set(parents)) {
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 }
+
+test('UAParser same-major security versions are installed and parse standard browser agents', () => {
+  const store = join(root, 'node_modules/.pnpm');
+  const versions = new Set();
+  for (const entry of readdirSync(store).filter(name => /^ua-parser-js@/.test(name))) {
+    const pkg = join(store, entry, 'node_modules/ua-parser-js/package.json');
+    if (!existsSync(pkg)) continue;
+    const metadata = JSON.parse(readFileSync(pkg, 'utf8'));
+    assert.ok(['0.7.42', '1.0.42'].includes(metadata.version), 'unexpected UAParser version ' + metadata.version);
+    versions.add(metadata.version);
+    const Parser = createRequire(pkg)('ua-parser-js');
+    const result = new Parser('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36').getResult();
+    assert.equal(result.browser.name, 'Chrome');
+    assert.equal(result.os.name, 'Windows');
+  }
+  assert.deepEqual([...versions].sort(), ['0.7.42', '1.0.42']);
+});

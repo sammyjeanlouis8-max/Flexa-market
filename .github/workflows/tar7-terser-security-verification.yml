@@ -85,6 +85,9 @@ jobs:
           console.log('TARGET ADVISORIES', JSON.stringify(Object.values(report.advisories || {}).filter(x => ['tar','terser'].includes(x.module_name)).map(x => ({module:x.module_name,severity:x.severity,url:x.url,paths:(x.findings || []).flatMap(f=>f.paths || [])}))));
           NODE
           exit "$audit_status"
+      - name: Require committed lock to remain unchanged (hard gate)
+        if: always()
+        run: git diff --exit-code -- pnpm-lock.yaml
       - name: Preserve audit proof
         if: always()
         uses: actions/upload-artifact@v4
@@ -93,5 +96,6 @@ jobs:
           path: |
             ${{ runner.temp }}/flexa-tar7-terser-audit.json
             ${{ runner.temp }}/flexa-tar7-baseline-audit.json
+            pnpm-lock.yaml
           if-no-files-found: error
           retention-days: 7

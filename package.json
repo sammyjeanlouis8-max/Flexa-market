@@ -79,7 +79,9 @@
       "postcss-selector-parser@^6": "6.1.6",
       "fast-copy@^4": "4.1.0",
       "vitest": "4.1.12",
-      "esbuild": "0.28.1"
+      "esbuild": "0.28.1",
+      "ua-parser-js@^0.7": "0.7.42",
+      "ua-parser-js@^1": "1.0.42"
     },
     "patchedDependencies": {
       "metro@0.83.3": "patches/metro@0.83.3.patch",

@@ -158,6 +158,12 @@ router.post("/boost/native-video/activate", requireAuth, requireNotRestricted, a
     return;
   }
 
+  // QA-only safety guard: never activate a real store purchase in isolated staging.
+  if (process.env.FLEXA_BOOST_QA === "1" && !verified.sandbox) {
+    res.status(403).json({ error: "Only genuine sandbox purchases are accepted in Boost QA." });
+    return;
+  }
+
   if (verified.transactionId) {
     const [used] = await db
       .select({ id: boostsTable.id })

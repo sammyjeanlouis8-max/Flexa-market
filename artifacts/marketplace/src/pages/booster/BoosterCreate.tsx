@@ -11,6 +11,7 @@ import { useUpload } from "@workspace/object-storage-web";
 import { startVideoUpload } from "@/lib/videoUploadQueue";
 import { MAX_BOOST_VIDEO_BYTES } from "@/lib/boostVideoUpload";
 import { BoostAudiencePanel, type BoostAudiencePanelHandle } from "@/components/boost/BoostAudiencePanel";
+import { toPlayableProductVideoUrl } from "@/lib/boostedDealVideo";
 import { AdaptiveVideoPlayer } from "@/components/media/AdaptiveVideoPlayer";
 import { extractVideoPoster } from "@/lib/videoPoster";
 import { scrollToInvalidField } from "@/lib/formValidation";
@@ -95,6 +96,12 @@ export default function BoosterCreate() {
   const [uploading, setUploading] = useState(false);
   const [uploadPercent, setUploadPercent] = useState(0);
 
+  const existingListingVideo = adType === "existing" ? selectedListing?.listingVideoUrl?.trim() || null : null;
+  const campaignVideo = existingListingVideo || videoUrl;
+  const campaignPreview = toPlayableProductVideoUrl(existingListingVideo) || mediaPreview || videoUrl;
+  const existingPhoto = adType === "existing" ? selectedListing?.images?.[0] || null : null;
+  const hasCreative = Boolean(campaignVideo || existingPhoto);
+
   // Audience — always account country (never GPS/IP)
   const accountCountry = user?.country || "Haiti";
   const [audienceType, setAudienceType] = useState<"advantage_plus" | "custom">("advantage_plus");
@@ -160,7 +167,7 @@ export default function BoosterCreate() {
       .map((l) => ({
         id: l.id,
         title: l.title,
-        url: l.boostVideoUrl || l.listingVideoUrl || null,
+        url: l.boostVideoUrl || null,
         thumb: l.images?.[0] || null,
       }))
       .filter((v) => !!v.url);
@@ -172,7 +179,7 @@ export default function BoosterCreate() {
     if (adType !== "existing" && adType !== "video_only" && adType !== "new") return;
     if (listings.length > 0) return;
     setListingsLoading(true);
-    fetch(`/api/users/${user.id}/listings`, {
+    fetch(`/api/users/${user.id}/listings?includeListingVideo=1`, {
       headers: { Authorization: `Bearer ${token}` },
     })
       .then((r) => r.json())
@@ -357,7 +364,7 @@ export default function BoosterCreate() {
       if (adType === "video_only" && !adTitle.trim()) {
         next.title = t("booster.create.adTitle");
       }
-      if (!videoUrl) {
+      if (!hasCreative) {
         next.video = t("boost.geoSelectVideoError", { defaultValue: "Please upload a video." });
       }
     }
@@ -409,7 +416,7 @@ export default function BoosterCreate() {
   const canNext = () => {
     if (step === "create") {
       if (!adType) return false;
-      if (!videoUrl) return false;
+      if (!hasCreative) return false;
       if (adType === "existing") return !!selectedListing;
       if (adType === "new") {
         return !!newTitle.trim() && !!newPrice && newImages.some((i) => i.url) && newDesc.trim().length >= 20;
@@ -479,7 +486,7 @@ export default function BoosterCreate() {
         setTimeout(() => scrollToInvalidField(audiencePanelRef.current?.getGeoSectionEl()), 50);
         return;
       }
-      if (!videoUrl || !(budget >= MIN_BUDGET)) {
+      if (!hasCreative || !(budget >= MIN_BUDGET)) {
         return;
       }
     }
@@ -498,10 +505,12 @@ export default function BoosterCreate() {
         },
         body: JSON.stringify({
           mode,
-          adFormat: "video",
+          adFormat: campaignVideo ? "video" : "image",
           adTitle: resolvedTitle || "Promotional Video",
           adDescription: adType === "new" ? newDesc.trim() : adDescription.trim(),
-          videoUrl,
+          videoUrl: campaignVideo,
+          ...(existingListingVideo ? { reuseListingVideo: true } : {}),
+          ...(!campaignVideo && existingPhoto ? { reuseListingPhoto: true } : {}),
           imageUrl: resolvedImages[0] || null,
           listingId: finalListingId,
           budget,
@@ -584,6 +593,8 @@ export default function BoosterCreate() {
                   type="button"
                   className={cn("bp-adtype", adType === id && "on")}
                   onClick={() => {
+                    if (uploading || adType === id) return;
+                    setVideoUrl(null); setMediaPreview(null); setVideoPoster(null); setSelectedListing(null);
                     setAdType(id);
                     if (id === "video_only" && ctaType === "buy_now") setCtaType("none");
                     if ((id === "existing" || id === "new") && ctaType === "none") setCtaType("buy_now");
@@ -630,12 +641,11 @@ export default function BoosterCreate() {
                         type="button"
                         className={cn("bp-product-row", on && "on")}
                         onClick={() => {
+                          if (uploading || selectedListing?.id === l.id) return;
+                          setVideoUrl(null); setMediaPreview(null); setVideoPoster(null);
                           setSelectedListing(l);
                           setAdTitle(l.title);
                           setAdDescription(l.description || "");
-                          if (l.boostVideoUrl || l.listingVideoUrl) {
-                            selectLibraryVideo((l.boostVideoUrl || l.listingVideoUrl)!, l.title);
-                          }
                         }}
                         data-testid={`booster-product-${l.id}`}
                       >
@@ -748,7 +758,9 @@ export default function BoosterCreate() {
                   if (f) void onPickVideo(f);
                 }}
               />
-              {uploading ? (
+              {existingListingVideo && campaignPreview ? (
+                <AdaptiveVideoPlayer src={campaignPreview} poster={existingPhoto} autoPlay muted={false} controls maxHeight={420} />
+              ) : uploading ? (
                 <div className="space-y-2">
                   {(mediaPreview || videoPoster) ? (
                     <div className="relative overflow-hidden rounded-2xl bg-slate-900">
@@ -826,7 +838,7 @@ export default function BoosterCreate() {
                 </button>
               )}
 
-              {libraryVideos.length > 0 && (
+              {!existingListingVideo && libraryVideos.length > 0 && (
                 <div>
                   <label className="bp-label">
                     {t("booster.create.reuseVideo", { defaultValue: "Or reuse a video from your account" })}
@@ -1010,9 +1022,10 @@ export default function BoosterCreate() {
               <div className="absolute top-2 left-2 z-10">
                 <span className="bp-sponsored-pill" style={{ background: "#dc2626" }}>{t("boostAd.sponsored")}</span>
               </div>
-              {mediaPreview || videoUrl ? (
+              {campaignPreview ? (
                 <AdaptiveVideoPlayer
-                  src={mediaPreview || videoUrl || ""}
+                  src={campaignPreview}
+                  autoPlay
                   poster={videoPoster || resolvedImages[0] || null}
                   maxHeight={360}
                   muted={false}
@@ -1020,7 +1033,7 @@ export default function BoosterCreate() {
                   onPoster={setVideoPoster}
                 />
               ) : (
-                <div className="bp-preview-media" />
+                existingPhoto ? <img src={existingPhoto} alt="" className="w-full max-h-[360px] object-contain" /> : <div className="bp-preview-media" />
               )}
             </div>
             {hasProduct && (

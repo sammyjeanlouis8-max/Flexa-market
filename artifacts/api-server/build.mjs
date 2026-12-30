@@ -23,7 +23,7 @@ async function buildAll() {
   ].find((value) => value && /^[0-9a-f]{40}$/i.test(value));
   await esbuild({
     define: { __FLEXA_API_REVISION__: JSON.stringify(revision ?? null) },
-    entryPoints: [path.resolve(artifactDir, "src/index.ts")],
+    entryPoints: [path.resolve(artifactDir, process.env.FLEXA_QA_BUILD === "1" ? "src/qaDeviceServer.ts" : "src/index.ts")],
     platform: "node",
     bundle: true,
     format: "esm",

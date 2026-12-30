@@ -36,3 +36,14 @@ test("native store owner skips country and uses Number id compare", () => {
   const card = read("components/wholesale/WholesaleProductCard.tsx");
   assert.match(card, /Number\(user\.id\) === Number\(product\.sellerId\)/);
 });
+
+test("owner edit and store controls share an accessible two-column row", () => {
+  const pdp = read("app/wholesale/products/[id].tsx");
+  const owner = pdp.slice(pdp.indexOf(") : isOwner ? ("));
+  const row = owner.slice(owner.indexOf("<View style={styles.secondaryRow}>"), owner.indexOf("</View>"));
+  assert.match(row, /testID="wholesale-pdp-edit"/);
+  assert.match(row, /testID="wholesale-pdp-my-store"/);
+  assert.equal((row.match(/accessibilityRole="button"/g) || []).length, 2);
+  assert.match(pdp, /secondaryBtn:\s*\{[^}]*minHeight:\s*44/);
+  assert.match(pdp, /ownerButtonText:\s*\{[^}]*flexShrink:\s*1/);
+});

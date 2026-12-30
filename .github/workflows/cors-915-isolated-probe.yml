@@ -1,0 +1,99 @@
+name: QA 915 - deployed CORS HTTP and browser smoke
+on:
+  push:
+    branches: [qa/cors-probes-915-20261229]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  cors-http-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      QA_ORIGIN: https://flexa-device-qa-907-1228-98efp.ondigitalocean.app
+      EXPECTED_CANDIDATE: 3e1aa7fc2e113c0ff660d023bce7ff995cc9c383
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install browser engines
+        run: |
+          python -m pip install playwright==1.52.0
+          python -m playwright install --with-deps chromium webkit
+      - name: Verify deployed candidate and cross-origin HTTP
+        run: |
+          python - <<'PY'
+          import json, os, time, urllib.request, urllib.error
+          root = os.environ["QA_ORIGIN"]
+          expected = os.environ["EXPECTED_CANDIDATE"]
+          def get(path, headers=None, method="GET"):
+              req = urllib.request.Request(root + path, headers=headers or {}, method=method)
+              try:
+                  with urllib.request.urlopen(req, timeout=20) as r:
+                      return r.status, dict((k.lower(),v) for k,v in r.headers.items()), r.read()
+              except urllib.error.HTTPError as e:
+                  return e.code, dict((k.lower(),v) for k,v in e.headers.items()), e.read()
+          ready = False
+          for _ in range(90):
+              try:
+                  code, _, body = get("/qa-health")
+                  if code == 200 and json.loads(body).get("candidate") == expected:
+                      ready = True
+                      break
+              except Exception:
+                  pass
+              time.sleep(10)
+          assert ready, "Exact candidate did not become available"
+          print("PASS exact candidate health")
+          path = "/api/features/music"
+          code,h,b = get(path)
+          assert code == 200 and "access-control-allow-origin" not in h and "origin" in h.get("vary","").lower()
+          assert json.loads(b).get("FLEXA_MUSIC_ENABLED") is False
+          print("PASS no-Origin native-like HTTP request; Music remains disabled")
+          for origin in ("https://flexamarket.com","https://www.flexamarket.com","https://lionfish-app-feohg.ondigitalocean.app",root):
+              code,h,_ = get(path,{"Origin":origin,"Access-Control-Request-Method":"GET","Access-Control-Request-Headers":"authorization, content-type"},"OPTIONS")
+              assert code == 204 and h.get("access-control-allow-origin") == origin, (origin,code,h.get("access-control-allow-origin"))
+              assert "authorization" in h.get("access-control-allow-headers","").lower()
+              assert "origin" in h.get("vary","").lower()
+              assert "access-control-allow-credentials" not in h
+              code,h,_=get(path,{"Origin":origin})
+              assert code==200 and h.get("access-control-allow-origin")==origin
+              print("PASS exact allowed origin",origin)
+          for origin in ("https://external.example.invalid","null","https://other.ondigitalocean.app","https://flexamarket.com.example.invalid"):
+              code,h,_=get(path,{"Origin":origin})
+              assert "access-control-allow-origin" not in h and "origin" in h.get("vary","").lower()
+              code,h,_=get(path,{"Origin":origin,"Access-Control-Request-Method":"GET"},"OPTIONS")
+              assert "access-control-allow-origin" not in h
+              print("PASS denied origin",origin)
+          code,_,_=get("/api/tv")
+          assert code in (403,404,503),code
+          print("PASS QA TV unavailable")
+          PY
+      - name: Real browser CORS enforcement (Chromium and WebKit)
+        run: |
+          python - <<'PY'
+          import os
+          from playwright.sync_api import sync_playwright
+          root = os.environ["QA_ORIGIN"]
+          with sync_playwright() as pw:
+              for engine in (pw.chromium,pw.webkit):
+                  browser=engine.launch(headless=True)
+                  page=browser.new_page()
+                  trusted="https://flexamarket.com/__isolated_cors_qa_probe"
+                  denied="https://external.example.invalid/__isolated_cors_qa_probe"
+                  # Only the top-level synthetic page is intercepted; all API requests go to actual QA.
+                  for url in (trusted,denied):
+                      page.route(url,lambda route: route.fulfill(status=200,content_type="text/html",body="<html><body>Isolated CORS probe</body></html>"))
+                  page.goto(trusted)
+                  result=page.evaluate("""async target => {const r=await fetch(target,{headers:{Authorization:'Bearer qa-invalid-token','Content-Type':'application/json'}});return [r.status,await r.json()]}""",root+"/api/features/music")
+                  assert result[0]==200 and result[1].get("FLEXA_MUSIC_ENABLED") is False, result
+                  page.goto(denied)
+                  blocked=page.evaluate("""async target=>{try{await fetch(target);return false}catch(e){return e instanceof TypeError}}""",root+"/api/features/music")
+                  assert blocked,engine.name
+                  page.goto(root,wait_until="domcontentloaded")
+                  assert page.locator("#root").count()==1,engine.name
+                  same=page.evaluate("""async()=>{const r=await fetch('/api/features/music');return [r.status,await r.json()]}""")
+                  assert same[0]==200 and same[1].get("FLEXA_MUSIC_ENABLED") is False
+                  print("PASS",engine.name,"trusted preflight, denied browser access, real QA SPA and same-origin API")
+                  browser.close()
+          PY

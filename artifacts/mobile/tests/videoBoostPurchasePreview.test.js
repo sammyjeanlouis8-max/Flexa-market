@@ -31,3 +31,26 @@ test("purchase preview labels exist in every boost language", () => {
     assert.match(source, /videoDraft_videoPreview:/);
   }
 });
+
+test("unavailable store prices name the missing plan and never enable a blank-price choice", async () => {
+  const src = read("app/boost-video.tsx");
+  const body = src.match(/const loadPurchaseProducts = useCallback\((async \(\) => \{[\s\S]*?\n  \}), \[user\?\.id, t\]\);/)[1];
+  for (const [products, expected] of [
+    [{}, "videoDraft_noProducts"],
+    [{"1day": {priceString: "  "}, "7day": {priceString: "$15"}}, "videoDraft_day"],
+    [{"1day": {priceString: "$5"}}, "videoDraft_week"],
+    [{"1day": {priceString: "$5"}, "7day": {priceString: "$15"}}, null],
+  ]) {
+    let error = "stale";
+    const load = require("node:vm").runInNewContext("(" + body + ")", {
+      loadId: {current: 0}, user: {id: 1}, setStoreProducts() {}, setProductsLoading() {},
+      setProductsError(v) { error = v; }, purchasesAvailability: () => ({ok: true}),
+      loadVideoBoostProducts: async () => ({products}), t: k => k,
+    });
+    await load();
+    if (expected === null) assert.equal(error, null);
+    else assert.ok(error.includes(expected), error);
+  }
+  assert.match(src, /disabled=\{purchaseBusy \|\| productsLoading \|\| !store\?\.priceString\?\.trim\(\)\}/);
+  assert.match(src, /paddingBottom: Math\.max\(40, insets\.bottom \+ 24\)/);
+});

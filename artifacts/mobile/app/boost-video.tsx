@@ -446,6 +446,7 @@ export default function BoostVideoScreen({ productFirst = false }: { productFirs
     const id = ++loadId.current;
     setStoreProducts({});
     setProductsLoading(false);
+    setProductsError(null);
     if (!user?.id) return;
     const avail = purchasesAvailability();
     if (!avail.ok) {
@@ -459,10 +460,13 @@ export default function BoostVideoScreen({ productFirst = false }: { productFirs
       const loaded = await loadVideoBoostProducts(user.id);
       if (id !== loadId.current) return;
       setStoreProducts(loaded.products);
-      if (!loaded.products["1day"] && !loaded.products["7day"]) {
+      const day = loaded.products["1day"]?.priceString?.trim();
+      const week = loaded.products["7day"]?.priceString?.trim();
+      if (!day && !week) {
         setProductsError(t("videoDraft_noProducts"));
-      } else if (!loaded.products["1day"] || !loaded.products["7day"]) {
-        setProductsError(t("boost_somePricesMissing"));
+      } else if (!day || !week) {
+        const missing = t(day ? "videoDraft_week" : "videoDraft_day");
+        setProductsError(`${missing} · ${t("videoDraft_unavailable")}. ${t("boost_somePricesMissing")}`);
       }
     } catch (e) {
       if (id !== loadId.current) return;
@@ -546,7 +550,7 @@ export default function BoostVideoScreen({ productFirst = false }: { productFirs
         </Pressable>
       </View>
 
-      <ScrollView ref={scrollRef} style={styles.body} contentContainerStyle={{ paddingBottom: 40 }}>
+      <ScrollView ref={scrollRef} style={styles.body} contentContainerStyle={{ paddingBottom: Math.max(40, insets.bottom + 24) }}>
         {pending ? (
           <View>
             <Text style={styles.title}>{t("boost_title")} #{pending.boostId}</Text>
@@ -639,7 +643,7 @@ export default function BoostVideoScreen({ productFirst = false }: { productFirs
                 <Text style={styles.payableLabel}>{t("videoDraft_selected")}</Text>
                 <Text style={styles.payableValue}>
                   {t(plan === "1day" ? "videoDraft_day" : "videoDraft_week")}
-                  {storeProducts[plan]?.priceString ? ` · ${storeProducts[plan]?.priceString}` : ""}
+                  {storeProducts[plan]?.priceString ? ` · ${storeProducts[plan]?.priceString}` : ` · ${t("videoDraft_unavailable")}`}
                 </Text>
                 <Text style={styles.oneTime}>{t("videoDraft_once")}</Text>
               </View>
@@ -912,8 +916,8 @@ export default function BoostVideoScreen({ productFirst = false }: { productFirs
                     style={[styles.planCard, on && styles.planCardOn]}
                     onPress={() => setPlan(planId)}
                     accessibilityRole="radio"
-                    accessibilityState={{ checked: on, disabled: purchaseBusy || productsLoading || !store }}
-                    disabled={purchaseBusy || productsLoading || !store}
+                    accessibilityState={{ checked: on, disabled: purchaseBusy || productsLoading || !store?.priceString?.trim() }}
+                    disabled={purchaseBusy || productsLoading || !store?.priceString?.trim()}
                   >
                     <Text style={[styles.planDays, on && styles.planDaysOn]}>{t(planId === "1day" ? "videoDraft_day" : "videoDraft_week")}</Text>
                     {productsLoading ? (

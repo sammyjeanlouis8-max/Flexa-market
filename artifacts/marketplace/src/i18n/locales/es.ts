@@ -2043,6 +2043,7 @@ export default {
       subtitle: "Reutiliza la misma segmentación sin reconstruirla.",
       new: "Nueva audiencia",
       name: "Nombre",
+      namePh: "Clientes de Puerto Príncipe",
       save: "Guardar",
       saved: "Audiencia guardada",
       saveFailed: "No se pudo guardar",

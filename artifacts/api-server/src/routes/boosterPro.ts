@@ -27,7 +27,7 @@ import {
 } from "../lib/boostTargeting";
 import { HAITI_COMMUNES_BY_DEPARTMENT, HAITI_DEPARTMENT_NAMES } from "../lib/haitiGeography";
 import { deductWalletHybrid } from "./wallet";
-import { verifyAndCanonicalizeBoostVideoUrl } from "../lib/boostVideoAsset";
+import { canonicalizeReusedListingBoostVideo, verifyAndCanonicalizeBoostVideoUrl } from "../lib/boostVideoAsset";
 import { wasabiVideoPosterPath } from "../lib/videoPoster";
 import { listingAudienceFieldsForActivation } from "../lib/boostDelivery";
 import { resolveBoostCampaignEnd, resolveBoostCampaignStart } from "../lib/boostCampaignWindow";
@@ -316,6 +316,7 @@ router.post("/booster/campaigns", requireAuth, requireNotRestricted, requireCard
   const adTitle = String(req.body?.adTitle ?? "").trim().slice(0, 120);
   const adDescription = String(req.body?.adDescription ?? "").trim().slice(0, 2000);
   const videoUrlRaw = typeof req.body?.videoUrl === "string" ? req.body.videoUrl.trim() : "";
+  const reuseListingVideo = req.body?.reuseListingVideo === true;
   const imageUrlRaw = typeof req.body?.imageUrl === "string" ? req.body.imageUrl.trim() : "";
   const listingIdIn = req.body?.listingId ? parseInt(String(req.body.listingId), 10) : null;
   const startDate = String(req.body?.startDate ?? "").trim();
@@ -343,8 +344,11 @@ router.post("/booster/campaigns", requireAuth, requireNotRestricted, requireCard
     res.status(400).json({ error: "Image required for image ads" }); return;
   }
 
+  if (reuseListingVideo && (adFormat !== "video" || !videoUrlRaw || !Number.isSafeInteger(listingIdIn) || !listingIdIn || listingIdIn <= 0)) {
+    res.status(400).json({ error: "Select a product with an existing video." }); return;
+  }
   let videoUrl: string | null = null;
-  if (videoUrlRaw) {
+  if (videoUrlRaw && !reuseListingVideo) {
     videoUrl = verifyAndCanonicalizeBoostVideoUrl(videoUrlRaw, userId);
     if (!videoUrl) {
       res.status(400).json({ error: "Video must be a completed normalized Boost upload." });
@@ -415,6 +419,12 @@ router.post("/booster/campaigns", requireAuth, requireNotRestricted, requireCard
     const [listing] = await db.select().from(listingsTable).where(eq(listingsTable.id, listingId));
     if (!listing || listing.sellerId !== userId) {
       res.status(403).json({ error: "Listing not found" }); return;
+    }
+    if (reuseListingVideo) {
+      videoUrl = canonicalizeReusedListingBoostVideo(videoUrlRaw, listing.listingVideoUrl);
+      if (!videoUrl) {
+        res.status(409).json({ error: "The existing product video is unavailable or has changed." }); return;
+      }
     }
     if (isNativeVideoPricing && mode === "draft" && listing.isBoosted &&
         listing.boostExpiresAt && listing.boostExpiresAt > new Date()) {

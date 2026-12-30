@@ -1,0 +1,54 @@
+name: Market delivery reform checks
+
+# Draft-only regression checks. No credentials, deployments, payment calls, or store builds.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'artifacts/api-server/src/**/marketDelivery*'
+      - 'lib/db/src/schema/market_delivery_settings.ts'
+      - 'lib/marketplace-policy/market-delivery-settings.ts'
+      - 'artifacts/mobile/app/settings/delivery.tsx'
+      - 'artifacts/marketplace/src/pages/MarketDeliverySettings.tsx'
+      - '.github/workflows/market-delivery-reform-check.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  delivery-regressions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: delivery_test
+          POSTGRES_PASSWORD: delivery_test
+          POSTGRES_DB: flexa_delivery_reform
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U delivery_test -d flexa_delivery_reform"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://delivery_test:delivery_test@127.0.0.1:5432/flexa_delivery_reform?sslmode=disable
+      MARKET_DELIVERY_REFORM_DB_TEST: '1'
+      SESSION_SECRET: test-only-market-delivery-regression
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run typecheck:libs
+      - name: Push schema into disposable local test database
+        run: pnpm --filter @workspace/db run push-force
+      - name: Delivery unit, form, and authenticated API/DB regressions
+        working-directory: artifacts/api-server
+        run: pnpm exec vitest run src/tests/marketDeliveryReform.test.ts src/tests/marketDeliveryReform.integration.test.ts src/tests/marketDeliveryReformUi.test.ts

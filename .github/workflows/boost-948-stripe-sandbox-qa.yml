@@ -1,11 +1,8 @@
 name: Boost 948 Stripe Sandbox Checkout QA (no deploy)
+# Provider hCaptcha was observed on run 52853785948. Pause automatic checkout attempts.
+# This QA-only workflow is not on main; restart requires explicitly reviewed configuration.
 on:
-  push:
-    branches: [qa/boost-948-stripe-web-20261230]
-    paths:
-      - .github/workflows/boost-948-stripe-sandbox-qa.yml
-      - artifacts/api-server/src/tests/boostStripeSandbox.qa.test.ts
-      - scripts/qa/boost-stripe-checkout.py
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
@@ -13,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   web-boost-sandbox:
-    if: github.repository == 'sammyjeanlouis8-max/Flexa-market' && github.ref == 'refs/heads/qa/boost-948-stripe-web-20261230' && github.event.forced == false
+    if: github.repository == 'sammyjeanlouis8-max/Flexa-market' && github.ref == 'refs/heads/qa/boost-948-stripe-web-20261230' && github.event_name == 'workflow_dispatch'
     name: Actual Stripe hosted test checkout and Boost backend activation
     environment: stripe-sandbox-qa
     runs-on: ubuntu-24.04

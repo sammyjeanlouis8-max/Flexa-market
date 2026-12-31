@@ -57,7 +57,7 @@ jobs:
         shell: bash
         run: |
           npm install --no-save --ignore-scripts playwright@1.56.1
-          npx playwright install --with-deps chromium
+          npx playwright install --with-deps chrome
       - name: Test real Flexa Web UI and unpaid Stripe test sessions
         env:
           ORIGIN: ${{ steps.qa.outputs.origin }}
@@ -100,7 +100,7 @@ jobs:
             const video=listings.find(x=>x.title==="QA Web video 1day");
             check(photo&&!photo.listingVideoUrl&&video?.listingVideoUrl,"video and photo fixtures");
             console.log("PASS: QA seller/buyer login and listing fixture isolation");
-            browser=await chromium.launch({headless:true});
+            browser=await chromium.launch({headless:true,channel:"chrome"});
             for(const [listing,plan,budget,hasVideo] of [[video,"1day",5,true],[photo,"7day",15,false]]){
               const context=await browser.newContext({viewport:{width:1366,height:900}});
               await context.addInitScript(({token,origin})=>{if(location.origin===origin)localStorage.setItem("flexamarket_token",token);},{token:seller.token,origin});
@@ -112,12 +112,20 @@ jobs:
               if(hasVideo){
                 const v=page.locator("video").first();
                 await v.waitFor({state:"visible",timeout:30000});
-                await page.waitForFunction(()=>{const v=document.querySelector("video");return v&&v.readyState>=2&&v.duration>0},{timeout:30000});
+                const fixture=await fetch(new URL(listing.listingVideoUrl,origin),{headers:{Range:"bytes=0-255"}});
+                console.log("Fixture media response:",fixture.status,fixture.headers.get("content-type"),"range:",fixture.headers.has("content-range"));
+                check(fixture.ok&&fixture.headers.get("content-type")?.startsWith("video/"),"QA fixture cannot be served as video");
+                try{
+                  await page.waitForFunction(()=>{const v=document.querySelector("video");return v&&v.readyState>=2&&v.duration>0},undefined,{timeout:30000});
+                }catch(e){
+                  const diag=await v.evaluate(v=>({readyState:v.readyState,networkState:v.networkState,errorCode:v.error?.code??null,currentSrcPath:v.currentSrc?new URL(v.currentSrc).pathname:null,mp4:v.canPlayType('video/mp4; codecs="avc1.42E01E"')}));
+                  console.log("Media diagnostic:",JSON.stringify(diag));throw e;
+                }
                 const configured=await v.evaluate(v=>({controls:v.controls,autoplay:v.autoplay,muted:v.muted,duration:v.duration}));
                 check(configured.controls&&configured.autoplay&&!configured.muted&&configured.duration>0,"video preview not configured");
                 // Browser may block unmuted autoplay without user gesture; distinguish actual playback.
                 await v.click();
-                await page.waitForFunction(()=>{const v=document.querySelector("video");return v&&v.currentTime>0},{timeout:15000});
+                await page.waitForFunction(()=>{const v=document.querySelector("video");return v&&v.currentTime>0},undefined,{timeout:15000});
                 console.log("PASS: real existing video preview decoded and played with controls");
               }else{
                 check(await page.locator("video:visible").count()===0,"unexpected video for photo-only listing");

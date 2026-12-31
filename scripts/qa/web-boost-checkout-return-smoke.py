@@ -57,7 +57,8 @@ with sync_playwright() as p:
             expect(page.get_by_text("You're Live",exact=False)).to_have_count(0)
             assert "session_id=" in page.url
             if authenticated:
-                page.get_by_test_id("button-retry-boost-verification").click()
+                with page.expect_response(lambda response: response.url == origin+"/api/boost/verify-stripe-payment", timeout=10000):
+                    page.get_by_test_id("button-retry-boost-verification").click()
                 expect(page.get_by_test_id("button-retry-boost-verification")).to_be_visible(timeout=10000)
                 assert len(calls)>=2
         if authenticated:

@@ -1,0 +1,28 @@
+{
+  "candidate": "c67278b0845671006d6cef3ddd1bec783746261c",
+  "release_sha": "c67278b0845671006d6cef3ddd1bec783746261c",
+  "approved_prs": [
+    945,
+    946,
+    947,
+    948
+  ],
+  "all_real_boost_tests_passed": false,
+  "explicit_owner_approval_for_test_tracks_with_pending_sandbox": true,
+  "physical_ios_sandbox_purchase_ui_passed": [
+    "video-1-day",
+    "photo-7-days"
+  ],
+  "pending_sandbox_checks": [
+    "android-physical-purchases",
+    "web-fresh-paid-stripe-sandbox",
+    "independent-revenuecat-api-database-reconciliation",
+    "synthetic-delivery-isolation"
+  ],
+  "public_release_authorized": false,
+  "production_deployment_verified": true,
+  "production_deployment_id": "938fe968-dc46-46db-b3e1-f456d11370b5",
+  "production_health_check_run": 52891430182,
+  "free_local_only": true,
+  "test_tracks_only": true
+}

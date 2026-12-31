@@ -19,7 +19,9 @@ test("failed activation survives restart without another purchase", async () => 
   delete require.cache[require.resolve("../lib/videoBoostCheckout.ts")];
   const restart = require("../lib/videoBoostCheckout.ts");
   assert.equal(await restart.pendingActivation(db, 2), null);
-  assert.deepEqual(await restart.pendingActivation(db, 1), record);
+  const { startedAt, ...saved } = await restart.pendingActivation(db, 1);
+  assert.ok(startedAt > 0);
+  assert.deepEqual(saved, record);
   await restart.checkoutVideoBoost(db, 1, buy, async body => assert.deepEqual(body, record));
   assert.equal(charges, 1);
   assert.equal(await restart.pendingActivation(db, 1), null);
@@ -90,4 +92,34 @@ test("only a definitive store refusal clears a failed attempt", async () => {
   await assert.rejects(checkoutVideoBoost(db, 92, async () => ({...record, buy: async () => { throw Error("offline"); }}), assert.fail));
   await assert.rejects(checkoutVideoBoost(db, 92, assert.fail, assert.fail, async () => null), /reconciliation/);
   assert.equal((await pendingActivation(db, 92)).boostId, record.boostId);
+});
+
+test("a verified duplicate receipt never opens checkout or reactivates a second campaign", async () => {
+  const db = storage();
+  let purchases = 0, activations = 0;
+  const conflict = Object.assign(Error("already used"), {status:409, code:"STORE_PURCHASE_ALREADY_USED", data:{previousBoostId:124,draftCreatedAt:Date.now()}});
+  const outcome = await checkoutVideoBoost(db, 125, async () => ({...record, boostId:125, buy: async () => { purchases++; return record; }}), async () => {activations++;throw conflict;});
+  assert.equal(outcome.duplicate, true);
+  assert.equal(outcome.alreadyAppliedTo,124);
+  const restart = await import("../lib/videoBoostCheckout.ts?duplicate");
+  const pending = await restart.pendingActivation(db,125);
+  assert.equal(pending.alreadyAppliedTo,124);
+  const retry = await restart.checkoutVideoBoost(db,125,assert.fail,assert.fail,async()=>record.transactionId);
+  assert.equal(retry.duplicate,true);
+  assert.equal(purchases,1);
+  assert.equal(activations,1);
+  const fresh = await restart.checkoutVideoBoost(db,125,assert.fail,async body=> {
+    assert.deepEqual(body,{boostId:125,productId:record.productId,transactionId:"new-receipt"});
+    return {status:"sandbox"};
+  },async()=> "new-receipt");
+  assert.equal(fresh.sandbox,true);
+  assert.equal(await restart.pendingActivation(db,125),null);
+});
+test("an undisclosed other-owner receipt conflict never clears or reassigns a pending purchase", async () => {
+  const db = storage();
+  const conflict = Object.assign(Error("already used"),{status:409,code:"STORE_PURCHASE_ALREADY_USED",data:{}});
+  await assert.rejects(checkoutVideoBoost(db,126,async()=>({...record,buy:async()=>record}),async()=>{throw conflict;}),/already used/);
+  const pending=await pendingActivation(db,126);
+  assert.equal(pending.transactionId,record.transactionId);
+  assert.equal(pending.alreadyAppliedTo,undefined);
 });

@@ -3,7 +3,7 @@
  * Store checkout and recoverable campaign activation.
  */
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { checkoutVideoBoost, pendingActivation, type Activation } from "@/lib/videoBoostCheckout";
+import { checkoutVideoBoost, pendingActivation, type Pending } from "@/lib/videoBoostCheckout";
 import { videoBoostPlanIdForProduct } from "@/lib/videoBoostStoreProducts";
 import { Feather, MaterialCommunityIcons } from "@expo/vector-icons";
 import { Audio, ResizeMode, Video } from "expo-av";
@@ -99,7 +99,7 @@ export default function BoostVideoScreen({ productFirst = false }: { productFirs
   const [busy, setBusy] = useState(false);
   const [uploadPct, setUploadPct] = useState<number | null>(null);
   const [step, setStep] = useState<"configure" | "purchase">("configure");
-  const [pending, setPending] = useState<Activation | null>(null);
+  const [pending, setPending] = useState<Pending | null>(null);
   const [visibleCount, setVisibleCount] = useState(12);
   const [listingLoading, setListingLoading] = useState(true);
   const [listingError, setListingError] = useState(false);
@@ -518,6 +518,10 @@ export default function BoostVideoScreen({ productFirst = false }: { productFirs
       }, record => activateNativeVideoBoost(record, { token }),
       (productId, startedAt) => recoverBoostReceipt(user.id, productId, startedAt));
       if (!activated) return;
+      if ("duplicate" in activated && activated.duplicate) {
+        setPending(await pendingActivation(AsyncStorage, user.id));
+        return;
+      }
       setPending(null);
       setStep("configure");
       if ("sandbox" in activated && activated.sandbox) {
@@ -531,7 +535,7 @@ export default function BoostVideoScreen({ productFirst = false }: { productFirs
     } catch (e) {
       const record = await pendingActivation(AsyncStorage, user.id).catch(() => null);
       setPending(record);
-      Alert.alert(t("boost_title"), record ? t(record.transactionId ? "videoDraft_pending" : "videoDraft_unknown") : t("videoDraft_error"));
+      Alert.alert(t("boost_title"), record?.alreadyAppliedTo ? `${t("videoDraft_duplicate")} #${record.alreadyAppliedTo}. ${t("videoDraft_duplicateHelp")}` : record ? t(record.transactionId ? "videoDraft_pending" : "videoDraft_unknown") : t("videoDraft_error"));
     } finally {
       setUploadPct(null);
       setPurchaseBusy(false);
@@ -565,10 +569,15 @@ export default function BoostVideoScreen({ productFirst = false }: { productFirs
         {pending ? (
           <View>
             <Text style={styles.title}>{t("boost_title")} #{pending.boostId}</Text>
-            <Text style={styles.sub}>{t(pending.transactionId ? "videoDraft_pending" : "videoDraft_unknown")}</Text>
+            <Text style={styles.sub}>{pending.alreadyAppliedTo
+              ? `${t("videoDraft_duplicate")} #${pending.alreadyAppliedTo}. ${t("videoDraft_duplicateHelp")}`
+              : t(pending.transactionId ? "videoDraft_pending" : "videoDraft_unknown")}</Text>
             <Pressable testID="boost-check-payment" style={styles.primaryBtn} disabled={purchaseBusy} onPress={onPurchase}>
-              <Text style={styles.primaryText}>{t(pending.transactionId ? "videoDraft_activate" : "videoDraft_check")}</Text>
+              <Text style={styles.primaryText}>{t(pending.transactionId && !pending.alreadyAppliedTo ? "videoDraft_activate" : "videoDraft_check")}</Text>
             </Pressable>
+            {pending.alreadyAppliedTo ? <Pressable style={styles.listingRow} onPress={() => router.push("/my-boosts")}>
+              <Text style={styles.retryText}>{t("boost_myCampaigns")}</Text>
+            </Pressable> : null}
             <Pressable style={styles.listingRow} onPress={() => router.push("/support" as any)}>
               <Text style={styles.retryText}>{t("videoDraft_support")}</Text>
             </Pressable>

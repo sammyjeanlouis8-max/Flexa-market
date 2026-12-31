@@ -5,7 +5,7 @@ type Storage = {
   removeItem(key: string): Promise<void>;
 };
 
-type Pending = Activation & { startedAt?: number };
+export type Pending = Activation & { startedAt?: number; alreadyAppliedTo?: number };
 const pending = new Map<number, Pending>();
 const busy = new Set<number>();
 const key = (id: number) => "videoBoost.pending.v1." + id;
@@ -48,19 +48,40 @@ export async function checkoutVideoBoost(
         return null;
       }
       if (receipt.transactionId?.trim()) {
-        record = { boostId: record.boostId, productId: record.productId, transactionId: receipt.transactionId.trim() };
+        record = { ...record, transactionId: receipt.transactionId.trim() };
       }
+    }
+    // A confirmed duplicate must never open the store or retry the same receipt.
+    // Look only for a distinct purchase from this draft's time window.
+    if (record.alreadyAppliedTo) {
+      const recovered = recover && record.startedAt ? await recover(record.productId, record.startedAt) : null;
+      if (!recovered?.trim() || recovered.trim() === record.transactionId) return { ...record, duplicate: true as const };
+      record = { ...record, transactionId: recovered.trim(), alreadyAppliedTo: undefined };
     }
     if (!record.transactionId && recover && record.startedAt) {
       const transactionId = await recover(record.productId, record.startedAt);
-      if (transactionId) record = { boostId: record.boostId, productId: record.productId, transactionId };
+      if (transactionId) record = { ...record, transactionId };
     }
     if (record.transactionId) {
       pending.set(id, record);
       await storage.setItem(key(id), JSON.stringify(record)).catch(() => undefined);
     }
     if (!record.transactionId) throw new Error("Purchase requires reconciliation");
-    const result = await activate({ ...record, transactionId: record.transactionId });
+    let result: unknown;
+    try {
+      result = await activate({ boostId: record.boostId, productId: record.productId, transactionId: record.transactionId });
+    } catch (error) {
+      const e = error as { status?: number; code?: string; data?: { previousBoostId?: number; draftCreatedAt?: number } };
+      const previous = e?.data?.previousBoostId;
+      if (e?.status !== 409 || e.code !== "STORE_PURCHASE_ALREADY_USED" ||
+          typeof previous !== "number" || !Number.isSafeInteger(previous) || previous <= 0 || previous === record.boostId) throw error;
+      const created = e.data?.draftCreatedAt;
+      record = { ...record, alreadyAppliedTo: previous,
+        startedAt: record.startedAt ?? (typeof created === "number" && Number.isSafeInteger(created) && created > 0 ? created : undefined) };
+      pending.set(id, record);
+      await storage.setItem(key(id), JSON.stringify(record)).catch(() => undefined);
+      return { ...record, duplicate: true as const };
+    }
     await storage.removeItem(key(id));
     pending.delete(id);
     if (result && typeof result === "object" && "status" in result && result.status === "sandbox") {

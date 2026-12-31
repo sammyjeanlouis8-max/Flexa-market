@@ -130,7 +130,7 @@ jobs:
 
       - name: Boost video asset, delivery, controls and impression regressions
         working-directory: artifacts/api-server
-        run: pnpm exec vitest run src/tests/boostVideoAsset.test.ts src/tests/boostDelivery.test.ts src/tests/boostAdControls.test.ts src/tests/boostImpressionLimits.test.ts
+        run: pnpm exec vitest run src/tests/boostVideoAsset.test.ts src/tests/boostDelivery.test.ts src/tests/boostAdControls.test.ts src/tests/boostImpressionLimits.test.ts src/tests/nativeVideoBoostReceipt.test.ts src/tests/storePurchasePolicy.test.ts
 
       - name: Revoked sessions regression (required)
         working-directory: artifacts/api-server
@@ -207,7 +207,7 @@ jobs:
             tests/storeComplianceGaps.test.js
       - name: Native Boost purchase and impression playback regressions
         working-directory: artifacts/mobile
-        run: node --test tests/videoBoostPurchasePreview.test.js tests/homeBoostPremium.test.js tests/phase3eVideosBoosts.test.js
+        run: node --test tests/videoBoostPurchasePreview.test.js tests/homeBoostPremium.test.js tests/phase3eVideosBoosts.test.js tests/videoBoostCheckout.test.js
       - name: Wallet-monitor must stay admin API only (no native surface)
         run: |
           if rg -n "wallet-monitor|/admin/wallet-monitor" artifacts/mobile --glob '!**/node_modules/**' ; then

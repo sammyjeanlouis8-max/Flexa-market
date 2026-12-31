@@ -400,7 +400,8 @@ router.post("/admin/fraud/user/:id/action", requireAdmin, async (req, res): Prom
         await logFraudEvent(userId, "admin_review", "high", 0, { action: "ban", adminId, reason: safeReason });
         break;
       case "unban":
-        await db.update(usersTable).set({ isBanned: false, flagReason: null, tokenInvalidatedAt: null }).where(eq(usersTable.id, userId));
+        // Unbanning restores account access, but must not revive revoked sessions.
+        await db.update(usersTable).set({ isBanned: false, flagReason: null }).where(eq(usersTable.id, userId));
         await logFraudEvent(userId, "admin_review", "low", 0, { action: "unban", adminId, reason: safeReason });
         break;
       case "flag":

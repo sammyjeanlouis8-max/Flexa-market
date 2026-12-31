@@ -100,6 +100,7 @@ jobs:
             src/tests/walletMonitorAdminOnly.test.ts \
             src/tests/translationTimeout.test.ts \
             src/tests/listingCountryIsolation.test.ts \
+            src/tests/listingWalletAtomicPurchase.test.ts \
             src/tests/listingMedia.test.ts \
             src/tests/verifiedListingPhotos.test.ts \
             src/tests/marketplaceCountryEligibility.test.ts \
@@ -130,6 +131,12 @@ jobs:
       - name: Boost video asset, delivery, controls and impression regressions
         working-directory: artifacts/api-server
         run: pnpm exec vitest run src/tests/boostVideoAsset.test.ts src/tests/boostDelivery.test.ts src/tests/boostAdControls.test.ts src/tests/boostImpressionLimits.test.ts
+
+      - name: Revoked sessions regression (required)
+        working-directory: artifacts/api-server
+        run: |
+          test -f src/tests/moderationRevokedSessions.test.ts
+          pnpm exec vitest run src/tests/moderationRevokedSessions.test.ts
 
       - name: Marketplace payment safety regression (required files)
         working-directory: artifacts/api-server
@@ -304,12 +311,14 @@ jobs:
           RESTAURANT_DB_TEST: "1"
           FLEXA_ACCOUNT_SHARING_DB_TEST: "1"
           FLEXA_DELIVERY_REVIEW_DB_TEST: "1"
+          FLEXA_LISTING_WALLET_DB_TEST: "1"
           FLEXA_BOOST_DB_TEST: "1"
         run: |
           pnpm exec vitest run --no-file-parallelism --hookTimeout 90000 --testTimeout 45000 \
             src/tests/boostImpression.integration.test.ts \
             src/tests/accountSharing.integration.test.ts \
             src/tests/deliveryForceReview.integration.test.ts \
+            src/tests/listingWalletAtomicPurchase.integration.test.ts \
             src/tests/restaurantReservationFlow.test.ts \
             src/tests/quoteMoneyBugs.integration.test.ts \
             src/tests/sellerSalesReport.test.ts \

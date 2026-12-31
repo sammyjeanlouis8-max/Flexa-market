@@ -34,11 +34,13 @@ jobs:
               try:
                   req=urllib.request.Request("https://api.digitalocean.com/v2/apps/"+app_id,headers={"Authorization":"Bearer "+os.environ["DO_TOKEN"]})
                   with opener.open(req,timeout=15) as r: app=json.load(r)["app"]
+                  if app.get("active_deployment",{}).get("id")!="fb1a6019-a4c0-4638-9c1d-d0499f2d4ca9": raise ValueError("waiting for corrected deployment")
                   spec=app.get("spec",{})
                   if app.get("id")!=app_id or spec.get("name")!="flexa-boost-qa-948-1230" or spec.get("databases") or spec.get("domains"): raise SystemExit("Unsafe QA target")
                   sv=spec.get("services",[])
                   if len(sv)!=1 or sv[0].get("github",{}).get("branch")!="qa/boost-948-sandbox-20261230": raise SystemExit("Unsafe QA source")
                   origin=app.get("live_url") or app.get("default_ingress") or ""
+                  if next((e.get("value") for e in sv[0].get("envs",[]) if e.get("key")=="WEB_APP_ORIGIN"),None)!=origin.rstrip("/"): raise SystemExit("QA trusted origin mismatch")
                   if origin:
                       u=urllib.parse.urlparse(origin)
                       if u.scheme!="https" or not u.hostname or not u.hostname.startswith("flexa-boost-qa-948-") or not u.hostname.endswith(".ondigitalocean.app") or u.path not in ("","/") or u.username or u.password or u.query or u.fragment: raise SystemExit("Unsafe QA origin")
@@ -122,10 +124,12 @@ jobs:
                   console.log("Media diagnostic:",JSON.stringify(diag));throw e;
                 }
                 const configured=await v.evaluate(v=>({controls:v.controls,autoplay:v.autoplay,muted:v.muted,duration:v.duration}));
-                check(configured.controls&&configured.autoplay&&!configured.muted&&configured.duration>0,"video preview not configured");
-                // Browser may block unmuted autoplay without user gesture; distinguish actual playback.
-                await v.click();
-                await page.waitForFunction(()=>{const v=document.querySelector("video");return v&&v.currentTime>0},undefined,{timeout:15000});
+                check(configured.controls&&configured.autoplay&&configured.duration>0,"video preview not configured");
+                // The player may legitimately mute on browser autoplay rejection. Check real advancing frames, not metadata priming.
+                if(await v.evaluate(v=>v.paused)) await v.click();
+                await page.waitForFunction(()=>{const v=document.querySelector("video");return v&&!v.paused&&v.currentTime>0},undefined,{timeout:15000});
+                const initial=await v.evaluate(v=>v.currentTime);
+                await page.waitForFunction(t=>{const v=document.querySelector("video");return v&&!v.paused&&v.currentTime>t+0.25},initial,{timeout:5000});
                 console.log("PASS: real existing video preview decoded and played with controls");
               }else{
                 check(await page.locator("video:visible").count()===0,"unexpected video for photo-only listing");
@@ -143,6 +147,7 @@ jobs:
               const initiated=page.waitForResponse(r=>r.url()===origin+"/api/listings/"+listing.id+"/boost/initiate"&&r.request().method()==="POST");
               await page.getByTestId("button-proceed-to-pay").click();
               const ir=await initiated;
+              if(!ir.ok()){const error=await ir.json().catch(()=>({})); console.log("Boost initiation diagnostic:",ir.status(),["BOOST_UNAVAILABLE","LISTING_NOT_ELIGIBLE_FOR_BOOST"].includes(error.code)?error.code:"other");}
               check(ir.ok(),"real Boost initiation HTTP "+ir.status());
               const init=await ir.json();
               const sent=ir.request().postDataJSON();

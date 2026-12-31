@@ -1,0 +1,144 @@
+name: Four-PR final store builds (local, test channels only)
+on:
+  push:
+    branches: [qa/final-store-builds-945-948-20261230]
+    paths: [.github/release-approvals/945-948-store-builds.json]
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+concurrency:
+  group: final-store-builds-945-948
+  cancel-in-progress: false
+jobs:
+  gate:
+    if: github.repository == 'sammyjeanlouis8-max/Flexa-market' && github.ref == 'refs/heads/qa/final-store-builds-945-948-20261230'
+    runs-on: ubuntu-latest
+    outputs:
+      release_sha: ${{ steps.validate.outputs.release_sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check exact merged release tree and explicit test evidence
+        id: validate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json,re,os,subprocess
+          from pathlib import Path
+          p=json.loads(Path(".github/release-approvals/945-948-store-builds.json").read_text())
+          assert p.get("candidate")=="c67278b0845671006d6cef3ddd1bec783746261c", "wrong integration candidate"
+          assert p.get("approved_prs")==[945,946,947,948], "wrong PR scope"
+          assert p.get("all_real_boost_tests_passed") is True, "real Boost tests incomplete"
+          assert p.get("production_deployment_verified") is True, "production deployment not verified"
+          assert p.get("free_local_only") is True and p.get("test_tracks_only") is True, "cost or release scope mismatch"
+          sha=p.get("release_sha","")
+          assert re.fullmatch("[0-9a-f]{40}",sha), "invalid release SHA"
+          repo="sammyjeanlouis8-max/Flexa-market"
+          def gh(path):
+              return json.loads(subprocess.check_output(["gh","api","repos/"+repo+"/"+path],text=True))
+          assert gh("git/ref/heads/main")["object"]["sha"]==sha, "main changed"
+          for n,expected in {945:"98c5bfea822f15039766022c8dd0b959e8b0c176",946:"81a631c090913bc2c119621167740c471e0a9cd4",947:"b5bad5a501f7f5c669b42ba513e12e1ba40e991e",948:"6886f5834c619e691a9b4dcfd215e5bd095460d6"}.items():
+              pr=gh("pulls/"+str(n))
+              assert pr["merged"] and pr["head"]["sha"]==expected, f"PR {n} not exact merged head"
+          for n in [52880625271,52880625274,52880625399,52880625479]:
+              run=gh("actions/runs/"+str(n))
+              assert run["head_sha"]=="c67278b0845671006d6cef3ddd1bec783746261c" and run["conclusion"]=="success", "integration gates not green"
+          subprocess.run(["git","diff","--exit-code","c67278b0845671006d6cef3ddd1bec783746261c",sha,"--"],check=True,stdout=subprocess.DEVNULL)
+          with open(os.environ["GITHUB_OUTPUT"],"a") as f: f.write("release_sha="+sha+"\n")
+          print("PASS: exactly four approved PRs, production release tree and integration gates.")
+          PY
+  stores:
+    needs: gate
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: ios
+            runner: macos-15
+            extension: ipa
+            submit: production
+          - platform: android
+            runner: ubuntu-latest
+            extension: aab
+            submit: four-pr-alpha-draft
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 110
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.gate.outputs.release_sha }}
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+          run_install: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: pnpm install --frozen-lockfile
+      - name: Verify production configuration and prepare Alpha draft submit profile locally
+        working-directory: artifacts/mobile
+        run: |
+          node - <<'JS'
+          const fs=require("fs"), c=require("./eas.json"), app=require("./app.json").expo;
+          if (c.build.production.channel!=="production" || c.build.production.env.EXPO_PUBLIC_DOMAIN!=="flexamarket.com" || c.build.production.env.EXPO_PUBLIC_OTA_CHANNEL!=="production" ||
+            c.build.production.android.buildType!=="app-bundle" || c.build.production.android.credentialsSource!=="remote" || c.build.production.ios.credentialsSource!=="remote" ||
+            app.ios.bundleIdentifier!=="com.flexamarket.mobile" || app.android.package!=="com.flexamarket.app" ||
+            c.submit.production.ios.ascAppId!=="6754947270") throw Error("Production profile or app identity mismatch");
+          c.submit["four-pr-alpha-draft"]={android:{track:"alpha",releaseStatus:"draft"}};
+          fs.writeFileSync("eas.json",JSON.stringify(c,null,2)+"\n");
+          JS
+      - name: Select existing compatible Xcode
+        if: matrix.platform == 'ios'
+        run: |
+          test -d /Applications/Xcode_26.0.1.app
+          sudo xcode-select -s /Applications/Xcode_26.0.1.app/Contents/Developer
+          xcodebuild -version
+      - uses: actions/setup-java@v4
+        if: matrix.platform == 'android'
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Verify Android SDK and NDK
+        if: matrix.platform == 'android'
+        run: |
+          test -n "${ANDROID_HOME:-}"
+          test -d "$ANDROID_HOME/ndk"
+          ls "$ANDROID_HOME/ndk"
+      - name: Install pinned official EAS CLI
+        run: npm install --global eas-cli@28.5.0 --no-audit --no-fund
+      - name: Build signed production binary on standard GitHub runner only
+        working-directory: artifacts/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          FLEXA_MUSIC_NATIVE: "false"
+          CI: "1"
+          EXPO_NO_TELEMETRY: "1"
+          EAS_LOCAL_BUILD_SKIP_CLEANUP: "0"
+          PLATFORM: ${{ matrix.platform }}
+          EXT: ${{ matrix.extension }}
+        run: |
+          set -euo pipefail
+          test -n "${EXPO_TOKEN:-}"
+          eas build --local --platform "$PLATFORM" --profile production --non-interactive --output "$RUNNER_TEMP/flexa-release.$EXT"
+          test -s "$RUNNER_TEMP/flexa-release.$EXT"
+          shasum -a 256 "$RUNNER_TEMP/flexa-release.$EXT" | cut -d ' ' -f 1
+          echo "PASS: signed local binary built; no cloud EAS build."
+      - name: Submit only to TestFlight or Google Play Alpha draft
+        working-directory: artifacts/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          PLATFORM: ${{ matrix.platform }}
+          EXT: ${{ matrix.extension }}
+          SUBMIT_PROFILE: ${{ matrix.submit }}
+        run: |
+          set -euo pipefail
+          test -s "$RUNNER_TEMP/flexa-release.$EXT"
+          if [ "$PLATFORM" = android ]; then test "$SUBMIT_PROFILE" = four-pr-alpha-draft; else test "$SUBMIT_PROFILE" = production; fi
+          eas submit --platform "$PLATFORM" --profile "$SUBMIT_PROFILE" --path "$RUNNER_TEMP/flexa-release.$EXT" --non-interactive --wait
+      - name: Remove temporary signed binary; never upload public Actions artifacts
+        if: always()
+        run: rm -f "$RUNNER_TEMP/flexa-release.${{ matrix.extension }}"

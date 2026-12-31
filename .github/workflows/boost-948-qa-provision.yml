@@ -88,11 +88,18 @@ jobs:
           now=datetime.datetime.now(datetime.timezone.utc)
           require(now < expires <= now+datetime.timedelta(hours=48), "expired or oversized QA lifetime")
           keys=["STRIPE_SECRET_KEY","STRIPE_PUBLISHABLE_KEY","REVENUECAT_V2_SECRET_API_KEY","QA_SELLER_PASSWORD","QA_BUYER_PASSWORD","SESSION_SECRET"]
-          allowed=set(expected)|{"QA_EXPIRES_AT","REVENUECAT_PROJECT_ID"}|set(keys)
+          allowed=set(expected)|{"QA_EXPIRES_AT","REVENUECAT_PROJECT_ID","WEB_APP_ORIGIN"}|set(keys)
           require(set(existing)<=allowed, "unexpected runtime entries")
-          if any(k in existing for k in keys):
-              raise SystemExit("REFUSED: QA secrets already provisioned; avoid overwriting existing runtime credentials")
-          svc["envs"] = list(existing.values()) + [{"key":k,"scope":"RUN_TIME","type":"SECRET","value":ENV[k]} for k in keys] + [{"key":"REVENUECAT_PROJECT_ID","scope":"RUN_TIME","type":"GENERAL","value":PROJECT}]
+          origin="https://flexa-boost-qa-948-1230-8ml4x.ondigitalocean.app"
+          require((app.get("live_url") or app.get("default_ingress") or "").rstrip("/")==origin, "wrong QA origin")
+          require(all(existing.get(k,{}).get("type")=="SECRET" and existing.get(k,{}).get("scope")=="RUN_TIME" for k in keys), "existing QA secrets missing or changed")
+          require(existing.get("REVENUECAT_PROJECT_ID",{}).get("value")==PROJECT, "wrong existing RevenueCat project")
+          if existing.get("WEB_APP_ORIGIN",{}).get("value")==origin:
+              print("PASS: exact QA trusted origin already configured; no update.")
+              raise SystemExit(0)
+          require("WEB_APP_ORIGIN" not in existing, "unexpected existing trusted origin")
+          # Reapply the same protected runtime secret copies, never print them.
+          svc["envs"] = [e for k,e in existing.items() if k not in keys] + [{"key":k,"scope":"RUN_TIME","type":"SECRET","value":ENV[k]} for k in keys] + [{"key":"WEB_APP_ORIGIN","scope":"RUN_TIME","type":"GENERAL","value":origin}]
           updated = request(url, ENV["DO_TOKEN"], "DigitalOcean existing QA app update", "PUT", {"spec":spec})
           require(updated.get("app",{}).get("id")==APP, "update response did not identify QA app")
           print("PASS: only existing QA app updated; no production changes or new resources.")

@@ -1,0 +1,176 @@
+name: Boost 948 real QA Web UI and checkout session
+on:
+  push:
+    branches: [qa/boost-948-sandbox-20261230]
+    paths: [.github/workflows/boost-948-qa-web-ui.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: boost-948-qa-web-ui
+  cancel-in-progress: false
+jobs:
+  qa-web:
+    if: github.repository == 'sammyjeanlouis8-max/Flexa-market' && github.ref == 'refs/heads/qa/boost-948-sandbox-20261230'
+    environment: boost-948-sandbox
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Wait for the isolated candidate to become healthy
+        id: qa
+        env:
+          DO_TOKEN: ${{ secrets.DIGITALOCEAN_ACCESS_TOKEN }}
+        shell: bash
+        run: |
+          set +x
+          python3 - <<'PY'
+          import os,json,urllib.request,urllib.error,time,urllib.parse
+          app_id="e43448ac-48e4-44ba-ae01-b8469d399279"
+          candidate="9e5e0d059dd4d8ee1e95e341b805eb82364d7e45"
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,req,fp,code,msg,headers,newurl): return None
+          opener=urllib.request.build_opener(NoRedirect)
+          for i in range(40):
+              try:
+                  req=urllib.request.Request("https://api.digitalocean.com/v2/apps/"+app_id,headers={"Authorization":"Bearer "+os.environ["DO_TOKEN"]})
+                  with opener.open(req,timeout=15) as r: app=json.load(r)["app"]
+                  spec=app.get("spec",{})
+                  if app.get("id")!=app_id or spec.get("name")!="flexa-boost-qa-948-1230" or spec.get("databases") or spec.get("domains"): raise SystemExit("Unsafe QA target")
+                  sv=spec.get("services",[])
+                  if len(sv)!=1 or sv[0].get("github",{}).get("branch")!="qa/boost-948-sandbox-20261230": raise SystemExit("Unsafe QA source")
+                  origin=app.get("live_url") or app.get("default_ingress") or ""
+                  if origin:
+                      u=urllib.parse.urlparse(origin)
+                      if u.scheme!="https" or not u.hostname or not u.hostname.startswith("flexa-boost-qa-948-") or not u.hostname.endswith(".ondigitalocean.app") or u.path not in ("","/") or u.username or u.password or u.query or u.fragment: raise SystemExit("Unsafe QA origin")
+                      origin=origin.rstrip("/")
+                      with opener.open(origin+"/qa-health",timeout=15) as r: health=json.load(r)
+                      if health.get("status")=="ready" and health.get("environment")=="boost-qa-948" and health.get("candidate")==candidate and health.get("stripeSandbox") is True:
+                          with open(os.environ["GITHUB_OUTPUT"],"a") as out: out.write("origin="+origin+"\n")
+                          print("PASS: isolated HTTPS candidate ready")
+                          break
+              except (urllib.error.URLError,ValueError,KeyError,TimeoutError):
+                  pass
+              if i==39: raise SystemExit("QA server not ready; no test attempted")
+              time.sleep(20)
+          PY
+      - name: Install pinned browser test runner
+        shell: bash
+        run: |
+          npm install --no-save --ignore-scripts playwright@1.56.1
+          npx playwright install --with-deps chromium
+      - name: Test real Flexa Web UI and unpaid Stripe test sessions
+        env:
+          ORIGIN: ${{ steps.qa.outputs.origin }}
+          QA_SELLER_PASSWORD: ${{ secrets.QA_SELLER_PASSWORD }}
+          QA_BUYER_PASSWORD: ${{ secrets.QA_BUYER_PASSWORD }}
+          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+        shell: bash
+        run: |
+          set +x
+          mkdir -p qa-evidence
+          cat > qa-web.mjs <<'JS'
+          import { chromium } from "playwright";
+          import { writeFileSync } from "node:fs";
+          const check=(ok,label)=>{if(!ok)throw Error(label)};
+          const origin=process.env.ORIGIN;
+          check(/^https:\/\/flexa-boost-qa-948-[a-z0-9-]+\.ondigitalocean\.app$/.test(origin),"unsafe origin");
+          check(process.env.STRIPE_SECRET_KEY.startsWith("sk_test_"),"not test key");
+          async function api(path, {token,body}={}) {
+            const r=await fetch(origin+path,{method:body?"POST":"GET",headers:{...(body?{"Content-Type":"application/json"}:{}),...(token?{Authorization:"Bearer "+token}:{})},body:body?JSON.stringify(body):undefined,redirect:"error"});
+            check(r.ok,"API "+path.replace(/\d+/g,"ID")+" status "+r.status);
+            return r.json();
+          }
+          async function stripe(path,method="GET") {
+            const r=await fetch("https://api.stripe.com/v1/"+path,{method,headers:{Authorization:"Bearer "+process.env.STRIPE_SECRET_KEY,"Stripe-Version":"2024-06-20"},redirect:"error"});
+            check(r.ok,"Stripe Sandbox API status "+r.status);return r.json();
+          }
+          let browser;
+          const sessions=[];
+          try {
+            const health=await api("/qa-health");
+            check(health.candidate==="9e5e0d059dd4d8ee1e95e341b805eb82364d7e45"&&health.stripeSandbox===true,"wrong QA candidate");
+            const account=await stripe("account");const balance=await stripe("balance");
+            check(account.id==="acct_1UryedBmGhz0vgbw"&&balance.livemode===false,"wrong Stripe account/mode");
+            const seller=await api("/api/auth/login",{body:{email:"qa-boost-seller@example.invalid",password:process.env.QA_SELLER_PASSWORD}});
+            const buyer=await api("/api/auth/login",{body:{email:"qa-boost-viewer@example.invalid",password:process.env.QA_BUYER_PASSWORD}});
+            check(seller.user?.id&&buyer.user?.id&&seller.user.id!==buyer.user.id&&seller.token&&buyer.token,"QA account isolation");
+            const listings=await api("/api/users/"+seller.user.id+"/listings?includeListingVideo=1",{token:seller.token});
+            check(Array.isArray(listings)&&listings.length===12,"unexpected fixture count");
+            const photo=listings.find(x=>x.title==="QA Web photo 7day");
+            const video=listings.find(x=>x.title==="QA Web video 1day");
+            check(photo&&!photo.listingVideoUrl&&video?.listingVideoUrl,"video and photo fixtures");
+            console.log("PASS: QA seller/buyer login and listing fixture isolation");
+            browser=await chromium.launch({headless:true});
+            for(const [listing,plan,budget,hasVideo] of [[video,"1day",5,true],[photo,"7day",15,false]]){
+              const context=await browser.newContext({viewport:{width:1366,height:900}});
+              await context.addInitScript(({token,origin})=>{if(location.origin===origin)localStorage.setItem("flexamarket_token",token);},{token:seller.token,origin});
+              const page=await context.newPage();
+              // Never automate the provider challenge or navigate the hosted payment page from this runner.
+              await page.route("https://checkout.stripe.com/**",route=>route.abort());
+              await page.goto(origin+"/boost/"+listing.id,{waitUntil:"domcontentloaded",timeout:60000});
+              await page.getByTestId("button-audience-next").waitFor({state:"visible",timeout:30000});
+              if(hasVideo){
+                const v=page.locator("video").first();
+                await v.waitFor({state:"visible",timeout:30000});
+                await page.waitForFunction(()=>{const v=document.querySelector("video");return v&&v.readyState>=2&&v.duration>0},{timeout:30000});
+                const configured=await v.evaluate(v=>({controls:v.controls,autoplay:v.autoplay,muted:v.muted,duration:v.duration}));
+                check(configured.controls&&configured.autoplay&&!configured.muted&&configured.duration>0,"video preview not configured");
+                // Browser may block unmuted autoplay without user gesture; distinguish actual playback.
+                await v.click();
+                await page.waitForFunction(()=>{const v=document.querySelector("video");return v&&v.currentTime>0},{timeout:15000});
+                console.log("PASS: real existing video preview decoded and played with controls");
+              }else{
+                check(await page.locator("video:visible").count()===0,"unexpected video for photo-only listing");
+                console.log("PASS: photo-only listing can continue without a video");
+              }
+              await page.getByTestId("button-audience-next").click();
+              await page.getByTestId("button-plan-"+plan).click();
+              if(budget===5)await page.getByTestId("button-budget-preset-5").click();
+              else{
+                await page.getByTestId("button-budget-custom").click();
+                await page.getByTestId("input-budget").fill(String(budget));
+                await page.getByTestId("input-budget").blur();
+              }
+              await page.getByTestId("button-payment-card").click();
+              const initiated=page.waitForResponse(r=>r.url()===origin+"/api/listings/"+listing.id+"/boost/initiate"&&r.request().method()==="POST");
+              await page.getByTestId("button-proceed-to-pay").click();
+              const ir=await initiated;
+              check(ir.ok(),"real Boost initiation HTTP "+ir.status());
+              const init=await ir.json();
+              const sent=ir.request().postDataJSON();
+              check(sent.plan===plan&&sent.paymentMethod==="card"&&Number(sent.budget)===budget,"UI sent wrong plan / budget");
+              if(hasVideo)check(sent.reuseListingVideo===true&&sent.videoUrl===listing.listingVideoUrl,"UI did not reuse approved listing video");
+              else check(!sent.videoUrl&&!sent.reuseListingVideo,"photo-only requested video unexpectedly");
+              check(init.boostId&&!init.activated,"unpaid boost activated unexpectedly");
+              console.log("PASS: "+plan+" $"+budget+" UI initiated correct unpaid "+(hasVideo?"video":"photo")+" boost");
+              const checkout=page.waitForResponse(r=>r.url()===origin+"/api/listings/"+listing.id+"/boost/stripe-checkout"&&r.request().method()==="POST");
+              await page.getByTestId("button-pay-card").click();
+              const cr=await checkout;check(cr.ok(),"checkout HTTP "+cr.status());
+              const c=await cr.json();
+              check(c.sessionId?.startsWith("cs_test_")&&new URL(c.url).hostname==="checkout.stripe.com","not test checkout");
+              const session=await stripe("checkout/sessions/"+encodeURIComponent(c.sessionId));
+              check(session.livemode===false&&session.payment_status==="unpaid"&&session.amount_total===budget*100&&session.currency==="usd"&&session.metadata?.listingId===String(listing.id)&&session.metadata?.boostId===String(init.boostId)&&session.success_url.startsWith(origin+"/"),"checkout session mismatch");
+              const pre=await api("/api/boost/verify-stripe-payment",{token:seller.token,body:{sessionId:c.sessionId}});
+              check(pre.activated===false,"unpaid verification allowed");
+              sessions.push({plan,budget,listingId:listing.id,boostId:init.boostId,sessionId:c.sessionId,checkoutUrl:c.url});
+              console.log("PASS: real Stripe test Checkout session created, correct amount and unpaid activation denied");
+              await context.close();
+            }
+            writeFileSync("qa-evidence/manual-checkout-sessions.json",JSON.stringify({environment:"boost-qa-948",candidate:health.candidate,origin,sessions},null,2),{mode:0o600});
+            console.log("Web pre-payment UI checks completed. Actual hosted purchases remain MANUAL and NOT PASSED.");
+          } catch(e){
+            // Avoid printing provider responses, checkout URLs, credentials, or browser traces.
+            console.error("QA failed:",String(e.message).split("\n")[0].replace(/https?:\/\/[^ ]+/g,"[URL]").slice(0,220));
+            for(const s of sessions){try{await stripe("checkout/sessions/"+encodeURIComponent(s.sessionId)+"/expire","POST")}catch{}}
+            process.exitCode=1;
+          } finally {await browser?.close()}
+          JS
+          node qa-web.mjs
+      - name: Preserve manual sandbox checkout references (private repo, one day)
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: boost-948-manual-sandbox-checkout
+          path: qa-evidence/manual-checkout-sessions.json
+          retention-days: 1
+          if-no-files-found: error

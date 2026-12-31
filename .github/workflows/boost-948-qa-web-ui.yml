@@ -34,7 +34,7 @@ jobs:
               try:
                   req=urllib.request.Request("https://api.digitalocean.com/v2/apps/"+app_id,headers={"Authorization":"Bearer "+os.environ["DO_TOKEN"]})
                   with opener.open(req,timeout=15) as r: app=json.load(r)["app"]
-                  if app.get("active_deployment",{}).get("id")!="9d6d09f5-5e05-4c82-b8d6-ce8e05434743": raise ValueError("waiting for corrected deployment")
+                  if app.get("active_deployment",{}).get("id")!="5d409aca-a8f6-4b4a-b895-8bff6eb0cce2": raise ValueError("waiting for corrected deployment")
                   spec=app.get("spec",{})
                   if app.get("id")!=app_id or spec.get("name")!="flexa-boost-qa-948-1230" or spec.get("databases") or spec.get("domains"): raise SystemExit("Unsafe QA target")
                   sv=spec.get("services",[])

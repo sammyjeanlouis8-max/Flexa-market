@@ -26,7 +26,7 @@ jobs:
           python3 - <<'PY'
           import os,json,urllib.request,urllib.error,time,urllib.parse
           app_id="e43448ac-48e4-44ba-ae01-b8469d399279"
-          candidate="6886f5834c619e691a9b4dcfd215e5bd095460d6"
+          candidate="c67278b0845671006d6cef3ddd1bec783746261c"
           class NoRedirect(urllib.request.HTTPRedirectHandler):
               def redirect_request(self,req,fp,code,msg,headers,newurl): return None
           opener=urllib.request.build_opener(NoRedirect)
@@ -34,7 +34,7 @@ jobs:
               try:
                   req=urllib.request.Request("https://api.digitalocean.com/v2/apps/"+app_id,headers={"Authorization":"Bearer "+os.environ["DO_TOKEN"]})
                   with opener.open(req,timeout=15) as r: app=json.load(r)["app"]
-                  if app.get("active_deployment",{}).get("id")!="4c5c8ebc-8e82-496d-b735-f6cd49d32608": raise ValueError("waiting for corrected deployment")
+                  if app.get("active_deployment",{}).get("id")!="9d6d09f5-5e05-4c82-b8d6-ce8e05434743": raise ValueError("waiting for corrected deployment")
                   spec=app.get("spec",{})
                   if app.get("id")!=app_id or spec.get("name")!="flexa-boost-qa-948-1230" or spec.get("databases") or spec.get("domains"): raise SystemExit("Unsafe QA target")
                   sv=spec.get("services",[])
@@ -90,7 +90,7 @@ jobs:
           const sessions=[];
           try {
             const health=await api("/qa-health");
-            check(health.candidate==="6886f5834c619e691a9b4dcfd215e5bd095460d6"&&health.stripeSandbox===true,"wrong QA candidate");
+            check(health.candidate==="c67278b0845671006d6cef3ddd1bec783746261c"&&health.stripeSandbox===true,"wrong QA candidate");
             const account=await stripe("account");const balance=await stripe("balance");
             check(account.id==="acct_1UryedBmGhz0vgbw"&&balance.livemode===false,"wrong Stripe account/mode");
             const seller=await api("/api/auth/login",{body:{email:"qa-boost-seller@example.invalid",password:process.env.QA_SELLER_PASSWORD}});

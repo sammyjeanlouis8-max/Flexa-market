@@ -2,7 +2,7 @@ name: Four-PR final store builds (local, test channels only)
 on:
   push:
     branches: [qa/final-store-builds-945-948-20261230]
-    paths: [.github/release-approvals/945-948-store-builds.json]
+    paths: [.github/release-approvals/945-948-store-builds.json, .github/workflows/final-store-builds-945-948.yml]
 permissions:
   contents: read
   actions: read
@@ -82,10 +82,13 @@ jobs:
           run_install: false
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "22.22.0"
       - run: pnpm install --frozen-lockfile
-      - name: Verify production configuration and prepare Alpha draft submit profile locally
+      - name: Verify production configuration and pin isolated release runtime
         working-directory: artifacts/mobile
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          RELEASE_SHA: ${{ needs.gate.outputs.release_sha }}
         run: |
           node - <<'JS'
           const fs=require("fs"), c=require("./eas.json"), app=require("./app.json").expo;
@@ -93,8 +96,21 @@ jobs:
             c.build.production.android.buildType!=="app-bundle" || c.build.production.android.credentialsSource!=="remote" || c.build.production.ios.credentialsSource!=="remote" ||
             app.ios.bundleIdentifier!=="com.flexamarket.mobile" || app.android.package!=="com.flexamarket.app" ||
             c.submit.production.ios.ascAppId!=="6754947270") throw Error("Production profile or app identity mismatch");
+          if (app.runtimeVersion?.policy!=="fingerprint" || app.updates?.enabled!==true || process.env.RELEASE_SHA!=="c67278b0845671006d6cef3ddd1bec783746261c" || !["ios","android"].includes(process.env.PLATFORM)) throw Error("unexpected runtime policy or release");
+          // Give this exact native release a unique, explicit runtime. Never reuse an old OTA runtime.
+          // The committed fingerprint policy remains intact; later OTA requires an explicit native compatibility review.
+          const runtime="flexa-"+app.version+"-"+process.env.RELEASE_SHA+"-"+process.env.PLATFORM;
+          app.runtimeVersion=runtime;
+          fs.writeFileSync("app.json",JSON.stringify({expo:app},null,2)+"\n");
+          c.build.production.env.NODE_ENV="production";
+          c.build.production.env.NPM_CONFIG_PRODUCTION="false";
+          c.build.production.env.FLEXA_MUSIC_NATIVE="false";
+          // Android remote code 96 was reserved by the failed compilation, never submitted.
+          if(process.env.PLATFORM==="android") c.build.production.autoIncrement=false;
           c.submit["four-pr-alpha-draft"]={android:{track:"alpha",releaseStatus:"draft"}};
           fs.writeFileSync("eas.json",JSON.stringify(c,null,2)+"\n");
+          fs.appendFileSync(process.env.GITHUB_ENV,"FLEXA_RELEASE_RUNTIME="+runtime+"\n");
+          console.log("Release runtime: "+runtime);
           JS
       - name: Select existing compatible Xcode
         if: matrix.platform == 'ios'
@@ -122,12 +138,14 @@ jobs:
           FLEXA_MUSIC_NATIVE: "false"
           CI: "1"
           EXPO_NO_TELEMETRY: "1"
-          EAS_LOCAL_BUILD_SKIP_CLEANUP: "0"
+          NODE_ENV: "production"
+          NPM_CONFIG_PRODUCTION: "false"
           PLATFORM: ${{ matrix.platform }}
           EXT: ${{ matrix.extension }}
         run: |
           set -euo pipefail
           test -n "${EXPO_TOKEN:-}"
+          test "$(node -p 'require("./app.json").expo.runtimeVersion')" = "$FLEXA_RELEASE_RUNTIME"
           eas build --local --platform "$PLATFORM" --profile production --non-interactive --output "$RUNNER_TEMP/flexa-release.$EXT"
           test -s "$RUNNER_TEMP/flexa-release.$EXT"
           shasum -a 256 "$RUNNER_TEMP/flexa-release.$EXT" | cut -d ' ' -f 1
@@ -144,7 +162,26 @@ jobs:
               info=plistlib.loads(z.read(files[0]))
               assert info.get("CFBundleIdentifier")=="com.flexamarket.mobile", "wrong app"
               assert str(info.get("CFBundleVersion"))=="148", "iOS build is not requested 148; stop before submit"
-              print("PASS: production iOS build 148")
+              expo_plist=[n for n in z.namelist() if re.fullmatch(r"Payload/[^/]+[.]app/Expo[.]plist",n)]
+              assert len(expo_plist)==1, "embedded Expo runtime configuration missing"
+              expo=plistlib.loads(z.read(expo_plist[0]))
+              assert expo.get("EXUpdatesRuntimeVersion")==os.environ["FLEXA_RELEASE_RUNTIME"], "embedded runtime mismatch"
+              assert expo.get("EXUpdatesRequestHeaders",{}).get("expo-channel-name")=="production", "wrong channel"
+              print("PASS: production iOS build 148 and isolated release runtime")
+          PY
+      - name: Verify Android release runtime is embedded
+        if: matrix.platform == 'android'
+        run: |
+          python3 - <<'PY'
+          import os,zipfile
+          p=os.path.join(os.environ["RUNNER_TEMP"],"flexa-release.aab")
+          runtime=os.environ["FLEXA_RELEASE_RUNTIME"].encode()
+          with zipfile.ZipFile(p) as z:
+              resource=z.read("base/resources.pb")
+              manifest=z.read("base/manifest/AndroidManifest.xml")
+              assert runtime in resource or runtime in manifest, "embedded Android runtime not found"
+              assert b"com.flexamarket.app" in manifest, "wrong Android package"
+          print("PASS: Android package and unique release runtime embedded")
           PY
       - name: Submit only to TestFlight or Google Play Alpha draft
         working-directory: artifacts/mobile

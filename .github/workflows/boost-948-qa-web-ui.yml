@@ -152,9 +152,19 @@ jobs:
               const init=await ir.json();
               const sent=ir.request().postDataJSON();
               check(sent.plan===plan&&sent.paymentMethod==="card"&&Number(sent.budget)===budget,"UI sent wrong plan / budget");
-              if(hasVideo)check(sent.reuseListingVideo===true&&sent.videoUrl===listing.listingVideoUrl,"UI did not reuse approved listing video");
-              else check(!sent.videoUrl&&!sent.reuseListingVideo,"photo-only requested video unexpectedly");
+              // The listing list and detail endpoints may return different proxy URLs.
+              // Enforce the exact same normalized fixture key and the actual persisted canonical asset.
+              const fixtureKey="uploads/videos/qa-boost-948-fixture.mp4";
+              const keyOf=s=>{try{const u=new URL(s,origin);return ["/api/storage/wasabi-image","/api/storage/video-stream"].includes(u.pathname)&&u.origin===origin?u.searchParams.get("key"):null}catch{return null}};
+              if(hasVideo){
+                console.log("Reuse diagnostic:",JSON.stringify({flag:sent.reuseListingVideo===true,sentMatchesFixture:keyOf(sent.videoUrl)===fixtureKey,listMatchesFixture:keyOf(listing.listingVideoUrl)===fixtureKey}));
+                check(sent.reuseListingVideo===true&&keyOf(sent.videoUrl)===fixtureKey&&keyOf(listing.listingVideoUrl)===fixtureKey,"UI did not reuse approved listing video");
+              }else check(!sent.videoUrl&&!sent.reuseListingVideo,"photo-only requested video unexpectedly");
               check(init.boostId&&!init.activated,"unpaid boost activated unexpectedly");
+              const persisted=(await api("/api/listings/"+listing.id+"/boosts",{token:seller.token})).find(b=>String(b.id)===String(init.boostId));
+              check(persisted?.paymentStatus==="pending"&&Number(persisted.price)===budget&&persisted.plan===plan,"unpaid persisted boost mismatch");
+              if(hasVideo)check(persisted.videoUrl==="/api/storage/wasabi-image?key="+encodeURIComponent(fixtureKey),"persisted canonical listing video mismatch");
+              else check(!persisted.videoUrl,"photo listing has unexpected video");
               console.log("PASS: "+plan+" $"+budget+" UI initiated correct unpaid "+(hasVideo?"video":"photo")+" boost");
               const checkout=page.waitForResponse(r=>r.url()===origin+"/api/listings/"+listing.id+"/boost/stripe-checkout"&&r.request().method()==="POST");
               await page.getByTestId("button-pay-card").click();

@@ -1,0 +1,79 @@
+name: Combined iOS isolated QA internal build (one free quota slot)
+on:
+  push:
+    branches: [qa/boost-948-native-isolated-20261230]
+    paths: [.github/workflows/boost-948-ios-qa-internal.yml]
+permissions:
+  contents: read
+concurrency:
+  group: boost-948-ios-qa-internal-single-build
+  cancel-in-progress: false
+jobs:
+  ios-qa:
+    if: github.repository == 'sammyjeanlouis8-max/Flexa-market' && github.ref == 'refs/heads/qa/boost-948-native-isolated-20261230' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CI: "1"
+      EXPO_NO_TELEMETRY: "1"
+      EXPO_PUBLIC_BOOST_QA: "1"
+      EXPO_PUBLIC_DOMAIN: "flexa-boost-qa-948-1230-8ml4x.ondigitalocean.app"
+      EXPO_PUBLIC_WEB_ORIGIN: "https://flexa-boost-qa-948-1230-8ml4x.ondigitalocean.app"
+      EXPO_PUBLIC_OTA_CHANNEL: "qa-boost-948"
+      FLEXA_MUSIC_NATIVE: "false"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify immutable candidate and QA-only overlay
+        run: |
+          git merge-base --is-ancestor c67278b0845671006d6cef3ddd1bec783746261c HEAD
+          python3 - <<'PY'
+          import subprocess
+          paths=set(subprocess.check_output(["git","diff","--name-only","1b032f1e7942b1383ec4bf0b9f86b54e4ef4ee63","HEAD"],text=True).splitlines())
+          assert paths=={".github/workflows/boost-948-ios-qa-internal.yml"}, "Unexpected source changes"
+          PY
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+          run_install: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: pnpm install --frozen-lockfile
+      - name: Verify isolated runtime and profile
+        working-directory: artifacts/mobile
+        run: |
+          pnpm exec expo config --type public --json > "$RUNNER_TEMP/isolated-config.json"
+          node - <<'JS'
+          const c=require(process.env.RUNNER_TEMP+"/isolated-config.json");
+          const p=require("./eas.json").build["boost-948-qa-ios"];
+          if(c.ios.bundleIdentifier!=="com.flexamarket.mobile" || c.updates.enabled!==false || c.name!=="Flexa Market Boost QA" || p.distribution!=="internal" || p.channel!=="qa-boost-948" || p.autoIncrement!==false || p.env.EXPO_PUBLIC_BOOST_QA!=="1" || p.env.EXPO_PUBLIC_DOMAIN!==process.env.EXPO_PUBLIC_DOMAIN || p.env.EXPO_PUBLIC_WEB_ORIGIN!==process.env.EXPO_PUBLIC_WEB_ORIGIN) throw Error("QA isolation mismatch");
+          console.log("PASS: internal iOS, isolated host, OTA disabled, no store submission");
+          JS
+      - name: Install official EAS CLI
+        run: npm install --global eas-cli@28.5.0 --no-audit --no-fund
+      - name: Start authorized single internal build using existing Expo credentials
+        working-directory: artifacts/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "${EXPO_TOKEN:-}"
+          eas build --help > "$RUNNER_TEMP/eas-build-help"
+          grep -q -- '--refresh-ad-hoc-provisioning-profile' "$RUNNER_TEMP/eas-build-help"
+          # Device registration and one remaining free iOS build verified in Expo dashboard.
+          # Do not retry, submit, upgrade, or run a second build.
+          if ! eas build --platform ios --profile boost-948-qa-ios --non-interactive --refresh-ad-hoc-provisioning-profile --no-wait --json > "$RUNNER_TEMP/ios-qa-build.json" 2> "$RUNNER_TEMP/ios-qa-build.err"; then
+            if grep -qiE 'quota|billing|payment|limit|pricing|credit' "$RUNNER_TEMP/ios-qa-build.err"; then echo 'Build quota or billing gate blocked; no retry';
+            elif grep -qiE 'credential|provision|Apple|certificate|authentication|permission|unauthorized' "$RUNNER_TEMP/ios-qa-build.err"; then echo 'Apple or Expo signing/access requires attention; no retry';
+            else echo 'EAS build request failed; no automatic retry'; fi
+            exit 1
+          fi
+          node - <<'JS'
+          const data=require(process.env.RUNNER_TEMP+"/ios-qa-build.json");
+          const b=Array.isArray(data)?data[0]:data;
+          if(!b?.id) throw Error("Missing build ID; inspect Expo dashboard before any retry");
+          console.log(JSON.stringify({id:b.id,platform:b.platform,status:b.status}));
+          JS

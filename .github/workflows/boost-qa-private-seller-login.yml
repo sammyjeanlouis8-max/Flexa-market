@@ -62,6 +62,7 @@ jobs:
           PY
           openssl cms -encrypt -binary -aes-256-cbc -in login.txt -outform DER -out qa-seller-login.cms cert.pem
           rm -f login.txt cert.pem
+          printf 'ENCRYPTED_QA_LOGIN_CMS='; base64 -w0 qa-seller-login.cms; printf '\n'
       - uses: actions/upload-artifact@v4
         with:
           name: encrypted-qa-seller-login

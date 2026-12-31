@@ -2,7 +2,7 @@
  * Canonical social-share URLs that return Open Graph HTML for WhatsApp / FB.
  * Real users are redirected to the SPA path by the OG endpoint.
  */
-const ORIGIN = "https://flexamarket.com";
+const ORIGIN = "https://flexa-boost-qa-948-1230-8ml4x.ondigitalocean.app";
 
 export function listingShareUrl(id: number | string): string {
   return `${ORIGIN}/api/og/${id}`;

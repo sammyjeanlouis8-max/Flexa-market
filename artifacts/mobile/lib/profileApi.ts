@@ -161,7 +161,7 @@ export async function uploadAvatarImage(
 
   // Persist absolute marketplace URL so avatars resolve outside the API host.
   if (url.startsWith("/")) {
-    return `https://flexamarket.com${url}`;
+    return `https://flexa-boost-qa-948-1230-8ml4x.ondigitalocean.app${url}`;
   }
   return url;
 }

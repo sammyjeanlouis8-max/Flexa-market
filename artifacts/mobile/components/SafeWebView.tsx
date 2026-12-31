@@ -37,7 +37,7 @@ export function makeTokenScript(token: string | null): string {
   const bridge = platformBridgeScript(Platform.OS);
   if (!token) return bridge;
   const encodedToken = JSON.stringify(token);
-  return `(function(){try{if(location.protocol!=="https:"||!(location.hostname==="flexamarket.com"||location.hostname.endsWith(".flexamarket.com")))return;window.__flexaPlatform=${JSON.stringify(Platform.OS === 'android' ? 'android' : 'ios')};localStorage.setItem("flexamarket_token",${encodedToken});document.cookie="fm_token="+encodeURIComponent(${encodedToken})+"; path=/; SameSite=Lax";try{sessionStorage.setItem("flexamarket_token",${encodedToken});}catch(e){}}catch(e){}})();true;`;
+  return `(function(){try{if(location.protocol!=="https:"||!(location.hostname==="flexa-boost-qa-948-1230-8ml4x.ondigitalocean.app"))return;window.__flexaPlatform=${JSON.stringify(Platform.OS === 'android' ? 'android' : 'ios')};localStorage.setItem("flexamarket_token",${encodedToken});document.cookie="fm_token="+encodeURIComponent(${encodedToken})+"; path=/; SameSite=Lax";try{sessionStorage.setItem("flexamarket_token",${encodedToken});}catch(e){}}catch(e){}})();true;`;
 }
 
 interface SafeWebViewProps {
@@ -49,6 +49,16 @@ interface SafeWebViewProps {
 // SafeAreaView edges:
 //   iOS   — 'top': content starts below notch / Dynamic Island.
 //   Android — 'top': content starts below the status bar (needed for the native header).
+function isolatedQaUri(uri: string): string {
+  try {
+    const u = new URL(uri);
+    if (u.protocol !== 'https:') return 'about:blank';
+    if (u.hostname === 'flexamarket.com' || u.hostname === 'www.flexamarket.com') u.hostname = 'flexa-boost-qa-948-1230-8ml4x.ondigitalocean.app';
+    if (u.hostname !== 'flexa-boost-qa-948-1230-8ml4x.ondigitalocean.app' || u.username || u.password || u.port) return 'about:blank';
+    return u.toString();
+  } catch { return 'about:blank'; }
+}
+
 const SAFE_EDGES: ('top' | 'bottom' | 'left' | 'right')[] = ['top'];
 
 export default function SafeWebView({ uri, showBack = true }: SafeWebViewProps) {
@@ -180,7 +190,7 @@ export default function SafeWebView({ uri, showBack = true }: SafeWebViewProps) 
       )}
       <WebView
         ref={webRef}
-        source={{ uri }}
+        source={{ uri: isolatedQaUri(uri) }}
         style={styles.webview}
         javaScriptEnabled
         domStorageEnabled

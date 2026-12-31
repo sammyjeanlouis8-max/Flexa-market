@@ -124,6 +124,6 @@ export async function uploadLocalFile(
 
   let url: string = putData?.url || "";
   if (!url) throw new Error("Upload succeeded but no URL returned");
-  if (url.startsWith("/")) url = `https://flexamarket.com${url}`;
+  if (url.startsWith("/")) url = `https://flexa-boost-qa-948-1230-8ml4x.ondigitalocean.app${url}`;
   return { url, contentType };
 }

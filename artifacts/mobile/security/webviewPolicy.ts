@@ -3,7 +3,7 @@ export const IOS_UA_SUFFIX = "FlexaMarketiOS/1.0";
 
 export type WebRoute = "flexa" | "stripe" | "external" | "blocked";
 
-const FLEXA_HOST = "flexamarket.com";
+const FLEXA_HOST = "flexa-boost-qa-948-1230-8ml4x.ondigitalocean.app";
 /** Digicel MonCash hosts — never load in store binaries (Apple 3.1.1 / Play Payments). */
 const MONCASH_HOSTS = new Set([
   "button.digicelgroup.com",
@@ -15,7 +15,7 @@ export function isTrustedFlexaUrl(url: string): boolean {
     const parsed = new URL(url);
     return (
       parsed.protocol === "https:" &&
-      (parsed.hostname === FLEXA_HOST || parsed.hostname.endsWith(`.${FLEXA_HOST}`))
+      parsed.hostname === FLEXA_HOST
     );
   } catch {
     return false;
@@ -71,7 +71,7 @@ export function platformBridgeScript(platform: string, backgroundUploadsSupporte
   const uploadCapability = backgroundUploadsSupported
     ? "window.__flexaBackgroundUploadsV1=true;"
     : "";
-  return `(function(){try{if(location.protocol==="https:"&&(location.hostname==="flexamarket.com"||location.hostname.endsWith(".flexamarket.com"))){window.__flexaPlatform=${JSON.stringify(value)};${uploadCapability}}}catch(e){}})();true;`;
+  return `(function(){try{if(location.protocol==="https:"&&(location.hostname==="flexa-boost-qa-948-1230-8ml4x.ondigitalocean.app")){window.__flexaPlatform=${JSON.stringify(value)};${uploadCapability}}}catch(e){}})();true;`;
 }
 /** Only the authenticated Flexa quote path may become a native payment route. */
 export function nativeDigitalDevisPath(url: string): string | null {

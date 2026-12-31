@@ -8,8 +8,8 @@ import { getApiBase } from "./api";
 let globalSocket: Socket | null = null;
 
 function socketOrigin(): string {
-  // getApiBase is https://flexamarket.com/api → origin https://flexamarket.com
-  return getApiBase().replace(/\/api\/?$/, "") || "https://flexamarket.com";
+  // getApiBase is https://flexa-boost-qa-948-1230-8ml4x.ondigitalocean.app/api → origin https://flexa-boost-qa-948-1230-8ml4x.ondigitalocean.app
+  return getApiBase().replace(/\/api\/?$/, "") || "https://flexa-boost-qa-948-1230-8ml4x.ondigitalocean.app";
 }
 
 export function getChatSocket(): Socket {

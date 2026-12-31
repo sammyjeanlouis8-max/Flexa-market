@@ -52,7 +52,7 @@ import {
 
 type NativeAuthMode = "login" | "register";
 
-const WEBSITE = "https://flexamarket.com";
+const WEBSITE = "https://flexa-boost-qa-948-1230-8ml4x.ondigitalocean.app";
 const INITIAL_LOAD_TIMEOUT_MS = 20_000;
 
 /** Register an Expo push token directly from native (bypasses WebView timing). */
@@ -478,7 +478,7 @@ function MarketplaceShell() {
               onOpenWebsite={(path) => {
                 setAuthMode(null);
                 webRef.current?.injectJavaScript(
-                  `window.location.href=${JSON.stringify(`https://flexamarket.com${path}`)};true;`,
+                  `window.location.href=${JSON.stringify(`https://flexa-boost-qa-948-1230-8ml4x.ondigitalocean.app${path}`)};true;`,
                 );
               }}
             />
@@ -493,7 +493,7 @@ function MarketplaceShell() {
               onOpenWebsite={(path) => {
                 setAuthMode(null);
                 webRef.current?.injectJavaScript(
-                  `window.location.href=${JSON.stringify(`https://flexamarket.com${path}`)};true;`,
+                  `window.location.href=${JSON.stringify(`https://flexa-boost-qa-948-1230-8ml4x.ondigitalocean.app${path}`)};true;`,
                 );
               }}
             />

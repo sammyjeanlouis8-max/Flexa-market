@@ -60,6 +60,6 @@ export async function uploadListingImage(
 
   const url: string = putData.url || putData.objectPath || "";
   if (!url) throw new Error("Upload succeeded but no URL returned");
-  if (url.startsWith("/")) return `https://flexamarket.com${url}`;
+  if (url.startsWith("/")) return `https://flexa-boost-qa-948-1230-8ml4x.ondigitalocean.app${url}`;
   return url;
 }

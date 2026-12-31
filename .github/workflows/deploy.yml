@@ -20,7 +20,7 @@ jobs:
         shell: bash
         run: |
           python3 - <<'PY'
-          import os,json,urllib.request,urllib.error,datetime,subprocess,tempfile,re,shutil
+          import os,json,urllib.request,urllib.error,datetime,subprocess,tempfile,re,shutil,base64
           from urllib.parse import quote
           do="https://api.digitalocean.com/v2/databases/8b91b8cf-cce1-4e70-9535-42ac71ee8a46"
           rc="https://api.revenuecat.com/v2/projects/proja9772ed1"
@@ -34,6 +34,8 @@ jobs:
           if db["name"]!="flexa-market-db" or db["engine"]!="pg": raise RuntimeError("Unexpected database")
           conn=db["connection"]
           ca=get(do+"/ca",os.environ["DO_API_TOKEN"])["ca"]["certificate"]
+          if not ca.startswith("-----BEGIN CERTIFICATE-----"): ca=base64.b64decode(ca).decode("ascii")
+          if not ca.startswith("-----BEGIN CERTIFICATE-----"): raise RuntimeError("Invalid CA format")
           if not shutil.which("psql"): raise RuntimeError("Postgres client unavailable")
           with tempfile.TemporaryDirectory() as folder:
               cafile=folder+"/ca.pem"

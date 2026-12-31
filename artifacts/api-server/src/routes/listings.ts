@@ -3416,36 +3416,8 @@ router.post("/listings/:id/purchase", requireAuth, async (req, res): Promise<voi
     safeDeliveryFee || null,
   );
 
-  // Wallet / promo payment: verify + pre-deduct balance BEFORE marking listing sold.
-  // If the listing transaction fails afterward, we refund — avoiding orphaned charges.
-  let walletDeducted = false;
-  if (paymentMethod === "wallet") {
-    const effectivePrice = productPrice - discountAmount;
-    // Buyer pays product price + delivery fee + referral surcharge (if applicable)
-    const walletChargeTotal = effectivePrice + safeDeliveryFee + referralFee;
-    const result = await deductWalletHybrid(
-      req.userId!,
-      walletChargeTotal,
-      `Purchase listing #${id} — "${listing.title}"${safeDeliveryFee > 0 ? ` + livrezon $${safeDeliveryFee.toFixed(2)}` : ""}${referralFee > 0 ? ` + frè referans $${referralFee.toFixed(2)}` : ""}`,
-      "purchase_debit",
-      req.userId!,
-    );
-    if (!result.ok) {
-      res.status(402).json({
-        error: result.error,
-        promoBalance: result.promoBalance,
-        realBalance: result.realBalance,
-      });
-      return;
-    }
-    walletDeducted = true;
-  }
-
-  // Atomic purchase: conditional UPDATE of listing.status guarded by status='available',
-  // then insert the transaction (UNIQUE INDEX on payment_ref enforces idempotency).
-  // Any failure inside db.transaction() rolls back the UPDATE so we never end up with
-  // a "sold" listing without a recorded payment.
-  //
+  // Keep wallet debit, stock update and order insertion in one transaction.
+  // The wallet helper rolls back both balance buckets and ledger entries on failure.
   // Stock-aware decrement:
   //   • stockQuantity === null → single-item listing → mark sold immediately
   //   • stockQuantity > 1     → decrement, keep status='available'
@@ -3455,7 +3427,7 @@ router.post("/listings/:id/purchase", requireAuth, async (req, res): Promise<voi
   let insertedTxId: number | null = null;
   const hasStock = listing.stockQuantity !== null && listing.stockQuantity !== undefined;
   try {
-    const result = await db.transaction(async (tx) => {
+    const recordPurchase = async (tx: Parameters<Parameters<typeof db.transaction>[0]>[0]) => {
       let upd: (typeof listingsTable.$inferSelect)[];
       if (!hasStock) {
         // Single-item listing — mark sold immediately
@@ -3521,22 +3493,34 @@ router.post("/listings/:id/purchase", requireAuth, async (req, res): Promise<voi
         listingPriceOriginal: listing.price,
       }).returning({ id: transactionsTable.id });
       return { listing: upd[0], txId: txRow.id };
-    });
-    updated = result.listing;
-    insertedTxId = result.txId;
-  } catch (e: any) {
-    // Wallet was pre-deducted — refund it since the listing transaction failed.
-    if (walletDeducted) {
-      const effectivePrice = productPrice - discountAmount;
-      const walletChargeTotal = effectivePrice + safeDeliveryFee;
-      await db.update(promoWalletTable)
-        .set({ balanceUsd: sql`${promoWalletTable.balanceUsd} + ${walletChargeTotal}`, updatedAt: new Date() })
-        .where(eq(promoWalletTable.userId, req.userId!))
-        .catch(refundErr => req.log.error({ err: refundErr }, "[purchase] wallet refund failed"));
+    };
+    if (paymentMethod === "wallet") {
+      const walletChargeTotal = productPrice - discountAmount + safeDeliveryFee + referralFee;
+      const recorded: { purchase?: Awaited<ReturnType<typeof recordPurchase>> } = {};
+      const result = await deductWalletHybrid(
+        req.userId!,
+        walletChargeTotal,
+        `Purchase listing #${id} — "${listing.title}"${safeDeliveryFee > 0 ? ` + livrezon $${safeDeliveryFee.toFixed(2)}` : ""}${referralFee > 0 ? ` + frè referans $${referralFee.toFixed(2)}` : ""}`,
+        "purchase_debit",
+        req.userId!,
+        async (tx) => { recorded.purchase = await recordPurchase(tx); },
+      );
+      if (!result.ok) {
+        res.status(402).json({ error: result.error, promoBalance: result.promoBalance, realBalance: result.realBalance });
+        return;
+      }
+      if (!recorded.purchase) throw new Error("Wallet purchase transaction did not record the order");
+      updated = recorded.purchase.listing;
+      insertedTxId = recorded.purchase.txId;
+    } else {
+      const result = await db.transaction(recordPurchase);
+      updated = result.listing;
+      insertedTxId = result.txId;
     }
+  } catch (e: any) {
     if (e?.httpStatus) { res.status(e.httpStatus).json(e.body); return; }
     // Postgres unique violation = idempotent replay of the same payment reference.
-    if (e?.code === "23505" || /unique/i.test(String(e?.message))) {
+    if (e?.code === "23505" || e?.cause?.code === "23505" || /unique/i.test(String(e?.message))) {
       res.status(409).json({ error: "This payment reference has already been used" }); return;
     }
     req.log.error({ err: e }, "[purchase] transaction failed");

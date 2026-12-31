@@ -1,0 +1,56 @@
+name: Boost 948 QA delivery eligibility observation
+on:
+  push:
+    branches: [qa/boost-948-sandbox-20261230]
+    paths: [.github/workflows/boost-948-qa-delivery-observe.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  observe:
+    if: github.repository == 'sammyjeanlouis8-max/Flexa-market' && github.ref == 'refs/heads/qa/boost-948-sandbox-20261230'
+    runs-on: ubuntu-24.04
+    environment: boost-948-sandbox
+    timeout-minutes: 5
+    env:
+      QA_SELLER_PASSWORD: ${{ secrets.QA_SELLER_PASSWORD }}
+      QA_BUYER_PASSWORD: ${{ secrets.QA_BUYER_PASSWORD }}
+    steps:
+      - name: Observe real delivery eligibility without altering moderation or fabricating impressions
+        run: |
+          set +x
+          node --input-type=module <<'JS'
+          const origin="https://flexa-boost-qa-948-1230-8ml4x.ondigitalocean.app";
+          const check=(v,label)=>{if(!v)throw Error(label)};
+          async function call(path,{token,body}={}){
+            const r=await fetch(origin+path,{method:body?"POST":"GET",redirect:"error",headers:{...(token?{Authorization:"Bearer "+token}:{}),...(body?{"Content-Type":"application/json"}:{})},body:body?JSON.stringify(body):undefined});
+            check(r.ok,"QA HTTP "+r.status);return r.json();
+          }
+          try{
+            const h=await call("/qa-health");
+            check(h.environment==="boost-qa-948"&&h.candidate==="9e5e0d059dd4d8ee1e95e341b805eb82364d7e45"&&h.stripeSandbox===true,"wrong QA candidate");
+            const seller=await call("/api/auth/login",{body:{email:"qa-boost-seller@example.invalid",password:process.env.QA_SELLER_PASSWORD}});
+            const viewer=await call("/api/auth/login",{body:{email:"qa-boost-viewer@example.invalid",password:process.env.QA_BUYER_PASSWORD}});
+            check(seller.token&&viewer.token&&seller.user.id!==viewer.user.id,"wrong accounts");
+            for(const [listingId,boostId] of [[9,3],[12,4]]){
+              const boosts=await call("/api/listings/"+listingId+"/boosts",{token:seller.token});
+              const row=boosts.find(x=>x.id===boostId);
+              check(row?.paymentStatus==="paid","paid evidence no longer present");
+            }
+            const self=await call("/api/boost/random-video?country=United%20States",{token:seller.token});
+            check(self.listing===null,"seller shown own promotion");
+            console.log("PASS: paid records persist; seller cannot receive own Boost");
+            const buyer=await call("/api/boost/random-video?country=United%20States",{token:viewer.token});
+            if(!buyer.listing){
+              console.log("BLOCKED: no eligible Boost is returned for QA buyer; moderation, creative, campaign, or eligibility needs inspection. No impression sent.");
+              process.exitCode=1;
+            }else{
+              check(buyer.listing.id===9&&buyer.listing.sellerId===seller.user.id&&buyer.listing.adFormat==="video"&&typeof buyer.listing.boostVideoUrl==="string","unexpected video promotion");
+              const media=new URL(buyer.listing.boostVideoUrl,origin);
+              check(media.origin===origin&&media.pathname==="/api/storage/video-stream","unexpected media destination");
+              const stream=await fetch(media,{headers:{Range:"bytes=0-255"},redirect:"error"});
+              check(stream.status===206&&stream.headers.get("content-type")?.startsWith("video/"),"media range unavailable");
+              console.log("PASS: eligible viewer receives paid video creative and real ranged media response. Impression not yet tested.");
+            }
+          }catch(e){console.error("FAIL:",String(e.message).slice(0,140));process.exitCode=1;}
+          JS

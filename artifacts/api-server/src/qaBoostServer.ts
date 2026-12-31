@@ -18,6 +18,12 @@ if (row.name !== "flexa-boost-qa" || row.has_users) throw Error("QA database mus
 const pushed = spawnSync("pnpm", ["--filter","@workspace/db","exec","drizzle-kit","push","--force"],{stdio:"inherit",cwd:"/app"});
 if (pushed.status !== 0) throw Error("QA schema setup failed");
 await runStartupMigrations();
+// Each disposable QA database must use a fresh boost-ID namespace. Stripe
+// retains Sandbox idempotency keys across restages even though local DB resets.
+// Production checkout logic and its idempotency semantics stay untouched.
+const firstBoostId = randomInt(1_000_000_000, 1_900_000_000);
+const boostSequence = await pool.query("SELECT setval(pg_get_serial_sequence('public.boosts','id'), $1::bigint, false) AS value", [firstBoostId]);
+if (Number(boostSequence.rows[0]?.value) !== firstBoostId) throw Error("QA boost sequence initialization failed");
 const legacy = ["marie.jean@test.flexa","pierre.louis@test.flexa","roseline.paul@test.flexa","johny.valcin@test.flexa","claudette.joseph@test.flexa","wilner.etienne@test.flexa"];
 const users = await db.select({email:usersTable.email}).from(usersTable);
 if (users.some(u=>!legacy.includes(u.email))) throw Error("Unexpected QA migration user");

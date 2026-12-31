@@ -50,7 +50,8 @@ jobs:
                           if any(x in err for x in words): raise RuntimeError("Database "+code+" failure")
                       raise RuntimeError("Database query failed")
                   return json.loads(result.stdout.strip() or "null")
-              rows=query("SELECT coalesce(json_agg(x),'[]') FROM (SELECT id,user_id,listing_id,plan,payment_status,campaign_status,payment_method,payment_ref,created_at,ad_format FROM boosts WHERE id IN (124,125) ORDER BY id) x")
+              print("Boost schema:",query("SELECT coalesce(json_agg(x),\'[]\') FROM (SELECT table_schema,column_name FROM information_schema.columns WHERE table_name=\'boosts\' ORDER BY ordinal_position) x"))
+              rows=query("SELECT coalesce(json_agg(x),'[]') FROM (SELECT id,to_jsonb(b)->>\'user_id\' AS user_id,to_jsonb(b)->>\'listing_id\' AS listing_id,to_jsonb(b)->>\'plan\' AS plan,to_jsonb(b)->>\'payment_status\' AS payment_status,to_jsonb(b)->>\'campaign_status\' AS campaign_status,to_jsonb(b)->>\'payment_method\' AS payment_method,to_jsonb(b)->>\'payment_ref\' AS payment_ref,to_jsonb(b)->>\'created_at\' AS created_at,to_jsonb(b)->>\'ad_format\' AS ad_format FROM boosts b WHERE id IN (124,125) ORDER BY id) x")
               print("Campaign rows found:",len(rows))
               for b in rows:
                   print("Campaign",b["id"],"owner",b["user_id"],"plan",b["plan"],"payment",b["payment_status"],"campaign",b["campaign_status"],"has receipt",bool(b["payment_ref"]),"created",b["created_at"])
@@ -69,6 +70,6 @@ jobs:
                       if "boost" not in sku.lower(): continue
                       exact=get(rc+"/purchases?store_purchase_identifier="+quote(str(sid),safe=""),os.environ["RC_KEY"]).get("items",[])
                       matches=[m for m in exact if str(m.get("customer_id"))==str(uid) and m.get("status")=="owned" and str(m.get("store_purchase_identifier"))==str(sid) and m.get("product_id")==pid]
-                      used=query("SELECT coalesce(json_agg(id),'[]') FROM boosts WHERE payment_ref='"+str(sid)+"'")
+                      used=query("SELECT coalesce(json_agg(id),'[]') FROM boosts WHERE to_jsonb(boosts)->>\'payment_ref\'='"+str(sid)+"'")
                       print("Receipt owner",uid,"purchased",dt.isoformat(),"SKU",sku,"verified",len(matches)==1,"environment",row.get("environment"),"already used by campaigns",used)
           PY

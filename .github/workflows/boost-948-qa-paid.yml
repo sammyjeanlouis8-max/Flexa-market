@@ -1,0 +1,79 @@
+name: Boost 948 manual Sandbox payment verification
+on:
+  push:
+    branches: [qa/boost-948-sandbox-20261230]
+    paths: [.github/workflows/boost-948-qa-paid.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: boost-948-qa-paid
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.repository == 'sammyjeanlouis8-max/Flexa-market' && github.ref == 'refs/heads/qa/boost-948-sandbox-20261230'
+    runs-on: ubuntu-24.04
+    environment: boost-948-sandbox
+    timeout-minutes: 5
+    env:
+      STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+      QA_SELLER_PASSWORD: ${{ secrets.QA_SELLER_PASSWORD }}
+      QA_BUYER_PASSWORD: ${{ secrets.QA_BUYER_PASSWORD }}
+    steps:
+      - name: Verify exact paid Sandbox sessions and actual persisted activation
+        run: |
+          set +x
+          node --input-type=module <<'JS'
+          const origin="https://flexa-boost-qa-948-1230-8ml4x.ondigitalocean.app";
+          const sessions=[{"plan":"1day","budget":5,"listingId":9,"boostId":3,"sessionId":"cs_test_a0beIJn5oM1yN5e07G1Fpk6zVjJbACmfzSxFng06aZm75r27ZnqCNJo9Pn"},{"plan":"7day","budget":15,"listingId":12,"boostId":4,"sessionId":"cs_test_a0CxcmZPGJppWFxEu1fuvFXVSVJ9H33SpEB3qp6645LpTo8dYKC13XVDg3"}];
+          const check=(ok,label)=>{if(!ok)throw Error(label)};
+          async function req(path,{token,body}={}){
+            const r=await fetch(origin+path,{method:body?"POST":"GET",redirect:"error",headers:{...(token?{Authorization:"Bearer "+token}:{}),...(body?{"Content-Type":"application/json"}:{})},body:body?JSON.stringify(body):undefined});
+            return {status:r.status,ok:r.ok,body:await r.json()};
+          }
+          async function stripe(path){
+            const r=await fetch("https://api.stripe.com/v1/"+path,{redirect:"error",headers:{Authorization:"Bearer "+process.env.STRIPE_SECRET_KEY,"Stripe-Version":"2024-06-20"}});
+            check(r.ok,"Stripe HTTP "+r.status);return r.json();
+          }
+          try{
+            check(process.env.STRIPE_SECRET_KEY.startsWith("sk_test_"),"not sandbox credentials");
+            const h=await req("/qa-health");
+            check(h.ok&&h.body.environment==="boost-qa-948"&&h.body.candidate==="9e5e0d059dd4d8ee1e95e341b805eb82364d7e45"&&h.body.stripeSandbox===true,"wrong QA candidate");
+            check((await stripe("account")).id==="acct_1UryedBmGhz0vgbw"&&(await stripe("balance")).livemode===false,"wrong provider mode");
+            const seller=(await req("/api/auth/login",{body:{email:"qa-boost-seller@example.invalid",password:process.env.QA_SELLER_PASSWORD}})).body;
+            const viewer=(await req("/api/auth/login",{body:{email:"qa-boost-viewer@example.invalid",password:process.env.QA_BUYER_PASSWORD}})).body;
+            check(seller.token&&viewer.token&&seller.user.id!==viewer.user.id,"QA login mismatch");
+            const lookup=async s=>{
+              const r=await req("/api/listings/"+s.listingId+"/boosts",{token:seller.token});
+              check(r.ok&&Array.isArray(r.body),"boost records unavailable"); return r.body.find(x=>String(x.id)===String(s.boostId));
+            };
+            let paid=0;
+            for(const s of sessions){
+              const stripeSession=await stripe("checkout/sessions/"+s.sessionId+"?expand%5B%5D=payment_intent");
+              check(stripeSession.livemode===false&&stripeSession.amount_total===s.budget*100&&stripeSession.currency==="usd"&&stripeSession.metadata?.type==="boost"&&stripeSession.metadata?.boostId===String(s.boostId)&&stripeSession.metadata?.listingId===String(s.listingId)&&stripeSession.metadata?.buyerUserId===String(seller.user.id)&&stripeSession.success_url.startsWith(origin+"/"),"session metadata/amount mismatch");
+              const pre=await lookup(s);
+              check(pre&&Number(pre.price)===s.budget&&pre.plan===s.plan,"persisted boost mismatch");
+              if(stripeSession.payment_status!=="paid"){
+                check(pre.paymentStatus==="pending","unpaid boost is not pending");
+                console.log("PENDING manual payment:",s.plan);continue;
+              }
+              check(stripeSession.status==="complete"&&stripeSession.payment_intent?.livemode===false&&stripeSession.payment_intent?.status==="succeeded"&&stripeSession.payment_intent.amount_received===s.budget*100,"test intent not succeeded");
+              console.log("PASS: Stripe Sandbox paid",s.plan,"USD",s.budget);
+              const wrong=await req("/api/boost/verify-stripe-payment",{token:viewer.token,body:{sessionId:s.sessionId}});
+              check(wrong.status===403||wrong.status===404,"wrong user not denied");
+              const verified=await req("/api/boost/verify-stripe-payment",{token:seller.token,body:{sessionId:s.sessionId}});
+              check(verified.ok&&verified.body.activated===true,"seller activation verification failed");
+              const post=await lookup(s);
+              check(post?.paymentStatus==="paid"&&post.paymentRef===stripeSession.payment_intent.id,"persisted paid boost missing");
+              const listing=await req("/api/listings/"+s.listingId,{token:seller.token});
+              check(listing.ok&&listing.body.isBoosted===true,"listing not actively boosted");
+              const repeat=await req("/api/boost/verify-stripe-payment",{token:seller.token,body:{sessionId:s.sessionId}});
+              const again=await lookup(s);
+              check(repeat.ok&&repeat.body.activated===true&&again?.paymentRef===post.paymentRef&&again?.expiresAt===post.expiresAt,"idempotency failed");
+              console.log("PASS: wrong user denied, paid Boost persisted, listing active, repeat verification stable",s.plan);
+              paid++;
+            }
+            console.log("Verified paid and active:",paid,"/ 2 (not native or impression tests)");
+            if(paid!==2)process.exitCode=1;
+          }catch(e){console.error("FAIL:",String(e.message).split("\n")[0].replace(/https?:\/\/[^ ]+/g,"[URL]").slice(0,160));process.exitCode=1;}
+          JS

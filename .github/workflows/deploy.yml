@@ -3,52 +3,70 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: Read-only RevenueCat diagnostic (required)
+        description: Read-only Boost 124 and 125 reconciliation
         type: boolean
         default: true
 permissions:
   contents: read
 jobs:
-  diagnose:
+  reconcile:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
+      DO_API_TOKEN: ${{ secrets.DO_API_TOKEN }}
       RC_KEY: ${{ secrets.FLEXA_BOOST_PROD_REVENUECAT_V2 }}
     steps:
-      - name: Inspect the recent sandbox purchase without modifying any record
+      - name: Reconcile both campaign drafts against verified store purchases (read-only)
         shell: bash
         run: |
           python3 - <<'PY'
-          import os,json,urllib.request,urllib.error,datetime
-          base="https://api.revenuecat.com/v2/projects/proja9772ed1"
-          key=os.environ["RC_KEY"]
-          def get(path):
-              req=urllib.request.Request(base+path,headers={"Authorization":"Bearer "+key,"Accept":"application/json"})
+          import os,json,urllib.request,urllib.error,datetime,subprocess,tempfile,re,shutil
+          from urllib.parse import quote
+          do="https://api.digitalocean.com/v2/databases/8b91b8cf-cce1-4e70-9535-42ac71ee8a46"
+          rc="https://api.revenuecat.com/v2/projects/proja9772ed1"
+          def get(url,key):
               try:
-                  with urllib.request.urlopen(req,timeout=20) as r: return json.load(r)
+                  req=urllib.request.Request(url,headers={"Authorization":"Bearer "+key,"Accept":"application/json"})
+                  with urllib.request.urlopen(req,timeout=15) as r: return json.load(r)
               except urllib.error.HTTPError as e:
-                  print("RevenueCat read-only lookup HTTP",e.code)
-                  return {}
-          # Dashboard confirms the 11:21 AM sandbox event was originally on this customer.
-          body=get("/customers/2/purchases?limit=100")
-          items=body.get("items",[])
-          print("Customer purchase list count:",len(items))
-          for row in items:
-              t=row.get("purchased_at")
-              if not isinstance(t,(int,float)): continue
-              dt=datetime.datetime.fromtimestamp(t/(1000 if t>1e12 else 1),datetime.timezone.utc)
-              if dt.date().isoformat()!="2026-12-31": continue
-              if row.get("store")!="app_store": continue
-              identifier=row.get("store_purchase_identifier")
-              product=row.get("product_id")
-              if not identifier or not product: continue
-              from urllib.parse import quote
-              p=get("/products/"+quote(str(product),safe=""))
-              sku=p.get("store_identifier","")
-              if "boost" not in sku.lower(): continue
-              exact=get("/purchases?store_purchase_identifier="+quote(str(identifier),safe=""))
-              matches=exact.get("items",[])
-              print("Boost purchase:",dt.isoformat(),"environment:",row.get("environment"),"status:",row.get("status"),"exact matches:",len(matches))
-              for m in matches:
-                  print("Exact check: customer matches original:",str(m.get("customer_id"))=="2","owned:",m.get("status")=="owned","store:",m.get("store"),"environment:",m.get("environment"),"product matches:",m.get("product_id")==product,"identifier type:",type(m.get("store_purchase_identifier")).__name__)
+                  raise RuntimeError("Read-only upstream HTTP "+str(e.code)) from None
+          db=get(do,os.environ["DO_API_TOKEN"])["database"]
+          if db["name"]!="flexa-market-db" or db["engine"]!="pg": raise RuntimeError("Unexpected database")
+          conn=db["connection"]
+          ca=get(do+"/ca",os.environ["DO_API_TOKEN"])["ca"]["certificate"]
+          if not shutil.which("psql"): raise RuntimeError("Postgres client unavailable")
+          with tempfile.TemporaryDirectory() as folder:
+              cafile=folder+"/ca.pem"
+              with open(cafile,"w") as f: f.write(ca)
+              env=dict(os.environ,PGHOST=conn["host"],PGPORT=str(conn["port"]),PGDATABASE=conn["database"],PGUSER=conn["user"],PGPASSWORD=conn["password"],PGSSLMODE="verify-full",PGSSLROOTCERT=cafile,PGCONNECT_TIMEOUT="8",PGOPTIONS="-c default_transaction_read_only=on -c statement_timeout=10000")
+              def query(sql):
+                  result=subprocess.run(["psql","-X","-A","-t","-v","ON_ERROR_STOP=1","-c",sql],env=env,capture_output=True,text=True,timeout=25)
+                  if result.returncode:
+                      # Do not print raw error or environment data.
+                      err=result.stderr.lower()
+                      for code,words in (("network",("timeout","could not translate","refused")),("authentication",("password authentication",)),("schema",("does not exist",)),("certificate",("certificate",))):
+                          if any(x in err for x in words): raise RuntimeError("Database "+code+" failure")
+                      raise RuntimeError("Database query failed")
+                  return json.loads(result.stdout.strip() or "null")
+              rows=query("SELECT coalesce(json_agg(x),'[]') FROM (SELECT id,user_id,listing_id,plan,payment_status,campaign_status,payment_method,payment_ref,created_at,ad_format FROM boosts WHERE id IN (124,125) ORDER BY id) x")
+              print("Campaign rows found:",len(rows))
+              for b in rows:
+                  print("Campaign",b["id"],"owner",b["user_id"],"plan",b["plan"],"payment",b["payment_status"],"campaign",b["campaign_status"],"has receipt",bool(b["payment_ref"]),"created",b["created_at"])
+              for uid in sorted({b["user_id"] for b in rows}):
+                  body=get(rc+"/customers/"+quote(str(uid),safe="")+"/purchases?limit=100",os.environ["RC_KEY"])
+                  for row in body.get("items",[]):
+                      t=row.get("purchased_at")
+                      if not isinstance(t,(int,float)): continue
+                      dt=datetime.datetime.fromtimestamp(t/(1000 if t>1e12 else 1),datetime.timezone.utc)
+                      if dt.date().isoformat()!="2026-12-31": continue
+                      sid=row.get("store_purchase_identifier")
+                      pid=row.get("product_id")
+                      if not sid or not pid or not re.fullmatch(r"[A-Za-z0-9._:-]{1,200}",str(sid)): continue
+                      p=get(rc+"/products/"+quote(str(pid),safe=""),os.environ["RC_KEY"])
+                      sku=p.get("store_identifier","")
+                      if "boost" not in sku.lower(): continue
+                      exact=get(rc+"/purchases?store_purchase_identifier="+quote(str(sid),safe=""),os.environ["RC_KEY"]).get("items",[])
+                      matches=[m for m in exact if str(m.get("customer_id"))==str(uid) and m.get("status")=="owned" and str(m.get("store_purchase_identifier"))==str(sid) and m.get("product_id")==pid]
+                      used=query("SELECT coalesce(json_agg(id),'[]') FROM boosts WHERE payment_ref='"+str(sid)+"'")
+                      print("Receipt owner",uid,"purchased",dt.isoformat(),"SKU",sku,"verified",len(matches)==1,"environment",row.get("environment"),"already used by campaigns",used)
           PY

@@ -166,10 +166,22 @@ jobs:
               if(hasVideo)check(persisted.videoUrl==="/api/storage/wasabi-image?key="+encodeURIComponent(fixtureKey),"persisted canonical listing video mismatch");
               else check(!persisted.videoUrl,"photo listing has unexpected video");
               console.log("PASS: "+plan+" $"+budget+" UI initiated correct unpaid "+(hasVideo?"video":"photo")+" boost");
-              const checkout=page.waitForResponse(r=>r.url()===origin+"/api/listings/"+listing.id+"/boost/stripe-checkout"&&r.request().method()==="POST");
+              // Capture the genuine API response before browser navigation destroys its DevTools body.
+              // Forward the exact response unchanged; do not mock or automate the hosted checkout.
+              const checkoutPath=origin+"/api/listings/"+listing.id+"/boost/stripe-checkout";
+              let resolveCheckout,rejectCheckout;
+              const checkout=new Promise((resolve,reject)=>{resolveCheckout=resolve;rejectCheckout=reject});
+              await page.route(checkoutPath,async route=>{
+                try{
+                  const response=await route.fetch({maxRedirects:0});
+                  const body=await response.json();
+                  await route.fulfill({response});
+                  resolveCheckout({ok:response.ok(),status:response.status(),body});
+                }catch(e){rejectCheckout(e);await route.abort().catch(()=>{});}
+              });
               await page.getByTestId("button-pay-card").click();
-              const cr=await checkout;check(cr.ok(),"checkout HTTP "+cr.status());
-              const c=await cr.json();
+              const cr=await checkout;check(cr.ok,"checkout HTTP "+cr.status);
+              const c=cr.body;
               check(c.sessionId?.startsWith("cs_test_")&&new URL(c.url).hostname==="checkout.stripe.com","not test checkout");
               const session=await stripe("checkout/sessions/"+encodeURIComponent(c.sessionId));
               check(session.livemode===false&&session.payment_status==="unpaid"&&session.amount_total===budget*100&&session.currency==="usd"&&session.metadata?.listingId===String(listing.id)&&session.metadata?.boostId===String(init.boostId)&&session.success_url.startsWith(origin+"/"),"checkout session mismatch");

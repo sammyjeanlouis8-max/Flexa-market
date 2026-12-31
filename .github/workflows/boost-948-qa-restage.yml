@@ -66,7 +66,7 @@ jobs:
           NAME = "flexa-boost-qa-948-1230"
           REPO = "sammyjeanlouis8-max/Flexa-market"
           BRANCH = "qa/boost-948-sandbox-20261230"
-          SHA = "6886f5834c619e691a9b4dcfd215e5bd095460d6"
+          SHA = "c67278b0845671006d6cef3ddd1bec783746261c"
           PROJECT = "proja9772ed1"
           ACCOUNT = "acct_1UryedBmGhz0vgbw"
           class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -98,8 +98,10 @@ jobs:
           require(request(gh+"git/ref/heads/main", ENV["GH_TOKEN"], "main base").get("object",{}).get("sha")=="f23b21dc3119ef6684a133e20a0969f2b8681467","main changed")
           ref=request(gh+"git/ref/heads/"+BRANCH, ENV["GH_TOKEN"], "QA branch")
           require(ref.get("object",{}).get("sha")==ENV["GITHUB_SHA"], "QA branch advanced")
-          delta=request(gh+"compare/277adcaa45216fdf0bea1ffc7894846b190ada87..."+ENV["GITHUB_SHA"], ENV["GH_TOKEN"], "QA restage delta")
-          require(delta.get("behind_by")==0 and [f["filename"] for f in delta.get("files",[])]==[".github/workflows/boost-948-qa-restage.yml"], "unverified changes after image gate")
+          delta=request(gh+"compare/81b72c62ecaa4c346376e2c685952b76f0ff4a5c..."+ENV["GITHUB_SHA"], ENV["GH_TOKEN"], "QA restage delta")
+          require(delta.get("behind_by")==0 and {f["filename"] for f in delta.get("files",[])}=={".github/workflows/boost-948-qa-restage.yml",".github/workflows/boost-948-qa-web-ui.yml",".github/workflows/boost-qa-checkout-diagnostic.yml","artifacts/api-server/src/qaBoostServer.ts"}, "non-QA source changed")
+          fixture=request(gh+"contents/artifacts/api-server/src/qaBoostServer.ts?ref="+ENV["GITHUB_SHA"], ENV["GH_TOKEN"], "QA fixture fix")
+          require(fixture.get("sha")=="cea4eaf9a0ffebbc6d882b1fa4f98fe20a3e4878", "unexpected QA fixture change")
           required = ["STRIPE_SECRET_KEY", "STRIPE_PUBLISHABLE_KEY", "REVENUECAT_V2_SECRET_API_KEY", "QA_SELLER_PASSWORD", "QA_BUYER_PASSWORD", "SESSION_SECRET", "DO_TOKEN"]
           require(all(ENV.get(k) for k in required), "missing protected credentials")
           require(ENV["STRIPE_SECRET_KEY"].startswith("sk_test_") and ENV["STRIPE_PUBLISHABLE_KEY"].startswith("pk_test_"), "not Stripe test keys")
@@ -116,6 +118,7 @@ jobs:
           app = request(url, ENV["DO_TOKEN"], "DigitalOcean isolated app").get("app", {})
           spec = app.get("spec", {})
           require(app.get("id")==APP and spec.get("name")==NAME, "wrong QA app")
+          require(app.get("active_deployment",{}).get("id")=="9d6d09f5-5e05-4c82-b8d6-ce8e05434743", "unexpected active deployment")
           require(not any(spec.get(k) for k in ["databases","domains","workers","jobs","functions","static_sites","envs"]), "unexpected shared QA resources")
           services = spec.get("services", [])
           require(len(services)==1, "unexpected service count")

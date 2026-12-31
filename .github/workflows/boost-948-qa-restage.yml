@@ -107,7 +107,8 @@ jobs:
           require(all(existing.get(k,{}).get("type")=="SECRET" and existing.get(k,{}).get("scope")=="RUN_TIME" for k in keys), "existing QA secrets missing or changed")
           require(existing.get("REVENUECAT_PROJECT_ID",{}).get("value")==PROJECT, "wrong existing RevenueCat project")
           require(existing.get("WEB_APP_ORIGIN",{}).get("value")==origin, "wrong trusted QA origin")
-          require(svc.get("github",{}).get("deploy_on_push") is False, "unexpected automatic deployment")
+          require(svc.get("github",{}).get("deploy_on_push",False) is False, "unexpected automatic deployment")
+          svc["github"]["deploy_on_push"]=False
           existing["QA_CANDIDATE_SHA"]["value"]="6886f5834c619e691a9b4dcfd215e5bd095460d6"
           svc["envs"] = [e for k,e in existing.items() if k not in keys] + [{"key":k,"scope":"RUN_TIME","type":"SECRET","value":ENV[k]} for k in keys]
           updated=request(url, ENV["DO_TOKEN"], "DigitalOcean existing QA app restage", "PUT", {"spec":spec,"update_all_source_versions":True})

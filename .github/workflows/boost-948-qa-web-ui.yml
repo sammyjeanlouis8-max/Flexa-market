@@ -13,7 +13,7 @@ jobs:
   qa-web:
     if: github.repository == 'sammyjeanlouis8-max/Flexa-market' && github.ref == 'refs/heads/qa/boost-948-sandbox-20261230'
     environment: boost-948-sandbox
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - name: Wait for the isolated candidate to become healthy

@@ -26,7 +26,7 @@ jobs:
           python3 - <<'PY'
           import os,json,urllib.request,urllib.error,time,urllib.parse
           app_id="e43448ac-48e4-44ba-ae01-b8469d399279"
-          candidate="9e5e0d059dd4d8ee1e95e341b805eb82364d7e45"
+          candidate="6886f5834c619e691a9b4dcfd215e5bd095460d6"
           class NoRedirect(urllib.request.HTTPRedirectHandler):
               def redirect_request(self,req,fp,code,msg,headers,newurl): return None
           opener=urllib.request.build_opener(NoRedirect)
@@ -34,7 +34,7 @@ jobs:
               try:
                   req=urllib.request.Request("https://api.digitalocean.com/v2/apps/"+app_id,headers={"Authorization":"Bearer "+os.environ["DO_TOKEN"]})
                   with opener.open(req,timeout=15) as r: app=json.load(r)["app"]
-                  if app.get("active_deployment",{}).get("id")!="fb1a6019-a4c0-4638-9c1d-d0499f2d4ca9": raise ValueError("waiting for corrected deployment")
+                  if app.get("active_deployment",{}).get("id")!="4c5c8ebc-8e82-496d-b735-f6cd49d32608": raise ValueError("waiting for corrected deployment")
                   spec=app.get("spec",{})
                   if app.get("id")!=app_id or spec.get("name")!="flexa-boost-qa-948-1230" or spec.get("databases") or spec.get("domains"): raise SystemExit("Unsafe QA target")
                   sv=spec.get("services",[])
@@ -90,7 +90,7 @@ jobs:
           const sessions=[];
           try {
             const health=await api("/qa-health");
-            check(health.candidate==="9e5e0d059dd4d8ee1e95e341b805eb82364d7e45"&&health.stripeSandbox===true,"wrong QA candidate");
+            check(health.candidate==="6886f5834c619e691a9b4dcfd215e5bd095460d6"&&health.stripeSandbox===true,"wrong QA candidate");
             const account=await stripe("account");const balance=await stripe("balance");
             check(account.id==="acct_1UryedBmGhz0vgbw"&&balance.livemode===false,"wrong Stripe account/mode");
             const seller=await api("/api/auth/login",{body:{email:"qa-boost-seller@example.invalid",password:process.env.QA_SELLER_PASSWORD}});
@@ -130,7 +130,8 @@ jobs:
                 await page.waitForFunction(()=>{const v=document.querySelector("video");return v&&!v.paused&&v.currentTime>0},undefined,{timeout:15000});
                 const initial=await v.evaluate(v=>v.currentTime);
                 await page.waitForFunction(t=>{const v=document.querySelector("video");return v&&!v.paused&&v.currentTime>t+0.25},initial,{timeout:5000});
-                console.log("PASS: real existing video preview decoded and played with controls");
+                await page.waitForFunction(()=>{const v=document.querySelector("video");return v && v.webkitAudioDecodedByteCount>0},undefined,{timeout:15000});
+                console.log("PASS: real existing video preview advanced frames and decoded audio with controls");
               }else{
                 check(await page.locator("video:visible").count()===0,"unexpected video for photo-only listing");
                 console.log("PASS: photo-only listing can continue without a video");
@@ -191,7 +192,8 @@ jobs:
               console.log("PASS: real Stripe test Checkout session created, correct amount and unpaid activation denied");
               await context.close();
             }
-            writeFileSync("qa-evidence/manual-checkout-sessions.json",JSON.stringify({environment:"boost-qa-948",candidate:health.candidate,origin,sessions},null,2),{mode:0o600});
+            for (const s of sessions) { await stripe("checkout/sessions/"+encodeURIComponent(s.sessionId)+"/expire","POST"); }
+            console.log("Smoke-check sessions expired; user will create separate Sandbox checkouts. No session URLs uploaded.");
             console.log("Web pre-payment UI checks completed. Actual hosted purchases remain MANUAL and NOT PASSED.");
           } catch(e){
             // Avoid printing provider responses, checkout URLs, credentials, or browser traces.
@@ -201,11 +203,3 @@ jobs:
           } finally {await browser?.close()}
           JS
           node qa-web.mjs
-      - name: Preserve manual sandbox checkout references (private repo, one day)
-        if: success()
-        uses: actions/upload-artifact@v4
-        with:
-          name: boost-948-manual-sandbox-checkout
-          path: qa-evidence/manual-checkout-sessions.json
-          retention-days: 1
-          if-no-files-found: error

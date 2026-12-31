@@ -1,0 +1,101 @@
+name: Flexa exact candidate Sandbox reconciliation
+on:
+  push:
+    branches: [qa/boost-948-sandbox-20261230]
+    paths: [.github/workflows/boost-948-final-reconciliation.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: boost-948-final-reconciliation
+  cancel-in-progress: false
+jobs:
+  reconcile:
+    if: github.repository == 'sammyjeanlouis8-max/Flexa-market' && github.ref == 'refs/heads/qa/boost-948-sandbox-20261230'
+    runs-on: ubuntu-latest
+    environment: boost-948-sandbox
+    timeout-minutes: 6
+    env:
+      QA_SELLER_PASSWORD: ${{ secrets.QA_SELLER_PASSWORD }}
+      QA_BUYER_PASSWORD: ${{ secrets.QA_BUYER_PASSWORD }}
+      STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+      REVENUECAT_V2_SECRET_API_KEY: ${{ secrets.REVENUECAT_V2_SECRET_API_KEY }}
+    steps:
+      - name: Read-only provider reconciliation and sandbox delivery isolation
+        run: |
+          set +x
+          node --input-type=module <<'JS'
+          const origin = "https://flexa-boost-qa-948-1230-8ml4x.ondigitalocean.app";
+          const candidate = "c67278b0845671006d6cef3ddd1bec783746261c";
+          const rc = "https://api.revenuecat.com/v2/projects/proja9772ed1";
+          const stripe = "https://api.stripe.com/v1";
+          const assert = (ok, msg) => { if (!ok) throw Error(msg); };
+          async function json(url, opts = {}) {
+            const res = await fetch(url, {...opts, redirect:"error", signal:AbortSignal.timeout(15000)});
+            if (!res.ok) throw Error("HTTP " + res.status + " for " + new URL(url).hostname);
+            return res.json();
+          }
+          const api = (path, token, body) => json(origin+path, {method:body?"POST":"GET",headers:{...(token?{Authorization:"Bearer "+token}:{}),...(body?{"Content-Type":"application/json"}:{})},...(body?{body:JSON.stringify(body)}:{})});
+          const stripeGet = path => json(stripe+path,{headers:{Authorization:"Bearer "+process.env.STRIPE_SECRET_KEY,"Stripe-Version":"2024-06-20"}});
+          const rcGet = path => json(rc+path,{headers:{Authorization:"Bearer "+process.env.REVENUECAT_V2_SECRET_API_KEY,Accept:"application/json"}});
+          try {
+            assert(process.env.STRIPE_SECRET_KEY?.startsWith("sk_test_"), "not test Stripe credentials");
+            const h = await api("/qa-health");
+            assert(h.environment==="boost-qa-948" && h.candidate===candidate && h.stripeSandbox===true && h.status==="ready" && Date.parse(h.expiresAt)>Date.now(),"wrong or expired QA");
+            assert((await stripeGet("/account")).id==="acct_1UryedBmGhz0vgbw" && (await stripeGet("/balance")).livemode===false,"wrong Stripe account");
+            const seller = await api("/api/auth/login",null,{email:"qa-boost-seller@example.invalid",password:process.env.QA_SELLER_PASSWORD});
+            const viewer = await api("/api/auth/login",null,{email:"qa-boost-viewer@example.invalid",password:process.env.QA_BUYER_PASSWORD});
+            assert(seller.token && viewer.token && seller.user.id!==viewer.user.id,"QA login isolation");
+            const catalog = await api("/api/boost/methods", seller.token);
+            const plans = catalog.nativeVideoPlans;
+            assert(Array.isArray(plans) && plans.some(p=>p.id==="1day" && p.amountUsd===5 && p.days===1) && plans.some(p=>p.id==="7day" && p.amountUsd===15 && p.days===7),"native price catalog");
+            console.log("PASS: exact QA candidate, sandbox Stripe, isolated accounts, native price catalog");
+            const listings = await api("/api/users/"+seller.user.id+"/listings?includeListingVideo=1",seller.token);
+            assert(Array.isArray(listings) && listings.length===12 && listings.every(l=>/^QA (iPhone|Android|Web) (video|photo) (1day|7day)$/.test(l.title)), "QA fixture set");
+            const native = new Set(), web = new Set(), seen = new Set(), sandboxListings = new Set();
+            for(const l of listings) {
+              const rows = await api("/api/listings/"+l.id+"/boosts",seller.token);
+              assert(Array.isArray(rows),"persisted boost collection missing");
+              for(const b of rows) {
+                if(b.paymentStatus==="sandbox") {
+                  assert(b.paymentMethod==="iap_sandbox" && b.campaignStatus==="completed" && Number(b.price)===0 && b.paymentRef && !seen.has(b.paymentRef),"sandbox state, zero revenue or duplicate receipt mismatch");
+                  seen.add(b.paymentRef);
+                  const data = await rcGet("/purchases?store_purchase_identifier="+encodeURIComponent(b.paymentRef));
+                  const result = (data.items||[]).filter(p=>String(p.store_purchase_identifier)===String(b.paymentRef) && p.customer_id===String(seller.user.id) && p.environment==="sandbox" && p.status==="owned");
+                  assert(result.length===1,"independent sandbox provider purchase mismatch");
+                  const p = result[0];
+                  assert(/^prod[a-zA-Z0-9_-]+$/.test(p.product_id),"unexpected RC product ID");
+                  const product = await rcGet("/products/"+encodeURIComponent(p.product_id));
+                  const plan = plans.find(x=>x.id===b.plan);
+                  assert(plan && Number(b.budget)===plan.amountUsd && Number(b.durationDays)===plan.days,"persisted native term mismatch");
+                  assert(product.store_identifier===plan.iapProductId || (product.store_identifier==="boost_video_"+b.plan),"provider SKU mismatch");
+                  const platform = p.store==="app_store"?"iPhone":p.store==="play_store"?"Android":null;
+                  assert(platform && l.title.startsWith("QA "+platform+" "),"provider platform mismatch");
+                  native.add(platform+" "+b.plan);
+                  sandboxListings.add(l.id);
+                  console.log("PASS: independent "+platform+" "+b.plan+" RevenueCat receipt, persisted zero-revenue sandbox state");
+                } else if(b.paymentStatus==="paid" && l.title.startsWith("QA Web ") && typeof b.paymentRef==="string" && b.paymentRef.startsWith("pi_")) {
+                  const p = await stripeGet("/payment_intents/"+encodeURIComponent(b.paymentRef));
+                  const value=b.plan==="1day"?5:b.plan==="7day"?15:0;
+                  assert(value && p.livemode===false && p.status==="succeeded" && p.currency==="usd" && p.amount_received===value*100 && Number(b.price)===value,"paid Stripe receipt mismatch");
+                  assert(l.isBoosted===true,"paid Web listing not active");
+                  web.add(b.plan);
+                  console.log("PASS: persisted paid Stripe Sandbox "+b.plan+" intent and active web listing");
+                }
+              }
+              if(sandboxListings.has(l.id)) assert(!l.isBoosted,"sandbox native listing publicly boosted");
+            }
+            const own = await api("/api/boost/random-video?country=United%20States",seller.token);
+            assert(!own.listing,"seller received own promotion");
+            const delivered = await api("/api/boost/random-video?country=United%20States",viewer.token);
+            assert(!delivered.listing || !sandboxListings.has(delivered.listing.id),"native sandbox campaign delivered");
+            console.log("PASS: seller exclusion and observed buyer response excludes the recorded sandbox listings");
+            console.log("Evidence coverage: native "+native.size+"/4 platform-duration pairs, paid Web "+web.size+"/2, sandbox listing isolation "+sandboxListings.size+" listings");
+            if(native.size!==4 || web.size!==2 || sandboxListings.size===0) {
+              console.log("BLOCKED: missing real provider-backed QA receipts. No purchases fabricated; no impression or real device test claimed.");
+              process.exitCode=1;
+            }
+          } catch(e) {
+            console.error("FAIL:",String(e.message).split("\n")[0].slice(0,160)); process.exitCode=1;
+          }
+          JS

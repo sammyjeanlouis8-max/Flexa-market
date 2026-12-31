@@ -1,0 +1,70 @@
+name: Private QA seller login delivery
+on:
+  push:
+    branches: [qa/boost-948-sandbox-20261230]
+    paths: [.github/workflows/boost-qa-private-seller-login.yml]
+permissions:
+  contents: read
+jobs:
+  deliver:
+    if: github.repository == 'sammyjeanlouis8-max/Flexa-market' && github.ref == 'refs/heads/qa/boost-948-sandbox-20261230'
+    environment: boost-948-sandbox
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Validate synthetic QA account and encrypt its temporary login
+        env:
+          QA_SELLER_PASSWORD: ${{ secrets.QA_SELLER_PASSWORD }}
+        shell: bash
+        run: |
+          set +x
+          umask 077
+          cat > cert.pem <<'CERT'
+          -----BEGIN CERTIFICATE-----
+          MIIENTCCAp2gAwIBAgIUSUFrFejRM21BZAdaoU6Ih4eLovYwDQYJKoZIhvcNAQEL
+          BQAwKjEoMCYGA1UEAwwfRmxleGEgUUEgcHJpdmF0ZSBsb2dpbiBkZWxpdmVyeTAe
+          Fw0yNjEyMzEwMjQ3MjdaFw0yNzAxMDIwMjQ3MjdaMCoxKDAmBgNVBAMMH0ZsZXhh
+          IFFBIHByaXZhdGUgbG9naW4gZGVsaXZlcnkwggGiMA0GCSqGSIb3DQEBAQUAA4IB
+          jwAwggGKAoIBgQCXcBuLIoh/k6MuokRVFpO2e4kTsI3UV72LlxJHR3y/JaRd7OtC
+          oA71DT7hYp9YNkjhpR81+ZFp8gAnjtTz0kAARWeu6Se5gNO+lCBJReu7i+2iquRc
+          FXykmq08TO6Q1LNkKL4DIJzx/DlIHK5to3KlXFdzHYs067ZYIAQROgVs4Ql+yiOR
+          wsi3lZJc7rLOm+vPMZZPeD5ane0qaF06j1SkC0zlvFPMBygDDajSPAaZmSXNFmU2
+          z0MtYG2mIN20f8ilRIm3KMRBbgErxrpBJHsIckHOXPciqv3Z1ZtZ8ZmDCgmJhJky
+          OVUmatzW//AXR3ue1Qcxl+cAOipKtCxXcEPkADk0lB+0KM8ECWhPCjPO6H9P2vJP
+          ULApiTep/xloIolAeSeQVEDr3GXPlAhd5MpoIUebSJOsT5R9dVDMRATCC7eGfZzc
+          0vSIsqQiNce658OzEf7IxMzzgjOykrz2IqCCZkgVFh0W96/PlWj6v2xcpH0apmA5
+          jUEZcF+1eLowxZcCAwEAAaNTMFEwHQYDVR0OBBYEFEL8YmoyQEdcEdbzuwEaw1yP
+          5bYvMB8GA1UdIwQYMBaAFEL8YmoyQEdcEdbzuwEaw1yP5bYvMA8GA1UdEwEB/wQF
+          MAMBAf8wDQYJKoZIhvcNAQELBQADggGBAGpAUiNN20oMyH6OkQnINDi1bSnWzLYs
+          oW2dgRz23MmXEmaCGkiDIp0a/RXP/Gqfg4kY8rWKvYDUs8JygxGXiv4ENQGTN8Bg
+          8JEYnWckDB5m0MwYi0HoNW3jz+g80JyewM4/+WVG3OkvUFhflzMmJ1CWqxkowKAg
+          3t9rEzdITwF7QoTl1IZMia0t+NybZ6TC810ZUnhaSoPAOgnsnbB1J/lEy2+HvIzw
+          VNRFXdJ1ugLE6pESsQ4D7DyFZLMBc+NKMNX1hd9jXyaWfS4J39AC0fekHS16mDZz
+          mmSe0jx/4qUPbUgHdS2sfO6mK/U4WdJn4vyCuxkYu9M+vY654UYn/ERtawS8ht+v
+          MHIoBTjNvgf9UkPEuAbnDOTPzAkhOta4/fa09pvEyIFGXID31ZysMzs6o1UUzF61
+          YIRszKadNzLuKt5CzqOScooK06X7k9/64gGSgPch7lIQnH8xO2OLmmOnuk5JRnwg
+          AvjC/vexY5reWKVFZv5N41jd1vC0M9VRug==
+          -----END CERTIFICATE-----
+          CERT
+          python3 - <<'PY'
+          import os,json,urllib.request
+          origin="https://flexa-boost-qa-948-1230-8ml4x.ondigitalocean.app"
+          email="qa-boost-seller@example.invalid"
+          password=os.environ["QA_SELLER_PASSWORD"]
+          assert len(password)>=32
+          with urllib.request.urlopen(origin+"/qa-health",timeout=15) as r: h=json.load(r)
+          assert h["environment"]=="boost-qa-948" and h["candidate"]=="c67278b0845671006d6cef3ddd1bec783746261c" and h["stripeSandbox"] is True
+          req=urllib.request.Request(origin+"/api/auth/login",data=json.dumps({"email":email,"password":password}).encode(),headers={"Content-Type":"application/json"},method="POST")
+          with urllib.request.urlopen(req,timeout=15) as r: d=json.load(r)
+          assert d.get("user",{}).get("email")==email and d.get("token")
+          with open("login.txt","w") as f: f.write("Flexa Market Boost QA – kont vandè tanporè\nEmail: "+email+"\nModpas: "+password+"\nPou tès sèlman. Pa sèvi ak kont production.\n")
+          print("Synthetic seller login verified on isolated QA.")
+          PY
+          openssl cms -encrypt -binary -aes-256-cbc -in login.txt -outform DER -out qa-seller-login.cms cert.pem
+          rm -f login.txt cert.pem
+      - uses: actions/upload-artifact@v4
+        with:
+          name: encrypted-qa-seller-login
+          path: qa-seller-login.cms
+          retention-days: 1
+          if-no-files-found: error

@@ -22,7 +22,14 @@ jobs:
         run: |
           set -euo pipefail
           test -n "${EXPO_TOKEN:-}"
-          npx --yes eas-cli@19.1.0 device:list --json --non-interactive > "$RUNNER_TEMP/boost-device-list.json" 2>"$RUNNER_TEMP/boost-device-list.err" || { echo "Expo device inventory failed; no build started"; exit 1; }
+          npx --yes eas-cli@19.1.0 device:list --json --non-interactive > "$RUNNER_TEMP/boost-device-list.json" 2>"$RUNNER_TEMP/boost-device-list.err" || {
+            if grep -qiE 'unexpected argument|nonexistent flag|unknown option' "$RUNNER_TEMP/boost-device-list.err"; then echo 'Device inventory CLI flags not supported';
+            elif grep -qiE 'not authorized|not permitted|authentication|not logged|permission|forbidden|unauthorized' "$RUNNER_TEMP/boost-device-list.err"; then echo 'Expo account authorization required';
+            elif grep -qiE 'project|app.config|package.json|configuration|dependencies' "$RUNNER_TEMP/boost-device-list.err"; then echo 'Expo project configuration or dependency error';
+            elif grep -qiE 'npm|ETARGET|notarget|network|registry' "$RUNNER_TEMP/boost-device-list.err"; then echo 'EAS CLI download or network error';
+            else echo 'Device inventory failed for an unclassified reason'; fi
+            exit 1;
+          }
           node - <<'JS'
           const value = require(process.env.RUNNER_TEMP + "/boost-device-list.json");
           const rows = Array.isArray(value) ? value : value.devices;

@@ -140,3 +140,21 @@ export function isVideoDraft(boost: {
   return boost.paymentStatus === "draft" && boost.campaignStatus === "draft" &&
     boost.plan === plan && boost.adFormat === "video" && !!boost.videoUrl && boost.paymentRef === null;
 }
+
+/** Only disclose a previously applied receipt to its authenticated campaign owner. */
+export function duplicateNativeBoostReceipt(
+  used: { id: number; userId: number | null; plan: string; paymentStatus: string; paymentMethod: string },
+  draft: { userId: number; plan: string; createdAt: Date },
+) {
+  const sameOwner = used.userId === draft.userId && used.plan === draft.plan;
+  const consumed = (used.paymentStatus === "sandbox" && used.paymentMethod === "iap_sandbox") ||
+    (used.paymentStatus === "paid" && ["apple_or_google_iap", "iap_pending_price"].includes(used.paymentMethod));
+  return {
+    error: "This store purchase was already used for another campaign.",
+    code: "STORE_PURCHASE_ALREADY_USED",
+    ...(sameOwner && consumed ? {
+      previousBoostId: used.id,
+      draftCreatedAt: draft.createdAt.getTime(),
+    } : {}),
+  };
+}

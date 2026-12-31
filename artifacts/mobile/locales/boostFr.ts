@@ -46,6 +46,8 @@ export const BOOST_FR: Record<string, string> = {
   videoDraft_check: "Vérifier le paiement",
   videoDraft_unknown: "Paiement à vérifier. Contactez le support avec le numéro de campagne avant tout nouvel achat.",
   videoDraft_pending: "Activation en attente. Réessayez sans payer à nouveau.",
+  videoDraft_duplicate: "Cet achat a déjà été appliqué au Boost",
+  videoDraft_duplicateHelp: "Ce brouillon n’a pas été activé. Vérifiez si un autre paiement existe ou contactez le support. Ne payez pas à nouveau.",
   videoDraft_uploadError: "Échec de l’envoi de la vidéo. Réessayez.",
   videoDraft_more: "Voir plus de produits",
   videoDraft_product: "Produit",

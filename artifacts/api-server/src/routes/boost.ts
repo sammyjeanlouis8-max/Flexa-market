@@ -16,7 +16,7 @@ import {
   type Plan, type PayMethod,
 } from "../lib/boostTargeting";
 import { nativeCampaignPayment, cancellationCreditUsd, isNativeStorePayment } from "../lib/storePurchasePolicy";
-import { verifyNativeVideoBoostPurchase, isVideoDraft } from "../lib/nativeVideoBoostPurchase";
+import { verifyNativeVideoBoostPurchase, isVideoDraft, duplicateNativeBoostReceipt } from "../lib/nativeVideoBoostPurchase";
 import { getStripeClient } from "../lib/stripeClient";
 import { handleCheckoutCompleted } from "./stripeCheckout";
 import { logger } from "../lib/logger";
@@ -160,11 +160,12 @@ router.post("/boost/native-video/activate", requireAuth, requireNotRestricted, a
 
   if (verified.transactionId) {
     const [used] = await db
-      .select({ id: boostsTable.id })
+      .select({ id: boostsTable.id, userId: boostsTable.userId, plan: boostsTable.plan,
+        paymentStatus: boostsTable.paymentStatus, paymentMethod: boostsTable.paymentMethod })
       .from(boostsTable)
       .where(eq(boostsTable.paymentRef, verified.transactionId));
     if (used && used.id !== boost.id) {
-      res.status(409).json({ error: "This store purchase was already used for another campaign." });
+      res.status(409).json(duplicateNativeBoostReceipt(used, { userId, plan: planId, createdAt: boost.createdAt }));
       return;
     }
   }

@@ -46,6 +46,8 @@ export const BOOST_EN: Record<string, string> = {
   videoDraft_check: "Check payment",
   videoDraft_unknown: "Payment status unknown. Contact support with your campaign number before paying again.",
   videoDraft_pending: "Activation pending. Retry without paying again.",
+  videoDraft_duplicate: "This purchase was already applied to Boost",
+  videoDraft_duplicateHelp: "This draft was not activated. Check for a separate payment or contact support. Do not pay again.",
   videoDraft_uploadError: "Video upload failed. Please try again.",
   videoDraft_more: "Show more products",
   videoDraft_product: "Product",

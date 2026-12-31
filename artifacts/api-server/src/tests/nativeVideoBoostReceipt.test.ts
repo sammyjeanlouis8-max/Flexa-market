@@ -1,5 +1,5 @@
 import { afterEach, it, expect, vi } from "vitest";
-import { verifyNativeVideoBoostPurchase, isVideoDraft } from "../lib/nativeVideoBoostPurchase";
+import { verifyNativeVideoBoostPurchase, isVideoDraft, duplicateNativeBoostReceipt } from "../lib/nativeVideoBoostPurchase";
 
 const productId = "com.flexamarket.mobile.boost.video.7day";
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
@@ -20,4 +20,12 @@ it("requires both draft states, a matching video plan and no payment", () => {
   for (const change of [{ paymentStatus: "paid" }, { campaignStatus: "active" }, { plan: "1day" },
     { paymentRef: "used" }, { videoUrl: null }, { adFormat: "image" }])
     expect(isVideoDraft({ ...draft, ...change }, "7day")).toBe(false);
+});
+
+it("discloses a consumed receipt only to the same authenticated user and plan", () => {
+  const used = {id:124,userId:2,plan:"1day",paymentStatus:"sandbox",paymentMethod:"iap_sandbox"};
+  const draft = {userId:2,plan:"1day",createdAt:new Date("2026-12-31T16:33:00Z")};
+  expect(duplicateNativeBoostReceipt(used,draft)).toMatchObject({code:"STORE_PURCHASE_ALREADY_USED",previousBoostId:124,draftCreatedAt:draft.createdAt.getTime()});
+  for (const change of [{userId:3},{plan:"7day"},{paymentStatus:"draft"},{paymentMethod:"wallet"}])
+    expect(duplicateNativeBoostReceipt({...used,...change},draft)).not.toHaveProperty("previousBoostId");
 });

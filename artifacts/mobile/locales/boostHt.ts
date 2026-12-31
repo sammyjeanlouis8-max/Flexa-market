@@ -46,6 +46,8 @@ export const BOOST_HT: Record<string, string> = {
   videoDraft_check: "Verifye peman an",
   videoDraft_unknown: "Nou poko ka verifye peman an. Bay sipò nimewo kanpay la anvan w peye ankò.",
   videoDraft_pending: "Aktivasyon an poko fini. Eseye ankò san w pa peye ankò.",
+  videoDraft_duplicate: "Acha sa a deja sèvi pou Boost",
+  videoDraft_duplicateHelp: "Draft sa a pa aktive. Verifye si gen yon lòt peman oswa kontakte sipò. Pa peye ankò.",
   videoDraft_uploadError: "Videyo a pa monte. Eseye ankò.",
   videoDraft_more: "Montre plis pwodwi",
   videoDraft_product: "Pwodwi",

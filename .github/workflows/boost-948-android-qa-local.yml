@@ -1,0 +1,87 @@
+name: Combined Android isolated QA APK (free local, encrypted)
+on:
+  push:
+    branches: [qa/boost-948-native-isolated-20261230]
+    paths: [.github/workflows/boost-948-android-qa-local.yml]
+permissions:
+  contents: read
+concurrency:
+  group: boost-948-android-qa-local
+  cancel-in-progress: false
+jobs:
+  qa-apk:
+    if: github.repository == 'sammyjeanlouis8-max/Flexa-market' && github.ref == 'refs/heads/qa/boost-948-native-isolated-20261230'
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    env:
+      CI: "1"
+      EXPO_NO_TELEMETRY: "1"
+      EXPO_PUBLIC_BOOST_QA: "1"
+      EXPO_PUBLIC_DOMAIN: "flexa-boost-qa-948-1230-8ml4x.ondigitalocean.app"
+      EXPO_PUBLIC_WEB_ORIGIN: "https://flexa-boost-qa-948-1230-8ml4x.ondigitalocean.app"
+      EXPO_PUBLIC_OTA_CHANNEL: "qa-boost-948"
+      FLEXA_MUSIC_NATIVE: "false"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify source exact QA overlay
+        run: |
+          git merge-base --is-ancestor c67278b0845671006d6cef3ddd1bec783746261c HEAD
+          python3 - <<'PY'
+          import subprocess
+          paths=set(subprocess.check_output(["git","diff","--name-only","850e9d6acf573b0a986b69c1df33c84cb3e6579c","HEAD"],text=True).splitlines())
+          assert paths=={".github/workflows/boost-948-android-qa-local.yml","scripts/qa/boost-948-android-delivery-cert.pem"}, "Unexpected source changes"
+          PY
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+          run_install: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - run: pnpm install --frozen-lockfile
+      - name: Verify QA-only Expo runtime configuration before compiling
+        working-directory: artifacts/mobile
+        run: |
+          pnpm exec expo config --type public --json > "$RUNNER_TEMP/isolated-config.json"
+          node - <<'JS'
+          const c=require(process.env.RUNNER_TEMP+"/isolated-config.json");
+          if(c.android.package!=="com.flexamarket.app" || c.updates.enabled!==false || c.name!=="Flexa Market Boost QA" || process.env.EXPO_PUBLIC_DOMAIN!=="flexa-boost-qa-948-1230-8ml4x.ondigitalocean.app" || process.env.EXPO_PUBLIC_WEB_ORIGIN!=="https://flexa-boost-qa-948-1230-8ml4x.ondigitalocean.app") throw Error("QA isolation mismatch");
+          console.log("PASS: exact package, isolated host and OTA disabled; no production signing keys");
+          JS
+      - name: Compile bundled release APK using QA debug signing only
+        working-directory: artifacts/mobile
+        run: |
+          set -euo pipefail
+          pnpm exec expo prebuild --platform android --clean --no-install
+          cd android
+          grep -Eq 'signingConfig signingConfigs.debug' app/build.gradle
+          ./gradlew assembleRelease --no-daemon --max-workers=2 '-Dorg.gradle.jvmargs=-Xmx3072m -XX:MaxMetaspaceSize=1536m -Dfile.encoding=UTF-8'
+      - name: Verify package and signed APK, encrypt for private delivery
+        run: |
+          set -euo pipefail
+          APK=artifacts/mobile/android/app/build/outputs/apk/release/app-release.apk
+          test -s "$APK"
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
+          AAPT=$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -1)
+          "$APKSIGNER" verify --print-certs "$APK" > "$RUNNER_TEMP/qa-apk-signature.txt"
+          grep -qi 'CN=Android Debug' "$RUNNER_TEMP/qa-apk-signature.txt"
+          "$AAPT" dump badging "$APK" | grep -F "package: name='com.flexamarket.app'"
+          mkdir -p "$RUNNER_TEMP/private-delivery"
+          sha256sum "$APK" | cut -d ' ' -f 1 > "$RUNNER_TEMP/private-delivery/apk.sha256"
+          openssl cms -encrypt -binary -aes-256-gcm -outform DER -in "$APK" -out "$RUNNER_TEMP/private-delivery/boost-qa.apk.cms" "scripts/qa/boost-948-android-delivery-cert.pem"
+          test -s "$RUNNER_TEMP/private-delivery/boost-qa.apk.cms"
+          echo "PASS: verified debug-signed QA APK, encrypted before uploading. No Google Play release."
+      - uses: actions/upload-artifact@v4
+        with:
+          name: boost-qa-android-encrypted
+          path: ${{ runner.temp }}/private-delivery
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error

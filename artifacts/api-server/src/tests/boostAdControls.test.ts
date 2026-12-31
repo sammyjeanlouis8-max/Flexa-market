@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { readVerifiedBoostCheckout } from "../../../marketplace/src/lib/verifiedBoostCheckout";
 import {
   HOME_PROMO_VIDEO_CARD_LIMIT,
   HOME_PROMO_VIDEO_PREVIEW_QUERY_LIMIT,
@@ -222,5 +223,51 @@ describe("video interstitial impression accounting", () => {
     expect(src).toContain("/api/videos/${listing.id}/impression");
     expect(src).toContain('played: "true"');
     expect(src).not.toContain('trackBoostEvent(listing.id, isImageAd ? "view" : "video_view")');
+  });
+});
+
+
+describe("Stripe Boost return verification", () => {
+  it.each([["1day", 1, true], ["3day", 3, true], ["7day", 7, false]] as const)(
+    "accepts verified %s for its actual listing and duration",
+    (plan, durationDays, hasVideo) => {
+      expect(readVerifiedBoostCheckout({ activated: true, listingId: 42, plan, durationDays, hasVideo }, 42))
+        .toEqual({ plan, durationDays, hasVideo });
+    },
+  );
+
+  it.each([
+    null, {},
+    { activated: true },
+    { activated: false, listingId: 42, plan: "1day", durationDays: 1, hasVideo: true },
+    { activated: true, listingId: 99, plan: "1day", durationDays: 1, hasVideo: true },
+    { activated: true, listingId: 42, plan: "7day", durationDays: 1, hasVideo: true },
+    { activated: true, listingId: 42, plan: "7day", durationDays: 7 },
+    { activated: true, listingId: 42, plan: "7day", durationDays: "7", hasVideo: false },
+  ])("rejects unconfirmed or mismatched response %#", payload => {
+    expect(readVerifiedBoostCheckout(payload, 42)).toBeNull();
+  });
+
+  it("requires real server verification before the return UI displays activation", () => {
+    const here = dirname(fileURLToPath(import.meta.url));
+    const page = readFileSync(join(here, "../../../marketplace/src/pages/Boost.tsx"), "utf8");
+    const returnSection = page.slice(page.indexOf("const [stripeReturn"), page.indexOf("if (!allowedMethods.includes(payMethod))"));
+    expect(returnSection).toContain("readVerifiedBoostCheckout(data, listingId)");
+    expect(returnSection.indexOf("if (!confirmed)")).toBeGreaterThan(-1);
+    expect(returnSection.indexOf('setStep("activated")')).toBeGreaterThan(returnSection.indexOf("if (!confirmed)"));
+    expect(page).toContain('data-testid="button-retry-boost-verification"');
+    expect(page).toContain("days, count: days");
+  });
+
+  it("requires persisted paid transaction and matching active listing before API success", () => {
+    const here = dirname(fileURLToPath(import.meta.url));
+    const route = readFileSync(join(here, "../routes/boost.ts"), "utf8");
+    const verify = route.slice(route.indexOf('router.post("/boost/verify-stripe-payment"'));
+    expect(verify).toContain('payment.status !== "succeeded"');
+    expect(verify).toContain('current.paymentStatus !== "paid"');
+    expect(verify).toContain("current.paymentRef !== payment.id");
+    expect(verify).toContain("listing.boostExpiresAt.getTime() !== current.expiresAt.getTime()");
+    expect(verify).toContain("durationDays: days");
+    expect(verify.indexOf("activated: true")).toBeGreaterThan(verify.indexOf("current.paymentStatus"));
   });
 });

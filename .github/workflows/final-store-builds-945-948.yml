@@ -32,7 +32,12 @@ jobs:
           p=json.loads(Path(".github/release-approvals/945-948-store-builds.json").read_text())
           assert p.get("candidate")=="c67278b0845671006d6cef3ddd1bec783746261c", "wrong integration candidate"
           assert p.get("approved_prs")==[945,946,947,948], "wrong PR scope"
-          assert p.get("all_real_boost_tests_passed") is True, "real Boost tests incomplete"
+          if p.get("all_real_boost_tests_passed") is not True:
+              assert p.get("explicit_owner_approval_for_test_tracks_with_pending_sandbox") is True, "real Boost tests incomplete and no explicit owner authorization"
+              assert p.get("physical_ios_sandbox_purchase_ui_passed")==["video-1-day","photo-7-days"], "iOS evidence missing"
+              assert p.get("pending_sandbox_checks")==["android-physical-purchases","web-fresh-paid-stripe-sandbox","independent-revenuecat-api-database-reconciliation","synthetic-delivery-isolation"], "pending checks must be explicit"
+              assert p.get("public_release_authorized") is False, "test tracks only"
+              print("Owner authorized TEST TRACKS ONLY despite listed pending Sandbox checks; no unexecuted test marked passed.")
           assert p.get("production_deployment_verified") is True, "production deployment not verified"
           assert p.get("free_local_only") is True and p.get("test_tracks_only") is True, "cost or release scope mismatch"
           sha=p.get("release_sha","")
@@ -127,6 +132,20 @@ jobs:
           test -s "$RUNNER_TEMP/flexa-release.$EXT"
           shasum -a 256 "$RUNNER_TEMP/flexa-release.$EXT" | cut -d ' ' -f 1
           echo "PASS: signed local binary built; no cloud EAS build."
+      - name: Verify iOS build number before TestFlight submit
+        if: matrix.platform == 'ios'
+        run: |
+          python3 - <<'PY'
+          import os,zipfile,plistlib,re
+          p=os.path.join(os.environ["RUNNER_TEMP"],"flexa-release.ipa")
+          with zipfile.ZipFile(p) as z:
+              files=[n for n in z.namelist() if re.fullmatch(r"Payload/[^/]+[.]app/Info[.]plist",n)]
+              assert len(files)==1, "IPA app plist missing or ambiguous"
+              info=plistlib.loads(z.read(files[0]))
+              assert info.get("CFBundleIdentifier")=="com.flexamarket.mobile", "wrong app"
+              assert str(info.get("CFBundleVersion"))=="148", "iOS build is not requested 148; stop before submit"
+              print("PASS: production iOS build 148")
+          PY
       - name: Submit only to TestFlight or Google Play Alpha draft
         working-directory: artifacts/mobile
         env:

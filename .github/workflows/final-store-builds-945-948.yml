@@ -28,6 +28,9 @@ jobs:
           set -euo pipefail
           python3 - <<'PY'
           import json,re,os,subprocess
+          from datetime import datetime,date
+          from zoneinfo import ZoneInfo
+          assert datetime.now(ZoneInfo('America/New_York')).date()<date(2027,1,1), 'release freeze cutoff'
           from pathlib import Path
           p=json.loads(Path(".github/release-approvals/945-948-store-builds.json").read_text())
           assert p.get("candidate")=="c67278b0845671006d6cef3ddd1bec783746261c", "wrong integration candidate"
@@ -46,6 +49,9 @@ jobs:
           def gh(path):
               return json.loads(subprocess.check_output(["gh","api","repos/"+repo+"/"+path],text=True))
           assert gh("git/ref/heads/main")["object"]["sha"]==sha, "main changed"
+          prior=gh("actions/jobs/163760887323")
+          assert prior["run_id"]==52896400709 and prior["conclusion"]=="success", "prior iOS 148 upload not confirmed"
+          assert any(s["name"]=="Submit only to TestFlight or Google Play Alpha draft" and s["conclusion"]=="success" for s in prior["steps"]), "iOS upload step not confirmed"
           for n,expected in {945:"98c5bfea822f15039766022c8dd0b959e8b0c176",946:"81a631c090913bc2c119621167740c471e0a9cd4",947:"b5bad5a501f7f5c669b42ba513e12e1ba40e991e",948:"6886f5834c619e691a9b4dcfd215e5bd095460d6"}.items():
               pr=gh("pulls/"+str(n))
               assert pr["merged"] and pr["head"]["sha"]==expected, f"PR {n} not exact merged head"
@@ -62,10 +68,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform: ios
-            runner: macos-15
-            extension: ipa
-            submit: production
           - platform: android
             runner: ubuntu-latest
             extension: aab
@@ -129,6 +131,30 @@ jobs:
           test -n "${ANDROID_HOME:-}"
           test -d "$ANDROID_HOME/ndk"
           ls "$ANDROID_HOME/ndk"
+      - name: Configure Gradle memory on free Android runner
+        if: matrix.platform == 'android'
+        run: |
+          set -euo pipefail
+          free -m
+          df -h "$RUNNER_TEMP"
+          export GRADLE_USER_HOME="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          mkdir -p "$GRADLE_USER_HOME"
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          p=Path(os.environ["GRADLE_USER_HOME"])/"gradle.properties"
+          settings={
+              "org.gradle.jvmargs":"-Xmx4g -XX:MaxMetaspaceSize=1536m -Dfile.encoding=UTF-8",
+              "org.gradle.workers.max":"2",
+              "org.gradle.parallel":"false",
+              "kotlin.daemon.jvmargs":"-Xmx2g"
+          }
+          old=p.read_text().splitlines() if p.exists() else []
+          preserved=[line for line in old if line.strip().split("=",1)[0].strip() not in settings]
+          p.write_text("\n".join(preserved+[f"{k}={v}" for k,v in settings.items()])+"\n")
+          print("Gradle build memory configured: heap 4 GiB, metaspace 1536 MiB, max 2 workers; release lint and R8 remain enabled.")
+          PY
+          printf 'GRADLE_USER_HOME=%s\n' "$GRADLE_USER_HOME" >> "$GITHUB_ENV"
       - name: Install pinned official EAS CLI
         run: npm install --global eas-cli@28.5.0 --no-audit --no-fund
       - name: Build signed production binary on standard GitHub runner only
@@ -145,6 +171,7 @@ jobs:
         run: |
           set -euo pipefail
           test -n "${EXPO_TOKEN:-}"
+          python3 -c 'from datetime import datetime,date; from zoneinfo import ZoneInfo; assert datetime.now(ZoneInfo("America/New_York")).date()<date(2027,1,1), "release freeze cutoff"'
           test "$(node -p 'require("./app.json").expo.runtimeVersion')" = "$FLEXA_RELEASE_RUNTIME"
           eas build --local --platform "$PLATFORM" --profile production --non-interactive --output "$RUNNER_TEMP/flexa-release.$EXT"
           test -s "$RUNNER_TEMP/flexa-release.$EXT"
@@ -193,7 +220,9 @@ jobs:
         run: |
           set -euo pipefail
           test -s "$RUNNER_TEMP/flexa-release.$EXT"
-          if [ "$PLATFORM" = android ]; then test "$SUBMIT_PROFILE" = four-pr-alpha-draft; else test "$SUBMIT_PROFILE" = production; fi
+          test "$PLATFORM" = android
+          test "$SUBMIT_PROFILE" = four-pr-alpha-draft
+          python3 -c 'from datetime import datetime,date; from zoneinfo import ZoneInfo; assert datetime.now(ZoneInfo("America/New_York")).date()<date(2027,1,1), "release freeze cutoff"'
           eas submit --platform "$PLATFORM" --profile "$SUBMIT_PROFILE" --path "$RUNNER_TEMP/flexa-release.$EXT" --non-interactive --wait
       - name: Remove temporary signed binary; never upload public Actions artifacts
         if: always()

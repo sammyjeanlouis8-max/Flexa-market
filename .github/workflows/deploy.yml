@@ -3,109 +3,52 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: Validate purchase lookup without changing production
+        description: Read-only RevenueCat diagnostic (required)
         type: boolean
         default: true
-      force_build:
-        description: Unused for this configuration-only operation
-        type: boolean
-        default: false
 permissions:
   contents: read
-concurrency:
-  group: flexa-production-boost-revenuecat-config
-  cancel-in-progress: false
 jobs:
-  configure:
+  diagnose:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 5
     env:
-      DO_API_TOKEN: ${{ secrets.DO_API_TOKEN }}
       RC_KEY: ${{ secrets.FLEXA_BOOST_PROD_REVENUECAT_V2 }}
-      DRY_RUN: ${{ inputs.dry_run }}
     steps:
-      - name: Validate and install narrowly scoped purchase verification settings
+      - name: Inspect the recent sandbox purchase without modifying any record
         shell: bash
         run: |
           python3 - <<'PY'
-          import os, json, urllib.request, urllib.error, time, sys
-          app_id = "4a94f9b4-6ede-453e-9e8c-f1439d3ade6d"
-          project = "proja9772ed1"
-          do_base = "https://api.digitalocean.com/v2/apps/" + app_id
-          rc_base = "https://api.revenuecat.com/v2/projects/" + project
-          token = os.environ.get("DO_API_TOKEN", "")
-          rc = os.environ.get("RC_KEY", "")
-          if not token or not rc:
-              sys.exit("Required encrypted Actions secrets are missing.")
-          def request(url, key=None, method="GET", payload=None):
-              headers = {"Accept":"application/json"}
-              if key:
-                  headers["Authorization"] = "Bearer " + key
-              if payload is not None:
-                  headers["Content-Type"] = "application/json"
-              req = urllib.request.Request(url, headers=headers, method=method,
-                    data=json.dumps(payload).encode() if payload is not None else None)
+          import os,json,urllib.request,urllib.error,datetime
+          base="https://api.revenuecat.com/v2/projects/proja9772ed1"
+          key=os.environ["RC_KEY"]
+          def get(path):
+              req=urllib.request.Request(base+path,headers={"Authorization":"Bearer "+key,"Accept":"application/json"})
               try:
-                  with urllib.request.urlopen(req, timeout=25) as response:
-                      return json.load(response)
-              except urllib.error.HTTPError as err:
-                  # Never print upstream body, request headers or credentials.
-                  sys.exit("Upstream request failed: HTTP " + str(err.code))
-          # Read-only RevenueCat preflight. No receipt is consumed or altered.
-          products = request(rc_base + "/products?limit=1", rc)
-          if not isinstance(products.get("items"), list) or not products["items"]:
-              sys.exit("RevenueCat product catalogue could not be verified.")
-          product_id = products["items"][0].get("id", "")
-          if not product_id.startswith("prod"):
-              sys.exit("Unexpected RevenueCat product identifier.")
-          request(rc_base + "/products/" + product_id, rc)
-          purchases = request(rc_base + "/purchases?store_purchase_identifier=0", rc)
-          if not isinstance(purchases.get("items"), list):
-              sys.exit("RevenueCat purchase lookup response invalid.")
-          print("RevenueCat product and purchase read-only preflight passed.")
-          app = request(do_base, token)["app"]
-          spec = app["spec"]
-          if app["id"] != app_id or spec["name"] != "lionfish-app":
-              sys.exit("Wrong production app; no change made.")
-          services = [s for s in spec.get("services", []) if s["name"] == "flexa-market"]
-          if len(services) != 1:
-              sys.exit("Expected exactly one API component.")
-          service = services[0]
-          source = service.get("github", {})
-          if source.get("repo") != "sammyjeanlouis8-max/Flexa-market" or source.get("branch") != "main":
-              sys.exit("Unexpected API source.")
-          if app.get("in_progress_deployment"):
-              phase = app["in_progress_deployment"].get("phase")
-              if phase not in ("ACTIVE","ERROR","CANCELED","SUPERSEDED"):
-                  sys.exit("Another deployment is running; no change made.")
-          envs = service.setdefault("envs", [])
-          names = {"REVENUECAT_PROJECT_ID","REVENUECAT_V2_SECRET_API_KEY"}
-          if any(e.get("key") in names for e in envs + spec.get("envs", [])):
-              sys.exit("RevenueCat verification settings already present; no overwrite.")
-          if os.environ["DRY_RUN"].lower() == "true":
-              print("Dry run passed. No production change.")
-              sys.exit(0)
-          envs.extend([
-            {"key":"REVENUECAT_PROJECT_ID","value":project,"scope":"RUN_TIME","type":"GENERAL"},
-            {"key":"REVENUECAT_V2_SECRET_API_KEY","value":rc,"scope":"RUN_TIME","type":"SECRET"}
-          ])
-          previous = app.get("active_deployment",{}).get("id")
-          result = request(do_base, token,"PUT",{"spec":spec,"update_all_source_versions":False})
-          print("Production configuration update accepted; existing settings preserved.")
-          for i in range(65):
-              app = request(do_base, token)["app"]
-              active = app.get("active_deployment") or {}
-              pending = app.get("in_progress_deployment") or {}
-              if active.get("id") and active["id"] != previous and active.get("phase") == "ACTIVE":
-                  print("Updated deployment ACTIVE: " + active["id"])
-                  break
-              if pending.get("phase") in ("ERROR","CANCELED","SUPERSEDED"):
-                  sys.exit("Deployment failed: " + pending["phase"])
-              time.sleep(15)
-          else:
-              sys.exit("Timed out waiting for new deployment.")
-          with urllib.request.urlopen("https://flexamarket.com/api/healthz",timeout=20) as health:
-              if health.status != 200:
-                  sys.exit("Production health gate failed.")
-          print("Production API healthz HTTP 200.")
+                  with urllib.request.urlopen(req,timeout=20) as r: return json.load(r)
+              except urllib.error.HTTPError as e:
+                  print("RevenueCat read-only lookup HTTP",e.code)
+                  return {}
+          # Dashboard confirms the 11:21 AM sandbox event was originally on this customer.
+          body=get("/customers/2/purchases?limit=100")
+          items=body.get("items",[])
+          print("Customer purchase list count:",len(items))
+          for row in items:
+              t=row.get("purchased_at")
+              if not isinstance(t,(int,float)): continue
+              dt=datetime.datetime.fromtimestamp(t/(1000 if t>1e12 else 1),datetime.timezone.utc)
+              if dt.date().isoformat()!="2026-12-31": continue
+              if row.get("store")!="app_store": continue
+              identifier=row.get("store_purchase_identifier")
+              product=row.get("product_id")
+              if not identifier or not product: continue
+              from urllib.parse import quote
+              p=get("/products/"+quote(str(product),safe=""))
+              sku=p.get("store_identifier","")
+              if "boost" not in sku.lower(): continue
+              exact=get("/purchases?store_purchase_identifier="+quote(str(identifier),safe=""))
+              matches=exact.get("items",[])
+              print("Boost purchase:",dt.isoformat(),"environment:",row.get("environment"),"status:",row.get("status"),"exact matches:",len(matches))
+              for m in matches:
+                  print("Exact check: customer matches original:",str(m.get("customer_id"))=="2","owned:",m.get("status")=="owned","store:",m.get("store"),"environment:",m.get("environment"),"product matches:",m.get("product_id")==product,"identifier type:",type(m.get("store_purchase_identifier")).__name__)
           PY

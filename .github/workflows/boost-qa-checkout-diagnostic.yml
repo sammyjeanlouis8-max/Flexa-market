@@ -1,0 +1,65 @@
+name: Boost QA checkout failure diagnostic
+on:
+  push:
+    branches: [qa/boost-948-sandbox-20261230]
+    paths: [.github/workflows/boost-qa-checkout-diagnostic.yml]
+permissions:
+  contents: read
+jobs:
+  diagnostic:
+    if: github.repository == 'sammyjeanlouis8-max/Flexa-market' && github.ref == 'refs/heads/qa/boost-948-sandbox-20261230'
+    environment: boost-948-sandbox
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - name: Classify isolated checkout error without disclosing logs
+        env:
+          DO_TOKEN: ${{ secrets.DIGITALOCEAN_ACCESS_TOKEN }}
+        run: |
+          set +x
+          python3 - <<'PY'
+          import os,json,urllib.request,urllib.parse,re,socket
+          app="e43448ac-48e4-44ba-ae01-b8469d399279"
+          dep="9d6d09f5-5e05-4c82-b8d6-ce8e05434743"
+          headers={"Authorization":"Bearer "+os.environ["DO_TOKEN"]}
+          def api(path):
+              with urllib.request.urlopen(urllib.request.Request("https://api.digitalocean.com/v2/apps/"+app+path,headers=headers),timeout=15) as r: return json.load(r)
+          a=api("")["app"]; spec=a["spec"]
+          assert spec["name"]=="flexa-boost-qa-948-1230" and not spec.get("databases") and not spec.get("domains")
+          assert a["active_deployment"]["id"]==dep
+          assert len(spec["services"])==1 and spec["services"][0]["name"]=="boost-qa"
+          logs=api("/deployments/"+dep+"/components/boost-qa/logs?type=RUN&tail_lines=300")
+          urls=logs.get("historic_urls") or []
+          if logs.get("live_url"): urls.append(logs["live_url"])
+          patterns={
+            "idempotency_parameter_mismatch":r"keys for idempotent requests|idempotency.{0,100}(same|different|mismatch)|idempotency_error|StripeIdempotencyError",
+            "customer_missing":r"no such customer|resource_missing",
+            "invalid_email":r"invalid email|email.{0,40}invalid",
+            "payment_method_error":r"payment.method.{0,100}(invalid|not supported|cannot|not enabled)",
+            "invalid_url":r"invalid url|url.{0,70}(invalid|must be)",
+            "permission_error":r"permission|not authorized|api key.{0,50}(invalid|expired)",
+            "invalid_parameter":r"StripeInvalidRequestError|invalid_request_error|parameter_unknown",
+            "database_error":r"Query failed|no such column|constraint failed|SQLITE|PostgresError",
+            "network_error":r"ECONNRESET|ETIMEDOUT|StripeConnectionError",
+          }
+          found=set(); lines=0; marker=0
+          for url in urls:
+              u=urllib.parse.urlparse(url)
+              if u.scheme!="https" or not u.hostname or not u.hostname.endswith((".ondigitalocean.app",".digitalocean.com",".digitaloceanspaces.com")) or u.username or u.password: continue
+              try:
+                  with urllib.request.urlopen(url,timeout=6) as r:
+                      for _ in range(900):
+                          b=r.readline(131072)
+                          if not b: break
+                          line=b.decode("utf-8","replace")
+                          lines+=1
+                          if "boost/stripe-checkout error" not in line: continue
+                          marker+=1
+                          for label,pattern in patterns.items():
+                              if re.search(pattern,line,re.I): found.add(label)
+              except (TimeoutError,socket.timeout,OSError): pass
+              except Exception: pass
+          print("Log lines inspected:",lines,"checkout errors:",marker)
+          print("Safe error classes:",", ".join(sorted(found)) or "unclassified")
+          if marker==0: raise SystemExit("No checkout error log available")
+          PY

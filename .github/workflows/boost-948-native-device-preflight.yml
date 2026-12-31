@@ -1,0 +1,32 @@
+name: Boost 948 native device registration preflight (read only)
+on:
+  push:
+    branches: [qa/boost-948-native-isolated-20261230]
+    paths: [.github/workflows/boost-948-native-device-preflight.yml]
+permissions:
+  contents: read
+jobs:
+  ios-device-inventory:
+    if: github.repository == 'sammyjeanlouis8-max/Flexa-market' && github.ref == 'refs/heads/qa/boost-948-native-isolated-20261230'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check Expo registered device count (no names or UDIDs)
+        working-directory: artifacts/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "${EXPO_TOKEN:-}"
+          npx --yes eas-cli@19.1.0 device:list --json --non-interactive > "$RUNNER_TEMP/boost-device-list.json" 2>"$RUNNER_TEMP/boost-device-list.err" || { echo "Expo device inventory failed; no build started"; exit 1; }
+          node - <<'JS'
+          const value = require(process.env.RUNNER_TEMP + "/boost-device-list.json");
+          const rows = Array.isArray(value) ? value : value.devices;
+          if (!Array.isArray(rows)) throw Error("Unrecognized device inventory");
+          console.log("Registered Apple device records: " + rows.length);
+          console.log("No EAS build started, no device names or UDIDs exposed.");
+          JS

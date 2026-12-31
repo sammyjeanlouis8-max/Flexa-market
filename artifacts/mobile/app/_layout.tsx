@@ -61,8 +61,8 @@ export default function RootLayout() {
               <CartProvider>
                 <PlayerBoundary>
                 <NavigationProvider>
-                  <PushBootstrap />
-                  <OtaUpdateBootstrap />
+                  {process.env.EXPO_PUBLIC_BOOST_QA !== "1" && <PushBootstrap />}
+                  {process.env.EXPO_PUBLIC_BOOST_QA !== "1" && <OtaUpdateBootstrap />}
                   <BoostAdOverlayHost />
                   <Stack screenOptions={{ headerShown: false, orientation: Platform.OS === "ios" ? "portrait" : "default" }}>
                     <Stack.Screen name="wholesale" options={{ orientation: "default" }} />

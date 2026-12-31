@@ -54,7 +54,7 @@ outer.use((req,res,next)=>{
   if(Date.now()>=deadline){res.status(410).json({error:"QA expired"});return;}
   res.setHeader("X-Robots-Tag","noindex, nofollow");res.setHeader("X-Flexa-Environment","boost-qa-948");next();
 });
-outer.get("/qa-health",(_req,res)=>res.set("Cache-Control","no-store").json({status:"ready",environment:"boost-qa-948",candidate:"6886f5834c619e691a9b4dcfd215e5bd095460d6",expiresAt:new Date(deadline).toISOString(),stripeSandbox:true,storageFixture:true}));
+outer.get("/qa-health",(_req,res)=>res.set("Cache-Control","no-store").json({status:"ready",environment:"boost-qa-948",candidate:"c67278b0845671006d6cef3ddd1bec783746261c",expiresAt:new Date(deadline).toISOString(),stripeSandbox:true,storageFixture:true}));
 outer.use("/api/auth/login",rateLimit({windowMs:60_000,limit:15,standardHeaders:true,legacyHeaders:false}));
 outer.get("/qa-fixtures/cover.png",(_req,res)=>res.sendFile("/app/qa-fixtures/cover.png"));
 outer.get(["/api/storage/wasabi-image","/api/storage/video-stream"],(req,res)=>{

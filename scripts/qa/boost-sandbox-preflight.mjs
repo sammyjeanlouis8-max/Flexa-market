@@ -1,6 +1,6 @@
 // QA-only. No secret values or provider bodies are logged.
 import { pathToFileURL } from "node:url";
-const CANDIDATE = "6886f5834c619e691a9b4dcfd215e5bd095460d6";
+const CANDIDATE = "c67278b0845671006d6cef3ddd1bec783746261c";
 const STRIPE_ACCOUNT = "acct_1UryedBmGhz0vgbw";
 export function validateEnvironment(e, now = Date.now()) {
   if (e.FLEXA_BOOST_QA !== "1" || e.QA_CANDIDATE_SHA !== CANDIDATE) throw Error("Explicit Boost QA candidate required");

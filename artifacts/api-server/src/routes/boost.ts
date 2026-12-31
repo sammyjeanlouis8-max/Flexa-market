@@ -1700,49 +1700,65 @@ export async function runBoostExpiryJob(): Promise<void> {
  * Response: { activated: boolean, message: string }
  */
 router.post("/boost/verify-stripe-payment", requireAuth, async (req, res): Promise<void> => {
-  const { sessionId } = req.body as { sessionId?: string };
+  const { sessionId, listingId: requestedListingId } = req.body as { sessionId?: string; listingId?: number };
 
-  if (!sessionId || typeof sessionId !== "string") {
-    res.status(400).json({ error: "sessionId is required" }); return;
+  if (typeof sessionId !== "string" || !/^cs_(test|live)_[A-Za-z0-9]+$/.test(sessionId)) {
+    res.status(400).json({ error: "Valid checkout sessionId is required" }); return;
+  }
+  if (requestedListingId !== undefined && (!Number.isSafeInteger(requestedListingId) || requestedListingId <= 0)) {
+    res.status(400).json({ error: "Invalid listingId" }); return;
   }
 
   try {
     const stripe = await getStripeClient();
-    const session = await stripe.checkout.sessions.retrieve(sessionId, {
-      expand: ["payment_intent"],
-    });
-
-    if (session.payment_status !== "paid") {
-      res.json({ activated: false, message: "Payment not completed yet" }); return;
-    }
-
+    const session = await stripe.checkout.sessions.retrieve(sessionId, { expand: ["payment_intent"] });
     if (session.metadata?.type !== "boost") {
       res.status(400).json({ error: "Session is not a boost payment" }); return;
     }
-
-    const boostId = session.metadata?.boostId ? Number(session.metadata.boostId) : null;
-    if (!boostId) {
-      res.status(400).json({ error: "Session missing boostId metadata" }); return;
+    const boostId = Number(session.metadata.boostId);
+    const listingId = Number(session.metadata.listingId);
+    if (!Number.isSafeInteger(boostId) || boostId <= 0 || !Number.isSafeInteger(listingId) || listingId <= 0) {
+      res.status(400).json({ error: "Invalid Boost session metadata" }); return;
     }
 
-    // Security check: verify this boost belongs to the requesting user
     const [boost] = await db.select().from(boostsTable).where(eq(boostsTable.id, boostId));
     if (!boost) { res.status(404).json({ error: "Boost not found" }); return; }
-    if (boost.userId !== req.userId) {
+    if (boost.userId !== req.userId || session.metadata.buyerUserId !== String(req.userId)) {
       res.status(403).json({ error: "Forbidden" }); return;
     }
-
-    if (boost.paymentStatus === "paid") {
-      res.json({ activated: true, message: "Boost already active (idempotent)" }); return;
+    if (boost.listingId !== listingId || (requestedListingId !== undefined && requestedListingId !== listingId) || boost.paymentMethod !== "card") {
+      res.status(400).json({ error: "Checkout does not belong to this listing Boost" }); return;
+    }
+    if (session.payment_status !== "paid") {
+      res.json({ activated: false, message: "Payment not completed yet" }); return;
+    }
+    const payment = session.payment_intent;
+    if (!payment || typeof payment === "string" || payment.status !== "succeeded" ||
+        session.status !== "complete" || session.currency !== "usd" ||
+        session.amount_total !== Math.round(boost.price * 100) ||
+        payment.amount_received !== session.amount_total || payment.currency !== "usd") {
+      res.status(409).json({ activated: false, error: "Payment verification mismatch" }); return;
+    }
+    if (boost.paymentStatus === "paid" && boost.paymentRef !== payment.id) {
+      res.status(409).json({ activated: false, error: "Boost already paid by another transaction" }); return;
+    }
+    if (boost.paymentStatus !== "paid") {
+      // Reuse the webhook handler, but never treat its return as proof of activation.
+      await handleCheckoutCompleted(session);
     }
 
-    // Reuse the same activation logic as the webhook handler
-    await handleCheckoutCompleted(session);
-
-    logger.info({ boostId, sessionId, userId: req.userId }, "Boost activated via verify-stripe-payment fallback");
-    res.json({ activated: true, message: "Boost activated successfully" });
+    const [current] = await db.select().from(boostsTable).where(eq(boostsTable.id, boostId));
+    const [listing] = await db.select().from(listingsTable).where(eq(listingsTable.id, listingId));
+    const days = current && VALID_PLANS.includes(current.plan as Plan) ? PLAN_META[current.plan as Plan].days : null;
+    if (!current || current.paymentStatus !== "paid" || current.paymentRef !== payment.id ||
+        !listing || listing.sellerId !== req.userId || !listing.isBoosted || !listing.boostExpiresAt ||
+        listing.boostExpiresAt.getTime() !== current.expiresAt.getTime() ||
+        listing.boostExpiresAt.getTime() <= Date.now() || days === null) {
+      res.status(409).json({ activated: false, error: "Payment received but active Boost could not be confirmed" }); return;
+    }
+    res.json({ activated: true, boostId, listingId, plan: current.plan, durationDays: days, hasVideo: Boolean(current.videoUrl), message: "Boost activated successfully" });
   } catch (err: any) {
-    logger.error({ err, sessionId }, "boost/verify-stripe-payment error");
+    logger.error({ err }, "boost/verify-stripe-payment error");
     res.status(500).json({ error: "Failed to verify payment" });
   }
 });

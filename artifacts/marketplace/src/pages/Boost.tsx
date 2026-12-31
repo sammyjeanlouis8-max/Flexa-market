@@ -37,6 +37,7 @@ import { toPlayableProductVideoUrl } from "@/lib/boostedDealVideo";
 import { BoostPromoVideoPanel } from "@/components/boost/BoostPromoVideoPanel";
 import { BoostAudiencePanel, type BoostAudiencePanelHandle } from "@/components/boost/BoostAudiencePanel";
 import { scrollToInvalidField } from "@/lib/formValidation";
+import { readVerifiedBoostCheckout, type VerifiedBoostCheckout } from "@/lib/verifiedBoostCheckout";
 const MIN_CAMPAIGN_BUDGET = 2;
 const BUDGET_PRESETS = [2, 5, 10, 20, 50, 100] as const;
 
@@ -366,54 +367,54 @@ export default function BoostPage() {
 
   const [showReturnApp, setShowReturnApp] = useState(false);
 
-  // Detect returning from Stripe Checkout with ?boost_success=1
-  // Also calls the verify endpoint as a webhook fallback to guarantee activation.
-  useEffect(() => {
+  // Retain provider return parameters until the server confirms actual activation.
+  const [stripeReturn, setStripeReturn] = useState<{ sessionId: string | null } | null>(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get("return_app") === "1") {
-      setShowReturnApp(true);
+    return params.get("boost_success") === "1" ? { sessionId: params.get("session_id") } : null;
+  });
+  const [stripeVerifyAttempt, setStripeVerifyAttempt] = useState(0);
+  const [stripeVerifyFailed, setStripeVerifyFailed] = useState(false);
+  const [confirmedCheckout, setConfirmedCheckout] = useState<VerifiedBoostCheckout | null>(null);
+
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("return_app") === "1") setShowReturnApp(true);
+  }, []);
+
+  useEffect(() => {
+    if (!stripeReturn) return;
+    let cancelled = false;
+    setStripeVerifyFailed(false);
+    if (!stripeReturn.sessionId || !Number.isSafeInteger(listingId) || listingId <= 0 || !localStorage.getItem("flexamarket_token")) {
+      setStripeVerifyFailed(true);
+      return;
     }
-    if (params.get("boost_success") === "1") {
+    void apiPost("/api/boost/verify-stripe-payment", {
+      sessionId: stripeReturn.sessionId,
+      listingId,
+    }).then(data => {
+      if (cancelled) return;
+      const confirmed = readVerifiedBoostCheckout(data, listingId);
+      if (!confirmed) {
+        setStripeVerifyFailed(true);
+        return;
+      }
+      setConfirmedCheckout(confirmed);
+      setPlan(confirmed.plan);
       setStep("activated");
-
-      const sessionId = params.get("session_id");
-
-      // Clean up URL without reloading the page
+      setStripeReturn(null);
       const url = new URL(window.location.href);
       url.searchParams.delete("boost_success");
       url.searchParams.delete("session_id");
       url.searchParams.delete("return_app");
       window.history.replaceState({}, "", url.toString());
-
-      // Fallback activation: activate the boost server-side even if the
-      // Stripe webhook hasn't fired yet (e.g. webhook not configured yet).
-      if (sessionId) {
-        const token = localStorage.getItem("flexamarket_token");
-        fetch("/api/boost/verify-stripe-payment", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          },
-          body: JSON.stringify({ sessionId }),
-        })
-          .then(r => r.json())
-          .then(() => {
-            queryClient.invalidateQueries({ queryKey: ["listings"] });
-            queryClient.invalidateQueries({ queryKey: getGetListingQueryKey(listingId) });
-          })
-          .catch(() => {
-            // Silent fail — webhook may still deliver the event
-            queryClient.invalidateQueries({ queryKey: ["listings"] });
-            queryClient.invalidateQueries({ queryKey: getGetListingQueryKey(listingId) });
-          });
-      } else {
-        queryClient.invalidateQueries({ queryKey: ["listings"] });
-        queryClient.invalidateQueries({ queryKey: getGetListingQueryKey(listingId) });
-      }
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+      void queryClient.invalidateQueries({ queryKey: ["listings"] });
+      void queryClient.invalidateQueries({ queryKey: getGetListingQueryKey(listingId) });
+      void queryClient.invalidateQueries({ queryKey: ["boost-my-active"] });
+    }).catch(() => {
+      if (!cancelled) setStripeVerifyFailed(true);
+    });
+    return () => { cancelled = true; };
+  }, [stripeReturn, listingId, stripeVerifyAttempt, token, queryClient]);
 
   useEffect(() => {
     if (!allowedMethods.includes(payMethod)) {
@@ -791,7 +792,33 @@ export default function BoostPage() {
   // When this listing already has a paid active boost owned by this seller,
   // skip the new-boost wizard entirely and offer only video attach/replace.
   // This prevents accidental second charges and duplicate boost records.
-  if (activeBoostForListing && !isAdmin) {
+  if (stripeReturn) {
+    return (
+      <div className="boost-listing">
+        <div className="bl-terminal">
+          <div className="w-full max-w-sm text-center space-y-5" data-testid="boost-stripe-verification">
+            {stripeVerifyFailed ? <AlertCircle className="mx-auto h-10 w-10 text-amber-600" /> : <Loader2 className="mx-auto h-10 w-10 animate-spin" />}
+            <h1>{stripeVerifyFailed
+              ? t("boost.paymentNotConfirmed", { defaultValue: "Payment not yet confirmed" })
+              : t("boost.verifying", { defaultValue: "Verifying..." })}</h1>
+            {stripeVerifyFailed && (
+              <>
+                <p className="sub">{t("boost.verifyPaymentRetry", { defaultValue: "Sign in to the account that paid, then check again. Do not make another payment." })}</p>
+                <Button type="button" className="w-full" onClick={() => setStripeVerifyAttempt(n => n + 1)} data-testid="button-retry-boost-verification">
+                  {t("errors.tryAgain", { defaultValue: "Try again" })}
+                </Button>
+              </>
+            )}
+            <Button variant="ghost" className="w-full" onClick={() => setLocation(`/listings/${listingId}`)}>
+              {t("boost.viewMyListing", { defaultValue: "View My Listing" })}
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (activeBoostForListing && !isAdmin && step !== "activated") {
     const daysLeft = activeBoostForListing.boostExpiresAt
       ? Math.max(0, Math.ceil(
           (new Date(activeBoostForListing.boostExpiresAt).getTime() - Date.now()) / 86_400_000,
@@ -1148,6 +1175,8 @@ export default function BoostPage() {
   // ── Instant activation success screen ─────────────────────────────────────
   // Shown after wallet or Stripe card payment activates the boost immediately.
   if (step === "activated") {
+    const days = confirmedCheckout?.durationDays ?? Number(plan.replace("day", ""));
+    const hasVideo = confirmedCheckout?.hasVideo ?? Boolean(campaignVideo);
     return (
       <div className="boost-listing">
         <div className="bl-terminal">
@@ -1159,9 +1188,7 @@ export default function BoostPage() {
             <div>
               <h1>{t("boost.liveTitle", { defaultValue: "Boost Active!" })}</h1>
               <p className="sub">
-                {t("boost.liveDesc", {
-                  defaultValue: "Your listing is now live as a boosted ad. It will appear at the top of search results and the video feed.",
-                })}
+                {t("boost.liveDesc", { defaultValue: "Your listing is now featured for" })}{" "}{days}{" "}{t(days === 1 ? "boost.day" : "boost.days", { defaultValue: days === 1 ? "day" : "days" })}.
               </p>
             </div>
             <div className="bl-card p-4 text-left space-y-2.5">
@@ -1171,8 +1198,8 @@ export default function BoostPage() {
               </p>
               {[
                 t("boost.benefit1", { defaultValue: "Your listing appears at the top of search results." }),
-                t("boost.benefit2", { defaultValue: "Visible in the video feed to buyers in your area." }),
-                t("boost.benefit3", { defaultValue: `Plan active for ${plan?.replace("day", "") ?? "?"} days.` }),
+                ...(hasVideo ? [t("boost.benefit2", { defaultValue: "Visible in the video feed to buyers in your area." })] : []),
+                t("boost.benefit3", { days, count: days, defaultValue: "Plan active for {{days}} days." }),
               ].map((txt, i) => (
                 <div key={i} className="flex items-start gap-2.5">
                   <div className="h-5 w-5 rounded-full bg-green-200 dark:bg-green-800 text-green-800 dark:text-green-200 text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">✓</div>

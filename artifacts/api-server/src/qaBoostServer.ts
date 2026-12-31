@@ -9,7 +9,7 @@ if (process.env.FLEXA_BOOST_QA !== "1" || dbUrl.hostname !== "127.0.0.1" ||
     dbUrl.pathname !== "/flexa-boost-qa" || !Number.isFinite(deadline) || deadline <= Date.now() ||
     deadline > Date.now()+48*3600000 || !process.env.STRIPE_SECRET_KEY?.startsWith("sk_test_") ||
     !process.env.STRIPE_PUBLISHABLE_KEY?.startsWith("pk_test_")) throw Error("Isolated Boost staging required");
-const { db, pool, usersTable, categoriesTable, listingsTable } = await import("@workspace/db");
+const { db, pool, usersTable, categoriesTable, listingsTable, mediaReviewsTable } = await import("@workspace/db");
 const { inArray } = await import("drizzle-orm");
 const { hashPassword } = await import("./lib/auth");
 const { runStartupMigrations } = await import("./lib/migrations");
@@ -31,12 +31,19 @@ await db.insert(usersTable).values([
 ]);
 const [category] = await db.insert(categoriesTable).values({name:"QA products",slug:"qa-boost-948"}).returning({id:categoriesTable.id});
 const key = "uploads/videos/qa-boost-948-fixture.mp4";
+const pendingKey = "uploads/videos/qa-boost-948-pending.mp4";
 const canonical = "/api/storage/wasabi-image?key="+encodeURIComponent(key);
+const pendingCanonical = "/api/storage/wasabi-image?key="+encodeURIComponent(pendingKey);
 const origin = process.env.FRONTEND_URL!;
 for (const platform of ["iPhone","Android","Web"]) {
   for (const kind of ["video","photo"]) {
     for (const duration of ["1day","7day"]) {
-      await db.insert(listingsTable).values({title:`QA ${platform} ${kind} ${duration}`,description:"Synthetic QA listing. Never a real offer.",price:10,currency:"USD",categoryId:category.id,location:"QA",country:"United States",city:"Jacksonville",sellerId,images:[origin+"/qa-fixtures/cover.png"],listingVideoUrl:kind==="video"?canonical:null,stockQuantity:1,status:"available",moderationStatus:"approved",lifecycleStatus:"published"});
+      const [syntheticListing] = await db.insert(listingsTable).values({title:`QA ${platform} ${kind} ${duration}`,description:"Synthetic QA listing. Never a real offer.",price:10,currency:"USD",categoryId:category.id,location:"QA",country:"United States",city:"Jacksonville",sellerId,images:[origin+"/qa-fixtures/cover.png"],listingVideoUrl:kind==="video"?(platform==="Web"&&duration==="7day"?pendingCanonical:canonical):null,stockQuantity:1,status:"available",moderationStatus:"approved",lifecycleStatus:"published"}).returning({id:listingsTable.id});
+      // This single, locally generated asset has been deliberately pre-approved as a QA fixture.
+      // This is not a moderation test or any production moderation bypass. The distinct pending asset is not approved.
+      if(platform==="Web"&&kind==="video"&&duration==="1day"){
+        await db.insert(mediaReviewsTable).values({ownerId:sellerId,scope:"boost_video",entityId:syntheticListing.id,assetUrl:canonical,mediaType:"video",status:"approved",progressStep:4,progressLabel:"approved"});
+      }
     }
   }
 }
@@ -47,11 +54,11 @@ outer.use((req,res,next)=>{
   if(Date.now()>=deadline){res.status(410).json({error:"QA expired"});return;}
   res.setHeader("X-Robots-Tag","noindex, nofollow");res.setHeader("X-Flexa-Environment","boost-qa-948");next();
 });
-outer.get("/qa-health",(_req,res)=>res.set("Cache-Control","no-store").json({status:"ready",environment:"boost-qa-948",candidate:"9e5e0d059dd4d8ee1e95e341b805eb82364d7e45",expiresAt:new Date(deadline).toISOString(),stripeSandbox:true,storageFixture:true}));
+outer.get("/qa-health",(_req,res)=>res.set("Cache-Control","no-store").json({status:"ready",environment:"boost-qa-948",candidate:"6886f5834c619e691a9b4dcfd215e5bd095460d6",expiresAt:new Date(deadline).toISOString(),stripeSandbox:true,storageFixture:true}));
 outer.use("/api/auth/login",rateLimit({windowMs:60_000,limit:15,standardHeaders:true,legacyHeaders:false}));
 outer.get("/qa-fixtures/cover.png",(_req,res)=>res.sendFile("/app/qa-fixtures/cover.png"));
 outer.get(["/api/storage/wasabi-image","/api/storage/video-stream"],(req,res)=>{
-  if(req.query.key!==key){res.status(404).end();return;}
+  if(req.query.key!==key&&req.query.key!==pendingKey){res.status(404).end();return;}
   res.type("video/mp4").sendFile("/app/qa-fixtures/clip.mp4");
 });
 const readable=/^\/api\/(?:auth\/me|features\/music|version|health|categories(?:\/\d+)?|countries|stats\/home|listings(?:\/\d+(?:\/boosts)?)?|users\/\d+(?:\/listings)?|boost\/(?:methods|random-video|my-active)|booster\/(?:meta|audiences|campaigns|analytics)|videos\/feed|boost-analytics(?:\/[^/]+)?|notifications(?:\/unread-count)?)\/?$/;

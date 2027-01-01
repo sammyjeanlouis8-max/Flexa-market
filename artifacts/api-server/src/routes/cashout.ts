@@ -605,7 +605,12 @@ router.post("/cashout/request", requireAuth, requireCardNotBlocked, async (req, 
     res.status(400).json({ error: "Minimòm retrait: $1.00 USD" });
     return;
   }
-  if (!method || !["moncash", "natcash", "agent", "agent_transfer"].includes(method)) {
+  // NatCash has no authorized payout adapter. Reject before any balance mutation.
+  if (method === "natcash") {
+    res.status(503).json({ error: "NatCash is temporarily unavailable", code: "PROVIDER_NOT_READY", provider: "natcash" });
+    return;
+  }
+  if (!method || !["moncash", "agent", "agent_transfer"].includes(method)) {
     res.status(400).json({ error: "Metòd la invalide" });
     return;
   }
@@ -613,7 +618,7 @@ router.post("/cashout/request", requireAuth, requireCardNotBlocked, async (req, 
     res.status(400).json({ error: "Idempotency-Key obligatwa pou retrè MonCash" });
     return;
   }
-  if ((method === "moncash" || method === "natcash") && (!isHaitiPhone(phone) || req.user?.country !== "Haiti")) {
+  if (method === "moncash" && (!isHaitiPhone(phone) || req.user?.country !== "Haiti")) {
     res.status(400).json({ error: "Yon nimewo telefòn Ayiti obligatwa pou metòd lokal sa a" });
     return;
   }
@@ -679,7 +684,7 @@ router.post("/cashout/request", requireAuth, requireCardNotBlocked, async (req, 
   // Server-authoritative fee calculation (never trust frontend)
   const feeUsd = roundMoney(parsed * CASHOUT_FEE_PCT);
   const netAmountUsd = roundMoney(parsed - feeUsd);
-  const methodLabel = method === "moncash" ? "MonCash" : method === "natcash" ? "NatCash" : method === "agent_transfer" ? "Ajan Otorize" : "Ajant";
+  const methodLabel = method === "moncash" ? "MonCash" : method === "agent_transfer" ? "Ajan Otorize" : "Ajant";
   let automaticMonCash: {
     cfg: BazikConfig;
     token: string;

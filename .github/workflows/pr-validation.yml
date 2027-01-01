@@ -90,6 +90,12 @@ jobs:
           test -f src/tests/registrationRateLimit.test.ts
           pnpm exec vitest run src/tests/registrationRateLimit.test.ts
 
+      - name: System notifications read-only and self-interaction regressions (required)
+        working-directory: artifacts/api-server
+        run: |
+          test -f src/tests/selfInteractionGuard.test.ts
+          pnpm exec vitest run src/tests/selfInteractionGuard.test.ts
+
       - name: API vitest regressions + smokes
         working-directory: artifacts/api-server
         run: |

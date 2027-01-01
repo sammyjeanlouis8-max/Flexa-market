@@ -2555,7 +2555,18 @@ async function updateListingHandler(req: any, res: any): Promise<void> {
     res.status(400).json({ error: "Enter a positive product price." });
     return;
   }
-  const updatedImages = await verifiedListingPhotos(parsed.data.images ?? existing.images ?? [], req.userId!, existing.images ?? []);
+  // Keep the exact previously approved Cloudinary photos on already published
+  // listings. Every newly attached photo must still pass the Wasabi gate.
+  const updatedImages = await verifiedListingPhotos(
+    parsed.data.images ?? existing.images ?? [],
+    req.userId!,
+    existing.images ?? [],
+    {
+      allowRetainedLegacyCloudinary: existing.status === "available" &&
+        existing.moderationStatus === "approved" &&
+        (existing.lifecycleStatus == null || existing.lifecycleStatus === "published"),
+    },
+  );
   if (!updatedImages) {
     res.status(400).json({ error: "A listing must keep at least one product photo." });
     return;
@@ -2643,11 +2654,13 @@ async function updateListingHandler(req: any, res: any): Promise<void> {
   };
   const nextCategoryId = taxonomyPatch.categoryId ?? existing.categoryId;
   const nextSubcategoryId = taxonomyPatch.subcategoryId !== undefined ? taxonomyPatch.subcategoryId : existing.subcategoryId;
+  // A full edit form can echo the original photos even without changing them.
+  const imagesChanged = JSON.stringify(updatedImages) !== JSON.stringify(existing.images ?? []);
   // Price-only and stock-only updates must NOT re-run AI / eligibility.
   const contentChanged =
     nextTitle !== existing.title ||
     nextDescription !== existing.description ||
-    JSON.stringify(updatedImages) !== JSON.stringify(existing.images ?? []) ||
+    imagesChanged ||
     nextCategoryId !== existing.categoryId ||
     nextSubcategoryId !== existing.subcategoryId;
 
@@ -2760,7 +2773,6 @@ async function updateListingHandler(req: any, res: any): Promise<void> {
   }
 
   // Re-review any newly attached / replaced media versions.
-  const imagesChanged = parsed.data.images !== undefined;
   const videoChanged = !!canonicalListingVideoUrl && canonicalListingVideoUrl !== existing.listingVideoUrl;
   if (imagesChanged || videoChanged) {
     void enqueueListingMedia({

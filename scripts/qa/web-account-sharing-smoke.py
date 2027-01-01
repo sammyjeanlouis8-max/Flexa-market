@@ -31,7 +31,9 @@ with sync_playwright() as p:
                     user={"id":i,"name":body["name"],"email":body["email"],"country":body["country"],"role":"user","preferredLanguage":"en","isVerified":True,"isBanned":False,"isRestricted":False}
                     token=f"qa-mock-token-{i}"
                     users[token]=user
-                    return route.fulfill(status=201,json={"user":user,"token":token,"flagged":i==2})
+                    code=body.get("promoCode")
+                    promo_status="applied" if code=="VALID123" else "invalid" if code else "not_provided"
+                    return route.fulfill(status=201,json={"user":user,"token":token,"flagged":i==2,"promoCodeStatus":promo_status})
                 if path=="/api/auth/me":
                     token=req.headers.get("authorization","").replace("Bearer ","")
                     if token not in users: return route.fulfill(status=401,json={"error":"Unauthorized"})
@@ -44,7 +46,7 @@ with sync_playwright() as p:
         context.route("**/*",handler)
         context.add_init_script("""localStorage.setItem('flexamarket_lang','en'); localStorage.setItem('flexamarket_lang_modal_dismissed','1');""")
         page=context.new_page()
-        def register(index):
+        def register(index,promo=None):
             page.goto(origin+"/auth/register",wait_until="domcontentloaded")
             expect(page.get_by_test_id("input-name")).to_be_visible(timeout=25000)
             page.get_by_test_id("input-name").fill("QA Shared "+str(index))
@@ -53,6 +55,7 @@ with sync_playwright() as p:
             page.get_by_test_id("input-confirm-password").fill("Test-Account1234")
             page.get_by_test_id("select-country").select_option("Haiti")
             page.get_by_test_id("input-register-city").fill("Port-au-Prince")
+            if promo is not None: page.get_by_test_id("input-promo-code").fill(promo)
             page.get_by_role("checkbox").check()
             page.get_by_test_id("button-register").scroll_into_view_if_needed()
             assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 2")
@@ -83,7 +86,16 @@ with sync_playwright() as p:
         page.wait_for_timeout(2000)
         assert len(calls)==4, "Registration POST must not replay after 503"
         assert page.evaluate("localStorage.getItem('flexamarket_token') === null")
-        print("PASS",viewport,"two separate registrations, same device ID; review-only flag keeps second session active; 429 presents temporary cooldown",flush=True)
+        state["server_error"]=False
+        for index,code,message in [(5,"FAKE1234","The promo code was not applied."),(6,"BAD-123","The promo code was not applied."),(7,"VALID123","Referral code applied.")]:
+            page.evaluate("""() => { const id=localStorage.getItem('bh_device_id'); localStorage.clear(); localStorage.setItem('bh_device_id',id); }""")
+            context.clear_cookies()
+            register(index,code)
+            page.wait_for_function(f"localStorage.getItem('flexamarket_token') === 'qa-mock-token-{index}'",timeout=10000)
+            assert calls[-1]["promoCode"]==code
+            assert len(calls)==index, "Optional promo registration must not replay"
+            expect(page.get_by_text(message,exact=False).first).to_be_visible(timeout=10000)
+        print("PASS",viewport,"optional promo codes, separate shared-device accounts, registration cooldown and single-submit",flush=True)
         context.close()
     browser.close()
 

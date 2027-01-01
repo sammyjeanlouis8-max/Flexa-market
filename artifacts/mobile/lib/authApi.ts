@@ -1,6 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Platform } from "react-native";
-import { fetchApiWithFailover } from "./apiBase";
+import { fetchApiWithFailover, getBaseUrl } from "./apiBase";
 
 const DEVICE_ID_KEY = "bh_device_id";
 
@@ -152,74 +152,50 @@ export async function registerAccount(input: {
   promoCode?: string;
   eulaAccepted: boolean;
 }): Promise<{ ok: true; data: AuthSuccess } | { ok: false; error: AuthFailure }> {
-  const maxAttempts = 3;
-  let lastFailure: AuthFailure = {
-    status: 0,
-    error:
-      "Can't reach the server right now. Check your connection and try again in a moment.",
-  };
-
-  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-    try {
-      const deviceId = await getOrCreateDeviceId();
-      const res = await fetchApiWithFailover("/auth/register", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Accept: "application/json",
-        },
-        body: JSON.stringify({
-          name: input.name.trim(),
-          email: input.email.trim().toLowerCase(),
-          password: input.password.trim(),
-          country: input.country,
-          ...(input.phone ? { phone: input.phone } : {}),
-          ...(input.location ? { location: input.location } : {}),
-          ...(input.promoCode ? { promoCode: input.promoCode.trim().toUpperCase() } : {}),
-          deviceId,
-          eulaAccepted: input.eulaAccepted,
-        }),
-      });
-      if (!res.ok) {
-        lastFailure = await parseError(res);
-        if (attempt < maxAttempts && isRetryableAuthStatus(lastFailure.status)) {
-          await sleep(400 * attempt);
-          continue;
-        }
-        if (lastFailure.status >= 500) {
-          lastFailure = {
-            ...lastFailure,
-            error:
-              "The server is temporarily unavailable. Please try again in a moment.",
-          };
-        } else if (lastFailure.status === 429) {
-          lastFailure = {
-            ...lastFailure,
-            error: "Too many attempts. Please wait a few minutes and try again.",
-          };
-        }
-        return { ok: false, error: lastFailure };
+  // Registration is a non-idempotent POST. A lost response can still mean
+  // the account was created. Never replay the request on 5xx or another host.
+  try {
+    const deviceId = await getOrCreateDeviceId();
+    const res = await fetch(`${getBaseUrl()}/auth/register`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({
+        name: input.name.trim(),
+        email: input.email.trim().toLowerCase(),
+        password: input.password.trim(),
+        country: input.country,
+        ...(input.phone ? { phone: input.phone } : {}),
+        ...(input.location ? { location: input.location } : {}),
+        ...(input.promoCode ? { promoCode: input.promoCode.trim().toUpperCase() } : {}),
+        deviceId,
+        eulaAccepted: input.eulaAccepted,
+      }),
+    });
+    if (!res.ok) {
+      const failure = await parseError(res);
+      if (failure.status >= 500) {
+        return { ok: false, error: { ...failure, error: "The server is temporarily unavailable. If your account was created, sign in before trying again." } };
       }
-      const data = (await res.json()) as AuthSuccess;
-      if (!data?.token) {
-        return {
-          ok: false,
-          error: { status: res.status, error: "Login initialization failed" },
-        };
+      if (failure.status === 429 && failure.code !== "REGISTRATION_RATE_LIMITED") {
+        return { ok: false, error: { ...failure, error: "Too many attempts. Please wait a few minutes and try again." } };
       }
-      return { ok: true, data };
-    } catch {
-      lastFailure = {
-        status: 0,
-        error:
-          "Can't reach the server right now. Check your connection and try again in a moment.",
-      };
-      if (attempt < maxAttempts) {
-        await sleep(400 * attempt);
-        continue;
-      }
+      return { ok: false, error: failure };
     }
+    const data = (await res.json()) as AuthSuccess;
+    if (!data?.token) {
+      return { ok: false, error: { status: res.status, error: "Login initialization failed" } };
+    }
+    return { ok: true, data };
+  } catch {
+    return {
+      ok: false,
+      error: {
+        status: 0,
+        error: "Couldn't confirm the registration. Check your connection and try signing in before registering again.",
+      },
+    };
   }
-
-  return { ok: false, error: lastFailure };
 }

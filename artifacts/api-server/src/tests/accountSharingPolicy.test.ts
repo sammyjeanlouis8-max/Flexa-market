@@ -73,8 +73,10 @@ describe("shared device / network policy", () => {
   it("retains a temporary registration limit separate from setup", () => {
     const index = source("../routes/index.ts");
     expect(REGISTRATION_ATTEMPTS_PER_HOUR).toBe(10);
-    expect(index).toContain("max: REGISTRATION_ATTEMPTS_PER_HOUR");
-    expect(index).toContain("REGISTRATION_RATE_LIMITED");
+    const registration = source("../lib/registrationRateLimit.ts");
+    expect(registration).toContain("max: REGISTRATION_ATTEMPTS_PER_HOUR");
+    expect(registration).toContain("REGISTRATION_RATE_LIMITED");
+    expect(index).toContain('router.post("/auth/register", ...registrationLimiters)');
     expect(index).toContain('router.use("/auth/setup", setupLimiter)');
   });
   it("does not add device risk for normal fingerprint reuse and avoids forced medium risk", () => {

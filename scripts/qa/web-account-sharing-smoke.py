@@ -13,7 +13,7 @@ with sync_playwright() as p:
         context=browser.new_context(viewport=viewport,locale="en-US",service_workers="block")
         calls=[]
         users={}
-        state={"rate_limit":False}
+        state={"rate_limit":False,"server_error":False}
         def handler(route):
             req=route.request
             u=urlparse(req.url)
@@ -24,7 +24,9 @@ with sync_playwright() as p:
                     body=json.loads(req.post_data)
                     calls.append(body)
                     if state["rate_limit"]:
-                        return route.fulfill(status=429,json={"error":"Temporary cooldown","code":"REGISTRATION_RATE_LIMITED"})
+                        return route.fulfill(status=429,headers={"Retry-After":"600"},json={"error":"Too many attempts. Please wait 10 minute(s) and try again.","code":"REGISTRATION_RATE_LIMITED","retryAfterSeconds":600})
+                    if state["server_error"]:
+                        return route.fulfill(status=503,json={"error":"Unavailable"})
                     i=len(calls)
                     user={"id":i,"name":body["name"],"email":body["email"],"country":body["country"],"role":"user","preferredLanguage":"en","isVerified":True,"isBanned":False,"isRestricted":False}
                     token=f"qa-mock-token-{i}"
@@ -71,7 +73,16 @@ with sync_playwright() as p:
         register(3)
         expect(page.get_by_text("Too many attempts",exact=False).first).to_be_visible(timeout=10000)
         assert page.evaluate("localStorage.getItem('flexamarket_token') === null")
+        expect(page.get_by_text("10 minute(s)",exact=False).first).to_be_visible()
+        assert len(calls)==3
         page.screenshot(path=str(output / f"cooldown-{viewport['width']}.png"), full_page=True)
+        state["rate_limit"]=False
+        state["server_error"]=True
+        register(4)
+        expect(page.get_by_text("temporarily unavailable",exact=False).first).to_be_visible(timeout=10000)
+        page.wait_for_timeout(2000)
+        assert len(calls)==4, "Registration POST must not replay after 503"
+        assert page.evaluate("localStorage.getItem('flexamarket_token') === null")
         print("PASS",viewport,"two separate registrations, same device ID; review-only flag keeps second session active; 429 presents temporary cooldown",flush=True)
         context.close()
     browser.close()

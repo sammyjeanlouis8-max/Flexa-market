@@ -1,6 +1,6 @@
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import React, { useMemo, useState, type ComponentProps, type ReactNode } from "react";
+import React, { useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import {
   FlatList,
   Linking,
@@ -57,6 +57,7 @@ export default function RegisterScreen({
   const [countryOpen, setCountryOpen] = useState(false);
   const [dialOpen, setDialOpen] = useState(false);
   const [loading, setLoading] = useState(false);
+  const submitting = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
@@ -93,6 +94,7 @@ export default function RegisterScreen({
   };
 
   const submit = async () => {
+    if (submitting.current) return;
     const next: Record<string, string> = {};
     const trimmedName = name.trim();
     const trimmedEmail = email.trim().toLowerCase();
@@ -129,38 +131,43 @@ export default function RegisterScreen({
       return;
     }
 
+    submitting.current = true;
     setLoading(true);
-    setError(null);
-    const phone = digits ? `${selectedPhone.dialCode}${digits}` : undefined;
-    const result = await registerAccount({
-      name: trimmedName,
-      email: trimmedEmail,
-      password: trimmedPassword,
-      country,
-      ...(phone ? { phone } : {}),
-      ...(location.trim() ? { location: location.trim() } : {}),
-      ...(trimmedPromo ? { promoCode: trimmedPromo } : {}),
-      eulaAccepted: true,
-    });
-    setLoading(false);
+    try {
+      setError(null);
+      const phone = digits ? `${selectedPhone.dialCode}${digits}` : undefined;
+      const result = await registerAccount({
+        name: trimmedName,
+        email: trimmedEmail,
+        password: trimmedPassword,
+        country,
+        ...(phone ? { phone } : {}),
+        ...(location.trim() ? { location: location.trim() } : {}),
+        ...(trimmedPromo ? { promoCode: trimmedPromo } : {}),
+        eulaAccepted: true,
+      });
 
-    if (!result.ok) {
-      const { status, error: msg, field } = result.error;
-      if (status >= 500 || status === 0) {
-        setError(msg || t("auth_registerUnreachable"));
+      if (!result.ok) {
+        const { status, error: msg, field } = result.error;
+        if (status >= 500 || status === 0) {
+          setError(msg || t("auth_registerUnreachable"));
+          return;
+        }
+        if (field) {
+          setFieldErrors({ [field]: msg });
+        } else if (/promo/i.test(msg || "")) {
+          setFieldErrors({ promoCode: msg });
+        } else {
+          setError(msg || t("auth_registerFailed"));
+        }
         return;
       }
-      if (field) {
-        setFieldErrors({ [field]: msg });
-      } else if (/promo/i.test(msg || "")) {
-        setFieldErrors({ promoCode: msg });
-      } else {
-        setError(msg || t("auth_registerFailed"));
-      }
-      return;
-    }
 
-    await onSuccess(result.data.token);
+      await onSuccess(result.data.token);
+    } finally {
+      submitting.current = false;
+      setLoading(false);
+    }
   };
 
   return (

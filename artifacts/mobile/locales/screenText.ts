@@ -11,6 +11,7 @@ export const SCREEN_TEXT: Record<string, readonly [string, string, string, strin
   "My orders": ["My orders", "Mes commandes", "Mis pedidos", "Kòmand mwen yo"],
   "Track shipments and delivery status for card checkouts.": ["Track shipments and delivery status for card checkouts.", "Suivez vos colis et vos livraisons payés par carte.", "Sigue tus envíos y entregas pagados con tarjeta.", "Swiv koli ak livrezon ou peye ak kat."],
   "Retry": ["Retry", "Réessayer", "Reintentar", "Eseye ankò"],
+  "Official notifications — replies are disabled.": ["Official notifications — replies are disabled.","Notifications officielles. Les réponses sont désactivées.","Notificaciones oficiales. Las respuestas están desactivadas.","Notifikasyon ofisyèl. Ou pa ka reponn yo."],
   "No orders in this filter": ["No orders in this filter", "Aucune commande avec ce filtre", "No hay pedidos con este filtro", "Pa gen kòmand nan filtè sa a"],
   "No orders yet": ["No orders yet", "Aucune commande pour le moment", "Aún no hay pedidos", "Poko gen kòmand"],
   "Try another status filter or show all orders.": ["Try another status filter or show all orders.", "Essayez un autre filtre ou affichez toutes les commandes.", "Prueba otro filtro o muestra todos los pedidos.", "Eseye yon lòt filtè oswa montre tout kòmand yo."],

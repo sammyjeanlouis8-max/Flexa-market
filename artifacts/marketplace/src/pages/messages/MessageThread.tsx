@@ -2338,6 +2338,7 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
   });
   const conv = convs?.find((cv: any) => cv.id === convId) as Conversation | undefined;
   const isSystemNotifications = conv?.conversationType === "system_notifications";
+  const canCompose = !!conv && !isSystemNotifications;
   // Abort hung POSTs so outbox rows can flip to "failed" instead of eternal Sending…
   const { mutate: sendChatMutation } = useSendMessage({ request: { timeoutMs: 20_000 } });
   const { mutateAsync: sendVoiceMutation } = useSendMessage({ request: { timeoutMs: 20_000 } });
@@ -2478,6 +2479,7 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
   }, [translatingIds, translations, user?.preferredLanguage]);
 
   const handleTyping = () => {
+    if (!canCompose || isRestricted) return;
     if (user) socket.emitTyping(convId, user.id);
     if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
     typingTimerRef.current = setTimeout(() => {
@@ -2506,7 +2508,7 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
   }, [convId, queryClient, sendChatMutation, socket, user]);
 
   const flushPendingTexts = useCallback(async () => {
-    if (!navigator.onLine || isRestricted) return;
+    if (!canCompose || !navigator.onLine || isRestricted) return;
     if (flushLockRef.current) return;
     flushLockRef.current = true;
     try {
@@ -2579,7 +2581,7 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
     } finally {
       flushLockRef.current = false;
     }
-  }, [convId, queryClient, sendChatMutation, isRestricted]);
+  }, [convId, queryClient, sendChatMutation, isRestricted, canCompose]);
 
   useEffect(() => {
     listPendingMessages(convId)
@@ -2596,7 +2598,7 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
   }, [convId, flushPendingTexts]);
 
   const sendText = async () => {
-    if (!text.trim() || isRestricted) return;
+    if (!canCompose || !text.trim() || isRestricted) return;
     const content = text.trim();
     const clientMessageId = newClientMessageId();
     setText("");
@@ -2710,7 +2712,7 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
   }, [stopRecordingMeter]);
 
   const startVoiceRecording = async () => {
-    if (isRestricted || voiceBusyRef.current || uploading) return;
+    if (!canCompose || isRestricted || voiceBusyRef.current || uploading) return;
     voiceBusyRef.current = true;
     setShowEmojiPanel(false);
     chatInputRef.current?.blur();
@@ -2884,7 +2886,7 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
     }, [sendingVoiceId]);
 
     const flushPendingVoices = useCallback(async () => {
-      if (voiceQueueBusyRef.current || isRestricted) return;
+      if (!canCompose || voiceQueueBusyRef.current || isRestricted) return;
       const gen = ++voiceFlushGenRef.current;
       voiceQueueBusyRef.current = true;
       try {
@@ -3005,7 +3007,7 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
           voiceQueueBusyRef.current = false;
         }
       }
-    }, [convId, isRestricted, sendQueuedVoice, t, toast, token]);
+    }, [convId, isRestricted, canCompose, sendQueuedVoice, t, toast, token]);
 
     useEffect(() => {
       // Do not clear cancelledVoiceIdsRef on every callback identity change —
@@ -3085,7 +3087,7 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
     e.target.value = "";
-    if (files.length === 0) return;
+    if (!canCompose || isRestricted || files.length === 0) return;
     const tkn = localStorage.getItem("flexamarket_token") ?? "";
     for (const file of files) {
       const isVideo = file.type.startsWith("video/");
@@ -3127,7 +3129,7 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
   const handleAudioCapture = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = "";
-    if (!file) return;
+    if (!canCompose || isRestricted || !file) return;
     if (file.size > 25 * 1024 * 1024) {
       alert(t("messages.fileTooLarge", { size: 25 }));
       return;
@@ -3162,8 +3164,8 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
   const msgList: ChatMessage[] = Array.isArray(messages) ? (messages as ChatMessage[]) : [];
   type TimelinePending = PendingVoiceMessage | (PendingChatMessage & { __text: true });
   const pendingForTimeline: TimelinePending[] = [
-    ...pendingVoices,
-    ...pendingTexts.map((p) => ({ ...p, __text: true as const })),
+    ...(isSystemNotifications ? [] : pendingVoices),
+    ...(isSystemNotifications ? [] : pendingTexts.map((p) => ({ ...p, __text: true as const }))),
   ];
   const timeline = buildChatTimeline(msgList, pendingForTimeline);
   // Find the last message sent by me (for status icon)
@@ -3793,7 +3795,7 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
 
       {/* ── Emoji panel — slides up / down with animation ── */}
       <TikTokEmojiPanel
-        visible={showEmojiPanel}
+        visible={canCompose && showEmojiPanel}
         onRequestClose={() => {
           setShowEmojiPanel(false);
           setTimeout(() => chatInputRef.current?.focus(), 30);
@@ -3885,7 +3887,7 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
           }}>
             Official Flexa Market notifications — replies are disabled. Delivery PINs appear here for Haiti domestic orders.
           </div>
-        ) : isRestricted ? (
+        ) : !canCompose ? null : isRestricted ? (
           <div style={{ padding: "4px 0" }}><RestrictionBanner action="message" /></div>
         ) : isRecording ? (
           <div style={{

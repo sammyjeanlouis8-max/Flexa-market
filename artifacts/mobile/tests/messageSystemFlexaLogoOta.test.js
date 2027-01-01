@@ -33,3 +33,12 @@ test("chat thread + inbox wire Message System logo resolver", () => {
   assert.match(chat, /isMessageSystemConversation/);
   assert.match(inbox, /resolveChatAvatarSource/);
 });
+
+test("native system notifications use server metadata and expose no composer or reply action", () => {
+  const chat = read("app/chat/[id].tsx");
+  assert.match(chat, /meta\?\.id === convId && meta\.conversationType === "system_notifications"/);
+  assert.match(chat, /const canCompose = meta\?\.id === convId && !isSystemThread/);
+  assert.match(chat, /\{isSystemThread \? \([\s\S]*?chat-system-read-only[\s\S]*?\) : !canCompose \?/);
+  assert.match(chat, /if \(canCompose && !restricted\) buttons\.push\(\{\s*text: tr\("Reply"\)/);
+  assert.match(chat, /const voiceAllowed = metaReady && canCompose/);
+});

@@ -245,3 +245,36 @@ describe("P0 cross-module self-chat & Wholesale PDP source contracts", () => {
     expect(webPdp).toContain("wholesale-pdp-delete");
   });
 });
+
+describe("Official Message System is read-only", () => {
+  it.each(["text", "image", "video", "audio"])("rejects %s replies before any message or push is created", async (messageType) => {
+    mockAuthState.user = { id: 42, role: "user", isAdmin: false, isSuperAdmin: false };
+    dbMock.selectRows = [{ id: 701, buyerId: 42, sellerId: 99, conversationType: "system_notifications" }];
+    dbMock.insertedTables = [];
+    pushSpies.sendPushToUser.mockClear();
+    pushSpies.sendExpoPushToUser.mockClear();
+    await withApp(async (baseUrl) => {
+      const response = await fetch(`${baseUrl}/api/conversations/701/messages`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content: "reply", messageType, mediaUrl: "/test-media", replyToMessageId: 1 }),
+      });
+      expect(response.status).toBe(403);
+      expect(await response.json()).toMatchObject({ code: "SYSTEM_NOTIFICATIONS_READ_ONLY" });
+    });
+    expect(dbMock.insertedTables).toHaveLength(0);
+    expect(pushSpies.sendPushToUser).not.toHaveBeenCalled();
+    expect(pushSpies.sendExpoPushToUser).not.toHaveBeenCalled();
+  });
+});
+
+// Guard both UI entry points in the release gate that already runs this suite.
+it("keeps official notifications readable while hiding reply entry points on native and web", () => {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
+  const native = readFileSync(path.join(root, "artifacts/mobile/app/chat/[id].tsx"), "utf8");
+  const web = readFileSync(path.join(root, "artifacts/marketplace/src/pages/messages/MessageThread.tsx"), "utf8");
+  expect(native).toContain('testID="chat-system-read-only"');
+  expect(native).toContain("if (canCompose && !restricted) buttons.push");
+  expect(web).toContain("const canCompose = !!conv && !isSystemNotifications");
+  expect(web).toContain("!canCompose || !navigator.onLine || isRestricted");
+});

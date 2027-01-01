@@ -21,6 +21,7 @@ export type AuthSuccess = {
   token: string;
   user: AuthUser;
   requiresPasswordUpgrade?: boolean;
+  promoCodeStatus?: "not_provided" | "applied" | "invalid";
 };
 
 export type AuthFailure = {

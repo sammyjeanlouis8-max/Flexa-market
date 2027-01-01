@@ -143,7 +143,9 @@ export default function Register() {
           setToken(res.token, res.user);
           toast({
             title: t("auth.welcomeToFlexa"),
-            description: promoCode.trim() ? t("auth.referralBonus") : t("auth.accountReady"),
+            description: res.promoCodeStatus === "applied" ? t("auth.referralApplied")
+              : res.promoCodeStatus === "invalid" ? t("auth.promoCodeIgnored")
+              : t("auth.accountReady"),
           });
           const params = new URLSearchParams(window.location.search);
           const next = params.get("next");
@@ -440,12 +442,12 @@ export default function Register() {
                 placeholder={t("auth.promoCodePlaceholder")}
                 value={promoCode}
                 onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
-                maxLength={16}
+                maxLength={128}
                 autoComplete="off"
                 className="h-12 font-mono tracking-widest"
                 data-testid="input-promo-code"
               />
-              <p className="text-xs text-[var(--auth-muted)]">{t("auth.promoCodeDesc")}</p>
+              <p className="text-xs text-[var(--auth-muted)]" data-testid="promo-code-optional-hint">{t("auth.promoCodeDesc")}</p>
             </div>
           </section>
 

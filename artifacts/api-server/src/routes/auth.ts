@@ -22,6 +22,7 @@ import { sendEmail } from "../lib/email";
 import { welcomeEmail } from "../lib/emailTemplates";
 import { getEmergencyBlock, isStaffLoginExempt } from "../lib/emergencyControls";
 import { normalizeRegistrationDeviceId, registrationSharingReview } from "../lib/accountSharingPolicy";
+import { resolveRegistrationPromoCode } from "../lib/registrationPromoCode";
 
 // ── Referral code generator ───────────────────────────────────────────────────
 // Name-based: "Jean Pierre" → "JEAN" + 3 random digits → e.g. "JEAN247"
@@ -200,27 +201,14 @@ router.post("/auth/register", async (req, res): Promise<void> => {
   const passwordHash = hashPassword(password);
 
   // ── Promo code / referral lookup ──────────────────────────────────────────
-  let referredByUserId: number | null = null;
-  if (rawPromoCode) {
-    const normalizedPromoCode = rawPromoCode.toUpperCase();
-    // Current referral codes are name-based (for example Samuel37), while
-    // older accounts can still have the legacy FXAB2345 format.
-    if (/^[A-Z0-9]{4,16}$/.test(normalizedPromoCode)) {
-      const [referrer] = await db
-        .select({ id: usersTable.id, isBanned: usersTable.isBanned })
-        .from(usersTable)
-        .where(sql`upper(${usersTable.referralCode}) = ${normalizedPromoCode}`);
-      if (referrer && !referrer.isBanned) {
-        referredByUserId = referrer.id;
-      } else if (!referrer) {
-        res.status(400).json({ error: "Invalid promo code. Check it and try again." });
-        return;
-      }
-    } else {
-      res.status(400).json({ error: "Format kod promo a pa valid. Itilize sèlman lèt ak chif." });
-      return;
-    }
-  }
+  const { promoCodeStatus, referredByUserId } = await resolveRegistrationPromoCode(rawPromoCode, async (normalizedPromoCode) => {
+    // Both name-based codes and legacy alphanumeric codes are supported.
+    const [referrer] = await db
+      .select({ id: usersTable.id, isBanned: usersTable.isBanned })
+      .from(usersTable)
+      .where(sql`upper(${usersTable.referralCode}) = ${normalizedPromoCode}`);
+    return referrer;
+  });
 
   // ── Generate unique referral code for this new user (name-based) ─────────
   const referralCode = await generateUniqueReferralCode(name);
@@ -294,7 +282,7 @@ router.post("/auth/register", async (req, res): Promise<void> => {
   })();
 
   const token = generateToken(user.id);
-  res.status(201).json({ user: formatUser(user), token, flagged: isFlagged, referralCode });
+  res.status(201).json({ user: formatUser(user), token, flagged: isFlagged, referralCode, promoCodeStatus });
   } catch (err) {
     logger.error({ err }, "auth/register failed");
     res.status(500).json({ error: "Registration failed. Please try again." });

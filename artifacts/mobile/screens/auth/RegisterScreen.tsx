@@ -2,6 +2,7 @@ import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React, { useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import {
+  Alert,
   FlatList,
   Linking,
   Modal,
@@ -71,6 +72,7 @@ export default function RegisterScreen({
   );
 
   const selectedPhone = getPhoneCountry(phoneIso) ?? PHONE_COUNTRIES[1];
+  const promoFormatInvalid = !!promoCode.trim() && !/^[A-Z0-9]{4,16}$/.test(promoCode.trim().toUpperCase());
 
   const openPath = (path: string) => {
     if (onOpenWebsite) {
@@ -118,9 +120,6 @@ export default function RegisterScreen({
       next.phone = t("auth_phoneDigits");
     }
     const trimmedPromo = promoCode.trim().toUpperCase();
-    if (trimmedPromo && !/^[A-Z0-9]{4,16}$/.test(trimmedPromo)) {
-      next.promoCode = t("auth_promoInvalid");
-    }
     if (!eulaAccepted) {
       next.eulaAccepted = t("auth_mustAcceptEula");
     }
@@ -163,6 +162,9 @@ export default function RegisterScreen({
         return;
       }
 
+      if (result.data.promoCodeStatus === "invalid") {
+        Alert.alert(t("auth_yourAccount"), t("auth_promoIgnored"));
+      }
       await onSuccess(result.data.token);
     } finally {
       submitting.current = false;
@@ -341,11 +343,11 @@ export default function RegisterScreen({
         <TextInput
           testID="input-promo"
           value={promoCode}
-          onChangeText={(v) => setPromoCode(v.toUpperCase().replace(/[^A-Z0-9]/g, ""))}
+          onChangeText={(v) => setPromoCode(v.toUpperCase())}
           placeholder={t("auth_promoPlaceholder")}
           placeholderTextColor="#9ca3af"
           autoCapitalize="characters"
-          maxLength={16}
+          maxLength={128}
           editable={!loading}
           style={[
             styles.input,
@@ -356,8 +358,8 @@ export default function RegisterScreen({
         {fieldErrors.promoCode ? (
           <Text style={styles.fieldError}>{fieldErrors.promoCode}</Text>
         ) : (
-          <Text style={styles.hintBelow}>
-            {t("auth_promoHint")}
+          <Text style={styles.hintBelow} testID="promo-code-optional-hint">
+            {promoFormatInvalid ? t("auth_promoInvalid") : t("auth_promoHint")}
           </Text>
         )}
       </View>

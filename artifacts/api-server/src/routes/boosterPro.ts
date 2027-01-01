@@ -216,6 +216,7 @@ router.get("/booster/campaigns", requireAuth, async (req, res): Promise<void> =>
       boostImageUrl: r.boostImageUrl,
       adFormat: r.adFormat,
       status,
+      paymentStatus: r.paymentStatus,
       impressions: r.impressions ?? 0,
       clicks: r.clicks ?? 0,
       skips: r.skips ?? 0,

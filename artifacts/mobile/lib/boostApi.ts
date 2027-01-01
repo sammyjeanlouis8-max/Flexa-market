@@ -229,6 +229,7 @@ export type BoosterCampaign = {
   boostImageUrl?: string | null;
   adFormat?: string | null;
   status: string;
+  paymentStatus?: string | null;
   impressions: number;
   clicks: number;
   skips?: number;
@@ -298,6 +299,7 @@ export async function fetchBoosterCampaigns(opts: AuthOpts): Promise<BoosterCamp
       boostImageUrl: r.boostImageUrl ?? null,
       adFormat: r.adFormat ?? "video",
       status,
+      paymentStatus: typeof r.paymentStatus === "string" ? r.paymentStatus : null,
       impressions: r.impressions ?? 0,
       clicks: r.clicks ?? 0,
       skips: r.skips ?? 0,

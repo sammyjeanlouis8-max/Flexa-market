@@ -41,6 +41,8 @@ export const BOOST_ES: Record<string, string> = {
   boost_emptyCampaigns: "Sin campañas",
   boost_emptyHint: "Crea una campaña para impulsar tus anuncios.",
   common_keep: "Mantener",
+  boost_testVerified: "Compra de prueba verificada",
+  boost_savedDraft: "Borrador guardado",
   videoDraft_activate: "Reintentar la activación",
   videoDraft_support: "Contactar con soporte",
   videoDraft_check: "Verificar pago",

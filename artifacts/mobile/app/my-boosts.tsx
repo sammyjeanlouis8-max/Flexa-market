@@ -1,11 +1,12 @@
 /**
  * Flexa Boost — campaign dashboard (budget, performances, mes campagnes).
- * GET /api/boost/my-active + /api/boost-analytics
+ * Paid history + owner-only draft and Sandbox recovery; no delivery or budget changes.
  */
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useFocusEffect, useRouter } from "expo-router";
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -20,12 +21,19 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import {
+  activateNativeVideoBoost,
   cancelBoost,
+  fetchBoosterCampaigns,
   fetchBoostAnalytics,
   fetchMyActiveBoosts,
   type ActiveBoost,
+  type BoosterCampaign,
 } from "@/lib/boostApi";
 import { formatMoney } from "@/lib/orderUi";
+import { selectRecoveryCampaigns } from "@/lib/ownerBoostRecovery";
+import { checkoutVideoBoost, pendingActivation, type Pending } from "@/lib/videoBoostCheckout";
+import { recoverBoostReceipt } from "@/lib/revenueCat";
+import { resolveMediaUrl } from "@/lib/mediaUrl";
 import { useScreenText } from "@/hooks/useScreenText";
 
 const FOREST = "#146C43";
@@ -79,8 +87,15 @@ export default function MyBoostsScreen() {
     const value = t(key);
     return !value || value === key ? fallback : value;
   };
-  const { token, isLoading: authLoading } = useAuth();
+  const { token, user, isLoading: authLoading } = useAuth();
   const [rows, setRows] = useState<ActiveBoost[] | null>(null);
+  const [recovery, setRecovery] = useState<BoosterCampaign[]>([]);
+  const [pending, setPending] = useState<Pending | null>(null);
+  const [checking, setChecking] = useState<number | null>(null);
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
+  const requestId = useRef(0);
+  const currentToken = useRef(token);
+  currentToken.current = token;
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [tab, setTab] = useState<FilterTab>("all");
@@ -93,14 +108,21 @@ export default function MyBoostsScreen() {
 
   const load = useCallback(
     async (mode: "initial" | "refresh" = "initial") => {
-      if (!token) return;
+      if (!token || !user?.id || currentToken.current !== token) return;
+      const id = ++requestId.current;
       if (mode === "refresh") setRefreshing(true);
       try {
-        const [data, analytics] = await Promise.all([
+        const [data, analytics, campaigns, record] = await Promise.all([
           fetchMyActiveBoosts({ token }),
           fetchBoostAnalytics({ token }).catch(() => null),
+          fetchBoosterCampaigns({ token }),
+          pendingActivation(AsyncStorage, user.id).catch(() => null),
         ]);
+        if (id !== requestId.current || currentToken.current !== token) return;
+        setLoadedFor(token);
         setRows(data);
+        setRecovery(selectRecoveryCampaigns(campaigns));
+        setPending(record);
         if (analytics?.totals) {
           setAnalyticsTotals({
             impressions: analytics.totals.impressions || 0,
@@ -118,13 +140,17 @@ export default function MyBoostsScreen() {
         }
         setError(null);
       } catch (e) {
+        if (id !== requestId.current || currentToken.current !== token) return;
+        setLoadedFor(token);
+        setRows([]);
+        setRecovery([]);
+        setPending(null);
         setError(e instanceof Error ? e.message : tr("Could not load boosts"));
-        setRows((p) => p ?? []);
       } finally {
-        setRefreshing(false);
+        if (id === requestId.current) setRefreshing(false);
       }
     },
-    [token],
+    [token, user?.id],
   );
 
   useFocusEffect(
@@ -134,6 +160,7 @@ export default function MyBoostsScreen() {
         return;
       }
       if (token) void load("initial");
+      return () => { requestId.current++; };
     }, [authLoading, token, router, load]),
   );
 
@@ -162,6 +189,31 @@ export default function MyBoostsScreen() {
     if (tab === "finished") return list.filter((r) => r.isExpired);
     return list;
   }, [rows, tab]);
+
+  const onCheckPayment = async (campaign: BoosterCampaign) => {
+    if (!token || !user?.id || checking !== null || pending?.boostId !== campaign.boostId) return;
+    setChecking(campaign.boostId);
+    try {
+      const result = await checkoutVideoBoost(
+        AsyncStorage, user.id, async () => null,
+        record => activateNativeVideoBoost(record, { token }),
+        (productId, startedAt) => recoverBoostReceipt(user.id, productId, startedAt),
+        campaign.boostId,
+      );
+      if (result && "duplicate" in result && result.duplicate) {
+        Alert.alert(t("boost_title"), `${t("videoDraft_duplicate")} #${result.alreadyAppliedTo}. ${t("videoDraft_duplicateHelp")}`);
+      } else if (result && "sandbox" in result && result.sandbox) {
+        Alert.alert(t("boost_title"), t("videoDraft_sandbox"));
+      } else if (!result) {
+        Alert.alert(t("boost_title"), t("videoDraft_unknown"));
+      }
+    } catch {
+      Alert.alert(t("boost_title"), t("videoDraft_pending"));
+    } finally {
+      await load("refresh");
+      setChecking(null);
+    }
+  };
 
   const onCancel = (item: ActiveBoost) => {
     Alert.alert(
@@ -278,6 +330,44 @@ export default function MyBoostsScreen() {
           <Text style={styles.createBtnText}>{tx("boost_create", "Créer")}</Text>
         </Pressable>
       </View>
+      {error && rows !== null ? (
+        <Pressable style={styles.card} onPress={() => void load("refresh")} testID="flexa-boost-recovery-error">
+          <Text style={styles.statusText}>{tx("boost_loadError", "Could not load boosts")} · {tx("pvRetry", "Retry")}</Text>
+        </Pressable>
+      ) : null}
+      {tab === "all" ? recovery.map(item => {
+        const sandbox = item.paymentStatus === "sandbox";
+        const matching = pending?.boostId === item.boostId;
+        const duplicate = matching ? pending?.alreadyAppliedTo : undefined;
+        const thumbnail = resolveMediaUrl(item.thumbnail);
+        return (
+          <View key={item.boostId} style={styles.card} testID={`flexa-boost-recovery-${item.boostId}`}>
+            <View style={styles.cardTop}>
+              {thumbnail ? <Image source={{ uri: thumbnail }} style={styles.thumb} contentFit="cover" /> :
+                <View style={[styles.thumb, styles.thumbEmpty]}><Feather name="zap" size={18} color={ORANGE} /></View>}
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={styles.cardTitle} numberOfLines={2}>{item.title} · #{item.boostId}</Text>
+                <Text style={[styles.statusText, { color: sandbox ? MUTED : ORANGE }]}>
+                  {sandbox ? t("boost_testVerified") : duplicate ? `${t("videoDraft_duplicate")} #${duplicate}` :
+                    matching ? t("videoDraft_pending") : item.paymentStatus === "draft" ? t("boost_savedDraft") : t("videoDraft_unknown")}
+                </Text>
+                {sandbox ? <Text style={styles.moneyLabel}>{t("videoDraft_sandbox")}</Text> : duplicate ?
+                  <Text style={styles.moneyLabel}>{t("videoDraft_duplicateHelp")}</Text> : null}
+              </View>
+            </View>
+            {!sandbox ? <View style={styles.cardActions}>
+              {matching ? <Pressable style={styles.cardAction} disabled={checking !== null}
+                onPress={() => void onCheckPayment(item)} testID={`flexa-boost-check-${item.boostId}`}>
+                <Feather name="refresh-cw" size={15} color={FOREST} />
+                <Text style={styles.cardActionText}>{t(duplicate ? "videoDraft_check" : "videoDraft_activate")}</Text>
+              </Pressable> : null}
+              <Pressable style={styles.cardAction} onPress={() => router.push("/support" as any)}>
+                <Text style={styles.cardActionText}>{t("videoDraft_support")}</Text>
+              </Pressable>
+            </View> : null}
+          </View>
+        );
+      }) : null}
     </View>
   );
 
@@ -392,7 +482,7 @@ export default function MyBoostsScreen() {
 
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
-      {rows === null && !error ? (
+      {loadedFor !== token || (rows === null && !error) ? (
         <View style={styles.center}>
           <ActivityIndicator color={FOREST} />
         </View>
@@ -410,7 +500,7 @@ export default function MyBoostsScreen() {
               tintColor={FOREST}
             />
           }
-          ListEmptyComponent={
+          ListEmptyComponent={tab === "all" && recovery.length > 0 ? null : (
             <View style={styles.emptyCard}>
               <Feather name="zap" size={28} color={ORANGE} />
               <Text style={styles.emptyTitle}>
@@ -430,7 +520,7 @@ export default function MyBoostsScreen() {
                 <Text style={styles.ctaPrimaryText}>{error ? tx("pvRetry", "Retry") : tx("boost_create", "Créer")}</Text>
               </Pressable>
             </View>
-          }
+          )}
         />
       )}
     </View>

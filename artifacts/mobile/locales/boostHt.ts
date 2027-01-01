@@ -41,6 +41,8 @@ export const BOOST_HT: Record<string, string> = {
   boost_emptyCampaigns: "Pa gen kanpay",
   boost_emptyHint: "Kreye yon kanpay pou boost anons ou yo.",
   common_keep: "Kenbe",
+  boost_testVerified: "Acha tès verifye",
+  boost_savedDraft: "Draft anrejistre",
   videoDraft_activate: "Reeseye aktivasyon an",
   videoDraft_support: "Kontakte sipò",
   videoDraft_check: "Verifye peman an",

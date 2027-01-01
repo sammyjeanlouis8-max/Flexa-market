@@ -314,7 +314,7 @@ export default function WalletPage() {
 
   // Cashout state
   const [cashoutAmount, setCashoutAmount] = useState("");
-  const [cashoutMethod, setCashoutMethod] = useState<"moncash" | "natcash" | "agent" | "agent_transfer">("moncash");
+  const [cashoutMethod, setCashoutMethod] = useState<"moncash" | "agent" | "agent_transfer">("moncash");
   const [cashoutRetraitOnly, setCashoutRetraitOnly] = useState(false);
   const [cashoutPhone, setCashoutPhone] = useState(user?.phone ?? "");
   const [cashoutRecipientFirstName, setCashoutRecipientFirstName] = useState("");
@@ -681,7 +681,7 @@ export default function WalletPage() {
       const data = await apiPost("/cashout/request", {
         amountUsd: parseFloat(cashoutAmount),
         method: cashoutMethod,
-        phone: (cashoutMethod === "moncash" || cashoutMethod === "natcash") ? cashoutPhone.trim() : undefined,
+        phone: cashoutMethod === "moncash" ? cashoutPhone.trim() : undefined,
         recipientFirstName: cashoutMethod === "moncash" ? cashoutRecipientFirstName.trim() : undefined,
         recipientLastName: cashoutMethod === "moncash" ? cashoutRecipientLastName.trim() : undefined,
         agentLocation: cashoutMethod === "agent" ? cashoutAgentLoc.trim() : undefined,
@@ -917,7 +917,7 @@ export default function WalletPage() {
   const previewTotal = quoteData ? quoteData.netAmountUsd || quoteData.creditAmountUsd || (previewUsd + previewBonus) : parseFloat((previewUsd + previewBonus).toFixed(2));
 
   const cashoutAmt = parseFloat(cashoutAmount) || 0;
-  const isMoncashOrNatcash = cashoutMethod === "moncash" || cashoutMethod === "natcash";
+  const isMoncashOrNatcash = cashoutMethod === "moncash";
 
   useEffect(() => {
     if (step !== "cashout" || !isMoncashOrNatcash || cashoutAmt < 1) return;
@@ -1915,12 +1915,11 @@ export default function WalletPage() {
             {(cashoutRetraitOnly
               ? (["agent_transfer"] as const)
               : isHaiti
-                ? (["moncash", "natcash", "agent", "agent_transfer"] as const)
+                ? (["moncash", "agent", "agent_transfer"] as const)
                 : (["agent", "agent_transfer"] as const)
             ).map(m => {
               const cfg = {
                 moncash:       { icon: <Phone className="h-5 w-5 text-red-500" />,     label: "MonCash",          sub: t("wallet.viaApi") },
-                natcash:       { icon: <Phone className="h-5 w-5 text-blue-500" />,    label: "NatCash",          sub: t("wallet.viaApi") },
                 agent:         { icon: <MapPin className="h-5 w-5 text-orange-500" />, label: t("wallet.agentPickup"), sub: t("wallet.secretCode") },
                 agent_transfer: { icon: <Users className="h-5 w-5 text-green-500" />,  label: t("wallet.authorizedAgent"), sub: t("wallet.rapid") },
               }[m];
@@ -1948,7 +1947,7 @@ export default function WalletPage() {
           <div className="space-y-2">
             <label className="text-sm font-semibold flex items-center gap-1.5">
               <Phone className="h-3.5 w-3.5 text-muted-foreground" />
-              {cashoutMethod === "moncash" ? t("wallet.moncashRecipientPhone") : t("wallet.yourNatcashNumber")}
+              {t("wallet.moncashRecipientPhone")}
             </label>
             <Input
               type="tel"
@@ -1958,7 +1957,7 @@ export default function WalletPage() {
               autoComplete="tel"
               style={{ fontSize: 16 }}
             />
-            <p className="text-xs text-muted-foreground">{cashoutMethod === "moncash" ? t("wallet.moncashRecipientPhoneHint") : t("wallet.cashoutPhoneHint")}</p>
+            <p className="text-xs text-muted-foreground">{t("wallet.moncashRecipientPhoneHint")}</p>
           </div>
         )}
         {cashoutMethod === "moncash" && (
@@ -2361,7 +2360,7 @@ export default function WalletPage() {
           </div>
           <div className="text-right">
             <p className="text-xs text-muted-foreground mb-0.5">{t("wallet.methodLabel")}</p>
-            <p className="text-sm font-bold">{cashoutMethod === "moncash" ? "MonCash" : cashoutMethod === "natcash" ? "NatCash" : "Agent"}</p>
+            <p className="text-sm font-bold">{cashoutMethod === "moncash" ? "MonCash" : "Agent"}</p>
           </div>
         </div>
 

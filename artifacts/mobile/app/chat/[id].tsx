@@ -213,7 +213,10 @@ export default function ChatThreadScreen() {
     );
   }, [meta?.conversationType]);
 
-  const voiceAllowed = metaReady && !isSupportChat && !restricted;
+  // Use the server-owned conversation type, not the peer name or avatar.
+  const isSystemThread = meta?.id === convId && meta.conversationType === "system_notifications";
+  const canCompose = meta?.id === convId && !isSystemThread;
+  const voiceAllowed = metaReady && canCompose && !isSupportChat && !restricted;
 
   const loadMeta = useCallback(async () => {
     if (!token || !Number.isFinite(convId)) return;
@@ -391,6 +394,7 @@ export default function ChatThreadScreen() {
   }, []);
 
   const onChangeDraft = (text: string) => {
+    if (!canCompose || restricted) return;
     setDraft(text);
     if (!user?.id || !Number.isFinite(convId) || restricted) return;
     emitTyping(convId, user.id);
@@ -445,7 +449,7 @@ export default function ChatThreadScreen() {
   }, [meta, messages, ensureBeautySelectedModelCard]);
 
   const onSend = async () => {
-    if (!token || !user || !Number.isFinite(convId) || restricted) return;
+    if (!token || !user || !Number.isFinite(convId) || !canCompose || restricted) return;
     const content = draft.trim();
     if (!content || sending) return;
     await ensureBeautySelectedModelCard();
@@ -507,7 +511,7 @@ export default function ChatThreadScreen() {
   };
 
   const deliverVoiceMessage = (input: VoiceDelivery) => {
-    if (!token || !user || !Number.isFinite(convId) || restricted) return;
+    if (!token || !user || !Number.isFinite(convId) || !canCompose || restricted) return;
     const clientMessageId =
       input.clientMessageId || `a-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     if (uploadsRef.current.has(clientMessageId)) return;
@@ -698,18 +702,18 @@ export default function ChatThreadScreen() {
   }, [voiceSession]);
 
   useEffect(() => {
-    if (restricted && recording) void voiceSession.cancel();
-  }, [restricted, recording, voiceSession]);
+    if ((restricted || isSystemThread) && recording) void voiceSession.cancel();
+  }, [restricted, isSystemThread, recording, voiceSession]);
 
   const discardPreview = () => setVoicePreview(null);
   const sendPreview = () => {
-    if (!voicePreview || restricted) return;
+    if (!voicePreview || !canCompose || restricted) return;
     setVoicePreview(null);
     sendTake(voicePreview);
   };
 
   const retryVoiceMessage = (msg: ChatMessage) => {
-    if (!msg.localUri || restricted) return;
+    if (!msg.localUri || !canCompose || restricted) return;
     deliverVoiceMessage({
       localUri: msg.localUri,
       contentType: "audio/mp4",
@@ -896,7 +900,7 @@ export default function ChatThreadScreen() {
     fileName?: string | null;
     type?: string | null;
   }) => {
-    if (!token || !user || !Number.isFinite(convId) || sending || restricted) return;
+    if (!token || !user || !Number.isFinite(convId) || sending || !canCompose || restricted) return;
     const isVideo =
       String(asset.mimeType || "").startsWith("video") ||
       String(asset.type || "") === "video" ||
@@ -953,14 +957,14 @@ export default function ChatThreadScreen() {
   };
 
   const onOpenGallery = async () => {
-    if (restricted) return;
+    if (!canCompose || restricted) return;
     const assets = await pickFromLibrary({ mediaTypes: ["images", "videos"], quality: 0.85 });
     if (!assets[0]) return;
     await sendMediaAsset(assets[0]);
   };
 
   const onOpenCamera = async () => {
-    if (restricted) return;
+    if (!canCompose || restricted) return;
     const assets = await pickFromCamera({ mediaTypes: ["images"], quality: 0.85 });
     if (!assets[0]) return;
     await sendMediaAsset(assets[0]);
@@ -998,11 +1002,11 @@ export default function ChatThreadScreen() {
           void Share.share({ message: msg.content }).catch(() => {});
         },
       },
-      {
-        text: tr("Reply"),
-        onPress: () => setReplyTo(msg),
-      },
     ];
+    if (canCompose && !restricted) buttons.push({
+      text: tr("Reply"),
+      onPress: () => setReplyTo(msg),
+    });
     if (msg.messageType === "text" && msg.content && msg.senderId !== user?.id) {
       buttons.push({
         text: translations[msg.id] ? tr("Hide translation") : tr("Translate"),
@@ -1014,9 +1018,10 @@ export default function ChatThreadScreen() {
   };
 
   const myId = user?.id;
-  const isSystemThread = isMessageSystemConversation(meta || {});
+  // The avatar/title helpers may use legacy branding hints; write access does not.
+  const isSystemBrand = isMessageSystemConversation(meta || {});
   const title = resolveChatHeaderTitle(meta || { otherUserName: "Chat" });
-  const subtitle = isSystemThread
+  const subtitle = isSystemBrand
     ? MESSAGE_SYSTEM_SUBTITLE
     : meta?.sourceLabel
       || (String(meta?.conversationType || "").toLowerCase() === "autoparts" ? tr("From Auto Parts") : null)
@@ -1084,7 +1089,7 @@ export default function ChatThreadScreen() {
         title={title}
         subtitle={subtitle}
         avatarSource={avatarSource}
-        avatarUrl={isSystemThread ? null : meta?.otherUserAvatar}
+        avatarUrl={isSystemBrand ? null : meta?.otherUserAvatar}
         onBack={() =>
           router.canGoBack() ? router.back() : router.replace("/(tabs)/inbox")
         }
@@ -1179,7 +1184,7 @@ export default function ChatThreadScreen() {
                 onPressAudio={() => void playAudio(item)}
                 onCycleSpeed={() => void cycleSpeed()}
                 onRetryUpload={
-                  item.uploadStatus === "failed" && !restricted
+                  item.uploadStatus === "failed" && canCompose && !restricted
                     ? () => retryVoiceMessage(item)
                     : undefined
                 }
@@ -1210,7 +1215,17 @@ export default function ChatThreadScreen() {
       ) : null}
 
       <View style={styles.composerWrap}>
-        {restricted && !recording ? (
+        {isSystemThread ? (
+          <Text testID="chat-system-read-only" style={[styles.readOnlyNotice, { paddingBottom: composerBottomInset }]}>
+            {tr("Official notifications — replies are disabled.")}
+          </Text>
+        ) : !canCompose ? (
+          metaReady ? (
+            <Pressable accessibilityRole="button" onPress={() => void loadMeta()}>
+              <Text style={[styles.readOnlyNotice, { paddingBottom: composerBottomInset }]}>{tr("Retry")}</Text>
+            </Pressable>
+          ) : <ActivityIndicator style={{ paddingVertical: 12, marginBottom: composerBottomInset }} />
+        ) : restricted && !recording ? (
           <AccountRestrictionNotice state={restrictionState} language={lang} onSupport={() => router.push("/support")} bottomInset={composerBottomInset} />
         ) : recordLocked ? (
           <VoiceRecordingOverlay
@@ -1306,6 +1321,7 @@ const styles = StyleSheet.create({
     marginLeft: 8,
     marginBottom: 4,
   },
+  readOnlyNotice: { textAlign: "center", color: T.muted, fontSize: 13, fontWeight: "600", paddingTop: 12, paddingHorizontal: 16 },
   composerWrap: {
     backgroundColor: T.composerBg,
     zIndex: 5,

@@ -28,11 +28,15 @@ export async function checkoutVideoBoost(
   prepare: () => Promise<(Activation & { buy: () => Promise<"cancelled" | "unavailable" | { transactionId: string }> }) | null>,
   activate: (record: Required<Activation>) => Promise<unknown>,
   recover?: (productId: string, startedAt: number) => Promise<string | null>,
+  expectedPendingBoostId?: number,
 ) {
   if (busy.has(id)) return null;
   busy.add(id);
   try {
     let record = await pendingActivation(storage, id);
+    if (expectedPendingBoostId !== undefined && record?.boostId !== expectedPendingBoostId) {
+      return null;
+    }
     if (!record) {
       const draft = await prepare();
       if (!draft) return null;

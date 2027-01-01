@@ -67,11 +67,31 @@ test("login still retries transient failures and registration screen uses a sync
   assert.match(screen, /finally\s*\{\s*submitting\.current = false/);
 });
 
-test("RegisterScreen enforces 8-char password and promo format", () => {
+test("RegisterScreen enforces 8-char password but treats promo format as non-blocking guidance", () => {
   const src = read("screens/auth/RegisterScreen.tsx");
   assert.match(src, /trimmedPassword\.length < 8/);
   assert.match(src, /auth_passwordMin8/);
   assert.match(read("locales/extraEn.ts"), /Password must be at least 8 characters/);
   assert.match(src, /\/\^\[A-Z0-9\]\{4,16\}\$/);
   assert.doesNotMatch(src, /trimmedPassword\.length < 6/);
+});
+
+test("invalid promo status still signs up with one request, without silently converting malformed codes", async () => {
+  for (const code of ["fake1234", "bad-123", "A"]) {
+    let calls = 0;
+    const auth = loadAuth(async (_url, init) => {
+      calls++;
+      assert.equal(JSON.parse(init.body).promoCode, code.toUpperCase());
+      return new Response(JSON.stringify({ token: "synthetic", user: { id: 1 }, promoCodeStatus: "invalid" }), { status: 201 });
+    });
+    const result = await auth.registerAccount({ ...input, promoCode: code });
+    assert.equal(result.ok, true);
+    assert.equal(result.data.promoCodeStatus, "invalid");
+    assert.equal(calls, 1);
+  }
+  const screen = read("screens/auth/RegisterScreen.tsx");
+  assert.doesNotMatch(screen, /next\.promoCode\s*=/);
+  assert.match(screen, /promoFormatInvalid \? t\("auth_promoInvalid"\)/);
+  assert.match(screen, /result\.data\.promoCodeStatus === "invalid"/);
+  assert.match(screen, /await onSuccess\(result\.data\.token\)/);
 });

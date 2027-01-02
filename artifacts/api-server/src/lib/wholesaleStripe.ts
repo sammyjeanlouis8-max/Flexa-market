@@ -40,6 +40,7 @@ type DbTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 export async function createWholesalePaymentIntent(input: {
   paymentRequestId: number;
   amountMinor: number;
+  platformCommissionMinor?: number | null;
   currency: string;
   buyerId: number;
   sellerId: number;
@@ -64,10 +65,13 @@ export async function createWholesalePaymentIntent(input: {
     !!seller?.stripeAccountId &&
     String(seller.stripeAccountStatus || "").toLowerCase() === "active";
 
-  const applicationFeeAmount = Math.max(
-    0,
-    Math.round(input.amountMinor * DEFAULT_COMMISSION_RATE),
-  );
+  // Historical payment requests keep the previous rate; new requests freeze
+  // the 10% merchandise-only fee before either payment method is selected.
+  const applicationFeeAmount = input.platformCommissionMinor
+    ?? Math.max(0, Math.round(input.amountMinor * DEFAULT_COMMISSION_RATE));
+  if (!Number.isSafeInteger(applicationFeeAmount) || applicationFeeAmount < 0 || applicationFeeAmount > input.amountMinor) {
+    return { clientSecret: null, paymentIntentId: null, connectReady, destinationCharges: false };
+  }
   // Keep at least $0.50 for the seller when Connect is ready.
   const canDestination =
     connectReady &&

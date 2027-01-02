@@ -84,3 +84,23 @@ export function estimateBeautyPayment(
     mode: "pay_at_location",
   };
 }
+
+/** Match the server's configured-deposit calculation, without changing stored prices. */
+export function estimateBeautyServicePayment(
+  service: { priceMinor: number; depositRequired?: boolean; depositType?: string; depositMinor?: number },
+  mode: BeautyPaymentMode,
+): BeautyPaymentQuote {
+  const price = service.priceMinor;
+  const raw = service.depositRequired ? Number(service.depositMinor || 0) : 0;
+  const configured = raw > 0 ? service.depositType === "percent"
+    ? Math.round(price * Math.min(100, raw) / 100)
+    : Math.min(price, raw) : undefined;
+  return estimateBeautyPayment(price, mode, undefined, mode === "deposit" ? configured || undefined : undefined);
+}
+
+export function beautyDepositAvailable(
+  service: Parameters<typeof estimateBeautyServicePayment>[0],
+): boolean {
+  try { return estimateBeautyServicePayment(service, "deposit").onlinePaymentMinor > 0; }
+  catch { return false; }
+}

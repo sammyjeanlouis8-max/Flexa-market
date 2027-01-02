@@ -1,3 +1,4 @@
+import { moduleCommissionMinor, MODULE_COMMISSION_RATE } from "../lib/moduleCommission";
 /**
  * Flexa Services API — professional services marketplace (plumbing, electrical, etc.).
  * Prices are always recomputed from DB. Private residential addresses never go public.
@@ -837,7 +838,7 @@ router.get("/services/launch", async (_req, res) => {
       "Category photographs are illustrative and do not depict registered providers.",
     digitalPaymentPolicy:
       "Digital freelance transactions on iOS/Android require per-type store policy review before native checkout.",
-    platformFees: { commission: 0, registrationFee: 0, monthlySubscription: 0 },
+    platformFees: { commission: MODULE_COMMISSION_RATE, registrationFee: 0, monthlySubscription: 0 },
     /** Subscription policy for provider onboarding banners (not hardcoded in clients). */
     subscription: sellerSubscriptionsEnabled() ? {
       freeTrialDays: 30,
@@ -982,7 +983,7 @@ router.get("/services/businesses", optionalAuth, requireServicesAccess, async (r
         total: 0,
         code: "COUNTRY_REQUIRED",
         message: "Select a country or city to browse nearby service businesses.",
-        platformFees: { commission: 0 },
+        platformFees: { commission: MODULE_COMMISSION_RATE },
       });
       return;
     }
@@ -1143,7 +1144,7 @@ router.get("/services/businesses", optionalAuth, requireServicesAccess, async (r
     res.json({
       businesses: out.slice(offset, offset + limit),
       total: out.length,
-      platformFees: { commission: 0 },
+      platformFees: { commission: MODULE_COMMISSION_RATE },
     });
   } catch (err) {
     req.log?.error?.({ err }, "GET /services/businesses failed");
@@ -2963,6 +2964,7 @@ async function createBookingCore(input: {
       serviceNameSnapshot: service.name,
       durationMinutesSnapshot: service.durationMinutes,
       priceMinorSnapshot: lockedPriceMinor,
+      platformCommissionMinor: input.paymentMode === "pay_at_location" ? 0 : moduleCommissionMinor(lockedPriceMinor),
       travelFeeMinorSnapshot: travelFeeMinor,
       depositMinorSnapshot: depositMinor,
       currency,

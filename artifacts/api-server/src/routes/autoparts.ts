@@ -1,3 +1,4 @@
+import { moduleCommissionMinor } from "../lib/moduleCommission";
 import { freeSellerLaunch, sellerSubscriptionsEnabled } from "../lib/sellerPlans";
 import { garageFields } from "../lib/autopartsGarage";
 import { autoCatalogFilter, matchesCatalogCountry, catalogCountries, selectedCatalogCountries, catalogFilter } from "../lib/catalogScope";
@@ -3103,7 +3104,7 @@ router.post("/autoparts/orders", requireAutopartsAuthAccess, requireNotRestricte
       }
     }
     if (!checkoutKey && listing.quantity < quantity) return "stock" as const;
-    const [order] = await tx.insert(autopartsOrdersTable).values(values).returning();
+    const [order] = await tx.insert(autopartsOrdersTable).values({ ...values, platformCommissionMinor: moduleCommissionMinor(totalMinor) }).returning();
     return { order, reused: false };
   });
   if (result === "stock") {
@@ -3545,6 +3546,7 @@ router.post("/autoparts/part-offers/:id/accept", requireAutopartsAuthAccess, req
       quantity,
       unitPriceMinor: offer.priceMinor,
       totalMinor: offer.priceMinor * quantity,
+      platformCommissionMinor: moduleCommissionMinor(offer.priceMinor * quantity),
       currency,
       paymentStatus: "unpaid",
       status: "awaiting_payment",

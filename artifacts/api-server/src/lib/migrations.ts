@@ -8175,6 +8175,19 @@ ALTER TABLE music_tracks
     logger.warn({ err: err?.message }, "Migration: quote_money_safety failed (non-fatal)");
   }
 
+  try {
+    await db.execute(sql.raw(`
+      ALTER TABLE autoparts_orders ADD COLUMN IF NOT EXISTS platform_commission_minor INTEGER;
+      ALTER TABLE services_bookings ADD COLUMN IF NOT EXISTS platform_commission_minor INTEGER;
+      ALTER TABLE wholesale_payment_requests ADD COLUMN IF NOT EXISTS platform_commission_minor INTEGER;
+    `));
+    applied += 1;
+    logger.info("Migration: module commission snapshots");
+  } catch (err: any) {
+    failed += 1;
+    logger.warn({ err: err?.message }, "Migration: module commission snapshots failed");
+  }
+
   logger.info({ applied, failed }, "Startup migrations complete");
 }
 

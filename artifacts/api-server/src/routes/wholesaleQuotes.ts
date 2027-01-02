@@ -1,3 +1,4 @@
+import { moduleCommissionMinor } from "../lib/moduleCommission";
 import { transitionWholesaleOrder, wholesaleOrderActions } from "../lib/wholesaleOrderState";
 import { catalogCountries, wholesaleRecordFilter } from "../lib/catalogScope";
 import { Router } from "express";
@@ -1286,6 +1287,7 @@ router.post("/wholesale/quotations/:id/payment-request", requireAuth, async (req
         sellerId: quote.sellerId,
         conversationId: quote.conversationId,
         amountMinor: quote.totalMinor,
+        platformCommissionMinor: moduleCommissionMinor(Math.round(Math.max(0, locked.subtotal - locked.discountAmount) * 100)),
         currency: quote.currency,
         status: "pending",
         allowedMethods: allowed.methods.join(","),
@@ -1522,6 +1524,7 @@ router.post("/wholesale/payment-requests/:id/checkout", requireAuth, async (req,
   const pi = await createWholesalePaymentIntent({
     paymentRequestId: pr.id,
     amountMinor: pr.amountMinor,
+    platformCommissionMinor: pr.platformCommissionMinor,
     currency: pr.currency,
     buyerId: pr.buyerId,
     sellerId: pr.sellerId,

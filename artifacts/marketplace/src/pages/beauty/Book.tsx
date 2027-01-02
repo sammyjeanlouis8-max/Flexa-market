@@ -17,7 +17,7 @@ import {
   type BeautySlot,
 } from "@/lib/beautyApi";
 import { BeautyStripePay } from "@/components/beauty/BeautyStripePay";
-import { estimateBeautyPayment } from "@/lib/beautyPaymentPolicy";
+import { estimateBeautyPayment, estimateBeautyServicePayment, beautyDepositAvailable } from "@/lib/beautyPaymentPolicy";
 import { fetchStripeConfig } from "@/lib/stripeBrowser";
 import { cn } from "@/lib/utils";
 
@@ -193,6 +193,10 @@ function BookBody({ businessId }: { businessId: number }) {
 
   async function submitBooking() {
     if (!biz || !selectedService || !slot) return;
+    if (paymentMode === "deposit" && !beautyDepositAvailable(selectedService)) {
+      setError(t("beauty.depositUnavailable", { defaultValue: "Deposit unavailable. Choose another payment method." }));
+      return;
+    }
     setSubmitting(true);
     setError(null);
     setClientSecret(null);
@@ -509,7 +513,7 @@ function BookBody({ businessId }: { businessId: number }) {
       {step === "review" && selectedService && slot && (() => {
         let quote = null as ReturnType<typeof estimateBeautyPayment> | null;
         try {
-          quote = estimateBeautyPayment(selectedService.priceMinor || Math.round(selectedService.price * 100), paymentMode);
+          quote = estimateBeautyServicePayment(selectedService, paymentMode);
         } catch {
           quote = null;
         }
@@ -585,10 +589,7 @@ function BookBody({ businessId }: { businessId: number }) {
             let preview = "";
             if (selectedService) {
               try {
-                const q = estimateBeautyPayment(
-                  selectedService.priceMinor || Math.round(selectedService.price * 100),
-                  mode,
-                );
+                const q = estimateBeautyServicePayment(selectedService, mode);
                 preview = ` · ${formatBeautyPrice(q.onlinePaymentMinor / 100, selectedService.currency)} now`;
               } catch {
                 preview = "";
@@ -599,6 +600,7 @@ function BookBody({ businessId }: { businessId: number }) {
                 key={mode}
                 type="button"
                 onClick={() => setPaymentMode(mode)}
+                disabled={mode === "deposit" && !!selectedService && !beautyDepositAvailable(selectedService)}
                 className={cn(
                   "w-full rounded-xl border px-3 py-3 text-left text-sm font-bold",
                   paymentMode === mode

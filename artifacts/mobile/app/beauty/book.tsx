@@ -31,7 +31,7 @@ import {
 } from "@/lib/beautyApi";
 import { saveBeautyNavContext } from "@/lib/beautyNavContext";
 import { presentBeautyPayment } from "@/lib/beautyStripePay";
-import { estimateBeautyPayment } from "@/lib/beautyPaymentPolicy";
+import { estimateBeautyPayment, estimateBeautyServicePayment, beautyDepositAvailable } from "@/lib/beautyPaymentPolicy";
 import { beautyTheme as T } from "@/lib/beautyTheme";
 import { useScreenText } from "@/hooks/useScreenText";
 
@@ -327,6 +327,10 @@ export default function BeautyBookScreen() {
 
   async function submit() {
     if (!selectedService || !slot || !token) return;
+    if (paymentMode === "deposit" && !beautyDepositAvailable(selectedService)) {
+      setError(t("beauty_depositUnavailable") || "Deposit unavailable. Choose another payment method.");
+      return;
+    }
     if (slotsLoading || staffStatus === "loading") return;
     if (!slots.includes(slot)) {
       setError(
@@ -717,7 +721,7 @@ export default function BeautyBookScreen() {
                 const active = paymentMode === mode;
                 let quote = null as ReturnType<typeof estimateBeautyPayment> | null;
                 try {
-                  quote = estimateBeautyPayment(selectedService.priceMinor, mode);
+                  quote = estimateBeautyServicePayment(selectedService, mode);
                 } catch {
                   quote = null;
                 }
@@ -727,6 +731,7 @@ export default function BeautyBookScreen() {
                     key={mode}
                     style={[styles.payOption, active && styles.payOptionActive]}
                     onPress={() => setPaymentMode(mode)}
+                    disabled={mode === "deposit" && !beautyDepositAvailable(selectedService)}
                   >
                     <Feather
                       name={active ? "check-circle" : "circle"}
@@ -829,17 +834,12 @@ export default function BeautyBookScreen() {
                   const totalMinor = selectedService.priceMinor + travelMinor;
                   let quote: ReturnType<typeof estimateBeautyPayment> | null = null;
                   try {
-                    quote = estimateBeautyPayment(selectedService.priceMinor, paymentMode);
+                    quote = estimateBeautyServicePayment(selectedService, paymentMode);
                   } catch {
                     quote = null;
                   }
-                  const configuredDeposit = selectedService.depositRequired
-                    ? (selectedService.depositType === "percent"
-                      ? Math.round((selectedService.priceMinor * Math.min(100, Math.max(0, selectedService.depositMinor || 0))) / 100)
-                      : (selectedService.depositMinor || 0))
-                    : 0;
                   const depositMinor = paymentMode === "deposit"
-                    ? (configuredDeposit > 0 ? configuredDeposit : (quote?.onlinePaymentMinor ?? 0))
+                    ? (quote?.onlinePaymentMinor ?? 0)
                     : 0;
                   const remaining = paymentMode === "deposit"
                     ? Math.max(0, totalMinor - depositMinor)

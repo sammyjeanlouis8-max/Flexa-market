@@ -1,3 +1,4 @@
+import { profileEditValues, profileEditPatch } from "@/lib/profileEditValues";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { useForm } from "react-hook-form";
@@ -585,46 +586,51 @@ export default function EditProfile() {
 
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
-    defaultValues: {
-      name: user?.name ?? "",
-      location: user?.location ?? "",
-      bio: user?.bio ?? "",
-      avatar: user?.avatar ?? "",
-      dateOfBirth: (user as any)?.dateOfBirth ?? "",
-      gender: (user as any)?.gender ?? "",
-    },
+    defaultValues: profileEditValues(user),
   });
+  const savedProfile = useRef({ id: user?.id, values: profileEditValues(user) });
+  const activeProfileId = useRef(user?.id);
+  activeProfileId.current = user?.id;
+  const saveQueue = useRef<Promise<void>>(Promise.resolve());
+
+  // Auth can resolve after the form mounts. Hydrate once per account, not on
+  // every refetch, to avoid replacing unsaved edits with remote defaults.
+  useEffect(() => {
+    if (savedProfile.current.id === user?.id) return;
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+    const values = profileEditValues(user);
+    savedProfile.current = { id: user?.id, values };
+    form.reset(values);
+    _triggerAutoSaveStatus?.("idle");
+  }, [user?.id, form]);
 
   const persistSave = useCallback((values: FormValues) => {
-    if (!user) return;
-    _triggerAutoSaveStatus?.("saving");
-    updateUser.mutate(
-      {
-        id: user.id,
-        data: {
-          ...values,
-          dateOfBirth: values.dateOfBirth || null,
-          gender: values.gender || null,
-        },
-      },
-      {
-        onSuccess: () => {
-          queryClient.invalidateQueries({ queryKey: getGetMeQueryKey() });
-          _triggerAutoSaveStatus?.("saved");
-          if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
-          savedTimerRef.current = setTimeout(() => _triggerAutoSaveStatus?.("idle"), 3000);
-        },
-        onError: (error: any) => {
-          _triggerAutoSaveStatus?.("idle");
-          toast({
-            title: t("editProfile.couldntSave"),
-            description: error?.data?.error ?? t("editProfile.checkConnection"),
-            variant: "destructive",
-          });
-        },
+    const id = user?.id;
+    if (!id) return;
+    // Serialize saves; an earlier request must not overwrite a later edit.
+    saveQueue.current = saveQueue.current.catch(() => {}).then(async () => {
+      if (activeProfileId.current !== id || savedProfile.current.id !== id) return;
+      const patch = profileEditPatch(savedProfile.current.values, values);
+      if (!Object.keys(patch).length) return;
+      _triggerAutoSaveStatus?.("saving");
+      try {
+        await updateUser.mutateAsync({ id, data: patch });
+        if (activeProfileId.current !== id || savedProfile.current.id !== id) return;
+        savedProfile.current = { id, values };
+        queryClient.invalidateQueries({ queryKey: getGetMeQueryKey() });
+        _triggerAutoSaveStatus?.("saved");
+        if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+        savedTimerRef.current = setTimeout(() => _triggerAutoSaveStatus?.("idle"), 3000);
+      } catch (error: any) {
+        if (activeProfileId.current !== id) return;
+        _triggerAutoSaveStatus?.("idle");
+        toast({ title: t("editProfile.couldntSave"),
+          description: error?.data?.error ?? t("editProfile.checkConnection"),
+          variant: "destructive" });
       }
-    );
-  }, [user, updateUser, queryClient, toast]);
+    });
+  }, [user?.id, updateUser, queryClient, toast, t]);
 
   const persistSaveRef = useRef(persistSave);
   useEffect(() => { persistSaveRef.current = persistSave; });

@@ -507,7 +507,17 @@ router.put("/users/:id", requireAuth, async (req, res): Promise<void> => {
   }
 
   try {
-    const [existingUser] = await db.select({ avatar: usersTable.avatar }).from(usersTable).where(eq(usersTable.id, id)).limit(1);
+    const [existingUser] = await db.select().from(usersTable).where(eq(usersTable.id, id)).limit(1);
+    if (!existingUser) { res.status(404).json({ error: "User not found" }); return; }
+    if (typeof patch.phone === "string") {
+      // Do not allow the generic profile update to bypass the OTP flow.
+      if (patch.phone.trim() !== (existingUser.phone ?? "").trim()) {
+        res.status(409).json({ error: "Use the phone change verification flow.", code: "PHONE_VERIFICATION_REQUIRED" });
+        return;
+      }
+      delete patch.phone; // Old clients may send the existing number unchanged.
+    }
+    if (Object.keys(patch).length === 0) { res.json(formatUser(existingUser)); return; }
     const [user] = await db.update(usersTable).set(patch).where(eq(usersTable.id, id)).returning();
     if (!user) { res.status(404).json({ error: "User not found" }); return; }
     if (patch.avatar && patch.avatar !== existingUser?.avatar) {

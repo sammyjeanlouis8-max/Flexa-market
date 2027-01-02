@@ -43,6 +43,7 @@ const ROUTE_IMPORTERS: Record<string, () => Promise<unknown>> = {
   "/bouillon": () => import("@/pages/MyDrafts"),
   "/my-drafts": () => import("@/pages/MyDrafts"),
   "/settings": () => import("@/pages/Settings"),
+  "/profile/edit": () => import("@/pages/EditProfile"),
   "/subscription": () => import("@/pages/Subscription"),
   "/videos": () =>
     Promise.all([

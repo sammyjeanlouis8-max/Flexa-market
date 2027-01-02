@@ -18,7 +18,7 @@
     "@google-cloud/storage": "^7.19.0",
     "@google/genai": "^1.52.0",
     "@sendgrid/mail": "^8.1.6",
-    "@types/multer": "^2.1.0",
+    "@types/multer": "^2.3.0",
     "@workspace/api-zod": "workspace:*",
     "@workspace/db": "workspace:*",
     "bcryptjs": "^3.0.3",

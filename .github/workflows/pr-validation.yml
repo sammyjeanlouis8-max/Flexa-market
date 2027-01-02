@@ -392,6 +392,12 @@ jobs:
           python scripts/qa/web-account-sharing-smoke.py
           python scripts/qa/web-admin-access-smoke.py
           python scripts/qa/web-boost-checkout-return-smoke.py
+      - name: Verify Haiti web FM Card and Stripe checkout initiation with simulated API
+        if: success()
+        run: python scripts/qa/web-digital-devis-smoke.py
+      - name: Verify Haiti web MonCash cashout and restored session with simulated API
+        if: success()
+        run: python scripts/qa/web-moncash-956-smoke.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:

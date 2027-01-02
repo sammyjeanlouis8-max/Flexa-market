@@ -241,7 +241,8 @@ function LazyVirtualCard(props: ComponentProps<typeof VirtualCard>) {
 type Step = "home" | "choice" | "topup" | "moncash" | "natcash" | "moncash_confirm" | "moncash_submit" | "moncash_done" | "send" | "send_confirm" | "card" | "cashout" | "cashout_phone_verify" | "cashout_done" | "crypto" | "cashout_agent_select" | "cashout_agent_pay" | "cashout_agent_proof" | "cashout_agent_done" | "redeem_card" | "my_card";
 
 export default function WalletPage() {
-  const { user } = useAuth();
+  const { user, isLoading: authLoading } = useAuth();
+  const userId = user?.id;
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const { t } = useTranslation();
@@ -873,9 +874,6 @@ export default function WalletPage() {
     }
   }
 
-  // ── Auth guard ─────────────────────────────────────────────────────────────
-  if (!user) { Promise.resolve().then(() => setLocation("/auth/login")); return null; }
-
   // ── Account lookup (debounced) ────────────────────────────────────────────
   function handleAccountInput(val: string) {
     const upper = val.toUpperCase();
@@ -904,13 +902,16 @@ export default function WalletPage() {
   const finalHtg = customHtg ? parseFloat(customHtg) : selectedHtg;
 
   useEffect(() => {
-    if ((step === "moncash" || step === "natcash") && finalHtg >= 100) {
+    if (userId && (step === "moncash" || step === "natcash") && finalHtg >= 100) {
       if (debouncedQuote.current) clearTimeout(debouncedQuote.current);
       debouncedQuote.current = setTimeout(() => {
         getQuote({ direction: "topup", provider: step, amountHtg: finalHtg });
       }, 400);
+      return () => {
+        if (debouncedQuote.current) clearTimeout(debouncedQuote.current);
+      };
     }
-  }, [step, finalHtg, getQuote]);
+  }, [userId, step, finalHtg, getQuote]);
 
   const previewUsd = quoteData ? quoteData.amountUsd : (balance ? parseFloat((finalHtg / (parseFloat(String(balance.rateHtgToUsd)) || 1)).toFixed(2)) : 0);
   const previewBonus = quoteData ? quoteData.bonusUsd : (balance ? parseFloat((previewUsd * (parseFloat(String(balance.bonusPct)) || 0) / 100).toFixed(2)) : 0);
@@ -920,7 +921,7 @@ export default function WalletPage() {
   const isMoncashOrNatcash = cashoutMethod === "moncash";
 
   useEffect(() => {
-    if (step !== "cashout" || !isMoncashOrNatcash || cashoutAmt < 1) return;
+    if (!userId || step !== "cashout" || !isMoncashOrNatcash || cashoutAmt < 1) return;
 
     if (debouncedQuote.current) clearTimeout(debouncedQuote.current);
     debouncedQuote.current = setTimeout(() => {
@@ -930,8 +931,15 @@ export default function WalletPage() {
     return () => {
       if (debouncedQuote.current) clearTimeout(debouncedQuote.current);
     };
-  }, [step, cashoutAmt, cashoutMethod, getQuote, isMoncashOrNatcash]);
+  }, [userId, step, cashoutAmt, cashoutMethod, getQuote, isMoncashOrNatcash]);
 
+
+  // Restore the session before deciding that the visitor is a guest. Keep
+  // this after every hook so an authenticated render never changes hook order.
+  useEffect(() => {
+    if (!authLoading && !user) setLocation("/auth/login");
+  }, [authLoading, user, setLocation]);
+  if (!user) return authLoading ? <PageSkeleton /> : null;
 
   const finalCardUsd = customCardUsd ? parseFloat(customCardUsd) : cardAmountUsd;
   const sendAmt = parseFloat(sendAmount) || 0;

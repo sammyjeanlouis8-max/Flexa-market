@@ -16,6 +16,7 @@ import {
 } from "react-native";
 import * as Picker from "expo-image-picker";
 import * as Location from "expo-location";
+import { HandoffStageBar } from "@/components/orders/HandoffStageBar";
 import { manipulateAsync, SaveFormat } from "expo-image-manipulator";
 const light = { card: "white", border: "#d4e3dc", title: "#13382e", text: "#354e46", input: "#10352a", inputBorder: "#a7bdb4", hint: "#516760", button: "#e2f5ec", buttonText: "#064932" };
 const dark: typeof light = { card: "#111827", border: "#1F2937", title: "#F8FAFC", text: "#CBD5E1", input: "#F8FAFC", inputBorder: "#374151", hint: "#94A3B8", button: "#14392F", buttonText: "#83E6B3" };
@@ -389,6 +390,7 @@ function Detail({
     (!o.claim || o.claim === "dismissed");
   return (
     <Panel>
+      <HandoffStageBar stage={o.stage} />
       <Heading>
         {tr("Livrezon #")}{id} · {tr(labels[o.stage] ?? "")}
       </Heading>

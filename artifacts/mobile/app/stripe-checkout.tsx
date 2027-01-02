@@ -81,7 +81,6 @@ export default function StripeCheckoutScreen() {
   const [unit,setUnit]=useState("");
   const [instructions,setInstructions]=useState("");
   const optionsFor=(item:{country?:string|null,deliveryMethod?:string|null,shippingCarriers?:string[]|null}):[string,string][]=>{
-    if(item.deliveryMethod==="self_delivery")return [["self_delivery","Livrezon machann nan"]];
     if(item.country==="Haiti")return [["motorcycle",tx("market_motorcycle","Motorcycle")],["car",tx("market_car","Car")]];
     return (item.shippingCarriers?.length?item.shippingCarriers:item.country==="Dominican Republic"?[]:["Other"]).filter(c=>!["motorcycle","car","bus","self_delivery"].includes(c)).map(c=>[c,c] as [string,string]);
   };
@@ -291,7 +290,8 @@ export default function StripeCheckoutScreen() {
     && quoteMatchesSelection
     && name.trim()
     && phone.trim()
-    && (deliveryMethod === "pickup" || (street.trim() && city.trim())),
+    && city.trim()
+    && (deliveryMethod === "pickup" || street.trim()),
   );
 
   const shippingBody = () => ({
@@ -557,7 +557,17 @@ export default function StripeCheckoutScreen() {
               autoCapitalize="none"
               keyboardType="email-address"
             />
-            {deliveryMethod !== "pickup" ? (
+            {deliveryMethod === "pickup" ? (
+              <View style={{ backgroundColor: "#ECFDF5", borderRadius: 12, padding: 12, gap: 4 }}>
+                <Text style={{ fontWeight: "800", color: "#0F5434" }}>
+                  Seller city: {listing?.city || listing?.country || "—"}
+                </Text>
+                <Text style={{ color: "#0F5434", fontSize: 13, lineHeight: 18 }}>
+                  Exact pickup address is shared later in chat. Enter your city below so the seller knows where you are coming from.
+                </Text>
+                <Field label={tx("market_city", "City")} value={city} onChangeText={(value) => { editedAddress.current = true; setCity(value); }} />
+              </View>
+            ) : deliveryMethod !== "pickup" ? (
               <>
                 <Field label={tx("market_street", "Street")} value={street} onChangeText={(value) => { editedAddress.current = true; setStreet(value); }} />
                 <Field label={tx("market_city", "City")} value={city} onChangeText={(value) => { editedAddress.current = true; setCity(value); }} />
@@ -573,14 +583,14 @@ export default function StripeCheckoutScreen() {
 
           <View style={styles.sectionCard}>
             <SectionHeader icon="navigation" title={tx("market_deliveryMethod", "Delivery method")} />
-            {deliveryMethod==="self_delivery" && <>
+            {listing?.deliveryMethod==="self_delivery" && deliveryMethod==="self_delivery" && <>
               <Field label={tr("Nimewo pòt oswa apatman")} value={unit} onChangeText={v=>setUnit(v.slice(0,40))}/>
               <Field label={tr("Etaj, aksè oswa enstriksyon")} value={instructions} onChangeText={v=>setInstructions(v.slice(0,320))}/>
               <Pressable accessibilityRole="checkbox" accessibilityState={{checked:doorstep}} onPress={()=>setDoorstep(v=>!v)} style={{paddingVertical:14}}><Text style={{color:"#126848",fontWeight:"700"}}>{doorstep?"✓ ":"○ "}{tr("Mwen otorize depo devan pòt mwen.")}</Text></Pressable>
               {!doorstep&&<Text>{tr("Resevwa pakè a an men avèk kòd ou.")}</Text>}
             </>}
             <View style={styles.methods}>
-              {([...optionsFor(listing),["pickup",tx("market_pickup","Pickup")]] as [string,string][]).map(([key, label]) => (
+              {([["pickup",tx("market_pickup","Pickup")], ...optionsFor(listing)] as [string,string][]).map(([key, label]) => (
                 <Pressable
                   testID="auto-stripe-checkout-aca13a53"
                   key={key}

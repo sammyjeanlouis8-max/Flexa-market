@@ -33,11 +33,16 @@ import {
   fetchOrderTracking,
   registerOrderTracking,
   shipOrder,
+  chooseOrderFulfillment,
+  updatePickupStatus,
   type CarrierTracking,
   type OrderDetail,
 } from "@/lib/ordersApi";
+import { createConversation } from "@/lib/chatApi";
+import { FulfillmentChoiceCard } from "@/components/orders/FulfillmentChoiceCard";
+import { BuyerPickupCard } from "@/components/orders/BuyerPickupCard";
+import { SellerPickupCard } from "@/components/orders/SellerPickupCard";
 import { createReview } from "@/lib/reviewsApi";
-import { apiRequest } from "@/lib/request";
 import {
   formatDate,
   formatMoney,
@@ -165,6 +170,19 @@ function OrderContent({ id }: { id: string }) {
     }
   };
 
+  const [companyChosen, setCompanyChosen] = useState(false);
+  const [fulfillBusy, setFulfillBusy] = useState(false);
+  const [fulfillError, setFulfillError] = useState<string | null>(null);
+  const [pickupBusy, setPickupBusy] = useState(false);
+  const isPickup = order?.deliveryType === "pickup" || order?.deliveryMethod === "pickup";
+  const awaitingChoice =
+    !!order &&
+    order.isSeller &&
+    order.orderStatus === "ready_to_ship" &&
+    !isPickup &&
+    order.deliveryMethod !== "self_delivery" &&
+    !order.hasHandoff &&
+    !companyChosen;
   const handoff = !!order && (order.hasHandoff || order.deliveryMethod==="self_delivery" && order.orderStatus==="ready_to_ship");
   const haitiShip =
     !!order &&
@@ -172,14 +190,16 @@ function OrderContent({ id }: { id: string }) {
     order.orderStatus === "ready_to_ship" &&
     order.deliveryType !== "pickup" &&
     isHaitiListing(order) &&
-    !isDominicanCompany(order);
+    !isDominicanCompany(order) &&
+    companyChosen;
 
   const dominicanShip =
     !!order &&
     order.isSeller &&
     order.orderStatus === "ready_to_ship" &&
     order.deliveryType !== "pickup" &&
-    isDominicanCompany(order);
+    isDominicanCompany(order) &&
+    companyChosen;
 
   const carrierShip =
     !!order &&
@@ -187,7 +207,49 @@ function OrderContent({ id }: { id: string }) {
     order.orderStatus === "ready_to_ship" &&
     order.deliveryType !== "pickup" &&
     !isHaitiListing(order) &&
-    !isDominicanCompany(order);
+    !isDominicanCompany(order) &&
+    companyChosen;
+
+  const onChooseFulfillment = async (mode: "self" | "company") => {
+    if (!token || !id) return;
+    setFulfillBusy(true);
+    setFulfillError(null);
+    try {
+      await chooseOrderFulfillment(Number(id), mode, { token });
+      if (mode === "company") setCompanyChosen(true);
+      await load("refresh");
+    } catch (e) {
+      setFulfillError(e instanceof Error ? e.message : "Try again");
+    } finally {
+      setFulfillBusy(false);
+    }
+  };
+
+  const onPickupUpdate = async (status: "en_route" | "arrived" | "collected") => {
+    if (!token || !id) return;
+    setPickupBusy(true);
+    try {
+      await updatePickupStatus(Number(id), status, { token });
+      await load("refresh");
+    } catch (e) {
+      Alert.alert("Pickup", e instanceof Error ? e.message : "Try again");
+    } finally {
+      setPickupBusy(false);
+    }
+  };
+
+  const openOrderChat = async () => {
+    if (!token || !order) return;
+    try {
+      const conv = await createConversation(
+        { listingId: order.listing.id, sellerId: order.merchant.id },
+        { token },
+      );
+      router.push(`/chat/${conv.id}`);
+    } catch (e) {
+      Alert.alert("Chat", e instanceof Error ? e.message : "Try again");
+    }
+  };
 
   const onShipHaiti = async () => {
     if (!token || !id) return;
@@ -422,6 +484,23 @@ function OrderContent({ id }: { id: string }) {
             </Text>
           </View>
 
+          {isPickup && order.isBuyer ? (
+            <BuyerPickupCard
+              sellerCity={order.listingCity}
+              orderStatus={order.orderStatus}
+              busy={pickupBusy}
+              onMessage={() => void openOrderChat()}
+              onUpdate={(status) => void onPickupUpdate(status)}
+            />
+          ) : null}
+          {isPickup && order.isSeller ? (
+            <SellerPickupCard
+              buyerCity={order.shipTo.city}
+              orderStatus={order.orderStatus}
+              onMessage={() => void openOrderChat()}
+            />
+          ) : null}
+          {!isPickup ? (
           <View style={styles.card}>
             <Text style={styles.section}>{t("market_shipping")}</Text>
             <Text style={styles.hint}>
@@ -429,64 +508,47 @@ function OrderContent({ id }: { id: string }) {
                 ? t("market_deliveryRuleHaiti")
                 : t("market_deliveryRuleCarrier")}
             </Text>
-            <Text style={styles.line}>
-              {[order.shipTo.name, order.shipTo.phone].filter(Boolean).join(" · ") || "—"}
-            </Text>
-            <Text style={styles.line}>
-              {[
-                order.shipTo.street,
-                order.shipTo.city,
-                order.shipTo.region,
-                order.shipTo.zip,
-                order.shipTo.country ?? order.listingCountry,
-              ]
-                .filter(Boolean)
-                .join(", ") || "—"}
-            </Text>
+            {awaitingChoice ? (
+              <Text style={styles.line}>
+                {[order.shipTo.city, order.shipTo.region, order.shipTo.country ?? order.listingCountry].filter(Boolean).join(", ") || "—"}
+              </Text>
+            ) : (
+              <>
+                <Text style={styles.line}>
+                  {[order.shipTo.name, order.shipTo.phone].filter(Boolean).join(" · ") || "—"}
+                </Text>
+                <Text style={styles.line}>
+                  {[
+                    order.shipTo.street,
+                    order.shipTo.city,
+                    order.shipTo.region,
+                    order.shipTo.zip,
+                    order.shipTo.country ?? order.listingCountry,
+                  ]
+                    .filter(Boolean)
+                    .join(", ") || "—"}
+                </Text>
+              </>
+            )}
             {order.deliveryMethod ? (
               <Text style={styles.line}>
                 {t("market_method")}: {order.deliveryMethod}
               </Text>
             ) : null}
           </View>
+          ) : null}
 
-          {order.isSeller && order.orderStatus === "ready_to_ship" && order.deliveryType !== "pickup" && !handoff ? (
-            <View style={styles.card}>
-              <Text style={styles.section}>Chwazi livrezon</Text>
-              <Text style={styles.line}>
-                Vil achtè a: {order.shipTo.city || "—"}
-                {order.sellerDistanceKm != null ? ` · ${order.sellerDistanceKm} km` : ""}
-              </Text>
-              <Text style={styles.muted}>Achtè a wè vil ou sèlman. Adrès ou rete nan chat.</Text>
-              <Pressable
-                style={styles.primaryBtn}
-                onPress={async () => {
-                  if (!token || !id) return;
-                  try {
-                    await apiRequest(`/orders/${id}/choose-fulfillment`, { method: "POST", token, body: { mode: "self" } });
-                    await load("refresh");
-                  } catch (e) {
-                    Alert.alert("Livrezon", e instanceof Error ? e.message : "Eseye ankò");
-                  }
-                }}
-              >
-                <Text style={styles.primaryBtnText}>M ap livre l</Text>
-              </Pressable>
-              <Pressable
-                style={styles.secondaryBtn}
-                onPress={async () => {
-                  if (!token || !id) return;
-                  try {
-                    await apiRequest(`/orders/${id}/choose-fulfillment`, { method: "POST", token, body: { mode: "company" } });
-                    await load("refresh");
-                  } catch (e) {
-                    Alert.alert("Livrezon", e instanceof Error ? e.message : "Eseye ankò");
-                  }
-                }}
-              >
-                <Text style={styles.secondaryBtnText}>{isHaitiListing(order) ? "Mwen pa livre l mwen menm" : "Bay yon konpayi"}</Text>
-              </Pressable>
-            </View>
+          {awaitingChoice ? (
+            <FulfillmentChoiceCard
+              buyerCity={order.shipTo.city}
+              listingCity={order.listingCity}
+              distanceKm={order.sellerDistanceKm}
+              haiti={isHaitiListing(order)}
+              busy={fulfillBusy}
+              error={fulfillError}
+              onSelf={() => void onChooseFulfillment("self")}
+              onCompany={() => void onChooseFulfillment("company")}
+            />
           ) : null}
 
           {handoff?<Handoff id={order.orderId} refresh={()=>void load("refresh")}/>:null}

@@ -44,6 +44,7 @@ import {
 } from "@/lib/galleryNav";
 import { resolveMediaUrl, toPlayableVideoUrl, toVideoPosterUrl } from "@/lib/mediaUrl";
 import { createConversation } from "@/lib/chatApi";
+import { publicListingCity } from "@/lib/publicListingCity";
 import colors from "@/constants/colors";
 import { formatMoney } from "@/lib/orderUi";
 import { ProductEngagementBar } from "@/components/listing/ProductEngagementBar";
@@ -932,7 +933,7 @@ export default function PremiumListingDetail() {
         currency: listing.currency ?? "USD",
         image: listing.images?.[0] ?? null,
         country: listing.country ?? null,
-        city: listing.city ?? listing.location ?? null,
+        city: publicListingCity(listing),
         sellerId: listing.sellerId!,
         quantity: qty,
       });
@@ -1513,7 +1514,7 @@ export default function PremiumListingDetail() {
                   [
                     "map-pin",
                     "Location",
-                    listing.city ?? listing.location ?? listing.country ?? "—",
+                    publicListingCity(listing),
                     false,
                   ],
                   [
@@ -1549,6 +1550,9 @@ export default function PremiumListingDetail() {
                 </View>
               ))}
             </View>
+            <Text style={{ marginTop: 8, fontSize: 12, lineHeight: 17, color: "#64748B" }}>
+              Pickup is available at checkout. You will see the seller city; the exact address comes in chat.
+            </Text>
 
             {isOwnListing ? (
               <View style={styles.ownerPanel} testID="listing-owner-panel">

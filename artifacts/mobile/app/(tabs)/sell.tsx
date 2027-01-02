@@ -23,6 +23,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppHeader } from "@/components/shell/AppHeader";
+import { DeliveryAfterOrderNotice } from "@/components/orders/DeliveryAfterOrderNotice";
 import colors from "@/constants/colors";
 import { useLanguage } from "@/context/LanguageContext";
 import { useAuth } from "@/context/AuthContext";
@@ -69,7 +70,6 @@ type LocalImage = {
 
 export default function SellTab() {
   const tr = useScreenText();
-  const [personalDelivery,setPersonalDelivery]=useState(false);
   const { t, tx, lang } = useLanguage();
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -496,7 +496,6 @@ export default function SellTab() {
           : []),
         { text: tr("OK") },
       ]);
-      setPersonalDelivery(false);
       setTitle("");
       setDescription("");
       setPrice("");
@@ -986,12 +985,7 @@ export default function SellTab() {
         />
         </View>
 
-        <View style={{ backgroundColor: "#f1f5f9", padding: 16, borderRadius: 14, marginVertical: 12 }}>
-          <Text style={{ fontWeight: "700", color: "#115642" }}>Livrezon apre kòmann</Text>
-          <Text style={{ color: "#35473f", marginTop: 6 }}>
-            Ou pa chwazi kounye a si w ap livre. Lè yon achtè peye, w ap wè vil li ak distans lan. Achtè a wè vil ou sèlman.
-          </Text>
-        </View>
+        <DeliveryAfterOrderNotice haiti={user?.country === "Haiti"} />
         <Pressable testID="auto-sell-ceb760d0"
           style={[styles.publish, publishDisabled && { opacity: 0.5 }]}
           onPress={() => void onPublish()}

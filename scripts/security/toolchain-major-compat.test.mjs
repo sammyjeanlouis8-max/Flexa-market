@@ -63,7 +63,7 @@ for (const pkg of cliRoots) {
 
 const fingerprint = createRequire(expo.resolve('@expo/fingerprint/package.json'));
 test('actual fingerprint ignore engine retains positive, negated, nested and parent patterns', () => {
-  assert.equal(fingerprint('minimatch/package.json').version, '11.0.10');
+  assert.equal(fingerprint('minimatch/package.json').version, '11.0.26');
   const { isIgnoredPath, buildPathMatchObjects, buildDirMatchObjects } = fingerprint('./build/utils/Path.js');
   assert.equal(isIgnoredPath('../node_modules/pkg/index.js', ['**/node_modules/**']), true);
   assert.equal(isIgnoredPath('app/index.tsx', ['**/node_modules/**']), false);
@@ -83,7 +83,7 @@ for (const pkg of new Set(parents)) {
   const consumer = createRequire(pkg);
   test(consumer('./package.json').name + '@' + consumer('./package.json').version + ': native and router file discovery', async () => {
     const glob = consumer('glob');
-    assert.equal(consumer('glob/package.json').version, '14.0.8');
+    assert.equal(consumer('glob/package.json').version, '15.0.14');
     const dir = mkdtempSync(join(tmpdir(), 'flexa-glob14-'));
     try {
       const files = ['ios/Flexa.xcodeproj/project.pbxproj', 'ios/Flexa/AppDelegate.swift', 'android/app/build.gradle',

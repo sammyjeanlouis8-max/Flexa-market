@@ -6,6 +6,8 @@ on:
     paths:
       - .github/workflows/digital-settlement-sandbox.yml
       - artifacts/api-server/src/tests/digitalSettlementSandbox.test.ts
+      - artifacts/api-server/src/tests/bazikSandboxProvider.test.ts
+      - artifacts/api-server/src/lib/bazik.ts
       - artifacts/api-server/src/lib/digitalOrderSettlement.ts
       - artifacts/api-server/src/lib/digitalBilling.ts
       - artifacts/api-server/src/tests/moduleSellerSettlement.integration.test.ts
@@ -66,3 +68,10 @@ jobs:
           FLEXA_MODULE_SANDBOX: "1"
           STRIPE_TEST_SECRET_KEY: ${{ secrets.STRIPE_TEST_SECRET_KEY }}
         run: pnpm exec vitest run src/tests/moduleSellerSettlement.integration.test.ts --no-file-parallelism
+      - name: Verify real Bazik sandbox authentication, balance and quote (no withdrawal)
+        working-directory: artifacts/api-server
+        env:
+          FLEXA_BAZIK_SANDBOX: "1"
+          BAZIK_SANDBOX_USER_ID: ${{ secrets.BAZIK_SANDBOX_USER_ID }}
+          BAZIK_SANDBOX_SECRET_KEY: ${{ secrets.BAZIK_SANDBOX_SECRET_KEY }}
+        run: pnpm exec vitest run src/tests/bazikSandboxProvider.test.ts --no-file-parallelism

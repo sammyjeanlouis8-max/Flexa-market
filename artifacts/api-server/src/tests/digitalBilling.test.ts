@@ -2,16 +2,16 @@ import { describe, expect, it } from "vitest";
 import { digitalAmounts, digitalInvoiceText } from "../lib/digitalBilling";
 
 describe("digital gig accounting", () => {
-  it("deducts 15% from the gross without adding a customer surcharge", () => {
-    expect(digitalAmounts(2500)).toEqual({ commissionCents: 375, sellerNetCents: 2125 });
+  it("deducts 10% from the gross without adding a customer surcharge", () => {
+    expect(digitalAmounts(2500)).toEqual({ commissionCents: 250, sellerNetCents: 2250 });
   });
 
   it("rounds half cents up once and preserves every cent", () => {
-    expect(digitalAmounts(10).commissionCents).toBe(2);
-    for (const cents of [1, 3, 4, 10, 99, 2501, 50000000, 2147483647]) {
+    expect(digitalAmounts(5).commissionCents).toBe(1);
+    for (const cents of [1, 3, 4, 5, 9, 10, 99, 2501, 50000000, 2147483647]) {
       const amounts = digitalAmounts(cents);
       expect(amounts.commissionCents + amounts.sellerNetCents).toBe(cents);
-      expect(amounts.commissionCents).toBe(Math.round(cents * 0.15));
+      expect(amounts.commissionCents).toBe(Math.round(cents / 10));
     }
   });
 
@@ -27,7 +27,7 @@ describe("digital gig accounting", () => {
     expect(text).toContain("25.00 USD");
     expect(text).toContain("2026-07-15 18:00 UTC");
     expect(text).toContain("Aucun débit");
-    expect(text).not.toContain("21.25");
+    expect(text).not.toContain("22.50");
   });
 
   it("writes the invoice in the buyer language", () => {

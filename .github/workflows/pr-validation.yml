@@ -350,6 +350,7 @@ jobs:
             src/tests/listingWalletAtomicPurchase.integration.test.ts \
             src/tests/restaurantReservationFlow.test.ts \
             src/tests/quoteMoneyBugs.integration.test.ts \
+            src/tests/monCashWithdrawal.integration.test.ts \
             src/tests/sellerSalesReport.test.ts \
             src/tests/sellerRecoveryDb.test.ts \
             src/tests/sellerSettlementDb.test.ts \

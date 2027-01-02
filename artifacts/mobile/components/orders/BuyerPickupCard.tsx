@@ -2,6 +2,7 @@ import { useLanguage } from "@/context/LanguageContext";
 import { Feather } from "@expo/vector-icons";
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { pickupState } from "./pickupState";
 import colors from "@/constants/colors";
 
 const STEPS = [
@@ -25,18 +26,19 @@ export function BuyerPickupCard({
   onUpdate: (status: "en_route" | "arrived" | "collected") => void;
 }) {
   const { t } = useLanguage();
-  const current =
-    orderStatus === "collected" || orderStatus === "delivered"
-      ? 3
-      : orderStatus === "arrived"
-        ? 2
-        : orderStatus === "en_route"
-          ? 1
-          : 0;
-  const next =
-    current === 0 ? "en_route" : current === 1 ? "arrived" : current === 2 ? "collected" : null;
-  const nextLabel =
-    next === "en_route" ? t("fulfillment.leaving") : next === "arrived" ? t("fulfillment.here") : next === "collected" ? t("fulfillment.received") : null;
+  const state = pickupState(orderStatus);
+  if (!state) return null;
+  if (!state.next) {
+    return (
+      <View style={styles.card} testID="buyer-pickup-card">
+        <Text style={styles.kicker}>{t("fulfillment.pickup")}</Text>
+        <Text style={styles.title}>{t(state.label)}</Text>
+      </View>
+    );
+  }
+  const { step: current, next } = state;
+  const nextLabel = next === "en_route" ? "fulfillment.leaving"
+    : next === "arrived" ? "fulfillment.here" : "fulfillment.received";
 
   return (
     <View style={styles.card} testID="buyer-pickup-card">
@@ -60,16 +62,14 @@ export function BuyerPickupCard({
       <Pressable style={styles.secondary} onPress={onMessage} testID="pickup-message-seller">
         <Text style={styles.secondaryText}>{t("fulfillment.message")}</Text>
       </Pressable>
-      {next && nextLabel ? (
-        <Pressable
-          style={[styles.primary, busy && { opacity: 0.6 }]}
-          disabled={busy}
-          onPress={() => onUpdate(next)}
-          testID="pickup-next"
-        >
-          <Text style={styles.primaryText}>{nextLabel}</Text>
-        </Pressable>
-      ) : null}
+      <Pressable
+        style={[styles.primary, busy && { opacity: 0.6 }]}
+        disabled={busy}
+        onPress={() => onUpdate(next)}
+        testID="pickup-next"
+      >
+        <Text style={styles.primaryText}>{t(nextLabel)}</Text>
+      </Pressable>
     </View>
   );
 }

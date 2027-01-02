@@ -2,6 +2,7 @@ import { useLanguage } from "@/context/LanguageContext";
 import { Feather } from "@expo/vector-icons";
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { pickupState } from "./pickupState";
 import colors from "@/constants/colors";
 
 export function SellerPickupCard({
@@ -14,26 +15,24 @@ export function SellerPickupCard({
   onMessage: () => void;
 }) {
   const { t } = useLanguage();
-  const status =
-    orderStatus === "collected" || orderStatus === "delivered"
-      ? t("fulfillment.collected")
-      : orderStatus === "arrived"
-        ? t("fulfillment.buyerHere")
-        : orderStatus === "en_route"
-          ? t("fulfillment.buyerWay")
-          : t("fulfillment.waiting");
+  const state = pickupState(orderStatus);
+  if (!state) return null;
   return (
     <View style={styles.card} testID="seller-pickup-card">
       <Text style={styles.kicker}>{t("fulfillment.order")}</Text>
-      <Text style={styles.title}>{status}</Text>
-      <Text style={styles.body}>{t("fulfillment.buyerCity")}: {buyerCity || "—"}</Text>
-      <View style={styles.strip}>
-        <Feather name="message-circle" size={14} color={colors.flexaGreenDeep} />
-        <Text style={styles.stripText}>{t("fulfillment.shareHint")}</Text>
-      </View>
-      <Pressable style={styles.button} onPress={onMessage} testID="seller-pickup-chat">
-        <Text style={styles.buttonText}>{t("fulfillment.share")}</Text>
-      </Pressable>
+      <Text style={styles.title}>{t(state.label)}</Text>
+      {state.next && (
+        <>
+          <Text style={styles.body}>{t("fulfillment.buyerCity")}: {buyerCity || "—"}</Text>
+          <View style={styles.strip}>
+            <Feather name="message-circle" size={14} color={colors.flexaGreenDeep} />
+            <Text style={styles.stripText}>{t("fulfillment.shareHint")}</Text>
+          </View>
+          <Pressable style={styles.button} onPress={onMessage} testID="seller-pickup-chat">
+            <Text style={styles.buttonText}>{t("fulfillment.share")}</Text>
+          </Pressable>
+        </>
+      )}
     </View>
   );
 }

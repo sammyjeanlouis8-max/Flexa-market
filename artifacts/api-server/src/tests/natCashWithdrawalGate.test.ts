@@ -19,9 +19,16 @@ describe("NatCash withdrawal source guard", () => {
     expect(route.slice(guard, guard + 260)).toContain("return;");
   });
 
-  it("removes NatCash from new wallet withdrawals without removing MonCash or agents", () => {
-    expect(wallet).toContain('useState<"moncash" | "agent" | "agent_transfer">("moncash")');
+  it("removes NatCash and gates MonCash while preserving agents", () => {
+    expect(wallet).toContain('useState<"moncash" | "agent" | "agent_transfer">("agent")');
     expect(wallet).toContain('(["moncash", "agent", "agent_transfer"] as const)');
+    expect(wallet).toContain("haitiProviders?.moncash?.newWithdrawalsEnabled === true");
+    expect(wallet).toContain('setCashoutMethod(canStartMonCashWithdrawal ? "moncash" : "agent")');
+    const route = cashout.slice(cashout.indexOf('router.post("/cashout/request"'));
+    const gate = route.indexOf('if (method === "moncash" && !monCashNewWithdrawalsEnabled())');
+    expect(gate).toBeGreaterThan(route.indexOf("if (existing)"));
+    expect(gate).toBeLessThan(route.indexOf("db.transaction"));
+    expect(route.slice(gate, gate + 400)).toContain("MONCASH_WITHDRAWALS_PAUSED");
     expect(wallet).not.toContain('(["moncash", "natcash", "agent", "agent_transfer"] as const)');
   });
 });

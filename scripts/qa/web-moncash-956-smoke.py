@@ -9,7 +9,7 @@ origin = "https://flexa.qa.test"
 with sync_playwright() as p:
     browser = p.chromium.launch(headless=True, args=["--no-sandbox", "--disable-dev-shm-usage"])
     for viewport in [{"width":390,"height":844},{"width":1440,"height":900}]:
-        for country in ["Haiti","United States"]:
+        for country, withdrawals_enabled in [("Haiti", True), ("Haiti", False), ("United States", True)]:
             context = browser.new_context(viewport=viewport, locale="fr-FR", service_workers="block")
             calls = []
             balance = dict(balanceUsd=100, availableUsd=100, securityBalance=0, firstRechargeDone=True, balanceHtg=13000, balanceDop=0, rateHtgToUsd=130, cashoutRateHtgToUsd=130, rateDopToUsd=60, bonusPct=0, accountNumber="QA-TEST",promoBalance=0,unlockedBalance=0,newUnlockableUsd=0,totalRealBoostSpend=0)
@@ -31,7 +31,7 @@ with sync_playwright() as p:
                     if path == "/api/wallet/referral":
                         return route.fulfill(json={"referralCode":"QA","usedPromoCode":False,"totalReferred":0,"bonusesPaid":0,"pendingBonuses":0,"bonusPerReferral":0,"minRechargeForBonus":0,"totalEarnedUsd":0,"greenBalanceUsd":0,"pendingBalanceUsd":0,"promoBalance":0,"unlockedBalance":0})
                     if path == "/api/wallet/haiti/providers":
-                        return route.fulfill(json={"moncash":{"ready":True},"natcash":{"ready":False}})
+                        return route.fulfill(json={"moncash":{"ready":True,"newWithdrawalsEnabled":withdrawals_enabled},"natcash":{"ready":False}})
                     if path == "/api/cashout/my":
                         return route.fulfill(json=[])
                     if path == "/api/otp/send":
@@ -69,12 +69,14 @@ with sync_playwright() as p:
                 raise
             expect(page).to_have_url(origin+"/wallet")
             expect(page.get_by_test_id("wallet-choice-cashout")).to_be_visible()
-            if country != "Haiti":
+            if country == "Haiti":
+                expect(page.get_by_test_id("wallet-choice-recharge")).to_contain_text("MonCash")
+            if country != "Haiti" or not withdrawals_enabled:
                 expect(page.get_by_test_id("wallet-choice-cashout")).not_to_contain_text("MonCash")
                 page.get_by_test_id("wallet-choice-cashout").click()
                 expect(page.get_by_role("button",name=re.compile("MonCash",re.I))).to_have_count(0)
                 assert not calls
-                print("PASS non-Haiti MonCash absent", viewport, flush=True)
+                print("PASS new MonCash withdrawals unavailable", country, withdrawals_enabled, viewport, flush=True)
                 context.close()
                 continue
             expect(page.get_by_test_id("wallet-choice-cashout")).to_contain_text("MonCash")

@@ -18,6 +18,7 @@ import {
   type BazikConfig,
 } from "../lib/bazik";
 import { getEmergencyBlock } from "../lib/emergencyControls";
+import { monCashNewWithdrawalsEnabled } from "../lib/monCashWithdrawalPolicy";
 
 const router = Router();
 
@@ -676,6 +677,12 @@ router.post("/cashout/request", requireAuth, requireCardNotBlocked, async (req, 
       });
       return;
     }
+  }
+
+  // Block only new withdrawals, after read-only idempotent replay and before any debit/provider call.
+  if (method === "moncash" && !monCashNewWithdrawalsEnabled()) {
+    res.status(503).json({ error: "Nouvo retrè MonCash pa disponib pou kounye a; balans ou pa debite", code: "MONCASH_WITHDRAWALS_PAUSED", provider: "moncash", beforeDebit: true });
+    return;
   }
 
   const firstName = normalizeRecipientName(recipientFirstName);

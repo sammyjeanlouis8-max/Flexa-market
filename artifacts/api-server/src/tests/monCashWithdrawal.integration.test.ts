@@ -1,5 +1,5 @@
 /** Real local HTTP + PostgreSQL. All Bazik calls are replaced; no provider funds are used. */
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import express from "express";
 import { once } from "node:events";
 import { randomUUID, randomInt } from "node:crypto";
@@ -56,7 +56,9 @@ describe("MonCash web withdrawal through the real database and a fake provider",
       await pool.query("DELETE FROM users WHERE id = ANY($1::int[])", [users]);
     }
   });
+  afterEach(() => { vi.unstubAllEnvs(); });
   beforeEach(() => {
+    vi.stubEnv("FLEXA_MONCASH_NEW_WITHDRAWALS_ENABLED", "true");
     vi.resetAllMocks();
     provider.token.mockResolvedValue("synthetic-only");
     provider.balance.mockResolvedValue({availableHtg: 100000, reservedHtg: 0, currency: "HTG"});
@@ -89,6 +91,27 @@ describe("MonCash web withdrawal through the real database and a fake provider",
     const ledger = await pool.query("SELECT type,status,amount_usd FROM wallet_transactions WHERE user_id=$1 ORDER BY id",[id]);
     return {balance:Number(wallet.rows[0].balance_usd), requests:requests.rows, ledger:ledger.rows.map(r=>({...r,amount_usd:Number(r.amount_usd)}))};
   }
+  it("defaults to paused: a new MonCash request cannot debit, create a ledger row, or call Bazik", async () => {
+    vi.stubEnv("FLEXA_MONCASH_NEW_WITHDRAWALS_ENABLED", undefined);
+    const id = await seed();
+    const result = await withdraw(id, randomUUID());
+    expect(result.status).toBe(503);
+    expect(result.body).toMatchObject({ code: "MONCASH_WITHDRAWALS_PAUSED", beforeDebit: true });
+    expect(await state(id)).toEqual({ balance: 90, requests: [], ledger: [] });
+    expect(provider.token).not.toHaveBeenCalled();
+    expect(provider.withdraw).not.toHaveBeenCalled();
+  });
+  it("preserves idempotent status of a paid withdrawal when new requests are paused", async () => {
+    const id = await seed(), key = randomUUID();
+    const original = await withdraw(id, key);
+    expect(original.body.payoutStatus).toBe("paid");
+    vi.stubEnv("FLEXA_MONCASH_NEW_WITHDRAWALS_ENABLED", "false");
+    const retry = await withdraw(id, key);
+    expect(retry.body).toMatchObject({ requestId: original.body.requestId, payoutStatus: "paid", idempotent: true });
+    expect((await withdraw(id, randomUUID())).status).toBe(503);
+    expect((await state(id)).balance).toBe(70);
+    expect(provider.withdraw).toHaveBeenCalledOnce();
+  });
   it("debits a seller balance received from a synthetic prior sale once and submits a 2% fee-adjusted payout once under concurrent retry", async () => {
     const id = await seed();
     const key = randomUUID();

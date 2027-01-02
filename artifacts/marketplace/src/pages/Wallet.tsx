@@ -315,7 +315,7 @@ export default function WalletPage() {
 
   // Cashout state
   const [cashoutAmount, setCashoutAmount] = useState("");
-  const [cashoutMethod, setCashoutMethod] = useState<"moncash" | "agent" | "agent_transfer">("moncash");
+  const [cashoutMethod, setCashoutMethod] = useState<"moncash" | "agent" | "agent_transfer">("agent");
   const [cashoutRetraitOnly, setCashoutRetraitOnly] = useState(false);
   const [cashoutPhone, setCashoutPhone] = useState(user?.phone ?? "");
   const [cashoutRecipientFirstName, setCashoutRecipientFirstName] = useState("");
@@ -366,6 +366,11 @@ export default function WalletPage() {
     queryFn: () => apiGet("/wallet/haiti/providers"),
     enabled: !!isHaiti,
   });
+
+  const canStartMonCashWithdrawal = isHaiti && haitiProviders?.moncash?.newWithdrawalsEnabled === true;
+  useEffect(() => {
+    if (step === "cashout" && cashoutMethod === "moncash" && !canStartMonCashWithdrawal) setCashoutMethod("agent");
+  }, [step, cashoutMethod, canStartMonCashWithdrawal]);
 
   const { data: monCashReconciliation } = useQuery({
     queryKey: ["/wallet/haiti/reconcile"],
@@ -1839,6 +1844,7 @@ export default function WalletPage() {
     const canSubmit = cashoutAmt >= 1 &&
       cashoutAmt <= availableUsd &&
       (cashoutMethod !== "moncash" || (
+        canStartMonCashWithdrawal &&
         cashoutRecipientFirstName.trim().length > 0 &&
         cashoutRecipientLastName.trim().length > 0
       )) &&
@@ -1922,7 +1928,7 @@ export default function WalletPage() {
           <div className="grid grid-cols-2 gap-2">
             {(cashoutRetraitOnly
               ? (["agent_transfer"] as const)
-              : isHaiti
+              : canStartMonCashWithdrawal
                 ? (["moncash", "agent", "agent_transfer"] as const)
                 : (["agent", "agent_transfer"] as const)
             ).map(m => {
@@ -2668,7 +2674,7 @@ export default function WalletPage() {
       agent: t("wallet.methodAgent", { defaultValue: "Agent" }),
       crypto: t("wallet.methodCrypto", { defaultValue: "Crypto" }),
       transfer: t("wallet.methodTransfer", { defaultValue: "Transfer" }),
-    });
+    }, canStartMonCashWithdrawal);
 
     return (
       <div
@@ -2739,7 +2745,7 @@ export default function WalletPage() {
             type="button"
             onClick={() => {
               setCashoutRetraitOnly(false);
-              setCashoutMethod(isHaiti ? "moncash" : "agent");
+              setCashoutMethod(canStartMonCashWithdrawal ? "moncash" : "agent");
               navigateTo("cashout");
             }}
             className="group relative flex min-h-[152px] sm:min-h-[164px] flex-col rounded-2xl text-left overflow-hidden shadow-[0_6px_20px_rgba(249,115,22,0.18)] transition-[transform,filter] active:scale-[0.98] hover:brightness-[1.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500/60 focus-visible:ring-offset-2"

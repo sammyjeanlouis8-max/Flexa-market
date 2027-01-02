@@ -1,0 +1,59 @@
+name: Digital seller settlement Stripe sandbox (no publishing)
+on:
+  push:
+    branches:
+      - fix/module-commission-payouts-20270101
+    paths:
+      - .github/workflows/digital-settlement-sandbox.yml
+      - artifacts/api-server/src/tests/digitalSettlementSandbox.test.ts
+      - artifacts/api-server/src/lib/digitalOrderSettlement.ts
+      - artifacts/api-server/src/lib/digitalBilling.ts
+permissions:
+  contents: read
+concurrency:
+  group: stripe-sandbox-provider-smoke
+  cancel-in-progress: false
+jobs:
+  digital-settlement-sandbox:
+    if: github.repository == 'sammyjeanlouis8-max/Flexa-market' && github.event.forced == false
+    runs-on: ubuntu-latest
+    environment: stripe-sandbox-qa
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: flexa_qa
+          POSTGRES_PASSWORD: local-ci-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d flexa_qa"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      DATABASE_URL: postgresql://postgres:local-ci-only@127.0.0.1:5432/flexa_qa
+      SESSION_SECRET: qa-only-not-a-production-secret
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run typecheck:libs
+      - run: pnpm --filter @workspace/db exec drizzle-kit push
+      - name: Set up disposable schema, no workers
+        working-directory: artifacts/api-server
+        env:
+          FLEXA_DISPOSABLE_DB_SETUP: "1"
+        run: pnpm exec vitest run src/tests/disposableDbSetup.test.ts --testTimeout 180000
+      - name: Verify sandbox-only digital seller settlement
+        working-directory: artifacts/api-server
+        env:
+          FLEXA_DIGITAL_SANDBOX: "1"
+          STRIPE_TEST_SECRET_KEY: ${{ secrets.STRIPE_TEST_SECRET_KEY }}
+        run: pnpm exec vitest run src/tests/digitalSettlementSandbox.test.ts

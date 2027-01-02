@@ -164,7 +164,8 @@ router.post("/auth/register", async (req, res): Promise<void> => {
 
   // ── Email uniqueness ──
   const [existingEmail] = await db.select({ id: usersTable.id }).from(usersTable).where(sql`lower(${usersTable.email}) = ${email}`);
-  if (existingEmail) { res.status(409).json({ error: "An account with this email already exists.", field: "email" }); return; }
+  // Owner addresses are never open to self-signup; same response as a taken email.
+  if (existingEmail || isOwnerEmail(email)) { res.status(409).json({ error: "An account with this email already exists.", field: "email" }); return; }
 
   // ── Phone uniqueness — only checked when phone is provided ──
   if (normPhone) {
@@ -197,7 +198,6 @@ router.post("/auth/register", async (req, res): Promise<void> => {
   });
   const isFlagged = flagReasons.length > 0;
 
-  const isOwner = isOwnerEmail(email);
   const passwordHash = hashPassword(password);
 
   // ── Promo code / referral lookup ──────────────────────────────────────────
@@ -226,7 +226,6 @@ router.post("/auth/register", async (req, res): Promise<void> => {
       referralCode,
       referredByUserId,
       eulaAcceptedAt: new Date(), eulaVersion: "2025-05-01",
-      ...(isOwner ? { isAdmin: true, isSuperAdmin: true, role: "superadmin" } : {}),
     })
     .returning();
 
@@ -379,12 +378,21 @@ async function findUserByPhoneFlexible(phone: string) {
 }
 
 /**
+ * Binds a code to the account it was sent for. The same lookup runs again at
+ * verification, so the code stops working if the phone's account has changed.
+ */
+function otpHashInput(code: string, accountId: number | null): string {
+  return `${code}:${accountId ?? "unlinked"}`;
+}
+
+/**
  * POST /api/auth/send-otp
  * Body: { phone, country, channel?: "sms"|"email", email?: string }
  *
  * OTP is email-only (Twilio SMS is disabled). `channel=sms` is accepted for
- * backward compatibility but always delivers via the account email linked to
- * that phone (or authenticated user email / body.email).
+ * backward compatibility. When the phone belongs to an account, the code goes
+ * only to that account's email. Otherwise it goes to the signed-in user's email
+ * or body.email, and the resulting token cannot be used to sign in.
  */
 router.post("/auth/send-otp", optionalAuth, async (req, res): Promise<void> => {
   const phone = normalizeAuthPhone(String(req.body?.phone ?? ""));
@@ -426,8 +434,9 @@ router.post("/auth/send-otp", optionalAuth, async (req, res): Promise<void> => {
     return;
   }
 
+  const linked = await findUserByPhoneFlexible(phone);
   const otpCode = generateOtp();
-  const hashedOtp = await bcrypt.hash(otpCode, AUTH_OTP_BCRYPT_ROUNDS);
+  const hashedOtp = await bcrypt.hash(otpHashInput(otpCode, linked?.id ?? null), AUTH_OTP_BCRYPT_ROUNDS);
   const expiresAt = new Date(Date.now() + AUTH_OTP_TTL_MS);
   const now = new Date();
   const nodeEnv = process.env["NODE_ENV"];
@@ -439,20 +448,10 @@ router.post("/auth/send-otp", optionalAuth, async (req, res): Promise<void> => {
   let deliveryChannel: "sms" | "email" = channel;
 
   {
-    let email: string | null =
-      (req as any).user?.email && EMAIL_RE.test(String((req as any).user.email))
-        ? String((req as any).user.email).trim().toLowerCase()
-        : null;
-
-    if (!email) {
-      const linked = await findUserByPhoneFlexible(phone);
-      if (linked?.email && EMAIL_RE.test(linked.email)) {
-        email = linked.email.trim().toLowerCase();
-      }
-    }
-    if (!email && EMAIL_RE.test(String(req.body?.email ?? "").trim())) {
-      email = String(req.body.email).trim().toLowerCase();
-    }
+    const candidates = linked ? [linked.email] : [req.user?.email, req.body?.email];
+    const email = candidates
+      .map((value) => String(value ?? "").trim().toLowerCase())
+      .find((value) => EMAIL_RE.test(value)) ?? null;
     if (!email) {
       res.status(400).json({
         error: "Pa jwenn email pou nimewo sa. Itilize email + modpas, oswa enskri.",
@@ -579,7 +578,8 @@ router.post("/auth/verify-otp", async (req, res): Promise<void> => {
     .set({ attempts: session.attempts + 1 })
     .where(eq(phoneOtpSessionsTable.id, session.id));
 
-  const isValid = await bcrypt.compare(inputCode, session.hashedOtp);
+  const linked = await findUserByPhoneFlexible(phone);
+  const isValid = await bcrypt.compare(otpHashInput(inputCode, linked?.id ?? null), session.hashedOtp);
   if (!isValid) {
     const remaining = AUTH_OTP_MAX_ATTEMPTS - (session.attempts + 1);
     res.status(400).json({
@@ -598,7 +598,7 @@ router.post("/auth/verify-otp", async (req, res): Promise<void> => {
     })
     .where(eq(phoneOtpSessionsTable.id, session.id));
 
-  const phoneToken = generatePhoneToken(phone, country);
+  const phoneToken = generatePhoneToken(phone, country, linked?.id ?? null);
   res.json({ phoneToken, phone, country });
 });
 
@@ -609,6 +609,7 @@ router.post("/auth/login-phone", async (req, res): Promise<void> => {
   if (!phoneData) { res.status(401).json({ error: "Invalid or expired phone verification" }); return; }
   const user = await findUserByPhoneFlexible(phoneData.phone);
   if (!user || user.isBanned) { res.status(403).json({ error: "Account unavailable" }); return; }
+  if (phoneData.userId !== user.id) { res.status(401).json({ error: "Invalid or expired phone verification" }); return; }
   try {
     const loginFreeze = await getEmergencyBlock("logins");
     if (loginFreeze && !isStaffLoginExempt(user)) {
@@ -893,7 +894,7 @@ router.post("/auth/change-email", requireAuth, async (req, res): Promise<void> =
   }
 
   const [existing] = await db.select({ id: usersTable.id }).from(usersTable).where(eq(usersTable.email, rawEmail));
-  if (existing && existing.id !== user.id) { res.status(409).json({ error: "This email is already in use" }); return; }
+  if (isOwnerEmail(rawEmail) || (existing && existing.id !== user.id)) { res.status(409).json({ error: "This email is already in use" }); return; }
 
   // The check-then-update above is racy: a concurrent request from another
   // user could insert the same email between the SELECT and the UPDATE. The

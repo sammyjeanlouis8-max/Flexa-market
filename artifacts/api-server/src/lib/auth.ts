@@ -102,15 +102,16 @@ export function extractToken(authHeader?: string): string | null {
   return parts[1];
 }
 
-export function generatePhoneToken(phone: string, country: string): string {
-  return jwt.sign({ phone, country, type: "phone-verified" }, JWT_SECRET, { expiresIn: "30m" });
+/** `userId` is the account whose email received the code, or null if the phone had no account. */
+export function generatePhoneToken(phone: string, country: string, userId: number | null): string {
+  return jwt.sign({ phone, country, userId, type: "phone-verified" }, JWT_SECRET, { expiresIn: "30m" });
 }
 
-export function verifyPhoneToken(token: string): { phone: string; country: string } | null {
+export function verifyPhoneToken(token: string): { phone: string; country: string; userId: number | null } | null {
   try {
-    const payload = jwt.verify(token, JWT_SECRET) as { phone: string; country: string; type: string };
+    const payload = jwt.verify(token, JWT_SECRET) as { phone: string; country: string; userId?: number | null; type: string };
     if (payload.type !== "phone-verified") return null;
-    return { phone: payload.phone, country: payload.country };
+    return { phone: payload.phone, country: payload.country, userId: payload.userId ?? null };
   } catch {
     return null;
   }

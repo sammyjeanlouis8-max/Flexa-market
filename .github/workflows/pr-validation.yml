@@ -140,6 +140,17 @@ jobs:
           fi
           pnpm exec vitest run "${files[@]}" --passWithNoTests
 
+      - name: Module commission and withdrawal regressions (required)
+        working-directory: artifacts/api-server
+        run: |
+          set -euo pipefail
+          pnpm exec vitest run \
+            src/tests/moduleCommission.test.ts \
+            src/tests/natCashWithdrawalGate.test.ts \
+            src/tests/beautyPaymentPolicy.test.ts \
+            src/tests/digitalBilling.test.ts \
+            src/tests/restaurantsRoutes.smoke.test.ts
+
       - name: Boost video asset, delivery, controls and impression regressions
         working-directory: artifacts/api-server
         run: pnpm exec vitest run src/tests/boostVideoAsset.test.ts src/tests/boostDelivery.test.ts src/tests/boostAdControls.test.ts src/tests/boostImpressionLimits.test.ts src/tests/nativeVideoBoostReceipt.test.ts src/tests/storePurchasePolicy.test.ts

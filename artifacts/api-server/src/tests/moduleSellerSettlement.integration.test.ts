@@ -165,7 +165,7 @@ it.each(["wholesale","restaurant","restaurant_reservation","beauty","services","
         expect(prior.data).toHaveLength(0);
         expect(prior.has_more).toBe(false);
         const payment=await realStripe.paymentIntents.create({amount:gross,currency:currency.toLowerCase(),payment_method:"pm_card_bypassPending",
-          payment_method_types:["card"],confirm:true,metadata:{...modulePayoutMetadata(snapshot),qa_run:qa}},
+          payment_method_types:["card"],capture_method:"automatic",confirm:true,metadata:{...modulePayoutMetadata(snapshot),qa_run:qa}},
           {idempotencyKey:qa+"-charge"});
         createdPayment=payment.id;
         expect(payment.livemode).toBe(false);
@@ -185,6 +185,18 @@ it.each(["wholesale","restaurant","restaurant_reservation","beauty","services","
       else expect(retrieve).not.toHaveBeenCalled();
       await pool.query(completeSql,[id]);
       if(module==="restaurant_reservation"||module==="autoparts"||module==="wholesale") await db.transaction(tx=>authorizeModulePayout(tx,module,id,buyer));
+      if(realStripe && currency!=="USD"){
+        // Stripe may attach the authoritative FX balance transaction after the
+        // payment succeeds. Keep funds held until it actually exists.
+        let available=false;
+        for(let i=0;i<20;i++){
+          const pi=await realStripe.paymentIntents.retrieve(ref,{expand:["latest_charge"]});
+          const charge=pi.latest_charge as Stripe.Charge;
+          if(charge.balance_transaction){available=true;break;}
+          await new Promise(resolve=>setTimeout(resolve,1500));
+        }
+        expect(available).toBe(true);
+      }
       await run();
       await expect(run()).rejects.toThrow();
       expect((await load()).status).toBe("paid");

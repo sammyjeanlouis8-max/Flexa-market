@@ -36,6 +36,13 @@ test("wholesale refund failure leaves a durable retry instead of acknowledging t
   };
   const logger = { info() {}, warn() {}, error() {} };
   const modules = {
+    // These refund regressions must not initiate a new seller settlement.
+    "./moduleSellerSettlement": {
+      modulePayoutsEnabled: () => false,
+      prepareModulePayout: async () => { throw new Error("Unexpected settlement in refund path"); },
+      storeModulePayout: async () => { throw new Error("Unexpected settlement in refund path"); },
+    },
+    "./moduleSellerPayoutPolicy": {},
     "drizzle-orm": { sql, eq: (...args) => args, and: (...args) => args },
     "@workspace/db": { db, wholesalePaymentRequestsTable: { id: "id", stripePaymentIntentId: "pi" } },
     "./stripeClient": { getStripeClient: async () => ({

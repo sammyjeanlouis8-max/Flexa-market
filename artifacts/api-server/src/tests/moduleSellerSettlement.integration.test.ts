@@ -67,3 +67,86 @@ it("holds Angro FM Card seller funds until authorized buyer delivery; credits ex
     }
   }
 },45000);
+
+it.each(["restaurant","restaurant_reservation","beauty","services","autoparts"] as const)(
+  "%s: pays the Haiti seller from a verified Stripe platform charge after module completion only",async module=>{
+    const url=new URL(process.env.DATABASE_URL??"");
+    if(url.hostname!=="127.0.0.1"||url.pathname!=="/flexa_qa") throw new Error("Disposable DB required");
+    const cleanup:Array<{table:string;id:number}>=[];
+    const users:number[]=[];
+    let id=0;
+    const ref="pi_qa_"+randomUUID();
+    vi.stubEnv("MODULE_SELLER_PAYOUTS_ENABLED","true");
+    vi.stubEnv("MODULE_SELLER_RELEASE_ENABLED","true");
+    try{
+      async function seed(table:string,columns:string,values:unknown[]) {
+        // Table and columns are hardcoded fixture identifiers only.
+        const params=values.map((_,i)=>"$"+(i+1)).join(",");
+        const result=await pool.query(`INSERT INTO ${table} (${columns}) VALUES (${params}) RETURNING id`,values);
+        const id=Number(result.rows[0].id);cleanup.push({table,id});return id;
+      }
+      const buyer=await seed("users","name,email,password_hash,country",["QA",randomUUID()+"@example.invalid","disabled","Haiti"]);
+      const seller=await seed("users","name,email,password_hash,country",["QA",randomUUID()+"@example.invalid","disabled","Haiti"]);
+      users.push(buyer,seller);
+      let completeSql:string;
+      let gross=10000,mode:"full"|"deposit"="full";
+      if(module==="restaurant"||module==="restaurant_reservation"){
+        const business=await seed("restaurants","owner_id,name,country,city",[seller,"QA","Haiti","Delmas"]);
+        if(module==="restaurant"){
+          id=await seed("restaurant_orders","restaurant_id,customer_id,status,payment_status,currency,total_minor,subtotal_minor,platform_commission_minor,stripe_payment_intent_id",[business,buyer,"confirmed","paid","USD",10000,10000,1000,ref]);
+          completeSql="UPDATE restaurant_orders SET status='delivered',pin_confirmed_at=now() WHERE id=$1";
+        }else{
+          gross=2000;mode="deposit";
+          id=await seed("restaurant_reservations","restaurant_id,customer_id,dish_name,reservation_date,reservation_time,status,payment_status,currency,amount_due_minor,commission_base_minor,platform_commission_minor,stripe_payment_intent_id",[business,buyer,"QA","2027-01-02","14:00","confirmed","paid","USD",2000,10000,1000,ref]);
+          completeSql="UPDATE restaurant_reservations SET status='completed' WHERE id=$1";
+        }
+      }else if(module==="beauty"){
+        const business=await seed("beauty_businesses","owner_id,business_type,name,country,city",[seller,"beauty_studio","QA","Haiti","Delmas"]);
+        const service=await seed("beauty_services","business_id,name,price_minor",[business,"QA",10000]);
+        gross=2000;mode="deposit";
+        id=await seed("beauty_appointments","business_id,customer_id,service_id,status,payment_status,starts_at,ends_at,service_name_snapshot,duration_minutes_snapshot,price_minor_snapshot,deposit_minor_snapshot,flexa_fee_minor_snapshot,payment_mode,currency,total_minor,stripe_payment_intent_id",[business,buyer,service,"in_progress","deposit_paid",new Date("2027-01-01T10:00Z"),new Date("2027-01-01T11:00Z"),"QA",60,10000,2000,1000,"deposit","USD",10000,ref]);
+        completeSql="UPDATE beauty_appointments SET status='completed',completed_at=now() WHERE id=$1";
+      }else if(module==="services"){
+        const business=await seed("services_businesses","owner_id,business_type,name,country,city",[seller,"service_company","QA","Haiti","Delmas"]);
+        const service=await seed("services_offerings","business_id,name,price_minor",[business,"QA",10000]);
+        gross=2000;mode="deposit";
+        id=await seed("services_bookings","business_id,customer_id,offering_id,status,payment_status,starts_at,ends_at,service_name_snapshot,duration_minutes_snapshot,price_minor_snapshot,deposit_minor_snapshot,platform_commission_minor,currency,total_minor,stripe_payment_intent_id",[business,buyer,service,"in_progress","deposit_paid",new Date("2027-01-01T10:00Z"),new Date("2027-01-01T11:00Z"),"QA",60,10000,2000,1000,"USD",10000,ref]);
+        completeSql="UPDATE services_bookings SET status='completed',completed_at=now() WHERE id=$1";
+      }else{
+        const store=await seed("autoparts_stores","owner_id,name,country,city",[seller,"QA","Haiti","Delmas"]);
+        const listing=await seed("autoparts_listings","store_id,title,price_minor",[store,"QA",10000]);
+        id=await seed("autoparts_orders","buyer_id,seller_id,store_id,listing_id,unit_price_minor,total_minor,platform_commission_minor,currency,payment_status,stripe_payment_intent_id,status",[buyer,seller,store,listing,10000,10000,1000,"USD","paid",ref,"shipped"]);
+        completeSql="UPDATE autoparts_orders SET status='delivered',delivered_at=now() WHERE id=$1";
+      }
+      const snapshot=await prepareModulePayout(db,module,id,gross,"USD",mode);
+      expect(snapshot?.sellerMinor).toBe(gross-1000);
+      if(!snapshot) throw new Error("No settlement snapshot");
+      await storeModulePayout(db,snapshot,"stripe",ref);
+      const {modulePayoutMetadata}=await import("../lib/moduleSellerPayoutPolicy");
+      const retrieve=vi.fn().mockResolvedValue({id:ref,status:"succeeded",currency:"usd",amount:gross,amount_received:gross,livemode:false,
+        metadata:modulePayoutMetadata(snapshot),latest_charge:{id:"ch_qa_"+randomUUID(),livemode:false,currency:"usd",amount:gross,amount_captured:gross,paid:true,captured:true,disputed:false,amount_refunded:0,refunded:false}});
+      const provider={paymentIntents:{retrieve},transfers:{create:vi.fn(),list:vi.fn()}} as unknown as Stripe;
+      const load=async()=> (await pool.query("SELECT * FROM module_seller_settlements WHERE module=$1 AND order_id=$2",[module,id])).rows[0];
+      const run=async()=>db.transaction(async tx=>settleVerifiedModulePayout(tx,await load(),provider));
+      await expect(run()).rejects.toThrow();
+      expect(retrieve).not.toHaveBeenCalled();
+      await pool.query(completeSql,[id]);
+      if(module==="restaurant_reservation"||module==="autoparts") await db.transaction(tx=>authorizeModulePayout(tx,module,id,buyer));
+      await run();
+      await expect(run()).rejects.toThrow();
+      expect((await load()).status).toBe("paid");
+      const wallet=await pool.query("SELECT balance_usd FROM promo_wallets WHERE user_id=$1",[seller]);
+      expect(Number(wallet.rows[0].balance_usd)).toBe((gross-1000)/100);
+      const ledger=await pool.query("SELECT * FROM wallet_transactions WHERE payment_ref=$1",[modulePayoutReference({module,orderId:id})]);
+      expect(ledger.rowCount).toBe(1);
+      expect(provider.transfers.create).not.toHaveBeenCalled();
+    }finally{
+      vi.unstubAllEnvs();
+      if(id) await pool.query("DELETE FROM module_seller_settlements WHERE module=$1 AND order_id=$2",[module,id]);
+      if(users.length){
+        await pool.query("DELETE FROM wallet_transactions WHERE user_id=ANY($1::int[])",[users]);
+        await pool.query("DELETE FROM promo_wallets WHERE user_id=ANY($1::int[])",[users]);
+      }
+      for(const row of cleanup.reverse()) await pool.query(`DELETE FROM ${row.table} WHERE id=$1`,[row.id]);
+    }
+},45000);

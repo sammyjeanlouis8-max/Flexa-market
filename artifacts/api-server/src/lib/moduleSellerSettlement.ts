@@ -7,7 +7,7 @@ import { moduleSellerPayoutQuote, modulePayoutMetadata, modulePayoutReference,
   modulePayoutTransferGroup, matchModuleTransfer, verifyModuleSellerCharge,
   verifyWholesaleWalletProof, type ModulePayoutModule, type ModulePayoutQuote } from "./moduleSellerPayoutPolicy";
 import { recordEarnings } from "./sellerSettlementLedger";
-import { getStripeOnlySellerCountryCode, supportsStandardConnectRoute } from "./usSellerPayoutPolicy";
+import { getStripeOnlySellerCountryCode, supportsStandardConnectRoute, requireActiveStripeDestination } from "./usSellerPayoutPolicy";
 import { digitalPayoutRoute } from "./digitalOrderSettlementPolicy";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -63,9 +63,14 @@ export async function prepareModulePayout(executor: Executor,module: ModulePayou
     const deposit = one<{deposit_minor_snapshot:number}>(await executor.execute(sql`SELECT deposit_minor_snapshot FROM services_bookings WHERE id=${id}`));
     if (!deposit || deposit.deposit_minor_snapshot !== chargedMinor) throw new Error("Services deposit snapshot mismatch");
   } else if (!fx && source.online_minor !== chargedMinor) throw new Error("Module charge does not match snapshot");
-  return moduleSellerPayoutQuote({module,orderId:id,buyerId:source.buyer_id,sellerId:source.seller_id,
+  const quote=moduleSellerPayoutQuote({module,orderId:id,buyerId:source.buyer_id,sellerId:source.seller_id,
     country:source.country,currency,chargedMinor,frozenFeeMinor:source.fee_minor,commissionBaseMinor:source.fee_base_minor,
     sourceCurrency:source.currency,sourceOnlineMinor:source.online_minor,frozenFxRate:frozenFxRate??undefined});
+  if (quote.route==="stripe_connect") {
+    const seller=one<{stripe_account_id:string|null}>(await executor.execute(sql`SELECT stripe_account_id FROM users WHERE id=${quote.sellerId}`));
+    await requireActiveStripeDestination(seller?.stripe_account_id,source.country);
+  }
+  return quote;
 }
 
 export async function storeModulePayout(executor: Executor, quote: ModulePayoutQuote | null, source: "stripe"|"fm_card", ref: string) {
@@ -221,6 +226,7 @@ export async function tryReleaseModulePayout(module:ModulePayoutModule,id:number
     // Held claim can be retried; never report a transfer as successful without
     // the verified provider result and completed ledger.
     logger.warn({module,orderId:id,error:err instanceof Error?err.message.slice(0,120):"unknown"},"Module seller payout deferred");
+    await db.execute(sql`UPDATE module_seller_settlements SET updated_at=now() WHERE module=${module} AND order_id=${id} AND status='held'`).catch(()=>undefined);
   }
 }
 

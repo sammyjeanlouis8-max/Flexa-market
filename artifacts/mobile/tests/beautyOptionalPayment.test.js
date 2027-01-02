@@ -13,8 +13,14 @@ test("beauty booking lets the customer choose pay at location, deposit, or full"
   assert.match(src, /const offered: PayMode\[\] = \["pay_at_location", "full", "deposit"\]/);
   assert.match(src, /useState<"full" \| "deposit" \| "pay_at_location">\("pay_at_location"\)/);
   assert.doesNotMatch(src, /selectedService\.acceptedPaymentModes/);
-  assert.match(src, /selectedService\.depositRequired/);
-  assert.match(src, /depositType === "percent"/);
+  // Configuration now lives in the shared preview calculator, not the screen.
+  assert.match(src, /estimateBeautyServicePayment\(selectedService, mode\)/);
+  assert.match(src, /estimateBeautyServicePayment\(selectedService, paymentMode\)/);
+  assert.match(src, /beautyDepositAvailable\(selectedService\)/);
+  const policy = read("lib/beautyPaymentPolicy.ts");
+  assert.match(policy, /service\.depositRequired/);
+  assert.match(policy, /depositType === "percent"/);
+  assert.match(policy, /depositMinor < flexaFeeMinor/);
 });
 
 test("beauty slot times use the salon timezone", () => {

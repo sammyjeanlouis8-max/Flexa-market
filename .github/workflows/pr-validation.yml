@@ -140,6 +140,21 @@ jobs:
           fi
           pnpm exec vitest run "${files[@]}" --passWithNoTests
 
+      - name: Module commission and withdrawal regressions (required)
+        working-directory: artifacts/api-server
+        run: |
+          set -euo pipefail
+          pnpm exec vitest run \
+            src/tests/moduleCommission.test.ts \
+            src/tests/moduleSellerPayoutPolicy.test.ts \
+            src/tests/natCashWithdrawalGate.test.ts \
+            src/tests/bazik.test.ts \
+            src/tests/haitiMoney.test.ts \
+            src/tests/haitiCheckout.test.ts \
+            src/tests/beautyPaymentPolicy.test.ts \
+            src/tests/digitalBilling.test.ts \
+            src/tests/restaurantsRoutes.smoke.test.ts
+
       - name: Boost video asset, delivery, controls and impression regressions
         working-directory: artifacts/api-server
         run: pnpm exec vitest run src/tests/boostVideoAsset.test.ts src/tests/boostDelivery.test.ts src/tests/boostAdControls.test.ts src/tests/boostImpressionLimits.test.ts src/tests/nativeVideoBoostReceipt.test.ts src/tests/storePurchasePolicy.test.ts
@@ -338,6 +353,8 @@ jobs:
             src/tests/listingWalletAtomicPurchase.integration.test.ts \
             src/tests/restaurantReservationFlow.test.ts \
             src/tests/quoteMoneyBugs.integration.test.ts \
+            src/tests/monCashWithdrawal.integration.test.ts \
+            src/tests/moduleSellerSettlement.integration.test.ts \
             src/tests/sellerSalesReport.test.ts \
             src/tests/sellerRecoveryDb.test.ts \
             src/tests/sellerSettlementDb.test.ts \
@@ -377,6 +394,12 @@ jobs:
           python scripts/qa/web-account-sharing-smoke.py
           python scripts/qa/web-admin-access-smoke.py
           python scripts/qa/web-boost-checkout-return-smoke.py
+      - name: Verify Haiti web FM Card and Stripe checkout initiation with simulated API
+        if: success()
+        run: python scripts/qa/web-digital-devis-smoke.py
+      - name: Verify Haiti web MonCash cashout and restored session with simulated API
+        if: success()
+        run: python scripts/qa/web-moncash-956-smoke.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -1,3 +1,4 @@
+import { sweepModuleSellerPayouts } from "./lib/moduleSellerSettlement";
 import { sweepDigitalOrderSettlements } from "./lib/digitalOrderSettlement";
 import {flushHandoffs} from "./lib/handoffJobs";
 import {flushForceReviewEvents} from "./lib/deliveryForceReview";
@@ -138,6 +139,11 @@ httpServer.listen(port, () => {
         };
         setInterval(() => { void settleDigitalOrders(); }, 5 * 60 * 1000).unref();
         void settleDigitalOrders();
+      }
+      if (process.env.MODULE_SELLER_PAYOUTS_ENABLED === "true" && process.env.MODULE_SELLER_RELEASE_ENABLED === "true") {
+        const sweepModule = () => { void sweepModuleSellerPayouts().catch(err=>logger.error({err},"Module payout sweep failed")); };
+        setInterval(sweepModule,30_000).unref();
+        sweepModule();
       }
       // Return abandoned driver assignments to the pool after 60 minutes
       setInterval(() => {

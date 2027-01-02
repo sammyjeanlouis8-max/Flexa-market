@@ -350,6 +350,8 @@ export const autopartsOrdersTable = pgTable("autoparts_orders", {
   quantity: integer("quantity").notNull().default(1),
   unitPriceMinor: integer("unit_price_minor").notNull(),
   totalMinor: integer("total_minor").notNull(),
+  /** Frozen on new checkouts; null for historical orders. */
+  platformCommissionMinor: integer("platform_commission_minor"),
   currency: text("currency").notNull().default("USD"),
   /** unpaid | processing | paid | failed | refunded | canceled */
   paymentStatus: text("payment_status").notNull().default("unpaid"),

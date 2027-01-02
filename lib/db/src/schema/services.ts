@@ -318,6 +318,8 @@ export const servicesBookingsTable = pgTable("services_bookings", {
   depositMinorSnapshot: integer("deposit_minor_snapshot").notNull().default(0),
   currency: text("currency").notNull().default("USD"),
   totalMinor: integer("total_minor").notNull(),
+  /** Frozen on new checkouts; null for historical orders. */
+  platformCommissionMinor: integer("platform_commission_minor"),
   customerName: text("customer_name"),
   customerPhone: text("customer_phone"),
   customerNotes: text("customer_notes").notNull().default(""),

@@ -1,3 +1,4 @@
+import { queueModuleRefund } from "../lib/moduleSellerSettlement";
 import { purchaseShares } from "../lib/sellerTransferRecovery";
 import { checkDelivery, handoffFields } from "../lib/handoffPolicy";
 import { listingPaymentKey, resolveListingAttempt } from "../lib/listingPaymentKey";
@@ -1359,6 +1360,7 @@ async function handleStripeEvent(event: Stripe.Event): Promise<void> {
     }
     case "charge.refunded": {
       const charge = event.data.object as Stripe.Charge;
+      await queueModuleRefund(charge.payment_intent);
       const refunds = charge.refunds?.data ?? [];
       for (const refund of refunds) {
         await reconcileStripeRefund(refund);
@@ -1372,6 +1374,7 @@ async function handleStripeEvent(event: Stripe.Event): Promise<void> {
     case "refund.updated":
     case "refund.failed": {
       const refund = event.data.object as Stripe.Refund;
+      await queueModuleRefund(refund.payment_intent);
       // Refund lifecycle reconciliation is intentionally limited to the local
       // refund ledger and aggregate payment status. It never changes wallets,
       // escrow, transfers, or seller balances.

@@ -304,6 +304,8 @@ export const wholesalePaymentRequestsTable = pgTable("wholesale_payment_requests
   sellerId: integer("seller_id").notNull().references(() => usersTable.id),
   conversationId: integer("conversation_id"),
   amountMinor: integer("amount_minor").notNull(),
+  /** Frozen on new checkouts; null for historical orders. */
+  platformCommissionMinor: integer("platform_commission_minor"),
   currency: text("currency").notNull().default("USD"),
   /** pending | paid | failed | cancelled | expired */
   status: text("status").notNull().default("pending"),

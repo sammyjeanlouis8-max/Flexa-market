@@ -1,9 +1,12 @@
+/** New digital orders only; existing orders settle using their frozen amounts. */
+export const DIGITAL_SELLER_COMMISSION_PERCENT = 10;
+
 /** Snapshot at order creation. Checkout remains deferred, no funds are moved. */
 export function digitalAmounts(amountCents: number) {
   if (!Number.isSafeInteger(amountCents) || amountCents <= 0 || amountCents > 2147483647) {
     throw new RangeError("Invalid digital order amount");
   }
-  const commissionCents = Math.floor((amountCents * 15 + 50) / 100);
+  const commissionCents = Math.floor((amountCents * DIGITAL_SELLER_COMMISSION_PERCENT + 50) / 100);
   return { commissionCents, sellerNetCents: amountCents - commissionCents };
 }
 

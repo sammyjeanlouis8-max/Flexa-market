@@ -1,3 +1,5 @@
+import { tryReleaseModulePayout, modulePayoutsEnabled } from "../lib/moduleSellerSettlement";
+import { moduleCommissionMinor } from "../lib/moduleCommission";
 import { transitionWholesaleOrder, wholesaleOrderActions } from "../lib/wholesaleOrderState";
 import { catalogCountries, wholesaleRecordFilter } from "../lib/catalogScope";
 import { Router } from "express";
@@ -1286,6 +1288,7 @@ router.post("/wholesale/quotations/:id/payment-request", requireAuth, async (req
         sellerId: quote.sellerId,
         conversationId: quote.conversationId,
         amountMinor: quote.totalMinor,
+        platformCommissionMinor: moduleCommissionMinor(Math.round(Math.max(0, locked.subtotal - locked.discountAmount) * 100)),
         currency: quote.currency,
         status: "pending",
         allowedMethods: allowed.methods.join(","),
@@ -1522,6 +1525,7 @@ router.post("/wholesale/payment-requests/:id/checkout", requireAuth, async (req,
   const pi = await createWholesalePaymentIntent({
     paymentRequestId: pr.id,
     amountMinor: pr.amountMinor,
+    platformCommissionMinor: pr.platformCommissionMinor,
     currency: pr.currency,
     buyerId: pr.buyerId,
     sellerId: pr.sellerId,
@@ -1729,6 +1733,14 @@ router.post("/wholesale/orders/:id/confirm-delivered", requireAuth, async (req, 
     return;
   }
 
+  if (modulePayoutsEnabled() && order.status === "delivered" && isBuyer && order.paymentRequestId) {
+    await tryReleaseModulePayout("wholesale",order.paymentRequestId,userId);
+    res.json({order:serializeWholesaleOrder(order)}); return;
+  }
+  // Only the buyer can release funds on newly staged orders.
+  if (modulePayoutsEnabled() && !isBuyer) {
+    res.status(403).json({error:"Buyer receipt confirmation required"}); return;
+  }
   if (!wholesaleOrderActions(order).confirm) {
     res.status(409).json({ error: "Order is not ready for delivery confirmation" });
     return;
@@ -1739,6 +1751,7 @@ router.post("/wholesale/orders/:id/confirm-delivered", requireAuth, async (req, 
     res.status(409).json({ error: "Order changed or payment in progress" });
     return;
   }
+  if (isBuyer && order.paymentRequestId) await tryReleaseModulePayout("wholesale",order.paymentRequestId,userId);
   res.json({ order: serializeWholesaleOrder(result.updated) });
 });
 

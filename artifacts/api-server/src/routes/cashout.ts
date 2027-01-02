@@ -1,3 +1,4 @@
+import { moduleWalletRecoveryOutstanding } from "../lib/moduleSellerSettlement";
 import { Router } from "express";
 import crypto from "node:crypto";
 import { db, cashoutRequestsTable, promoWalletTable, walletTransactionsTable, usersTable, agentApplicationsTable } from "@workspace/db";
@@ -17,6 +18,7 @@ import {
   type BazikConfig,
 } from "../lib/bazik";
 import { getEmergencyBlock } from "../lib/emergencyControls";
+import { monCashNewWithdrawalsEnabled } from "../lib/monCashWithdrawalPolicy";
 
 const router = Router();
 
@@ -97,6 +99,11 @@ function publicMonCashPayoutStatus(status: string | null | undefined):
   return undefined;
 }
 
+async function currentMonCashStatus(requestId:number) {
+  const [row]=await db.select({status:cashoutRequestsTable.status}).from(cashoutRequestsTable).where(eq(cashoutRequestsTable.id,requestId));
+  return publicMonCashPayoutStatus(row?.status)??"unknown";
+}
+
 async function completeAutomaticMonCashCashout(
   requestId: number,
   providerReference: string,
@@ -113,16 +120,21 @@ async function completeAutomaticMonCashCashout(
     }).where(and(
       eq(cashoutRequestsTable.id, requestId),
       eq(cashoutRequestsTable.providerReference, providerReference),
+      sql`(${cashoutRequestsTable.providerTransactionId} IS NULL OR ${cashoutRequestsTable.providerTransactionId} = ${providerTransactionId ?? ""})`,
       sql`${cashoutRequestsTable.status} IN ('provider_submitting', 'provider_pending', 'provider_unknown')`,
-    )).returning({ id: cashoutRequestsTable.id });
+    )).returning({ id: cashoutRequestsTable.id,userId:cashoutRequestsTable.userId,gross:cashoutRequestsTable.grossAmountUsd });
     if (!completed) return false;
-    await tx.update(walletTransactionsTable).set({
+    if(!completed.gross || !providerTransactionId) throw new Error("Missing cashout settlement proof");
+    const [debit]=await tx.update(walletTransactionsTable).set({
       status: "completed",
     }).where(and(
       eq(walletTransactionsTable.paymentRef, providerReference),
       eq(walletTransactionsTable.type, "cashout_pending"),
       eq(walletTransactionsTable.status, "pending"),
-    ));
+      eq(walletTransactionsTable.userId,completed.userId),
+      sql`round(${walletTransactionsTable.amountUsd}::numeric*100) = ${-Math.round(completed.gross*100)}`,
+    )).returning({id:walletTransactionsTable.id});
+    if(!debit) throw new Error("Cashout debit proof missing");
     return true;
   });
 }
@@ -189,7 +201,7 @@ async function reconcileAutomaticMonCashCashout(
       request.providerReference,
       transfer.transactionId,
     );
-    return { status: "paid", completed };
+    return { status: completed?"paid":await currentMonCashStatus(request.id), completed };
   }
   if (transfer.status === "failed" || transfer.status === "cancelled") {
     const refunded = await refundAutomaticMonCashCashout(
@@ -197,7 +209,7 @@ async function reconcileAutomaticMonCashCashout(
       transfer.failureReason || `Bazik reported ${transfer.status}`,
       ["provider_submitting", "provider_pending", "provider_unknown"],
     );
-    return { status: refunded ? "refunded" : request.status, completed: false };
+    return { status: refunded ? "refunded" : await currentMonCashStatus(request.id), completed: false };
   }
   const nextStatus = transfer.status === "processing" ? "provider_pending" : "provider_unknown";
   await db.update(cashoutRequestsTable).set({
@@ -236,18 +248,21 @@ async function refundAutomaticMonCashCashout(
       grossAmountUsd: cashoutRequestsTable.grossAmountUsd,
       providerReference: cashoutRequestsTable.providerReference,
     });
-    if (!claimed || !claimed.grossAmountUsd) return false;
-    await tx.update(promoWalletTable).set({
+    if (!claimed) return false;
+    if (!claimed.providerReference || !claimed.grossAmountUsd || claimed.grossAmountUsd<=0) throw new Error("Cashout refund proof missing");
+    const [debit] = await tx.update(walletTransactionsTable).set({status:"failed"}).where(and(
+      eq(walletTransactionsTable.paymentRef,claimed.providerReference),
+      eq(walletTransactionsTable.type,"cashout_pending"),
+      eq(walletTransactionsTable.status,"pending"),
+      eq(walletTransactionsTable.userId,claimed.userId),
+      sql`round(${walletTransactionsTable.amountUsd}::numeric*100) = ${-Math.round(claimed.grossAmountUsd*100)}`,
+    )).returning({id:walletTransactionsTable.id});
+    if(!debit) throw new Error("Cashout refund debit proof missing");
+    const [wallet]=await tx.update(promoWalletTable).set({
       balanceUsd: sql`${promoWalletTable.balanceUsd} + ${claimed.grossAmountUsd}`,
       updatedAt: new Date(),
-    }).where(eq(promoWalletTable.userId, claimed.userId));
-    await tx.update(walletTransactionsTable).set({
-      status: "failed",
-    }).where(and(
-      eq(walletTransactionsTable.paymentRef, claimed.providerReference ?? ""),
-      eq(walletTransactionsTable.type, "cashout_pending"),
-      eq(walletTransactionsTable.status, "pending"),
-    ));
+    }).where(eq(promoWalletTable.userId, claimed.userId)).returning({id:promoWalletTable.id});
+    if(!wallet) throw new Error("Cashout refund wallet missing");
     await tx.insert(walletTransactionsTable).values({
       userId: claimed.userId,
       type: "refund",
@@ -285,7 +300,6 @@ export async function processAutomaticBazikTransferWebhook(
     await db.update(cashoutRequestsTable).set({
       status: "provider_unknown",
       providerStatus: transfer.status,
-      providerTransactionId: transfer.transactionId,
       providerError: "Signed Bazik webhook did not match the requested payout",
       updatedAt: new Date(),
     }).where(and(
@@ -296,12 +310,12 @@ export async function processAutomaticBazikTransferWebhook(
   }
 
   if (transfer.status === "successful") {
-    await completeAutomaticMonCashCashout(
+    const completed=await completeAutomaticMonCashCashout(
       request.id,
       transfer.referenceId,
       transfer.transactionId,
     );
-    return { handled: true, status: "paid" };
+    return { handled: true, status: completed?"paid":await currentMonCashStatus(request.id) };
   }
   if (transfer.status === "failed" || transfer.status === "cancelled") {
     // A signed callback proves origin, but this account cannot query Bazik's
@@ -383,8 +397,8 @@ async function executeAutomaticMonCashCashout(
       email: usersTable.email,
     }).from(usersTable).where(eq(usersTable.id, claimed.userId));
     if (!user) {
-      await refundAutomaticMonCashCashout(claimed.id, "Cashout user no longer exists");
-      return "refunded";
+      const refunded=await refundAutomaticMonCashCashout(claimed.id, "Cashout user no longer exists");
+      return refunded?"refunded":await currentMonCashStatus(claimed.id);
     }
     // Existing provider_ready requests predate recipient-name capture. Keep
     // their original behavior; all newly created MonCash requests store names.
@@ -426,12 +440,12 @@ async function executeAutomaticMonCashCashout(
     }
 
     if (transfer.status === "successful") {
-      await completeAutomaticMonCashCashout(
+      const completed=await completeAutomaticMonCashCashout(
         claimed.id,
         reference,
         transfer.transactionId,
       );
-      return "paid";
+      return completed?"paid":await currentMonCashStatus(claimed.id);
     }
     if (transfer.status === "failed" || transfer.status === "cancelled") {
       // HTTP 2xx plus a transaction ID means Bazik accepted responsibility
@@ -469,11 +483,11 @@ async function executeAutomaticMonCashCashout(
     return transfer.status === "processing" ? "pending" : "unknown";
   } catch (error) {
     if (bazikWithdrawalDefinitelyRejected(error)) {
-      await refundAutomaticMonCashCashout(
+      const refunded=await refundAutomaticMonCashCashout(
         claimed.id,
         `Bazik rejected payout with HTTP ${error instanceof BazikApiError ? error.status : "unknown"}`,
       );
-      return "refunded";
+      return refunded?"refunded":await currentMonCashStatus(claimed.id);
     }
     await db.update(cashoutRequestsTable).set({
       status: "provider_unknown",
@@ -605,7 +619,12 @@ router.post("/cashout/request", requireAuth, requireCardNotBlocked, async (req, 
     res.status(400).json({ error: "Minimòm retrait: $1.00 USD" });
     return;
   }
-  if (!method || !["moncash", "natcash", "agent", "agent_transfer"].includes(method)) {
+  // NatCash has no authorized payout adapter. Reject before any balance mutation.
+  if (method === "natcash") {
+    res.status(503).json({ error: "NatCash is temporarily unavailable", code: "PROVIDER_NOT_READY", provider: "natcash" });
+    return;
+  }
+  if (!method || !["moncash", "agent", "agent_transfer"].includes(method)) {
     res.status(400).json({ error: "Metòd la invalide" });
     return;
   }
@@ -613,7 +632,7 @@ router.post("/cashout/request", requireAuth, requireCardNotBlocked, async (req, 
     res.status(400).json({ error: "Idempotency-Key obligatwa pou retrè MonCash" });
     return;
   }
-  if ((method === "moncash" || method === "natcash") && (!isHaitiPhone(phone) || req.user?.country !== "Haiti")) {
+  if (method === "moncash" && (!isHaitiPhone(phone) || req.user?.country !== "Haiti")) {
     res.status(400).json({ error: "Yon nimewo telefòn Ayiti obligatwa pou metòd lokal sa a" });
     return;
   }
@@ -660,6 +679,12 @@ router.post("/cashout/request", requireAuth, requireCardNotBlocked, async (req, 
     }
   }
 
+  // Block only new withdrawals, after read-only idempotent replay and before any debit/provider call.
+  if (method === "moncash" && !monCashNewWithdrawalsEnabled()) {
+    res.status(503).json({ error: "Nouvo retrè MonCash pa disponib pou kounye a; balans ou pa debite", code: "MONCASH_WITHDRAWALS_PAUSED", provider: "moncash", beforeDebit: true });
+    return;
+  }
+
   const firstName = normalizeRecipientName(recipientFirstName);
   const lastName = normalizeRecipientName(recipientLastName);
   if (method === "moncash" && (!firstName || !lastName)) {
@@ -679,7 +704,7 @@ router.post("/cashout/request", requireAuth, requireCardNotBlocked, async (req, 
   // Server-authoritative fee calculation (never trust frontend)
   const feeUsd = roundMoney(parsed * CASHOUT_FEE_PCT);
   const netAmountUsd = roundMoney(parsed - feeUsd);
-  const methodLabel = method === "moncash" ? "MonCash" : method === "natcash" ? "NatCash" : method === "agent_transfer" ? "Ajan Otorize" : "Ajant";
+  const methodLabel = method === "moncash" ? "MonCash" : method === "agent_transfer" ? "Ajan Otorize" : "Ajant";
   let automaticMonCash: {
     cfg: BazikConfig;
     token: string;
@@ -757,6 +782,7 @@ router.post("/cashout/request", requireAuth, requireCardNotBlocked, async (req, 
         if (existing) return { kind: "existing", request: existing };
       }
 
+      if(await moduleWalletRecoveryOutstanding(tx,req.userId!)) return {kind:"recovery"};
       const [debited] = await tx.update(promoWalletTable)
         .set({ balanceUsd: sql`${promoWalletTable.balanceUsd} - ${parsed}`, updatedAt: new Date() })
         .where(and(
@@ -847,6 +873,10 @@ router.post("/cashout/request", requireAuth, requireCardNotBlocked, async (req, 
     return;
   }
 
+  if (result.kind === "recovery") {
+    res.status(409).json({error:"Seller refund recovery is pending",code:"SELLER_REFUND_RECOVERY_PENDING",beforeDebit:true});
+    return;
+  }
   if (result.kind === "insufficient") {
     res.status(400).json({ error: "The balance changed. Try again." });
     return;

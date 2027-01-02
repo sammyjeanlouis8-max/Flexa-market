@@ -56,6 +56,13 @@ function harness({ status = "cancelled", paymentStatus = "paid", paymentIntentId
     },
   };
   const modules = {
+    // These refund regressions must not initiate a new seller settlement.
+    "./moduleSellerSettlement": {
+      modulePayoutsEnabled: () => false,
+      prepareModulePayout: async () => { throw new Error("Unexpected settlement in refund path"); },
+      storeModulePayout: async () => { throw new Error("Unexpected settlement in refund path"); },
+    },
+    "./moduleSellerPayoutPolicy": {},
     "drizzle-orm": { eq, ne, inArray, and, asc: x => x, sql: () => ({}) },
     "node:crypto": require("node:crypto"),
     "@workspace/db": { db, restaurantReservationsTable: fields, restaurantOrdersTable: {}, restaurantNotificationsTable: {} },

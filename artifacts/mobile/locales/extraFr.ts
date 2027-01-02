@@ -1720,6 +1720,7 @@ export const EXTRA_FR: Record<string, string> = {
   beauty_fromPrice: "À partir de",
   beauty_seeServices: "Voir les services",
   beauty_slotUnavailable: "Ce créneau n'est plus disponible.",
+  beauty_depositUnavailable: "Acompte indisponible. Choisissez un autre moyen de paiement.",
   beauty_deposit: "Acompte",
   beauty_travelFee: "Frais de déplacement",
   beauty_salon: "Salon",

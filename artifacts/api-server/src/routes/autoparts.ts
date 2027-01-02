@@ -1,3 +1,5 @@
+import { tryReleaseModulePayout, modulePayoutsEnabled } from "../lib/moduleSellerSettlement";
+import { moduleCommissionMinor } from "../lib/moduleCommission";
 import { freeSellerLaunch, sellerSubscriptionsEnabled } from "../lib/sellerPlans";
 import { garageFields } from "../lib/autopartsGarage";
 import { autoCatalogFilter, matchesCatalogCountry, catalogCountries, selectedCatalogCountries, catalogFilter } from "../lib/catalogScope";
@@ -3103,7 +3105,7 @@ router.post("/autoparts/orders", requireAutopartsAuthAccess, requireNotRestricte
       }
     }
     if (!checkoutKey && listing.quantity < quantity) return "stock" as const;
-    const [order] = await tx.insert(autopartsOrdersTable).values(values).returning();
+    const [order] = await tx.insert(autopartsOrdersTable).values({ ...values, platformCommissionMinor: moduleCommissionMinor(totalMinor) }).returning();
     return { order, reused: false };
   });
   if (result === "stock") {
@@ -3335,6 +3337,10 @@ router.post("/autoparts/orders/:id/confirm-delivered", requireAutopartsAuthAcces
     res.status(403).json({ error: "Only the buyer can confirm receipt" });
     return;
   }
+  if (modulePayoutsEnabled() && order.status === "delivered" && order.paymentStatus === "paid") {
+    await tryReleaseModulePayout("autoparts",id,req.userId!);
+    res.json({order:shapeAutopartsOrder(order)}); return;
+  }
   const ready = order.fulfillmentMode === "carrier"
     ? order.status === "shipped" && order.trackingNumber && order.carrier
     : order.fulfillmentMode === "pickup"
@@ -3363,6 +3369,7 @@ router.post("/autoparts/orders/:id/confirm-delivered", requireAutopartsAuthAcces
     entityId: id,
   });
 
+  await tryReleaseModulePayout("autoparts",id,req.userId!);
   res.json({ order: shapeAutopartsOrder(updated!) });
 });
 
@@ -3545,6 +3552,7 @@ router.post("/autoparts/part-offers/:id/accept", requireAutopartsAuthAccess, req
       quantity,
       unitPriceMinor: offer.priceMinor,
       totalMinor: offer.priceMinor * quantity,
+      platformCommissionMinor: moduleCommissionMinor(offer.priceMinor * quantity),
       currency,
       paymentStatus: "unpaid",
       status: "awaiting_payment",

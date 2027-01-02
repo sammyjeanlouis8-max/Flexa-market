@@ -6,21 +6,29 @@ import {
 } from "../lib/beautyPaymentPolicy";
 
 describe("calculateBeautyPayment", () => {
-  it("full payment takes 6% Flexa fee", () => {
+  it("full payment takes 10% Flexa fee", () => {
     // DOP 1500.00 = 150000 minor
     const q = calculateBeautyPayment(150000, "full");
     expect(q.onlinePaymentMinor).toBe(150000);
-    expect(q.flexaFeeMinor).toBe(9000); // 6%
-    expect(q.providerOnlineAmountMinor).toBe(141000);
+    expect(q.flexaFeeMinor).toBe(15000); // 10%
+    expect(q.providerOnlineAmountMinor).toBe(135000);
     expect(q.balanceAtLocationMinor).toBe(0);
   });
 
-  it("deposit is 20% with 30% Flexa fee on deposit", () => {
+  it("deposit is 20% with 10% of service price as Flexa fee", () => {
     const q = calculateBeautyPayment(150000, "deposit");
     expect(q.onlinePaymentMinor).toBe(30000); // 20%
-    expect(q.flexaFeeMinor).toBe(9000); // 30% of 30000
-    expect(q.providerOnlineAmountMinor).toBe(21000);
+    expect(q.flexaFeeMinor).toBe(15000); // 10% of service price
+    expect(q.providerOnlineAmountMinor).toBe(15000);
     expect(q.balanceAtLocationMinor).toBe(120000);
+  });
+
+  it("uses the same fee with a configured deposit, rejecting insufficient deposits", () => {
+    const q = calculateBeautyPayment(10000, "deposit", undefined, 3500);
+    expect(q.flexaFeeMinor).toBe(1000);
+    expect(q.providerOnlineAmountMinor).toBe(2500);
+    expect(q.balanceAtLocationMinor).toBe(6500);
+    expect(() => calculateBeautyPayment(10000, "deposit", undefined, 999)).toThrow("DEPOSIT_BELOW_COMMISSION");
   });
 
   it("pay at location has no online commission", () => {
@@ -40,6 +48,7 @@ describe("calculateBeautyPayment", () => {
       ...BEAUTY_PAYMENT_POLICY,
       depositBasisPoints: 1000,
       depositCommissionBasisPoints: 2000,
+      fullPaymentCommissionBasisPoints: 200,
     });
     expect(q.onlinePaymentMinor).toBe(1000);
     expect(q.flexaFeeMinor).toBe(200);

@@ -1,4 +1,5 @@
 import { Router, type IRouter } from "express";
+import { monCashNewWithdrawalsEnabled } from "../lib/monCashWithdrawalPolicy";
 import { db, notificationsTable, promoWalletTable, usersTable, walletTransactionsTable } from "@workspace/db";
 import { requireAuth, requireSuperAdmin } from "../middlewares/auth";
 import { logger } from "../lib/logger";
@@ -86,7 +87,7 @@ function secureHostedCheckoutUrl(rawUrl: string): string {
 router.get("/wallet/haiti/providers", requireAuth, async (_req, res): Promise<void> => {
   const [moncash, natcash] = await Promise.all([getMonCashRuntimeConfig(), getNatCashRuntimeConfig()]);
   res.json({
-    moncash: { enabled: moncash.enabled, ready: monCashReady(moncash), mode: moncash.mode },
+    moncash: { enabled: moncash.enabled, ready: monCashReady(moncash), mode: moncash.mode, newWithdrawalsEnabled: monCashNewWithdrawalsEnabled() },
     natcash: {
       enabled: natcash.enabled,
       ready: natCashReady(natcash),

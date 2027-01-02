@@ -6451,6 +6451,48 @@ ALTER TABLE music_tracks
   ADD COLUMN IF NOT EXISTS artist_agreement_id INTEGER REFERENCES music_artist_agreements(id) ON DELETE SET NULL`,
   });
 
+  migrations.push({ name: "module.seller_settlements.v1", sql: `
+ALTER TABLE restaurant_reservations ADD COLUMN IF NOT EXISTS commission_base_minor INTEGER;
+ALTER TABLE restaurant_reservations ADD COLUMN IF NOT EXISTS platform_commission_minor INTEGER;
+
+CREATE TABLE IF NOT EXISTS module_seller_settlements (
+  module TEXT NOT NULL CHECK (module IN ('wholesale','restaurant','restaurant_reservation','beauty','services','autoparts')),
+  order_id INTEGER NOT NULL CHECK (order_id>0),
+  buyer_id INTEGER NOT NULL REFERENCES users(id),
+  seller_id INTEGER NOT NULL REFERENCES users(id),
+  country TEXT NOT NULL,
+  route TEXT NOT NULL CHECK (route IN ('fm_wallet','stripe_connect')),
+  currency TEXT NOT NULL CHECK (currency ~ '^[A-Z]{3}$'),
+  gross_minor INTEGER NOT NULL CHECK (gross_minor>0),
+  commission_minor INTEGER NOT NULL CHECK (commission_minor>=0),
+  seller_minor INTEGER NOT NULL CHECK (seller_minor>=0),
+  source TEXT NOT NULL CHECK (source IN ('stripe','fm_card')),
+  payment_ref TEXT NOT NULL UNIQUE,
+  status TEXT NOT NULL DEFAULT 'held' CHECK (status IN ('held','paid','review','cancelled')),
+  stripe_destination TEXT,
+  stripe_transfer_id TEXT UNIQUE,
+  buyer_accepted_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (module,order_id),
+  CHECK (buyer_id<>seller_id),
+  CHECK (commission_minor+seller_minor=gross_minor),
+  CHECK (source<>'fm_card' OR (module='wholesale' AND route='fm_wallet'))
+);
+CREATE INDEX IF NOT EXISTS module_seller_settlements_held_idx ON module_seller_settlements(status,created_at);
+` });
+  migrations.push({ name: "module.seller_recovery.v1", sql: `
+ALTER TABLE module_seller_settlements DROP CONSTRAINT IF EXISTS module_seller_settlements_currency_check;
+ALTER TABLE module_seller_settlements ADD CONSTRAINT module_seller_settlements_currency_check
+ CHECK (currency ~ '^[A-Z]{3}$' AND (source<>'fm_card' OR currency='USD'));
+ALTER TABLE module_seller_settlements ADD COLUMN IF NOT EXISTS settlement_gross_minor INTEGER;
+ALTER TABLE module_seller_settlements ADD COLUMN IF NOT EXISTS settlement_seller_minor INTEGER;
+ALTER TABLE module_seller_settlements ADD COLUMN IF NOT EXISTS stripe_charge_id TEXT;
+ALTER TABLE module_seller_settlements ADD COLUMN IF NOT EXISTS recovery_pending INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE module_seller_settlements ADD COLUMN IF NOT EXISTS recovered_minor INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE module_seller_settlements ADD COLUMN IF NOT EXISTS recovery_target_minor INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX IF NOT EXISTS module_seller_recovery_pending_idx ON module_seller_settlements(updated_at) WHERE recovery_pending=1;
+` });
   migrations.push({ name: "delivery.force_reviews.v1", sql: forceReviewSchema });
   migrations.push({ name: "support.staff_alert_budget.v1", sql: supportAlertBudgetSchema });
 
@@ -8173,6 +8215,19 @@ ALTER TABLE music_tracks
   } catch (err: any) {
     failed += 1;
     logger.warn({ err: err?.message }, "Migration: quote_money_safety failed (non-fatal)");
+  }
+
+  try {
+    await db.execute(sql.raw(`
+      ALTER TABLE autoparts_orders ADD COLUMN IF NOT EXISTS platform_commission_minor INTEGER;
+      ALTER TABLE services_bookings ADD COLUMN IF NOT EXISTS platform_commission_minor INTEGER;
+      ALTER TABLE wholesale_payment_requests ADD COLUMN IF NOT EXISTS platform_commission_minor INTEGER;
+    `));
+    applied += 1;
+    logger.info("Migration: module commission snapshots");
+  } catch (err: any) {
+    failed += 1;
+    logger.warn({ err: err?.message }, "Migration: module commission snapshots failed");
   }
 
   logger.info({ applied, failed }, "Startup migrations complete");

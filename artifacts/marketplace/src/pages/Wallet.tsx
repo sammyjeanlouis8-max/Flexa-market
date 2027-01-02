@@ -241,7 +241,8 @@ function LazyVirtualCard(props: ComponentProps<typeof VirtualCard>) {
 type Step = "home" | "choice" | "topup" | "moncash" | "natcash" | "moncash_confirm" | "moncash_submit" | "moncash_done" | "send" | "send_confirm" | "card" | "cashout" | "cashout_phone_verify" | "cashout_done" | "crypto" | "cashout_agent_select" | "cashout_agent_pay" | "cashout_agent_proof" | "cashout_agent_done" | "redeem_card" | "my_card";
 
 export default function WalletPage() {
-  const { user } = useAuth();
+  const { user, isLoading: authLoading } = useAuth();
+  const userId = user?.id;
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const { t } = useTranslation();
@@ -314,7 +315,7 @@ export default function WalletPage() {
 
   // Cashout state
   const [cashoutAmount, setCashoutAmount] = useState("");
-  const [cashoutMethod, setCashoutMethod] = useState<"moncash" | "natcash" | "agent" | "agent_transfer">("moncash");
+  const [cashoutMethod, setCashoutMethod] = useState<"moncash" | "agent" | "agent_transfer">("agent");
   const [cashoutRetraitOnly, setCashoutRetraitOnly] = useState(false);
   const [cashoutPhone, setCashoutPhone] = useState(user?.phone ?? "");
   const [cashoutRecipientFirstName, setCashoutRecipientFirstName] = useState("");
@@ -365,6 +366,11 @@ export default function WalletPage() {
     queryFn: () => apiGet("/wallet/haiti/providers"),
     enabled: !!isHaiti,
   });
+
+  const canStartMonCashWithdrawal = isHaiti && haitiProviders?.moncash?.newWithdrawalsEnabled === true;
+  useEffect(() => {
+    if (step === "cashout" && cashoutMethod === "moncash" && !canStartMonCashWithdrawal) setCashoutMethod("agent");
+  }, [step, cashoutMethod, canStartMonCashWithdrawal]);
 
   const { data: monCashReconciliation } = useQuery({
     queryKey: ["/wallet/haiti/reconcile"],
@@ -681,7 +687,7 @@ export default function WalletPage() {
       const data = await apiPost("/cashout/request", {
         amountUsd: parseFloat(cashoutAmount),
         method: cashoutMethod,
-        phone: (cashoutMethod === "moncash" || cashoutMethod === "natcash") ? cashoutPhone.trim() : undefined,
+        phone: cashoutMethod === "moncash" ? cashoutPhone.trim() : undefined,
         recipientFirstName: cashoutMethod === "moncash" ? cashoutRecipientFirstName.trim() : undefined,
         recipientLastName: cashoutMethod === "moncash" ? cashoutRecipientLastName.trim() : undefined,
         agentLocation: cashoutMethod === "agent" ? cashoutAgentLoc.trim() : undefined,
@@ -873,9 +879,6 @@ export default function WalletPage() {
     }
   }
 
-  // ── Auth guard ─────────────────────────────────────────────────────────────
-  if (!user) { Promise.resolve().then(() => setLocation("/auth/login")); return null; }
-
   // ── Account lookup (debounced) ────────────────────────────────────────────
   function handleAccountInput(val: string) {
     const upper = val.toUpperCase();
@@ -904,23 +907,26 @@ export default function WalletPage() {
   const finalHtg = customHtg ? parseFloat(customHtg) : selectedHtg;
 
   useEffect(() => {
-    if ((step === "moncash" || step === "natcash") && finalHtg >= 100) {
+    if (userId && (step === "moncash" || step === "natcash") && finalHtg >= 100) {
       if (debouncedQuote.current) clearTimeout(debouncedQuote.current);
       debouncedQuote.current = setTimeout(() => {
         getQuote({ direction: "topup", provider: step, amountHtg: finalHtg });
       }, 400);
+      return () => {
+        if (debouncedQuote.current) clearTimeout(debouncedQuote.current);
+      };
     }
-  }, [step, finalHtg, getQuote]);
+  }, [userId, step, finalHtg, getQuote]);
 
   const previewUsd = quoteData ? quoteData.amountUsd : (balance ? parseFloat((finalHtg / (parseFloat(String(balance.rateHtgToUsd)) || 1)).toFixed(2)) : 0);
   const previewBonus = quoteData ? quoteData.bonusUsd : (balance ? parseFloat((previewUsd * (parseFloat(String(balance.bonusPct)) || 0) / 100).toFixed(2)) : 0);
   const previewTotal = quoteData ? quoteData.netAmountUsd || quoteData.creditAmountUsd || (previewUsd + previewBonus) : parseFloat((previewUsd + previewBonus).toFixed(2));
 
   const cashoutAmt = parseFloat(cashoutAmount) || 0;
-  const isMoncashOrNatcash = cashoutMethod === "moncash" || cashoutMethod === "natcash";
+  const isMoncashOrNatcash = cashoutMethod === "moncash";
 
   useEffect(() => {
-    if (step !== "cashout" || !isMoncashOrNatcash || cashoutAmt < 1) return;
+    if (!userId || step !== "cashout" || !isMoncashOrNatcash || cashoutAmt < 1) return;
 
     if (debouncedQuote.current) clearTimeout(debouncedQuote.current);
     debouncedQuote.current = setTimeout(() => {
@@ -930,8 +936,15 @@ export default function WalletPage() {
     return () => {
       if (debouncedQuote.current) clearTimeout(debouncedQuote.current);
     };
-  }, [step, cashoutAmt, cashoutMethod, getQuote, isMoncashOrNatcash]);
+  }, [userId, step, cashoutAmt, cashoutMethod, getQuote, isMoncashOrNatcash]);
 
+
+  // Restore the session before deciding that the visitor is a guest. Keep
+  // this after every hook so an authenticated render never changes hook order.
+  useEffect(() => {
+    if (!authLoading && !user) setLocation("/auth/login");
+  }, [authLoading, user, setLocation]);
+  if (!user) return authLoading ? <PageSkeleton /> : null;
 
   const finalCardUsd = customCardUsd ? parseFloat(customCardUsd) : cardAmountUsd;
   const sendAmt = parseFloat(sendAmount) || 0;
@@ -1831,6 +1844,7 @@ export default function WalletPage() {
     const canSubmit = cashoutAmt >= 1 &&
       cashoutAmt <= availableUsd &&
       (cashoutMethod !== "moncash" || (
+        canStartMonCashWithdrawal &&
         cashoutRecipientFirstName.trim().length > 0 &&
         cashoutRecipientLastName.trim().length > 0
       )) &&
@@ -1914,13 +1928,12 @@ export default function WalletPage() {
           <div className="grid grid-cols-2 gap-2">
             {(cashoutRetraitOnly
               ? (["agent_transfer"] as const)
-              : isHaiti
-                ? (["moncash", "natcash", "agent", "agent_transfer"] as const)
+              : canStartMonCashWithdrawal
+                ? (["moncash", "agent", "agent_transfer"] as const)
                 : (["agent", "agent_transfer"] as const)
             ).map(m => {
               const cfg = {
                 moncash:       { icon: <Phone className="h-5 w-5 text-red-500" />,     label: "MonCash",          sub: t("wallet.viaApi") },
-                natcash:       { icon: <Phone className="h-5 w-5 text-blue-500" />,    label: "NatCash",          sub: t("wallet.viaApi") },
                 agent:         { icon: <MapPin className="h-5 w-5 text-orange-500" />, label: t("wallet.agentPickup"), sub: t("wallet.secretCode") },
                 agent_transfer: { icon: <Users className="h-5 w-5 text-green-500" />,  label: t("wallet.authorizedAgent"), sub: t("wallet.rapid") },
               }[m];
@@ -1948,7 +1961,7 @@ export default function WalletPage() {
           <div className="space-y-2">
             <label className="text-sm font-semibold flex items-center gap-1.5">
               <Phone className="h-3.5 w-3.5 text-muted-foreground" />
-              {cashoutMethod === "moncash" ? t("wallet.moncashRecipientPhone") : t("wallet.yourNatcashNumber")}
+              {t("wallet.moncashRecipientPhone")}
             </label>
             <Input
               type="tel"
@@ -1958,7 +1971,7 @@ export default function WalletPage() {
               autoComplete="tel"
               style={{ fontSize: 16 }}
             />
-            <p className="text-xs text-muted-foreground">{cashoutMethod === "moncash" ? t("wallet.moncashRecipientPhoneHint") : t("wallet.cashoutPhoneHint")}</p>
+            <p className="text-xs text-muted-foreground">{t("wallet.moncashRecipientPhoneHint")}</p>
           </div>
         )}
         {cashoutMethod === "moncash" && (
@@ -2361,7 +2374,7 @@ export default function WalletPage() {
           </div>
           <div className="text-right">
             <p className="text-xs text-muted-foreground mb-0.5">{t("wallet.methodLabel")}</p>
-            <p className="text-sm font-bold">{cashoutMethod === "moncash" ? "MonCash" : cashoutMethod === "natcash" ? "NatCash" : "Agent"}</p>
+            <p className="text-sm font-bold">{cashoutMethod === "moncash" ? "MonCash" : "Agent"}</p>
           </div>
         </div>
 
@@ -2661,7 +2674,7 @@ export default function WalletPage() {
       agent: t("wallet.methodAgent", { defaultValue: "Agent" }),
       crypto: t("wallet.methodCrypto", { defaultValue: "Crypto" }),
       transfer: t("wallet.methodTransfer", { defaultValue: "Transfer" }),
-    });
+    }, canStartMonCashWithdrawal);
 
     return (
       <div
@@ -2732,7 +2745,7 @@ export default function WalletPage() {
             type="button"
             onClick={() => {
               setCashoutRetraitOnly(false);
-              setCashoutMethod(isHaiti ? "moncash" : "agent");
+              setCashoutMethod(canStartMonCashWithdrawal ? "moncash" : "agent");
               navigateTo("cashout");
             }}
             className="group relative flex min-h-[152px] sm:min-h-[164px] flex-col rounded-2xl text-left overflow-hidden shadow-[0_6px_20px_rgba(249,115,22,0.18)] transition-[transform,filter] active:scale-[0.98] hover:brightness-[1.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500/60 focus-visible:ring-offset-2"

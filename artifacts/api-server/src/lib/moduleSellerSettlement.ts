@@ -256,11 +256,12 @@ export async function sweepModuleSellerPayouts() {
       ) ORDER BY s.updated_at LIMIT 30
     `) as unknown as {rows:Array<{module:ModulePayoutModule;order_id:number}>}).rows;
     for (const candidate of candidates) await tryReleaseModulePayout(candidate.module,candidate.order_id);
-    const pending=(await db.execute(sql`SELECT payment_ref FROM module_seller_settlements
-      WHERE recovery_pending=1 AND status IN ('paid','held') AND source='stripe'
-      ORDER BY updated_at LIMIT 20`) as unknown as {rows:Array<{payment_ref:string}>}).rows;
+    const pending=(await db.execute(sql`SELECT payment_ref,source FROM module_seller_settlements
+      WHERE recovery_pending=1 AND status IN ('paid','held')
+      ORDER BY updated_at LIMIT 20`) as unknown as {rows:Array<{payment_ref:string;source:string}>}).rows;
     for (const row of pending) {
-      try { await recoverModuleRefund(row.payment_ref,await getStripeClient()); }
+      try { if(row.source==="fm_card") await recoverWholesaleFmCardRefund(row.payment_ref);
+        else await recoverModuleRefund(row.payment_ref,await getStripeClient()); }
       catch (err) {
         logger.warn({error:err instanceof Error?err.message.slice(0,120):"unknown"},"Module refund recovery deferred");
         await db.execute(sql`UPDATE module_seller_settlements SET updated_at=now() WHERE payment_ref=${row.payment_ref}`);
@@ -307,6 +308,7 @@ export async function recoverModuleRefund(ref:string,stripe:Stripe) {
     if(target<row.recovered_minor) throw new Error("Refund recovery cannot go backwards");
     // Persist the unresolved amount even if funds are unavailable.
     await tx.execute(sql`UPDATE module_seller_settlements SET recovery_target_minor=${target},updated_at=now() WHERE payment_ref=${ref}`);
+    if(row.route==="fm_wallet") await lockModuleWalletRecovery(tx,row.seller_id);
     const amount=target-row.recovered_minor;
     if(amount>0){
       const key=`module-recovery-${row.module}-${row.order_id}-${target}`;
@@ -354,5 +356,91 @@ export async function recoverModuleRefund(ref:string,stripe:Stripe) {
       }
     }
     await tx.execute(sql`UPDATE module_seller_settlements SET recovered_minor=${target},recovery_pending=0,updated_at=now() WHERE payment_ref=${ref}`);
+  });
+}
+
+/** Serialize seller withdrawals and wallet recoveries on the same beneficiary. */
+export async function lockModuleWalletRecovery(tx:Tx,userId:number) {
+  await tx.execute(sql`SELECT pg_advisory_xact_lock(956,${userId}::int)`);
+}
+export async function moduleWalletRecoveryOutstanding(tx:Tx,userId:number) {
+  if(!modulePayoutsEnabled()) return false;
+  await lockModuleWalletRecovery(tx,userId);
+  return !!one(await tx.execute(sql`SELECT 1 FROM module_seller_settlements
+    WHERE seller_id=${userId} AND route='fm_wallet' AND status='paid' AND recovery_pending=1 LIMIT 1`));
+}
+function quoteFromClaim(row:Claim):ModulePayoutQuote {
+  return {module:row.module,orderId:row.order_id,buyerId:row.buyer_id,sellerId:row.seller_id,country:row.country,
+    route:row.route,currency:row.currency,grossMinor:row.gross_minor,commissionMinor:row.commission_minor,sellerMinor:row.seller_minor};
+}
+async function recoverFmSellerInTx(tx:Tx,row:Claim) {
+  const q=quoteFromClaim(row);
+  const refundRef=`${row.payment_ref}:refund`;
+  const proof=one<{user_id:number;type:string;status:string;amount_usd:number}>(await tx.execute(sql`SELECT user_id,type,status,amount_usd FROM wallet_transactions WHERE payment_ref=${refundRef}`));
+  if(!proof || proof.user_id!==row.buyer_id || proof.type!=="wholesale_fm_card_refund" || proof.status!=="completed" ||
+      Math.round(proof.amount_usd*100)!==row.gross_minor) throw new Error("FM Card buyer refund not verified");
+  if(row.settlement_seller_minor!==q.sellerMinor || row.recovery_target_minor!==q.sellerMinor) throw new Error("FM Card seller recovery mismatch");
+  const credit=one<{user_id:number;type:string;status:string;amount_usd:number}>(await tx.execute(sql`SELECT user_id,type,status,amount_usd FROM wallet_transactions WHERE payment_ref=${modulePayoutReference(q)}`));
+  if(q.sellerMinor>0 && (!credit || credit.user_id!==row.seller_id || credit.type!=="sale_earnings" || credit.status!=="completed" ||
+      Math.round(credit.amount_usd*100)!==q.sellerMinor)) throw new Error("FM Card seller credit not verified");
+  const remaining=q.sellerMinor-row.recovered_minor;
+  if(remaining<0) throw new Error("Invalid FM Card recovery total");
+  let recovered=row.recovered_minor;
+  if(remaining>0){
+    const wallet=one<{balance_usd:number}>(await tx.execute(sql`SELECT balance_usd FROM promo_wallets WHERE user_id=${row.seller_id} FOR UPDATE`));
+    const amount=Math.min(remaining,Math.max(0,Math.round(Number(wallet?.balance_usd??0)*100)));
+    if(amount>0){
+      recovered+=amount;
+      await tx.execute(sql`UPDATE promo_wallets SET balance_usd=(round(balance_usd::numeric*100)-${amount})/100,updated_at=now() WHERE user_id=${row.seller_id}`);
+      await tx.execute(sql`INSERT INTO wallet_transactions(user_id,type,amount_usd,payment_ref,status,note)
+        VALUES(${row.seller_id},'module_refund_recovery',${-amount/100},${`module-recovery-wholesale-${row.order_id}-${recovered}`},'completed','Verified FM Card buyer refund recovery')`);
+    }
+  }
+  await tx.execute(sql`UPDATE module_seller_settlements SET recovered_minor=${recovered},recovery_pending=${recovered===q.sellerMinor?0:1},updated_at=now()
+    WHERE module='wholesale' AND order_id=${row.order_id}`);
+}
+
+/** Invoked only within the existing staff-authorized full refund transition.
+ * New FM Card claims only. Historical untracked FM Card payments require review. */
+export async function refundWholesaleFmCardInTx(tx:Tx,requestId:number,orderId:number,expectedStatus:string) {
+  if(!modulePayoutsEnabled()) return false;
+  const row=one<Claim>(await tx.execute(sql`SELECT * FROM module_seller_settlements WHERE module='wholesale' AND order_id=${requestId} FOR UPDATE`));
+  const payment=one<{buyer_id:number;seller_id:number;public_ref:string;amount_minor:number;currency:string;status:string;payment_method_used:string;refund_id:string|null;order_status:string}>(await tx.execute(sql`
+    SELECT p.buyer_id,p.seller_id,p.public_ref,p.amount_minor,p.currency,p.status,p.payment_method_used,p.refund_id,o.status order_status
+    FROM wholesale_payment_requests p JOIN wholesale_orders o ON o.id=p.order_id AND o.payment_request_id=p.id
+    WHERE p.id=${requestId} AND o.id=${orderId} FOR UPDATE OF p,o`));
+  if(!payment || payment.order_status!==expectedStatus) throw new Error("Refund order changed");
+  if(payment.payment_method_used!=="fm_card") return false;
+  if(!row || row.source!=="fm_card" || !["held","paid"].includes(row.status) ||
+      payment.status!=="paid" || payment.refund_id || payment.public_ref!==row.payment_ref ||
+      payment.buyer_id!==row.buyer_id || payment.seller_id!==row.seller_id || payment.amount_minor!==row.gross_minor ||
+      payment.currency!=="USD") throw new Error("Unverified FM Card refund; manual reconciliation required");
+  await lockModuleWalletRecovery(tx,row.seller_id);
+  const q=quoteFromClaim(row);
+  const debits=(await tx.execute(sql`SELECT payment_ref,user_id,type,status,amount_usd FROM wallet_transactions WHERE payment_ref=${row.payment_ref}`) as unknown as {rows:Parameters<typeof verifyWholesaleWalletProof>[2]}).rows;
+  verifyWholesaleWalletProof(q,row.payment_ref,debits);
+  const refundRef=`${row.payment_ref}:refund`;
+  await tx.execute(sql`INSERT INTO wallet_transactions(user_id,type,amount_usd,payment_ref,status,note)
+    VALUES(${row.buyer_id},'wholesale_fm_card_refund',${row.gross_minor/100},${refundRef},'completed','Verified wholesale FM Card full refund')`);
+  await tx.execute(sql`INSERT INTO promo_wallets(user_id,balance_usd) VALUES(${row.buyer_id},${row.gross_minor/100})
+    ON CONFLICT(user_id) DO UPDATE SET balance_usd=promo_wallets.balance_usd+excluded.balance_usd,updated_at=now()`);
+  await tx.execute(sql`UPDATE wholesale_payment_requests SET status='refunded',refund_id=${refundRef},refunded_at=now(),updated_at=now()
+    WHERE id=${requestId}`);
+  if(row.status==="paid") {
+    await tx.execute(sql`UPDATE module_seller_settlements SET recovery_target_minor=${q.sellerMinor},recovery_pending=1,updated_at=now()
+      WHERE module='wholesale' AND order_id=${requestId}`);
+    await recoverFmSellerInTx(tx,{...row,recovery_target_minor:q.sellerMinor});
+  } else {
+    await tx.execute(sql`UPDATE module_seller_settlements SET status='cancelled',updated_at=now() WHERE module='wholesale' AND order_id=${requestId}`);
+  }
+  return true;
+}
+export async function recoverWholesaleFmCardRefund(ref:string) {
+  if(!modulePayoutsEnabled() || process.env.MODULE_SELLER_RELEASE_ENABLED!=="true") return;
+  await db.transaction(async tx=>{
+    const row=one<Claim>(await tx.execute(sql`SELECT * FROM module_seller_settlements WHERE payment_ref=${ref} FOR UPDATE`));
+    if(!row || row.module!=="wholesale" || row.source!=="fm_card" || row.status!=="paid" || row.recovery_pending!==1) return;
+    await lockModuleWalletRecovery(tx,row.seller_id);
+    await recoverFmSellerInTx(tx,row);
   });
 }

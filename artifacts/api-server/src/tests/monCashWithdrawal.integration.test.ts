@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import express from "express";
 import { once } from "node:events";
-import { randomUUID } from "node:crypto";
+import { randomUUID, randomInt } from "node:crypto";
 import { pool } from "@workspace/db";
 import { generateToken } from "../lib/auth";
 import { androidDigitalPurchaseGuard } from "../middlewares/androidDigitalPurchaseGuard";
@@ -49,6 +49,7 @@ describe("MonCash web withdrawal through the real database and a fake provider",
   afterAll(async () => {
     if (server) server.close();
     if (users.length) {
+      await pool.query("DELETE FROM module_seller_settlements WHERE seller_id = ANY($1::int[])",[users]);
       await pool.query("DELETE FROM cashout_requests WHERE user_id = ANY($1::int[])", [users]);
       await pool.query("DELETE FROM wallet_transactions WHERE user_id = ANY($1::int[])", [users]);
       await pool.query("DELETE FROM promo_wallets WHERE user_id = ANY($1::int[])", [users]);
@@ -157,4 +158,54 @@ describe("MonCash web withdrawal through the real database and a fake provider",
     expect(final.ledger).toEqual([{type:"cashout_pending",status:"completed",amount_usd:-20}]);
     expect(provider.withdraw).toHaveBeenCalledOnce();
   });
+  it("holds failed callbacks until independent provider verification, then restores the exact debit once", async () => {
+    const id=await seed();
+    const admin=await seed();
+    await pool.query("UPDATE users SET role='superadmin' WHERE id=$1",[admin]);
+    provider.withdraw.mockImplementation(async input=>({transactionId:"qa-verified-"+randomUUID(),status:"processing",provider:"moncash",currency:"HTG",wallet:input.wallet,referenceId:input.referenceId,amountHtg:input.amountHtg}));
+    const key=randomUUID();
+    expect((await withdraw(id,key)).body.payoutStatus).toBe("pending");
+    const request=(await state(id)).requests[0];
+    const event={transactionId:request.provider_transaction_id,referenceId:request.provider_reference,status:"failed",provider:"moncash",amount:2548,currency:"HTG",wallet:"37000000"};
+    expect(await processAutomaticBazikTransferWebhook(event)).toEqual({handled:true,status:"unknown"});
+    expect((await state(id)).balance).toBe(70);
+    const reconcile=async()=>fetch(base+"/api/cashout/admin/moncash/"+request.id+"/reconcile",{method:"POST",headers:{Authorization:"Bearer "+generateToken(admin)}});
+    provider.retrieve.mockResolvedValue({...event,amountHtg:2548});
+    const r=await reconcile();
+    expect(r.status).toBe(200);
+    expect((await r.json()).status).toBe("refunded");
+    expect((await reconcile()).status).toBe(409);
+    const final=await state(id);
+    expect(final.balance).toBe(90);
+    expect(final.ledger).toEqual([{type:"cashout_pending",status:"failed",amount_usd:-20},{type:"refund",status:"completed",amount_usd:20}]);
+    expect((await withdraw(id,key)).body.payoutStatus).toBe("refunded");
+    expect(provider.withdraw).toHaveBeenCalledOnce();
+  });
+  it("does not restore money based on a mismatched provider record",async()=>{
+    const id=await seed(), admin=await seed();
+    await pool.query("UPDATE users SET role='superadmin' WHERE id=$1",[admin]);
+    provider.withdraw.mockImplementation(async input=>({transactionId:"qa-mismatch-"+randomUUID(),status:"processing",provider:"moncash",currency:"HTG",wallet:input.wallet,referenceId:input.referenceId,amountHtg:input.amountHtg}));
+    await withdraw(id,randomUUID());
+    const request=(await state(id)).requests[0];
+    provider.retrieve.mockResolvedValue({transactionId:request.provider_transaction_id,referenceId:request.provider_reference,status:"failed",provider:"moncash",currency:"HTG",wallet:"37111111",amountHtg:2548});
+    const r=await fetch(base+"/api/cashout/admin/moncash/"+request.id+"/reconcile",{method:"POST",headers:{Authorization:"Bearer "+generateToken(admin)}});
+    expect(r.status).toBe(200);
+    expect((await r.json()).status).toBe("provider_unknown");
+    expect((await state(id)).balance).toBe(70);
+    expect((await state(id)).ledger).toEqual([{type:"cashout_pending",status:"pending",amount_usd:-20}]);
+  });
+  it("blocks withdrawal while a seller refund recovery remains pending",async()=>{
+    const seller=await seed(),buyer=await seed();
+    vi.stubEnv("MODULE_SELLER_PAYOUTS_ENABLED","true");
+    try {
+      await pool.query("INSERT INTO module_seller_settlements(module,order_id,buyer_id,seller_id,country,route,currency,gross_minor,commission_minor,seller_minor,source,payment_ref,status,settlement_gross_minor,settlement_seller_minor,recovery_pending,recovery_target_minor,recovered_minor) VALUES ('wholesale',$1,$2,$3,'haiti','fm_wallet','USD',10000,1000,9000,'fm_card',$4,'paid',10000,9000,1,9000,2000)",[randomInt(1000000000,2000000000),buyer,seller,"WPR-"+randomUUID()]);
+      const result=await withdraw(seller,randomUUID());
+      expect(result.status).toBe(409);
+      expect(result.body.code).toBe("SELLER_REFUND_RECOVERY_PENDING");
+      expect(await state(seller)).toEqual({balance:90,requests:[],ledger:[]});
+      expect(provider.withdraw).not.toHaveBeenCalled();
+    }finally{vi.unstubAllEnvs();}
+  });
 });
+
+

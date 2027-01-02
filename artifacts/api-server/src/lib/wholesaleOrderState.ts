@@ -1,3 +1,4 @@
+import { refundWholesaleFmCardInTx } from "./moduleSellerSettlement";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import {
   db, deliveriesTable, notificationsTable, wholesaleDisputesTable,
@@ -34,10 +35,12 @@ export async function transitionWholesaleOrder(
           isNull(payment.termsAcceptedAt), isNull(payment.stripePaymentIntentId))).for("update");
       if (!pending) return null;
     }
+    const refunded = patch.status==="refunded" && order.paymentRequestId
+      ? await refundWholesaleFmCardInTx(tx,order.paymentRequestId,order.id,order.status) : false;
     const [updated] = await tx.update(wholesaleOrdersTable).set({ ...patch, updatedAt: new Date() })
       .where(and(eq(wholesaleOrdersTable.id, order.id), eq(wholesaleOrdersTable.status, order.status)))
       .returning();
-    if (!updated) return null;
+    if (!updated) { if(refunded) throw new Error("FM Card order transition changed"); return null; }
     if (cancelPayment) {
       await tx.update(wholesalePaymentRequestsTable).set({ status: "cancelled", updatedAt: new Date() })
         .where(eq(wholesalePaymentRequestsTable.id, cancelPayment));

@@ -2,11 +2,11 @@ import { expect,it,vi } from "vitest";
 import { randomInt,randomUUID } from "node:crypto";
 import { db,pool } from "@workspace/db";
 import Stripe from "stripe";
-import { authorizeModulePayout, prepareModulePayout,settleVerifiedModulePayout,storeModulePayout,queueModuleRefund,recoverModuleRefund } from "../lib/moduleSellerSettlement";
+import { authorizeModulePayout, prepareModulePayout,settleVerifiedModulePayout,storeModulePayout,queueModuleRefund,recoverModuleRefund,refundWholesaleFmCardInTx,recoverWholesaleFmCardRefund,moduleWalletRecoveryOutstanding } from "../lib/moduleSellerSettlement";
 import { modulePayoutReference } from "../lib/moduleSellerPayoutPolicy";
 import { sql } from "drizzle-orm";
 
-it("holds Angro FM Card seller funds until authorized buyer delivery; credits exactly 90% once in PostgreSQL", async () => {
+it.each([false,true])("Angro FM Card refund (seller released=%s) restores buyer funds once and recovers seller funds without a negative wallet", async (released) => {
   const url=new URL(process.env.DATABASE_URL??"");
   if(url.hostname!=="127.0.0.1"||url.pathname!=="/flexa_qa") throw new Error("Disposable DB required");
   const users:number[]=[];
@@ -42,6 +42,18 @@ it("holds Angro FM Card seller funds until authorized buyer delivery; credits ex
     expect(await balance()).toBe(0);
     await expect(db.transaction(tx=>authorizeModulePayout(tx,"wholesale",payment,buyer))).rejects.toThrow();
     await expect(attempt()).rejects.toThrow();
+    if(!released){
+      await db.transaction(async tx=>{
+        expect(await refundWholesaleFmCardInTx(tx,payment,orderId!,"payment_confirmed")).toBe(true);
+        await tx.execute(sql`UPDATE wholesale_orders SET status='refunded' WHERE id=${orderId!}`);
+      });
+      expect((await load()).status).toBe("cancelled");
+      expect(await balance()).toBe(0);
+      expect(Number((await pool.query("SELECT balance_usd FROM promo_wallets WHERE user_id=$1",[buyer])).rows[0].balance_usd)).toBe(100);
+      await expect(db.transaction(tx=>refundWholesaleFmCardInTx(tx,payment,orderId!,"refunded"))).rejects.toThrow();
+      await expect(attempt()).rejects.toThrow();
+      return;
+    }
     await pool.query("UPDATE wholesale_orders SET status='delivered', delivered_at=now() WHERE id=$1",[orderId]);
     await expect(db.transaction(tx=>authorizeModulePayout(tx,"wholesale",payment,seller))).rejects.toThrow();
     await db.transaction(tx=>authorizeModulePayout(tx,"wholesale",payment,buyer));
@@ -54,6 +66,27 @@ it("holds Angro FM Card seller funds until authorized buyer delivery; credits ex
     expect(Number(ledger.rows[0].amount_usd)).toBe(90);
     expect(provider.paymentIntents.retrieve).not.toHaveBeenCalled();
     expect(provider.transfers.create).not.toHaveBeenCalled();
+    // Simulate a previous spend/withdrawal so only $20 of the $90 seller credit remains.
+    await pool.query("UPDATE promo_wallets SET balance_usd=20 WHERE user_id=$1",[seller]);
+    await db.transaction(async tx=>{
+      expect(await refundWholesaleFmCardInTx(tx,payment,orderId!,"delivered")).toBe(true);
+      await tx.execute(sql`UPDATE wholesale_orders SET status='refunded' WHERE id=${orderId!}`);
+    });
+    expect(await balance()).toBe(0);
+    expect((await load())).toMatchObject({recovery_target_minor:9000,recovered_minor:2000,recovery_pending:1});
+    expect(await db.transaction(tx=>moduleWalletRecoveryOutstanding(tx,seller))).toBe(true);
+    expect(Number((await pool.query("SELECT balance_usd FROM promo_wallets WHERE user_id=$1",[buyer])).rows[0].balance_usd)).toBe(100);
+    await expect(db.transaction(tx=>refundWholesaleFmCardInTx(tx,payment,orderId!,"refunded"))).rejects.toThrow();
+    await recoverWholesaleFmCardRefund(ref);
+    expect((await load()).recovered_minor).toBe(2000);
+    // Later incoming seller earnings cover the outstanding amount.
+    await pool.query("UPDATE promo_wallets SET balance_usd=80 WHERE user_id=$1",[seller]);
+    await Promise.all([recoverWholesaleFmCardRefund(ref),recoverWholesaleFmCardRefund(ref)]);
+    expect(await balance()).toBe(10);
+    expect((await load())).toMatchObject({recovery_target_minor:9000,recovered_minor:9000,recovery_pending:0});
+    expect(await db.transaction(tx=>moduleWalletRecoveryOutstanding(tx,seller))).toBe(false);
+    expect(Number((await pool.query("SELECT SUM(amount_usd) AS total FROM wallet_transactions WHERE user_id=$1 AND type='module_refund_recovery'",[seller])).rows[0].total)).toBe(-90);
+    expect(Number((await pool.query("SELECT SUM(amount_usd) AS total FROM wallet_transactions WHERE user_id=$1 AND type='wholesale_fm_card_refund'",[buyer])).rows[0].total)).toBe(100);
   } finally {
     vi.unstubAllEnvs();
     if(paymentId) await pool.query("DELETE FROM module_seller_settlements WHERE module='wholesale' AND order_id=$1",[paymentId]);

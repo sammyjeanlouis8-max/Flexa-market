@@ -1,3 +1,5 @@
+import { prepareModulePayout, storeModulePayout } from "./moduleSellerSettlement";
+import { modulePayoutMetadata } from "./moduleSellerPayoutPolicy";
 import { and, eq, inArray, ne, asc, sql } from "drizzle-orm";
 import crypto from "node:crypto";
 import { db, restaurantOrdersTable, restaurantNotificationsTable, restaurantReservationsTable } from "@workspace/db";
@@ -62,6 +64,7 @@ export async function createRestaurantPaymentIntent(input: {
 
   try {
     const stripe = await getStripeClient();
+    const payout = await prepareModulePayout(db, "restaurant", input.orderId, charge.amountMinor, charge.currency, undefined, charge.fxRate);
     const pi = await stripe.paymentIntents.create(
       {
         amount: charge.amountMinor,
@@ -69,6 +72,7 @@ export async function createRestaurantPaymentIntent(input: {
         metadata: {
           flexaModule: "restaurant",
           restaurantOrderId: String(input.orderId),
+          ...(payout ? modulePayoutMetadata(payout) : {}),
           restaurantId: String(input.restaurantId),
           customerId: String(input.customerId),
           usesFlexaDrivers: "false",
@@ -79,6 +83,7 @@ export async function createRestaurantPaymentIntent(input: {
         ? { idempotencyKey: `restaurant-order-${input.idempotencyKey}` }
         : undefined,
     );
+    await storeModulePayout(db, payout, "stripe", pi.id);
     await db.update(restaurantOrdersTable).set({
       stripePaymentIntentId: pi.id,
       paymentStatus: pi.status === "processing" ? "processing" : "requires_payment",
@@ -105,17 +110,20 @@ export async function createRestaurantReservationPaymentIntent(input: {
   const charge = restaurantStripeCharge(input.totalMinor, input.currency);
   try {
     const stripe = await getStripeClient();
+    const payout = await prepareModulePayout(db, "restaurant_reservation", input.reservationId, charge.amountMinor, charge.currency, undefined, charge.fxRate);
     const pi = await stripe.paymentIntents.create({
       amount: charge.amountMinor,
       currency: charge.currency.toLowerCase(),
       metadata: {
         flexaModule: "restaurant",
         restaurantReservationId: String(input.reservationId),
+        ...(payout ? modulePayoutMetadata(payout) : {}),
         restaurantId: String(input.restaurantId),
         customerId: String(input.customerId),
       },
       automatic_payment_methods: { enabled: true },
     }, { idempotencyKey: `restaurant-reservation-payment-${input.reservationId}` });
+    await storeModulePayout(db, payout, "stripe", pi.id);
     const [saved] = await db.update(restaurantReservationsTable).set({
       stripePaymentIntentId: pi.id,
       stripeChargeCurrency: charge.currency,

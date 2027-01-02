@@ -1,3 +1,5 @@
+import { prepareModulePayout, storeModulePayout } from "./moduleSellerSettlement";
+import { modulePayoutMetadata } from "./moduleSellerPayoutPolicy";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { db, beautyAppointmentsTable, beautyNotificationsTable } from "@workspace/db";
 import { getStripeClient } from "./stripeClient";
@@ -56,6 +58,7 @@ export async function createBeautyPaymentIntent(input: {
       }).where(eq(beautyAppointmentsTable.id, input.appointmentId));
     }
 
+    const payout = await prepareModulePayout(db, "beauty", input.appointmentId, input.amountMinor, input.currency, input.mode);
     const pi = await stripe.paymentIntents.create(
       {
         amount: input.amountMinor,
@@ -63,6 +66,7 @@ export async function createBeautyPaymentIntent(input: {
         metadata: {
           flexaModule: "beauty",
           beautyAppointmentId: String(input.appointmentId),
+          ...(payout ? modulePayoutMetadata(payout) : {}),
           beautyBusinessId: String(input.businessId),
           customerId: String(input.customerId),
           paymentMode: input.mode,
@@ -73,6 +77,7 @@ export async function createBeautyPaymentIntent(input: {
         ? { idempotencyKey: `beauty-appt-${input.idempotencyKey}-${input.mode}` }
         : undefined,
     );
+    await storeModulePayout(db, payout, "stripe", pi.id);
     await db.update(beautyAppointmentsTable).set({
       stripePaymentIntentId: pi.id,
       updatedAt: new Date(),

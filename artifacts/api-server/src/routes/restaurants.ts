@@ -1,3 +1,4 @@
+import { tryReleaseModulePayout, modulePayoutsEnabled } from "../lib/moduleSellerSettlement";
 import { MODULE_COMMISSION_RATE, moduleCommissionMinor } from "../lib/moduleCommission";
 import { canonicalizeMarketplaceCountry } from "../lib/marketplaceCountryEligibility";
 import { canMoveReservation } from "../lib/restaurantReservationFlow";
@@ -1490,6 +1491,10 @@ router.patch("/restaurants/me/reservations/:reservationId", requireAuth, async (
     res.status(403).json({ error: "Forbidden" }); return;
   }
   const status = req.body?.status === "canceled" ? "cancelled" : String(req.body?.status || "");
+  if (modulePayoutsEnabled() && isCustomer && row.status === "completed" && status === "completed" && row.paymentStatus === "paid") {
+    await tryReleaseModulePayout("restaurant_reservation",reservationId,req.userId!);
+    res.json({reservation:row}); return;
+  }
   if ((isOwner || isStaff(req.user)) && status === "confirmed" && !["paid", "not_required"].includes(String(row.paymentStatus || "not_required"))) {
     res.status(409).json({ error: "Reservation payment is not complete", code: "RESERVATION_UNPAID" });
     return;
@@ -3822,6 +3827,7 @@ router.post("/restaurants/me/orders/:orderId/confirm-pin", requireRestaurantAuth
       href: "/restaurant/owner/orders",
     });
   }
+  void tryReleaseModulePayout("restaurant",orderId);
   res.json({
     order: shapeRestaurantOrderForViewer(updated, "customer"),
     disclaimer: RESTAURANT_FULFILLMENT_DISCLAIMER,
@@ -4060,16 +4066,21 @@ router.post("/restaurants/:id/reservations", requireRestaurantAuthAccess, async 
   const [delivery] = await db.select().from(restaurantDeliverySettingsTable)
     .where(eq(restaurantDeliverySettingsTable.restaurantId, id)).limit(1);
   const currency = item.currency || defaultCurrencyForCountry(restaurant.country) || "USD";
+  const dishTotalMinor = (item.priceMinor || toMinorUnits(Number(item.price) || 0, currency)) * qty;
   const charge = reservationCharge({
     fulfillment: body.fulfillment,
     paymentMode: body.paymentMode,
-    dishTotalMinor: (item.priceMinor || toMinorUnits(Number(item.price) || 0, currency)) * qty,
+    dishTotalMinor,
     reservationFeeMinor: restaurant.reservationFeeMinor || toMinorUnits(Number(restaurant.reservationFee) || 0, currency),
     quantity: qty,
     deliveryFeeMinor: delivery?.deliveryFeeMinor || toMinorUnits(Number(delivery?.deliveryFee) || 0, currency),
   });
   if (charge.fulfillment === "delivery" && !String(body.deliveryAddress || "").trim()) {
     res.status(400).json({ error: "Delivery address required", code: "DELIVERY_ADDRESS_REQUIRED" }); return;
+  }
+  const reservationCommissionMinor = moduleCommissionMinor(dishTotalMinor);
+  if (charge.paymentMode === "deposit" && charge.amountMinor < reservationCommissionMinor) {
+    res.status(400).json({ error: "Deposit must cover the full 10% commission", code:"DEPOSIT_BELOW_COMMISSION" }); return;
   }
   const needsPayment = charge.amountMinor > 0;
   const [created] = await db.insert(restaurantReservationsTable).values({
@@ -4086,6 +4097,8 @@ router.post("/restaurants/:id/reservations", requireRestaurantAuthAccess, async 
     paymentMode: charge.paymentMode,
     amountDue: fromMinorUnits(charge.amountMinor, currency),
     amountDueMinor: charge.amountMinor,
+    commissionBaseMinor: dishTotalMinor,
+    platformCommissionMinor: reservationCommissionMinor,
     currency,
     paymentStatus: needsPayment ? "requires_payment" : "not_required",
     status: "pending",

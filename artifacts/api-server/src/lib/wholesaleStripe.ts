@@ -1,3 +1,5 @@
+import { prepareModulePayout, storeModulePayout, modulePayoutsEnabled } from "./moduleSellerSettlement";
+import { modulePayoutMetadata } from "./moduleSellerPayoutPolicy";
 import { and, eq, sql } from "drizzle-orm";
 import {
   db,
@@ -74,18 +76,20 @@ export async function createWholesalePaymentIntent(input: {
   }
   // Keep at least $0.50 for the seller when Connect is ready.
   const canDestination =
-    connectReady &&
+    !modulePayoutsEnabled() && connectReady &&
     !!seller?.stripeAccountId &&
     input.amountMinor - applicationFeeAmount >= 50;
 
   try {
     const stripe = await getStripeClient();
+    const payout = await prepareModulePayout(db, "wholesale", input.paymentRequestId, input.amountMinor, input.currency);
     const piParams: Parameters<typeof stripe.paymentIntents.create>[0] = {
       amount: input.amountMinor,
       currency: input.currency.toLowerCase(),
       metadata: {
         flexaModule: "wholesale",
         wholesalePaymentRequestId: String(input.paymentRequestId),
+        ...(payout ? modulePayoutMetadata(payout) : {}),
         wholesaleQuotationId: String(input.quotationId),
         buyerId: String(input.buyerId),
         sellerId: String(input.sellerId),
@@ -108,6 +112,7 @@ export async function createWholesalePaymentIntent(input: {
         : undefined,
     );
 
+    await storeModulePayout(db, payout, "stripe", pi.id);
     await db
       .update(wholesalePaymentRequestsTable)
       .set({
@@ -617,6 +622,8 @@ export async function payWholesaleWithFmCard(input: {
         });
       }
 
+      const payout = await prepareModulePayout(tx, "wholesale", pr.id, pr.amountMinor, pr.currency);
+      if (payout && payout.route !== "fm_wallet") throw Object.assign(new Error("FM Card cannot fund a foreign payout"),{http:409,code:"FM_CARD_SELLER_COUNTRY"});
       const amountUsd = moneyFromMinor(pr.amountMinor);
 
       const [wallet] = await tx
@@ -663,6 +670,7 @@ export async function payWholesaleWithFmCard(input: {
         note: `Wholesale payment ${pr.publicRef}`,
       });
 
+      await storeModulePayout(tx, payout, "fm_card", pr.publicRef);
       const completed = await completeWholesalePaymentInTx(tx, {
         pr,
         amountMinor: pr.amountMinor,

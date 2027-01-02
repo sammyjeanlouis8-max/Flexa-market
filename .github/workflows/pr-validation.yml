@@ -146,6 +146,7 @@ jobs:
           set -euo pipefail
           pnpm exec vitest run \
             src/tests/moduleCommission.test.ts \
+            src/tests/moduleSellerPayoutPolicy.test.ts \
             src/tests/natCashWithdrawalGate.test.ts \
             src/tests/bazik.test.ts \
             src/tests/haitiMoney.test.ts \
@@ -351,6 +352,7 @@ jobs:
             src/tests/restaurantReservationFlow.test.ts \
             src/tests/quoteMoneyBugs.integration.test.ts \
             src/tests/monCashWithdrawal.integration.test.ts \
+            src/tests/moduleSellerSettlement.integration.test.ts \
             src/tests/sellerSalesReport.test.ts \
             src/tests/sellerRecoveryDb.test.ts \
             src/tests/sellerSettlementDb.test.ts \

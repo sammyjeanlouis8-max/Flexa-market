@@ -1,3 +1,4 @@
+import { tryReleaseModulePayout } from "../lib/moduleSellerSettlement";
 import { moduleCommissionMinor, MODULE_COMMISSION_RATE } from "../lib/moduleCommission";
 /**
  * Flexa Services API — professional services marketplace (plumbing, electrical, etc.).
@@ -2898,6 +2899,11 @@ async function createBookingCore(input: {
   if (input.paymentMode === "deposit" && depositMinor <= 0) {
     throw Object.assign(new Error("DEPOSIT_NOT_OFFERED"), { http: 400 });
   }
+  // The full service price is the commission base, not the online deposit.
+  // A smaller deposit cannot cover the platform's frozen 10% fee.
+  if (input.paymentMode === "deposit" && (depositMinor < moduleCommissionMinor(lockedPriceMinor) || depositMinor > totalMinor)) {
+    throw Object.assign(new Error("DEPOSIT_BELOW_COMMISSION"), { http: 400 });
+  }
   if (
     (input.paymentMode === "full" || input.paymentMode === "deposit") &&
     (await isDigitalServicesPaymentBlockedForUa({
@@ -3386,6 +3392,7 @@ router.patch("/services/bookings/:id/status", requireServicesAuthAccess, async (
     payload.endPin = clearPins.endPin;
     payload.pinExpiresAt = clearPins.expiresAt;
   }
+  if (toStatus === "completed") void tryReleaseModulePayout("services",id);
   res.json(payload);
 });
 

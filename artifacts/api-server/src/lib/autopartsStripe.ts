@@ -1,3 +1,5 @@
+import { prepareModulePayout, storeModulePayout } from "./moduleSellerSettlement";
+import { modulePayoutMetadata } from "./moduleSellerPayoutPolicy";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import {
   db,
@@ -147,12 +149,14 @@ export async function createAutopartsPaymentIntent(input: {
       if (item.quantity - await reservedAutopartsUnits(tx, item.id) < order.quantity) {
         return blocked("INSUFFICIENT_STOCK");
       }
+      const payout = await prepareModulePayout(tx, "autoparts", order.id, order.totalMinor, order.currency);
       const pi = await stripe.paymentIntents.create({
         amount: order.totalMinor,
         currency: order.currency.toLowerCase(),
         metadata: {
           flexaModule: "autoparts",
           autopartsOrderId: String(order.id),
+          ...(payout ? modulePayoutMetadata(payout) : {}),
           autopartsStoreId: String(order.storeId),
           listingId: String(order.listingId),
           buyerId: String(order.buyerId),
@@ -160,6 +164,7 @@ export async function createAutopartsPaymentIntent(input: {
         },
         automatic_payment_methods: { enabled: true },
       }, { idempotencyKey: `autoparts-order-${order.id}-after-${order.stripePaymentIntentId ?? "initial"}` });
+      await storeModulePayout(tx, payout, "stripe", pi.id);
       await tx.update(o).set({ stripePaymentIntentId: pi.id, paymentStatus: "unpaid", updatedAt: new Date() })
         .where(eq(o.id, order.id));
       return { clientSecret: pi.client_secret, paymentIntentId: pi.id };

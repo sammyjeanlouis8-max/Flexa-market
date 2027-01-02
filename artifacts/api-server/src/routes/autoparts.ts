@@ -1,3 +1,4 @@
+import { tryReleaseModulePayout, modulePayoutsEnabled } from "../lib/moduleSellerSettlement";
 import { moduleCommissionMinor } from "../lib/moduleCommission";
 import { freeSellerLaunch, sellerSubscriptionsEnabled } from "../lib/sellerPlans";
 import { garageFields } from "../lib/autopartsGarage";
@@ -3336,6 +3337,10 @@ router.post("/autoparts/orders/:id/confirm-delivered", requireAutopartsAuthAcces
     res.status(403).json({ error: "Only the buyer can confirm receipt" });
     return;
   }
+  if (modulePayoutsEnabled() && order.status === "delivered" && order.paymentStatus === "paid") {
+    await tryReleaseModulePayout("autoparts",id,req.userId!);
+    res.json({order:shapeAutopartsOrder(order)}); return;
+  }
   const ready = order.fulfillmentMode === "carrier"
     ? order.status === "shipped" && order.trackingNumber && order.carrier
     : order.fulfillmentMode === "pickup"
@@ -3364,6 +3369,7 @@ router.post("/autoparts/orders/:id/confirm-delivered", requireAutopartsAuthAcces
     entityId: id,
   });
 
+  await tryReleaseModulePayout("autoparts",id,req.userId!);
   res.json({ order: shapeAutopartsOrder(updated!) });
 });
 

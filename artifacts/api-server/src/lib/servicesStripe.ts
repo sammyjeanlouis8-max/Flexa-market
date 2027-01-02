@@ -1,3 +1,5 @@
+import { prepareModulePayout, storeModulePayout } from "./moduleSellerSettlement";
+import { modulePayoutMetadata } from "./moduleSellerPayoutPolicy";
 import { eq } from "drizzle-orm";
 import { db, servicesBookingsTable, servicesNotificationsTable } from "@workspace/db";
 import { getStripeClient } from "./stripeClient";
@@ -26,6 +28,7 @@ export async function createServicesPaymentIntent(input: {
 
   try {
     const stripe = await getStripeClient();
+    const payout = await prepareModulePayout(db, "services", input.bookingId, input.amountMinor, input.currency, input.mode);
     const pi = await stripe.paymentIntents.create(
       {
         amount: input.amountMinor,
@@ -33,6 +36,7 @@ export async function createServicesPaymentIntent(input: {
         metadata: {
           flexaModule: "services",
           servicesBookingId: String(input.bookingId),
+          ...(payout ? modulePayoutMetadata(payout) : {}),
           servicesBusinessId: String(input.businessId),
           customerId: String(input.customerId),
           paymentMode: input.mode,
@@ -43,6 +47,7 @@ export async function createServicesPaymentIntent(input: {
         ? { idempotencyKey: `services-booking-${input.idempotencyKey}-${input.mode}` }
         : undefined,
     );
+    await storeModulePayout(db, payout, "stripe", pi.id);
     await db.update(servicesBookingsTable).set({
       stripePaymentIntentId: pi.id,
       updatedAt: new Date(),

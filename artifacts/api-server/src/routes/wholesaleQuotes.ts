@@ -1,3 +1,4 @@
+import { tryReleaseModulePayout, modulePayoutsEnabled } from "../lib/moduleSellerSettlement";
 import { moduleCommissionMinor } from "../lib/moduleCommission";
 import { transitionWholesaleOrder, wholesaleOrderActions } from "../lib/wholesaleOrderState";
 import { catalogCountries, wholesaleRecordFilter } from "../lib/catalogScope";
@@ -1732,6 +1733,14 @@ router.post("/wholesale/orders/:id/confirm-delivered", requireAuth, async (req, 
     return;
   }
 
+  if (modulePayoutsEnabled() && order.status === "delivered" && isBuyer && order.paymentRequestId) {
+    await tryReleaseModulePayout("wholesale",order.paymentRequestId,userId);
+    res.json({order:serializeWholesaleOrder(order)}); return;
+  }
+  // Only the buyer can release funds on newly staged orders.
+  if (modulePayoutsEnabled() && !isBuyer) {
+    res.status(403).json({error:"Buyer receipt confirmation required"}); return;
+  }
   if (!wholesaleOrderActions(order).confirm) {
     res.status(409).json({ error: "Order is not ready for delivery confirmation" });
     return;
@@ -1742,6 +1751,7 @@ router.post("/wholesale/orders/:id/confirm-delivered", requireAuth, async (req, 
     res.status(409).json({ error: "Order changed or payment in progress" });
     return;
   }
+  if (isBuyer && order.paymentRequestId) await tryReleaseModulePayout("wholesale",order.paymentRequestId,userId);
   res.json({ order: serializeWholesaleOrder(result.updated) });
 });
 

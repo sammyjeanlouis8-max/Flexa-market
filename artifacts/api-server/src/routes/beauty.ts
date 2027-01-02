@@ -1,3 +1,4 @@
+import { tryReleaseModulePayout } from "../lib/moduleSellerSettlement";
 import { beautyReportFilter, catalogCountries, selectedCatalogCountries, catalogFilter, mayManageCatalog } from "../lib/catalogScope";
 /**
  * Séduire Beauty API — studios, barbershops, independents, and mobile beauty.
@@ -3057,6 +3058,7 @@ router.patch("/beauty/appointments/:id/status", requireBeautyAuthAccess, async (
     href: isCustomer ? `/beauty/center/${appt.businessId}/appointments` : "/beauty/my-appointments",
   });
 
+  if (toStatus === "completed") void tryReleaseModulePayout("beauty",id);
   res.json({ appointment: shapeAppointment(updated, { includePrivateAddress: access.ok || isCustomer }) });
 });
 

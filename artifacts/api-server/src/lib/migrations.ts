@@ -6451,6 +6451,36 @@ ALTER TABLE music_tracks
   ADD COLUMN IF NOT EXISTS artist_agreement_id INTEGER REFERENCES music_artist_agreements(id) ON DELETE SET NULL`,
   });
 
+  migrations.push({ name: "module.seller_settlements.v1", sql: `
+ALTER TABLE restaurant_reservations ADD COLUMN IF NOT EXISTS commission_base_minor INTEGER;
+ALTER TABLE restaurant_reservations ADD COLUMN IF NOT EXISTS platform_commission_minor INTEGER;
+
+CREATE TABLE IF NOT EXISTS module_seller_settlements (
+  module TEXT NOT NULL CHECK (module IN ('wholesale','restaurant','restaurant_reservation','beauty','services','autoparts')),
+  order_id INTEGER NOT NULL CHECK (order_id>0),
+  buyer_id INTEGER NOT NULL REFERENCES users(id),
+  seller_id INTEGER NOT NULL REFERENCES users(id),
+  country TEXT NOT NULL,
+  route TEXT NOT NULL CHECK (route IN ('fm_wallet','stripe_connect')),
+  currency TEXT NOT NULL CHECK (currency='USD'),
+  gross_minor INTEGER NOT NULL CHECK (gross_minor>0),
+  commission_minor INTEGER NOT NULL CHECK (commission_minor>=0),
+  seller_minor INTEGER NOT NULL CHECK (seller_minor>=0),
+  source TEXT NOT NULL CHECK (source IN ('stripe','fm_card')),
+  payment_ref TEXT NOT NULL UNIQUE,
+  status TEXT NOT NULL DEFAULT 'held' CHECK (status IN ('held','paid','review','cancelled')),
+  stripe_destination TEXT,
+  stripe_transfer_id TEXT UNIQUE,
+  buyer_accepted_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (module,order_id),
+  CHECK (buyer_id<>seller_id),
+  CHECK (commission_minor+seller_minor=gross_minor),
+  CHECK (source<>'fm_card' OR (module='wholesale' AND route='fm_wallet'))
+);
+CREATE INDEX IF NOT EXISTS module_seller_settlements_held_idx ON module_seller_settlements(status,created_at);
+` });
   migrations.push({ name: "delivery.force_reviews.v1", sql: forceReviewSchema });
   migrations.push({ name: "support.staff_alert_budget.v1", sql: supportAlertBudgetSchema });
 

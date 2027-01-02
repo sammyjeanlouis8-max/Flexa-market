@@ -410,6 +410,8 @@ export const restaurantReservationsTable = pgTable("restaurant_reservations", {
   paymentMode: text("payment_mode").notNull().default("deposit"),
   amountDue: real("amount_due").notNull().default(0),
   amountDueMinor: integer("amount_due_minor").notNull().default(0),
+  commissionBaseMinor: integer("commission_base_minor"),
+  platformCommissionMinor: integer("platform_commission_minor"),
   currency: text("currency").notNull().default("USD"),
   paymentStatus: text("payment_status").notNull().default("not_required"),
   stripePaymentIntentId: text("stripe_payment_intent_id"),

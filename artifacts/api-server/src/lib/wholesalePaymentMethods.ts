@@ -65,7 +65,8 @@ export function assertWholesalePaymentMethodAllowed(
   userAgent?: string | null,
 ): { ok: true } | { ok: false; status: number; error: string; code: string } {
   const normalized = String(method || "").toLowerCase();
-  if (normalized === "wallet" || normalized === "fm_wallet") {
+  // Reject even a stale web allow-list if the request now comes from a store app.
+  if (normalized === "fm_card" || normalized === "wallet" || normalized === "fm_wallet") {
     if (isStoreNativeApp(userAgent || undefined)) {
       return {
         ok: false,

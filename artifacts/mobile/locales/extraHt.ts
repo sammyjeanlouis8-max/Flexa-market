@@ -1720,6 +1720,7 @@ export const EXTRA_HT: Record<string, string> = {
   beauty_fromPrice: "Apati",
   beauty_seeServices: "Gade sèvis",
   beauty_slotUnavailable: "Orè sa a pa disponib ankò.",
+  beauty_depositUnavailable: "Depo a pa disponib. Chwazi yon lòt metòd peman.",
   beauty_deposit: "Depo",
   beauty_travelFee: "Frè deplasman",
   beauty_salon: "Salon",

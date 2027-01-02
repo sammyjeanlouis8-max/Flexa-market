@@ -1720,6 +1720,7 @@ export const EXTRA_ES: Record<string, string> = {
   beauty_fromPrice: "Desde",
   beauty_seeServices: "Ver servicios",
   beauty_slotUnavailable: "Este horario ya no está disponible.",
+  beauty_depositUnavailable: "Depósito no disponible. Elige otro método de pago.",
   beauty_deposit: "Depósito",
   beauty_travelFee: "Tarifa de desplazamiento",
   beauty_salon: "Salón",

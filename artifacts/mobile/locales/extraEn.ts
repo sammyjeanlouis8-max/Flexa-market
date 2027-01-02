@@ -1726,6 +1726,7 @@ export const EXTRA_EN: Record<string, string> = {
   beauty_fromPrice: "From",
   beauty_seeServices: "See services",
   beauty_slotUnavailable: "This time slot is no longer available.",
+  beauty_depositUnavailable: "Deposit unavailable. Choose another payment method.",
   beauty_deposit: "Deposit",
   beauty_travelFee: "Travel fee",
   beauty_salon: "Salon",

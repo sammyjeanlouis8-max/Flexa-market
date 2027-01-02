@@ -9,6 +9,7 @@ import { and, desc, eq, isNull, ne, or } from "drizzle-orm";
 import { db, listingsTable, categoriesTable, usersTable } from "@workspace/db";
 import { isPubliclyDiscoverable } from "../lib/productEligibility";
 import { cleanListingImages, hasUsableListingImage, listingHasUsableImageSql } from "../lib/listingMedia";
+import { publicListingPlace } from "../lib/listingPublicPlace";
 import { logger } from "../lib/logger";
 import {
   renderCategorySeoHtml,
@@ -86,7 +87,7 @@ router.get("/seo/listings/:id", async (req, res): Promise<void> => {
       images,
       country: listing.country,
       city: listing.city,
-      location: listing.location,
+      location: publicListingPlace(listing),
       categoryName: row.categoryName,
       categorySlug: row.categorySlug,
       sellerName: row.sellerName,

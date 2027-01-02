@@ -3,14 +3,14 @@ import { resolveListingDeliveryMethod } from "../lib/listingDeliveryPolicy";
 import { CreateListingBody, UpdateListingBody } from "@workspace/api-zod";
 
 describe("listing country delivery policy", () => {
-  it.each(["motorcycle", "car", "bus", "self_delivery"])("preserves Haiti's %s choice", method => {
-    expect(resolveListingDeliveryMethod("Haiti", method)).toBe(method);
+  it.each(["motorcycle", "car", "bus", "self_delivery"])("does not lock Haiti listings to %s at publish", method => {
+    expect(resolveListingDeliveryMethod("Haiti", method)).toBeNull();
   });
   it.each(["motorcycle", "car", "bus"])("rejects %s for Dominican listings", method => {
     expect(() => resolveListingDeliveryMethod("Dominican Republic", method)).toThrow(/Haiti/);
   });
-  it("supports seller delivery or carrier shipping in DR", () => {
-    expect(resolveListingDeliveryMethod("Dominican Republic", "self_delivery")).toBe("self_delivery");
+  it("does not lock Dominican listings to seller delivery at publish", () => {
+    expect(resolveListingDeliveryMethod("Dominican Republic", "self_delivery")).toBeNull();
     expect(resolveListingDeliveryMethod("Dominican Republic", null, "self_delivery")).toBeNull();
     expect(resolveListingDeliveryMethod("Dominican Republic", undefined, "self_delivery")).toBe("self_delivery");
   });

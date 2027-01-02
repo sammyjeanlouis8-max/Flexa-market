@@ -646,7 +646,7 @@ export default function Sell() {
     }
     const minPhotos = isEditMode ? 1 : MIN_IMAGES;
     const isLocalDelivery = LOCAL_DELIVERY_COUNTRIES.has(values.country ?? "");
-    const isDominicanSelfDelivery = !isLocalDelivery && dominicanDeliveryChoice === "self_delivery";
+    const isDominicanSelfDelivery = false;
     const shippingCarriers = values.country === "Dominican Republic"
       ? intlCarriers.filter(carrier => listingCarriersForCountry(values.country).includes(carrier))
       : intlCarriers;
@@ -682,7 +682,7 @@ export default function Sell() {
       listingVideoUrl: listingVideoUrl ?? undefined,
       shippingCost: !isLocalDelivery ? Number(intlShippingCost || 0) : null,
       shippingCarriers: !isLocalDelivery && !isDominicanSelfDelivery ? shippingCarriers : [],
-      deliveryMethod: isLocalDelivery ? sellerDeliveryMethod : isDominicanSelfDelivery ? "self_delivery" : null,
+      deliveryMethod: null,
       weightLbs: weightLbs ? Number(weightLbs) : undefined,
       packageLengthIn: pkgLength ? Number(pkgLength) : undefined,
       packageWidthIn: pkgWidth ? Number(pkgWidth) : undefined,
@@ -2583,8 +2583,17 @@ export default function Sell() {
             </div>
           )}
 
+          {selectedCountry && (
+            <div className="rounded-xl border border-border bg-muted/30 p-4 space-y-1">
+              <p className="text-sm font-semibold">Livrezon apre kòmann</p>
+              <p className="text-xs text-muted-foreground">
+                Ou pa chwazi kounye a si w ap livre. Lè yon achtè peye, w ap wè vil li ak distans lan, epi w ap chwazi livre l, bay yon konpayi{isLocalDeliveryCountry ? ", oswa chofè FM" : ""}. Achtè a ka chwazi pickup tou. Yo wè vil ou sèlman, tankou West Palm Beach. Adrès ou rete prive jiskaske ou pataje l nan chat.
+              </p>
+            </div>
+          )}
+
           {/* ── FM delivery methods are Haiti-only ─────────────────────────── */}
-          {selectedCountry && isLocalDeliveryCountry && (
+          {false && selectedCountry && isLocalDeliveryCountry && (
             <div className="rounded-xl border border-border bg-muted/30 p-4 space-y-3">
               <div>
                 <p className="text-sm font-semibold">{t("sell.deliveryMethodTitle")}</p>
@@ -2660,7 +2669,7 @@ export default function Sell() {
             </div>
           )}
 
-          {selectedCountry && !isLocalDeliveryCountry && (
+          {false && selectedCountry && !isLocalDeliveryCountry && (
             <div className="rounded-xl border border-border bg-muted/30 p-4 space-y-3">
               <p className="text-sm font-semibold">{t("sell.deliveryMethodTitle")}</p>
               <div className="grid grid-cols-2 gap-2">
@@ -2686,8 +2695,8 @@ export default function Sell() {
           {selectedCountry && !isLocalDeliveryCountry && (
             <div className="rounded-xl border border-border bg-muted/30 p-4 space-y-3">
               <div>
-                <p className="text-sm font-semibold">{t(!isLocalDeliveryCountry && dominicanDeliveryChoice === "self_delivery" ? "sell.deliverySelf" : "sell.shippingOptionsTitle")}</p>
-                <p className="text-xs text-muted-foreground mt-0.5">{t(!isLocalDeliveryCountry && dominicanDeliveryChoice === "self_delivery" ? "sell.deliverySelfDescription" : "sell.shippingOptionsDescription")}</p>
+                <p className="text-sm font-semibold">{t("sell.shippingOptionsTitle")}</p>
+                <p className="text-xs text-muted-foreground mt-0.5">{t("sell.shippingOptionsDescription")}</p>
               </div>
               <div>
                 <label className="text-xs font-medium text-muted-foreground uppercase tracking-wide block mb-1.5">{t("sell.shippingCostLabel")}</label>
@@ -2705,7 +2714,7 @@ export default function Sell() {
                   />
                 </div>
               </div>
-              {!(!isLocalDeliveryCountry && dominicanDeliveryChoice === "self_delivery") && <div>
+              {!isLocalDeliveryCountry && <div>
                 <label className="text-xs font-medium text-muted-foreground uppercase tracking-wide block mb-1.5">{t("sell.acceptedCarriersLabel")}</label>
                 <div className="flex flex-wrap gap-2">
                   {listingCarriersForCountry(selectedCountry).map(carrier => {

@@ -149,17 +149,8 @@ export function collectExtraPublishErrors(
   }
 
   const country = input.country ?? "";
-  if (country === "Dominican Republic") {
-    if (input.dominicanDeliveryChoice === "carrier" && !(input.intlCarriers?.length)) {
-      errors.shippingCarriers = messages.deliveryRequired;
-    }
-    if (!input.dominicanDeliveryChoice) {
-      errors.deliveryMethod = messages.deliveryRequired;
-    }
-  } else if (input.isLocalDeliveryCountry) {
-    if (!input.sellerDeliveryMethod) {
-      errors.deliveryMethod = messages.deliveryRequired;
-    }
+  if (country && country !== "Haiti" && !(input.intlCarriers?.length) && input.dominicanDeliveryChoice !== "self_delivery") {
+    errors.shippingCarriers = messages.deliveryRequired;
   }
 
   return errors;

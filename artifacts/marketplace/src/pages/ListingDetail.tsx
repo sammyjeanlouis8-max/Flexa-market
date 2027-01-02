@@ -1596,7 +1596,7 @@ export default function ListingDetail() {
           buyerProposedDeliveryFee: deliverySpeedTier === "custom" && deliveryFeeUsd > 0 ? deliveryFeeUsd : undefined,
           deliveryFeeUsd: deliverySpeedTier === "pickup" ? undefined : (deliveryFeeUsd > 0 ? deliveryFeeUsd : undefined),
           ...(isDominicanSellerDelivery ? {doorstep,unit,instructions} : {}),
-          deliveryMethod: isDominicanDelivery ? selectedCarrier ?? undefined : deliverySpeedTier !== "pickup" && deliveryFeeUsd > 0 ? (isLocalDelivery ? deliveryMethod : (selectedCarrier ?? undefined)) : undefined,
+          deliveryMethod: deliverySpeedTier === "pickup" ? "pickup" : isDominicanDelivery ? selectedCarrier ?? undefined : deliveryFeeUsd > 0 ? (isLocalDelivery ? deliveryMethod : (selectedCarrier ?? undefined)) : undefined,
           deliveryPickupCity: deliverySpeedTier !== "pickup" && deliveryFeeUsd > 0 && isLocalDelivery ? listingCity : undefined,
           // Driver tip (100% to driver, optional)
           deliveryTipUsd: isLocalDelivery && deliverySpeedTier !== "pickup" && tipUsd > 0 ? tipUsd : undefined,
@@ -1688,7 +1688,7 @@ export default function ListingDetail() {
         buyerProposedDeliveryFee: deliverySpeedTier === "custom" && deliveryFeeUsd > 0 ? deliveryFeeUsd : undefined,
         deliveryFeeUsd: deliverySpeedTier === "pickup" ? undefined : (deliveryFeeUsd > 0 ? deliveryFeeUsd : undefined),
         ...(isDominicanSellerDelivery ? {doorstep,unit,instructions} : {}),
-          deliveryMethod: isDominicanDelivery ? selectedCarrier ?? undefined : deliverySpeedTier !== "pickup" && deliveryFeeUsd > 0 ? (isLocalDelivery ? deliveryMethod : (selectedCarrier ?? undefined)) : undefined,
+          deliveryMethod: deliverySpeedTier === "pickup" ? "pickup" : isDominicanDelivery ? selectedCarrier ?? undefined : deliveryFeeUsd > 0 ? (isLocalDelivery ? deliveryMethod : (selectedCarrier ?? undefined)) : undefined,
         deliveryPickupCity: deliverySpeedTier !== "pickup" && deliveryFeeUsd > 0 && isLocalDelivery ? listingCity : undefined,
         deliveryTipUsd: isLocalDelivery && deliverySpeedTier !== "pickup" && tipUsd > 0 ? tipUsd : undefined,
       };
@@ -1757,7 +1757,7 @@ export default function ListingDetail() {
           buyerProposedDeliveryFee: deliverySpeedTier === "custom" && deliveryFeeUsd > 0 ? deliveryFeeUsd : undefined,
           deliveryFeeUsd: deliverySpeedTier === "pickup" ? undefined : (deliveryFeeUsd > 0 ? deliveryFeeUsd : undefined),
           ...(isDominicanSellerDelivery ? {doorstep,unit,instructions} : {}),
-          deliveryMethod: isDominicanDelivery ? selectedCarrier ?? undefined : undefined,
+          deliveryMethod: deliverySpeedTier === "pickup" ? "pickup" : isDominicanDelivery ? selectedCarrier ?? undefined : undefined,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -4144,21 +4144,30 @@ export default function ListingDetail() {
                     </div>
                   ) : (
                     <GlassCard className="p-3 space-y-2">
-                      {isDominicanSellerDelivery && <div className="space-y-3 my-3">
-                        <label className="flex gap-2"><input type="checkbox" checked={doorstep} onChange={e=>setDoorstep(e.target.checked)} />Mwen otorize machann nan kite pakè a devan pòt mwen.</label>
-                        <input className="w-full rounded-lg border p-3 text-black" aria-label="Apatman" placeholder="Nimewo apatman oswa pòt" maxLength={40} value={unit} onChange={e=>setUnit(e.target.value)}/>
-                        <input className="w-full rounded-lg border p-3 text-black" aria-label="Enstriksyon" placeholder="Etaj, aksè oswa enstriksyon" maxLength={320} value={instructions} onChange={e=>setInstructions(e.target.value)}/>
-                        {!doorstep && <p>Resevwa pakè a an men avèk kòd ou.</p>}
-                      </div>}
-                      <p className="text-xs font-semibold text-[#8B9BB8] uppercase tracking-wide">{t(isDominicanSellerDelivery ? "sell.deliverySelf" : "listing.shippingCarrier")}</p>
-                      <div className="flex flex-wrap gap-2">
-                        {(isDominicanSellerDelivery ? ["self_delivery"] : isDominicanDelivery ? dominicanCarriers : (listing as any)?.shippingCarriers?.length ? (listing as any).shippingCarriers : ["UPS", "FedEx", "DHL", "USPS", "Other"]).map((c: string) => (
-                          <button key={c} type="button" onClick={() => setSelectedCarrier(c)}
-                            className={cn("px-3 py-1.5 rounded-xl border-2 text-sm font-medium transition-all",
-                              selectedCarrier === c ? "border-[#2F6BFF] bg-[#2F6BFF]/15 text-[#4C8DFF]" : "border-white/15 hover:border-white/30 text-white/80"
-                            )} data-testid={`button-carrier-${c.toLowerCase()}`}>{c === "self_delivery" ? t("sell.deliverySelf") : c}</button>
-                        ))}
-                      </div>
+                      <button type="button" onClick={() => setDeliverySpeedTier(deliverySpeedTier === "pickup" ? "regular" : "pickup")} className="w-full rounded-xl border border-white/15 px-3 py-2 text-left text-sm text-white">
+                        {deliverySpeedTier === "pickup" ? "✓ Pickup — ou wè vil machann nan sèlman" : "Mwen vle pickup. M ap wè vil la, epi adrès la nan chat."}
+                      </button>
+                      {deliverySpeedTier !== "pickup" && isDominicanSellerDelivery ? (
+                        <div className="space-y-3 my-3">
+                          <label className="flex gap-2"><input type="checkbox" checked={doorstep} onChange={e=>setDoorstep(e.target.checked)} />Mwen otorize machann nan kite pakè a devan pòt mwen.</label>
+                          <input className="w-full rounded-lg border p-3 text-black" aria-label="Apatman" placeholder="Nimewo apatman oswa pòt" maxLength={40} value={unit} onChange={e=>setUnit(e.target.value)}/>
+                          <input className="w-full rounded-lg border p-3 text-black" aria-label="Enstriksyon" placeholder="Etaj, aksè oswa enstriksyon" maxLength={320} value={instructions} onChange={e=>setInstructions(e.target.value)}/>
+                          {!doorstep && <p>Resevwa pakè a an men avèk kòd ou.</p>}
+                        </div>
+                      ) : null}
+                      {deliverySpeedTier !== "pickup" ? (
+                        <>
+                          <p className="text-xs font-semibold text-[#8B9BB8] uppercase tracking-wide">{t(isDominicanSellerDelivery ? "sell.deliverySelf" : "listing.shippingCarrier")}</p>
+                          <div className="flex flex-wrap gap-2">
+                            {(isDominicanSellerDelivery ? ["self_delivery"] : isDominicanDelivery ? dominicanCarriers : (listing as any)?.shippingCarriers?.length ? (listing as any).shippingCarriers : ["UPS", "FedEx", "DHL", "USPS", "Other"]).map((c: string) => (
+                              <button key={c} type="button" onClick={() => setSelectedCarrier(c)}
+                                className={cn("px-3 py-1.5 rounded-xl border-2 text-sm font-medium transition-all",
+                                  selectedCarrier === c ? "border-[#2F6BFF] bg-[#2F6BFF]/15 text-[#4C8DFF]" : "border-white/15 hover:border-white/30 text-white/80"
+                                )} data-testid={`button-carrier-${c.toLowerCase()}`}>{c === "self_delivery" ? t("sell.deliverySelf") : c}</button>
+                            ))}
+                          </div>
+                        </>
+                      ) : null}
                     </GlassCard>
                   )}
 

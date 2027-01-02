@@ -14,6 +14,7 @@ import { handleSellerSalesReport } from "./sellerSalesReport";
 import { sendPushToUser } from "../lib/push";
 import { sendOrderPush } from "../lib/orderNotificationPush";
 import { orderLabelDelivery } from "../lib/orderLabelDelivery";
+import { orderDistanceKm } from "../lib/orderDistance";
 import { sendExpoPushToUser, sendNewOrderAlertsForSeller } from "../lib/expo-push";
 import { logger } from "../lib/logger";
 import { sendEmail } from "../lib/email";
@@ -1047,6 +1048,12 @@ router.get("/orders/:id", requireAuth, async (req, res): Promise<void> => {
     isAdminView: isAdminReq,
     returnWindowOpen: isBuyer && returnWindowOpen(tx, handoffRow?.final_at != null),
     listingCity: listing.city ?? null,
+    sellerDistanceKm: isSeller ? orderDistanceKm({
+      listingCity: listing.city,
+      listingLat: listing.latitude,
+      listingLng: listing.longitude,
+      buyerCity: tx.shippingCity,
+    }) : undefined,
     listing: { id: listing.id, title: listing.title, images: listing.images, country: listing.country },
     merchant: {
       id: merchant?.id ?? listing.sellerId,
@@ -1196,6 +1203,44 @@ router.get("/orders/:id/label", requireAuth, async (req, res): Promise<void> => 
 // Haiti (manual confirmation flow):
 //   Body: { deliveryDescription, driverPhone, driverName?, deliveryNote? }
 //   driverPhone is required; sets auto_release_at = now + 3 days
+
+router.post("/orders/:id/choose-fulfillment", requireAuth, async (req, res): Promise<void> => {
+  const rawId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  const orderId = parseInt(rawId, 10);
+  if (!orderId || Number.isNaN(orderId)) { res.status(400).json({ error: "Invalid order id" }); return; }
+  const ctx = await loadOrderForUser(orderId, req.userId!);
+  if (!ctx) { res.status(404).json({ error: "Order not found" }); return; }
+  if (!ctx.isSeller) { res.status(403).json({ error: "Only the seller can choose fulfillment" }); return; }
+  const { tx } = ctx;
+  if (tx.orderStatus !== "ready_to_ship" || tx.paymentStatus !== "completed") {
+    res.status(409).json({ error: "Order is not ready for a fulfillment choice" }); return;
+  }
+  if (tx.deliveryType === "pickup" || tx.deliveryMethod === "pickup") {
+    res.status(409).json({ error: "Pickup orders do not need a delivery choice" }); return;
+  }
+  const mode = String(req.body?.mode ?? "");
+  if (mode !== "self" && mode !== "company") {
+    res.status(400).json({ error: "Choose self or company" }); return;
+  }
+  const [handoff] = (await db.execute(sql`select stage from market_handoffs where order_id=${orderId}`)).rows as { stage: string }[];
+  if (handoff && handoff.stage !== "ready") {
+    res.status(409).json({ error: "Delivery already started" }); return;
+  }
+  if (mode === "self") {
+    if (!tx.shippingStreet || !tx.shippingCity) {
+      res.status(400).json({ error: "Buyer address is incomplete" }); return;
+    }
+    await db.update(transactionsTable).set({ deliveryMethod: "self_delivery" }).where(eq(transactionsTable.id, orderId));
+    res.json({ ok: true, deliveryMethod: "self_delivery" });
+    return;
+  }
+  if (handoff) {
+    await db.execute(sql`delete from market_handoffs where order_id=${orderId} and stage='ready'`);
+  }
+  const companyMethod = tx.listingCountry === "Haiti" ? (tx.deliveryMethod && tx.deliveryMethod !== "self_delivery" ? tx.deliveryMethod : "motorcycle") : (tx.deliveryMethod && tx.deliveryMethod !== "self_delivery" ? tx.deliveryMethod : "Other");
+  await db.update(transactionsTable).set({ deliveryMethod: companyMethod }).where(eq(transactionsTable.id, orderId));
+  res.json({ ok: true, deliveryMethod: companyMethod });
+});
 
 router.post("/orders/:id/ship", requireAuth, async (req, res): Promise<void> => {
   const rawId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;

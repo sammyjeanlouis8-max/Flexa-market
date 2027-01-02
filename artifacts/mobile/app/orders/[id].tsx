@@ -37,6 +37,7 @@ import {
   type OrderDetail,
 } from "@/lib/ordersApi";
 import { createReview } from "@/lib/reviewsApi";
+import { apiRequest } from "@/lib/request";
 import {
   formatDate,
   formatMoney,
@@ -448,6 +449,45 @@ function OrderContent({ id }: { id: string }) {
               </Text>
             ) : null}
           </View>
+
+          {order.isSeller && order.orderStatus === "ready_to_ship" && order.deliveryType !== "pickup" && !handoff ? (
+            <View style={styles.card}>
+              <Text style={styles.section}>Chwazi livrezon</Text>
+              <Text style={styles.line}>
+                Vil achtè a: {order.shipTo.city || "—"}
+                {order.sellerDistanceKm != null ? ` · ${order.sellerDistanceKm} km` : ""}
+              </Text>
+              <Text style={styles.muted}>Achtè a wè vil ou sèlman. Adrès ou rete nan chat.</Text>
+              <Pressable
+                style={styles.primaryBtn}
+                onPress={async () => {
+                  if (!token || !id) return;
+                  try {
+                    await apiRequest(`/orders/${id}/choose-fulfillment`, { method: "POST", token, body: { mode: "self" } });
+                    await load("refresh");
+                  } catch (e) {
+                    Alert.alert("Livrezon", e instanceof Error ? e.message : "Eseye ankò");
+                  }
+                }}
+              >
+                <Text style={styles.primaryBtnText}>M ap livre l</Text>
+              </Pressable>
+              <Pressable
+                style={styles.secondaryBtn}
+                onPress={async () => {
+                  if (!token || !id) return;
+                  try {
+                    await apiRequest(`/orders/${id}/choose-fulfillment`, { method: "POST", token, body: { mode: "company" } });
+                    await load("refresh");
+                  } catch (e) {
+                    Alert.alert("Livrezon", e instanceof Error ? e.message : "Eseye ankò");
+                  }
+                }}
+              >
+                <Text style={styles.secondaryBtnText}>{isHaitiListing(order) ? "Mwen pa livre l mwen menm" : "Bay yon konpayi"}</Text>
+              </Pressable>
+            </View>
+          ) : null}
 
           {handoff?<Handoff id={order.orderId} refresh={()=>void load("refresh")}/>:null}
           {!handoff && pin ? (

@@ -101,6 +101,7 @@ export type OrderDetail = {
   isAdminView?: boolean;
   returnWindowOpen?: boolean;
   listingCity?: string | null;
+  sellerDistanceKm?: number | null;
   listing: {
     id: number;
     title: string;

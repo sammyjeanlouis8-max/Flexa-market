@@ -17,6 +17,7 @@ import {
   FlexaCurrencyError,
 } from "../lib/flexaCurrency";
 import { resolveListingDeliveryMethod } from "../lib/listingDeliveryPolicy";
+import { publicListingPlaceFields } from "../lib/listingPublicPlace";
 import { computeProximity, scoreToLevel, buildProximitySql, buildDistanceSql, type GeoUser } from "../lib/geoRanking";
 import { isPubliclyDiscoverable } from "../lib/productEligibility";
 import { evaluateProductVerification } from "../lib/productVerification";
@@ -422,13 +423,9 @@ async function formatListing(
     subcategory: subcat?.name ?? null,
     subcategorySlug: subcat?.slug ?? null,
     condition: listing.condition,
-    location: listing.location,
-    city: listing.city ?? null,
+    ...publicListingPlaceFields(listing, includeUnapproved),
     state: listing.state ?? null,
-    neighborhood: listing.neighborhood ?? null,
     country: listing.country ?? null,
-    latitude: listing.latitude ?? null,
-    longitude: listing.longitude ?? null,
     distanceKm,
     proximityLevel,
     nearYou,
@@ -3354,7 +3351,8 @@ router.post("/listings/:id/purchase", requireAuth, async (req, res): Promise<voi
   const shippingRegion = String(shipping.region ?? "").trim();
   if (shippingName.length < 2) { res.status(400).json({ error: "Shipping name is required" }); return; }
   if (shippingPhone.replace(/\D/g, "").length < 6) { res.status(400).json({ error: "A valid shipping phone is required" }); return; }
-  if (shippingStreet.length < 3) { res.status(400).json({ error: "Shipping street address is required" }); return; }
+  const pickupOrder = String(req.body?.deliveryType ?? "") === "pickup";
+  if (!pickupOrder && shippingStreet.length < 3) { res.status(400).json({ error: "Shipping street address is required" }); return; }
   if (shippingCity.length < 2) { res.status(400).json({ error: "Shipping city is required" }); return; }
   if (shippingRegion.length < 2) { res.status(400).json({ error: "Shipping region/state is required" }); return; }
   if (shippingEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(shippingEmail)) { res.status(400).json({ error: "Invalid shipping email" }); return; }
@@ -3396,16 +3394,21 @@ router.post("/listings/:id/purchase", requireAuth, async (req, res): Promise<voi
   const rawDeliveryFee = typeof req.body?.deliveryFeeUsd === "number" ? req.body.deliveryFeeUsd : null;
   let safeDeliveryFee = rawDeliveryFee !== null && rawDeliveryFee > 0 && rawDeliveryFee < 500 ? rawDeliveryFee : 0;
   let deliveryMethodForTx = typeof req.body?.deliveryMethod === "string" ? req.body.deliveryMethod : null;
+  const deliveryTypeForTx = typeof req.body?.deliveryType === "string" ? req.body.deliveryType : "delivery";
   try {
-    const personalFee = checkDelivery(listing,deliveryMethodForTx, req.body?.shippingCountry);
-    if(personalFee!==null) safeDeliveryFee=personalFee;
-    const shipping = resolveDominicanCheckout(listing, deliveryMethodForTx);
-    if (shipping) { safeDeliveryFee = shipping.fee; deliveryMethodForTx = shipping.method; }
+    if (deliveryTypeForTx === "pickup" || deliveryMethodForTx === "pickup") {
+      safeDeliveryFee = 0;
+      deliveryMethodForTx = "pickup";
+    } else {
+      const personalFee = checkDelivery(listing,deliveryMethodForTx, req.body?.shippingCountry);
+      if(personalFee!==null) safeDeliveryFee=personalFee;
+      const shipping = resolveDominicanCheckout(listing, deliveryMethodForTx);
+      if (shipping) { safeDeliveryFee = shipping.fee; deliveryMethodForTx = shipping.method; }
+    }
   } catch (error) {
     res.status(400).json({ error: (error as Error).message }); return;
   }
   const deliveryPickupCityForTx = typeof req.body?.deliveryPickupCity === "string" ? req.body.deliveryPickupCity : null;
-  const deliveryTypeForTx = listing.country === "Dominican Republic" ? "delivery" : typeof req.body?.deliveryType === "string" ? req.body.deliveryType : "delivery";
   const buyerProposedFeeForTx = listing.country !== "Dominican Republic" && typeof req.body?.buyerProposedDeliveryFee === "number" && req.body.buyerProposedDeliveryFee > 0 ? req.body.buyerProposedDeliveryFee : null;
 
   // ── Referral surcharge — $0.50 charged to referred buyers on purchases > $14.99 ─

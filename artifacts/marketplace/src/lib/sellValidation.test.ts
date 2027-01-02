@@ -56,7 +56,7 @@ describe("sellValidation", () => {
         isLocalDeliveryCountry: true,
         sellerDeliveryMethod: null,
       }).deliveryMethod,
-    ).toBe(SELL_VALIDATION_EN.deliveryRequired);
+    ).toBeUndefined();
 
     expect(
       collectExtraPublishErrors({

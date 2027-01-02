@@ -3,13 +3,14 @@ import { db, favoritesTable, listingsTable, usersTable, categoriesTable, notific
 import { eq, and, desc, sql } from "drizzle-orm";
 import { requireAuth } from "../middlewares/auth";
 import { cleanListingImages, listingHasUsableImageSql } from "../lib/listingMedia";
+import { publicListingPlace } from "../lib/listingPublicPlace";
 
 const router = Router();
 
 function formatListing(listing: typeof listingsTable.$inferSelect, seller: typeof usersTable.$inferSelect, catName: string, catSlug: string) {
   return {
     id: listing.id, title: listing.title, description: listing.description, price: listing.price,
-    category: catName, categorySlug: catSlug, condition: listing.condition, location: listing.location,
+    category: catName, categorySlug: catSlug, condition: listing.condition, location: publicListingPlace(listing),
     images: cleanListingImages(listing.images), status: listing.status, isBoosted: listing.isBoosted,
     boostExpiresAt: listing.boostExpiresAt?.toISOString() ?? null,
     viewCount: listing.viewCount, favoriteCount: listing.favoriteCount, sellerId: listing.sellerId,

@@ -7,6 +7,7 @@ import { UpdateUserBody } from "@workspace/api-zod";
 import { verifyPassword } from "../lib/auth";
 import { sendEmail } from "../lib/email";
 import { cleanListingImages, listingHasUsableImageSql } from "../lib/listingMedia";
+import { publicListingPlace } from "../lib/listingPublicPlace";
 import { publicListingNotQaSql, trimListingText } from "../lib/publicListingHygiene";
 import {
   canonicalizeMarketplaceCountry,
@@ -73,7 +74,7 @@ function formatListing(listing: typeof listingsTable.$inferSelect, seller: typeo
     category: catName,
     categorySlug: catSlug,
     condition: listing.condition,
-    location: listing.location,
+    location: publicListingPlace(listing),
     images: cleanListingImages(listing.images),
     status: listing.status,
     isBoosted: listing.isBoosted,

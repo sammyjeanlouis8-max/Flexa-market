@@ -1,6 +1,7 @@
 import { Router } from "express";
 import {
   db,
+  transactionsTable,
   conversationsTable,
   messagesTable,
   usersTable,
@@ -318,13 +319,33 @@ router.post("/conversations", requireAuth, requireNotRestricted, async (req, res
     return;
   }
 
-  if (Number(req.userId) === Number(sellerId)) {
-    res.status(400).json({ error: "Cannot chat with yourself", code: "SELF_INTERACTION_NOT_ALLOWED" });
-    return;
+  const sellerView = Number(req.userId) === Number(sellerId);
+  let buyerId = req.userId!;
+  if (sellerView) {
+    // Resolve the recipient from the paid order, never from a client-supplied buyer ID.
+    const orderId = req.body?.orderId;
+    if (!Number.isSafeInteger(orderId) || orderId <= 0) {
+      res.status(400).json({ error: "Cannot chat with yourself", code: "SELF_INTERACTION_NOT_ALLOWED" });
+      return;
+    }
+    const [order] = await db.select({ buyer: transactionsTable.userId, seller: transactionsTable.sellerUserId })
+      .from(transactionsTable).where(and(
+        eq(transactionsTable.id, orderId),
+        eq(transactionsTable.listingId, listingId),
+        eq(transactionsTable.type, "purchase"),
+        eq(transactionsTable.paymentStatus, "completed"),
+        or(eq(transactionsTable.deliveryType, "pickup"), eq(transactionsTable.deliveryMethod, "pickup")),
+      )).limit(1);
+    if (!order || order.buyer === sellerId || (order.seller != null && order.seller !== sellerId)) {
+      res.status(403).json({ error: "Pickup order unavailable" });
+      return;
+    }
+    buyerId = order.buyer;
   }
+  const otherUserId = sellerView ? buyerId : sellerId;
 
   const [existing] = await db.select().from(conversationsTable)
-    .where(sql`${conversationsTable.listingId} = ${listingId} AND ${conversationsTable.buyerId} = ${Number(req.userId)} AND ${conversationsTable.sellerId} = ${sellerId}`);
+    .where(sql`${conversationsTable.listingId} = ${listingId} AND ${conversationsTable.buyerId} = ${buyerId} AND ${conversationsTable.sellerId} = ${sellerId}`);
 
   const listingPreview = (listing: typeof listingsTable.$inferSelect | undefined) => {
     const isVideoOnly = listing?.status === "hidden";
@@ -403,7 +424,7 @@ router.post("/conversations", requireAuth, requireNotRestricted, async (req, res
 
   if (existing) {
     const [listing] = await db.select().from(listingsTable).where(eq(listingsTable.id, existing.listingId!));
-    const [otherUser] = await db.select().from(usersTable).where(eq(usersTable.id, sellerId));
+    const [otherUser] = await db.select().from(usersTable).where(eq(usersTable.id, otherUserId));
     let lastMessage = existing.lastMessage ?? null;
     let lastMessageAt = existing.lastMessageAt?.toISOString() ?? null;
     let cardInserted = false;
@@ -411,7 +432,7 @@ router.post("/conversations", requireAuth, requireNotRestricted, async (req, res
       const seeded = await ensureMarketCard(
         existing.id,
         listing,
-        publicDisplayName(otherUser?.name, ""),
+        sellerView ? null : publicDisplayName(otherUser?.name, ""),
       );
       cardInserted = seeded.cardInserted;
       if (seeded.cardInserted && seeded.preview) {
@@ -421,23 +442,23 @@ router.post("/conversations", requireAuth, requireNotRestricted, async (req, res
     }
     res.json({
       id: existing.id, listingId: existing.listingId, ...listingPreview(listing),
-      otherUserId: sellerId, otherUserName: publicDisplayName(otherUser?.name, ""), otherUserAvatar: otherUser?.avatar ?? null,
+      otherUserId, otherUserName: publicDisplayName(otherUser?.name, ""), otherUserAvatar: otherUser?.avatar ?? null,
       lastMessage, lastMessageAt, unreadCount: 0,
       cardInserted,
     });
     return;
   }
 
-  const [conv] = await db.insert(conversationsTable).values({ listingId, buyerId: req.userId!, sellerId }).returning();
+  const [conv] = await db.insert(conversationsTable).values({ listingId, buyerId, sellerId }).returning();
   const [listing] = await db.select().from(listingsTable).where(eq(listingsTable.id, listingId));
-  const [otherUser] = await db.select().from(usersTable).where(eq(usersTable.id, sellerId));
+  const [otherUser] = await db.select().from(usersTable).where(eq(usersTable.id, otherUserId));
   let lastMessage: string | null = null;
   let lastMessageAt: string | null = null;
   if (listing) {
     const seeded = await ensureMarketCard(
       conv.id,
       listing,
-      publicDisplayName(otherUser?.name, ""),
+      sellerView ? null : publicDisplayName(otherUser?.name, ""),
     );
     if (seeded.cardInserted && seeded.preview) {
       lastMessage = seeded.preview;
@@ -446,7 +467,7 @@ router.post("/conversations", requireAuth, requireNotRestricted, async (req, res
   }
   res.json({
     id: conv.id, listingId: conv.listingId, ...listingPreview(listing),
-    otherUserId: sellerId, otherUserName: publicDisplayName(otherUser?.name, ""), otherUserAvatar: otherUser?.avatar ?? null,
+    otherUserId, otherUserName: publicDisplayName(otherUser?.name, ""), otherUserAvatar: otherUser?.avatar ?? null,
     lastMessage, lastMessageAt, unreadCount: 0,
     cardInserted: !!lastMessage,
   });

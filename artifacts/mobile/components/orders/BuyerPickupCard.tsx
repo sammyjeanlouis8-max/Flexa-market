@@ -1,13 +1,15 @@
+import { useLanguage } from "@/context/LanguageContext";
 import { Feather } from "@expo/vector-icons";
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { pickupState } from "./pickupState";
 import colors from "@/constants/colors";
 
 const STEPS = [
-  { key: "ready", label: "Ready" },
-  { key: "en_route", label: "On the way" },
-  { key: "arrived", label: "Arrived" },
-  { key: "collected", label: "Picked up" },
+  { key: "ready", label: "fulfillment.ready" },
+  { key: "en_route", label: "fulfillment.way" },
+  { key: "arrived", label: "fulfillment.arrived" },
+  { key: "collected", label: "fulfillment.collected" },
 ] as const;
 
 export function BuyerPickupCard({
@@ -23,27 +25,29 @@ export function BuyerPickupCard({
   onMessage: () => void;
   onUpdate: (status: "en_route" | "arrived" | "collected") => void;
 }) {
-  const current =
-    orderStatus === "collected" || orderStatus === "delivered"
-      ? 3
-      : orderStatus === "arrived"
-        ? 2
-        : orderStatus === "en_route"
-          ? 1
-          : 0;
-  const next =
-    current === 0 ? "en_route" : current === 1 ? "arrived" : current === 2 ? "collected" : null;
-  const nextLabel =
-    next === "en_route" ? "I am on the way" : next === "arrived" ? "I arrived" : next === "collected" ? "I picked it up" : null;
+  const { t } = useLanguage();
+  const state = pickupState(orderStatus);
+  if (!state) return null;
+  if (!state.next) {
+    return (
+      <View style={styles.card} testID="buyer-pickup-card">
+        <Text style={styles.kicker}>{t("fulfillment.pickup")}</Text>
+        <Text style={styles.title}>{t(state.label)}</Text>
+      </View>
+    );
+  }
+  const { step: current, next } = state;
+  const nextLabel = next === "en_route" ? "fulfillment.leaving"
+    : next === "arrived" ? "fulfillment.here" : "fulfillment.received";
 
   return (
     <View style={styles.card} testID="buyer-pickup-card">
-      <Text style={styles.kicker}>Pickup</Text>
-      <Text style={styles.title}>Seller city</Text>
-      <Text style={styles.city}>{sellerCity || "City not listed"}</Text>
+      <Text style={styles.kicker}>{t("fulfillment.pickup")}</Text>
+      <Text style={styles.title}>{t("fulfillment.sellerCity")}</Text>
+      <Text style={styles.city}>{sellerCity || t("fulfillment.unknown")}</Text>
       <View style={styles.strip}>
         <Feather name="lock" size={14} color={colors.flexaGreenDeep} />
-        <Text style={styles.stripText}>The exact address is not shown here. Ask for it in chat when you are ready.</Text>
+        <Text style={styles.stripText}>{t("fulfillment.ask")}</Text>
       </View>
       <View style={styles.steps}>
         {STEPS.map((step, index) => (
@@ -51,23 +55,21 @@ export function BuyerPickupCard({
             <View style={[styles.dot, index <= current && styles.dotOn]}>
               <Text style={[styles.dotText, index <= current && styles.dotTextOn]}>{index + 1}</Text>
             </View>
-            <Text style={[styles.stepLabel, index <= current && styles.stepLabelOn]}>{step.label}</Text>
+            <Text style={[styles.stepLabel, index <= current && styles.stepLabelOn]}>{t(step.label)}</Text>
           </View>
         ))}
       </View>
       <Pressable style={styles.secondary} onPress={onMessage} testID="pickup-message-seller">
-        <Text style={styles.secondaryText}>Message seller</Text>
+        <Text style={styles.secondaryText}>{t("fulfillment.message")}</Text>
       </Pressable>
-      {next && nextLabel ? (
-        <Pressable
-          style={[styles.primary, busy && { opacity: 0.6 }]}
-          disabled={busy}
-          onPress={() => onUpdate(next)}
-          testID="pickup-next"
-        >
-          <Text style={styles.primaryText}>{nextLabel}</Text>
-        </Pressable>
-      ) : null}
+      <Pressable
+        style={[styles.primary, busy && { opacity: 0.6 }]}
+        disabled={busy}
+        onPress={() => onUpdate(next)}
+        testID="pickup-next"
+      >
+        <Text style={styles.primaryText}>{t(nextLabel)}</Text>
+      </Pressable>
     </View>
   );
 }

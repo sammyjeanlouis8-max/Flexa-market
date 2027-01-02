@@ -3346,15 +3346,15 @@ router.post("/listings/:id/purchase", requireAuth, async (req, res): Promise<voi
   const shippingName = String(shipping.name ?? "").trim();
   const shippingPhone = String(shipping.phone ?? "").trim();
   const shippingEmail = String(shipping.email ?? "").trim();
-  const shippingStreet = String(shipping.street ?? "").trim();
+  const pickupOrder = req.body?.deliveryType === "pickup" || req.body?.deliveryMethod === "pickup";
+  const shippingStreet = pickupOrder ? "" : String(shipping.street ?? "").trim();
   const shippingCity = String(shipping.city ?? "").trim();
-  const shippingRegion = String(shipping.region ?? "").trim();
+  const shippingRegion = pickupOrder ? "" : String(shipping.region ?? "").trim();
   if (shippingName.length < 2) { res.status(400).json({ error: "Shipping name is required" }); return; }
   if (shippingPhone.replace(/\D/g, "").length < 6) { res.status(400).json({ error: "A valid shipping phone is required" }); return; }
-  const pickupOrder = String(req.body?.deliveryType ?? "") === "pickup";
   if (!pickupOrder && shippingStreet.length < 3) { res.status(400).json({ error: "Shipping street address is required" }); return; }
   if (shippingCity.length < 2) { res.status(400).json({ error: "Shipping city is required" }); return; }
-  if (shippingRegion.length < 2) { res.status(400).json({ error: "Shipping region/state is required" }); return; }
+  if (!pickupOrder && shippingRegion.length < 2) { res.status(400).json({ error: "Shipping region/state is required" }); return; }
   if (shippingEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(shippingEmail)) { res.status(400).json({ error: "Invalid shipping email" }); return; }
 
   // Optional buyer-submitted promo code — validated server-side.
@@ -3394,7 +3394,7 @@ router.post("/listings/:id/purchase", requireAuth, async (req, res): Promise<voi
   const rawDeliveryFee = typeof req.body?.deliveryFeeUsd === "number" ? req.body.deliveryFeeUsd : null;
   let safeDeliveryFee = rawDeliveryFee !== null && rawDeliveryFee > 0 && rawDeliveryFee < 500 ? rawDeliveryFee : 0;
   let deliveryMethodForTx = typeof req.body?.deliveryMethod === "string" ? req.body.deliveryMethod : null;
-  const deliveryTypeForTx = typeof req.body?.deliveryType === "string" ? req.body.deliveryType : "delivery";
+  const deliveryTypeForTx = pickupOrder ? "pickup" : typeof req.body?.deliveryType === "string" ? req.body.deliveryType : "delivery";
   try {
     if (deliveryTypeForTx === "pickup" || deliveryMethodForTx === "pickup") {
       safeDeliveryFee = 0;

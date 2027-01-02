@@ -1551,7 +1551,7 @@ export default function PremiumListingDetail() {
               ))}
             </View>
             <Text style={{ marginTop: 8, fontSize: 12, lineHeight: 17, color: "#64748B" }}>
-              Pickup is available at checkout. You will see the seller city; the exact address comes in chat.
+              {t("fulfillment.available")}
             </Text>
 
             {isOwnListing ? (

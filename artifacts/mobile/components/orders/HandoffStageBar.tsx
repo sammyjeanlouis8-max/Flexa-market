@@ -1,16 +1,18 @@
+import { useLanguage } from "@/context/LanguageContext";
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import colors from "@/constants/colors";
 
 const STEPS = [
-  { key: "ready", label: "Accept" },
-  { key: "accepted", label: "Prepare" },
-  { key: "preparing", label: "On the way" },
-  { key: "enroute", label: "Arrived" },
-  { key: "arrived", label: "Delivered" },
+  { key: "ready", label: "fulfillment.accept" },
+  { key: "accepted", label: "fulfillment.prepare" },
+  { key: "preparing", label: "fulfillment.way" },
+  { key: "enroute", label: "fulfillment.arrived" },
+  { key: "arrived", label: "fulfillment.delivered" },
 ] as const;
 
 export function HandoffStageBar({ stage }: { stage: string }) {
+  const { t } = useLanguage();
   const index = Math.max(0, STEPS.findIndex((step) => step.key === stage));
   const doneThrough = stage === "delivered" ? STEPS.length : index;
   return (
@@ -23,8 +25,8 @@ export function HandoffStageBar({ stage }: { stage: string }) {
             <View style={[styles.dot, (on || current) && styles.dotOn]}>
               <Text style={[styles.num, (on || current) && styles.numOn]}>{i + 1}</Text>
             </View>
-            <Text style={[styles.label, (on || current) && styles.labelOn]} numberOfLines={1}>
-              {step.label}
+            <Text style={[styles.label, (on || current) && styles.labelOn]} numberOfLines={2}>
+              {t(step.label)}
             </Text>
           </View>
         );

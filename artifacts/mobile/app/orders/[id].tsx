@@ -170,7 +170,7 @@ function OrderContent({ id }: { id: string }) {
     }
   };
 
-  const [companyChosen, setCompanyChosen] = useState(false);
+  const companyChosen = order?.fulfillmentChoice === "company";
   const [fulfillBusy, setFulfillBusy] = useState(false);
   const [fulfillError, setFulfillError] = useState<string | null>(null);
   const [pickupBusy, setPickupBusy] = useState(false);
@@ -216,10 +216,9 @@ function OrderContent({ id }: { id: string }) {
     setFulfillError(null);
     try {
       await chooseOrderFulfillment(Number(id), mode, { token });
-      if (mode === "company") setCompanyChosen(true);
       await load("refresh");
     } catch (e) {
-      setFulfillError(e instanceof Error ? e.message : "Try again");
+      setFulfillError(e instanceof Error ? e.message : t("fulfillment.retry"));
     } finally {
       setFulfillBusy(false);
     }
@@ -232,7 +231,7 @@ function OrderContent({ id }: { id: string }) {
       await updatePickupStatus(Number(id), status, { token });
       await load("refresh");
     } catch (e) {
-      Alert.alert("Pickup", e instanceof Error ? e.message : "Try again");
+      Alert.alert(t("fulfillment.pickup"), e instanceof Error ? e.message : t("fulfillment.retry"));
     } finally {
       setPickupBusy(false);
     }
@@ -242,12 +241,12 @@ function OrderContent({ id }: { id: string }) {
     if (!token || !order) return;
     try {
       const conv = await createConversation(
-        { listingId: order.listing.id, sellerId: order.merchant.id },
+        { listingId: order.listing.id, sellerId: order.merchant.id, orderId: order.orderId },
         { token },
       );
       router.push(`/chat/${conv.id}`);
     } catch (e) {
-      Alert.alert("Chat", e instanceof Error ? e.message : "Try again");
+      Alert.alert("Chat", e instanceof Error ? e.message : t("fulfillment.retry"));
     }
   };
 

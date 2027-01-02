@@ -87,7 +87,7 @@ with sync_playwright() as p:
             submit.click()
             assert not calls, "Withdrawal/OTP must not be sent without explicit confirmation"
             expect(page.get_by_text("QA Seller",exact=True)).to_be_visible()
-            page.get_by_role("button",name="Envoyer le code",exact=True).click()
+            page.get_by_placeholder("+509XXXXXXXX").locator("..").get_by_role("button",name="Envoyer le code",exact=True).click()
             expect(page.get_by_placeholder("000000")).to_be_visible()
             assert [call[0] for call in calls] == ["send"]
             page.get_by_placeholder("000000").fill("123456")

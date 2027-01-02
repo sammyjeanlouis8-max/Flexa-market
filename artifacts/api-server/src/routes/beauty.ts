@@ -871,7 +871,7 @@ router.get("/beauty/launch", async (_req, res) => {
     publicLaunch: BEAUTY_PUBLIC_LAUNCH,
     access: BEAUTY_PUBLIC_LAUNCH ? "public" : "super_admin_preview",
     privacyNotice: BEAUTY_PRIVACY_NOTICE,
-    platformFees: { commission: 0, registrationFee: 0, monthlySubscription: 0 },
+    platformFees: { commission: 0.1, registrationFee: 0, monthlySubscription: 0 },
   });
 });
 
@@ -935,47 +935,27 @@ router.get("/beauty/services/:id/payment-quotes", requireBeautyAccess, async (re
   }
   // Customers can always choose to pay now or pay at the salon.
   const modes = ["pay_at_location", "deposit", "full"];
-  const quotes = modes.map((mode) => {
-    const quote = calculateBeautyPayment(
-      svc.priceMinor,
-      mode as "full" | "deposit" | "pay_at_location",
-    );
-    // Prefer configured deposit when present.
-    if (mode === "deposit") {
-      const configured = computeDepositMinor(svc);
-      if (configured > 0) {
-        const fee = calculateBeautyPayment(svc.priceMinor, "deposit").flexaFeeMinor;
-        // Recalculate fee against configured deposit amount proportionally via policy.
-        const policyFee = calculateBeautyPayment(
-          Math.round((configured * 10000) / Math.max(1, quote.policySnapshot.depositBasisPoints)),
-          "deposit",
-        );
-        void policyFee;
-        const flexaOnConfigured = Math.round(
-          (configured * quote.policySnapshot.depositCommissionBasisPoints + 5000) / 10000,
-        );
-        return {
-          quoteId: `${svc.id}-${mode}`,
-          mode,
-          currency: svc.currency,
-          servicePriceMinor: svc.priceMinor,
-          onlinePaymentMinor: configured,
-          flexaFeeMinor: flexaOnConfigured || fee,
-          providerOnlineAmountMinor: configured - (flexaOnConfigured || fee),
-          balanceAtLocationMinor: Math.max(0, svc.priceMinor - configured),
-        };
-      }
+  const quotes = modes.flatMap((mode) => {
+    const configured = mode === "deposit" ? computeDepositMinor(svc) || undefined : undefined;
+    try {
+      const quote = calculateBeautyPayment(
+        svc.priceMinor, mode as "full" | "deposit" | "pay_at_location", undefined, configured,
+      );
+      return [{
+        quoteId: `${svc.id}-${mode}`,
+        mode,
+        currency: svc.currency,
+        servicePriceMinor: quote.servicePriceMinor,
+        onlinePaymentMinor: quote.onlinePaymentMinor,
+        flexaFeeMinor: quote.flexaFeeMinor,
+        providerOnlineAmountMinor: quote.providerOnlineAmountMinor,
+        balanceAtLocationMinor: quote.balanceAtLocationMinor,
+      }];
+    } catch (err) {
+      // Do not offer an explicitly configured deposit that cannot cover the fee.
+      if (err instanceof Error && err.message === "DEPOSIT_BELOW_COMMISSION") return [];
+      throw err;
     }
-    return {
-      quoteId: `${svc.id}-${mode}`,
-      mode,
-      currency: svc.currency,
-      servicePriceMinor: quote.servicePriceMinor,
-      onlinePaymentMinor: quote.onlinePaymentMinor,
-      flexaFeeMinor: quote.flexaFeeMinor,
-      providerOnlineAmountMinor: quote.providerOnlineAmountMinor,
-      balanceAtLocationMinor: quote.balanceAtLocationMinor,
-    };
   });
   res.json({ quotes, currency: svc.currency, serviceId: svc.id });
 });
@@ -1044,7 +1024,7 @@ router.get("/beauty/businesses", optionalAuth, requireBeautyAccess, async (req, 
         total: 0,
         code: "COUNTRY_REQUIRED",
         message: "Select a country or city to browse nearby beauty businesses.",
-        platformFees: { commission: 0 },
+        platformFees: { commission: 0.1 },
       });
       return;
     }
@@ -1188,7 +1168,7 @@ router.get("/beauty/businesses", optionalAuth, requireBeautyAccess, async (req, 
     res.json({
       businesses: out.slice(offset, offset + limit),
       total: out.length,
-      platformFees: { commission: 0 },
+      platformFees: { commission: 0.1 },
     });
   } catch (err) {
     req.log?.error?.({ err }, "GET /beauty/businesses failed");
@@ -2688,25 +2668,21 @@ async function createAppointmentCore(input: {
     throw Object.assign(new Error("PAYMENT_MODE_NOT_OFFERED"), { http: 400 });
   }
 
+  const configuredDeposit = computeDepositMinor(service);
   const paymentQuote = calculateBeautyPayment(
-    service.priceMinor + travelFeeMinor > 0
-      ? service.priceMinor + (input.paymentMode === "pay_at_location" ? travelFeeMinor : 0)
-      : service.priceMinor,
+    service.priceMinor,
     input.paymentMode === "full" ? "full"
       : input.paymentMode === "deposit" ? "deposit"
         : "pay_at_location",
+    undefined,
+    input.paymentMode === "deposit" ? configuredDeposit || undefined : undefined,
   );
-  // Prefer service-configured deposit when explicitly set; else policy quote.
   const depositMinor = input.paymentMode === "deposit"
-    ? (computeDepositMinor(service) || paymentQuote.onlinePaymentMinor)
-    : computeDepositMinor(service);
+    ? paymentQuote.onlinePaymentMinor
+    : configuredDeposit;
   const totalMinor = service.priceMinor + travelFeeMinor;
   const currency = service.currency || biz.currency || "USD";
-  const flexaFeeMinor = input.paymentMode === "full"
-    ? calculateBeautyPayment(totalMinor, "full").flexaFeeMinor
-    : input.paymentMode === "deposit"
-      ? calculateBeautyPayment(service.priceMinor, "deposit").flexaFeeMinor
-      : 0;
+  const flexaFeeMinor = paymentQuote.flexaFeeMinor;
   const balanceAtLocationMinor = input.paymentMode === "deposit"
     ? Math.max(0, totalMinor - depositMinor)
     : input.paymentMode === "pay_at_location"

@@ -12,7 +12,7 @@ function randomPin(): string {
 
 const TERMINAL_PAID = new Set(["paid", "refunded", "partially_refunded"]);
 
-/** Create a Stripe PaymentIntent for a restaurant order (platform charge; 0% commission at launch). */
+/** Create a Stripe PaymentIntent for a restaurant order (platform charge; commission frozen on the order). */
 export async function createRestaurantPaymentIntent(input: {
   orderId: number;
   totalMinor: number;

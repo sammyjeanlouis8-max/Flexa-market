@@ -63,7 +63,8 @@ describe("restaurants routes smoke", () => {
     expect(routes).toContain("freeLaunch: true");
     expect(routes).toContain("Delivery is managed directly by this business.");
     expect(routes).toContain("platformFees");
-    expect(routes).toContain("commission: 0");
+    expect(routes).toContain("commission: MODULE_COMMISSION_RATE");
+    expect(routes).toContain("platformCommissionMinor: moduleCommissionMinor(subtotalMinor)");
   });
 
   it("blocks Flexa Driver for restaurant food", () => {

@@ -1,6 +1,6 @@
 /**
  * Séduire Beauty payment / commission policy (integer minor units).
- * Defaults are configurable; never trust client-sent commission values.
+ * The default fee is 10% of service price. Never trust client-sent commission values.
  */
 
 export type BeautyPaymentMode = "full" | "deposit" | "pay_at_location";
@@ -8,16 +8,16 @@ export type BeautyPaymentMode = "full" | "deposit" | "pay_at_location";
 export type BeautyPaymentPolicy = {
   /** Deposit as basis points of service price (2000 = 20%). */
   depositBasisPoints: number;
-  /** Flexa fee as basis points of the deposit (3000 = 30% of deposit). */
+  /** Legacy snapshot field: 50% of the default 20% deposit equals 10% of service price. */
   depositCommissionBasisPoints: number;
-  /** Flexa fee as basis points of full service price (600 = 6%). */
+  /** Flexa fee as basis points of full service price (1000 = 10%). */
   fullPaymentCommissionBasisPoints: number;
 };
 
 export const BEAUTY_PAYMENT_POLICY: BeautyPaymentPolicy = {
   depositBasisPoints: 2000,
-  depositCommissionBasisPoints: 3000,
-  fullPaymentCommissionBasisPoints: 600,
+  depositCommissionBasisPoints: 5000,
+  fullPaymentCommissionBasisPoints: 1000,
 };
 
 export type BeautyPaymentQuote = {
@@ -51,6 +51,7 @@ export function calculateBeautyPayment(
   servicePriceMinor: number,
   mode: BeautyPaymentMode,
   policy: BeautyPaymentPolicy = BEAUTY_PAYMENT_POLICY,
+  configuredDepositMinor?: number,
 ): BeautyPaymentQuote {
   if (!Number.isSafeInteger(servicePriceMinor) || servicePriceMinor <= 0) {
     throw Object.assign(new Error("INVALID_SERVICE_PRICE"), { http: 400 });
@@ -75,14 +76,14 @@ export function calculateBeautyPayment(
   }
 
   if (mode === "deposit") {
-    const depositMinor = percentageMinor(
+    const depositMinor = configuredDepositMinor ?? percentageMinor(
       servicePriceMinor,
       policy.depositBasisPoints,
     );
-    const flexaFeeMinor = percentageMinor(
-      depositMinor,
-      policy.depositCommissionBasisPoints,
-    );
+    const flexaFeeMinor = percentageMinor(servicePriceMinor, policy.fullPaymentCommissionBasisPoints);
+    if (!Number.isSafeInteger(depositMinor) || depositMinor < flexaFeeMinor || depositMinor > servicePriceMinor) {
+      throw Object.assign(new Error("DEPOSIT_BELOW_COMMISSION"), { http: 400 });
+    }
     return {
       servicePriceMinor,
       onlinePaymentMinor: depositMinor,

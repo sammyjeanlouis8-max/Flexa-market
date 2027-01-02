@@ -1,8 +1,9 @@
+import { MODULE_COMMISSION_RATE, moduleCommissionMinor } from "../lib/moduleCommission";
 import { canonicalizeMarketplaceCountry } from "../lib/marketplaceCountryEligibility";
 import { canMoveReservation } from "../lib/restaurantReservationFlow";
 import { reservationCharge } from "../lib/restaurantReservationPayment";
 /**
- * Flexa Restaurant API — free launch (no commission / no mandatory subscription).
+ * Flexa Restaurant API — no mandatory subscription; commission on merchandise only.
  * Restaurant delivery is owner-managed — never Flexa Market drivers.
  */
 import { matchesRestaurantCheckout } from "../lib/restaurantCheckoutScope";
@@ -459,7 +460,7 @@ function shapePublicRestaurant(
     profileViews: row.profileViews,
     subscriptionPlan: "free",
     subscriptionEnforced: false,
-    platformFees: { commission: 0, registrationFee: 0, monthlySubscription: 0 },
+    platformFees: { commission: MODULE_COMMISSION_RATE, registrationFee: 0, monthlySubscription: 0 },
     openNow: extras?.openNow ?? false,
     isOpenNow: extras?.openNow ?? false,
     availabilityStatus: extras?.availabilityStatus
@@ -701,7 +702,7 @@ router.get("/restaurants/launch", async (_req, res) => {
     native: true,
     freeLaunch: true,
     publicLaunch: RESTAURANT_PUBLIC_LAUNCH,
-    commission: 0,
+    commission: MODULE_COMMISSION_RATE,
     registrationFee: 0,
     monthlySubscriptionRequired: false,
     subscriptionEnforcementEnabled: false,
@@ -1141,7 +1142,7 @@ router.get("/restaurants", optionalAuth, requireRestaurantAccess, async (req, re
         freeLaunch: true,
         code: "COUNTRY_REQUIRED",
         message: "Select a country or city to browse nearby businesses.",
-        platformFees: { commission: 0, registrationFee: 0, monthlySubscription: 0 },
+        platformFees: { commission: MODULE_COMMISSION_RATE, registrationFee: 0, monthlySubscription: 0 },
       });
       return;
     }
@@ -1305,7 +1306,7 @@ router.get("/restaurants", optionalAuth, requireRestaurantAccess, async (req, re
       restaurants: uniqueOut.slice(offset, offset + limit),
       total: uniqueOut.length,
       freeLaunch: true,
-      platformFees: { commission: 0, registrationFee: 0, monthlySubscription: 0 },
+      platformFees: { commission: MODULE_COMMISSION_RATE, registrationFee: 0, monthlySubscription: 0 },
     });
   } catch (err) {
     req.log?.error?.({ err }, "GET /restaurants failed");
@@ -2309,7 +2310,7 @@ router.get("/restaurants/:id/owner-stats", requireAuth, async (req, res): Promis
     ratingCount: restaurant?.ratingCount ?? 0,
     openNow: false,
     freeLaunch: true,
-    platformFees: { commission: 0 },
+    platformFees: { commission: MODULE_COMMISSION_RATE },
   });
 });
 
@@ -3456,8 +3457,8 @@ router.post("/restaurants/:id/orders", requireRestaurantAuthAccess, async (req, 
           order: fresh ?? existing,
           deduped: true,
           payment: {
-            platformCommission: 0,
-            platformCommissionMinor: 0,
+            platformCommission: fromMinorUnits(existing.platformCommissionMinor, existing.currency),
+            platformCommissionMinor: existing.platformCommissionMinor,
             clientSecret: payment.clientSecret,
             paymentIntentId: payment.paymentIntentId,
             confirmationPinIssued: true,
@@ -3677,7 +3678,7 @@ router.post("/restaurants/:id/orders", requireRestaurantAuthAccess, async (req, 
         idempotencyKey,
         paymentStatus: "requires_payment",
         usesFlexaDrivers: false,
-        platformCommissionMinor: 0,
+        platformCommissionMinor: moduleCommissionMinor(subtotalMinor),
         merchantDeliveryFeeMinor,
         flexaDeliveryFeeMinor: 0,
         estimatedPrepMinutes: delivery?.estimatedPrepMinutes ?? 30,
@@ -3721,8 +3722,8 @@ router.post("/restaurants/:id/orders", requireRestaurantAuthAccess, async (req, 
     res.status(201).json({
       order: fresh ?? order,
       payment: {
-        platformCommission: 0,
-        platformCommissionMinor: 0,
+        platformCommission: fromMinorUnits(order.platformCommissionMinor, order.currency),
+        platformCommissionMinor: order.platformCommissionMinor,
         clientSecret: payment.clientSecret,
         paymentIntentId: payment.paymentIntentId,
         confirmationPinIssued: true,
@@ -5104,6 +5105,7 @@ router.get("/restaurants/:id/stats", requireAuth, async (req, res): Promise<void
       ratingCount: restaurant.ratingCount,
       profileViews: restaurant.profileViews,
       platformCommission: 0,
+      platformCommissionRate: MODULE_COMMISSION_RATE,
     },
   });
 });

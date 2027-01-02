@@ -257,6 +257,9 @@ jobs:
           if [ "${{ steps.mkt_tsc.outcome }}" != "success" ]; then
             echo "::warning::Marketplace typecheck failed — baseline debt (duplicate i18n keys / lib dist). i18n key script remains."
           fi
+      - name: Product grid video playback regression
+        working-directory: artifacts/marketplace
+        run: node --experimental-strip-types --test src/lib/gridVideoAutoplay.test.js
       - name: Admin i18n keys present
         run: |
           python3 <<'PY'

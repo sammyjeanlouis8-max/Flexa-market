@@ -1,0 +1,30 @@
+name: PR 956 isolated web payment UI smoke (simulated API; no deploy)
+on:
+  push:
+    branches: [qa/payment-ui-956-20270102]
+    paths:
+      - .github/workflows/web-956-qa.yml
+      - scripts/qa/web-moncash-956-smoke.py
+permissions:
+  contents: read
+jobs:
+  web-payment-ui:
+    if: github.repository == 'sammyjeanlouis8-max/Flexa-market' && github.ref == 'refs/heads/qa/payment-ui-956-20270102'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install isolated Chromium runner
+        run: |
+          python -m pip install playwright==1.51.0
+          python -m playwright install --with-deps chromium
+      - name: Digital checkout UI (FM Card, Stripe initiation; simulated API)
+        run: python scripts/qa/web-digital-devis-smoke.py
+      - name: MonCash wallet withdrawal UI (simulated API only)
+        if: always() && !cancelled()
+        run: python scripts/qa/web-moncash-956-smoke.py

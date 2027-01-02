@@ -142,6 +142,11 @@ export function AdminControlProvider({ children }: { children: ReactNode }) {
           await logout();
           return;
         }
+        if (e.status === 403 && e.body?.code === "admin_mfa_required") {
+          clearPrivileged();
+          setPhase("mfa_required");
+          return;
+        }
         if (e.status === 403) {
           setMe(null);
           setPhase("denied");
@@ -164,6 +169,22 @@ export function AdminControlProvider({ children }: { children: ReactNode }) {
     void refreshAccess();
     return () => { accessRevision.current++; };
   }, [clearPrivileged, refreshAccess]);
+
+  // The authenticator check expires while the console is open; ask for it again.
+  useEffect(() => {
+    if (phase !== "allowed" || !token) return;
+    const timer = setInterval(() => {
+      void apiRequest<{ required: boolean; verified: boolean }>("/admin/mfa/status", { token })
+        .then((status) => {
+          if (status.required && !status.verified) {
+            clearPrivileged();
+            setPhase("mfa_required");
+          }
+        })
+        .catch(() => {});
+    }, 5 * 60_000);
+    return () => clearInterval(timer);
+  }, [phase, token, clearPrivileged]);
 
   // Also clear when role flags flip between staff ↔ non-staff
   useEffect(() => {

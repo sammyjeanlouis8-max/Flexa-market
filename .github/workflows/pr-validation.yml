@@ -334,6 +334,7 @@ jobs:
             src/tests/boostImpression.integration.test.ts \
             src/tests/accountSharing.integration.test.ts \
             src/tests/authVerification.integration.test.ts \
+            src/tests/accountProtection.integration.test.ts \
             src/tests/deliveryForceReview.integration.test.ts \
             src/tests/listingWalletAtomicPurchase.integration.test.ts \
             src/tests/restaurantReservationFlow.test.ts \

@@ -2,6 +2,7 @@ import {
   S3Client,
   PutObjectCommand,
   DeleteObjectCommand,
+  ListObjectsV2Command,
   GetObjectCommand,
   HeadObjectCommand,
 } from "@aws-sdk/client-s3";
@@ -380,6 +381,24 @@ export async function putWasabiObject(
     ContentType: mimeType,
     ContentLength: contentLength,
   }));
+}
+
+/** Delete every object under a folder. The trailing slash keeps `12/` from matching `123/`. */
+export async function deleteWasabiPrefix(prefix: string): Promise<void> {
+  if (!/^[a-z-]+\/\d+\/$/.test(prefix)) throw new Error("Unsafe storage prefix");
+  const client = getWasabiClient();
+  let token: string | undefined;
+  do {
+    const page = await client.send(new ListObjectsV2Command({
+      Bucket: WASABI_BUCKET,
+      Prefix: prefix,
+      ContinuationToken: token,
+    }));
+    for (const object of page.Contents ?? []) {
+      if (object.Key) await deleteWasabiObject(object.Key);
+    }
+    token = page.IsTruncated ? page.NextContinuationToken : undefined;
+  } while (token);
 }
 
 export async function deleteWasabiObject(key: string): Promise<void> {

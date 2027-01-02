@@ -52,6 +52,8 @@ interface AuthContextType {
   isLoading: boolean;
   /** Apply session token; optional login payload user avoids a flash of empty roles. */
   login: (token: string, user?: User | null) => Promise<void>;
+  /** Swap in a new token for the same account, without signing out or resetting push. */
+  replaceToken: (token: string) => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
 }
@@ -61,6 +63,7 @@ const AuthContext = createContext<AuthContextType>({
   user: null,
   isLoading: true,
   login: async () => {},
+  replaceToken: async () => {},
   logout: async () => {},
   refreshUser: async () => {},
 });
@@ -212,12 +215,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [applyUser, fetchUser],
   );
 
+  const replaceToken = useCallback(async (newToken: string) => {
+    const version = sessionVersion.current;
+    if (!tokenRef.current) return;
+    await setStoredToken(TOKEN_KEY, newToken);
+    if (version !== sessionVersion.current) return;
+    tokenRef.current = newToken;
+    setToken(newToken);
+  }, []);
+
   const refreshUser = useCallback(async () => {
     if (token) await fetchUser(token);
   }, [token, fetchUser]);
 
   return (
-    <AuthContext.Provider value={{ token, user, isLoading, login, logout, refreshUser }}>
+    <AuthContext.Provider value={{ token, user, isLoading, login, replaceToken, logout, refreshUser }}>
       {children}
     </AuthContext.Provider>
   );

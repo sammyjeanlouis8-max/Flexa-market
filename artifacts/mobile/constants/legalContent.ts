@@ -212,6 +212,7 @@ export const LEGAL_DOCS: Record<string, LegalDoc> = {
         body: [
           "Use Settings → Security → Delete account, or visit Delete Account in the app.",
           "Personal data is anonymized; some transaction records may be retained for legal/tax obligations.",
+          "Identity and verification documents are deleted. Documents attached to an approved or active loan are kept until it is closed.",
         ],
       },
     ],

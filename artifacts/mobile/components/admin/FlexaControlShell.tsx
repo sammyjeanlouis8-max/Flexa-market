@@ -10,6 +10,7 @@ import { BOTTOM_TABS, adminPathAllowed } from "@/lib/adminModules";
 import { adminSurface } from "@/lib/adminTheme";
 import { isGlobalCountryAdmin } from "@/lib/adminCountryAccess";
 import { COUNTRY_FLAGS } from "@/lib/countries";
+import { AdminMfaPanel } from "./AdminMfaPanel";
 import { ControlSheet, useControlUI } from "./ControlUI";
 import colors from "@/constants/colors";
 import { useScreenText } from "@/hooks/useScreenText";
@@ -142,6 +143,22 @@ export function FlexaControlShell({
           onAction={() => void refreshAccess()}
           icon="wifi"
         />
+      </View>
+    );
+  }
+
+  if (phase === "mfa_required") {
+    return (
+      <View style={[styles.root, { paddingTop: insets.top, backgroundColor: surface.card }]}>
+        <View style={styles.header}>
+          <Pressable accessibilityRole="button" accessibilityLabel={tr("Back")} onPress={() => router.back()} hitSlop={2} style={styles.iconBtn}>
+            <Feather name="arrow-left" size={22} color="#fff" />
+          </Pressable>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.headerTitle}>Flexa Control</Text>
+          </View>
+        </View>
+        <AdminMfaPanel />
       </View>
     );
   }

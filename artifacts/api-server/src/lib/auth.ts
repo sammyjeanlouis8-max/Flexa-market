@@ -82,13 +82,23 @@ export function getJwtExpiresIn(): string {
   return /^\d+[smhd]$/i.test(raw) ? raw : "7d";
 }
 
-export function generateToken(userId: number): string {
-  return jwt.sign({ userId }, JWT_SECRET, { expiresIn: getJwtExpiresIn() as jwt.SignOptions["expiresIn"] });
+/** Seconds an authenticator check stays valid for staff access on the same session. */
+export const ADMIN_MFA_SESSION_SECONDS = 12 * 60 * 60;
+
+/** `mfaAt` is the unix time of the session's last authenticator check. */
+export function generateToken(userId: number, mfaAt?: number): string {
+  return jwt.sign(mfaAt ? { userId, mfaAt } : { userId }, JWT_SECRET, { expiresIn: getJwtExpiresIn() as jwt.SignOptions["expiresIn"] });
 }
 
-export function verifyToken(token: string): { userId: number; iat: number } | null {
+export type TokenPayload = { userId: number; iat: number; mfaAt?: number };
+
+export function hasFreshAdminMfa(payload: TokenPayload): boolean {
+  return !!payload.mfaAt && Date.now() / 1000 - payload.mfaAt < ADMIN_MFA_SESSION_SECONDS;
+}
+
+export function verifyToken(token: string): TokenPayload | null {
   try {
-    const payload = jwt.verify(token, JWT_SECRET) as { userId: number; iat: number };
+    const payload = jwt.verify(token, JWT_SECRET) as TokenPayload;
     return payload;
   } catch {
     return null;

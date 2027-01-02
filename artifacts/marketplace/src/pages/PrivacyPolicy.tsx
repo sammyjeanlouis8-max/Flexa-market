@@ -252,6 +252,7 @@ export default function PrivacyPolicy() {
               <Li>Transaction and payment records are retained for up to 7 years where tax or accounting rules require it.</Li>
               <Li>Messages are retained until you or the other party deletes the conversation, or until your account is deleted.</Li>
               <Li>Logs and analytics data are retained for up to 12 months.</Li>
+              <Li>Identity and verification documents are deleted with your account. Documents attached to an approved or active loan are kept until it is closed.</Li>
               <Li>After account deletion, backups may retain your data for up to 90 days before purging.</Li>
             </ul>
           </Section>

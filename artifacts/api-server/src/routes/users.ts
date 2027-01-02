@@ -6,6 +6,7 @@ import { requireAuth, optionalAuth } from "../middlewares/auth";
 import { UpdateUserBody } from "@workspace/api-zod";
 import { verifyPassword } from "../lib/auth";
 import { sendEmail } from "../lib/email";
+import { deleteIdentityFiles, eraseIdentityRecords } from "../lib/identityDocuments";
 import { cleanListingImages, listingHasUsableImageSql } from "../lib/listingMedia";
 import { publicListingPlace } from "../lib/listingPublicPlace";
 import { publicListingNotQaSql, trimListingText } from "../lib/publicListingHygiene";
@@ -193,7 +194,8 @@ router.delete("/users/me", requireAuth, async (req, res): Promise<void> => {
   const placeholderEmail = `deleted_${user.id}_${Date.now()}@deleted.local`;
   const randomHash = `!deleted!${crypto.randomBytes(16).toString("hex")}`;
   // Preserve order/payment references, but remove personal content atomically.
-  await db.transaction(async tx => {
+  const kycKeys = await db.transaction(async tx => {
+    const keys = await eraseIdentityRecords(tx, user.id);
     await tx.update(usersTable).set({
       name: "[Deleted Account]",
       username: null,
@@ -260,7 +262,9 @@ router.delete("/users/me", requireAuth, async (req, res): Promise<void> => {
     await tx.execute(sql`DELETE FROM user_addresses WHERE user_id = ${user.id}`);
     await tx.execute(sql`DELETE FROM smart_scan_events WHERE user_id = ${user.id}`);
     await tx.execute(sql`DELETE FROM favorites WHERE user_id = ${user.id}`);
+    return keys;
   });
+  await deleteIdentityFiles(user.id, kycKeys);
   phoneOtpStore.delete(user.id);
   res.json({ message: "Account deleted" });
 });

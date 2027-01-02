@@ -51,6 +51,14 @@ type User = {
   profileCompleted: boolean;
 };
 
+function tokenUserId(token: string): number | null {
+  try {
+    return JSON.parse(atob(token.split(".")[1]!.replace(/-/g, "+").replace(/_/g, "/"))).userId ?? null;
+  } catch {
+    return null;
+  }
+}
+
 const PASSWORD_UPGRADE_KEY = "flexamarket_requires_pw_upgrade";
 const LANG_MODAL_DISMISSED_KEY = "flexamarket_lang_modal_dismissed";
 
@@ -119,7 +127,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     tokenRef.current = t;
     // Account switch without an explicit logout(): drop previous push bindings
     // while the prior JWT is still known. logout() also handles this path.
-    if (previousToken && t && previousToken !== t) {
+    // A new token for the same account (e.g. after two-step verification) keeps push.
+    const sameAccount = !!previousToken && !!t && tokenUserId(previousToken) !== null && tokenUserId(previousToken) === tokenUserId(t);
+    if (previousToken && t && previousToken !== t && !sameAccount) {
       void (async () => {
         try {
           const { disablePush } = await import("@/lib/push");

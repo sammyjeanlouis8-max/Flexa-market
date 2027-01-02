@@ -10,8 +10,79 @@ output.mkdir(parents=True, exist_ok=True)
 origin = "https://flexa.qa.test"
 delivery = {"id": 81, "status": "arrived", "country": "Haiti", "deliveryCity": "Delmas", "pickupCity": "Tabarre", "deliveryMethod": "car", "currency": "HTG", "createdAt": "2026-12-28T12:00:00Z", "sellerName": "QA Seller", "forceReview": None}
 
+
+def mfa_gate(browser):
+    """Admin pages stay closed until the session passes two-step verification."""
+    context = browser.new_context(viewport={"width": 390, "height": 844}, locale="en-US", service_workers="block")
+    user = {"id": 123, "name": "QA Staff", "email": "qa@example.invalid", "role": "admin", "isAdmin": True,
+            "isSuperAdmin": False, "country": "Haiti", "preferredLanguage": "en", "isVerified": True,
+            "isBanned": False, "isRestricted": False, "profileCompleted": True}
+    state = {"enabled": False}
+    admin_calls = []
+
+    def handler(route):
+        req = route.request
+        u = urlparse(req.url)
+        if u.netloc != "flexa.qa.test":
+            return route.abort()
+        if u.path.startswith("/api/"):
+            verified = req.headers.get("authorization") == "Bearer qa-verified"
+            if u.path == "/api/auth/me":
+                return route.fulfill(json=user)
+            if u.path == "/api/admin/mfa/status":
+                return route.fulfill(json={"enabled": state["enabled"], "required": True, "verified": verified})
+            if u.path == "/api/admin/mfa/enroll":
+                return route.fulfill(json={"secret": "QASETUPKEY", "otpauthUrl": "otpauth://totp/qa"})
+            if u.path == "/api/admin/mfa/confirm":
+                state["enabled"] = True
+                return route.fulfill(json={"recoveryCodes": ["qa-recovery-1"], "token": "qa-verified"})
+            if u.path == "/api/admin/mfa/verify":
+                if req.post_data_json["code"] != "123456":
+                    return route.fulfill(status=403, json={"error": "Invalid authenticator or recovery code"})
+                return route.fulfill(json={"ok": True, "token": "qa-verified"})
+            if u.path == "/api/admin/me":
+                admin_calls.append(verified)
+                return route.fulfill(json={"id": 123, "role": "admin", "scopeLevel": "Country Admin", "scopeCountry": "Haiti",
+                                           "scopeCountries": ["Haiti"], "permissions": {"mfa": True, "staffAccess": True}})
+            return route.fulfill(json={"items": [], "products": [], "listings": [], "notifications": [], "count": 0, "enabled": True})
+        file = (root / u.path.lstrip("/")).resolve()
+        if file != root and root not in file.parents:
+            return route.abort()
+        if not file.is_file():
+            file = root / "index.html"
+        return route.fulfill(body=file.read_bytes(), content_type=mimetypes.guess_type(file.name)[0] or "application/octet-stream")
+
+    context.route("**/*", handler)
+    context.add_init_script("""if (!sessionStorage.getItem('qa')) { sessionStorage.setItem('qa','1'); localStorage.setItem('flexamarket_token','qa-unverified'); localStorage.setItem('flexamarket_lang','en'); localStorage.setItem('flexamarket_lang_modal_dismissed','1'); }""")
+    page = context.new_page()
+    center = page.get_by_test_id("admin-access-center")
+    page.goto(origin + "/admin/access", wait_until="domcontentloaded")
+    page.get_by_test_id("admin-mfa-enroll").click(timeout=25000)
+    page.get_by_test_id("admin-mfa-code").fill("123456")
+    page.screenshot(path=str(output / "admin-mfa-setup.png"), full_page=True)
+    page.get_by_role("button", name="Confirm & enable").click()
+    expect(page.get_by_text("qa-recovery-1")).to_be_visible()
+    expect(center).to_have_count(0)
+    page.get_by_test_id("admin-mfa-continue").click()
+    expect(center).to_be_visible()
+
+    page.evaluate("localStorage.setItem('flexamarket_token','qa-unverified')")
+    page.goto(origin + "/admin/access", wait_until="domcontentloaded")
+    page.get_by_test_id("admin-mfa-verify-code").fill("000000", timeout=25000)
+    page.get_by_test_id("admin-mfa-verify").click()
+    expect(page.get_by_text("Invalid authenticator or recovery code")).to_be_visible()
+    page.screenshot(path=str(output / "admin-mfa-verify.png"), full_page=True)
+    page.get_by_test_id("admin-mfa-verify-code").fill("123456")
+    page.get_by_test_id("admin-mfa-verify").click()
+    expect(center).to_be_visible()
+    assert admin_calls and all(admin_calls), "Admin pages loaded before verification"
+    context.close()
+    print("PASS two-step verification gate: setup, recovery codes, wrong code, verify", flush=True)
+
+
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path=os.environ.get("QA_CHROMIUM_PATH"), headless=True, args=["--no-sandbox", "--disable-dev-shm-usage"])
+    mfa_gate(browser)
     for role, width, height, finance, enrolled in [
         ("support", 360, 800, False, False),
         ("moderator", 390, 844, False, False),
@@ -46,7 +117,7 @@ with sync_playwright() as p:
                         return route.fulfill(status=401, json={"error": "Unauthorized"})
                     return route.fulfill(json={
                         "/api/auth/me": user, "/api/admin/me": profile,
-                        "/api/admin/mfa/status": {"enabled": enrolled},
+                        "/api/admin/mfa/status": {"enabled": enrolled, "required": admin, "verified": True},
                     }[u.path])
                 if u.path == "/api/admin/deliveries":
                     assert parse_qs(u.query).get("reviewId") == ["81"], u.query

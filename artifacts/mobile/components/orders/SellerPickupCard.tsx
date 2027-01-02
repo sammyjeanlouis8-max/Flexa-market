@@ -1,3 +1,4 @@
+import { useLanguage } from "@/context/LanguageContext";
 import { Feather } from "@expo/vector-icons";
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
@@ -12,25 +13,26 @@ export function SellerPickupCard({
   orderStatus: string;
   onMessage: () => void;
 }) {
+  const { t } = useLanguage();
   const status =
     orderStatus === "collected" || orderStatus === "delivered"
-      ? "Picked up"
+      ? t("fulfillment.collected")
       : orderStatus === "arrived"
-        ? "Buyer arrived"
+        ? t("fulfillment.buyerHere")
         : orderStatus === "en_route"
-          ? "Buyer is on the way"
-          : "Waiting for pickup";
+          ? t("fulfillment.buyerWay")
+          : t("fulfillment.waiting");
   return (
     <View style={styles.card} testID="seller-pickup-card">
-      <Text style={styles.kicker}>Pickup order</Text>
+      <Text style={styles.kicker}>{t("fulfillment.order")}</Text>
       <Text style={styles.title}>{status}</Text>
-      <Text style={styles.body}>Buyer city: {buyerCity || "—"}</Text>
+      <Text style={styles.body}>{t("fulfillment.buyerCity")}: {buyerCity || "—"}</Text>
       <View style={styles.strip}>
         <Feather name="message-circle" size={14} color={colors.flexaGreenDeep} />
-        <Text style={styles.stripText}>Share the pickup address in chat when the order is ready. The buyer only sees your city on the listing.</Text>
+        <Text style={styles.stripText}>{t("fulfillment.shareHint")}</Text>
       </View>
       <Pressable style={styles.button} onPress={onMessage} testID="seller-pickup-chat">
-        <Text style={styles.buttonText}>Share pickup address in chat</Text>
+        <Text style={styles.buttonText}>{t("fulfillment.share")}</Text>
       </Pressable>
     </View>
   );

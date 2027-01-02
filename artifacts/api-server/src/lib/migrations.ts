@@ -109,6 +109,7 @@ export async function ensureBoostVideoUploadSchema(): Promise<void> {
 export async function runStartupMigrations(): Promise<void> {
   const migrations: Array<{ name: string; sql: string }> = [
     { name: "market.handoffs.v1", sql: handoffSchema },
+    { name: "market.fulfillment-choice.v1", sql: "ALTER TABLE transactions ADD COLUMN IF NOT EXISTS fulfillment_choice text" },
     {
       name: "listings.requires_stripe_payout",
       sql: "ALTER TABLE listings ADD COLUMN IF NOT EXISTS requires_stripe_payout boolean NOT NULL DEFAULT false",

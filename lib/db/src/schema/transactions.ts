@@ -74,6 +74,7 @@ export const transactionsTable = pgTable("transactions", {
 
   // Delivery fee — charged to buyer at checkout, credited to driver on delivery
   deliveryFeeUsd: real("delivery_fee_usd"),
+  fulfillmentChoice: text("fulfillment_choice"),
   deliveryMethod: text("delivery_method"),
   deliveryPickupCity: text("delivery_pickup_city"),
   deliveryDestCity: text("delivery_dest_city"),

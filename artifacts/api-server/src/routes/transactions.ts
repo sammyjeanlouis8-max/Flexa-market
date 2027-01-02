@@ -1,3 +1,4 @@
+import { isPickupOrder, orderAddressFields } from "../lib/pickupPrivacy";
 import { returnWindowOpen } from "../lib/orderReturnWindow";
 import { orderPayoutView } from "../lib/orderPayoutView";
 import { recordSellerSettlement } from "../lib/sellerSettlementLedger";
@@ -1030,6 +1031,7 @@ router.get("/orders/:id", requireAuth, async (req, res): Promise<void> => {
     // Seller only: status of the money, never a bank-deposit promise
     payout,
     // Delivery type & buyer-proposed fee
+    fulfillmentChoice: tx.fulfillmentChoice,
     deliveryType: tx.deliveryType ?? "delivery",
     buyerProposedDeliveryFee: tx.buyerProposedDeliveryFee ?? null,
     // Meta
@@ -1064,8 +1066,8 @@ router.get("/orders/:id", requireAuth, async (req, res): Promise<void> => {
     buyer: { id: buyer?.id ?? tx.userId, name: buyer?.name ?? null },
     shipTo: {
       name: tx.shippingName, phone: tx.shippingPhone, email: tx.shippingEmail,
-      street: tx.shippingStreet, city: tx.shippingCity, region: tx.shippingRegion,
-      zip: tx.shippingZip,
+      city: tx.shippingCity,
+      ...orderAddressFields(tx),
       country: listing.country,
     },
   });
@@ -1101,6 +1103,7 @@ router.patch("/orders/:id/shipping-address", requireAuth, async (req, res): Prom
       const [order] = await tx.select().from(transactionsTable)
         .where(eq(transactionsTable.id, orderId)).for("update").limit(1);
       if (!order || order.type !== "purchase" || order.userId !== req.userId) return "not_found" as const;
+      if (isPickupOrder(order)) return "locked" as const;
       if (order.deliveryMethod==="self_delivery" && (await tx.execute(sql`SELECT 1 FROM market_handoffs WHERE order_id=${orderId} AND stage<>'ready'`)).rows.length) return "locked" as const;
       if (
         order.shippedAt ||
@@ -1185,8 +1188,8 @@ router.get("/orders/:id/label", requireAuth, async (req, res): Promise<void> => 
     delivery: orderLabelDelivery(tx, country),
     shipTo: {
       name: tx.shippingName, phone: tx.shippingPhone, email: tx.shippingEmail,
-      street: tx.shippingStreet, city: tx.shippingCity, region: tx.shippingRegion,
-      zip: tx.shippingZip,
+      city: tx.shippingCity,
+      ...orderAddressFields(tx),
       country,
     },
   });
@@ -1230,7 +1233,7 @@ router.post("/orders/:id/choose-fulfillment", requireAuth, async (req, res): Pro
     if (!tx.shippingStreet || !tx.shippingCity) {
       res.status(400).json({ error: "Buyer address is incomplete" }); return;
     }
-    await db.update(transactionsTable).set({ deliveryMethod: "self_delivery" }).where(eq(transactionsTable.id, orderId));
+    await db.update(transactionsTable).set({ deliveryMethod: "self_delivery", fulfillmentChoice: "self" }).where(eq(transactionsTable.id, orderId));
     res.json({ ok: true, deliveryMethod: "self_delivery" });
     return;
   }
@@ -1238,7 +1241,7 @@ router.post("/orders/:id/choose-fulfillment", requireAuth, async (req, res): Pro
     await db.execute(sql`delete from market_handoffs where order_id=${orderId} and stage='ready'`);
   }
   const companyMethod = tx.listingCountry === "Haiti" ? (tx.deliveryMethod && tx.deliveryMethod !== "self_delivery" ? tx.deliveryMethod : "motorcycle") : (tx.deliveryMethod && tx.deliveryMethod !== "self_delivery" ? tx.deliveryMethod : "Other");
-  await db.update(transactionsTable).set({ deliveryMethod: companyMethod }).where(eq(transactionsTable.id, orderId));
+  await db.update(transactionsTable).set({ deliveryMethod: companyMethod, fulfillmentChoice: "company" }).where(eq(transactionsTable.id, orderId));
   res.json({ ok: true, deliveryMethod: companyMethod });
 });
 

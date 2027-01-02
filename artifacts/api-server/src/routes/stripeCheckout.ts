@@ -1,3 +1,4 @@
+import { orderAddressFields } from "../lib/pickupPrivacy";
 import { purchaseShares } from "../lib/sellerTransferRecovery";
 import { checkDelivery, handoffFields } from "../lib/handoffPolicy";
 import { listingPaymentKey, resolveListingAttempt } from "../lib/listingPaymentKey";
@@ -380,6 +381,7 @@ router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
       deliveryPickupCity, uiMode, saveCard,
     } = req.body;
 
+    const address = orderAddressFields({ deliveryMethod, shippingStreet, shippingRegion, shippingZip });
     if (!listingId) return res.status(400).json({ error: "listingId is required" });
     if (!String(shippingName ?? "").trim()
       || !String(shippingPhone ?? "").trim()
@@ -596,10 +598,10 @@ router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
         shippingName: shippingName ?? "",
         shippingPhone: shippingPhone ?? "",
         shippingEmail: shippingEmail ?? "",
-        shippingStreet: shippingStreet ?? "",
+        shippingStreet: address.street ?? "",
         shippingCity: shippingCity ?? "",
-        shippingRegion: shippingRegion ?? "",
-        shippingZip: shippingZip ?? "",
+        shippingRegion: address.region ?? "",
+        shippingZip: address.zip ?? "",
         shippingCountry: marketplaceCountry,
       },
     };
@@ -651,10 +653,10 @@ router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
       shippingName: shippingName ?? null,
       shippingPhone: shippingPhone ?? null,
       shippingEmail: shippingEmail ?? null,
-      shippingStreet: shippingStreet ?? null,
+      shippingStreet: address.street,
       shippingCity: shippingCity ?? null,
-      shippingRegion: shippingRegion ?? null,
-      shippingZip: shippingZip ?? null,
+      shippingRegion: address.region,
+      shippingZip: address.zip,
       shippingCountry: marketplaceCountry,
     });
 
@@ -696,6 +698,7 @@ router.post("/stripe/payment-intent", requireAuth, async (req: any, res) => {
       deliveryPickupCity, saveCard,
     } = req.body;
 
+    const address = orderAddressFields({ deliveryMethod, shippingStreet, shippingRegion, shippingZip });
     if (!listingId) return res.status(400).json({ error: "listingId is required" });
     if (!String(shippingName ?? "").trim()
       || !String(shippingPhone ?? "").trim()
@@ -852,10 +855,10 @@ router.post("/stripe/payment-intent", requireAuth, async (req: any, res) => {
         shippingName: shippingName ?? "",
         shippingPhone: shippingPhone ?? "",
         shippingEmail: shippingEmail ?? "",
-        shippingStreet: shippingStreet ?? "",
+        shippingStreet: address.street ?? "",
         shippingCity: shippingCity ?? "",
-        shippingRegion: shippingRegion ?? "",
-        shippingZip: shippingZip ?? "",
+        shippingRegion: address.region ?? "",
+        shippingZip: address.zip ?? "",
         shippingCountry: marketplaceCountry,
         saveCard: saveCard === false || saveCard === "false" ? "0" : "1",
       },
@@ -900,10 +903,10 @@ router.post("/stripe/payment-intent", requireAuth, async (req: any, res) => {
       shippingName: shippingName ?? null,
       shippingPhone: shippingPhone ?? null,
       shippingEmail: shippingEmail ?? null,
-      shippingStreet: shippingStreet ?? null,
+      shippingStreet: address.street,
       shippingCity: shippingCity ?? null,
-      shippingRegion: shippingRegion ?? null,
-      shippingZip: shippingZip ?? null,
+      shippingRegion: address.region,
+      shippingZip: address.zip,
       shippingCountry: marketplaceCountry,
     });
 

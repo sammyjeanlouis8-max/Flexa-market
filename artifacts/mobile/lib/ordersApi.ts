@@ -88,6 +88,7 @@ export type OrderDetail = {
   escrowReleased: boolean;
   escrowReleasedAt?: string | null;
   autoReleaseAt?: string | null;
+  fulfillmentChoice?: "company" | "self" | null;
   deliveryType?: string | null;
   listingCountry: string | null;
   deliveryMethod?: string | null;

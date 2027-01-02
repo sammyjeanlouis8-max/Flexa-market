@@ -1,3 +1,4 @@
+import { fulfillmentCopy } from "@/locales/fulfillment";
 import { GUEST } from "@/locales/guest";
 import { CATALOG_FR, CATALOG_HT, CATALOG_EN, CATALOG_ES } from "@/locales/catalog";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -1192,6 +1193,8 @@ Object.assign(T.es, {
   "referral.payoutWebHint": "Invita a tus amigos y consulta tus ganancias aquí. Solicita el retiro en el sitio web cuando esté disponible.",
   "referral.retry": "Reintentar"
 });
+
+for (const [lang, copy] of Object.entries(fulfillmentCopy)) Object.assign(T[lang as Lang], copy);
 
 // Catalog copy only fills gaps. Feature dictionaries own their existing text.
 for (const [lang, catalog] of Object.entries({fr: CATALOG_FR, en: CATALOG_EN, ht: CATALOG_HT, es: CATALOG_ES})) {

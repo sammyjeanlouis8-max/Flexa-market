@@ -1,9 +1,11 @@
+import { useLanguage } from "@/context/LanguageContext";
 import { Feather } from "@expo/vector-icons";
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import colors from "@/constants/colors";
 
 export function DeliveryAfterOrderNotice({ haiti }: { haiti?: boolean }) {
+  const { t } = useLanguage();
   return (
     <View style={styles.card} testID="delivery-after-order-notice">
       <View style={styles.head}>
@@ -11,18 +13,18 @@ export function DeliveryAfterOrderNotice({ haiti }: { haiti?: boolean }) {
           <Feather name="truck" size={16} color={colors.flexaGreenDeep} />
         </View>
         <View style={{ flex: 1 }}>
-          <Text style={styles.title}>Delivery after the order</Text>
-          <Text style={styles.sub}>You choose after payment</Text>
+          <Text style={styles.title}>{t("fulfillment.delivery")}</Text>
+          <Text style={styles.sub}>{t("fulfillment.after")}</Text>
         </View>
       </View>
       <Text style={styles.body}>
-        You do not choose self-delivery or a company now. After a buyer pays, you will see their city and an approximate distance, then choose to deliver or give the order to a company.
+        {t("fulfillment.how")}
       </Text>
       <Text style={styles.body}>
-        Buyers see your city only, for example West Palm Beach. The exact address stays in chat. Buyers can also choose pickup.
+        {t("fulfillment.privacy")}
       </Text>
       {haiti ? (
-        <Text style={styles.haiti}>In Haiti, after you give the order to a company, an FM driver can still take it.</Text>
+        <Text style={styles.haiti}>{t("fulfillment.fm")}</Text>
       ) : null}
     </View>
   );

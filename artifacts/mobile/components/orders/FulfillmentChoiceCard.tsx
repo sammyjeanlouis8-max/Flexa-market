@@ -1,3 +1,4 @@
+import { useLanguage } from "@/context/LanguageContext";
 import { Feather } from "@expo/vector-icons";
 import React from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
@@ -22,18 +23,19 @@ export function FulfillmentChoiceCard({
   onSelf: () => void;
   onCompany: () => void;
 }) {
+  const { t } = useLanguage();
   return (
     <View style={styles.card} testID="fulfillment-choice-card">
-      <Text style={styles.kicker}>Choose delivery</Text>
-      <Text style={styles.title}>How will this order leave you?</Text>
+      <Text style={styles.kicker}>{t("fulfillment.choose")}</Text>
+      <Text style={styles.title}>{t("fulfillment.question")}</Text>
       <View style={styles.meta}>
         <View style={styles.cityBlock}>
-          <Text style={styles.cityLabel}>Your city</Text>
+          <Text style={styles.cityLabel}>{t("fulfillment.yourCity")}</Text>
           <Text style={styles.cityValue}>{listingCity || "—"}</Text>
         </View>
         <Feather name="arrow-right" size={16} color="#94A3B8" />
         <View style={styles.cityBlock}>
-          <Text style={styles.cityLabel}>Buyer city</Text>
+          <Text style={styles.cityLabel}>{t("fulfillment.buyerCity")}</Text>
           <Text style={styles.cityValue}>{buyerCity || "—"}</Text>
         </View>
       </View>
@@ -41,11 +43,11 @@ export function FulfillmentChoiceCard({
         <Feather name="map-pin" size={14} color={colors.flexaGreenDeep} />
         <Text style={styles.distanceText}>
           {distanceKm != null
-            ? `About ${distanceKm} km between ${listingCity || "your city"} and ${buyerCity || "the buyer city"}.`
-            : "Distance unavailable. Use the cities to decide."}
+            ? t("fulfillment.distance").replace("{km}", String(distanceKm))
+            : t("fulfillment.noDistance")}
         </Text>
       </View>
-      <Text style={styles.privacy}>The buyer sees your city only. Share the exact address in chat if you deliver or they pick up.</Text>
+      <Text style={styles.privacy}>{t("fulfillment.cityOnly")}</Text>
       {error ? <Text style={styles.error}>{error}</Text> : null}
       <Pressable
         style={[styles.primary, busy && styles.off]}
@@ -53,7 +55,7 @@ export function FulfillmentChoiceCard({
         onPress={onSelf}
         testID="fulfillment-self"
       >
-        {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryText}>I will deliver</Text>}
+        {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryText}>{t("fulfillment.self")}</Text>}
       </Pressable>
       <Pressable
         style={[styles.secondary, busy && styles.off]}
@@ -61,7 +63,7 @@ export function FulfillmentChoiceCard({
         onPress={onCompany}
         testID="fulfillment-company"
       >
-        <Text style={styles.secondaryText}>{haiti ? "I will not deliver myself" : "Give to a company"}</Text>
+        <Text style={styles.secondaryText}>{haiti ? t("fulfillment.delegate") : t("fulfillment.company")}</Text>
       </Pressable>
     </View>
   );

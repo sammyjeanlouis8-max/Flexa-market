@@ -93,6 +93,7 @@ type Order = {
   isSeller: boolean;
   isBuyer: boolean;
   isAdminView?: boolean;
+  fulfillmentChoice?: "self" | "company" | null;
   deliveryType: string | null;
   buyerProposedDeliveryFee: number | null;
   listing: { id: number; title: string; images: string[] | null; country: string | null };
@@ -620,8 +621,28 @@ export default function OrderDetail() {
     }
   };
 
+  const openPickupChat = async () => {
+    if (!order || busy) return;
+    setBusy(true);
+    try {
+      const res = await fetch("/api/conversations", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ listingId: order.listing.id, sellerId: order.merchant.id, orderId }),
+      });
+      const conversation = await res.json();
+      if (!res.ok || !conversation.id) throw new Error(t("orderDetail.tryAgain"));
+      setLocation(`/messages/${conversation.id}`);
+    } catch {
+      toast({ title: t("orderDetail.tryAgain"), variant: "destructive" });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const canEditShippingAddress = Boolean(
     order?.isBuyer &&
+    order.deliveryType !== "pickup" && order.deliveryMethod !== "pickup" &&
     !order.shippedAt &&
     !order.trackingNumber &&
     !["shipped", "in_transit", "out_for_delivery", "delivered", "completed", "cancelled", "return_refunded"].includes(order.orderStatus),
@@ -1607,7 +1628,7 @@ export default function OrderDetail() {
             <Package className="h-4 w-4" /> {t("orderDetail.sellerActions")}
           </h2>
 
-          {order.orderStatus === "ready_to_ship" && order.deliveryType !== "pickup" && !handoff && (
+          {order.orderStatus === "ready_to_ship" && order.deliveryType !== "pickup" && !handoff && order.fulfillmentChoice !== "company" && (
             <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 space-y-3" data-testid="seller-fulfillment-choice">
               <p className="text-sm font-semibold">Achtè a: {[order.shipTo?.city, order.shipTo?.region].filter(Boolean).join(", ") || "vil pa disponib"}</p>
               <p className="text-xs text-muted-foreground">
@@ -1731,6 +1752,7 @@ export default function OrderDetail() {
                   <p className="text-xs text-emerald-700 dark:text-emerald-400">Prepare kòmand lan — achetè ap vin ranmase l.</p>
                 </div>
               </div>
+              <Button type="button" disabled={busy} onClick={openPickupChat}>Voye adrès la nan chat</Button>
               {order.orderStatus === "en_route" && (
                 <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-blue-100 dark:bg-blue-900/30 text-blue-800 dark:text-blue-300 text-xs font-semibold">
                   <span className="flex items-center gap-1.5"><Footprints className="h-5 w-5 shrink-0" /> Achetè nan wout — li ap vini!</span>
@@ -2078,6 +2100,8 @@ export default function OrderDetail() {
           <p className="text-sm text-muted-foreground">
             Machann nan nan {order.listingCity || "vil li"}. Ou pap wè adrès konplè a isit la. Mande l nan chat lè nou pare.
           </p>
+
+          <Button type="button" disabled={busy} onClick={openPickupChat}>Mande adrès la nan chat</Button>
 
           {/* Progress steps */}
           <div className="flex items-center gap-1 text-xs">

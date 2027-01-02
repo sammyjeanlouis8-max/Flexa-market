@@ -18,12 +18,12 @@ describe("public listing place", () => {
     })).toBe("Haiti");
   });
 
-  it("keeps a city-like legacy location", () => {
+  it("never exposes a free-form location without a city", () => {
     expect(publicListingPlace({
       city: null,
-      location: "Port-au-Prince",
+      location: "Rue des Miracles",
       country: "Haiti",
-    })).toBe("Port-au-Prince");
+    })).toBe("Haiti");
   });
 
   it("strips exact coordinates from public listing fields", () => {

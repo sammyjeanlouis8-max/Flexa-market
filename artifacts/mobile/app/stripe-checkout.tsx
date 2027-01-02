@@ -81,6 +81,7 @@ export default function StripeCheckoutScreen() {
   const [unit,setUnit]=useState("");
   const [instructions,setInstructions]=useState("");
   const optionsFor=(item:{country?:string|null,deliveryMethod?:string|null,shippingCarriers?:string[]|null}):[string,string][]=>{
+    if(item.deliveryMethod==="self_delivery") return [["self_delivery",t("fulfillment.sellerDelivery")]];
     if(item.country==="Haiti")return [["motorcycle",tx("market_motorcycle","Motorcycle")],["car",tx("market_car","Car")]];
     return (item.shippingCarriers?.length?item.shippingCarriers:item.country==="Dominican Republic"?[]:["Other"]).filter(c=>!["motorcycle","car","bus","self_delivery"].includes(c)).map(c=>[c,c] as [string,string]);
   };
@@ -225,7 +226,7 @@ export default function StripeCheckoutScreen() {
           deliveryMethod,
           shippingCity: debouncedCity.trim() || undefined,
           shippingCountry: listing.country || user?.country || undefined,
-          deliveryPickupCity: listing.city || listing.location || undefined,
+          deliveryPickupCity: listing.city || undefined,
         },
         { token },
       );
@@ -302,15 +303,15 @@ export default function StripeCheckoutScreen() {
     shippingName: name.trim(),
     shippingPhone: phone.trim(),
     shippingEmail: email.trim() || undefined,
-    shippingStreet: street.trim(),
+    shippingStreet: deliveryMethod === "pickup" ? "" : street.trim(),
     shippingCity: city.trim(),
-    shippingRegion: region.trim() || undefined,
-    shippingZip: zip.trim() || undefined,
+    shippingRegion: deliveryMethod === "pickup" ? undefined : region.trim() || undefined,
+    shippingZip: deliveryMethod === "pickup" ? undefined : zip.trim() || undefined,
     shippingCountry: listing!.country || user?.country || undefined,
     ...(deliveryMethod==="self_delivery"?{doorstep,unit,instructions}:{}),
     deliveryFeeUsd: deliveryFee != null && deliveryFee > 0 ? deliveryFee : undefined,
     deliveryMethod,
-    deliveryPickupCity: listing!.city || listing!.location || undefined,
+    deliveryPickupCity: listing!.city || undefined,
   });
 
   const onPay = async () => {
@@ -340,7 +341,7 @@ export default function StripeCheckoutScreen() {
           deliveryMethod,
           shippingCity: city.trim() || undefined,
           shippingCountry: listing.country || user?.country || undefined,
-          deliveryPickupCity: listing.city || listing.location || undefined,
+          deliveryPickupCity: listing.city || undefined,
         },
         { token },
       );
@@ -514,7 +515,7 @@ export default function StripeCheckoutScreen() {
             </Text>
           </View>
 
-          {addresses.length > 0 ? (
+          {deliveryMethod !== "pickup" && addresses.length > 0 ? (
             <View style={styles.sectionCard}>
               <SectionHeader icon="map-pin" title={tx("market_savedAddresses", "Saved addresses")} />
               {addresses.slice(0, 3).map((a) => (
@@ -560,14 +561,14 @@ export default function StripeCheckoutScreen() {
             {deliveryMethod === "pickup" ? (
               <View style={{ backgroundColor: "#ECFDF5", borderRadius: 12, padding: 12, gap: 4 }}>
                 <Text style={{ fontWeight: "800", color: "#0F5434" }}>
-                  Seller city: {listing?.city || listing?.country || "—"}
+                  {t("fulfillment.sellerCity")}: {listing?.city || listing?.country || "—"}
                 </Text>
                 <Text style={{ color: "#0F5434", fontSize: 13, lineHeight: 18 }}>
-                  Exact pickup address is shared later in chat. Enter your city below so the seller knows where you are coming from.
+                  {t("fulfillment.checkout")}
                 </Text>
                 <Field label={tx("market_city", "City")} value={city} onChangeText={(value) => { editedAddress.current = true; setCity(value); }} />
               </View>
-            ) : deliveryMethod !== "pickup" ? (
+            ) : (
               <>
                 <Field label={tx("market_street", "Street")} value={street} onChangeText={(value) => { editedAddress.current = true; setStreet(value); }} />
                 <Field label={tx("market_city", "City")} value={city} onChangeText={(value) => { editedAddress.current = true; setCity(value); }} />
@@ -578,7 +579,7 @@ export default function StripeCheckoutScreen() {
                 />
                 <Field label={tx("market_postal", "Postal code")} value={zip} onChangeText={(value) => { editedAddress.current = true; setZip(value); }} />
               </>
-            ) : null}
+            )}
           </View>
 
           <View style={styles.sectionCard}>

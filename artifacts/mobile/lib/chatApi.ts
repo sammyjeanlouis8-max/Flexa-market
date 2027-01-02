@@ -97,7 +97,7 @@ export async function fetchUnreadCount(opts: AuthOpts): Promise<number> {
 }
 
 export async function createConversation(
-  input: { listingId: number; sellerId: number },
+  input: { listingId: number; sellerId: number; orderId?: number },
   opts: AuthOpts,
 ): Promise<Conversation> {
   const res = await authedFetch("/conversations", {

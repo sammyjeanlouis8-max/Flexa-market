@@ -6,11 +6,7 @@ export function publicListingPlace(listing: {
 }): string {
   const city = listing.city?.trim();
   if (city) return city;
-  const location = listing.location?.trim() ?? "";
-  // A street usually has a house number or a comma. City-only legacy values can stay.
-  if (location && !/\d/.test(location) && !location.includes(",") && location.length <= 48) {
-    return location;
-  }
+  // Free-form legacy locations can contain unnumbered streets.
   return listing.country?.trim() || "";
 }
 

@@ -672,7 +672,8 @@ export default function ListingDetail() {
   const listingIdForQuote = (listing as any)?.id as number | undefined;
   const quoteMethod = ["moncash", "natcash", "usdt"].includes(payStep) ? payStep : (payStep === "select" || payStep === "delivery") ? "card" : undefined;
   // Effective delivery fee — 0 for pickup, calculated fee otherwise
-  const effectiveDeliveryFee = (deliverySpeedTier === "pickup") ? 0 : deliveryFeeUsd;
+  const isPickup = deliverySpeedTier === "pickup";
+  const effectiveDeliveryFee = isPickup ? 0 : deliveryFeeUsd;
   // Effective listing price — uses negotiated offer price when buying via accepted offer
   const effectiveListingPrice = offerPriceOverride ?? (listing?.price ?? 0);
   // Exchange rate for HTG/DOP → USD conversion in payment calculations
@@ -704,14 +705,14 @@ export default function ListingDetail() {
     let cancelled = false;
     const url = `/api/commission/quote?listingId=${listingIdForQuote}`
       + (quoteMethod ? `&method=${quoteMethod}` : "")
-      + (deliveryFeeUsd > 0 ? `&deliveryFeeUsd=${deliveryFeeUsd}` : "")
+      + (effectiveDeliveryFee > 0 ? `&deliveryFeeUsd=${effectiveDeliveryFee}` : "")
       + (offerIdForPurchase !== null ? `&offerId=${offerIdForPurchase}` : "");
     fetch(url, { headers: { Authorization: `Bearer ${token}` } })
       .then(r => r.ok ? r.json() : null)
-      .then(d => { if (!cancelled && d) setQuote({ ...(d as Quote), deliveryFeeUsd: deliveryFeeUsd > 0 ? deliveryFeeUsd : undefined }); })
+      .then(d => { if (!cancelled && d) setQuote({ ...(d as Quote), deliveryFeeUsd: effectiveDeliveryFee > 0 ? effectiveDeliveryFee : undefined }); })
       .catch(() => {});
     return () => { cancelled = true; };
-  }, [buyNowOpen, token, listingIdForQuote, quoteMethod, deliveryFeeUsd, offerIdForPurchase]);
+  }, [buyNowOpen, token, listingIdForQuote, quoteMethod, effectiveDeliveryFee, offerIdForPurchase]);
 
   // Auto-calculate delivery fee when buyer enters their city (Haiti/DR only, debounced)
   const listingCity = (listing as any)?.city as string | undefined;
@@ -732,7 +733,7 @@ export default function ListingDetail() {
         listingCarriersForCountry("Dominican Republic").includes(previous ?? "") ? null : previous);
       return;
     }
-    setDeliverySpeedTier("regular");
+    setDeliverySpeedTier(tier => tier === "pickup" ? tier : "regular");
     setSelectedCarrier(previous => isDominicanSellerDelivery ? "self_delivery"
       : dominicanCarriers.includes(previous ?? "") ? previous : dominicanCarriers[0] ?? null);
   }, [listing, isDominicanDelivery, isDominicanSellerDelivery]);
@@ -789,6 +790,7 @@ export default function ListingDetail() {
   };
 
   const rememberCheckoutAddress = () => {
+    if (isPickup) return;
     // Never silently replace the buyer's country with the listing's country.
     const country = (shipCountry || user?.country || "").trim();
     saveCheckoutAddress((user as any)?.id, {
@@ -1595,7 +1597,7 @@ export default function ListingDetail() {
           deliveryType: deliverySpeedTier === "pickup" ? "pickup" : "delivery",
           buyerProposedDeliveryFee: deliverySpeedTier === "custom" && deliveryFeeUsd > 0 ? deliveryFeeUsd : undefined,
           deliveryFeeUsd: deliverySpeedTier === "pickup" ? undefined : (deliveryFeeUsd > 0 ? deliveryFeeUsd : undefined),
-          ...(isDominicanSellerDelivery ? {doorstep,unit,instructions} : {}),
+          ...(!isPickup && isDominicanSellerDelivery ? {doorstep,unit,instructions} : {}),
           deliveryMethod: deliverySpeedTier === "pickup" ? "pickup" : isDominicanDelivery ? selectedCarrier ?? undefined : deliveryFeeUsd > 0 ? (isLocalDelivery ? deliveryMethod : (selectedCarrier ?? undefined)) : undefined,
           deliveryPickupCity: deliverySpeedTier !== "pickup" && deliveryFeeUsd > 0 && isLocalDelivery ? listingCity : undefined,
           // Driver tip (100% to driver, optional)
@@ -1604,10 +1606,10 @@ export default function ListingDetail() {
             name: shipName.trim(),
             phone: shipPhone.trim(),
             email: shipEmail.trim() || undefined,
-            street: shipStreet.trim(),
+            street: isPickup ? "" : shipStreet.trim(),
             city: shipCity.trim(),
-            region: shipRegion.trim(),
-            zip: shipZip.trim() || undefined,
+            region: isPickup ? "" : shipRegion.trim(),
+            zip: isPickup ? "" : shipZip.trim() || undefined,
           },
         }),
       });
@@ -1679,15 +1681,15 @@ export default function ListingDetail() {
         shippingName: shipName.trim(),
         shippingPhone: shipPhone.trim(),
         shippingEmail: shipEmail.trim() || undefined,
-        shippingStreet: shipStreet.trim(),
+        shippingStreet: isPickup ? "" : shipStreet.trim(),
         shippingCity: shipCity.trim(),
-        shippingRegion: shipRegion.trim(),
-        shippingZip: shipZip.trim() || undefined,
+        shippingRegion: isPickup ? "" : shipRegion.trim(),
+        shippingZip: isPickup ? "" : shipZip.trim() || undefined,
         shippingCountry: (shipCountry || user?.country || undefined),
         deliveryType: deliverySpeedTier === "pickup" ? "pickup" : "delivery",
         buyerProposedDeliveryFee: deliverySpeedTier === "custom" && deliveryFeeUsd > 0 ? deliveryFeeUsd : undefined,
         deliveryFeeUsd: deliverySpeedTier === "pickup" ? undefined : (deliveryFeeUsd > 0 ? deliveryFeeUsd : undefined),
-        ...(isDominicanSellerDelivery ? {doorstep,unit,instructions} : {}),
+        ...(!isPickup && isDominicanSellerDelivery ? {doorstep,unit,instructions} : {}),
           deliveryMethod: deliverySpeedTier === "pickup" ? "pickup" : isDominicanDelivery ? selectedCarrier ?? undefined : deliveryFeeUsd > 0 ? (isLocalDelivery ? deliveryMethod : (selectedCarrier ?? undefined)) : undefined,
         deliveryPickupCity: deliverySpeedTier !== "pickup" && deliveryFeeUsd > 0 && isLocalDelivery ? listingCity : undefined,
         deliveryTipUsd: isLocalDelivery && deliverySpeedTier !== "pickup" && tipUsd > 0 ? tipUsd : undefined,
@@ -1749,14 +1751,14 @@ export default function ListingDetail() {
           shippingName: shipName.trim(),
           shippingPhone: shipPhone.trim(),
           shippingEmail: shipEmail.trim() || undefined,
-          shippingStreet: shipStreet.trim(),
+          shippingStreet: isPickup ? "" : shipStreet.trim(),
           shippingCity: shipCity.trim(),
-          shippingRegion: shipRegion.trim(),
-          shippingZip: shipZip.trim() || undefined,
+          shippingRegion: isPickup ? "" : shipRegion.trim(),
+          shippingZip: isPickup ? "" : shipZip.trim() || undefined,
           deliveryType: deliverySpeedTier === "pickup" ? "pickup" : "delivery",
           buyerProposedDeliveryFee: deliverySpeedTier === "custom" && deliveryFeeUsd > 0 ? deliveryFeeUsd : undefined,
           deliveryFeeUsd: deliverySpeedTier === "pickup" ? undefined : (deliveryFeeUsd > 0 ? deliveryFeeUsd : undefined),
-          ...(isDominicanSellerDelivery ? {doorstep,unit,instructions} : {}),
+          ...(!isPickup && isDominicanSellerDelivery ? {doorstep,unit,instructions} : {}),
           deliveryMethod: deliverySpeedTier === "pickup" ? "pickup" : isDominicanDelivery ? selectedCarrier ?? undefined : undefined,
         }),
       });
@@ -1852,9 +1854,8 @@ export default function ListingDetail() {
   const addressIsComplete =
     shipName.trim().length >= 2 &&
     shipPhone.replace(/\D/g, "").length >= 6 &&
-    shipStreet.trim().length >= 3 &&
     shipCity.trim().length >= 2 &&
-    shipRegion.trim().length >= 2;
+    (isPickup || (shipStreet.trim().length >= 3 && shipRegion.trim().length >= 2));
 
   // MonCash / NatCash buyers send the funds outside the app and confirm
   // here. We accept an optional transaction id; when blank we synthesise
@@ -3961,7 +3962,12 @@ export default function ListingDetail() {
                     <DialogTitle className="text-base font-bold text-white">{t("listing.checkoutStepAddress")}</DialogTitle>
                   </div>
 
-                  {token ? (
+                  <button type="button" aria-pressed={isPickup} data-testid="pickup-before-address"
+                    className="w-full rounded-xl border border-white/20 p-3 text-left text-white"
+                    onClick={() => setDeliverySpeedTier(isPickup ? "regular" : "pickup")}>
+                    {isPickup ? "✓ " : ""}{t("listing.deliveryPickup")} · {listingCity}
+                  </button>
+                  {token && !isPickup ? (
                     <div className="space-y-3">
                       <SavedAddressPicker
                         token={token}
@@ -4030,7 +4036,7 @@ export default function ListingDetail() {
                       )}
                       <button type="button" onClick={() => setBuyNowOpen(false)} className="w-full text-center text-sm text-[#8B9BB8] hover:text-white py-1">{t("buttons.cancel")}</button>
                     </div>
-                  ) : addressIsComplete && !addressEditMode ? (
+                  ) : !isPickup && addressIsComplete && !addressEditMode ? (
                     <div className="space-y-2.5">
                       <GlassCard selected className="p-3.5">
                         <div className="flex items-start gap-3">
@@ -4061,19 +4067,19 @@ export default function ListingDetail() {
                           <label className="text-[11px] font-semibold text-[#8B9BB8] uppercase tracking-wide block mb-1">{t("listing.phoneLabel")} <span className="text-red-400">*</span></label>
                           <input type="tel" value={shipPhone} onChange={e => setShipPhone(e.target.value)} placeholder="ex: +509 1234-5678" data-testid="input-ship-phone" className="w-full text-sm bg-transparent border-0 outline-none placeholder:text-[#6B7C99] text-white" />
                         </div>
-                        <div className="px-4 py-3">
+                        {!isPickup && (<div className="px-4 py-3">
                           <label className="text-[11px] font-semibold text-[#8B9BB8] uppercase tracking-wide block mb-1">{t("listing.streetAddress")} <span className="text-red-400">*</span></label>
                           <input type="text" value={shipStreet} onChange={e => setShipStreet(e.target.value)} placeholder="ex: 12 Rue des Miracles" data-testid="input-ship-street" className="w-full text-sm bg-transparent border-0 outline-none placeholder:text-[#6B7C99] text-white" />
-                        </div>
+                        </div>)}
                         <div className="grid grid-cols-2 divide-x divide-white/10">
                           <div className="px-4 py-3">
                             <label className="text-[11px] font-semibold text-[#8B9BB8] uppercase tracking-wide block mb-1">{t("listing.cityLabel")} <span className="text-red-400">*</span></label>
                             <input type="text" value={shipCity} onChange={e => setShipCity(e.target.value)} data-testid="input-ship-city" className="w-full text-sm bg-transparent border-0 outline-none placeholder:text-[#6B7C99] text-white" />
                           </div>
-                          <div className="px-4 py-3">
+                          {!isPickup && (<div className="px-4 py-3">
                             <label className="text-[11px] font-semibold text-[#8B9BB8] uppercase tracking-wide block mb-1">{t("listing.regionLabel")} <span className="text-red-400">*</span></label>
                             <input type="text" value={shipRegion} onChange={e => setShipRegion(e.target.value)} data-testid="input-ship-region" className="w-full text-sm bg-transparent border-0 outline-none placeholder:text-[#6B7C99] text-white" />
-                          </div>
+                          </div>)}
                         </div>
                       </GlassCard>
                       <CheckoutPrimaryButton
@@ -4081,9 +4087,9 @@ export default function ListingDetail() {
                         onClick={() => {
                           if (shipName.trim().length < 2) { toast({ title: t("checkout.enterFullName") }); return; }
                           if (shipPhone.replace(/\D/g, "").length < 6) { toast({ title: t("checkout.enterPhone") }); return; }
-                          if (shipStreet.trim().length < 3) { toast({ title: t("checkout.enterStreet") }); return; }
+                          if (!isPickup && shipStreet.trim().length < 3) { toast({ title: t("checkout.enterStreet") }); return; }
                           if (shipCity.trim().length < 2) { toast({ title: t("checkout.enterCity"), description: t("checkout.deliveryRequired") }); return; }
-                          if (shipRegion.trim().length < 2) { toast({ title: t("checkout.enterRegion") }); return; }
+                          if (!isPickup && shipRegion.trim().length < 2) { toast({ title: t("checkout.enterRegion") }); return; }
                           setAddressEditMode(false);
                           setPayStep("delivery");
                         }}
@@ -4253,8 +4259,8 @@ export default function ListingDetail() {
                   </GlassCard>
 
                   <CheckoutPrimaryButton
-                    disabled={deliveryFeeLoading || (isLocalDelivery && deliverySpeedTier !== "pickup" && deliverySpeedTier !== "custom" && deliveryFeeUsd === 0) || (isLocalDelivery && deliverySpeedTier === "custom" && deliveryFeeUsd === 0) || (!isLocalDelivery && !selectedCarrier)}
-                    onClick={() => setPayStep("select")}
+                    disabled={deliveryFeeLoading || (isLocalDelivery && deliverySpeedTier !== "pickup" && deliverySpeedTier !== "custom" && deliveryFeeUsd === 0) || (isLocalDelivery && deliverySpeedTier === "custom" && deliveryFeeUsd === 0) || (!isPickup && !isLocalDelivery && !selectedCarrier)}
+                    onClick={() => setPayStep(addressIsComplete ? "select" : "address")}
                   >
                     {deliveryFeeLoading ? t("listing.calcDeliveryFee") : t("listing.continueBtn")}
                   </CheckoutPrimaryButton>
@@ -4421,8 +4427,8 @@ export default function ListingDetail() {
                   </GlassCard>
 
                   {[
-                    { label: "Address", value: `${shipName} · ${shipStreet}, ${shipCity}`, edit: () => setPayStep("address") },
-                    { label: "Delivery", value: isLocalDelivery ? t(`listing.delivery${deliverySpeedTier === "rapid" ? "Rapid" : deliverySpeedTier === "express" ? "Express" : deliverySpeedTier === "pickup" ? "Pickup" : deliverySpeedTier === "custom" ? "Custom" : "Standard"}`) : (selectedCarrier ?? "—"), edit: () => setPayStep("delivery") },
+                    { label: "Address", value: isPickup ? `${shipName} · ${shipCity}` : `${shipName} · ${shipStreet}, ${shipCity}`, edit: () => setPayStep("address") },
+                    { label: "Delivery", value: isPickup ? t("listing.deliveryPickup") : isLocalDelivery ? t(`listing.delivery${deliverySpeedTier === "rapid" ? "Rapid" : deliverySpeedTier === "express" ? "Express" : deliverySpeedTier === "custom" ? "Custom" : "Standard"}`) : (selectedCarrier ?? "—"), edit: () => setPayStep("delivery") },
                     { label: "Payment", value: selectedPayMethod === "wallet" ? t("listing.fmCard") : selectedPayMethod === "stripe" ? "Stripe" : selectedPayMethod === "usdt" ? "USDT" : selectedPayMethod === "friend" ? t("friendPay.title") : selectedPayMethod ?? "—", edit: () => setPayStep("select") },
                   ].map(row => (
                     <GlassCard key={row.label} className="px-3.5 py-3 flex items-center justify-between gap-3">

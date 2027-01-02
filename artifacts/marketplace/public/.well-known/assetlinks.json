@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.flexamarket.app",
+      "sha256_cert_fingerprints": [
+        "01:09:46:B1:45:C9:EF:C5:A6:11:48:5A:91:30:98:92:72:1B:2F:67:16:D3:6F:14:87:9E:EB:0D:79:68:83:57"
+      ]
+    }
+  }
+]

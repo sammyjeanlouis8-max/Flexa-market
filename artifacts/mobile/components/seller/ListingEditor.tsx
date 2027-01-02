@@ -430,7 +430,7 @@ export function ListingEditor({
         country,
         images,
         stockQuantity,
-        deliveryMethod: showDelivery ? deliveryMethod || "motorcycle" : deliveryMethod === "self_delivery" ? deliveryMethod : undefined,
+        deliveryMethod: undefined,
         listingVideoUrl: videoUrl || null,
       } as CreateListingInput & { listingVideoUrl?: string | null });
     } finally {

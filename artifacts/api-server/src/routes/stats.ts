@@ -10,6 +10,7 @@ import {
   marketplaceCountrySqlCondition,
 } from "../lib/marketplaceCountryEligibility";
 import { listingHasUsableImageSql } from "../lib/listingMedia";
+import { publicListingPlace } from "../lib/listingPublicPlace";
 import { publicListingNotQaSql, trimListingText } from "../lib/publicListingHygiene";
 
 const router = Router();
@@ -34,7 +35,7 @@ function formatListing(
     subcategory: subcat?.name ?? null,
     subcategorySlug: subcat?.slug ?? null,
     condition: listing.condition,
-    location: listing.location,
+    location: publicListingPlace(listing),
     city: listing.city ?? null,
     country: listing.country ?? null,
     images: listing.images ?? [],

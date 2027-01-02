@@ -81,6 +81,7 @@ type Order = {
   autoReleaseAt: string | null;
   listingCountry: string | null;
   listingCity: string | null;
+  sellerDistanceKm?: number | null;
   isHaiti: boolean;
   /** Destination used for confirmation policy (not account/GPS/IP). */
   destinationCountry?: string | null;
@@ -1606,6 +1607,41 @@ export default function OrderDetail() {
             <Package className="h-4 w-4" /> {t("orderDetail.sellerActions")}
           </h2>
 
+          {order.orderStatus === "ready_to_ship" && order.deliveryType !== "pickup" && !handoff && (
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 space-y-3" data-testid="seller-fulfillment-choice">
+              <p className="text-sm font-semibold">Achtè a: {[order.shipTo?.city, order.shipTo?.region].filter(Boolean).join(", ") || "vil pa disponib"}</p>
+              <p className="text-xs text-muted-foreground">
+                {order.sellerDistanceKm != null
+                  ? `Distans apeprè: ${order.sellerDistanceKm} km ant ${order.listingCity || "vil ou"} ak ${order.shipTo?.city || "vil achtè a"}.`
+                  : `Vil ou: ${order.listingCity || "—"}. Vil achtè a: ${order.shipTo?.city || "—"}.`}
+              </p>
+              <p className="text-xs text-muted-foreground">Gade distans lan, epi chwazi. Achtè a pa wè adrès ou; vil ou sèlman.</p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <Button
+                  type="button"
+                  disabled={busy}
+                  onClick={async () => {
+                    const ok = await apiCall(`/api/orders/${orderId}/choose-fulfillment`, { mode: "self" });
+                    if (ok) { toast({ title: "Ou ap livre kòmann nan" }); await load(); }
+                  }}
+                >
+                  M ap livre l
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={async () => {
+                    const ok = await apiCall(`/api/orders/${orderId}/choose-fulfillment`, { mode: "company" });
+                    if (ok) { toast({ title: order.isHaiti ? "Ou ka voye l bay chofè FM oswa bis" : "Ou ka bay konpayi an nimewo tracking" }); await load(); }
+                  }}
+                >
+                  {order.isHaiti ? "Mwen pa livre l mwen menm" : "Bay yon konpayi"}
+                </Button>
+              </div>
+            </div>
+          )}
+
           {/* ── Seller reject order — only when ready_to_ship and driver not yet assigned ── */}
           {order.orderStatus === "ready_to_ship" &&
            !["shipped", "delivered", "completed", "cancelled", "return_refunded"].includes(order.orderStatus) && (
@@ -1713,7 +1749,7 @@ export default function OrderDetail() {
             </div>
           )}
 
-          {!handoff && order.orderStatus === "ready_to_ship" && !order.isHaiti && order.deliveryType !== "pickup" && (
+          {!handoff && order.deliveryMethod !== "self_delivery" && order.orderStatus === "ready_to_ship" && !order.isHaiti && order.deliveryType !== "pickup" && (
             <div className="space-y-3">
               <p className="text-sm text-muted-foreground">{t("orderDetail.shipNonHaitiDesc")}</p>
               <div className="grid grid-cols-2 gap-3">
@@ -1762,7 +1798,7 @@ export default function OrderDetail() {
               </Button>
             </div>
           )}
-          {!handoff && order.orderStatus === "ready_to_ship" && order.isHaiti && !isDominicanSellerDelivery && order.deliveryType !== "pickup" && (
+          {!handoff && order.deliveryMethod !== "self_delivery" && order.orderStatus === "ready_to_ship" && order.isHaiti && !isDominicanSellerDelivery && order.deliveryType !== "pickup" && (
             <div className="space-y-3">
               <p className="text-sm text-muted-foreground">{t("orderDetail.shipHaitiDesc")}</p>
 
@@ -2039,6 +2075,9 @@ export default function OrderDetail() {
           <h2 className="text-sm font-bold uppercase tracking-wide text-muted-foreground flex items-center gap-1.5">
             <CheckCircle2 className="h-4 w-4" /> Pikup nan Magazen
           </h2>
+          <p className="text-sm text-muted-foreground">
+            Machann nan nan {order.listingCity || "vil li"}. Ou pap wè adrès konplè a isit la. Mande l nan chat lè nou pare.
+          </p>
 
           {/* Progress steps */}
           <div className="flex items-center gap-1 text-xs">

@@ -435,7 +435,7 @@ export default function SellTab() {
       location: location.trim() || city.trim() || user.country || "Unknown",
       city: city.trim() || undefined,
       country: user.country || undefined,
-      deliveryMethod: personalDelivery ? "self_delivery" : user.country==="Haiti" ? "motorcycle" : undefined,
+      deliveryMethod: undefined,
       stockQuantity: stock.trim() ? Number(stock) : 1,
       images: doneUrls,
       ...(canUploadProductVideo && videoRemoteUrl
@@ -986,16 +986,12 @@ export default function SellTab() {
         />
         </View>
 
-        <Pressable accessibilityRole="checkbox" accessibilityState={{checked:personalDelivery}} onPress={()=>setPersonalDelivery(v=>!v)} style={{backgroundColor:personalDelivery?"#dbf4e9":"#f1f5f9",padding:16,borderRadius:14,marginVertical:12}}>
-          <Text style={{ fontWeight: "700", color: "#115642" }}>
-            {personalDelivery ? "✓ " : "○ "}{t("sell_selfDelivery")}
+        <View style={{ backgroundColor: "#f1f5f9", padding: 16, borderRadius: 14, marginVertical: 12 }}>
+          <Text style={{ fontWeight: "700", color: "#115642" }}>Livrezon apre kòmann</Text>
+          <Text style={{ color: "#35473f", marginTop: 6 }}>
+            Ou pa chwazi kounye a si w ap livre. Lè yon achtè peye, w ap wè vil li ak distans lan. Achtè a wè vil ou sèlman.
           </Text>
-          <Text style={{ color: "#35473f" }}>
-            {personalDelivery
-              ? t("sell_selfDeliveryHint")
-              : user?.country === "Haiti" ? t("sell_flexaDelivery") : t("sell_shippingCarrier")}
-          </Text>
-        </Pressable>
+        </View>
         <Pressable testID="auto-sell-ceb760d0"
           style={[styles.publish, publishDisabled && { opacity: 0.5 }]}
           onPress={() => void onPublish()}

@@ -96,7 +96,7 @@ router.get("/og/:id", async (req, res) => {
       ogImage = `${baseUrl}/favicon.svg`;
     }
 
-    const locationStr = listing.city ?? listing.location ?? listing.country ?? "";
+    const locationStr = listing.city ?? listing.country ?? "";
     const sellerName = listing.sellerName ?? "FLEXA MARKET";
 
     const ogTitle = escapeHtml(listing.title);

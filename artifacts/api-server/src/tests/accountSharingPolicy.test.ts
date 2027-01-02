@@ -63,7 +63,7 @@ describe("shared device / network policy", () => {
   });
   it("wires registration to review-only sharing policy without removing genuine account restrictions", () => {
     const auth = source("../routes/auth.ts");
-    const sharedBlock = auth.slice(auth.indexOf("// ── Shared-device"), auth.indexOf("const isOwner = isOwnerEmail", auth.indexOf("// ── Shared-device")));
+    const sharedBlock = auth.slice(auth.indexOf("// ── Shared-device"), auth.indexOf("const passwordHash = hashPassword", auth.indexOf("// ── Shared-device")));
     expect(sharedBlock).toContain("registrationSharingReview({");
     expect(sharedBlock).not.toMatch(/res\.status\((?:403|429)\)|isBanned:\s*true|isRestricted:\s*true/);
     expect(auth).toContain("if (user.isBanned)");

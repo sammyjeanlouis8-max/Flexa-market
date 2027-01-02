@@ -6,7 +6,8 @@ import { logger } from "./logger";
  * The owner-level super-admins. These accounts (and only these accounts)
  * are allowed to add or remove other admins. The list is enforced at three
  * points:
- *   1. /auth/register — any signup with one of these emails is auto-promoted.
+ *   1. /auth/register and /auth/change-email — these emails cannot be claimed
+ *      through self-service; the owner accounts must already exist.
  *   2. boot-time sync — any matching existing user is promoted; any other
  *      user that somehow has super-admin is demoted to plain admin so the
  *      owners keep exclusive control of role management.

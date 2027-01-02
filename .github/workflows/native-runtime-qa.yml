@@ -103,11 +103,14 @@ jobs:
           pnpm exec expo prebuild --platform android --clean --no-install
           cd android
           # KSP previously exhausted the default 512 MiB Metaspace. Build only
-          # the emulator ABI, with bounded concurrency and more JVM metadata space.
-          ./gradlew assembleRelease --no-daemon --max-workers=2 \
+          # the emulator ABI. Keep R8 and shrinker enabled; give R8 more heap
+          # after the observed 3 GiB heap exhaustion on the standard runner.
+          # Serial Gradle workers reduce concurrent compiler memory use.
+          free -m
+          ./gradlew assembleRelease --no-daemon --max-workers=1 \
             -PreactNativeArchitectures=x86_64 \
             -Pkotlin.compiler.execution.strategy=in-process \
-            '-Dorg.gradle.jvmargs=-Xmx3072m -XX:MaxMetaspaceSize=1536m -Dfile.encoding=UTF-8'
+            '-Dorg.gradle.jvmargs=-Xmx4608m -XX:MaxMetaspaceSize=1536m -Dfile.encoding=UTF-8'
       - name: Enable KVM on the ephemeral runner
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

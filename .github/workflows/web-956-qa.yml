@@ -10,7 +10,7 @@ permissions:
 jobs:
   web-payment-ui:
     if: github.repository == 'sammyjeanlouis8-max/Flexa-market' && github.ref == 'refs/heads/qa/payment-ui-956-20270102'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -20,11 +20,12 @@ jobs:
         with:
           python-version: '3.12'
       - name: Install isolated Chromium runner
+        id: chromium
         run: |
           python -m pip install playwright==1.51.0
           python -m playwright install --with-deps chromium
       - name: Digital checkout UI (FM Card, Stripe initiation; simulated API)
         run: python scripts/qa/web-digital-devis-smoke.py
       - name: MonCash wallet withdrawal UI (simulated API only)
-        if: always() && !cancelled()
+        if: always() && steps.chromium.outcome == 'success'
         run: python scripts/qa/web-moncash-956-smoke.py

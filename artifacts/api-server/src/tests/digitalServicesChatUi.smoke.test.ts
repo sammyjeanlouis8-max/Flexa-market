@@ -15,10 +15,12 @@ const read = (rel: string) => readFileSync(path.join(root, rel), "utf8");
 describe("digital services chat + package UI", () => {
   it("MessageThread renders digital_service_card instead of raw JSON", () => {
     const thread = read("marketplace/src/pages/messages/MessageThread.tsx");
-    expect(thread).toMatch(/parseDigitalServicesCard/);
-    expect(thread).toMatch(/digital-service-card/);
-    expect(thread).toMatch(/DIGITAL_SERVICES_CARD_MESSAGE_TYPE/);
-    expect(thread).toMatch(/digital_service_card/);
+    expect(thread).toMatch(/const digitalServicesCard = parseDigitalServicesCard\(msg\.content\)/);
+    expect(thread).toMatch(/data-testid="digital-service-card"/);
+    expect(thread.indexOf("const digitalPayment = parseDigitalPaymentMessage")).toBeGreaterThan(-1);
+    expect(thread.indexOf("const digitalPayment = parseDigitalPaymentMessage")).toBeLessThan(thread.indexOf("const digitalServicesCard = parseDigitalServicesCard"));
+    expect(parseDigitalServicesCard("Hello")).toBeNull();
+    expect(parseDigitalServicesCard(JSON.stringify({kind: "digital_payment_request", sellerId: 2}))).toBeNull();
   });
 
   it("DigitalServiceDetail avoids Basic: Basic package titles and pluralizes day", () => {

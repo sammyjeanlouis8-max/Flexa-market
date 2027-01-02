@@ -79,7 +79,6 @@ import {
   parseServicesCard,
 } from "@/lib/servicesChatCard";
 import {
-  DIGITAL_SERVICES_CARD_MESSAGE_TYPE,
   DIGITAL_SERVICES_INBOX_LABEL,
   digitalServicesCardHref,
   formatDigitalServicesCardPrice,
@@ -1095,16 +1094,9 @@ function MsgBubble({
     );
   }
 
-  const digitalServicesCard =
-    msgTypeRaw === DIGITAL_SERVICES_CARD_MESSAGE_TYPE ||
-    msgTypeRaw === "digital_services_card" ||
-    msgTypeRaw === "digital_service_card"
-      ? parseDigitalServicesCard(msg.content)
-      : parseDigitalServicesCard(
-          msgTypeRaw === "text" && msg.content?.includes('"digital_service_card"')
-            ? msg.content
-            : null,
-        );
+  // Validate the actual kind, including legacy or cached message types.
+  // Payment cards above retain precedence and their existing authorization flow.
+  const digitalServicesCard = parseDigitalServicesCard(msg.content);
 
   if (digitalServicesCard) {
     const img = digitalServicesCard.image || msg.imageUrl || msg.mediaUrl || "";

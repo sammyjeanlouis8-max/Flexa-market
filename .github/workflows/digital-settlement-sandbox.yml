@@ -8,6 +8,9 @@ on:
       - artifacts/api-server/src/tests/digitalSettlementSandbox.test.ts
       - artifacts/api-server/src/lib/digitalOrderSettlement.ts
       - artifacts/api-server/src/lib/digitalBilling.ts
+      - artifacts/api-server/src/tests/moduleSellerSettlement.integration.test.ts
+      - artifacts/api-server/src/lib/moduleSellerSettlement.ts
+      - artifacts/api-server/src/lib/moduleSellerPayoutPolicy.ts
 permissions:
   contents: read
 concurrency:
@@ -57,3 +60,9 @@ jobs:
           FLEXA_DIGITAL_SANDBOX: "1"
           STRIPE_TEST_SECRET_KEY: ${{ secrets.STRIPE_TEST_SECRET_KEY }}
         run: pnpm exec vitest run src/tests/digitalSettlementSandbox.test.ts
+      - name: Verify sandbox-only module seller transfers
+        working-directory: artifacts/api-server
+        env:
+          FLEXA_MODULE_SANDBOX: "1"
+          STRIPE_TEST_SECRET_KEY: ${{ secrets.STRIPE_TEST_SECRET_KEY }}
+        run: pnpm exec vitest run src/tests/moduleSellerSettlement.integration.test.ts --no-file-parallelism

@@ -21,7 +21,7 @@ with sync_playwright() as p:
                 path = url.path
                 if path.startswith("/api/"):
                     if path == "/api/auth/me":
-                        return route.fulfill(json={"id":7,"name":"QA Seller","fullName":"QA Seller","country":country,"role":"user","preferredLanguage":"fr","phone":"+50937000000"})
+                        return route.fulfill(json={"id":7,"name":"QA Seller","fullName":"QA Seller","country":country,"role":"user","preferredLanguage":"fr","phone":"+50937000000","email":"qa@example.invalid","city":"Port-au-Prince","isVerified":True,"isBanned":False,"isRestricted":False,"profileCompleted":True})
                     if path == "/api/wallet/balance":
                         return route.fulfill(json=balance)
                     if path == "/api/wallet/history":
@@ -57,7 +57,11 @@ with sync_playwright() as p:
             page = context.new_page()
             page.goto(origin+"/wallet",wait_until="domcontentloaded")
             # Navigate using the user-visible combined recharge/withdraw entry.
-            page.get_by_role("button",name=re.compile(r"Recharge\s*·\s*Cash Out",re.I)).click(timeout=30000)
+            try:
+                page.get_by_role("button",name=re.compile(r"Recharge\s*·\s*Cash Out",re.I)).click(timeout=30000)
+            except Exception:
+                print("QA page:",page.url, page.locator("body").inner_text()[:900],flush=True)
+                raise
             expect(page.get_by_test_id("wallet-choice-cashout")).to_be_visible()
             if country != "Haiti":
                 expect(page.get_by_test_id("wallet-choice-cashout")).not_to_contain_text("MonCash")

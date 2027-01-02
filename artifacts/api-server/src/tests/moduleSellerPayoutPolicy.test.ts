@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type Stripe from "stripe";
 import { MODULE_PAYOUT_MODULES, moduleSellerPayoutQuote, modulePayoutMetadata, verifyModuleSellerCharge,
-  matchModuleTransfer, modulePayoutTransferGroup, verifyWholesaleWalletProof } from "../lib/moduleSellerPayoutPolicy";
+  matchModuleTransfer, modulePayoutTransferGroup, verifyWholesaleWalletProof, moduleUsdSettlement, moduleRefundTarget } from "../lib/moduleSellerPayoutPolicy";
 const quote = (module: typeof MODULE_PAYOUT_MODULES[number] = "autoparts", country = "United States") =>
   moduleSellerPayoutQuote({module,orderId:12,buyerId:7,sellerId:9,country,currency:"USD",
     chargedMinor:10000,frozenFeeMinor:1000,commissionBaseMinor:10000});
@@ -62,5 +62,25 @@ describe("module seller payout policy", () => {
     expect(()=>matchModuleTransfer(q,"acct_qa","ch_qa",[t,t],false)).toThrow();
     expect(()=>matchModuleTransfer(q,"acct_qa","ch_other",[t],false)).toThrow();
     expect(()=>matchModuleTransfer(q,"acct_qa","ch_qa",[{...t,amount_reversed:1}],false)).toThrow();
+  });
+});
+
+
+describe("module currency and refund recovery",()=>{
+  it.each(["CAD","EUR","DOP"])("uses verified Stripe USD gross for %s, never nominal local units",currency=>{
+    const q=moduleSellerPayoutQuote({module:"restaurant",orderId:12,buyerId:7,sellerId:9,country:"Haiti",
+      currency,chargedMinor:10000,frozenFeeMinor:1000,commissionBaseMinor:10000});
+    const bt={source:"ch_qa",currency:"usd",type:"charge",amount:7313,exchange_rate:0.7313} as Stripe.BalanceTransaction;
+    expect(moduleUsdSettlement(q,"ch_qa",bt)).toMatchObject({currency:"USD",grossMinor:7313,commissionMinor:731,sellerMinor:6582});
+    expect(()=>moduleUsdSettlement(q,"ch_other",bt)).toThrow();
+    expect(()=>moduleUsdSettlement(q,"ch_qa",{...bt,currency:"eur"})).toThrow();
+    expect(()=>moduleUsdSettlement(q,"ch_qa",{...bt,exchange_rate:null})).toThrow();
+    expect(()=>verifyWholesaleWalletProof({...q,module:"wholesale"},"WPR-1",[])).toThrow();
+  });
+  it("rounds cumulative partial refunds and caps recovery at the actual seller payment",()=>{
+    expect(moduleRefundTarget(10000,6582,3333)).toBe(2194);
+    expect(moduleRefundTarget(10000,6582,10000)).toBe(6582);
+    expect(moduleRefundTarget(10000,6582,0)).toBe(0);
+    expect(()=>moduleRefundTarget(10000,6582,10001)).toThrow();
   });
 });

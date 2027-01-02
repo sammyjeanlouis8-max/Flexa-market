@@ -2,7 +2,7 @@ import { expect,it,vi } from "vitest";
 import { randomInt,randomUUID } from "node:crypto";
 import { db,pool } from "@workspace/db";
 import Stripe from "stripe";
-import { authorizeModulePayout, prepareModulePayout,settleVerifiedModulePayout,storeModulePayout } from "../lib/moduleSellerSettlement";
+import { authorizeModulePayout, prepareModulePayout,settleVerifiedModulePayout,storeModulePayout,queueModuleRefund,recoverModuleRefund } from "../lib/moduleSellerSettlement";
 import { modulePayoutReference } from "../lib/moduleSellerPayoutPolicy";
 import { sql } from "drizzle-orm";
 
@@ -113,6 +113,7 @@ it.each(["wholesale","restaurant","restaurant_reservation","beauty","services","
       if(realStripe) await pool.query("UPDATE users SET stripe_account_id=$2,stripe_account_status='active' WHERE id=$1",[seller,destination]);
       let completeSql:string;
       let sourceTable:string;
+      const currency=realStripe && module==="restaurant"?"CAD":"USD";
       let gross=10000,mode:"full"|"deposit"="full";
       if(module==="wholesale"){
         const quoteId=await seed("wholesale_quotations","public_ref,buyer_id,seller_id,status,currency,subtotal,total,total_minor",["WQ-"+randomUUID(),buyer,seller,"accepted","USD",100,100,10000]);
@@ -124,7 +125,7 @@ it.each(["wholesale","restaurant","restaurant_reservation","beauty","services","
       }else if(module==="restaurant"||module==="restaurant_reservation"){
         const business=await seed("restaurants","owner_id,name,country,city",[seller,"QA",country,"Delmas"]);
         if(module==="restaurant"){
-          id=await seed("restaurant_orders","restaurant_id,customer_id,status,payment_status,currency,total_minor,subtotal_minor,platform_commission_minor,stripe_payment_intent_id",[business,buyer,"confirmed","paid","USD",10000,10000,1000,ref]);
+          id=await seed("restaurant_orders","restaurant_id,customer_id,status,payment_status,currency,total_minor,subtotal_minor,platform_commission_minor,stripe_payment_intent_id",[business,buyer,"confirmed","paid",currency,10000,10000,1000,ref]);
           sourceTable="restaurant_orders";
           completeSql="UPDATE restaurant_orders SET status='delivered',pin_confirmed_at=now() WHERE id=$1";
         }else{
@@ -154,7 +155,7 @@ it.each(["wholesale","restaurant","restaurant_reservation","beauty","services","
         sourceTable="autoparts_orders";
           completeSql="UPDATE autoparts_orders SET status='delivered',delivered_at=now() WHERE id=$1";
       }
-      const snapshot=await prepareModulePayout(db,module,id,gross,"USD",mode);
+      const snapshot=await prepareModulePayout(db,module,id,gross,currency,mode);
       expect(snapshot?.sellerMinor).toBe(gross-1000);
       if(!snapshot) throw new Error("No settlement snapshot");
       const {modulePayoutMetadata,modulePayoutTransferGroup}=await import("../lib/moduleSellerPayoutPolicy");
@@ -163,7 +164,7 @@ it.each(["wholesale","restaurant","restaurant_reservation","beauty","services","
         const prior=await realStripe.transfers.list({transfer_group:group,limit:2});
         expect(prior.data).toHaveLength(0);
         expect(prior.has_more).toBe(false);
-        const payment=await realStripe.paymentIntents.create({amount:gross,currency:"usd",payment_method:"pm_card_bypassPending",
+        const payment=await realStripe.paymentIntents.create({amount:gross,currency:currency.toLowerCase(),payment_method:"pm_card_bypassPending",
           payment_method_types:["card"],confirm:true,metadata:{...modulePayoutMetadata(snapshot),qa_run:qa}},
           {idempotencyKey:qa+"-charge"});
         createdPayment=payment.id;
@@ -193,11 +194,36 @@ it.each(["wholesale","restaurant","restaurant_reservation","beauty","services","
         const transfers=await realStripe.transfers.list({transfer_group:modulePayoutTransferGroup(snapshot),limit:2});
         expect(transfers.has_more).toBe(false);
         expect(transfers.data).toHaveLength(1);
-        expect(transfers.data[0]).toMatchObject({amount:gross-1000,currency:"usd",livemode:false,destination,amount_reversed:0});
+        expect(transfers.data[0]).toMatchObject({amount:(await load()).settlement_seller_minor,currency:"usd",livemode:false,destination,amount_reversed:0});
+        if(currency!=="USD") expect((await load()).settlement_gross_minor).not.toBe(gross);
       }
       const ledger=await pool.query("SELECT * FROM wallet_transactions WHERE payment_ref=$1",[modulePayoutReference({module,orderId:id})]);
       expect(ledger.rowCount).toBe(1);
-      if(!realStripe) expect(provider.transfers.create).not.toHaveBeenCalled();
+      if(!realStripe) {
+        expect(provider.transfers.create).not.toHaveBeenCalled();
+        const original=await retrieve();
+        const refundAmount=Math.floor(gross/2);
+        retrieve.mockResolvedValue({...original,latest_charge:{...original.latest_charge,amount_refunded:refundAmount}});
+        const refundProvider={...provider,refunds:{list:()=>[{charge:original.latest_charge.id,currency:"usd",amount:refundAmount,status:"succeeded"}]}} as unknown as Stripe;
+        await queueModuleRefund(ref);
+        await recoverModuleRefund(ref,refundProvider);
+        const recovered=Math.round((gross-1000)*refundAmount/gross);
+        expect((await load()).recovered_minor).toBe(recovered);
+        await queueModuleRefund(ref);
+        await recoverModuleRefund(ref,refundProvider);
+        expect((await load()).recovered_minor).toBe(recovered);
+        expect(Number((await pool.query("SELECT balance_usd FROM promo_wallets WHERE user_id=$1",[seller])).rows[0].balance_usd)).toBeCloseTo((gross-1000-recovered)/100);
+      } else if(module==="restaurant") {
+        const refund=await realStripe.refunds.create({payment_intent:ref,amount:Math.floor(gross/2)},{idempotencyKey:qa+"-partial"});
+        expect(refund.status).toBe("succeeded");
+        await queueModuleRefund(ref);
+        await recoverModuleRefund(ref,realStripe);
+        const target=Math.round((await load()).settlement_seller_minor*0.5);
+        expect((await load()).recovered_minor).toBe(target);
+        await queueModuleRefund(ref);
+        await recoverModuleRefund(ref,realStripe);
+        expect((await load()).recovered_minor).toBe(target);
+      }
     }finally{
       // Reverse and refund only uniquely tagged sandbox objects owned by this run.
       try{

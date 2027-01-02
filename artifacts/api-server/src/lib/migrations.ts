@@ -6462,7 +6462,7 @@ CREATE TABLE IF NOT EXISTS module_seller_settlements (
   seller_id INTEGER NOT NULL REFERENCES users(id),
   country TEXT NOT NULL,
   route TEXT NOT NULL CHECK (route IN ('fm_wallet','stripe_connect')),
-  currency TEXT NOT NULL CHECK (currency='USD'),
+  currency TEXT NOT NULL CHECK (currency ~ '^[A-Z]{3}$'),
   gross_minor INTEGER NOT NULL CHECK (gross_minor>0),
   commission_minor INTEGER NOT NULL CHECK (commission_minor>=0),
   seller_minor INTEGER NOT NULL CHECK (seller_minor>=0),
@@ -6480,6 +6480,18 @@ CREATE TABLE IF NOT EXISTS module_seller_settlements (
   CHECK (source<>'fm_card' OR (module='wholesale' AND route='fm_wallet'))
 );
 CREATE INDEX IF NOT EXISTS module_seller_settlements_held_idx ON module_seller_settlements(status,created_at);
+` });
+  migrations.push({ name: "module.seller_recovery.v1", sql: `
+ALTER TABLE module_seller_settlements DROP CONSTRAINT IF EXISTS module_seller_settlements_currency_check;
+ALTER TABLE module_seller_settlements ADD CONSTRAINT module_seller_settlements_currency_check
+ CHECK (currency ~ '^[A-Z]{3}$' AND (source<>'fm_card' OR currency='USD'));
+ALTER TABLE module_seller_settlements ADD COLUMN IF NOT EXISTS settlement_gross_minor INTEGER;
+ALTER TABLE module_seller_settlements ADD COLUMN IF NOT EXISTS settlement_seller_minor INTEGER;
+ALTER TABLE module_seller_settlements ADD COLUMN IF NOT EXISTS stripe_charge_id TEXT;
+ALTER TABLE module_seller_settlements ADD COLUMN IF NOT EXISTS recovery_pending INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE module_seller_settlements ADD COLUMN IF NOT EXISTS recovered_minor INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE module_seller_settlements ADD COLUMN IF NOT EXISTS recovery_target_minor INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX IF NOT EXISTS module_seller_recovery_pending_idx ON module_seller_settlements(updated_at) WHERE recovery_pending=1;
 ` });
   migrations.push({ name: "delivery.force_reviews.v1", sql: forceReviewSchema });
   migrations.push({ name: "support.staff_alert_budget.v1", sql: supportAlertBudgetSchema });

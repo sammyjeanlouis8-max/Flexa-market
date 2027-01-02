@@ -1,5 +1,6 @@
 import type Stripe from "stripe";
 import { moduleCommissionMinor } from "./moduleCommission";
+import { STRIPE_SUPPORTED_CURRENCIES } from "./flexaCurrency";
 import { digitalPayoutRoute } from "./digitalOrderSettlementPolicy";
 
 export const MODULE_PAYOUT_VERSION = "module-v1";
@@ -33,7 +34,7 @@ export function moduleSellerPayoutQuote(input: {
   const currency = input.currency.toUpperCase();
   const route = digitalPayoutRoute(country);
   // FM Card is a USD wallet; never credit local currency at an invented rate.
-  if (!route || currency !== "USD") throw new Error("Module payout currency or country requires reconciliation");
+  if (!route || !STRIPE_SUPPORTED_CURRENCIES.has(currency)) throw new Error("Module payout currency or country requires reconciliation");
   if (!Number.isSafeInteger(chargedMinor) || chargedMinor <= 0 ||
       !Number.isSafeInteger(frozenFeeMinor) || frozenFeeMinor < 0 ||
       moduleCommissionMinor(commissionBaseMinor) !== frozenFeeMinor) {
@@ -70,7 +71,7 @@ export function modulePayoutMetadata(quote: ModulePayoutQuote) {
 /** Only an independently verified direct platform charge can fund a new transfer.
  * A destination charge, legacy PI, refund, dispute or metadata mismatch is never
  * eligible for a second transfer. */
-export function verifyModuleSellerCharge(quote: ModulePayoutQuote, intentId: string, intent: Stripe.PaymentIntent): string {
+export function verifyModuleSellerCharge(quote: ModulePayoutQuote, intentId: string, intent: Stripe.PaymentIntent, allowRefunded = false): string {
   const metadata = modulePayoutMetadata(quote);
   const charge = intent.latest_charge;
   if (!intentId.startsWith("pi_") || intent.id !== intentId || intent.status !== "succeeded" ||
@@ -80,8 +81,7 @@ export function verifyModuleSellerCharge(quote: ModulePayoutQuote, intentId: str
       !charge || typeof charge === "string" || !charge.id.startsWith("ch_") ||
       charge.livemode !== intent.livemode || charge.currency !== intent.currency ||
       charge.amount !== quote.grossMinor || charge.amount_captured !== quote.grossMinor ||
-      !charge.paid || !charge.captured || charge.disputed || charge.amount_refunded !== 0 ||
-      charge.refunded || charge.transfer) {
+      !charge.paid || !charge.captured || charge.disputed || (!allowRefunded && (charge.amount_refunded !== 0 || charge.refunded)) || charge.transfer) {
     throw new Error("Module source charge missing, mismatched, refunded, disputed or already transferred");
   }
   return charge.id;
@@ -91,7 +91,7 @@ export function verifyWholesaleWalletProof(quote: ModulePayoutQuote, paymentRef:
   payment_ref: string | null; user_id: number; type: string; status: string; amount_usd: number;
 }[]) {
   const proof = rows[0];
-  if (quote.module !== "wholesale" || quote.route !== "fm_wallet" || !paymentRef.startsWith("WPR-") ||
+  if (quote.currency !== "USD" || quote.module !== "wholesale" || quote.route !== "fm_wallet" || !paymentRef.startsWith("WPR-") ||
       rows.length !== 1 || !proof || proof.payment_ref !== paymentRef ||
       proof.user_id !== quote.buyerId || proof.type !== "wholesale_fm_card_debit" ||
       proof.status !== "completed" || Math.round(Number(proof.amount_usd) * 100) !== -quote.grossMinor) {
@@ -113,4 +113,25 @@ export function matchModuleTransfer(quote: ModulePayoutQuote, destination: strin
     throw new Error("Existing module transfer needs reconciliation");
   }
   return t.id;
+}
+
+/** Use the processor's captured USD gross, not a current or estimated FX rate.
+ * Unsupported settlement currencies must remain held for reconciliation. */
+export function moduleUsdSettlement(quote: ModulePayoutQuote, chargeId: string, bt: Stripe.BalanceTransaction): ModulePayoutQuote {
+  const source=typeof bt.source==="string"?bt.source:bt.source?.id;
+  if (source!==chargeId || bt.currency!=="usd" || bt.type!=="charge" ||
+      !Number.isSafeInteger(bt.amount) || bt.amount<=0 ||
+      (quote.currency==="USD" && bt.amount!==quote.grossMinor) ||
+      (quote.currency!=="USD" && (!bt.exchange_rate || !Number.isFinite(bt.exchange_rate) || bt.exchange_rate<=0)) ||
+      !Number.isSafeInteger(bt.amount*quote.commissionMinor)) throw new Error("Unverified USD settlement");
+  const commissionMinor=Math.round(bt.amount*quote.commissionMinor/quote.grossMinor);
+  return {...quote,currency:"USD",grossMinor:bt.amount,commissionMinor,sellerMinor:bt.amount-commissionMinor};
+}
+
+/** Cumulative seller share of succeeded refunds; never round individual refunds. */
+export function moduleRefundTarget(originalGross: number, paidSellerMinor: number, refundedMinor: number) {
+  if (![originalGross,paidSellerMinor,refundedMinor].every(Number.isSafeInteger) ||
+    originalGross<=0 || paidSellerMinor<0 || refundedMinor<0 || refundedMinor>originalGross ||
+    !Number.isSafeInteger(paidSellerMinor*refundedMinor)) throw new Error("Invalid module refund accounting");
+  return Math.round(paidSellerMinor*refundedMinor/originalGross);
 }

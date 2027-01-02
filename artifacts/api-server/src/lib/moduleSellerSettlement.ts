@@ -5,7 +5,7 @@ import { sql } from "drizzle-orm";
 import type Stripe from "stripe";
 import { moduleSellerPayoutQuote, modulePayoutMetadata, modulePayoutReference,
   modulePayoutTransferGroup, matchModuleTransfer, verifyModuleSellerCharge,
-  verifyWholesaleWalletProof, type ModulePayoutModule, type ModulePayoutQuote } from "./moduleSellerPayoutPolicy";
+  verifyWholesaleWalletProof, moduleUsdSettlement, moduleRefundTarget, type ModulePayoutModule, type ModulePayoutQuote } from "./moduleSellerPayoutPolicy";
 import { recordEarnings } from "./sellerSettlementLedger";
 import { getStripeOnlySellerCountryCode, supportsStandardConnectRoute, requireActiveStripeDestination } from "./usSellerPayoutPolicy";
 import { digitalPayoutRoute } from "./digitalOrderSettlementPolicy";
@@ -76,7 +76,7 @@ export async function prepareModulePayout(executor: Executor,module: ModulePayou
 export async function storeModulePayout(executor: Executor, quote: ModulePayoutQuote | null, source: "stripe"|"fm_card", ref: string) {
   if (!quote) return;
   if ((source === "stripe" && !ref.startsWith("pi_")) ||
-      (source === "fm_card" && (quote.module !== "wholesale" || quote.route !== "fm_wallet" || !ref.startsWith("WPR-")))) throw new Error("Invalid module payout funding reference");
+      (source === "fm_card" && (quote.module !== "wholesale" || quote.route !== "fm_wallet" || quote.currency !== "USD" || !ref.startsWith("WPR-")))) throw new Error("Invalid module payout funding reference");
   // Store the frozen beneficiary and amount; a different provider reference
   // after retried checkout needs explicit cancellation/reconciliation.
   const result = await executor.execute(sql`
@@ -98,6 +98,8 @@ type Claim = {
   module:ModulePayoutModule;order_id:number;buyer_id:number;seller_id:number;country:string;route:ModulePayoutQuote["route"];
   currency:string;gross_minor:number;commission_minor:number;seller_minor:number;source:"stripe"|"fm_card";
   payment_ref:string;status:string; stripe_destination:string|null; buyer_accepted_at:Date|null;
+  stripe_charge_id:string|null; stripe_transfer_id:string|null; settlement_seller_minor:number|null;
+  settlement_gross_minor:number|null; recovery_pending:number; recovered_minor:number; recovery_target_minor:number;
 };
 
 /** Re-read completion, payment reference, beneficiary and unresolved reports
@@ -154,12 +156,12 @@ export async function settleVerifiedModulePayout(tx: Tx,claim: Claim,stripe: Str
   const quote:ModulePayoutQuote={module:claim.module,orderId:claim.order_id,buyerId:claim.buyer_id,sellerId:claim.seller_id,
     country:claim.country,route:claim.route,currency:claim.currency,grossMinor:claim.gross_minor,
     commissionMinor:claim.commission_minor,sellerMinor:claim.seller_minor};
-  if (quote.currency!=="USD" || ![quote.grossMinor,quote.commissionMinor,quote.sellerMinor].every(Number.isSafeInteger) ||
+  if (!/^[A-Z]{3}$/.test(quote.currency) || ![quote.grossMinor,quote.commissionMinor,quote.sellerMinor].every(Number.isSafeInteger) ||
       quote.commissionMinor<0 || quote.sellerMinor<0 || quote.grossMinor<=0 ||
       quote.grossMinor!==quote.commissionMinor+quote.sellerMinor) throw new Error("Invalid settlement accounting");
   // Caller is never allowed to supply a fabricated/stale claim: re-lock it.
   const stored=one<Claim>(await tx.execute(sql`SELECT * FROM module_seller_settlements WHERE module=${quote.module} AND order_id=${quote.orderId} FOR UPDATE`));
-  if (!stored || stored.status!=="held" || (["wholesale","autoparts","restaurant_reservation"].includes(claim.module) && !stored.buyer_accepted_at) ||
+  if (!stored || stored.status!=="held" || stored.recovery_pending===1 || (["wholesale","autoparts","restaurant_reservation"].includes(claim.module) && !stored.buyer_accepted_at) ||
       Object.keys(claim).some(k => !["updated_at","created_at","buyer_accepted_at"].includes(k) &&
       stored[k as keyof Claim]!==claim[k as keyof Claim])) throw new Error("Module settlement changed or not buyer-authorized");
   // Fail closed if DB read fails; don't use an emergency flag cache.
@@ -170,16 +172,23 @@ export async function settleVerifiedModulePayout(tx: Tx,claim: Claim,stripe: Str
     SELECT country,stripe_account_id,stripe_account_status FROM users WHERE id=${quote.sellerId} FOR SHARE`));
   if (!seller?.country || seller.country.trim().toLowerCase()!==quote.country || digitalPayoutRoute(seller.country)!==quote.route) throw new Error("Beneficiary country changed");
   let chargeId: string | null=null;
+  let settlement=quote;
   if (claim.source==="stripe") {
     if (!stripe) throw new Error("Stripe client unavailable");
     const pi=await stripe.paymentIntents.retrieve(claim.payment_ref,{expand:["latest_charge"]});
     chargeId=verifyModuleSellerCharge(quote,claim.payment_ref,pi);
+    if (quote.currency!=="USD") {
+      const charge=pi.latest_charge as Stripe.Charge;
+      const btId=typeof charge.balance_transaction==="string"?charge.balance_transaction:charge.balance_transaction?.id;
+      if (!btId) throw new Error("Charge FX settlement not available");
+      settlement=moduleUsdSettlement(quote,chargeId,await stripe.balanceTransactions.retrieve(btId));
+    }
   } else {
     const debits=(await tx.execute(sql`SELECT payment_ref,user_id,type,status,amount_usd FROM wallet_transactions WHERE payment_ref=${claim.payment_ref}`) as unknown as {rows:Parameters<typeof verifyWholesaleWalletProof>[2]}).rows;
     verifyWholesaleWalletProof(quote,claim.payment_ref,debits);
   }
   let transferId: string|null=null;
-  if (quote.sellerMinor>0 && quote.route==="stripe_connect") {
+  if (settlement.sellerMinor>0 && quote.route==="stripe_connect") {
     const destination=seller.stripe_account_id;
     if (!stripe || !destination || !chargeId || seller.stripe_account_status!=="active" || (claim.stripe_destination && claim.stripe_destination!==destination)) throw new Error("Seller Stripe not ready");
     const account=await stripe.accounts.retrieve(destination);
@@ -188,19 +197,19 @@ export async function settleVerifiedModulePayout(tx: Tx,claim: Claim,stripe: Str
       || account.capabilities?.transfers!=="active" || !account.payouts_enabled || account.tos_acceptance?.service_agreement==="recipient") throw new Error("Seller Stripe country or account not ready");
     const group=modulePayoutTransferGroup(quote);
     const existing=await stripe.transfers.list({transfer_group:group,limit:100});
-    transferId=matchModuleTransfer(quote,destination,chargeId,existing.data,existing.has_more);
+    transferId=matchModuleTransfer(settlement,destination,chargeId,existing.data,existing.has_more);
     if (!transferId) {
-      const transfer=await stripe.transfers.create({amount:quote.sellerMinor,currency:"usd",destination,
+      const transfer=await stripe.transfers.create({amount:settlement.sellerMinor,currency:"usd",destination,
         source_transaction:chargeId,transfer_group:group,metadata:modulePayoutMetadata(quote)},
         {idempotencyKey:modulePayoutReference(quote)});
-      transferId=matchModuleTransfer(quote,destination,chargeId,[transfer],false);
+      transferId=matchModuleTransfer(settlement,destination,chargeId,[transfer],false);
     }
   }
-  if (quote.sellerMinor>0) {
-    await recordEarnings(tx,quote.sellerId,quote.sellerMinor/100,"sale_earnings",modulePayoutReference(quote),
+  if (settlement.sellerMinor>0) {
+    await recordEarnings(tx,quote.sellerId,settlement.sellerMinor/100,"sale_earnings",modulePayoutReference(quote),
       `Module seller earnings ${quote.module} #${quote.orderId}`,quote.route==="fm_wallet");
   }
-  await tx.execute(sql`UPDATE module_seller_settlements SET status='paid',stripe_transfer_id=${transferId},updated_at=now()
+  await tx.execute(sql`UPDATE module_seller_settlements SET status='paid',stripe_transfer_id=${transferId},stripe_charge_id=${chargeId},stripe_destination=${quote.route === 'stripe_connect' ? seller.stripe_account_id : null},settlement_gross_minor=${settlement.grossMinor},settlement_seller_minor=${settlement.sellerMinor},updated_at=now()
     WHERE module=${quote.module} AND order_id=${quote.orderId} AND status='held'`);
 }
 
@@ -247,5 +256,103 @@ export async function sweepModuleSellerPayouts() {
       ) ORDER BY s.updated_at LIMIT 30
     `) as unknown as {rows:Array<{module:ModulePayoutModule;order_id:number}>}).rows;
     for (const candidate of candidates) await tryReleaseModulePayout(candidate.module,candidate.order_id);
+    const pending=(await db.execute(sql`SELECT payment_ref FROM module_seller_settlements
+      WHERE recovery_pending=1 AND status IN ('paid','held') AND source='stripe'
+      ORDER BY updated_at LIMIT 20`) as unknown as {rows:Array<{payment_ref:string}>}).rows;
+    for (const row of pending) {
+      try { await recoverModuleRefund(row.payment_ref,await getStripeClient()); }
+      catch (err) {
+        logger.warn({error:err instanceof Error?err.message.slice(0,120):"unknown"},"Module refund recovery deferred");
+        await db.execute(sql`UPDATE module_seller_settlements SET updated_at=now() WHERE payment_ref=${row.payment_ref}`);
+      }
+    }
   } finally { sweeping=false; }
+}
+
+/** Signed Stripe webhook only schedules verification. No webhook amount is trusted. */
+export async function queueModuleRefund(intent: string | Stripe.PaymentIntent | null) {
+  if (!modulePayoutsEnabled()) return;
+  const ref=typeof intent==="string"?intent:intent?.id;
+  if (!ref?.startsWith("pi_")) return;
+  await db.execute(sql`UPDATE module_seller_settlements SET recovery_pending=1,updated_at=now()
+    WHERE payment_ref=${ref} AND source='stripe' AND status IN ('held','paid')`);
+}
+
+export async function recoverModuleRefund(ref:string,stripe:Stripe) {
+  if (!modulePayoutsEnabled() || process.env.MODULE_SELLER_RELEASE_ENABLED!=="true") return;
+  await db.transaction(async tx=>{
+    const row=one<Claim>(await tx.execute(sql`SELECT * FROM module_seller_settlements WHERE payment_ref=${ref} FOR UPDATE`));
+    if (!row || row.source!=="stripe" || row.recovery_pending!==1 || !["held","paid"].includes(row.status)) return;
+    const quote:ModulePayoutQuote={module:row.module,orderId:row.order_id,buyerId:row.buyer_id,sellerId:row.seller_id,
+      country:row.country,route:row.route,currency:row.currency,grossMinor:row.gross_minor,
+      commissionMinor:row.commission_minor,sellerMinor:row.seller_minor};
+    const pi=await stripe.paymentIntents.retrieve(ref,{expand:["latest_charge"]});
+    const chargeId=verifyModuleSellerCharge(quote,ref,pi,true);
+    const charge=pi.latest_charge as Stripe.Charge;
+    let refunded=0;
+    for await(const r of stripe.refunds.list({charge:chargeId,limit:100})){
+      const source=typeof r.charge==="string"?r.charge:r.charge?.id;
+      if(source!==chargeId || r.currency!==pi.currency || !Number.isSafeInteger(r.amount) || r.amount<=0) throw new Error("Refund proof mismatch");
+      if(r.status==="succeeded") refunded+=r.amount;
+      else if(r.status!=="failed" && r.status!=="canceled") throw new Error("Refund pending provider confirmation");
+    }
+    if(refunded!==charge.amount_refunded || refunded>quote.grossMinor) throw new Error("Refund totals not reconciled");
+    if(row.status==="held"){
+      await tx.execute(sql`UPDATE module_seller_settlements SET status=${refunded>0?"review":"held"},recovery_pending=0,updated_at=now() WHERE payment_ref=${ref}`);
+      return;
+    }
+    if(row.stripe_charge_id!==chargeId || row.settlement_seller_minor===null ||
+      row.settlement_gross_minor===null) throw new Error("Paid module settlement proof missing");
+    const target=moduleRefundTarget(quote.grossMinor,row.settlement_seller_minor,refunded);
+    if(target<row.recovered_minor) throw new Error("Refund recovery cannot go backwards");
+    // Persist the unresolved amount even if funds are unavailable.
+    await tx.execute(sql`UPDATE module_seller_settlements SET recovery_target_minor=${target},updated_at=now() WHERE payment_ref=${ref}`);
+    const amount=target-row.recovered_minor;
+    if(amount>0){
+      const key=`module-recovery-${row.module}-${row.order_id}-${target}`;
+      if(row.route==="stripe_connect"){
+        if(!row.stripe_transfer_id || !row.stripe_destination) throw new Error("Transfer proof missing");
+        const t=await stripe.transfers.retrieve(row.stripe_transfer_id);
+        const source=typeof t.source_transaction==="string"?t.source_transaction:t.source_transaction?.id;
+        const dest=typeof t.destination==="string"?t.destination:t.destination?.id;
+        if(t.id!==row.stripe_transfer_id || source!==chargeId || dest!==row.stripe_destination ||
+          t.currency!=="usd" || t.amount!==row.settlement_seller_minor || t.livemode!==pi.livemode ||
+          t.transfer_group!==modulePayoutTransferGroup(quote) ||
+          !Object.entries(modulePayoutMetadata(quote)).every(([k,v])=>t.metadata[k]===v)) throw new Error("Recovery transfer mismatch");
+        // Reconcile previously committed provider reversals before attempting another.
+        let recovered=row.recovered_minor;
+        if(t.amount_reversed!==recovered){
+          let proof=0;
+          for await(const r of stripe.transfers.listReversals(t.id,{limit:100})){
+            const end=Number(r.metadata?.moduleRecoveryTarget);
+            if(r.currency==="usd" && Number.isSafeInteger(end) && end>recovered && end<=target &&
+              r.metadata?.recoveryKey===`module-recovery-${row.module}-${row.order_id}-${end}`) proof+=r.amount;
+          }
+          if(recovered+proof!==t.amount_reversed || t.amount_reversed>target) throw new Error("Unreconciled reversal");
+          recovered=t.amount_reversed;
+        }
+        const remaining=target-recovered;
+        if(remaining>0){
+          await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${row.stripe_destination},936))`);
+          const balance=await stripe.balance.retrieve({}, {stripeAccount:row.stripe_destination});
+          if(balance.livemode!==pi.livemode || (balance.available.find(b=>b.currency==="usd")?.amount??0)<remaining) {
+            await tx.execute(sql`UPDATE module_seller_settlements SET recovered_minor=${recovered} WHERE payment_ref=${ref}`);
+            return;
+          }
+          const reversal=await stripe.transfers.createReversal(t.id,{amount:remaining,metadata:{recoveryKey:key,moduleRecoveryTarget:String(target)}},{idempotencyKey:key});
+          if(reversal.amount!==remaining || reversal.currency!=="usd" || !reversal.id) throw new Error("Reversal receipt mismatch");
+        }
+      }else{
+        const credit=one<{user_id:number;amount_usd:number;type:string;status:string}>(await tx.execute(sql`SELECT user_id,amount_usd,type,status FROM wallet_transactions WHERE payment_ref=${modulePayoutReference(quote)}`));
+        if(!credit || credit.user_id!==row.seller_id || credit.type!=="sale_earnings" || credit.status!=="completed" ||
+          Math.round(credit.amount_usd*100)!==row.settlement_seller_minor) throw new Error("Wallet credit proof missing");
+        const debited=one<{user_id:number}>(await tx.execute(sql`UPDATE promo_wallets SET balance_usd=(round(balance_usd::numeric*100)-${amount})/100,updated_at=now()
+          WHERE user_id=${row.seller_id} AND round(balance_usd::numeric*100)>=${amount} RETURNING user_id`));
+        if(!debited) return; // explicit outstanding target remains pending, no negative wallet
+        await tx.execute(sql`INSERT INTO wallet_transactions(user_id,type,amount_usd,payment_ref,status,note)
+          VALUES(${row.seller_id},'module_refund_recovery',${-amount/100},${key},'completed','Verified module refund recovery')`);
+      }
+    }
+    await tx.execute(sql`UPDATE module_seller_settlements SET recovered_minor=${target},recovery_pending=0,updated_at=now() WHERE payment_ref=${ref}`);
+  });
 }

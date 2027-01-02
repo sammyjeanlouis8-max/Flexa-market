@@ -129,6 +129,26 @@ export type OrderDetail = {
 
 type AuthOpts = { token: string; signal?: AbortSignal };
 
+export async function chooseOrderFulfillment(
+  orderId: number,
+  mode: "self" | "company",
+  opts: AuthOpts,
+): Promise<void> {
+  const res = await authed(`/orders/${orderId}/choose-fulfillment`, { ...opts, method: "POST", body: { mode } });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Could not choose delivery (${res.status})`);
+}
+
+export async function updatePickupStatus(
+  orderId: number,
+  status: "en_route" | "arrived" | "collected",
+  opts: AuthOpts,
+): Promise<void> {
+  const res = await authed(`/orders/${orderId}/pickup-update`, { ...opts, method: "POST", body: { status } });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Could not update pickup (${res.status})`);
+}
+
 async function authed(
   path: string,
   opts: AuthOpts & { method?: string; body?: unknown },

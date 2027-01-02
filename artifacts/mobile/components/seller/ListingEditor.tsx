@@ -21,6 +21,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import colors from "@/constants/colors";
+import { DeliveryAfterOrderNotice } from "@/components/orders/DeliveryAfterOrderNotice";
 import { fetchCategories } from "@/lib/api";
 import { citiesForCountry } from "@/lib/countries";
 import {
@@ -685,26 +686,7 @@ export function ListingEditor({
           </Pressable>
         </View>
 
-        {initial.country ? (
-          <>
-            <LabelRow icon="truck" label={tr("Delivery method")} />
-            <View style={styles.condRow}>
-              {!showDelivery && <Pressable style={[styles.condPill,!deliveryMethod && styles.condPillOn]} onPress={()=>setDeliveryMethod(null)}><Text style={[styles.condText,!deliveryMethod && styles.condTextOn]}>{tr("Konpayi transpò")}</Text></Pressable>}
-              {DELIVERY_METHODS.filter(m=>showDelivery||m.id==="self_delivery").map((m) => {
-                const on = deliveryMethod === m.id;
-                return (
-                  <Pressable
-                    key={m.id}
-                    style={[styles.condPill, on && styles.condPillOn]}
-                    onPress={() => setDeliveryMethod(m.id)}
-                  >
-                    <Text style={[styles.condText, on && styles.condTextOn]}>{tr(m.label)}</Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </>
-        ) : null}
+        <DeliveryAfterOrderNotice haiti={initial.country === "Haiti"} />
 
         {/* Publish */}
         <Pressable

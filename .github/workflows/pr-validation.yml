@@ -147,6 +147,9 @@ jobs:
           pnpm exec vitest run \
             src/tests/moduleCommission.test.ts \
             src/tests/natCashWithdrawalGate.test.ts \
+            src/tests/bazik.test.ts \
+            src/tests/haitiMoney.test.ts \
+            src/tests/haitiCheckout.test.ts \
             src/tests/beautyPaymentPolicy.test.ts \
             src/tests/digitalBilling.test.ts \
             src/tests/restaurantsRoutes.smoke.test.ts

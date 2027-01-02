@@ -197,6 +197,98 @@ describe("quote money bugs", () => {
     expect(duplicate.status).toBe(409);
   });
 
+  it("releases 90% of a paid USD digital FM Card order once, only after buyer acceptance", async () => {
+    const dbUrl = new URL(process.env.DATABASE_URL!);
+    expect(["localhost", "127.0.0.1", "[::1]"]).toContain(dbUrl.hostname);
+    expect(["/flexa_qa", "/flexa_vitest"]).toContain(dbUrl.pathname);
+    const { digitalAmounts } = await import("../lib/digitalBilling");
+    const { startDigitalChatClientCheckout } = await import("../lib/digitalChatPayment");
+    const { releaseDigitalOrderSettlement } = await import("../lib/digitalOrderSettlement");
+    const seed = await seedDigitalQuote(10000);
+    const amounts = digitalAmounts(10000);
+    expect(amounts).toEqual({ commissionCents: 1000, sellerNetCents: 9000 });
+    await pool.query("UPDATE digital_service_orders SET commission_cents=$2,seller_net_cents=$3 WHERE id=$1",
+      [seed.orderId, amounts.commissionCents, amounts.sellerNetCents]);
+    await pool.query("INSERT INTO promo_wallets (user_id,balance_usd) VALUES ($1,200) ON CONFLICT (user_id) DO UPDATE SET balance_usd=200", [client]);
+    const before = await pool.query("SELECT COALESCE((SELECT balance_usd FROM promo_wallets WHERE user_id=$1),0) AS balance", [provider]);
+    const originalSellerBalance = Number(before.rows[0].balance);
+    const paid = await startDigitalChatClientCheckout({ paymentRequestId: seed.paymentRequestId, clientId: client,
+      userAgent: "Mozilla/5.0 Safari/605.1", body: { method: "fm_card", mode: "full", confirm: true, idempotencyKey: randomUUID() } });
+    expect(paid.body).toMatchObject({ status: "paid", remainingCents: 0 });
+    expect(Number((await pool.query("SELECT balance_usd FROM promo_wallets WHERE user_id=$1", [client])).rows[0].balance_usd)).toBe(100);
+    const reference = `digital-order-${seed.orderId}-release`;
+    // The real acceptance route creates this held snapshot. Seed it here to exercise
+    // the actual payout worker against the disposable database, not a provider.
+    await pool.query("INSERT INTO digital_service_settlements (order_id,seller_id,route,country,amount_cents,currency) VALUES ($1,$2,'fm_wallet','Haiti',$3,'USD')",
+      [seed.orderId, provider, amounts.sellerNetCents]);
+    const rejectExternalCall = vi.fn(async () => { throw new Error("An FM Card release must not contact Stripe"); });
+    const stripe = { paymentIntents: { retrieve: rejectExternalCall }, transfers: { create: rejectExternalCall } } as unknown as import("stripe").default;
+    vi.stubEnv("DIGITAL_SERVICE_PAYOUTS_ENABLED", "true");
+    try {
+      await releaseDigitalOrderSettlement(seed.orderId, stripe);
+      expect((await pool.query("SELECT id FROM wallet_transactions WHERE payment_ref=$1", [reference])).rowCount).toBe(0);
+      await pool.query("UPDATE digital_service_orders SET status='completed',buyer_accepted_at=NOW() WHERE id=$1", [seed.orderId]);
+      await Promise.all([releaseDigitalOrderSettlement(seed.orderId, stripe), releaseDigitalOrderSettlement(seed.orderId, stripe)]);
+      const ledger = await pool.query("SELECT user_id,amount_usd,type,status FROM wallet_transactions WHERE payment_ref=$1", [reference]);
+      expect(ledger.rowCount).toBe(1);
+      expect(Number(ledger.rows[0].user_id)).toBe(provider);
+      expect(Number(ledger.rows[0].amount_usd)).toBe(90);
+      expect(ledger.rows[0]).toMatchObject({ type: "sale_earnings", status: "completed" });
+      expect(Number((await pool.query("SELECT balance_usd FROM promo_wallets WHERE user_id=$1", [provider])).rows[0].balance_usd)).toBe(originalSellerBalance + 90);
+      expect((await pool.query("SELECT status FROM digital_service_settlements WHERE order_id=$1", [seed.orderId])).rows[0].status).toBe("paid");
+      expect(rejectExternalCall).not.toHaveBeenCalled();
+    } finally { vi.unstubAllEnvs(); }
+  });
+
+  it("releases 90% of a verified Stripe digital order to its connected seller once (mock provider)", async () => {
+    const dbUrl = new URL(process.env.DATABASE_URL!);
+    expect(["localhost", "127.0.0.1", "[::1]"]).toContain(dbUrl.hostname);
+    expect(["/flexa_qa", "/flexa_vitest"]).toContain(dbUrl.pathname);
+    const { digitalAmounts } = await import("../lib/digitalBilling");
+    const { releaseDigitalOrderSettlement } = await import("../lib/digitalOrderSettlement");
+    const seed = await seedDigitalQuote(10000);
+    const amounts = digitalAmounts(10000);
+    const destination = "acct_qa_mock_seller";
+    const intentId = `pi_qa_${randomUUID().replace(/-/g, "")}`;
+    const transferId = `tr_qa_${randomUUID().replace(/-/g, "")}`;
+    const ref = `digital-order-${seed.orderId}-release`;
+    await pool.query("UPDATE digital_service_orders SET commission_cents=$2,seller_net_cents=$3,status='completed',payment_status='paid',buyer_accepted_at=NOW() WHERE id=$1",
+      [seed.orderId, amounts.commissionCents, amounts.sellerNetCents]);
+    await pool.query("INSERT INTO digital_chat_checkout_sessions (stripe_session_id,payment_request_id,amount_cents,status,payment_method) VALUES ($1,$2,10000,'paid','stripe')",
+      [intentId, seed.paymentRequestId]);
+    await pool.query("INSERT INTO digital_service_settlements (order_id,seller_id,route,country,amount_cents,currency) VALUES ($1,$2,'stripe_connect','United States',$3,'USD')",
+      [seed.orderId, provider, amounts.sellerNetCents]);
+    const prior = (await pool.query("SELECT country,stripe_account_id,stripe_account_status FROM users WHERE id=$1", [provider])).rows[0];
+    const before = Number((await pool.query("SELECT COALESCE((SELECT balance_usd FROM promo_wallets WHERE user_id=$1),0) AS balance", [provider])).rows[0].balance);
+    await pool.query("UPDATE users SET country='United States',stripe_account_id=$2,stripe_account_status='active' WHERE id=$1", [provider, destination]);
+    const create = vi.fn(async () => ({ id: transferId }));
+    const stripe = {
+      paymentIntents: { retrieve: vi.fn(async () => ({
+        status: "succeeded", amount_received: 10000, currency: "usd",
+        metadata: { flexaModule: "services_chat_payment", orderId: String(seed.orderId),
+          paymentRequestId: String(seed.paymentRequestId), providerId: String(provider), clientId: String(client) },
+        latest_charge: { id: "ch_qa_mock", paid: true, captured: true, disputed: false, amount_captured: 10000, amount_refunded: 0 },
+      })) },
+      transfers: { list: vi.fn(async () => ({ data: [], has_more: false })), create },
+      accounts: { retrieve: vi.fn(async () => ({ capabilities: { transfers: "active" }, payouts_enabled: true })) },
+    } as unknown as import("stripe").default;
+    vi.stubEnv("DIGITAL_SERVICE_PAYOUTS_ENABLED", "true");
+    try {
+      await Promise.all([releaseDigitalOrderSettlement(seed.orderId, stripe), releaseDigitalOrderSettlement(seed.orderId, stripe)]);
+      expect(create).toHaveBeenCalledOnce();
+      expect(create).toHaveBeenCalledWith(expect.objectContaining({ amount: 9000, currency: "usd", destination }), { idempotencyKey: ref });
+      const ledger = await pool.query("SELECT amount_usd,user_id FROM wallet_transactions WHERE payment_ref=$1", [ref]);
+      expect(ledger.rowCount).toBe(1);
+      expect(Number(ledger.rows[0].amount_usd)).toBe(90);
+      expect(Number(ledger.rows[0].user_id)).toBe(provider);
+      expect(Number((await pool.query("SELECT COALESCE((SELECT balance_usd FROM promo_wallets WHERE user_id=$1),0) AS balance", [provider])).rows[0].balance)).toBe(before);
+      expect((await pool.query("SELECT status,stripe_transfer_id FROM digital_service_settlements WHERE order_id=$1", [seed.orderId])).rows[0]).toMatchObject({ status: "paid", stripe_transfer_id: transferId });
+    } finally {
+      vi.unstubAllEnvs();
+      await pool.query("UPDATE users SET country=$2,stripe_account_id=$3,stripe_account_status=$4 WHERE id=$1", [provider, prior.country, prior.stripe_account_id, prior.stripe_account_status]);
+    }
+  });
+
   it("switches an unpaid legacy Stripe session to wallet safely and refuses insufficient balance", async () => {
     const seed = await seedDigitalQuote(2500);
     const session = `cs_legacy_${randomUUID().slice(0,8)}`;

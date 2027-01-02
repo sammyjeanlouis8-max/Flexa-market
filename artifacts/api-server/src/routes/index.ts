@@ -106,7 +106,7 @@ import smartScanRouter from "./smartScan";
 import sellerVerificationRouter from "./sellerVerification";
 import homeBannersRouter from "./homeBanners";
 import { extractToken, verifyToken } from "../lib/auth";
-import { loadAuthUser } from "../middlewares/auth";
+import { attachSessionUser, loadAuthUser } from "../middlewares/auth";
 
 const router: IRouter = Router();
 router.use(homeBannersRouter);
@@ -210,8 +210,7 @@ async function profileCompletionGuard(req: Request, res: Response, next: NextFun
     return;
   }
 
-  req.userId = user.id;
-  req.user = user;
+  attachSessionUser(req, user, payload);
 
   const profileCompleted = !!(user.name?.trim());
   if (!profileCompleted) {

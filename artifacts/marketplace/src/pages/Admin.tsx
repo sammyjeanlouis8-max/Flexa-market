@@ -2207,8 +2207,10 @@ export default function Admin() {
 
   const handleResetPassword = async (u: any) => {
     if (!confirm(`Send a secure password reset link to ${u.name}? You will NOT receive a password. Their sessions will be signed out.`)) return;
+    const mfaCode = prompt("Authenticator or recovery code:")?.trim();
+    if (!mfaCode) return;
     await act(`resetpw-${u.id}`, async () => {
-      const r = await adminFetch(`/api/admin/users/${u.id}/reset-password`, "POST", {});
+      const r = await adminFetch(`/api/admin/users/${u.id}/reset-password`, "POST", { mfaCode });
       setResetPwResult({
         name: u.name,
         message: r.message ?? "Reset link sent to the user's verified email.",

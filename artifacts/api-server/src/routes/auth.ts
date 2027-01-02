@@ -994,7 +994,7 @@ router.get("/auth/detect-country", async (req, res): Promise<void> => {
 });
 
 router.get("/auth/me", requireAuth, async (req, res): Promise<void> => {
-  res.json(formatUser(req.user!));
+  res.json(formatUser(req.mfaPendingUser ?? req.user!));
 });
 
 /** PATCH /api/auth/theme — save the user's preferred theme (light/dark) to their profile */
@@ -1040,7 +1040,7 @@ router.post("/auth/refresh", requireAuth, async (req, res): Promise<void> => {
     res.status(403).json({ error: "Account unavailable." });
     return;
   }
-  const token = generateToken(userId);
+  const token = generateToken(userId, req.mfaAt);
   res.json({ token, user: formatUser(user) });
 });
 

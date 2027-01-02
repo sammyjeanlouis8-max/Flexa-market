@@ -179,7 +179,7 @@ export default function ForgotPassword() {
       if (!res.ok) {
         if (typeof data.remaining === "number") setSqRemaining(data.remaining);
         if (data.locked) {
-          toast({ title: t("recovery.tooManyAttempts"), description: t("recovery.accountLockedHour"), variant: "destructive" });
+          toast({ title: t("recovery.tooManyAttempts"), description: data.error, variant: "destructive" });
         } else {
           toast({ title: data.error ?? t("errors.somethingWrong"), variant: "destructive" });
         }

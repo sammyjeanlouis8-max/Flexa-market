@@ -1,5 +1,5 @@
 import { Request, Response, NextFunction } from "express";
-import { extractToken, verifyToken } from "../lib/auth";
+import { extractToken, hasFreshAdminMfa, verifyToken, type TokenPayload } from "../lib/auth";
 import { db, usersTable, flexCardDebtsTable } from "@workspace/db";
 import { eq, and } from "drizzle-orm";
 
@@ -36,10 +36,43 @@ declare global {
     interface Request {
       userId?: number;
       user?: typeof usersTable.$inferSelect;
+      /** Real account of an admin whose session still needs an authenticator check. */
+      mfaPendingUser?: typeof usersTable.$inferSelect;
+      /** Unix time of this session's last authenticator check. */
+      mfaAt?: number;
       // Installed by the request logger middleware in app.ts.
       log?: any;
     }
   }
+}
+
+/**
+ * Attach the session's account to the request. Admins and super admins act as
+ * ordinary users until this session passes an authenticator check, so role
+ * checks inside route handlers are covered as well as the guards below.
+ */
+export function attachSessionUser(
+  req: Request,
+  user: typeof usersTable.$inferSelect,
+  payload: TokenPayload,
+): void {
+  req.userId = user.id;
+  req.mfaAt = payload.mfaAt;
+  req.mfaPendingUser = undefined;
+  req.user = user;
+  if (hasRole(user, "admin") && !hasFreshAdminMfa(payload)) {
+    req.mfaPendingUser = user;
+    req.user = { ...user, role: "user", isAdmin: false, isSuperAdmin: false };
+  }
+}
+
+/** 403 for a failed staff check; tells clients when an authenticator check would fix it. */
+function denyStaff(req: Request, res: Response, error: string): void {
+  if (req.mfaPendingUser) {
+    res.status(403).json({ error: "Two-step verification is required for admin access", code: "admin_mfa_required" });
+    return;
+  }
+  res.status(403).json({ error });
 }
 
 export async function requireAuth(req: Request, res: Response, next: NextFunction): Promise<void> {
@@ -63,8 +96,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
       return;
     }
   }
-  req.userId = user.id;
-  req.user = user;
+  if (req.user !== user) attachSessionUser(req, user, payload);
   // Auto-detect preferred language for existing users who never set one.
   // Same logic as login — fire-and-forget so it never delays the request.
   markSeen(user.id);
@@ -79,8 +111,7 @@ export async function optionalAuth(req: Request, _res: Response, next: NextFunct
       const user = req.user && req.userId === payload.userId ? req.user : await loadAuthUser(payload.userId);
       if (user && !user.isBanned) {
         if (!user.tokenInvalidatedAt || payload.iat * 1000 >= new Date(user.tokenInvalidatedAt).getTime()) {
-          req.userId = user.id;
-          req.user = user;
+          if (req.user !== user) attachSessionUser(req, user, payload);
           markSeen(user.id);
         }
       }
@@ -93,7 +124,7 @@ export async function requireAdmin(req: Request, res: Response, next: NextFuncti
   await requireAuth(req, res, async () => {
     const role = getRole(req.user);
     if (role !== "admin" && role !== "superadmin") {
-      res.status(403).json({ error: "Admin access required" });
+      denyStaff(req, res, "Admin access required");
       return;
     }
     if ((req.user as any)?.isAdminSuspended && !req.user?.isSuperAdmin) {
@@ -112,7 +143,7 @@ export async function requireSuperAdmin(req: Request, res: Response, next: NextF
     // Use canonical getRole so admin+isSuperAdmin elevates, but moderator/support
     // with a stale isSuperAdmin flag cannot pass (see rbacGuards.test).
     if (getRole(req.user) !== "superadmin") {
-      res.status(403).json({ error: "Super Admin access required" });
+      denyStaff(req, res, "Super Admin access required");
       return;
     }
     next();
@@ -157,7 +188,7 @@ export function requireRole(min: Role) {
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     await requireAuth(req, res, async () => {
       if (!hasRole(req.user, min)) {
-        res.status(403).json({ error: `${min} access required` });
+        denyStaff(req, res, `${min} access required`);
         return;
       }
       if (min !== "user" && isAdminAccessSuspended(req.user)) {
@@ -168,6 +199,18 @@ export function requireRole(min: Role) {
       next();
     });
   };
+}
+
+/** Staff who may set up or pass the authenticator check, before it has been passed. */
+export async function requireMfaStaff(req: Request, res: Response, next: NextFunction): Promise<void> {
+  await requireAuth(req, res, async () => {
+    const account = req.mfaPendingUser ?? req.user;
+    if (!hasRole(account, "moderator") || isAdminAccessSuspended(account)) {
+      res.status(403).json({ error: "moderator access required" });
+      return;
+    }
+    next();
+  });
 }
 
 export const requireSupport = requireRole("support");
@@ -218,7 +261,7 @@ export async function requireNotRestricted(req: Request, res: Response, next: Ne
 export async function requireFinanceAdmin(req: Request, res: Response, next: NextFunction): Promise<void> {
   await requireAuth(req, res, async () => {
     if (!hasFinanceAdminAccess(req.user)) {
-      res.status(403).json({ error: "Access denied: financial admin access required" });
+      denyStaff(req, res, "Access denied: financial admin access required");
       return;
     }
     next();

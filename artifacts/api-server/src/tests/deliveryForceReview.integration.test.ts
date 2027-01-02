@@ -70,7 +70,7 @@ it.runIf(enabled)("two Super Admins cannot complete or credit one synthetic deli
   };
   const request = (uid: number, path: string, platform: keyof typeof userAgent, body?: object) => fetch(base + path, {
     method: body === undefined ? "GET" : "POST",
-    headers: { Authorization: "Bearer " + generateToken(uid), "Content-Type": "application/json", "User-Agent": userAgent[platform] },
+    headers: { Authorization: "Bearer " + generateToken(uid, Math.floor(Date.now() / 1000)), "Content-Type": "application/json", "User-Agent": userAgent[platform] },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   try {
@@ -231,7 +231,7 @@ it.runIf(enabled)("driver decisions enforce scope and serialize competing review
     }).returning({ id: driverApplicationsTable.id });
     const decide = (uid: number, action: string) => fetch(base + "/admin/delivery/applications/" + application.id + "/" + action, {
       method: "PATCH",
-      headers: { Authorization: "Bearer " + generateToken(uid), "Content-Type": "application/json" },
+      headers: { Authorization: "Bearer " + generateToken(uid, Math.floor(Date.now() / 1000)), "Content-Type": "application/json" },
       body: JSON.stringify({ adminNote: "QA decision" }),
     });
     expect((await decide(driver.id, "approve")).status).toBe(403);

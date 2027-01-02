@@ -7,16 +7,17 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 
-type Status = { enabled: boolean; migration?: string; note?: string };
+type Status = { enabled: boolean; required: boolean; verified: boolean };
 
 export default function AdminMfaSetup() {
-  const { token } = useAuth();
+  const { token, user, setToken } = useAuth();
   const { toast } = useToast();
   const [status, setStatus] = useState<Status | null>(null);
   const [secret, setSecret] = useState<string | null>(null);
   const [otpauthUrl, setOtpauthUrl] = useState<string | null>(null);
   const [code, setCode] = useState("");
   const [recovery, setRecovery] = useState<string[] | null>(null);
+  const [nextToken, setNextToken] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -56,17 +57,37 @@ export default function AdminMfaSetup() {
     setBusy(true);
     setError(null);
     try {
-      const res = await apiFetch<{ recoveryCodes: string[] }>("/api/admin/mfa/confirm", {
+      const res = await apiFetch<{ recoveryCodes: string[]; token: string }>("/api/admin/mfa/confirm", {
         method: "POST",
         body: JSON.stringify({ code }),
       });
+      // Keep the codes on screen; the new session starts once they are saved.
       setRecovery(res.recoveryCodes || []);
+      setNextToken(res.token);
+      setCode("");
       setSecret(null);
       setOtpauthUrl(null);
       await load();
       toast({ title: "MFA enabled" });
     } catch (e: any) {
       setError(e?.message || "Confirmation failed");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const verify = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await apiFetch<{ token: string }>("/api/admin/mfa/verify", {
+        method: "POST",
+        body: JSON.stringify({ code: code.trim() }),
+      });
+      setCode("");
+      setToken(res.token, user);
+    } catch (e: any) {
+      setError(e?.message || "Verification failed");
     } finally {
       setBusy(false);
     }
@@ -83,7 +104,7 @@ export default function AdminMfaSetup() {
             <KeyRound className="h-5 w-5 text-[var(--flexa-green)]" /> Staff MFA
           </h1>
           <p className="text-sm text-muted-foreground">
-            Soft migration — optional until enrolled. After enable, critical actions may require an authenticator code.
+            Admins and super admins need an authenticator app to open admin tools. Each check lasts 12 hours.
           </p>
         </div>
 
@@ -91,13 +112,32 @@ export default function AdminMfaSetup() {
 
         <div className="rounded-2xl border bg-card p-4">
           <p className="text-sm font-semibold">Status: {status?.enabled ? "Enabled" : "Not enrolled"}</p>
-          {status?.note ? <p className="mt-1 text-xs text-muted-foreground">{status.note}</p> : null}
-          {!status?.enabled && !secret ? (
+          {status && !status.enabled && !secret ? (
             <Button className="mt-3" onClick={() => void enroll()} disabled={busy} data-testid="admin-mfa-enroll">
               Start enrollment
             </Button>
           ) : null}
         </div>
+
+        {status?.enabled && !status.verified && !recovery ? (
+          <form
+            className="space-y-3 rounded-2xl border bg-card p-4"
+            onSubmit={(e) => { e.preventDefault(); void verify(); }}
+          >
+            <p className="text-sm font-semibold">Enter the code from your authenticator app, or a recovery code</p>
+            <Input
+              placeholder="Code"
+              aria-label="Authenticator or recovery code"
+              autoComplete="one-time-code"
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              data-testid="admin-mfa-verify-code"
+            />
+            <Button type="submit" disabled={busy || code.trim().length < 6} data-testid="admin-mfa-verify">
+              Verify
+            </Button>
+          </form>
+        ) : null}
 
         {secret ? (
           <div className="space-y-3 rounded-2xl border bg-card p-4">
@@ -128,6 +168,11 @@ export default function AdminMfaSetup() {
                 <li key={c}>{c}</li>
               ))}
             </ul>
+            {nextToken ? (
+              <Button className="mt-3" onClick={() => setToken(nextToken, user)} data-testid="admin-mfa-continue">
+                I saved these codes
+              </Button>
+            ) : null}
           </div>
         ) : null}
       </div>

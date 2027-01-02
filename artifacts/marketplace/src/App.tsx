@@ -15,6 +15,7 @@ import { VideoSavesProvider } from "@/contexts/videoSaves";
 import { CartProvider } from "@/contexts/cart";
 import { ShoppingLocationProvider } from "@/contexts/shopping-location";
 import { AdminCountryProvider } from "@/contexts/admin-country";
+import { AdminMfaGate } from "@/components/admin/AdminMfaGate";
 import { BroadcastProvider } from "@/contexts/broadcast";
 import { MusicUploadProvider } from "@/contexts/MusicUpload";
 import { AuthRequiredProvider } from "@/components/auth/AuthRequiredModal";
@@ -863,9 +864,9 @@ function LayoutRoutes() {
     </Suspense>
   );
   return (
-    <Layout inlineRoutes={routes}>
+    <Layout inlineRoutes={<AdminMfaGate>{routes}</AdminMfaGate>}>
       <DeliveryCodeAlert />
-      {routes}
+      <AdminMfaGate>{routes}</AdminMfaGate>
     </Layout>
   );
 }

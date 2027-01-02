@@ -1,7 +1,8 @@
 /**
- * Administrative MFA (TOTP) — soft migration.
- * Existing admins without MFA continue to work.
- * Once enrolled, critical actions require X-Admin-Mfa-Code.
+ * Administrative MFA (TOTP).
+ * Required for admins and super admins: middlewares/auth.ts withholds their
+ * role until the session passes a check. Optional for moderators.
+ * Once enrolled, critical actions also require X-Admin-Mfa-Code.
  * Secrets are never returned after enrollment confirmation.
  */
 import crypto from "node:crypto";
@@ -159,6 +160,7 @@ export async function upsertPendingMfaSecret(userId: number, secret: string): Pr
           enabled = false,
           enrolled_at = NULL,
           updated_at = NOW()
+      WHERE admin_mfa_secrets.enabled = false
   `);
 }
 

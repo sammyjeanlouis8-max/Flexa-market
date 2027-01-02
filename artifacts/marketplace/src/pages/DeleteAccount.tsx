@@ -166,6 +166,7 @@ const sections = [
     content: (
       <ul className="list-disc pl-4 space-y-1.5">
         <li>Your profile (name, photo, bio)</li>
+        <li>Identity and verification documents (ID, selfie, licenses)</li>
         <li>All listings you published</li>
         <li>Message history</li>
         <li>Preferences and settings</li>
@@ -183,6 +184,7 @@ const sections = [
           <li>Transaction history for 7 years (tax obligations)</li>
           <li>Anti-fraud reports and security activity</li>
           <li>Minimal data to prevent fraudulent re-registration</li>
+          <li>Identity and business documents attached to an approved or active loan, until it is closed</li>
         </ul>
         <p className="mt-3">When you delete your account, personal profile fields are anonymized immediately and the account is deactivated so it is not visible to other users. Transaction and anti-fraud records may be retained for legal obligations.</p>
       </>

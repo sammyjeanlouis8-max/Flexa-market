@@ -1,14 +1,16 @@
 import { readControlPayouts } from "../lib/controlPayouts";
 import { Router } from "express";
+import rateLimit from "express-rate-limit";
 import { summarizeAccountSharing } from "../lib/accountSharingPolicy";
 import crypto from "node:crypto";
 import { db, usersTable, listingsTable, boostsTable, reportsTable, adminLogsTable, adminAuditLogsTable, categoriesTable, loginLogsTable, notificationsTable, transactionsTable, jobsTable, platformSettingsTable, messagesTable, conversationsTable, listingViewsTable, userRestrictionsTable, deliveriesTable, vendorSubscriptionsTable, promoWalletTable, flexCardDebtsTable, siteDailyVisitsTable, adminAppealsTable, walletTransactionsTable } from "@workspace/db";
 import { eq, count, sql, desc, asc, and, ilike, or, ne, inArray, gte, lte, like, isNotNull, isNull } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { requireAdmin, requireSuperAdmin, requireRole, requireFinanceAdmin, getRole, getOnlineUserCount, hasFinanceAdminAccess } from "../middlewares/auth";
+import { requireAdmin, requireSuperAdmin, requireRole, requireFinanceAdmin, requireMfaStaff, getRole, hasRole, getOnlineUserCount, hasFinanceAdminAccess } from "../middlewares/auth";
 import { countActiveSessions, getVisitorBreakdown } from "./analytics";
-import { hashPassword } from "../lib/auth";
+import { generateToken, hashPassword } from "../lib/auth";
 import { logAdminAction } from "../lib/auditLogger";
+import { deleteIdentityFiles, eraseIdentityRecords } from "../lib/identityDocuments";
 import { sendEmailBatch, sendEmail } from "../lib/email";
 import { parseAccountModerationReason } from "../lib/accountModerationReason";
 import { accountRestrictedEmail, broadcastEmail } from "../lib/emailTemplates";
@@ -2092,7 +2094,8 @@ router.delete("/admin/users/:id", requireSuperAdmin, async (req, res): Promise<v
   const tombstoneName = `Deleted User ${id}`;
   const now = new Date();
 
-  await db.transaction(async (tx) => {
+  const kycKeys = await db.transaction(async (tx) => {
+    const keys = await eraseIdentityRecords(tx, id);
     await tx.update(listingsTable).set({
       status: "removed",
       moderationStatus: "removed",
@@ -2138,7 +2141,9 @@ router.delete("/admin/users/:id", requireSuperAdmin, async (req, res): Promise<v
       targetId: id,
       details: `Soft-deleted/anonymized user formerly "${target.name}" (${maskEmail(target.email)}) — reason: ${reason}`,
     });
+    return keys;
   });
+  await deleteIdentityFiles(id, kycKeys);
 
   await logAdminAction(req, {
     actionType: "user_soft_delete",
@@ -5302,18 +5307,43 @@ router.get("/admin/notifications/feed", requireRole("moderator"), async (req, re
   });
 });
 
-// ─── Administrative MFA (soft migration — no lockout for unenrolled admins) ──
+// ─── Administrative MFA (required for admins and super admins) ──────────────
 
-router.get("/admin/mfa/status", requireRole("moderator"), async (req, res): Promise<void> => {
+const adminMfaLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  keyGenerator: (req) => `admin-mfa:${req.userId}`,
+  skipSuccessfulRequests: true,
+  message: { error: "Too many incorrect codes. Try again in 15 minutes." },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+const newMfaSessionToken = (userId: number) => generateToken(userId, Math.floor(Date.now() / 1000));
+
+router.get("/admin/mfa/status", requireMfaStaff, async (req, res): Promise<void> => {
   const status = await getAdminMfaStatus(req.userId!);
   res.json({
     ...status,
-    migration: "soft",
-    note: "MFA is optional until enrolled. Once enabled, critical actions require X-Admin-Mfa-Code.",
+    required: hasRole(req.mfaPendingUser ?? req.user, "admin"),
+    verified: !req.mfaPendingUser,
   });
 });
 
-router.post("/admin/mfa/enroll", requireRole("moderator"), async (req, res): Promise<void> => {
+/** Pass the authenticator check for this session. Recovery codes work once. */
+router.post("/admin/mfa/verify", requireMfaStaff, adminMfaLimiter, async (req, res): Promise<void> => {
+  const code = typeof req.body?.code === "string" ? req.body.code.trim() : "";
+  const status = await getAdminMfaStatus(req.userId!);
+  if (!status.enabled) {
+    res.status(409).json({ error: "Set up two-step verification first", code: "mfa_not_enrolled" });
+    return;
+  }
+  const mfaErr = await requireAdminMfaIfEnrolled(req.userId!, code, { failClosed: true });
+  if (mfaErr) { res.status(403).json({ error: "Invalid authenticator or recovery code" }); return; }
+  res.json({ ok: true, token: newMfaSessionToken(req.userId!) });
+});
+
+router.post("/admin/mfa/enroll", requireMfaStaff, async (req, res): Promise<void> => {
   const existing = await getAdminMfaStatus(req.userId!);
   if (existing.enabled) {
     res.status(409).json({ error: "MFA already enabled. Disable before re-enrolling." });
@@ -5331,7 +5361,7 @@ router.post("/admin/mfa/enroll", requireRole("moderator"), async (req, res): Pro
   });
 });
 
-router.post("/admin/mfa/confirm", requireRole("moderator"), async (req, res): Promise<void> => {
+router.post("/admin/mfa/confirm", requireMfaStaff, adminMfaLimiter, async (req, res): Promise<void> => {
   const code = String((req.body ?? {}).code ?? "");
   const pending = await getPendingSecret(req.userId!);
   if (!pending) {
@@ -5358,6 +5388,7 @@ router.post("/admin/mfa/confirm", requireRole("moderator"), async (req, res): Pr
     ok: true,
     enabled: true,
     recoveryCodes,
+    token: newMfaSessionToken(req.userId!),
     message: "Store recovery codes securely. They will not be shown again.",
   });
 });

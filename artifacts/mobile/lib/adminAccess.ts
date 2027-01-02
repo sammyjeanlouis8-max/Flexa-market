@@ -90,5 +90,6 @@ export type AccessPhase =
   | "checking"
   | "allowed"
   | "denied"
+  | "mfa_required"
   | "session_expired"
   | "network_error";

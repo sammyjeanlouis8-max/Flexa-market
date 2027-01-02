@@ -96,7 +96,7 @@ describe.runIf(process.env.FLEXA_LOCAL_PRIVACY_TEST === "1")(
         fetch("http://127.0.0.1:" + address.port + path, {
           method,
           headers: {
-            Authorization: "Bearer " + generateToken(uid),
+            Authorization: "Bearer " + generateToken(uid, Math.floor(Date.now() / 1000)),
             "Content-Type": "application/json",
           },
           body: method === "GET" ? undefined : JSON.stringify(body),

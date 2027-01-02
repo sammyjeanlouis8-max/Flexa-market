@@ -13,7 +13,9 @@
  *
  * Security rules:
  *   - OTP: bcrypt-hashed, 10-minute TTL, max 3 wrong guesses → 15-minute lockout
- *   - Security questions: bcrypt-hashed answers, max 3 wrong guesses → 1-hour lockout
+ *   - Security questions: bcrypt-hashed answers, max 3 wrong guesses per account
+ *     in 24 hours, across all sessions. Email codes keep working during the lock.
+ *   - Staff accounts cannot recover with security questions
  *   - Recovery session expires after 20 minutes
  *   - All attempts logged to login_logs
  */
@@ -22,8 +24,8 @@ import { Router, Request } from "express";
 import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
 import { db, usersTable, loginLogsTable, securityQuestionsTable, accountRecoverySessionsTable } from "@workspace/db";
-import { eq, and, sql, desc } from "drizzle-orm";
-import { requireAuth } from "../middlewares/auth";
+import { eq, and, gte, sql, desc } from "drizzle-orm";
+import { hasRole, requireAuth } from "../middlewares/auth";
 import { hashPassword, MIN_PASSWORD_LENGTH } from "../lib/auth";
 import { sendEmail } from "../lib/email";
 import { logger } from "../lib/logger";
@@ -36,7 +38,7 @@ const OTP_TTL_MS         = 10 * 60 * 1000;   // 10-min OTP validity
 const MAX_OTP_ATTEMPTS   = 3;
 const OTP_LOCK_MS        = 15 * 60 * 1000;   // 15-min lockout after OTP failure
 const MAX_SQ_ATTEMPTS    = 3;
-const SQ_LOCK_MS         = 60 * 60 * 1000;   // 1-hour lockout after security Q failure
+const SQ_WINDOW_MS       = 24 * 60 * 60 * 1000; // account-wide window for wrong answers
 const BCRYPT_ROUNDS      = 10;
 
 // ── Predefined security questions ─────────────────────────────────────────────
@@ -83,6 +85,41 @@ async function logAction(userId: number, ip: string, ua: string | undefined, act
   try {
     await db.insert(loginLogsTable).values({ userId, ip, userAgent: ua ?? null, action });
   } catch {}
+}
+
+const SQ_LOCKED = { error: "Twòp eseye. Itilize kòd ki voye nan imel ou, oswa eseye ankò nan 24 èdtan.", locked: true };
+
+/** Questions are not an alternative to the email code for staff accounts. */
+async function canUseSecurityQuestions(userId: number): Promise<boolean> {
+  const [user] = await db.select().from(usersTable).where(eq(usersTable.id, userId));
+  return !!user && !hasRole(user, "support");
+}
+
+/** Wrong answers for the account in the window, counted across every session. */
+async function countSecurityAttempts(tx: Pick<typeof db, "select">, userId: number): Promise<number> {
+  const [row] = await tx.select({ total: sql<number>`coalesce(sum(${accountRecoverySessionsTable.sqAttempts}), 0)::int` })
+    .from(accountRecoverySessionsTable)
+    .where(and(
+      eq(accountRecoverySessionsTable.userId, userId),
+      gte(accountRecoverySessionsTable.createdAt, new Date(Date.now() - SQ_WINDOW_MS)),
+    ));
+  return Number(row?.total ?? 0);
+}
+
+/**
+ * Count an attempt before checking the answers. The account row is locked so
+ * parallel requests cannot share a slot. Returns attempts left, or null if locked.
+ */
+async function reserveSecurityAttempt(userId: number, sessionId: number): Promise<number | null> {
+  return db.transaction(async (tx) => {
+    await tx.select({ id: usersTable.id }).from(usersTable).where(eq(usersTable.id, userId)).for("update");
+    const used = await countSecurityAttempts(tx, userId);
+    if (used >= MAX_SQ_ATTEMPTS) return null;
+    await tx.update(accountRecoverySessionsTable)
+      .set({ sqAttempts: sql`${accountRecoverySessionsTable.sqAttempts} + 1` })
+      .where(eq(accountRecoverySessionsTable.id, sessionId));
+    return MAX_SQ_ATTEMPTS - used - 1;
+  });
 }
 
 // ── POST /api/recovery/start ──────────────────────────────────────────────────
@@ -378,11 +415,16 @@ router.post("/recovery/get-questions", async (req, res): Promise<void> => {
     return;
   }
 
+  if (await countSecurityAttempts(db, session.userId) >= MAX_SQ_ATTEMPTS) {
+    res.status(429).json(SQ_LOCKED);
+    return;
+  }
+
   const questions = await db.select({ questionKey: securityQuestionsTable.questionKey })
     .from(securityQuestionsTable)
     .where(eq(securityQuestionsTable.userId, session.userId));
 
-  if (questions.length < 2) {
+  if (questions.length < 2 || !(await canUseSecurityQuestions(session.userId))) {
     res.status(400).json({ error: "Ou pa gen kesyon sekirite konfigire sou kont sa a.", noQuestions: true });
     return;
   }
@@ -428,22 +470,18 @@ router.post("/recovery/verify-security", async (req, res): Promise<void> => {
     return;
   }
 
-  // Lockout check (re-use lockedUntil field, sq_attempts drives the sq lock)
-  if (session.sqAttempts >= MAX_SQ_ATTEMPTS) {
-    const lockExpiry = session.lockedUntil ? new Date(session.lockedUntil) : new Date(0);
-    if (lockExpiry > now) {
-      const secsLeft = Math.ceil((lockExpiry.getTime() - now.getTime()) / 1000);
-      res.status(429).json({ error: `Twòp eseye. Kont bloke ${Math.ceil(secsLeft / 60)} minit.`, lockedUntilSecs: secsLeft });
-      return;
-    }
-  }
-
   const storedQuestions = await db.select()
     .from(securityQuestionsTable)
     .where(eq(securityQuestionsTable.userId, session.userId));
 
-  if (storedQuestions.length < 2) {
+  if (storedQuestions.length < 2 || !(await canUseSecurityQuestions(session.userId))) {
     res.status(400).json({ error: "Pa gen kesyon sekirite konfigire." });
+    return;
+  }
+
+  const remaining = await reserveSecurityAttempt(session.userId, session.id);
+  if (remaining === null) {
+    res.status(429).json(SQ_LOCKED);
     return;
   }
 
@@ -462,26 +500,20 @@ router.post("/recovery/verify-security", async (req, res): Promise<void> => {
   }
 
   if (!allCorrect) {
-    const newAttempts = session.sqAttempts + 1;
-    const remaining = MAX_SQ_ATTEMPTS - newAttempts;
-
-    if (newAttempts >= MAX_SQ_ATTEMPTS) {
-      await db.update(accountRecoverySessionsTable)
-        .set({ sqAttempts: newAttempts, lockedUntil: new Date(Date.now() + SQ_LOCK_MS) })
-        .where(eq(accountRecoverySessionsTable.id, session.id));
+    if (remaining === 0) {
       await logAction(session.userId, ip, ua, "recovery-sq-failed");
-      res.status(429).json({ error: "Twòp eseye. Kont bloke pou 1 èdtan.", remaining: 0, locked: true });
+      res.status(429).json({ ...SQ_LOCKED, remaining });
       return;
     }
 
-    await db.update(accountRecoverySessionsTable)
-      .set({ sqAttempts: newAttempts })
-      .where(eq(accountRecoverySessionsTable.id, session.id));
     res.status(400).json({ error: `Repons pa kòrèk. ${remaining} eseye rete.`, remaining });
     return;
   }
 
-  // Correct — advance session
+  // Correct — clear the account's attempts and advance this session
+  await db.update(accountRecoverySessionsTable)
+    .set({ sqAttempts: 0 })
+    .where(eq(accountRecoverySessionsTable.userId, session.userId));
   await db.update(accountRecoverySessionsTable)
     .set({ step: "sq_verified" })
     .where(eq(accountRecoverySessionsTable.id, session.id));
